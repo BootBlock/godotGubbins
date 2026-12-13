@@ -1,0 +1,33 @@
+# The native unit tests: the core's engine-free logic, run by CTest (`ctest --test-dir <build folder>`).
+if(NOT EXISTS "${PROJECT_SOURCE_DIR}/extern/doctest/doctest/doctest.h")
+    message(FATAL_ERROR
+        "godotGubbins: the native tests need the doctest submodule; run `git submodule update --init`, "
+        "or configure with -DGUBBINS_BUILD_TESTS=OFF.")
+endif()
+
+add_executable(
+    gubbins_native_tests
+    main.cpp
+    test_fixed_ring.cpp
+    test_frame_split.cpp
+    test_memory_reading.cpp
+    test_module_registry.cpp
+    test_probe_counts.cpp
+    test_rolling_stats.cpp
+    test_run_stats.cpp
+)
+target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
+target_link_libraries(gubbins_native_tests PRIVATE gubbins_logic)
+# doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
+# printing needs.
+target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+set_target_properties(
+    gubbins_native_tests
+    PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+)
+gubbins_set_warnings(gubbins_native_tests)
+
+add_test(NAME gubbins_native_tests COMMAND gubbins_native_tests --no-intro --duration=false)

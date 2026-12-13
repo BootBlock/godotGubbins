@@ -7,6 +7,7 @@
 #include <godot_cpp/godot.hpp>
 
 #include "core/gubbins_info.h"
+#include "core/gubbins_modules.h"
 
 namespace gubbins {
 
@@ -14,7 +15,7 @@ void initialise_module(godot::ModuleInitializationLevel p_level) {
 	if (p_level != godot::MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
-	GDREGISTER_ABSTRACT_CLASS(GubbinsInfo);
+	GubbinsModules::load();
 #if defined(DEBUG_ENABLED)
 	// A stale library is a development fault (an old build left behind after an update): say so at once.
 	if (GubbinsInfo::get_library_status() == GubbinsInfo::LIBRARY_STALE) {
@@ -22,6 +23,13 @@ void initialise_module(godot::ModuleInitializationLevel p_level) {
 				") differs from the one its package recorded in gubbins.gdextension. Rebuild or reinstall the addon.");
 	}
 #endif
+}
+
+void uninitialise_module(godot::ModuleInitializationLevel p_level) {
+	if (p_level != godot::MODULE_INITIALIZATION_LEVEL_SCENE) {
+		return;
+	}
+	GubbinsModules::unload();
 }
 
 } // namespace gubbins
@@ -32,6 +40,7 @@ GDExtensionBool GDE_EXPORT gubbins_library_init(GDExtensionInterfaceGetProcAddre
 		GDExtensionClassLibraryPtr p_library, GDExtensionInitialization *r_initialization) {
 	godot::GDExtensionBinding::InitObject init_object(p_get_proc_address, p_library, r_initialization);
 	init_object.register_initializer(gubbins::initialise_module);
+	init_object.register_terminator(gubbins::uninitialise_module);
 	init_object.set_minimum_library_initialization_level(godot::MODULE_INITIALIZATION_LEVEL_SCENE);
 	return init_object.init();
 }

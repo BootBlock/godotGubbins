@@ -1,0 +1,128 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <vector>
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/core/object_id.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
+
+#include "core/gubbins_run_stats.h"
+#include "core/logic/fixed_ring.h"
+#include "core/logic/frame_split.h"
+#include "core/logic/rolling_stats.h"
+
+namespace gubbins {
+
+/// The one sampler: times each frame and its parts from the engine's own marks, and keeps for each part a history for
+/// a graph and a rolling window for its figures.
+///
+/// It is reached only through `GubbinsProbes.acquire_sampler`: it connects to the frame signals while at least one
+/// holder keeps it, and to nothing otherwise, so a closed consumer leaves no work behind.
+///
+/// A frame's work is its physics, process and draw together: what the main thread spent on it. The time between
+/// frames past that is the main loop waiting for the frame cap, the vertical sync or the display, so the work is what a
+/// budget holds and the frame time shows the pace. The engine's own `TIME_PROCESS` monitor is the longest step of the
+/// last second, not the frame's, so the sampler never reads it.
+class GubbinsSampler : public godot::RefCounted {
+	GDCLASS(GubbinsSampler, godot::RefCounted)
+
+protected:
+	static void _bind_methods();
+
+public:
+	/// The parts of a frame each figure is read for.
+	enum Part {
+		PART_FRAME, ///< The whole frame, from one process mark to the next.
+		PART_PHYSICS, ///< The frame's physics steps.
+		PART_PROCESS, ///< The frame's process step.
+		PART_DRAW, ///< The frame's draw.
+		PART_WORK, ///< Physics, process and draw together.
+		PART_MAX,
+	};
+
+	/// The marks of a turn of the main loop, in the order it makes them.
+	enum Mark {
+		MARK_PHYSICS,
+		MARK_PROCESS,
+		MARK_PRE_DRAW,
+		MARK_POST_DRAW,
+	};
+
+	/// The samples each part's history keeps for a graph, and the frames each rolling window spans.
+	static constexpr int64_t HISTORY_FRAMES = 600;
+	static constexpr int64_t WINDOW_FRAMES = 1200;
+
+	GubbinsSampler();
+	~GubbinsSampler() override;
+
+	/// Whether it is connected to the frame signals.
+	bool is_running() const { return running_; }
+
+	/// Takes one mark at `usec` (a `Time.get_ticks_usec` reading); the signal handlers call it, and a test calls it
+	/// with times it chooses.
+	void mark(Mark kind, int64_t usec);
+
+	/// How many frames it has timed since it was last cleared.
+	int64_t get_frames_timed() const { return frames_timed_; }
+
+	double get_last(Part part) const;
+	double get_mean(Part part) const;
+	double get_worst(Part part) const;
+	double get_percentile(Part part, double share) const;
+	double get_low(Part part, double share) const;
+	/// The part's history, oldest first; a new array each call, so a reader calls it at its own rate.
+	godot::PackedFloat32Array get_history(Part part) const;
+
+	/// Adds every frame's `part` to `run` until it is detached (a benchmark, a fly-through, a runtime guard).
+	void attach_run(Part part, const godot::Ref<GubbinsRunStats> &run);
+	void detach_run(const godot::Ref<GubbinsRunStats> &run);
+
+	/// Forgets every frame timed so far; the sampler goes on.
+	void clear();
+
+	/// Native readers, without a call through the binding.
+	const logic::RollingStats &rolling(Part part) const { return figures(part).rolling; }
+	const logic::FixedRing &history(Part part) const { return figures(part).history; }
+	const logic::FrameParts &last() const { return split_.last(); }
+
+private:
+	friend class GubbinsProbes;
+
+	/// Connects to the frame signals of the running scene tree, or does nothing when there is none.
+	void start();
+	/// Disconnects, and forgets the frame in flight.
+	void stop();
+
+	void on_physics();
+	void on_process();
+	void on_pre_draw();
+	void on_post_draw();
+	void record(const logic::FrameParts &frame);
+
+	struct PartFigures {
+		logic::FixedRing history{ static_cast<std::size_t>(HISTORY_FRAMES) };
+		logic::RollingStats rolling{ static_cast<std::size_t>(WINDOW_FRAMES) };
+	};
+	const PartFigures &figures(Part part) const { return parts_[static_cast<std::size_t>(part)]; }
+
+	struct AttachedRun {
+		Part part;
+		godot::Ref<GubbinsRunStats> run;
+	};
+
+	logic::FrameSplit split_;
+	std::array<PartFigures, PART_MAX> parts_;
+	std::vector<AttachedRun> runs_;
+	// The tree it is connected to, by id, so a tree freed first is never touched.
+	godot::ObjectID tree_id_;
+	bool running_ = false;
+	int64_t frames_timed_ = 0;
+};
+
+} // namespace gubbins
+
+VARIANT_ENUM_CAST(gubbins::GubbinsSampler::Part);
+VARIANT_ENUM_CAST(gubbins::GubbinsSampler::Mark);

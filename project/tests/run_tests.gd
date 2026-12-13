@@ -2,50 +2,43 @@
 ## Run: godot --headless --path project --script res://tests/run_tests.gd [-- --expect-stale]
 ## With --expect-stale, the library must report itself stale (CI runs it after corrupting the
 ## recorded hashes, to prove the check can fail).
+##
+## Each check_*.gd file under res://tests/ is a group: a RefCounted with a run(checks, tree) method,
+## which may await frames. The groups load only once the library is, since they name its classes.
 extends SceneTree
 
 const EXTENSION_PATH := "res://addons/gubbins/gubbins.gdextension"
+const GROUPS := [
+	"res://tests/check_library.gd",
+	"res://tests/check_modules.gd",
+	"res://tests/check_run_stats.gd",
+	"res://tests/check_probes.gd",
+	"res://tests/check_machine_memory.gd",
+	"res://tests/check_host.gd",
+	"res://tests/check_source.gd",
+]
 
-var _failures: PackedStringArray = []
+const Checks := preload("res://tests/checks.gd")
 
 
 func _initialize() -> void:
-	_check_extension_loaded()
-	_check_version_matches_repository()
-	_check_library_status()
-	for failure in _failures:
-		printerr("FAIL: ", failure)
-	print("%d check(s) failed." % _failures.size() if not _failures.is_empty() else "All checks passed.")
-	quit(1 if not _failures.is_empty() else 0)
+	_run.call_deferred()
 
 
-func _check_extension_loaded() -> void:
+func _run() -> void:
+	var checks := Checks.new()
 	if not GDExtensionManager.is_extension_loaded(EXTENSION_PATH):
-		_failures.append("%s is not loaded" % EXTENSION_PATH)
-	if not ClassDB.class_exists(&"GubbinsInfo"):
-		_failures.append("GubbinsInfo is not registered")
-
-
-func _check_version_matches_repository() -> void:
-	if not ClassDB.class_exists(&"GubbinsInfo"):
-		return
-	var version_path := ProjectSettings.globalize_path("res://").path_join("../VERSION").simplify_path()
-	var expected := FileAccess.get_file_as_string(version_path).strip_edges()
-	if expected.is_empty():
-		_failures.append("the repository's VERSION file could not be read")
-		return
-	var reported: String = ClassDB.class_call_static(&"GubbinsInfo", &"get_version")
-	if reported != expected:
-		_failures.append("GubbinsInfo.get_version() is '%s', VERSION is '%s'" % [reported, expected])
-
-
-func _check_library_status() -> void:
-	if not ClassDB.class_exists(&"GubbinsInfo"):
-		return
-	var expect_stale := OS.get_cmdline_user_args().has("--expect-stale")
-	var expected: int = ClassDB.class_get_integer_constant(
-			&"GubbinsInfo", &"LIBRARY_STALE" if expect_stale else &"LIBRARY_CURRENT")
-	var reported: int = ClassDB.class_call_static(&"GubbinsInfo", &"get_library_status")
-	if reported != expected:
-		_failures.append("GubbinsInfo.get_library_status() is %d, expected %d (%s)" % [
-				reported, expected, "stale" if expect_stale else "current"])
+		checks.fail("%s is not loaded" % EXTENSION_PATH)
+	else:
+		for path: String in GROUPS:
+			var group: Script = load(path)
+			if group == null or not group.can_instantiate():
+				checks.fail("%s did not load" % path)
+				continue
+			checks.group = path.get_file().get_basename()
+			await group.new().run(checks, self)
+	for failure in checks.failures:
+		printerr("FAIL: ", failure)
+	print("%d check(s) failed." % checks.failures.size() if not checks.failures.is_empty() else
+			"All %d checks passed." % checks.passed)
+	quit(1 if not checks.failures.is_empty() else 0)

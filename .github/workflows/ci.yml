@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "stage/**"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -81,8 +81,11 @@ jobs:
           -DGODOTCPP_TARGET=${{ matrix.target }}
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          -DGUBBINS_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build --parallel
+      - name: Native tests
+        run: ctest --test-dir build --output-on-failure --no-tests=error
       - name: Upload the library
         if: matrix.publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -142,6 +145,10 @@ jobs:
         shell: bash
         timeout-minutes: 5
         run: '"$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd'
+      - name: Run the bench scene briefly
+        shell: bash
+        timeout-minutes: 5
+        run: '"$GODOT_BIN" --headless --path project res://bench/bench.tscn -- --duration=2 --warm-up=0.5 --report="$RUNNER_TEMP/bench.json"'
       - name: Prove a stale library is reported
         shell: bash
         timeout-minutes: 5

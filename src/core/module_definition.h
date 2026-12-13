@@ -1,0 +1,24 @@
+#pragma once
+
+#include "core/logic/module_registry.h"
+
+namespace gubbins {
+
+/// What a module gives the library: its name and needs, and the calls that register its classes as the library loads
+/// and let its shared state go as it unloads. Each module defines one, `gubbins_module_<name>`, in its own folder;
+/// the build lists the modules compiled in (`gubbins_module_list.gen.h`).
+struct ModuleDefinition {
+	logic::ModuleInfo info;
+	/// Registers the module's classes. Every compiled module's classes are registered, whether it runs or not, so a
+	/// scene that names one still loads; a module that does not run does nothing with them.
+	void (*register_classes)();
+	/// Lets the module's shared state go (null for none).
+	void (*unload)();
+};
+
+} // namespace gubbins
+
+// Each compiled module's definition, declared from the build's list.
+#define GUBBINS_MODULE(m_name) extern const gubbins::ModuleDefinition gubbins_module_##m_name;
+#include "gubbins_module_list.gen.h"
+#undef GUBBINS_MODULE

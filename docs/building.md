@@ -10,8 +10,9 @@
 
 ## Steps
 
-1. Clone with the submodule: `git clone --recurse-submodules https://github.com/BootBlock/godotGubbins.git`
-   (or run `git submodule update --init` in an existing clone).
+1. Clone with the submodules (godot-cpp, and doctest for the native tests):
+   `git clone --recurse-submodules https://github.com/BootBlock/godotGubbins.git` (or run
+   `git submodule update --init` in an existing clone).
 2. Configure into a folder outside the source tree. On Windows, run this from a
    "x64 Native Tools" prompt so MSVC is found:
 
@@ -29,6 +30,25 @@
    godot --headless --path project --import
    godot --headless --path project --script res://tests/run_tests.gd
    ```
+
+## Native tests
+
+The core's engine-free logic has unit tests (doctest, from the `extern/doctest` submodule), built
+by default when godotGubbins is the top-level project. Run them after a build:
+
+```
+ctest --test-dir <build folder> --output-on-failure
+```
+
+Configure with `-DGUBBINS_BUILD_TESTS=OFF` to leave them out.
+
+## Modules
+
+Every module is built into the one library by default. To leave one out, configure with
+`-DGUBBINS_MODULE_<NAME>=OFF` (for example `-DGUBBINS_MODULE_REDLINE=OFF`). Configuring fails when a
+module that is on needs one that is off. The core cannot be left out. A project can also switch a
+built module off at run time with the Project Setting `gubbins/modules/<name>/enabled` (a restart
+applies it).
 
 ## The engine API
 
