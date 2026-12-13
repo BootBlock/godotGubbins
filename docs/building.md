@@ -50,6 +50,13 @@ module that is on needs one that is off. The core cannot be left out. A project 
 built module off at run time with the Project Setting `gubbins/modules/<name>/enabled` (a restart
 applies it).
 
+## Reusing the build rules
+
+`cmake/godot-native/GodotNative.cmake` holds the rules any C++ GDExtension over godot-cpp can share:
+the compiler minimums above, C++20, strict warnings and the extension library's naming. It names no
+project, so another repository can include that file alone (for example from a pinned submodule)
+and call its functions; the file's header lists them.
+
 ## The engine API
 
 The build always targets the Godot 4.8 API: `GODOTCPP_API_VERSION` is fixed at `4.8`, and the

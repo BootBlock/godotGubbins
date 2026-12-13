@@ -7,9 +7,9 @@ project(godotGubbins VERSION ${GUBBINS_VERSION} LANGUAGES CXX)
 set(GODOTCPP_API_VERSION "4.8" CACHE STRING "Godot API the bindings are generated from" FORCE)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-include(GubbinsToolchain)
-include(GubbinsWarnings)
+include(godot-native/GodotNative)
 include(GubbinsModules)
+godot_native_check_compilers()
 
 option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)" ${PROJECT_IS_TOP_LEVEL})
 
@@ -32,26 +32,17 @@ add_library(
     src/core/logic/run_stats.h
 )
 target_include_directories(gubbins_logic PUBLIC src)
-set_target_properties(
-    gubbins_logic
-    PROPERTIES
-        CXX_STANDARD 20
-        CXX_STANDARD_REQUIRED ON
-        CXX_EXTENSIONS OFF
-        CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN ON
-        POSITION_INDEPENDENT_CODE ON
-)
-gubbins_set_warnings(gubbins_logic)
+godot_native_cxx(gubbins_logic LIBRARY)
+godot_native_warnings(gubbins_logic)
 
 # Every module is compiled into this one library.
 add_library(gubbins SHARED)
-gubbins_set_warnings(gubbins)
+godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addons/gubbins/bin")
 
 target_sources(gubbins PRIVATE src/register_types.cpp src/register_types.h)
 target_include_directories(gubbins PRIVATE src)
 target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}")
-target_link_libraries(gubbins PRIVATE godot-cpp gubbins_logic)
+target_link_libraries(gubbins PRIVATE gubbins_logic)
 
 gubbins_module(
     core
@@ -79,29 +70,6 @@ gubbins_module(
         src/core/text.h
 )
 gubbins_write_module_list()
-
-get_target_property(GUBBINS_GODOTCPP_SUFFIX godot-cpp GODOTCPP_SUFFIX)
-
-set(GUBBINS_OUTPUT_DIR "${CMAKE_BINARY_DIR}/addons/gubbins/bin")
-
-set_target_properties(
-    gubbins
-    PROPERTIES
-        CXX_STANDARD 20
-        CXX_STANDARD_REQUIRED ON
-        CXX_EXTENSIONS OFF
-        CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN ON
-        POSITION_INDEPENDENT_CODE ON
-        BUILD_RPATH_USE_ORIGIN ON
-        LINK_SEARCH_START_STATIC ON
-        LINK_SEARCH_END_STATIC ON
-        LIBRARY_OUTPUT_DIRECTORY "$<1:${GUBBINS_OUTPUT_DIR}>"
-        RUNTIME_OUTPUT_DIRECTORY "$<1:${GUBBINS_OUTPUT_DIR}>"
-        PDB_OUTPUT_DIRECTORY "$<1:${GUBBINS_OUTPUT_DIR}>"
-        PREFIX "lib"
-        OUTPUT_NAME "gubbins${GUBBINS_GODOTCPP_SUFFIX}"
-)
 
 if(GUBBINS_BUILD_TESTS)
     enable_testing()
