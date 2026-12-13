@@ -1,0 +1,11 @@
+# Build output lives outside the source tree; these catch an accidental in-tree build.
+/build/
+/out/
+/addons/gubbins/bin/
+/project/addons/
+/project/.godot/
+__pycache__/
+*.pyc
+.vs/
+.vscode/
+*.user

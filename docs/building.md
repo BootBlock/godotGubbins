@@ -1,0 +1,37 @@
+# Building godotGubbins from source
+
+## Requirements
+
+- Godot 4.8 (to run the sample project).
+- CMake 3.28 or later and Ninja.
+- A C++20 compiler: MSVC 19.40 or later (Visual Studio 2022 17.10 or later) on Windows; GCC 13 or later or
+  Clang 18 or later on Linux. The build refuses an older compiler.
+- Python 3.11 or later (godot-cpp's binding generator and the repository's tools).
+
+## Steps
+
+1. Clone with the submodule: `git clone --recurse-submodules https://github.com/BootBlock/godotGubbins.git`
+   (or run `git submodule update --init` in an existing clone).
+2. Configure into a folder outside the source tree. On Windows, run this from a
+   "x64 Native Tools" prompt so MSVC is found:
+
+   ```
+   cmake -S . -B <build folder> -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGODOTCPP_TARGET=template_debug
+   ```
+
+   Use `-DCMAKE_BUILD_TYPE=Release -DGODOTCPP_TARGET=template_release` for a release library.
+3. Build: `cmake --build <build folder> --parallel <jobs>`. The library is written to
+   `<build folder>/addons/gubbins/bin/`.
+4. Try it in the sample project: `python tools/stage_project.py --bin <build folder>/addons/gubbins/bin`,
+   then open `project/` in Godot 4.8, or run its checks headless:
+
+   ```
+   godot --headless --path project --import
+   godot --headless --path project --script res://tests/run_tests.gd
+   ```
+
+## The engine API
+
+The build always targets the Godot 4.8 API: `GODOTCPP_API_VERSION` is fixed at `4.8`, and the
+pinned godot-cpp commit carries that API file. CI compares it with the API dumped from the official
+Godot 4.8 binary (`tools/check_api.py`).

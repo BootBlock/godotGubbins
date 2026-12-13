@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuse personal data in the commit message.
+. "$(git rev-parse --show-toplevel)/.githooks/find-python.sh"
+exec "$PYTHON" "$(git rev-parse --show-toplevel)/tools/pii_scan.py" --message "$1"

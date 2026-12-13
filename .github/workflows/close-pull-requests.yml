@@ -1,0 +1,37 @@
+name: Close outside pull requests
+
+# godotGubbins takes issues, not code. This closes any pull request from anyone but the
+# maintainer, kindly, with a pointer to the issue forms. It never checks out or runs the pull
+# request's code: pull_request_target runs this repository's own workflow and tools.
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Decide
+        id: decide
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 tools/pr_policy.py --author "$AUTHOR" --repository "$REPOSITORY" > "$RUNNER_TEMP/decision.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); open(sys.argv[2],"w").write(d["comment"]); print("close=" + ("true" if d["close"] else "false"))' \
+            "$RUNNER_TEMP/decision.json" "$RUNNER_TEMP/comment.md" >> "$GITHUB_OUTPUT"
+      - name: Close with a pointer to issues
+        if: steps.decide.outputs.close == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh pr close "$NUMBER" --repo "$REPOSITORY" --comment "$(cat "$RUNNER_TEMP/comment.md")"

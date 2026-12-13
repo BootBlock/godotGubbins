@@ -1,0 +1,54 @@
+name: Performance problem
+description: godotGubbins measured or advised something that looks wrong, or your game has a problem it did not catch.
+labels: ["performance"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Evidence helps most: measurements, a capture or trace, screenshots, and the steps that show the
+        problem. Once godotGubbins can export an evidence bundle and copy a prompt for a finding, attach
+        those too. Please remove anything personal (names, local paths, machine names) before you attach
+        it.
+  - type: input
+    id: version
+    attributes:
+      label: godotGubbins version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: godot
+    attributes:
+      label: Godot version and renderer
+      placeholder: 4.8.stable, Forward+
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware class
+      description: CPU class and core count, GPU and its memory, RAM. Classes only, never serial numbers.
+      placeholder: 8-core desktop CPU, 8 GB mid-range GPU, 32 GB RAM
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: The figure, verdict or advice that looks wrong, or the problem the suite did not catch.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: |
+        Attach your measurements, a capture or trace, or screenshots (or the suite's evidence bundle or
+        copied prompt, once it can make them).
+        Drag files into this box to attach them.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected

@@ -1,0 +1,35 @@
+name: Feature request
+description: Something godotGubbins could do to help you measure, understand or fix your game's performance.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The problem or question you have, in your own game. This matters more than a proposed solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you picture godotGubbins helping, if you have an idea.
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today
+      description: Other tools or workarounds you use for this now.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Redline panel or overlay
+        - Diagnosis and guidance
+        - Prompts for an agent
+        - Capture and export
+        - System counters
+        - GDExtension advisor
+        - Something new
+    validations:
+      required: true

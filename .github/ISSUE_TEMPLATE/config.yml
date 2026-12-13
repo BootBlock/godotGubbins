@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How godotGubbins takes contributions
+    url: https://github.com/BootBlock/godotGubbins/blob/main/CONTRIBUTING.md
+    about: Issues are welcome; pull requests are closed automatically. This explains why.

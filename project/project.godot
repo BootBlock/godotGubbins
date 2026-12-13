@@ -1,0 +1,13 @@
+; The godotGubbins sample and test project. tools/stage_project.py copies the addon and its
+; built libraries into addons/gubbins/ here; that copy is never committed.
+
+config_version=5
+
+[application]
+
+config/name="godotGubbins sample"
+config/features=PackedStringArray("4.8")
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

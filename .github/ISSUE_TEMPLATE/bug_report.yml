@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in godotGubbins does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Please remove anything personal (names, local paths, machine
+        names) from what you paste.
+  - type: input
+    id: version
+    attributes:
+      label: godotGubbins version
+      description: From `GubbinsInfo.get_version()`, or the release you installed.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: godot
+    attributes:
+      label: Godot version
+      placeholder: 4.8.stable
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows x86_64
+        - Linux x86_64
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Build
+      options:
+        - Editor
+        - Debug export
+        - Release export
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest steps that show it. A minimal project helps most.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or errors
+      description: Any error text from Godot's output panel or console.
+      render: text
