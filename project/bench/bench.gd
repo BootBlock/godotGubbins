@@ -2,8 +2,15 @@
 ## fixture an A/B run of the suite measures on (each condition in a process of its own), not a general benchmark.
 ##
 ## Run: godot --path project res://bench/bench.tscn -- [--duration=<seconds>] [--warm-up=<seconds>] [--report=<file>]
+##     [--redline=none|opened-closed|open|overlay] [--tab=<index>] [--graphs=shader|polyline] [--capture=<png file>]
 ## It quits when the run ends, with exit code 0 when it timed frames and 1 when it timed none. The report is JSON: the
-## settings, the frame and work figures, and the machine's memory as the run ended.
+## settings, the frame and work figures, the machine's memory as the run ended, and Redline's condition with the
+## board's own time and the text it wrote a second. The board's time is also timed each frame: its figures, and the
+## frames over the plan's peak target with the texts each one shaped, which tell a burst of text from anything else.
+##
+## Redline's conditions, the A/B of tools/redline_ab.py: none (never made), opened-closed (made, shown for a moment,
+## then hidden for the whole run), open (the panel shown on the tab given), overlay (the compact overlay of the shared
+## pins). --capture saves the window's last frame, for a look at the panel or overlay as it draws.
 extends Node3D
 
 const DEFAULT_DURATION_S := 20.0
@@ -17,6 +24,9 @@ const SPACING := 3.0
 const PATH_RADIUS := 26.0
 const PATH_HEIGHT := 9.0
 const LAP_S := 20.0
+## The plan's peak target for the board's own time a frame, and how many frames over it the report lists.
+const PEAK_TARGET_USEC := 50
+const OVER_PEAK_LISTED := 32
 
 @onready var _camera: Camera3D = %Camera
 @onready var _props: Node3D = %Props
@@ -30,6 +40,16 @@ var _sampler: GubbinsSampler
 var _frames := GubbinsRunStats.new()
 var _work := GubbinsRunStats.new()
 var _measuring := false
+var _redline := "none"
+var _tab := 0
+var _graphs := 0
+var _capture_path := ""
+var _board: GubbinsBoard
+var _writes_at_start := 0
+## The board's own time each measured frame, in milliseconds, and the frames over the peak target: [microseconds, texts].
+var _self := GubbinsRunStats.new()
+var _over_peak: Array[PackedInt64Array] = []
+var _writes_seen := 0
 
 
 func _ready() -> void:
@@ -39,6 +59,7 @@ func _ready() -> void:
 	_place_props()
 	_probes = GubbinsProbes.get_shared()
 	_sampler = _probes.acquire_sampler()
+	_make_redline()
 
 
 func _process(delta: float) -> void:
@@ -53,8 +74,23 @@ func _process(delta: float) -> void:
 		GubbinsMachineMemory.in_use_bytes()
 		_sampler.attach_run(GubbinsSampler.PART_FRAME, _frames)
 		_sampler.attach_run(GubbinsSampler.PART_WORK, _work)
+		if _board != null:
+			_writes_at_start = _board.get_text_writes()
+			_writes_seen = _writes_at_start
 	elif _measuring and _elapsed_s >= _warm_up_s + _duration_s:
 		_finish()
+	elif _measuring and _board != null:
+		_time_board()
+
+
+## Records the board's time in its last frame (it is processed after this node, its ancestor), with the texts it shaped.
+func _time_board() -> void:
+	var cost := _board.get_last_self_time_usec()
+	var writes := _board.get_text_writes()
+	_self.add(cost / 1000.0)
+	if cost > PEAK_TARGET_USEC and _over_peak.size() < OVER_PEAK_LISTED:
+		_over_peak.append(PackedInt64Array([cost, writes - _writes_seen]))
+	_writes_seen = writes
 
 
 ## Sizes the runs for the whole measured time at twice the warm-up's frame rate, so they grow during the run only if
@@ -64,6 +100,7 @@ func _reserve_runs() -> void:
 	var frames := int(ceilf(maxf(rate, 60.0) * 2.0 * _duration_s))
 	_frames.reserve(frames)
 	_work.reserve(frames)
+	_self.reserve(frames)
 
 
 func _read_arguments() -> void:
@@ -76,6 +113,36 @@ func _read_arguments() -> void:
 				_warm_up_s = maxf(float(parts[1]), 0.0)
 			"--report":
 				_report_path = parts[1]
+			"--redline":
+				_redline = parts[1]
+			"--tab":
+				_tab = int(parts[1])
+			"--graphs":
+				_graphs = 1 if parts[1] == "polyline" else 0
+			"--capture":
+				_capture_path = parts[1]
+
+
+## Makes the board of the condition asked for, in a layer of its own over the scene.
+func _make_redline() -> void:
+	if _redline == "none":
+		return
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	if _redline == "overlay":
+		_board = GubbinsOverlay.new()
+	else:
+		var panel := GubbinsPanelView.new()
+		panel.position = Vector2(16, 16)
+		panel.size = Vector2(440, 760)
+		panel.current_tab = _tab
+		_board = panel
+	_board.graph_renderer = _graphs
+	layer.add_child(_board)
+	if _redline == "opened-closed":
+		for frame in 3:
+			await get_tree().process_frame
+		_board.visible = false
 
 
 func _place_props() -> void:
@@ -103,6 +170,9 @@ func _place_props() -> void:
 
 func _finish() -> void:
 	set_process(false)
+	if not _capture_path.is_empty():
+		DirAccess.make_dir_recursive_absolute(_capture_path.get_base_dir())
+		get_viewport().get_texture().get_image().save_png(_capture_path)
 	_sampler.detach_run(_frames)
 	_sampler.detach_run(_work)
 	_probes.release_sampler()
@@ -115,6 +185,7 @@ func _finish() -> void:
 		"library": GubbinsInfo.get_feature_tag(),
 		"frame_ms": _figures(_frames),
 		"work_ms": _figures(_work),
+		"redline": _redline_report(),
 		"machine_memory": {
 			"physical_bytes": GubbinsMachineMemory.physical_bytes(),
 			"in_use_bytes": GubbinsMachineMemory.in_use_bytes(),
@@ -127,6 +198,20 @@ func _finish() -> void:
 	else:
 		file.store_string(JSON.stringify(report, "\t"))
 	get_tree().quit(0 if _frames.count() > 0 else 1)
+
+
+func _redline_report() -> Dictionary:
+	var report := {"condition": _redline, "tab": _tab, "graphs": "polyline" if _graphs == 1 else "shader"}
+	if _board != null:
+		report["active"] = _board.is_active()
+		report["rows"] = _board.get_row_count()
+		# The board's own time over the run's last 10 seconds.
+		report["self_mean_usec"] = _board.get_self_time_mean_usec()
+		report["self_worst_usec"] = _board.get_self_time_worst_usec()
+		report["text_writes_per_second"] = (_board.get_text_writes() - _writes_at_start) / _duration_s
+		report["self_ms"] = _figures(_self)
+		report["over_peak"] = _over_peak.map(func(frame: PackedInt64Array) -> Array: return Array(frame))
+	return report
 
 
 func _figures(run: GubbinsRunStats) -> Dictionary:

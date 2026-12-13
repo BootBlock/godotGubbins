@@ -1,0 +1,201 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include <godot_cpp/classes/control.hpp>
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/rect2.hpp>
+#include <godot_cpp/variant/rid.hpp>
+
+#include "core/default_palette.h"
+#include "core/draw/canvas_item.h"
+#include "core/draw/graph_strip.h"
+#include "core/draw/text_cell.h"
+#include "core/figures/figure_catalogue.h"
+#include "core/gubbins_host.h"
+#include "core/gubbins_probes.h"
+#include "core/logic/graph_scale.h"
+#include "core/logic/rate_clock.h"
+#include "core/logic/self_time.h"
+#include "modules/redline/gubbins_pins.h"
+
+namespace gubbins {
+
+/// What the panel and the overlay share: a list of figures shown as rows (a value, a graph or a heading, each in canvas
+/// items of its own), read at each figure's own rate while the board is shown, and nothing at all while it is not.
+///
+/// While it is hidden, out of the tree, or its module is off, a board processes nothing, holds no probe and no
+/// sampler, polls no source and listens to no host: its only cost is its existence. Shown, each frame costs a clock
+/// comparison a rate; a due rate reads only its rows in view, and a row records its item only when what it shows
+/// changed. The board times its own work (`get_self_time_mean_usec`, over the last 10 seconds).
+class GubbinsBoard : public godot::Control {
+	GDCLASS(GubbinsBoard, godot::Control)
+
+protected:
+	static void _bind_methods();
+	void _notification(int p_what);
+
+public:
+	/// The module whose switch turns every board off.
+	static constexpr const char *MODULE = "redline";
+
+	GubbinsBoard();
+	~GubbinsBoard() override;
+
+	void _process(double p_delta) override;
+
+	/// Whether it is shown and working.
+	bool is_active() const { return active_; }
+
+	/// Its own time a frame, in microseconds: the mean and the worst of the last 10 seconds.
+	double get_self_time_mean_usec() const;
+	int64_t get_self_time_worst_usec() const;
+	/// Its own time in the last frame it worked, in microseconds, for a harness that times every frame.
+	int64_t get_last_self_time_usec() const { return last_self_usec_; }
+	/// The texts it has shaped since it was made: a still scene shapes none.
+	int64_t get_text_writes() const { return text_writes_; }
+	/// The rows it shows.
+	int64_t get_row_count() const { return static_cast<int64_t>(rows_.size()); }
+
+	/// The size of its text and spacing, as a share of the theme's.
+	void set_ui_scale(float scale);
+	float get_ui_scale() const { return ui_scale_; }
+
+	/// The probes it holds the sampler and the render time through: the game's shared set unless a test gives its own.
+	void set_probes(const godot::Ref<GubbinsProbes> &probes);
+	godot::Ref<GubbinsProbes> get_probes() const { return probes_; }
+
+	/// The figures pinned to the overlay: the game's shared set (`GubbinsPins.get_shared`) unless one is given.
+	void set_pins(const godot::Ref<GubbinsPins> &pins);
+	godot::Ref<GubbinsPins> get_pins() const;
+
+	/// How its graphs are drawn (`GraphStrip::Renderer`): the renderer spike of stage G2.
+	void set_graph_renderer(int32_t renderer);
+	int32_t get_graph_renderer() const { return static_cast<int32_t>(graph_renderer_); }
+
+protected:
+	/// One figure the board shows.
+	struct Row {
+		godot::String id;
+		/// The figure, or nothing for an id no one knows (shown as such).
+		std::optional<Figure> figure;
+		draw::TextCell label;
+		draw::TextCell value;
+		draw::GraphStrip graph;
+		logic::GraphScale scale;
+		/// The figure's budget at the tier in force, read when the board is built or its host changes.
+		double budget = 0.0;
+		/// Where it sits in its parent item, laid out by the board's subclass.
+		godot::Rect2 rect;
+		/// Whether it is in view: a row out of view reads and records nothing.
+		bool in_view = true;
+
+		FigureKind kind() const { return figure.has_value() ? figure->kind : FigureKind::VALUE; }
+	};
+
+	/// Shows the figures `ids`, in order; built at once when the board is active, else when it next is.
+	void set_items(const godot::PackedStringArray &ids);
+	const godot::PackedStringArray &items() const { return items_; }
+
+	/// The item the rows are made under; a board that scrolls or clips gives its own.
+	virtual godot::RID rows_parent() const { return get_canvas_item(); }
+	/// Lays out the rows (sets each one's `rect` and `in_view`, and moves its cells); called after a build, a resize
+	/// and a restyle.
+	virtual void place_rows() = 0;
+	/// Just before the board starts working: a subclass sets its items (`set_items`), so the first build is the only one.
+	virtual void on_activating() {}
+	/// After the rows are built: a subclass makes its own items.
+	virtual void on_built() {}
+	/// Each frame the board works, after the due rows: a subclass refreshes its own items (its footer, say).
+	virtual void on_worked(int64_t /*now_usec*/) {}
+	/// When the board starts or stops working.
+	virtual void on_active_changed(bool /*active*/) {}
+	/// When the pins change while the board works (and once when it is given new pins while it works).
+	virtual void on_pins_changed() {}
+
+	/// Moves a row's cells to its `rect` (label at the left, value right-aligned to the rect's right edge) and shows or
+	/// hides it; a row in view is read at once.
+	void place_row(Row &row, bool in_view);
+	/// Reads and shows `row` now.
+	void refresh(Row &row, int64_t now_usec);
+	/// Rebuilds the rows from `items()` now (when active).
+	void rebuild();
+
+	const draw::TextStyle &text_style() const { return style_; }
+	const godot::Color &colour(PaletteRole role) const { return colours_[role]; }
+	float scaled(float units) const { return units * ui_scale_; }
+	/// The height of one line of text in the board's style.
+	float line_height() const { return line_height_; }
+	/// The height `row` takes: a line, and a graph's own height at `graph_share` of its figure's.
+	float row_height(const Row &row, float graph_share = 1.0f) const {
+		return row.kind() == FigureKind::GRAPH ? line_height_ + scaled(row.figure->height * graph_share) : line_height_;
+	}
+	/// Draws the board's background over `size`, or none when not `shown`.
+	void draw_background(const godot::Vector2 &size, bool shown);
+	/// The widest label of the rows built.
+	float widest_label() const;
+	/// The width a value takes at most, in the board's style.
+	float value_width() const { return value_width_; }
+	std::vector<Row> &rows() { return rows_; }
+	const std::vector<Row> &rows() const { return rows_; }
+	const godot::Ref<GubbinsHost> &host() const { return host_; }
+	/// Counts a text a subclass shaped of its own.
+	void count_text_write() { ++text_writes_; }
+
+private:
+	/// A rate the board reads at, and the rows and sources read at it.
+	struct RateGroup {
+		logic::RateClock clock{ 0 };
+		std::vector<std::uint32_t> rows;
+		std::vector<godot::Ref<GubbinsSource>> sources;
+	};
+
+	void update_activity(bool leaving = false);
+	void show_sources(bool shown);
+	void build();
+	void read_host();
+	void hold_probes();
+	void let_go_of_probes();
+	void on_host_changed();
+	void relay_pins_changed();
+	void refresh_value(Row &row, const FigureContext &context);
+	void refresh_graph(Row &row);
+	FigureContext context() const;
+
+	godot::PackedStringArray items_;
+	std::vector<Row> rows_;
+	std::vector<RateGroup> groups_;
+
+	godot::Ref<GubbinsHost> host_;
+	mutable godot::Ref<GubbinsPins> pins_;
+	/// Under every other item the board makes.
+	draw::CanvasItem background_;
+	godot::Ref<GubbinsProbes> probes_;
+	godot::Ref<GubbinsSampler> sampler_;
+	godot::RID render_time_viewport_;
+	std::int64_t sources_revision_ = -1;
+
+	draw::TextStyle style_;
+	std::array<godot::Color, ROLE_MAX> colours_{};
+	draw::GraphColours graph_colours_{};
+	double warning_share_ = GubbinsBudget::DEFAULT_WARNING_SHARE;
+	float ui_scale_ = 1.0f;
+	float line_height_ = 0.0f;
+	float value_width_ = 0.0f;
+	draw::GraphStrip::Renderer graph_renderer_ = draw::GraphStrip::Renderer::SHADER;
+
+	logic::SelfTime self_time_;
+	std::int64_t last_self_usec_ = 0;
+	std::int64_t text_writes_ = 0;
+	bool module_on_ = false;
+	bool active_ = false;
+	bool built_ = false;
+	bool dirty_ = true;
+};
+
+} // namespace gubbins

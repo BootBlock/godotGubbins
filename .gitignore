@@ -9,3 +9,4 @@ __pycache__/
 .vs/
 .vscode/
 *.user
+/project/override.cfg

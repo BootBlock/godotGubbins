@@ -1,0 +1,479 @@
+#include "core/figures/figure_catalogue.h"
+
+#include <array>
+#include <cstddef>
+#include <limits>
+#include <utility>
+#include <vector>
+
+#include <godot_cpp/classes/performance.hpp>
+#include <godot_cpp/classes/rendering_server.hpp>
+
+#include "core/gubbins_host.h"
+#include "core/gubbins_machine_memory.h"
+#include "core/text.h"
+
+namespace gubbins {
+
+namespace {
+
+using godot::Performance;
+using logic::ValueUnit;
+
+constexpr double NOT_READ = std::numeric_limits<double>::quiet_NaN();
+
+/// A part of the frame a statistic is read for: its id, its label and what it is.
+struct PartEntry {
+	std::string_view id;
+	GubbinsSampler::Part part;
+	std::string_view label;
+	std::string_view tooltip;
+	std::string_view budget;
+};
+
+constexpr std::array<PartEntry, 5> PARTS{ {
+		{ "frame", GubbinsSampler::PART_FRAME, "Frame",
+				"The whole frame, from one process step to the next: the work and any wait for the frame cap, vertical "
+				"sync or the display.",
+				"frame_ms" },
+		{ "work", GubbinsSampler::PART_WORK, "Work",
+				"Physics, process and draw together: what the main thread spent on the frame.", "work_ms" },
+		{ "physics", GubbinsSampler::PART_PHYSICS, "Physics", "The frame's physics steps.", "physics_ms" },
+		{ "process", GubbinsSampler::PART_PROCESS, "Process", "The frame's process step: scripts and nodes.",
+				"process_ms" },
+		{ "draw", GubbinsSampler::PART_DRAW, "Draw", "The frame's draw, on the main thread.", "draw_ms" },
+} };
+
+/// A statistic of a part: its id suffix, its label and what it is.
+struct StatisticEntry {
+	std::string_view id;
+	Statistic statistic;
+	std::string_view label;
+	std::string_view tooltip;
+};
+
+constexpr std::array<StatisticEntry, 8> STATISTICS{ {
+		{ "last", Statistic::LAST, "now", "The latest frame." },
+		{ "mean", Statistic::MEAN, "mean", "The mean of the last 1,200 frames." },
+		{ "worst", Statistic::WORST, "worst", "The longest of the last 1,200 frames." },
+		{ "p50", Statistic::P50, "median", "Half of the last 1,200 frames took no longer." },
+		{ "p95", Statistic::P95, "p95", "95 % of the last 1,200 frames took no longer." },
+		{ "p99", Statistic::P99, "p99", "99 % of the last 1,200 frames took no longer." },
+		{ "low_1", Statistic::LOW_1, "1 % low", "The mean of the slowest 1 % of the last 1,200 frames." },
+		{ "low_01", Statistic::LOW_01, "0.1 % low", "The mean of the slowest 0.1 % of the last 1,200 frames." },
+} };
+
+/// A named value.
+struct ValueEntry {
+	std::string_view id;
+	FigureSource source;
+	std::int32_t monitor;
+	double scale;
+	ValueUnit unit;
+	std::int32_t precision;
+	std::int64_t interval_usec;
+	bool higher_is_worse;
+	std::string_view budget;
+	std::string_view label;
+	std::string_view tooltip;
+};
+
+constexpr ValueEntry monitor_entry(std::string_view id, Performance::Monitor monitor, ValueUnit unit,
+		std::string_view budget, std::string_view label, std::string_view tooltip) {
+	return { id, FigureSource::MONITOR, static_cast<std::int32_t>(monitor), 1.0, unit,
+		unit == ValueUnit::BYTES ? 1 : 0, COUNT_INTERVAL_USEC, true, budget, label, tooltip };
+}
+
+constexpr std::array<ValueEntry, 32> VALUES{ {
+		{ "fps", FigureSource::FRAMES_PER_SECOND, 0, 1.0, ValueUnit::FRAMES_PER_SECOND, 0, FRAME_INTERVAL_USEC, false,
+				"fps", "Frames a second", "Frames a second, from the mean frame time of the last 1,200 frames." },
+		{ "gpu", FigureSource::RENDER_GPU, 0, 1.0, ValueUnit::MILLISECONDS, 2, FRAME_INTERVAL_USEC, true, "gpu_ms",
+				"GPU", "The time the GPU spent drawing the viewport's last measured frame." },
+		{ "render_cpu", FigureSource::RENDER_CPU, 0, 1.0, ValueUnit::MILLISECONDS, 2, FRAME_INTERVAL_USEC, true,
+				"render_cpu_ms", "Render CPU",
+				"The time the rendering server's CPU side spent preparing the viewport's last measured frame." },
+		monitor_entry("static_memory", Performance::MEMORY_STATIC, ValueUnit::BYTES, "static_memory_bytes",
+				"Engine memory", "The memory the engine's own allocator holds."),
+		monitor_entry("video_memory", Performance::RENDER_VIDEO_MEM_USED, ValueUnit::BYTES, "video_memory_bytes",
+				"Video memory", "The video memory the renderer holds: textures, buffers and the rest."),
+		monitor_entry("texture_memory", Performance::RENDER_TEXTURE_MEM_USED, ValueUnit::BYTES, "texture_memory_bytes",
+				"Texture memory", "The video memory textures hold."),
+		monitor_entry("buffer_memory", Performance::RENDER_BUFFER_MEM_USED, ValueUnit::BYTES, "buffer_memory_bytes",
+				"Buffer memory", "The video memory buffers hold."),
+		monitor_entry("objects", Performance::OBJECT_COUNT, ValueUnit::COUNT, "objects", "Objects",
+				"The objects alive: nodes, resources and every other object."),
+		monitor_entry("resources", Performance::OBJECT_RESOURCE_COUNT, ValueUnit::COUNT, "resources", "Resources",
+				"The resources loaded or made."),
+		monitor_entry("nodes", Performance::OBJECT_NODE_COUNT, ValueUnit::COUNT, "nodes", "Nodes",
+				"The nodes alive, in the scene tree or not."),
+		monitor_entry("orphan_nodes", Performance::OBJECT_ORPHAN_NODE_COUNT, ValueUnit::COUNT, "orphan_nodes",
+				"Orphan nodes", "Nodes outside the scene tree: a count that keeps rising is a leak."),
+		monitor_entry("objects_drawn", Performance::RENDER_TOTAL_OBJECTS_IN_FRAME, ValueUnit::COUNT, "objects_drawn",
+				"Objects drawn", "The objects the last frame drew, every pass counted."),
+		monitor_entry("primitives", Performance::RENDER_TOTAL_PRIMITIVES_IN_FRAME, ValueUnit::COUNT, "primitives",
+				"Primitives", "The triangles, lines and points the last frame drew, every pass counted."),
+		monitor_entry("draw_calls", Performance::RENDER_TOTAL_DRAW_CALLS_IN_FRAME, ValueUnit::COUNT, "draw_calls",
+				"Draw calls", "The draw calls of the last frame, every pass counted."),
+		monitor_entry("physics_3d_active", Performance::PHYSICS_3D_ACTIVE_OBJECTS, ValueUnit::COUNT,
+				"physics_3d_active", "3D bodies awake", "The 3D physics bodies awake (not sleeping)."),
+		monitor_entry("physics_3d_pairs", Performance::PHYSICS_3D_COLLISION_PAIRS, ValueUnit::COUNT,
+				"physics_3d_pairs", "3D collision pairs", "The pairs of 3D bodies the physics tests for contact."),
+		monitor_entry("physics_3d_islands", Performance::PHYSICS_3D_ISLAND_COUNT, ValueUnit::COUNT,
+				"physics_3d_islands", "3D islands", "The groups of touching 3D bodies the physics solves together."),
+		monitor_entry("physics_2d_active", Performance::PHYSICS_2D_ACTIVE_OBJECTS, ValueUnit::COUNT,
+				"physics_2d_active", "2D bodies awake", "The 2D physics bodies awake (not sleeping)."),
+		monitor_entry("physics_2d_pairs", Performance::PHYSICS_2D_COLLISION_PAIRS, ValueUnit::COUNT,
+				"physics_2d_pairs", "2D collision pairs", "The pairs of 2D bodies the physics tests for contact."),
+		monitor_entry("physics_2d_islands", Performance::PHYSICS_2D_ISLAND_COUNT, ValueUnit::COUNT,
+				"physics_2d_islands", "2D islands", "The groups of touching 2D bodies the physics solves together."),
+		monitor_entry("navigation_maps", Performance::NAVIGATION_ACTIVE_MAPS, ValueUnit::COUNT, "navigation_maps",
+				"Navigation maps", "The navigation maps in use, 2D and 3D."),
+		monitor_entry("navigation_agents", Performance::NAVIGATION_AGENT_COUNT, ValueUnit::COUNT, "navigation_agents",
+				"Navigation agents", "The navigation agents, 2D and 3D."),
+		monitor_entry("navigation_polygons", Performance::NAVIGATION_POLYGON_COUNT, ValueUnit::COUNT,
+				"navigation_polygons", "Navigation polygons", "The polygons of every navigation map, 2D and 3D."),
+		monitor_entry("compiles_canvas", Performance::PIPELINE_COMPILATIONS_CANVAS, ValueUnit::COUNT,
+				"compiles_canvas", "Canvas", "Pipelines compiled for 2D and the interface since the game started."),
+		monitor_entry("compiles_mesh", Performance::PIPELINE_COMPILATIONS_MESH, ValueUnit::COUNT, "compiles_mesh",
+				"Mesh", "Pipelines compiled as meshes loaded since the game started."),
+		monitor_entry("compiles_surface", Performance::PIPELINE_COMPILATIONS_SURFACE, ValueUnit::COUNT,
+				"compiles_surface", "Surface", "Pipelines compiled as surfaces were added since the game started."),
+		monitor_entry("compiles_draw", Performance::PIPELINE_COMPILATIONS_DRAW, ValueUnit::COUNT, "compiles_draw",
+				"While drawing",
+				"Pipelines compiled while a frame was drawn, since the game started: each one can stall that frame."),
+		monitor_entry("compiles_specialisation", Performance::PIPELINE_COMPILATIONS_SPECIALIZATION, ValueUnit::COUNT,
+				"compiles_specialisation", "Specialisation",
+				"Specialised pipelines compiled since the game started, on worker threads."),
+		{ "audio_latency", FigureSource::MONITOR, static_cast<std::int32_t>(Performance::AUDIO_OUTPUT_LATENCY), 1000.0,
+				ValueUnit::MILLISECONDS, 1, COUNT_INTERVAL_USEC, true, "audio_latency_ms", "Audio latency",
+				"The audio output's latency." },
+		{ "machine_in_use", FigureSource::MACHINE_IN_USE, 0, 1.0, ValueUnit::BYTES, 1, MACHINE_INTERVAL_USEC, true,
+				"machine_in_use_bytes", "Machine RAM in use",
+				"The machine's physical memory in use, by every process: read on a worker thread once a second." },
+		{ "machine_available", FigureSource::MACHINE_AVAILABLE, 0, 1.0, ValueUnit::BYTES, 1, MACHINE_INTERVAL_USEC,
+				false, "machine_available_bytes", "Machine memory available",
+				"The memory a new allocation can take without growing the swap: read on a worker thread once a "
+				"second." },
+		monitor_entry("streaming_texture_memory", Performance::RENDER_STREAMING_TEXTURE_MEM_USED, ValueUnit::BYTES,
+				"streaming_texture_memory_bytes", "Streamed textures", "The video memory streamed textures hold."),
+} };
+
+/// A graph: its id, its series, how it draws them and the budget it draws as a line.
+struct GraphEntry {
+	std::string_view id;
+	std::uint32_t series;
+	GraphStyle style;
+	std::string_view budget;
+	std::string_view label;
+	std::string_view tooltip;
+};
+
+constexpr std::uint32_t bit_of(GubbinsSampler::Part part) {
+	return 1u << static_cast<std::uint32_t>(part);
+}
+
+constexpr std::array<GraphEntry, 3> GRAPHS{ {
+		{ "graph.frame", bit_of(GubbinsSampler::PART_FRAME), GraphStyle::LINE, "frame_ms", "Frame time",
+				"Each frame's time, newest on the right, against the frame budget." },
+		{ "graph.work", bit_of(GubbinsSampler::PART_WORK), GraphStyle::LINE, "work_ms", "Work",
+				"Each frame's work (physics, process and draw), newest on the right, against the work budget." },
+		{ "graph.parts",
+				bit_of(GubbinsSampler::PART_PHYSICS) | bit_of(GubbinsSampler::PART_PROCESS) |
+						bit_of(GubbinsSampler::PART_DRAW),
+				GraphStyle::STACKED, "work_ms", "Frame parts",
+				"Each frame's physics, process and draw, stacked, newest on the right, against the work budget." },
+} };
+
+/// The height of a graph, in the view's units before its scale.
+constexpr float GRAPH_HEIGHT = 72.0f;
+
+/// A heading: its id and its text.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 8> HEADINGS{ {
+		{ "heading.timing", "Timing" },
+		{ "heading.rendering", "Rendering" },
+		{ "heading.memory", "Memory" },
+		{ "heading.objects", "Objects" },
+		{ "heading.physics", "Physics" },
+		{ "heading.navigation", "Navigation" },
+		{ "heading.pipelines", "Pipeline compiles" },
+		{ "heading.machine", "Machine" },
+} };
+
+/// The registered sources, in the order they were registered.
+struct RegisteredSource {
+	godot::StringName key;
+	godot::Ref<GubbinsSource> source;
+};
+
+std::vector<RegisteredSource> &sources() {
+	static std::vector<RegisteredSource> held;
+	return held;
+}
+
+std::int64_t &sources_revision() {
+	static std::int64_t revision = 0;
+	return revision;
+}
+
+godot::String translated(const GubbinsHost &host, std::string_view text) {
+	return host.translate(godot::StringName(string_of(text)));
+}
+
+std::optional<Figure> resolve_sampled(std::string_view id, const GubbinsHost &host) {
+	const std::size_t dot = id.find('.');
+	if (dot == std::string_view::npos) {
+		return std::nullopt;
+	}
+	const std::string_view part_id = id.substr(0, dot);
+	const std::string_view statistic_id = id.substr(dot + 1);
+	for (const PartEntry &part : PARTS) {
+		if (part.id != part_id) {
+			continue;
+		}
+		for (const StatisticEntry &statistic : STATISTICS) {
+			if (statistic.id != statistic_id) {
+				continue;
+			}
+			Figure figure;
+			figure.source = FigureSource::SAMPLER;
+			figure.part = part.part;
+			figure.statistic = statistic.statistic;
+			figure.unit = ValueUnit::MILLISECONDS;
+			figure.precision = 2;
+			figure.interval_usec = FRAME_INTERVAL_USEC;
+			figure.budget = godot::StringName(string_of(part.budget));
+			figure.label = translated(host, part.label) + " " + translated(host, statistic.label);
+			figure.tooltip = translated(host, part.tooltip) + "\n" + translated(host, statistic.tooltip);
+			return figure;
+		}
+	}
+	return std::nullopt;
+}
+
+std::optional<Figure> resolve_source_row(std::string_view id, const GubbinsHost &host) {
+	const std::size_t slash = id.find('/');
+	if (slash == std::string_view::npos) {
+		return std::nullopt;
+	}
+	const godot::Ref<GubbinsSource> source = figure_source(godot::StringName(string_of(id.substr(0, slash))));
+	if (source.is_null()) {
+		return std::nullopt;
+	}
+	const godot::StringName row_id(string_of(id.substr(slash + 1)));
+	const godot::TypedArray<GubbinsRowSpec> rows = source->get_rows();
+	for (int64_t index = 0; index < rows.size(); ++index) {
+		const godot::Ref<GubbinsRowSpec> spec = rows[index];
+		if (spec.is_null() || spec->get_id() != row_id) {
+			continue;
+		}
+		Figure figure;
+		figure.source = FigureSource::SOURCE_ROW;
+		figure.source_object = source;
+		figure.row = static_cast<std::int32_t>(index);
+		figure.unit = static_cast<ValueUnit>(spec->get_unit());
+		figure.precision = spec->get_precision();
+		figure.higher_is_worse = spec->get_unit() != GubbinsRowSpec::UNIT_FRAMES_PER_SECOND;
+		figure.interval_usec = source->get_interval_usec();
+		figure.budget = spec->get_budget_figure();
+		figure.label = host.translate(spec->get_label_key());
+		if (!spec->get_tooltip_key().is_empty()) {
+			figure.tooltip = host.translate(spec->get_tooltip_key());
+		}
+		return figure;
+	}
+	return std::nullopt;
+}
+
+double read_sampled(const Figure &figure, const GubbinsSampler &sampler) {
+	const logic::RollingStats &rolling = sampler.rolling(figure.part);
+	if (rolling.count() == 0) {
+		return NOT_READ;
+	}
+	switch (figure.statistic) {
+		case Statistic::LAST:
+			return static_cast<double>(sampler.history(figure.part).newest());
+		case Statistic::MEAN:
+			return rolling.mean();
+		case Statistic::WORST:
+			return static_cast<double>(rolling.worst());
+		case Statistic::P50:
+			return static_cast<double>(rolling.percentile(0.5));
+		case Statistic::P95:
+			return static_cast<double>(rolling.percentile(0.95));
+		case Statistic::P99:
+			return static_cast<double>(rolling.percentile(0.99));
+		case Statistic::LOW_1:
+			return static_cast<double>(rolling.low(0.01));
+		case Statistic::LOW_01:
+			return static_cast<double>(rolling.low(0.001));
+	}
+	return NOT_READ;
+}
+
+double known_or_not_read(int64_t bytes) {
+	return bytes == GubbinsMachineMemory::UNKNOWN ? NOT_READ : static_cast<double>(bytes);
+}
+
+} // namespace
+
+static_assert(static_cast<int>(ValueUnit::NONE) == GubbinsRowSpec::UNIT_NONE);
+static_assert(static_cast<int>(ValueUnit::MILLISECONDS) == GubbinsRowSpec::UNIT_MILLISECONDS);
+static_assert(static_cast<int>(ValueUnit::COUNT) == GubbinsRowSpec::UNIT_COUNT);
+static_assert(static_cast<int>(ValueUnit::BYTES) == GubbinsRowSpec::UNIT_BYTES);
+static_assert(static_cast<int>(ValueUnit::PERCENT) == GubbinsRowSpec::UNIT_PERCENT);
+static_assert(static_cast<int>(ValueUnit::FRAMES_PER_SECOND) == GubbinsRowSpec::UNIT_FRAMES_PER_SECOND);
+
+std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host) {
+	for (const ValueEntry &entry : VALUES) {
+		if (entry.id != id) {
+			continue;
+		}
+		Figure figure;
+		figure.source = entry.source;
+		figure.monitor = entry.monitor;
+		figure.scale = entry.scale;
+		figure.unit = entry.unit;
+		figure.precision = entry.precision;
+		figure.interval_usec = entry.interval_usec;
+		figure.higher_is_worse = entry.higher_is_worse;
+		figure.budget = godot::StringName(string_of(entry.budget));
+		figure.label = translated(host, entry.label);
+		figure.tooltip = translated(host, entry.tooltip);
+		return figure;
+	}
+	for (const GraphEntry &entry : GRAPHS) {
+		if (entry.id != id) {
+			continue;
+		}
+		Figure figure;
+		figure.kind = FigureKind::GRAPH;
+		figure.source = FigureSource::SAMPLER;
+		figure.unit = ValueUnit::MILLISECONDS;
+		figure.precision = 2;
+		figure.interval_usec = FRAME_INTERVAL_USEC;
+		figure.series = entry.series;
+		figure.style = entry.style;
+		figure.height = GRAPH_HEIGHT;
+		figure.budget = godot::StringName(string_of(entry.budget));
+		figure.label = translated(host, entry.label);
+		figure.tooltip = translated(host, entry.tooltip);
+		return figure;
+	}
+	for (const auto &[heading_id, text] : HEADINGS) {
+		if (heading_id == id) {
+			Figure figure;
+			figure.kind = FigureKind::HEADING;
+			figure.label = translated(host, text);
+			return figure;
+		}
+	}
+	if (std::optional<Figure> sampled = resolve_sampled(id, host)) {
+		return sampled;
+	}
+	return resolve_source_row(id, host);
+}
+
+double read_figure(const Figure &figure, const FigureContext &context) {
+	switch (figure.source) {
+		case FigureSource::SAMPLER:
+			return context.sampler != nullptr ? read_sampled(figure, *context.sampler) : NOT_READ;
+		case FigureSource::FRAMES_PER_SECOND: {
+			if (context.sampler == nullptr) {
+				return NOT_READ;
+			}
+			const double mean_ms = context.sampler->rolling(GubbinsSampler::PART_FRAME).mean();
+			return mean_ms > 0.0 ? 1000.0 / mean_ms : NOT_READ;
+		}
+		case FigureSource::RENDER_GPU:
+			return context.viewport.is_valid() ?
+					godot::RenderingServer::get_singleton()->viewport_get_measured_render_time_gpu(context.viewport) :
+					NOT_READ;
+		case FigureSource::RENDER_CPU:
+			return context.viewport.is_valid() ?
+					godot::RenderingServer::get_singleton()->viewport_get_measured_render_time_cpu(context.viewport) :
+					NOT_READ;
+		case FigureSource::MONITOR:
+			return Performance::get_singleton()->get_monitor(static_cast<Performance::Monitor>(figure.monitor)) *
+					figure.scale;
+		case FigureSource::MACHINE_IN_USE:
+			return known_or_not_read(GubbinsMachineMemory::in_use_bytes());
+		case FigureSource::MACHINE_AVAILABLE:
+			return known_or_not_read(GubbinsMachineMemory::available_bytes());
+		case FigureSource::SOURCE_ROW: {
+			if (figure.source_object.is_null()) {
+				return NOT_READ;
+			}
+			const godot::PackedFloat64Array &values = figure.source_object->values();
+			return figure.row >= 0 && figure.row < values.size() ? values[figure.row] : NOT_READ;
+		}
+	}
+	return NOT_READ;
+}
+
+godot::PackedStringArray figure_ids() {
+	godot::PackedStringArray ids;
+	for (const auto &[heading_id, text] : HEADINGS) {
+		ids.push_back(string_of(heading_id));
+	}
+	for (const PartEntry &part : PARTS) {
+		for (const StatisticEntry &statistic : STATISTICS) {
+			ids.push_back(string_of(part.id) + "." + string_of(statistic.id));
+		}
+	}
+	for (const ValueEntry &entry : VALUES) {
+		ids.push_back(string_of(entry.id));
+	}
+	for (const GraphEntry &entry : GRAPHS) {
+		ids.push_back(string_of(entry.id));
+	}
+	for (const RegisteredSource &registered : sources()) {
+		const godot::TypedArray<GubbinsRowSpec> rows = registered.source->get_rows();
+		for (int64_t index = 0; index < rows.size(); ++index) {
+			const godot::Ref<GubbinsRowSpec> spec = rows[index];
+			if (spec.is_valid()) {
+				ids.push_back(godot::String(registered.key) + "/" + godot::String(spec->get_id()));
+			}
+		}
+	}
+	return ids;
+}
+
+void register_figure_source(const godot::StringName &key, const godot::Ref<GubbinsSource> &source) {
+	unregister_figure_source(key);
+	if (source.is_valid()) {
+		sources().push_back({ key, source });
+	}
+	++sources_revision();
+}
+
+void unregister_figure_source(const godot::StringName &key) {
+	std::vector<RegisteredSource> &held = sources();
+	for (auto it = held.begin(); it != held.end(); ++it) {
+		if (it->key == key) {
+			held.erase(it);
+			++sources_revision();
+			return;
+		}
+	}
+}
+
+godot::Ref<GubbinsSource> figure_source(const godot::StringName &key) {
+	for (const RegisteredSource &registered : sources()) {
+		if (registered.key == key) {
+			return registered.source;
+		}
+	}
+	return godot::Ref<GubbinsSource>();
+}
+
+std::int64_t figure_sources_revision() {
+	return sources_revision();
+}
+
+void clear_figure_sources() {
+	sources().clear();
+	sources().shrink_to_fit();
+	++sources_revision();
+}
+
+} // namespace gubbins

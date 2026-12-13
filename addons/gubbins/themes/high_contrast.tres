@@ -1,0 +1,15 @@
+[gd_resource type="GubbinsPalette" format=3]
+
+[resource]
+colours = {
+&"accent": Color(1, 1, 0, 1),
+&"background": Color(0, 0, 0, 0.96),
+&"bad": Color(1, 0.2, 0.2, 1),
+&"budget_line": Color(1, 1, 0, 1),
+&"good": Color(0.2, 1, 0.2, 1),
+&"graph_grid": Color(1, 1, 1, 0.2),
+&"graph_line": Color(0, 0.9, 1, 1),
+&"text": Color(1, 1, 1, 1),
+&"text_muted": Color(0.85, 0.85, 0.85, 1),
+&"warning": Color(1, 0.8, 0, 1)
+}

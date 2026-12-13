@@ -55,7 +55,8 @@ void GubbinsSource::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("get_rows"), &GubbinsSource::get_rows);
 	ClassDB::bind_method(D_METHOD("get_rate_hz"), &GubbinsSource::get_rate_hz);
-	ClassDB::bind_method(D_METHOD("set_shown", "shown"), &GubbinsSource::set_shown);
+	ClassDB::bind_method(D_METHOD("acquire_shown"), &GubbinsSource::acquire_shown);
+	ClassDB::bind_method(D_METHOD("release_shown"), &GubbinsSource::release_shown);
 	ClassDB::bind_method(D_METHOD("is_shown"), &GubbinsSource::is_shown);
 	ClassDB::bind_method(D_METHOD("poll", "now_usec"), &GubbinsSource::poll);
 	ClassDB::bind_method(D_METHOD("get_values"), &GubbinsSource::get_values);
@@ -74,7 +75,7 @@ void GubbinsSource::declare() {
 		rate = DEFAULT_RATE_HZ;
 	}
 	rate_hz_ = rate;
-	interval_usec_ = static_cast<int64_t>(std::llround(1'000'000.0 / rate_hz_));
+	clock_.set_interval(static_cast<int64_t>(std::llround(1'000'000.0 / rate_hz_)));
 	values_.resize(rows_.size());
 	values_.fill(std::numeric_limits<double>::quiet_NaN());
 }
@@ -89,25 +90,32 @@ double GubbinsSource::get_rate_hz() {
 	return rate_hz_;
 }
 
-void GubbinsSource::set_shown(bool shown) {
-	if (shown == shown_) {
-		return;
-	}
-	shown_ = shown;
-	if (shown_) {
+int64_t GubbinsSource::get_interval_usec() {
+	declare();
+	return clock_.interval();
+}
+
+void GubbinsSource::acquire_shown() {
+	if (shown_holders_.acquire() == logic::ProbeChange::TURNED_ON) {
 		declare();
-		last_sample_usec_ = -1;
+		clock_.reset();
 		GDVIRTUAL_CALL(_shown);
-	} else {
+	}
+}
+
+void GubbinsSource::release_shown() {
+	const logic::ProbeChange change = shown_holders_.release();
+	ERR_FAIL_COND_MSG(change == logic::ProbeChange::UNBALANCED,
+			"GubbinsSource: release_shown was called more often than acquire_shown.");
+	if (change == logic::ProbeChange::TURNED_OFF) {
 		GDVIRTUAL_CALL(_hidden);
 	}
 }
 
 bool GubbinsSource::poll(int64_t now_usec) {
-	if (!shown_ || (last_sample_usec_ >= 0 && now_usec - last_sample_usec_ < interval_usec_)) {
+	if (!is_shown() || !clock_.due(now_usec)) {
 		return false;
 	}
-	last_sample_usec_ = now_usec;
 	godot::PackedFloat64Array sampled;
 	if (!GDVIRTUAL_CALL(_sample, now_usec, sampled)) {
 		return false;

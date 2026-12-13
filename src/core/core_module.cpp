@@ -1,9 +1,13 @@
 #include <godot_cpp/core/class_db.hpp>
 
+#include "core/figures/figure_catalogue.h"
+#include "core/gubbins_budget.h"
+#include "core/gubbins_figures.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_info.h"
 #include "core/gubbins_machine_memory.h"
 #include "core/gubbins_modules.h"
+#include "core/gubbins_palette.h"
 #include "core/gubbins_probes.h"
 #include "core/gubbins_run_stats.h"
 #include "core/gubbins_sampler.h"
@@ -19,12 +23,16 @@ void register_core_classes() {
 	GDREGISTER_CLASS(gubbins::GubbinsRunStats);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsSampler);
 	GDREGISTER_CLASS(gubbins::GubbinsProbes);
+	GDREGISTER_CLASS(gubbins::GubbinsPalette);
+	GDREGISTER_CLASS(gubbins::GubbinsBudget);
 	GDREGISTER_CLASS(gubbins::GubbinsHost);
 	GDREGISTER_CLASS(gubbins::GubbinsRowSpec);
 	GDREGISTER_CLASS(gubbins::GubbinsSource);
+	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsFigures);
 }
 
 void unload_core() {
+	gubbins::clear_figure_sources();
 	gubbins::GubbinsProbes::free_shared();
 	gubbins::GubbinsHost::free_installed();
 	gubbins::GubbinsMachineMemory::shut_down();

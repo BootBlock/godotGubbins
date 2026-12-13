@@ -15,21 +15,30 @@ option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)"
 
 add_subdirectory(extern/godot-cpp SYSTEM)
 
-# The core's logic that needs no engine (rings, statistics, the frame split, probe counts, the module registry): one
-# static library, linked into the extension and into the native tests, so both run the same code.
+# The core's logic that needs no engine (rings, statistics, the frame split, probe counts, the module registry, bands,
+# value text, graph scales, rate clocks and self time): one static library, linked into the extension and into the
+# native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
+    src/core/logic/bands.h
     src/core/logic/fixed_ring.h
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
+    src/core/logic/graph_scale.cpp
+    src/core/logic/graph_scale.h
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
     src/core/logic/probe_counts.h
+    src/core/logic/rate_clock.h
     src/core/logic/rolling_stats.cpp
     src/core/logic/rolling_stats.h
     src/core/logic/run_stats.cpp
     src/core/logic/run_stats.h
+    src/core/logic/self_time.cpp
+    src/core/logic/self_time.h
+    src/core/logic/value_format.cpp
+    src/core/logic/value_format.h
 )
 target_include_directories(gubbins_logic PUBLIC src)
 godot_native_cxx(gubbins_logic LIBRARY)
@@ -50,6 +59,17 @@ gubbins_module(
     SOURCES
         src/core/core_module.cpp
         src/core/default_palette.h
+        src/core/draw/canvas_item.h
+        src/core/draw/graph_strip.cpp
+        src/core/draw/graph_strip.h
+        src/core/draw/text_cell.cpp
+        src/core/draw/text_cell.h
+        src/core/figures/figure_catalogue.cpp
+        src/core/figures/figure_catalogue.h
+        src/core/gubbins_budget.cpp
+        src/core/gubbins_budget.h
+        src/core/gubbins_figures.cpp
+        src/core/gubbins_figures.h
         src/core/gubbins_host.cpp
         src/core/gubbins_host.h
         src/core/gubbins_info.cpp
@@ -58,6 +78,8 @@ gubbins_module(
         src/core/gubbins_machine_memory.h
         src/core/gubbins_modules.cpp
         src/core/gubbins_modules.h
+        src/core/gubbins_palette.cpp
+        src/core/gubbins_palette.h
         src/core/gubbins_probes.cpp
         src/core/gubbins_probes.h
         src/core/gubbins_run_stats.cpp
@@ -68,6 +90,22 @@ gubbins_module(
         src/core/gubbins_source.h
         src/core/module_definition.h
         src/core/text.h
+)
+gubbins_module(
+    redline
+    DEPENDS core
+    SOURCES
+        src/modules/redline/gubbins_board.cpp
+        src/modules/redline/gubbins_board.h
+        src/modules/redline/gubbins_layout.cpp
+        src/modules/redline/gubbins_layout.h
+        src/modules/redline/gubbins_overlay.cpp
+        src/modules/redline/gubbins_overlay.h
+        src/modules/redline/gubbins_panel_view.cpp
+        src/modules/redline/gubbins_panel_view.h
+        src/modules/redline/gubbins_pins.cpp
+        src/modules/redline/gubbins_pins.h
+        src/modules/redline/redline_module.cpp
 )
 gubbins_write_module_list()
 

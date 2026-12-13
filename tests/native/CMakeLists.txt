@@ -8,13 +8,18 @@ endif()
 add_executable(
     gubbins_native_tests
     main.cpp
+    test_bands.cpp
     test_fixed_ring.cpp
     test_frame_split.cpp
+    test_graph_scale.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
     test_probe_counts.cpp
+    test_rate_clock.cpp
     test_rolling_stats.cpp
     test_run_stats.cpp
+    test_self_time.cpp
+    test_value_format.cpp
 )
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(gubbins_native_tests PRIVATE gubbins_logic)

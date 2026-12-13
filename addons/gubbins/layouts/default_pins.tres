@@ -1,0 +1,4 @@
+[gd_resource type="GubbinsPins" format=3]
+
+[resource]
+ids = PackedStringArray("fps", "frame.mean", "frame.low_1", "work.mean", "gpu", "draw_calls", "video_memory", "static_memory")

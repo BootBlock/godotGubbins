@@ -1,0 +1,94 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include <godot_cpp/classes/input_event.hpp>
+#include <godot_cpp/classes/ref.hpp>
+
+#include "core/draw/canvas_item.h"
+#include "core/draw/text_cell.h"
+#include "core/logic/rate_clock.h"
+#include "modules/redline/gubbins_board.h"
+#include "modules/redline/gubbins_layout.h"
+#include "modules/redline/gubbins_pins.h"
+
+namespace gubbins {
+
+/// Redline's full panel: a native `Control` a game puts in a window, scene or theme of its own. It shows one tab of
+/// its layout at a time (a row of tab titles above, a scrolled body of rows, and a footer with the panel's own cost),
+/// draws every piece in a canvas item of its own, and builds no tree of nodes.
+///
+/// Click a tab title to show it; scroll the body with the wheel; right-click a row to pin it to the overlay or unpin
+/// it. A row's tooltip says what the figure is, through the host's tooltip or Godot's own.
+class GubbinsPanelView : public GubbinsBoard {
+	GDCLASS(GubbinsPanelView, GubbinsBoard)
+
+protected:
+	static void _bind_methods();
+	void _notification(int p_what);
+
+public:
+	GubbinsPanelView();
+
+	void _gui_input(const godot::Ref<godot::InputEvent> &p_event) override;
+	godot::String _get_tooltip(const godot::Vector2 &p_at_position) const override;
+	godot::Vector2 _get_minimum_size() const override;
+
+	/// The layout it shows; null shows the shipped full layout.
+	void set_layout(const godot::Ref<GubbinsLayout> &layout);
+	godot::Ref<GubbinsLayout> get_layout() const { return layout_; }
+
+	/// The tab shown, by index.
+	void set_current_tab(int32_t tab);
+	int32_t get_current_tab() const { return current_tab_; }
+	int32_t get_tab_count() const;
+
+	/// Whether it draws its own background (off when its host window draws one).
+	void set_show_background(bool show);
+	bool get_show_background() const { return show_background_; }
+
+protected:
+	godot::RID rows_parent() const override { return body_.rid(); }
+	void place_rows() override;
+	void on_activating() override;
+	void on_built() override;
+	void on_worked(int64_t now_usec) override;
+	void on_active_changed(bool active) override;
+	void on_pins_changed() override;
+
+private:
+	void show_tab();
+	void place_tabs();
+	void place_footer();
+	void draw_markers();
+	void on_layout_changed();
+	/// The row under `position` (in the panel's coordinates), or -1.
+	int64_t row_at(const godot::Vector2 &position) const;
+	/// The tab title under `position`, or -1.
+	int32_t tab_at(const godot::Vector2 &position) const;
+	void hide_host_tooltip();
+	float body_top() const;
+	float body_height() const;
+
+	godot::Ref<GubbinsLayout> layout_;
+	godot::Ref<GubbinsLayout> shown_layout_;
+	int32_t current_tab_ = 0;
+	bool show_background_ = true;
+
+	draw::CanvasItem tab_bar_;
+	draw::CanvasItem body_;
+	draw::CanvasItem markers_;
+	std::vector<draw::TextCell> tab_titles_;
+	draw::TextCell footer_label_;
+	draw::TextCell footer_mean_;
+	draw::TextCell footer_worst_;
+	logic::RateClock footer_clock_{ 1'000'000 };
+
+	float scroll_ = 0.0f;
+	float content_height_ = 0.0f;
+	int64_t hovered_row_ = -1;
+	bool host_tooltip_shown_ = false;
+};
+
+} // namespace gubbins

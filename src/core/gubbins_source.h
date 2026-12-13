@@ -9,6 +9,9 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "core/logic/probe_counts.h"
+#include "core/logic/rate_clock.h"
+
 namespace gubbins {
 
 /// One row a source declares: what it measures, how it is labelled, its unit and the budget it is banded by.
@@ -75,16 +78,22 @@ public:
 	godot::TypedArray<GubbinsRowSpec> get_rows();
 	/// The rate it samples at, in samples a second, asked once and kept.
 	double get_rate_hz();
+	/// The time between two samples, in microseconds: its rate's interval.
+	int64_t get_interval_usec();
 
-	/// Shows or hides it; a hidden source is never sampled.
-	void set_shown(bool shown);
-	bool is_shown() const { return shown_; }
+	/// Holds it shown: the first holder shows it (`_shown`), and each holder lets go with `release_shown`; the last one
+	/// hides it (`_hidden`). A hidden source is never sampled, and two views that show it never hide it under each other.
+	void acquire_shown();
+	void release_shown();
+	bool is_shown() const { return shown_holders_.on(); }
 
-	/// Samples it when it is shown and its interval has passed since its last sample, and returns true when it did.
+	/// Samples it when it is shown and a sample is due at its rate (`logic::RateClock`), and returns true when it did.
 	bool poll(int64_t now_usec);
 
 	/// The last values sampled, one a row (NAN before the first sample).
 	godot::PackedFloat64Array get_values() const { return values_; }
+	/// Native code's read of the last values, without a copy.
+	const godot::PackedFloat64Array &values() const { return values_; }
 	/// How many times it has been sampled.
 	int64_t get_sample_count() const { return sample_count_; }
 
@@ -94,11 +103,10 @@ private:
 	godot::TypedArray<GubbinsRowSpec> rows_;
 	godot::PackedFloat64Array values_;
 	double rate_hz_ = DEFAULT_RATE_HZ;
-	int64_t interval_usec_ = 0;
-	int64_t last_sample_usec_ = -1;
+	logic::RateClock clock_{ 0 };
 	int64_t sample_count_ = 0;
+	logic::ProbeCount shown_holders_;
 	bool declared_ = false;
-	bool shown_ = false;
 };
 
 } // namespace gubbins

@@ -1,0 +1,24 @@
+[gd_resource type="GubbinsLayout" format=3]
+
+[sub_resource type="GubbinsLayoutTab" id="overview"]
+title_key = &"Overview"
+items = PackedStringArray("heading.timing", "fps", "frame.mean", "frame.low_1", "frame.p99", "work.mean", "gpu", "graph.frame", "physics.mean", "process.mean", "draw.mean", "graph.parts", "heading.memory", "static_memory", "video_memory", "machine_in_use")
+
+[sub_resource type="GubbinsLayoutTab" id="frames"]
+title_key = &"Frames"
+items = PackedStringArray("heading.timing", "frame.last", "frame.mean", "frame.p50", "frame.p95", "frame.p99", "frame.low_1", "frame.low_01", "frame.worst", "work.mean", "work.p99", "work.low_1", "work.worst", "graph.work")
+
+[sub_resource type="GubbinsLayoutTab" id="rendering"]
+title_key = &"Rendering"
+items = PackedStringArray("heading.rendering", "draw_calls", "primitives", "objects_drawn", "render_cpu", "gpu", "heading.pipelines", "compiles_draw", "compiles_specialisation", "compiles_canvas", "compiles_mesh", "compiles_surface")
+
+[sub_resource type="GubbinsLayoutTab" id="memory"]
+title_key = &"Memory"
+items = PackedStringArray("heading.memory", "static_memory", "video_memory", "texture_memory", "buffer_memory", "streaming_texture_memory", "heading.objects", "objects", "resources", "nodes", "orphan_nodes", "heading.machine", "machine_in_use", "machine_available")
+
+[sub_resource type="GubbinsLayoutTab" id="world"]
+title_key = &"World"
+items = PackedStringArray("heading.physics", "physics.mean", "physics.worst", "physics_3d_active", "physics_3d_pairs", "physics_3d_islands", "physics_2d_active", "physics_2d_pairs", "physics_2d_islands", "heading.navigation", "navigation_maps", "navigation_agents", "navigation_polygons", "audio_latency")
+
+[resource]
+tabs = Array[GubbinsLayoutTab]([SubResource("overview"), SubResource("frames"), SubResource("rendering"), SubResource("memory"), SubResource("world")])

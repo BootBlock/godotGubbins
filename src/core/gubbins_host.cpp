@@ -5,11 +5,12 @@
 
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/translation_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/callable_method_pointer.hpp>
 
-#include "core/default_palette.h"
-#include "core/text.h"
+#include "core/changed_signal.h"
 
 namespace gubbins {
 
@@ -35,8 +36,22 @@ void GubbinsHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("tier_name"), &GubbinsHost::tier_name);
 	ClassDB::bind_method(D_METHOD("memory_pressure"), &GubbinsHost::memory_pressure);
 	ClassDB::bind_method(D_METHOD("frame_cap_ms"), &GubbinsHost::frame_cap_ms);
+	ClassDB::bind_method(D_METHOD("band_of", "figure", "value", "higher_is_worse"), &GubbinsHost::band_of);
+	ClassDB::bind_method(D_METHOD("set_palette", "palette"), &GubbinsHost::set_palette);
+	ClassDB::bind_method(D_METHOD("get_palette"), &GubbinsHost::get_palette);
+	ClassDB::bind_method(D_METHOD("set_budgets", "budgets"), &GubbinsHost::set_budgets);
+	ClassDB::bind_method(D_METHOD("get_budgets"), &GubbinsHost::get_budgets);
+	ClassDB::bind_method(D_METHOD("notify_changed"), &GubbinsHost::notify_changed);
 	ClassDB::bind_static_method("GubbinsHost", D_METHOD("install", "host"), &GubbinsHost::install);
 	ClassDB::bind_static_method("GubbinsHost", D_METHOD("get_installed"), &GubbinsHost::get_installed);
+
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::OBJECT, "palette", godot::PROPERTY_HINT_RESOURCE_TYPE,
+						 "GubbinsPalette"),
+			"set_palette", "get_palette");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::OBJECT, "budgets", godot::PROPERTY_HINT_RESOURCE_TYPE,
+						 "GubbinsBudget"),
+			"set_budgets", "get_budgets");
+	ADD_SIGNAL(godot::MethodInfo("changed"));
 }
 
 godot::Color GubbinsHost::colour(const godot::StringName &role) const {
@@ -44,8 +59,7 @@ godot::Color GubbinsHost::colour(const godot::StringName &role) const {
 	if (GDVIRTUAL_CALL(_colour, role, result)) {
 		return result;
 	}
-	const PaletteEntry &entry = default_colour_of(utf8_of(role));
-	return godot::Color(entry.r, entry.g, entry.b, entry.a);
+	return palette_.is_valid() ? palette_->get_colour(role) : GubbinsPalette::default_colour(role);
 }
 
 bool GubbinsHost::show_tooltip(const godot::String &text, const godot::Rect2 &rect) const {
@@ -70,7 +84,51 @@ double GubbinsHost::budget(const godot::StringName &figure, const godot::StringN
 	if (GDVIRTUAL_CALL(_budget, figure, tier, result)) {
 		return result;
 	}
-	return std::numeric_limits<double>::quiet_NaN();
+	const godot::Ref<GubbinsBudget> budgets = get_budgets();
+	return budgets.is_valid() ? budgets->get_budget(figure, tier) : std::numeric_limits<double>::quiet_NaN();
+}
+
+GubbinsBudget::Band GubbinsHost::band_of(const godot::StringName &figure, double value, bool higher_is_worse) const {
+	if (figure.is_empty()) {
+		return GubbinsBudget::BAND_NONE;
+	}
+	const double limit = budget(figure, tier_name());
+	return static_cast<GubbinsBudget::Band>(logic::band_of(value, limit, warning_share(), higher_is_worse));
+}
+
+double GubbinsHost::warning_share() const {
+	const godot::Ref<GubbinsBudget> budgets = get_budgets();
+	return budgets.is_valid() ? budgets->get_warning_share() : GubbinsBudget::DEFAULT_WARNING_SHARE;
+}
+
+void GubbinsHost::set_palette(const godot::Ref<GubbinsPalette> &palette) {
+	if (rebind_changed(palette_, palette, callable_mp(this, &GubbinsHost::notify_changed), true)) {
+		notify_changed();
+	}
+}
+
+void GubbinsHost::set_budgets(const godot::Ref<GubbinsBudget> &budgets) {
+	budgets_loaded_ = true;
+	if (rebind_changed(budgets_, budgets, callable_mp(this, &GubbinsHost::notify_changed), true)) {
+		notify_changed();
+	}
+}
+
+godot::Ref<GubbinsBudget> GubbinsHost::get_budgets() const {
+	if (!budgets_loaded_) {
+		budgets_loaded_ = true;
+		godot::ResourceLoader *loader = godot::ResourceLoader::get_singleton();
+		if (loader->exists(DEFAULT_BUDGETS_PATH, "GubbinsBudget")) {
+			budgets_ = loader->load(DEFAULT_BUDGETS_PATH, "GubbinsBudget");
+			// An edit of the shipped budgets at run time is relayed like one of a host's own.
+			listen_to_changed(budgets_, callable_mp(const_cast<GubbinsHost *>(this), &GubbinsHost::notify_changed), true);
+		}
+	}
+	return budgets_;
+}
+
+void GubbinsHost::notify_changed() {
+	emit_signal("changed");
 }
 
 godot::StringName GubbinsHost::tier_name() const {

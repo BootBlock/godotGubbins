@@ -9,6 +9,9 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 
+#include "core/gubbins_budget.h"
+#include "core/gubbins_palette.h"
+
 namespace gubbins {
 
 /// The seam between the suite and the game it runs in: how the game colours, translates and shows tooltips, its
@@ -16,7 +19,9 @@ namespace gubbins {
 /// virtual methods in a script that extends `GubbinsHost` and installing it with `GubbinsHost.install`; every method it
 /// does not override keeps the default described on the public method.
 ///
-/// The suite asks only through the public methods, at the rate of what it shows, never every frame.
+/// The suite asks only through the public methods, at the rate of what it shows, never every frame, and reads again
+/// what it keeps of them when the host emits `changed` (a game calls `notify_changed` when its theme, budgets, tier or
+/// language change).
 class GubbinsHost : public godot::RefCounted {
 	GDCLASS(GubbinsHost, godot::RefCounted)
 
@@ -33,7 +38,11 @@ protected:
 	GDVIRTUAL0RC(double, _frame_cap_ms)
 
 public:
-	/// The colour of `role` (such as `good`, `warning`, `bad`, `text`). Default: the suite's palette.
+	/// The path of the shipped budgets the default host reads.
+	static constexpr const char *DEFAULT_BUDGETS_PATH = "res://addons/gubbins/budgets/default.tres";
+
+	/// The colour of `role` (such as `good`, `warning`, `bad`, `text`). Default: the host's `palette`, then the suite's
+	/// default palette.
 	godot::Color colour(const godot::StringName &role) const;
 
 	/// Shows `text` as a tooltip beside `rect` (in the viewport's coordinates) and returns true, or returns false to let
@@ -46,7 +55,8 @@ public:
 	/// The text of `key` in the player's language. Default: the engine's translation (`TranslationServer`).
 	godot::String translate(const godot::StringName &key) const;
 
-	/// The budget of `figure` (such as `frame_ms`) at the graphics tier `tier`, or NAN for none. Default: NAN.
+	/// The budget of `figure` (such as `frame_ms`) at the graphics tier `tier`, or NAN for none. Default: the host's
+	/// `budgets`, which the default host reads from `DEFAULT_BUDGETS_PATH` at its first ask.
 	double budget(const godot::StringName &figure, const godot::StringName &tier) const;
 
 	/// The graphics tier in force, the key of `budget`. Default: `default`.
@@ -60,6 +70,24 @@ public:
 	/// cap (`Engine.max_fps`) and, with vertical sync on, the main screen's refresh interval.
 	double frame_cap_ms() const;
 
+	/// The band of `value` for `figure` at the tier in force (`tier_name`), against `budget`, with the warning share of
+	/// the host's `budgets`; BAND_NONE when the figure has no budget.
+	GubbinsBudget::Band band_of(const godot::StringName &figure, double value, bool higher_is_worse) const;
+
+	/// The theme's colours the default `_colour` reads, or null for the suite's default palette.
+	void set_palette(const godot::Ref<GubbinsPalette> &palette);
+	godot::Ref<GubbinsPalette> get_palette() const { return palette_; }
+
+	/// The budgets the default `_budget` reads, and whose warning share bands every figure.
+	void set_budgets(const godot::Ref<GubbinsBudget> &budgets);
+	godot::Ref<GubbinsBudget> get_budgets() const;
+	/// The share of a budget from which a figure is in the warning band: the `budgets`' own, or the default without any.
+	double warning_share() const;
+
+	/// Says that the host's colours, budgets, tier or language changed: emits `changed`, so what the suite shows of them
+	/// is read again once.
+	void notify_changed();
+
 	/// Makes `host` the one the suite asks, or the default when `host` is null.
 	static void install(const godot::Ref<GubbinsHost> &host);
 
@@ -71,6 +99,11 @@ public:
 
 private:
 	static godot::Ref<GubbinsHost> installed_;
+
+	godot::Ref<GubbinsPalette> palette_;
+	// Mutable: the default budgets load at the first ask, from a const reader.
+	mutable godot::Ref<GubbinsBudget> budgets_;
+	mutable bool budgets_loaded_ = false;
 };
 
 } // namespace gubbins

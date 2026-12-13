@@ -149,6 +149,21 @@ jobs:
         shell: bash
         timeout-minutes: 5
         run: '"$GODOT_BIN" --headless --path project res://bench/bench.tscn -- --duration=2 --warm-up=0.5 --report="$RUNNER_TEMP/bench.json"'
+      - name: Run the bench scene with the panel open, then the overlay
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          for condition in open overlay; do
+            "$GODOT_BIN" --headless --path project res://bench/bench.tscn -- --duration=2 --warm-up=0.5 --redline=$condition --report="$RUNNER_TEMP/bench-$condition.json"
+            python -c "import json,sys; r=json.load(open(sys.argv[1]))['redline']; print(r); sys.exit(0 if r['active'] and r['rows'] > 0 else 1)" "$RUNNER_TEMP/bench-$condition.json"
+          done
+      - name: Prove a switched-off module does nothing
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          printf '[gubbins]\n\nmodules/redline/enabled=false\n' > project/override.cfg
+          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --redline-off
+          rm project/override.cfg
       - name: Prove a stale library is reported
         shell: bash
         timeout-minutes: 5
