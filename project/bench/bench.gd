@@ -3,7 +3,7 @@
 ##
 ## Run: godot --path project res://bench/bench.tscn -- [--duration=<seconds>] [--warm-up=<seconds>] [--report=<file>]
 ##     [--redline=none|opened-closed|open|overlay] [--tab=<index>] [--capture=<png file>]
-##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf]
+##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf] [--palette=<GubbinsPalette path>]
 ## It quits when the run ends, with exit code 0 when it timed frames and 1 when it timed none. The report is JSON: the
 ## settings, the frame and work figures, the machine's memory as the run ended, and Redline's condition with the
 ## board's own time and the text it wrote a second. The board's time is also timed each frame: its figures, and the
@@ -13,7 +13,8 @@
 ## then hidden for the whole run), open (the panel shown on the tab given), overlay (the compact overlay of the shared
 ## pins). --capture saves the window's last frame, for a look at the panel or overlay as it draws. --ui-scale sizes the
 ## board's text and spacing; --font draws it in a system font in place of the theme's, and --msdf makes that font a
-## multichannel signed distance field one (the board's shaped-text path), so a look covers each way text is drawn.
+## multichannel signed distance field one (the board's shaped-text path), so a look covers each way text is drawn;
+## --palette gives the host one of the shipped palettes (or any other).
 extends Node3D
 
 const DEFAULT_DURATION_S := 20.0
@@ -49,6 +50,7 @@ var _capture_path := ""
 var _ui_scale := 1.0
 var _font_name := ""
 var _msdf := false
+var _palette_path := ""
 var _board: GubbinsBoard
 var _writes_at_start := 0
 ## The board's own time each measured frame, in milliseconds, and the frames over the peak target: [microseconds, texts].
@@ -130,12 +132,16 @@ func _read_arguments() -> void:
 				_font_name = parts[1]
 			"--msdf":
 				_msdf = true
+			"--palette":
+				_palette_path = parts[1]
 
 
 ## Makes the board of the condition asked for, in a layer of its own over the scene.
 func _make_redline() -> void:
 	if _redline == "none":
 		return
+	if not _palette_path.is_empty():
+		GubbinsHost.get_installed().palette = load(_palette_path)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	if _redline == "overlay":
@@ -217,7 +223,8 @@ func _finish() -> void:
 
 func _redline_report() -> Dictionary:
 	var report := {"condition": _redline, "tab": _tab,
-			"ui_scale": _ui_scale, "font": _font_name, "msdf": _msdf}
+			"ui_scale": _ui_scale, "font": _font_name, "msdf": _msdf,
+			"palette": _palette_path}
 	if _board != null:
 		report["active"] = _board.is_active()
 		report["rows"] = _board.get_row_count()
