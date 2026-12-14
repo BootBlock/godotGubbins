@@ -93,4 +93,76 @@ every panel and overlay does nothing, whatever the scene holds.
 
 ## Its cost
 
-<!-- MEASURED-FIGURES -->
+Redline times itself: the panel's footer shows its own cost a frame, and a panel or overlay
+reports it to your own code (`get_self_time_mean_usec()`, `get_self_time_worst_usec()`). The
+figures below were measured on 14 December 2026, on the sample project's bench scene
+(`project/bench`): a camera flown round a fixed scene, uncapped.
+
+**Its own time a frame**, from the bench's report in CI (GitHub's hosted runners, headless):
+
+| | Windows x86_64 | Linux x86_64 |
+|---|---|---|
+| Panel, mean | 3.6 µs | 3.3 µs |
+| Panel, worst frame | 50 µs | 39 µs |
+| Overlay, mean | 1.9 µs | 1.6 µs |
+| Overlay, worst frame | 26 µs | 20 µs |
+
+Hosted runners are shared and noisy: another run of the same code read a mean of 7.1 µs and a
+worst frame of 90 µs for the panel.
+
+**What it costs the game**, from an A/B of the bench on a Windows desktop that was busy with other
+work (memory 66-83 % in use, the processor near 100 %): 30 rounds of each condition, interleaved,
+each run in a process of its own. Each line is the difference of the mean main-thread work a frame
+from its baseline, with its 95 % confidence interval:
+
+| Condition | Against | Difference | Redline's own time |
+|---|---|---|---|
+| Made, shown, then hidden | none | +0.024 ± 0.153 ms | 0 |
+| The render-time probe alone | none | +0.088 ± 0.179 ms | (the engine's cost) |
+| The panel, first tab | the render-time probe | +0.066 ± 0.176 ms | 0.005 ms |
+| The overlay | the render-time probe | +0.004 ± 0.180 ms | 0.0039 ms |
+
+Every difference is inside its interval: on this machine, a hidden board costs nothing that can be
+measured, and a shown one costs nothing beyond the time it reports for itself. Under this load the
+intervals stayed near 0.15-0.18 ms; on a quiet machine they narrow.
+
+The render-time probe is the engine measuring the viewport's render time on the CPU and the GPU.
+A panel or overlay switches it on only while it is shown with a `gpu` or `render_cpu` row (both
+shipped layouts and the default pins have `gpu`), and switches it off when it is hidden. Its
+cost is the engine's, so the A/B judges a board against the probe alone, not against nothing.
+
+Text is shaped again only when a value's shown text changes: the panel wrote 24.2 texts a second
+and the overlay 17.9, with the camera moving and the figures changing. Over a still scene the
+overlay writes none.
+
+### Measuring it yourself
+
+Stage and import the sample project (see [building.md](building.md)), then run the A/B:
+
+```
+python tools/redline_ab.py --godot <Godot 4.8 binary> --out <folder>
+```
+
+It adds rounds until each interval is narrower than `--target-ms` (0.05 ms by default) or it has run
+`--max-runs` (30). `--conditions` chooses the conditions; `--duration` and `--warm-up` set each
+run's length. The summary (`summary.json` in `--out`) lists each condition's figures. Record the
+machine's load with them: these figures depend on the machine and on what else it runs.
+
+The bench scene runs on its own too:
+
+```
+godot --path project res://bench/bench.tscn -- [options]
+```
+
+| Option | What it does |
+|---|---|
+| `--duration=<seconds>`, `--warm-up=<seconds>` | The length of the timed run (20 s), after a warm-up (2 s). |
+| `--report=<file>` | Where the JSON report goes (`user://gubbins/bench/last.json`). |
+| `--redline=<condition>` | `none`, `opened-closed`, `open`, `overlay` or `render-time`, as above. |
+| `--tab=<index>` | The panel's tab, for `open`. |
+| `--capture=<png file>` | Saves the last frame, to look at the panel or overlay as it draws. |
+| `--ui-scale=<scale>` | Sizes the board's text and spacing. |
+| `--font=<system font name>`, `--msdf` | Draws the board in a system font, and as a multichannel signed distance field font. |
+| `--palette=<path>` | Gives the host a `GubbinsPalette`, such as a shipped one. |
+
+The bench exits with code 0 when it timed frames and 1 when it timed none.

@@ -4,14 +4,18 @@ A native optimisation suite for Godot 4.8: it measures your game, says what limi
 tells you what to check first and how to fix it, and can hand the finding to a coding agent as a
 ready-made prompt.
 
-> **Status: early development.** The repository holds the build, the checks and the release
-> pipeline; the first module is being written now. Nothing here is ready to use in a game yet.
+> **Status: early development.** The first module, Redline, is built and experimental: its API
+> may change before 1.0. The other modules are still to come.
+
+## What it does
+
+- **Redline** (built, experimental), a live performance panel and compact overlay, written in C++
+  so it costs a game almost nothing (and nothing at all while hidden). Frame time with spikes
+  against your budget, 1 % and 0.1 % lows, engine counters, memory, and its own cost shown.
+  See [docs/redline.md](docs/redline.md).
 
 ## What it will do
 
-- **Redline**, a live performance panel and compact overlay, written in C++ so it costs a game
-  almost nothing (and nothing at all while hidden). Frame time with spikes against your budget,
-  1 % and 0.1 % lows, engine counters, memory, and its own cost shown.
 - **Diagnosis.** A "Bound by" verdict (GPU, CPU rendering, game logic, physics, memory, waiting)
   and rules that recognise common problems, each with guidance: what it means, what to check
   first, the fixes and their trade-offs, and how to verify the fix.
