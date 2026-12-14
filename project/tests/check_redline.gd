@@ -1,9 +1,9 @@
 ## Redline, the panel and the overlay. The regressions each check catches: a hidden or disabled board that still
-## processes, holds a probe or polls a source (zero work while hidden); a shipped preset that names a figure no one
-## knows; a board that shapes text when nothing it shows changed; a board that allocates while its values hold still,
-## or grows over a soak of changing values; a board that refreshes a due group's rows all in one frame (the burst that
-## broke the peak target) or skips one of them; pins the overlay does not follow; and two boards that hide a source
-## under each other.
+## processes, holds a probe, polls a source or leaves a frame signal connected (zero work while hidden); a shipped
+## preset that names a figure no one knows; a board that shapes text when nothing it shows changed; a panel or overlay
+## that allocates while its values hold still, or grows over a minute's soak of changing values; a board that
+## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
+## overlay does not follow; and two boards that hide a source under each other.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -14,9 +14,10 @@ const DEFAULT_PINS := "res://addons/gubbins/layouts/default_pins.tres"
 ## Long enough for the engine's own one-off caches (the font's glyph pages) to settle before a window measures.
 const WARM_UP_FRAMES := 120
 const STILL_FRAMES := 600
-const SOAK_FRAMES := 600
-## A soak may hold one more text a row than it started with, never a growing amount.
-const SOAK_GROWTH_BYTES := 4096
+## The soak's length, in two halves: the first may settle once, the second must not grow at all.
+const SOAK_HALF_SECONDS := 30.0
+## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
+const SOAK_SETTLE_BYTES := 4096
 ## The wide source's rows and rate: few dues, many rows each, so a burst would show.
 const WIDE_ROWS := 12
 const WIDE_RATE_HZ := 4.0
@@ -84,26 +85,31 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_check_presets(checks)
 	await _check_zero_while_hidden(checks, tree)
 	await _check_shared_source(checks, tree)
-	await _check_still_overlay(checks, tree)
+	await _check_still(checks, tree)
 	await _check_soak(checks, tree)
 	await _check_spread(checks, tree)
 	await _check_pins(checks, tree)
 
 
-## Waits a frame, then `count` more, and answers what moved over those `count`: the first frame (from 1) at which the
-## object count moved (0 when it held), and the change of the object count and of the engine's static memory. The
-## baseline is taken inside this coroutine, after its first wait: a waiting coroutine is itself an object (its
-## GDScriptFunctionState), so a baseline taken by its caller before the call would count it.
-func _watch(tree: SceneTree, count: int) -> Dictionary:
+## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
+## it lasted, the first frame (from 1) at which the object count moved (0 when it held), and the change of the object
+## count and of the engine's static memory. The baseline is taken inside this coroutine, after its first wait: a
+## waiting coroutine is itself an object (its GDScriptFunctionState), so a baseline taken by its caller before the call
+## would count it.
+func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	await tree.process_frame
 	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
 	var memory := OS.get_static_memory_usage()
+	var started := Time.get_ticks_usec()
 	var moved_at := 0
-	for frame in count:
+	var frames := 0
+	while frames < count or Time.get_ticks_usec() - started < seconds * 1_000_000.0:
 		await tree.process_frame
+		frames += 1
 		if moved_at == 0 and Performance.get_monitor(Performance.OBJECT_COUNT) != objects:
-			moved_at = frame + 1
+			moved_at = frames
 	return {
+		"frames": frames,
 		"moved_at": moved_at,
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT) - objects,
 		"memory": OS.get_static_memory_usage() - memory,
@@ -127,6 +133,7 @@ func _check_presets(checks: Checks) -> void:
 
 func _check_zero_while_hidden(checks: Checks, tree: SceneTree) -> void:
 	var probes := GubbinsProbes.new()
+	var connections := Checks.frame_connections(tree)
 	var panel := GubbinsPanelView.new()
 	panel.probes = probes
 	panel.visible = false
@@ -149,6 +156,7 @@ func _check_zero_while_hidden(checks: Checks, tree: SceneTree) -> void:
 	await Checks.frames(tree, 2)
 	checks.expect(not panel.is_processing(), "a panel hidden again does not process")
 	checks.expect(not probes.is_any_on(), "a panel hidden again holds no probe")
+	checks.expect_eq(Checks.frame_connections(tree), connections, "a panel hidden again leaves no frame signal connected")
 
 	panel.visible = true
 	await Checks.frames(tree, 1)
@@ -181,40 +189,65 @@ func _check_shared_source(checks: Checks, tree: SceneTree) -> void:
 	GubbinsFigures.unregister_source(&"shared")
 
 
-## An overlay whose values hold still: after its first sample it shapes no text and allocates nothing.
-func _check_still_overlay(checks: Checks, tree: SceneTree) -> void:
-	var watched: Dictionary = await _watch_overlay(tree, &"still", TestSource.new(), STILL_FRAMES)
-	var control: Dictionary = watched.control
-	checks.expect_eq(watched.rows, 2, "the overlay shows its two pins")
+## A panel and an overlay whose values hold still: after their first sample the overlay shapes no text, the panel
+## writes no more than its footer's own cost (one value a frame), and neither makes an object or allocates.
+func _check_still(checks: Checks, tree: SceneTree) -> void:
+	var source := TestSource.new()
+	var control: Dictionary = await _watch(tree, STILL_FRAMES)
+	var boards := _show_boards(tree, &"still", source)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var writes := _writes_of(boards)
+	var samples := source.samples
+	var started := Time.get_ticks_usec()
+	var watched: Dictionary = await _watch(tree, STILL_FRAMES)
+	var seconds := (Time.get_ticks_usec() - started) / 1_000_000.0
+	for board: GubbinsBoard in boards:
+		checks.expect_eq(board.get_row_count(), 2, "the %s shows the source's two rows" % board.get_class())
 	# The source asks to be sampled 60 times a second: at least half of that over the window, whatever the frame rate.
-	var expected: float = watched.seconds * 60.0 * 0.5
-	checks.expect(watched.samples >= expected, "the source was sampled at its rate while shown (%d, %d expected)"
-			% [watched.samples, expected])
-	checks.expect_eq(watched.texts, 0, "values that hold still shape no text")
+	var expected := seconds * 60.0 * 0.5
+	checks.expect(source.samples - samples >= expected, "the source was sampled at its rate while shown (%d, %d expected)"
+			% [source.samples - samples, expected])
+	var texts := _writes_of(boards)
+	checks.expect_eq(texts[1] - writes[1], 0, "values that hold still make the overlay shape no text")
+	checks.expect(texts[0] - writes[0] <= watched.frames, "values that hold still make the panel write no more than "
+			+ "its footer (%d texts over %d frames)" % [texts[0] - writes[0], watched.frames])
 	checks.expect_eq(watched.objects, control.objects, "values that hold still make no object (control window: %s; " %
 			control + "the count first moved at frame %d)" % watched.moved_at)
 	if OS.is_debug_build():
 		checks.expect_eq(watched.memory, control.memory, "values that hold still allocate nothing beyond the control")
+	_hide_boards(boards, &"still")
 
 
-## An overlay whose values change every sample: it shapes each change, and its memory does not grow.
+## A panel and an overlay whose values change every sample, for a minute: they write each change, the first half may
+## settle once, and the second half grows neither the object count nor the engine's static memory beyond an idle
+## control window of the same length.
 func _check_soak(checks: Checks, tree: SceneTree) -> void:
 	var source := TestSource.new()
 	source.changing = true
-	var watched: Dictionary = await _watch_overlay(tree, &"soak", source, SOAK_FRAMES)
-	var control: Dictionary = watched.control
+	var control: Dictionary = await _watch(tree, 0, SOAK_HALF_SECONDS)
+	var boards := _show_boards(tree, &"soak", source)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var writes := _writes_of(boards)
+	var samples := source.samples
+	var first: Dictionary = await _watch(tree, 0, SOAK_HALF_SECONDS)
+	var second: Dictionary = await _watch(tree, 0, SOAK_HALF_SECONDS)
+	var texts := _writes_of(boards)
 	# Each sample changes both rows; a due that finds no new sample rewrites nothing.
-	checks.expect(watched.texts >= watched.samples and watched.samples > 0,
-			"changing values are written (%d texts for %d samples)" % [watched.texts, watched.samples])
-	checks.expect_eq(watched.objects, control.objects, "a soak makes no lasting object (control window: %s)" % control)
+	for index in boards.size():
+		checks.expect(texts[index] - writes[index] >= source.samples - samples and source.samples > samples,
+				"the %s writes changing values (%d texts for %d samples)" % [boards[index].get_class(),
+				texts[index] - writes[index], source.samples - samples])
+	checks.expect_eq(second.objects, control.objects, "a soak makes no lasting object (control window: %s)" % control)
 	if OS.is_debug_build():
-		var growth: int = watched.memory - control.memory
-		checks.expect(growth <= SOAK_GROWTH_BYTES, "a soak of changing values does not grow (%d bytes beyond the control)"
+		var settled: int = first.memory - control.memory
+		checks.expect(settled <= SOAK_SETTLE_BYTES, "a soak settles within %d bytes (%d beyond the control)"
+				% [SOAK_SETTLE_BYTES, settled])
+		var growth: int = second.memory - control.memory
+		checks.expect(growth <= 0, "a settled soak of changing values does not grow (%d bytes beyond the control)"
 				% growth)
+	_hide_boards(boards, &"soak")
 
 
-## An overlay of many rows due a few times a second: each due's rows are spread over the frames to the next due (at
-## most the share of a frame, plus one for a frame's jitter), and every row of every due is written.
 func _check_spread(checks: Checks, tree: SceneTree) -> void:
 	var source := WideSource.new()
 	GubbinsFigures.register_source(&"wide", source)
@@ -261,29 +294,38 @@ func _overlay_of(ids: PackedStringArray) -> GubbinsOverlay:
 	return overlay
 
 
-## Watches an overlay of `source`'s two rows (registered as `key`) for `count` frames after a warm-up, and answers that
-## window (`_watch`) with the overlay's rows, the texts it wrote and the samples taken over it, the seconds it lasted,
-## and a control window of the same length with no board (`control`), so what the harness and the engine do by
-## themselves is not laid on the board.
-func _watch_overlay(tree: SceneTree, key: StringName, source: TestSource, count: int) -> Dictionary:
-	var control: Dictionary = await _watch(tree, count)
+## Registers `source` as `key` and shows a panel and an overlay of its two rows: [panel, overlay].
+func _show_boards(tree: SceneTree, key: StringName, source: TestSource) -> Array[GubbinsBoard]:
 	GubbinsFigures.register_source(key, source)
-	var overlay := _overlay_of(PackedStringArray([key + "/first", key + "/second"]))
-	tree.root.add_child(overlay)
-	await Checks.frames(tree, WARM_UP_FRAMES)
-	var rows := overlay.get_row_count()
-	var writes := overlay.get_text_writes()
-	var samples := source.samples
-	var started := Time.get_ticks_usec()
-	var watched: Dictionary = await _watch(tree, count)
-	watched.seconds = (Time.get_ticks_usec() - started) / 1_000_000.0
-	watched.rows = rows
-	watched.texts = overlay.get_text_writes() - writes
-	watched.samples = source.samples - samples
-	watched.control = control
-	overlay.free()
+	var rows := PackedStringArray([key + "/first", key + "/second"])
+	var tab := GubbinsLayoutTab.new()
+	tab.title_key = key
+	tab.items = rows
+	var tabs: Array[GubbinsLayoutTab] = [tab]
+	var layout := GubbinsLayout.new()
+	layout.tabs = tabs
+	var panel := GubbinsPanelView.new()
+	panel.layout = layout
+	panel.size = Vector2(420, 320)
+	var boards: Array[GubbinsBoard] = [panel, _overlay_of(rows)]
+	for board in boards:
+		tree.root.add_child(board)
+	return boards
+
+
+## Frees the boards `_show_boards` made and unregisters their source.
+func _hide_boards(boards: Array[GubbinsBoard], key: StringName) -> void:
+	for board in boards:
+		board.free()
 	GubbinsFigures.unregister_source(key)
-	return watched
+
+
+## The texts each board has written so far.
+func _writes_of(boards: Array[GubbinsBoard]) -> Array[int]:
+	var writes: Array[int] = []
+	for board in boards:
+		writes.append(board.get_text_writes())
+	return writes
 
 
 func _check_pins(checks: Checks, tree: SceneTree) -> void:

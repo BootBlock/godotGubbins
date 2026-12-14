@@ -125,11 +125,8 @@ void GubbinsOverlay::place_rows() {
 	const bool bottom = corner_ == CORNER_BOTTOM_LEFT || corner_ == CORNER_BOTTOM_RIGHT;
 	const godot::Vector2 at(right ? area.get_end().x - size.x : area.position.x,
 			bottom ? area.get_end().y - size.y : area.position.y);
-	// Moving and sizing it resizes it only when the size changes, so this never lays it out twice.
 	set_position(at);
-	if (get_size() != size) {
-		set_size(size);
-	}
+	resize_to(size);
 }
 
 } // namespace gubbins

@@ -42,10 +42,6 @@ public:
 	/// The budget of `figure` at `tier`, then at the tier `default`, or NAN for none.
 	double get_budget(const godot::StringName &figure, const godot::StringName &tier) const;
 
-	/// The band of `value` against `budget`, with this budget's warning share; `higher_is_worse` is false for a figure
-	/// where more is better (frames a second).
-	Band band_of(double value, double budget, bool higher_is_worse) const;
-
 private:
 	godot::Dictionary tiers_;
 	double warning_share_ = DEFAULT_WARNING_SHARE;

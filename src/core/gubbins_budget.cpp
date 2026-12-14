@@ -35,7 +35,6 @@ void GubbinsBudget::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_warning_share", "share"), &GubbinsBudget::set_warning_share);
 	ClassDB::bind_method(D_METHOD("get_warning_share"), &GubbinsBudget::get_warning_share);
 	ClassDB::bind_method(D_METHOD("get_budget", "figure", "tier"), &GubbinsBudget::get_budget);
-	ClassDB::bind_method(D_METHOD("band_of", "value", "budget", "higher_is_worse"), &GubbinsBudget::band_of);
 
 	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "tiers", godot::PROPERTY_HINT_DICTIONARY_TYPE,
 						 "StringName;Dictionary"),
@@ -66,10 +65,6 @@ double GubbinsBudget::get_budget(const godot::StringName &figure, const godot::S
 		return at_tier;
 	}
 	return budget_in(tiers_.get(godot::StringName(DEFAULT_TIER), godot::Variant()), figure);
-}
-
-GubbinsBudget::Band GubbinsBudget::band_of(double value, double budget, bool higher_is_worse) const {
-	return static_cast<Band>(logic::band_of(value, budget, warning_share_, higher_is_worse));
 }
 
 } // namespace gubbins

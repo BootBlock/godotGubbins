@@ -18,13 +18,6 @@ enum class ValueUnit : std::uint8_t {
 	FRAMES_PER_SECOND, ///< "144 fps".
 };
 
-/// The key a row last showed, kept so a new value rewrites the row's text only when its key differs.
-struct Shown {
-	std::int64_t key;
-
-	friend constexpr bool operator==(Shown left, Shown right) = default;
-};
-
 /// The key of a value that is not a number or is infinite, shown as "---". No finite value has it.
 constexpr std::int64_t UNAVAILABLE = std::numeric_limits<std::int64_t>::min();
 /// The most decimal places a value is shown with; a precision outside 0 to this is clamped.

@@ -58,7 +58,7 @@ public:
 	int64_t get_self_time_worst_usec() const;
 	/// Its own time in the last frame it worked, in microseconds, for a harness that times every frame.
 	int64_t get_last_self_time_usec() const { return last_self_usec_; }
-	/// The texts it has shaped since it was made: a still scene shapes none.
+	/// The texts it has written since it was made: none while the values it shows hold still.
 	int64_t get_text_writes() const { return text_writes_; }
 	/// The rows it shows.
 	int64_t get_row_count() const { return static_cast<int64_t>(rows_.size()); }
@@ -121,7 +121,7 @@ protected:
 	/// hides it; a row in view is read at once.
 	void place_row(Row &row, bool in_view);
 	/// Reads and shows `row` now.
-	void refresh(Row &row, int64_t now_usec);
+	void refresh(Row &row);
 	/// Rebuilds the rows from `items()` now (when active).
 	void rebuild();
 
@@ -136,6 +136,9 @@ protected:
 	}
 	/// Draws the board's background over `size`, or none when not `shown`.
 	void draw_background(const godot::Vector2 &size, bool shown);
+	/// Sizes the board to `size` from its own layout (a board that fits its rows), without laying it out again for the
+	/// resize that causes.
+	void resize_to(const godot::Vector2 &size);
 	/// The widest label of the rows built.
 	float widest_label() const;
 	/// The width a value takes at most, in the board's style.
@@ -204,6 +207,8 @@ private:
 	bool module_on_ = false;
 	bool active_ = false;
 	bool built_ = false;
+	// Set while `resize_to` resizes the board, so its own resize does not lay it out a second time.
+	bool resizing_self_ = false;
 	bool dirty_ = true;
 };
 

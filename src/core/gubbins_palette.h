@@ -26,7 +26,6 @@ public:
 	/// The colour of `role`: this palette's, or the suite's default.
 	godot::Color get_colour(const godot::StringName &role) const;
 	/// Whether this palette overrides `role`.
-	bool has_colour(const godot::StringName &role) const { return colours_.has(role); }
 
 	/// Every role of the suite's default palette.
 	static godot::PackedStringArray get_default_roles();

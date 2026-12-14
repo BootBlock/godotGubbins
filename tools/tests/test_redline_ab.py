@@ -53,26 +53,37 @@ class VerdictTests(unittest.TestCase):
                        "self_ms_mean": self_ms, "text_writes_per_second": 3.0},
         }}
 
+    TARGET_MS = 0.05
+
     def test_a_cost_the_self_time_explains_passes(self) -> None:
-        passed, _ = redline_ab.verdict(self.summary(0.030, 0.020, 0.025))
-        self.assertTrue(passed)
+        outcome, _ = redline_ab.verdict(self.summary(0.030, 0.020, 0.025), self.TARGET_MS)
+        self.assertEqual(outcome, "passed")
 
     def test_a_cost_beyond_the_self_time_and_the_interval_fails(self) -> None:
-        passed, lines = redline_ab.verdict(self.summary(0.200, 0.020, 0.025))
-        self.assertFalse(passed)
+        outcome, lines = redline_ab.verdict(self.summary(0.200, 0.020, 0.025), self.TARGET_MS)
+        self.assertEqual(outcome, "failed")
         self.assertIn("FAIL", lines[0])
 
     def test_a_self_time_larger_than_the_cost_passes(self) -> None:
-        passed, _ = redline_ab.verdict(self.summary(0.010, 0.005, 0.040))
-        self.assertTrue(passed)
+        outcome, _ = redline_ab.verdict(self.summary(0.010, 0.005, 0.040), self.TARGET_MS)
+        self.assertEqual(outcome, "passed")
 
+    def test_an_interval_wider_than_the_target_is_inconclusive_not_a_pass(self) -> None:
+        # The difference is inside its interval, but the interval is too wide to rule out a cost the target forbids.
+        outcome, lines = redline_ab.verdict(self.summary(0.060, 0.180, 0.005), self.TARGET_MS)
+        self.assertEqual(outcome, "inconclusive")
+        self.assertIn("bounded only", lines[-1])
+
+    def test_a_cost_outside_a_wide_interval_still_fails(self) -> None:
+        outcome, _ = redline_ab.verdict(self.summary(0.500, 0.180, 0.005), self.TARGET_MS)
+        self.assertEqual(outcome, "failed")
 
     def test_the_probe_cost_is_reported_but_never_judged(self) -> None:
         summary = self.summary(0.010, 0.005, 0.040)
         summary["conditions"]["render-time"] = {"against": "none", "work_difference_ms": 0.300, "interval_ms": 0.010,
                                                 "self_ms_mean": 0.0, "text_writes_per_second": 0.0}
-        passed, lines = redline_ab.verdict(summary)
-        self.assertTrue(passed)
+        outcome, lines = redline_ab.verdict(summary, self.TARGET_MS)
+        self.assertEqual(outcome, "passed")
         self.assertIn("not judged", next(line for line in lines if "render-time" in line))
 
 
@@ -108,6 +119,38 @@ class BaselineTests(unittest.TestCase):
             redline_ab.baseline_of(board, [none, board])
 
 
+class ProbeTests(unittest.TestCase):
+    def test_a_render_time_run_that_did_not_hold_the_probe_stops_the_a_b(self) -> None:
+        with self.assertRaises(SystemExit):
+            redline_ab.record_probe(redline_ab.parse_condition("render-time"), False)
+
+    def test_a_condition_that_holds_the_probe_in_only_some_runs_stops_the_a_b(self) -> None:
+        board = redline_ab.parse_condition("open:0")
+        redline_ab.record_probe(board, True)
+        with self.assertRaises(SystemExit):
+            redline_ab.record_probe(board, False)
+
+    def test_a_board_that_never_holds_the_probe_is_recorded_so(self) -> None:
+        board = redline_ab.parse_condition("open:3")
+        redline_ab.record_probe(board, False)
+        redline_ab.record_probe(board, False)
+        self.assertFalse(board.render_time_probe)
+
+
+class LoadTests(unittest.TestCase):
+    def test_the_busy_share_is_the_time_not_idle(self) -> None:
+        self.assertAlmostEqual(redline_ab.busy_percent((100.0, 400.0), (130.0, 500.0)), 70.0)
+
+    def test_a_missing_or_stalled_reading_gives_no_share(self) -> None:
+        self.assertIsNone(redline_ab.busy_percent(None, (1.0, 2.0)))
+        self.assertIsNone(redline_ab.busy_percent((1.0, 2.0), (1.0, 2.0)))
+
+    def test_this_machine_reads_its_processor_times(self) -> None:
+        times = redline_ab.cpu_times()
+        self.assertIsNotNone(times)
+        self.assertLessEqual(times[0], times[1])
+
+
 class ConditionTests(unittest.TestCase):
     def test_conditions_parse_to_bench_arguments(self) -> None:
         self.assertEqual(redline_ab.parse_condition("open:2").arguments, ["--redline=open", "--tab=2"])
@@ -115,6 +158,13 @@ class ConditionTests(unittest.TestCase):
         self.assertEqual(redline_ab.parse_condition("render-time").arguments, ["--redline=render-time"])
         with self.assertRaises(ValueError):
             redline_ab.parse_condition("opened")
+
+    def test_the_default_conditions_cover_every_tab_of_the_default_layout(self) -> None:
+        layout = (redline_ab.ROOT / "addons/gubbins/layouts/full.tres").read_text(encoding="utf-8")
+        tabs = layout.count('[sub_resource type="GubbinsLayoutTab"')
+        names = redline_ab.DEFAULT_CONDITIONS.split(",")
+        self.assertGreater(tabs, 0)
+        self.assertEqual([name for name in names if name.startswith("open:")], [f"open:{tab}" for tab in range(tabs)])
 
 
 if __name__ == "__main__":

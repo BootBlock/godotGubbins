@@ -109,7 +109,7 @@ void GubbinsBoard::_notification(int p_what) {
 			rebuild();
 			break;
 		case NOTIFICATION_RESIZED:
-			if (active_ && built_) {
+			if (active_ && built_ && !resizing_self_) {
 				place_rows();
 			}
 			break;
@@ -311,6 +311,15 @@ void GubbinsBoard::hold_probes() {
 	hold_render_time(needs_render_time && get_viewport() != nullptr ? get_viewport()->get_viewport_rid() : godot::RID());
 }
 
+void GubbinsBoard::resize_to(const godot::Vector2 &size) {
+	if (get_size() == size) {
+		return;
+	}
+	resizing_self_ = true;
+	set_size(size);
+	resizing_self_ = false;
+}
+
 void GubbinsBoard::let_go_of_probes() {
 	if (probes_.is_null()) {
 		return;
@@ -387,7 +396,7 @@ void GubbinsBoard::refresh_next(RateGroup &group, std::size_t count, const Figur
 	}
 }
 
-void GubbinsBoard::refresh(Row &row, int64_t /*now_usec*/) {
+void GubbinsBoard::refresh(Row &row) {
 	if (!row.figure.has_value() || row.figure->kind == FigureKind::HEADING) {
 		return;
 	}
@@ -465,7 +474,7 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 		row.graph.move_to(row.rect.position + godot::Vector2(0.0f, line_height_));
 		row.graph.set_size(godot::Vector2(row.rect.size.x, std::max(0.0f, row.rect.size.y - line_height_)));
 	}
-	refresh(row, 0);
+	refresh(row);
 }
 
 float GubbinsBoard::widest_label() const {

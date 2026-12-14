@@ -10,6 +10,7 @@
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "core/draw/canvas_item.h"
+#include "core/gubbins_sampler.h"
 #include "core/logic/fixed_ring.h"
 
 namespace gubbins::draw {
@@ -43,11 +44,11 @@ struct GraphFrame {
 ///
 /// It writes the samples into a float texture (one row a series, one texel a sample) and draws one quad whose shader
 /// draws the lines, the stacked areas, the budget and the grid, so the CPU cost is a copy of the samples whatever the
-/// graph's size. (A spike measured it against a polyline a series: the shader took about half the board's time.)
+/// graph's size. (It won a spike against a polyline a series; docs/redline.md, "Its cost", has the figures.)
 class GraphStrip {
 public:
 	/// The samples a graph holds: the sampler's history.
-	static constexpr std::int32_t SAMPLES = 600;
+	static constexpr std::int32_t SAMPLES = static_cast<std::int32_t>(GubbinsSampler::HISTORY_FRAMES);
 
 	GraphStrip() = default;
 	~GraphStrip();

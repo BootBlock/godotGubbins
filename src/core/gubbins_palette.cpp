@@ -13,7 +13,6 @@ void GubbinsPalette::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_colours", "colours"), &GubbinsPalette::set_colours);
 	ClassDB::bind_method(D_METHOD("get_colours"), &GubbinsPalette::get_colours);
 	ClassDB::bind_method(D_METHOD("get_colour", "role"), &GubbinsPalette::get_colour);
-	ClassDB::bind_method(D_METHOD("has_colour", "role"), &GubbinsPalette::has_colour);
 	ClassDB::bind_static_method("GubbinsPalette", D_METHOD("get_default_roles"), &GubbinsPalette::get_default_roles);
 	ClassDB::bind_static_method("GubbinsPalette", D_METHOD("default_colour", "role"), &GubbinsPalette::default_colour);
 

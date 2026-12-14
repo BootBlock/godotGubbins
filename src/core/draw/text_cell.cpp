@@ -32,17 +32,6 @@ void TextCell::create(const godot::RID &parent) {
 	shaped_ = false;
 }
 
-void TextCell::reset() {
-	item_.reset();
-	line_.unref();
-	key_ = NOTHING;
-	text_ = godot::String();
-	glyph_length_ = 0;
-	by_glyphs_ = false;
-	width_ = 0.0f;
-	shaped_ = false;
-}
-
 bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t precision, const godot::Color &colour,
 		const TextStyle &style, float right) {
 	const std::int64_t key = logic::quantise(value, unit, precision);

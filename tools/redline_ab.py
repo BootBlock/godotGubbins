@@ -10,21 +10,29 @@ condition this tool reports the difference of the mean work from its baseline wi
 the render-time probe is compared with the render-time condition, so the probe's cost is measured on its own and the
 board is judged by what it adds; every other condition is compared with none.
 
-It passes when opened-closed differs from none by less than its interval, and each shown condition's difference, less
-the board's own reported time, is inside its interval: nothing costs more than the board's self time shows. The
-render-time line is the probe's own cost (the engine measuring the viewport's render time): reported, never judged.
+It passes when every interval is narrower than --target-ms, opened-closed differs from none by less than its interval,
+and each shown condition's difference, less the board's own reported time, is inside its interval: nothing costs more
+than the board's self time shows. It fails when a difference is outside its interval, and is inconclusive when none is
+but an interval is still wider than the target after --max-runs (a busy machine): the figures then bound the cost
+only to that width. The render-time line is the probe's own cost (the engine measuring the viewport's render time):
+reported, never judged, and the run stops with an error when that condition did not hold the probe. The summary also
+records each board's own time (its mean, the mean of each run's 99th percentile, and the worst frame) and the load the
+runs ran under: the machine's memory in use, from the bench's reports, and the share of the processor busy during each
+run, the bench included.
 
 The sample project must be staged (tools/stage_project.py) and imported first. Timing figures depend on the machine
 and its load: record them with the load they ran under, never assert them on shared CI runners.
 
 Usage: redline_ab.py --godot <Godot 4.8 binary> [--runs 9] [--max-runs 30] [--target-ms 0.05]
-                     [--conditions none,opened-closed,render-time,open:0,overlay] [--duration 20] [--warm-up 3]
-                     [--out <folder for the reports and the summary>]
+                     [--conditions none,opened-closed,render-time,open:0,...,open:4,overlay] [--duration 20]
+                     [--warm-up 3] [--out <folder for the reports and the summary>]
+It exits with 0 when the A/B passed, 1 when it failed and 2 when it was inconclusive.
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import math
 import statistics
@@ -36,6 +44,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "project"
+
+# Every tab of the default layout (addons/gubbins/layouts/full.tres) is a condition of its own.
+DEFAULT_CONDITIONS = "none,opened-closed,render-time,open:0,open:1,open:2,open:3,open:4,overlay"
+EXIT_CODES = {"passed": 0, "failed": 1, "inconclusive": 2}
 
 # Student's t at 0.975 for 1 to 30 degrees of freedom; 1.96 beyond.
 T_975 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
@@ -55,8 +67,55 @@ class Condition:
     work_ms: list[float] = field(default_factory=list)
     frame_ms: list[float] = field(default_factory=list)
     self_ms: list[float] = field(default_factory=list)
+    self_p99_ms: list[float] = field(default_factory=list)
+    self_worst_ms: list[float] = field(default_factory=list)
     writes_per_second: list[float] = field(default_factory=list)
-    render_time_probe: bool = False
+    render_time_probe: bool | None = None
+
+
+@dataclass
+class Load:
+    """The load the runs ran under: the machine's memory in use and the share of the processor busy, a value a run."""
+    ram_percent: list[float] = field(default_factory=list)
+    cpu_percent: list[float] = field(default_factory=list)
+
+    def summary(self) -> dict:
+        def span(values: list[float]) -> dict:
+            return {"min": min(values), "mean": statistics.fmean(values), "max": max(values)} if values else {}
+        return {"ram_in_use_percent": span(self.ram_percent), "cpu_busy_percent": span(self.cpu_percent)}
+
+
+def cpu_times() -> tuple[float, float] | None:
+    """The machine's idle and total processor time so far, in its own units, or None where it cannot be read."""
+    if sys.platform == "win32":
+        idle, kernel, user = (ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong())
+        if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+            return None
+        # The kernel time includes the idle time.
+        return float(idle.value), float(kernel.value + user.value)
+    try:
+        values = [float(value) for value in Path("/proc/stat").read_text(encoding="ascii").split("\n", 1)[0].split()[1:]]
+    except (OSError, ValueError):
+        return None
+    # user, nice, system, idle, iowait, ...: idle and iowait are the time the processors were not busy.
+    return values[3] + values[4], sum(values)
+
+
+def busy_percent(before: tuple[float, float] | None, after: tuple[float, float] | None) -> float | None:
+    """The share of the processor busy between two `cpu_times` readings, or None when either is missing."""
+    if before is None or after is None or after[1] <= before[1]:
+        return None
+    return 100.0 * (1.0 - (after[0] - before[0]) / (after[1] - before[1]))
+
+
+def record_probe(condition: Condition, held: bool) -> None:
+    """Records whether a run of `condition` held the render-time probe. The render-time condition must hold it in every
+    run, and any other condition must do the same in every run, or its comparison would mix two baselines."""
+    if condition.name == "render-time" and not held:
+        raise SystemExit("the render-time condition did not hold the render-time probe: it measured nothing")
+    if condition.render_time_probe is not None and condition.render_time_probe != held:
+        raise SystemExit(f"{condition.name} held the render-time probe in some runs and not in others")
+    condition.render_time_probe = held
 
 
 def parse_condition(text: str) -> Condition:
@@ -79,24 +138,36 @@ def difference(base: list[float], other: list[float]) -> tuple[float, float]:
     return statistics.fmean(other) - statistics.fmean(base), t_975(degrees) * math.sqrt(spread)
 
 
-def run_once(godot: Path, condition: Condition, options: argparse.Namespace, report: Path) -> None:
+def run_once(godot: Path, condition: Condition, options: argparse.Namespace, report: Path, load: Load) -> None:
     command = [str(godot), "--path", str(PROJECT), "res://bench/bench.tscn", "--",
                f"--duration={options.duration}", f"--warm-up={options.warm_up}", f"--report={report}",
                *condition.arguments]
+    before = cpu_times()
     subprocess.run(command, check=True, timeout=options.duration + options.warm_up + 120,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    busy = busy_percent(before, cpu_times())
     result = json.loads(report.read_text(encoding="utf-8"))
     condition.work_ms.append(float(result["work_ms"]["mean"]))
     condition.frame_ms.append(float(result["frame_ms"]["mean"]))
     redline = result.get("redline", {})
     condition.self_ms.append(float(redline.get("self_mean_usec", 0.0)) / 1000.0)
+    self_figures = redline.get("self_ms", {})
+    if self_figures.get("count", 0) > 0:
+        condition.self_p99_ms.append(float(self_figures["p99"]))
+        condition.self_worst_ms.append(float(self_figures["worst"]))
     condition.writes_per_second.append(float(redline.get("text_writes_per_second", 0.0)))
-    condition.render_time_probe = condition.render_time_probe or bool(redline.get("render_time_probe", False))
+    record_probe(condition, bool(redline.get("render_time_probe", False)))
     memory = result.get("machine_memory", {})
     physical, in_use = memory.get("physical_bytes", -1), memory.get("in_use_bytes", -1)
-    load = f"RAM {100.0 * in_use / physical:.0f} %" if physical > 0 and in_use >= 0 else "RAM unknown"
+    shown = []
+    if physical > 0 and in_use >= 0:
+        load.ram_percent.append(100.0 * in_use / physical)
+        shown.append(f"RAM {load.ram_percent[-1]:.0f} %")
+    if busy is not None:
+        load.cpu_percent.append(busy)
+        shown.append(f"CPU {busy:.0f} %")
     print(f"  {condition.name:>14}: work {condition.work_ms[-1]:.3f} ms, frame {condition.frame_ms[-1]:.3f} ms, "
-          f"self {condition.self_ms[-1]:.4f} ms ({load})", flush=True)
+          f"self {condition.self_ms[-1]:.4f} ms ({', '.join(shown) or 'load unknown'})", flush=True)
 
 
 def baseline_of(condition: Condition, conditions: list[Condition]) -> Condition:
@@ -118,6 +189,8 @@ def summarise(conditions: list[Condition]) -> dict:
             "work_ms_mean": statistics.fmean(condition.work_ms),
             "frame_ms_mean": statistics.fmean(condition.frame_ms),
             "self_ms_mean": statistics.fmean(condition.self_ms),
+            "self_ms_p99_mean": statistics.fmean(condition.self_p99_ms) if condition.self_p99_ms else 0.0,
+            "self_ms_worst": max(condition.self_worst_ms, default=0.0),
             "text_writes_per_second": statistics.fmean(condition.writes_per_second),
         }
         if condition is not base:
@@ -128,8 +201,14 @@ def summarise(conditions: list[Condition]) -> dict:
     return summary
 
 
-def verdict(summary: dict) -> tuple[bool, list[str]]:
-    lines, passed = [], True
+def narrow(summary: dict, target_ms: float) -> bool:
+    """Whether every interval is narrower than `target_ms`."""
+    return all(entry.get("interval_ms", 0.0) < target_ms for entry in summary["conditions"].values())
+
+
+def verdict(summary: dict, target_ms: float) -> tuple[str, list[str]]:
+    """The A/B's outcome (passed, failed or inconclusive) and a line a condition."""
+    lines, inside_all = [], True
     for name, entry in summary["conditions"].items():
         if name == summary["base"]:
             continue
@@ -139,11 +218,14 @@ def verdict(summary: dict) -> tuple[bool, list[str]]:
             continue
         unexplained = entry["work_difference_ms"] - entry["self_ms_mean"]
         inside = abs(unexplained) <= entry["interval_ms"] or unexplained <= 0.0
-        passed = passed and inside
+        inside_all = inside_all and inside
         lines.append(f"{name:>14} - {entry['against']}: {entry['work_difference_ms']:+.4f} ms +/- "
                      f"{entry['interval_ms']:.4f} ms; self {entry['self_ms_mean']:.4f} ms; unexplained {unexplained:+.4f} ms -> "
                      f"{'pass' if inside else 'FAIL'}; {entry['text_writes_per_second']:.1f} texts a second")
-    return passed, lines
+    outcome = "failed" if not inside_all else "passed" if narrow(summary, target_ms) else "inconclusive"
+    if outcome == "inconclusive":
+        lines.append(f"an interval is still {target_ms:.4f} ms or wider: the cost is bounded only to its interval")
+    return outcome, lines
 
 
 def main(argv: list[str]) -> int:
@@ -152,7 +234,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--runs", type=int, default=9)
     parser.add_argument("--max-runs", type=int, default=30)
     parser.add_argument("--target-ms", type=float, default=0.05)
-    parser.add_argument("--conditions", default="none,opened-closed,render-time,open:0,overlay")
+    parser.add_argument("--conditions", default=DEFAULT_CONDITIONS)
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--warm-up", type=float, default=3.0)
     parser.add_argument("--out", type=Path, default=None)
@@ -163,27 +245,28 @@ def main(argv: list[str]) -> int:
     out = options.out or Path(tempfile.mkdtemp(prefix="redline-ab-"))
     out.mkdir(parents=True, exist_ok=True)
     rounds = 0
+    load = Load()
     while True:
         rounds += 1
         print(f"round {rounds}", flush=True)
         # Each round rotates the order, so no condition always runs first after a quiet spell.
         shift = (rounds - 1) % len(conditions)
         for condition in conditions[shift:] + conditions[:shift]:
-            run_once(options.godot, condition, options, out / f"{condition.name.replace(':', '-')}-{rounds}.json")
+            run_once(options.godot, condition, options, out / f"{condition.name.replace(':', '-')}-{rounds}.json",
+                     load)
         if rounds < max(options.runs, 2):
             continue
         summary = summarise(conditions)
-        narrow = all(entry.get("interval_ms", 0.0) < options.target_ms
-                     for entry in summary["conditions"].values())
-        if narrow or rounds >= options.max_runs:
+        if narrow(summary, options.target_ms) or rounds >= options.max_runs:
             break
     summary["target_ms"] = options.target_ms
-    passed, lines = verdict(summary)
-    summary["passed"] = passed
+    summary["load"] = load.summary()
+    outcome, lines = verdict(summary, options.target_ms)
+    summary["outcome"] = outcome
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8", newline="\n")
     print("\n".join(lines))
-    print(f"{'PASSED' if passed else 'FAILED'} after {rounds} rounds; reports in {out}")
-    return 0 if passed else 1
+    print(f"{outcome.upper()} after {rounds} rounds; reports in {out}")
+    return EXIT_CODES[outcome]
 
 
 if __name__ == "__main__":

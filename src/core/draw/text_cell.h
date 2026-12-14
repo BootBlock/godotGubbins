@@ -43,8 +43,6 @@ class TextCell {
 public:
 	/// Makes the cell's item under `parent`.
 	void create(const godot::RID &parent);
-	/// Frees the item and the shaped text, and forgets what it showed.
-	void reset();
 
 	/// Shows `value` in `unit` at `precision` digits, in `colour`, right-aligned to `right` (its item's own x). Returns
 	/// true when it wrote new text.

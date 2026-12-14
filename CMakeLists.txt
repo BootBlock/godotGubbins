@@ -60,6 +60,7 @@ gubbins_module(
     core
     REQUIRED
     SOURCES
+        src/core/changed_signal.h
         src/core/core_module.cpp
         src/core/default_palette.h
         src/core/draw/canvas_item.h
@@ -93,6 +94,7 @@ gubbins_module(
         src/core/gubbins_sampler.h
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
+        src/core/load_resource.h
         src/core/module_definition.h
         src/core/text.h
 )

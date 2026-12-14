@@ -12,10 +12,10 @@
 ## Redline's conditions, the A/B of tools/redline_ab.py: none (never made), opened-closed (made, shown for a moment,
 ## then hidden for the whole run), open (the panel shown on the tab given), overlay (the compact overlay of the shared
 ## pins), render-time (no board: only the render-time probe a board holds while it shows the GPU time, so the A/B can
-## tell the probe's cost from the board's). --capture saves the window's last frame, for a look at the panel or overlay as it draws. --ui-scale sizes the
-## board's text and spacing; --font draws it in a system font in place of the theme's, and --msdf makes that font a
-## multichannel signed distance field one (the board's shaped-text path), so a look covers each way text is drawn;
-## --palette gives the host one of the shipped palettes (or any other).
+## tell the probe's cost from the board's). --capture saves the window's last frame, for a look at the panel or overlay
+## as it draws. --ui-scale sizes the board's text and spacing; --font draws it in a system font in place of the
+## theme's, and --msdf makes that font a multichannel signed distance field one (the board's shaped-text path), so a
+## look covers each way text is drawn; --palette gives the host one of the shipped palettes (or any other).
 extends Node3D
 
 const DEFAULT_DURATION_S := 20.0
@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 	if not _measuring and _elapsed_s >= _warm_up_s:
 		_measuring = true
 		_reserve_runs()
-		# Starts the memory reader on the worker pool, so the report's reading is in force by the end.
+		# Starts the memory reader's thread, so the report's reading is in force by the end.
 		GubbinsMachineMemory.in_use_bytes()
 		_sampler.attach_run(GubbinsSampler.PART_FRAME, _frames)
 		_sampler.attach_run(GubbinsSampler.PART_WORK, _work)
@@ -88,11 +88,12 @@ func _process(delta: float) -> void:
 			_writes_seen = _writes_at_start
 	elif _measuring and _elapsed_s >= _warm_up_s + _duration_s:
 		_finish()
-	elif _measuring and _board != null:
+	elif _measuring and _board != null and _board.is_active():
 		_time_board()
 
 
 ## Records the board's time in its last frame (it is processed after this node, its ancestor), with the texts it shaped.
+## Only an active board is timed: a hidden one does no work, and its last time is that of the frame it last worked.
 func _time_board() -> void:
 	var cost := _board.get_last_self_time_usec()
 	var writes := _board.get_text_writes()
@@ -143,7 +144,7 @@ func _make_redline() -> void:
 	if _redline == "none":
 		return
 	if _redline == "render-time":
-		_probes.acquire_render_time(get_viewport())
+		_probes.acquire_render_time(get_viewport().get_viewport_rid())
 		return
 	if not _palette_path.is_empty():
 		GubbinsHost.get_installed().palette = load(_palette_path)
@@ -205,7 +206,7 @@ func _finish() -> void:
 	_sampler.detach_run(_work)
 	_probes.release_sampler()
 	if _redline == "render-time":
-		_probes.release_render_time(get_viewport())
+		_probes.release_render_time(get_viewport().get_viewport_rid())
 	print("bench frame: ", _frames.describe())
 	print("bench work: ", _work.describe())
 	var report := {
