@@ -63,11 +63,15 @@ class RoundTests(unittest.TestCase):
             condition = redline_ab.parse_condition(name)
             condition.render_time_probe = False
             for index in range(rounds):
-                work = 2.0 + drift[index] + cost + generator.gauss(0.0, 0.004)
-                if name == "none" and index == stalled_round:
-                    work += 45.0
-                condition.work_ms.append(work)
-                condition.frame_ms.append(work)
+                stall = 45.0 if name == "none" and index == stalled_round else 0.0
+                # The board's cost falls in the draw; the drift falls on every part, and the stall on the process step.
+                physics = 0.5 + drift[index] / 4.0
+                process = 0.5 + drift[index] / 4.0 + stall
+                draw = 1.0 + drift[index] / 2.0 + cost + generator.gauss(0.0, 0.004)
+                for part, value in (("physics_ms", physics), ("process_ms", process), ("draw_ms", draw)):
+                    condition.parts_ms[part].append(value)
+                condition.work_ms.append(physics + process + draw)
+                condition.frame_ms.append(physics + process + draw)
                 condition.self_ms.append(self_ms)
                 condition.writes_per_second.append(0.0)
             made.append(condition)
@@ -96,6 +100,13 @@ class RoundTests(unittest.TestCase):
         self.assertAlmostEqual(board["unexplained_ms"]["estimate"], board["work_difference_ms"]["estimate"] - 0.02,
                                places=9)
 
+    def test_the_split_puts_a_cost_in_the_part_it_fell_in(self) -> None:
+        summary = redline_ab.summarise(self.conditions(12, stalled_round=4))
+        split = summary["conditions"]["open:0"]["parts_difference_ms"]
+        self.assertAlmostEqual(split["draw_ms"]["estimate"], 0.02, delta=0.005)
+        self.assertAlmostEqual(split["process_ms"]["estimate"], 0.0, delta=0.001)
+        self.assertAlmostEqual(split["physics_ms"]["estimate"], 0.0, delta=0.001)
+
     def test_rounds_of_unequal_count_are_refused(self) -> None:
         none, board, _ = self.conditions(8, None)
         board.work_ms.pop()
@@ -110,12 +121,16 @@ class VerdictTests(unittest.TestCase):
     def interval(estimate: float, half: float) -> dict:
         return {"estimate": estimate, "low": estimate - half, "high": estimate + half}
 
+    def entry(self, difference: float, half: float, self_ms: float) -> dict:
+        return {"against": "none", "work_difference_ms": self.interval(difference, half),
+                "unexplained_ms": self.interval(difference - self_ms, half),
+                "parts_difference_ms": {part: self.interval(0.0, half) for part in redline_ab.WORK_PARTS},
+                "self_ms_mean": self_ms, "text_writes_per_second": 3.0}
+
     def summary(self, difference: float, half: float, self_ms: float) -> dict:
         return {"base": "none", "conditions": {
             "none": {"self_ms_mean": 0.0, "text_writes_per_second": 0.0},
-            "open:0": {"against": "none", "work_difference_ms": self.interval(difference, half),
-                       "unexplained_ms": self.interval(difference - self_ms, half),
-                       "self_ms_mean": self_ms, "text_writes_per_second": 3.0},
+            "open:0": self.entry(difference, half, self_ms),
         }}
 
     def test_a_cost_the_self_time_explains_passes(self) -> None:
@@ -143,9 +158,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_the_probe_cost_is_reported_but_never_judged(self) -> None:
         summary = self.summary(0.010, 0.005, 0.040)
-        summary["conditions"]["render-time"] = {"against": "none", "work_difference_ms": self.interval(0.300, 0.010),
-                                                "unexplained_ms": self.interval(0.300, 0.010),
-                                                "self_ms_mean": 0.0, "text_writes_per_second": 0.0}
+        summary["conditions"]["render-time"] = self.entry(0.300, 0.010, 0.0)
         outcome, lines = redline_ab.verdict(summary, self.TARGET_MS)
         self.assertEqual(outcome, "passed")
         self.assertIn("not judged", next(line for line in lines if "render-time" in line))
@@ -157,6 +170,7 @@ class BaselineTests(unittest.TestCase):
         condition = redline_ab.parse_condition(name)
         condition.work_ms, condition.frame_ms = work, work
         condition.self_ms, condition.writes_per_second = [0.0] * len(work), [0.0] * len(work)
+        condition.parts_ms = {part: list(work) for part in redline_ab.WORK_PARTS}
         condition.render_time_probe = probe
         return condition
 
@@ -220,6 +234,7 @@ class ResumeTests(unittest.TestCase):
     @staticmethod
     def report(work: float, ram_percent: float, cpu: float | None = None) -> dict:
         report = {"work_ms": {"mean": work}, "frame_ms": {"mean": work + 0.1},
+                  **{part: {"mean": work / 3.0} for part in redline_ab.WORK_PARTS},
                   "redline": {"render_time_probe": False},
                   "machine_memory": {"physical_bytes": 1000, "in_use_bytes": int(ram_percent * 10)}}
         if cpu is not None:

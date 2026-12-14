@@ -19,16 +19,19 @@ none): something costs more than the board's self time shows. It passes when no 
 narrower than the target, and is inconclusive when none fails but an interval is still wider after --max-runs (a busy
 machine): the figures then bound the cost only to that width. The render-time line is the probe's own cost (the engine
 measuring the viewport's render time): reported, never judged, and the run stops with an error when that condition
-did not hold the probe. The summary also records each board's own time (its mean, the mean of each run's 99th
-percentile, and the worst frame) and the load the runs ran under: the machine's memory in use, from the bench's
-reports, and the share of the processor busy during each run, the bench included.
+did not hold the probe. Each line also splits the difference between the work's parts (physics, the process step and
+the draw), which says where a cost fell. --max-fps caps each run's frame rate as a game would (uncapped by default):
+uncapped, the graphics card is saturated and the draw waits for it, so one more thing drawn a frame can cost the main
+thread a wait that a paced game never sees. The summary also records each board's own time (its mean, the mean of
+each run's 99th percentile, and the worst frame) and the load the runs ran under: the machine's memory in use, from
+the bench's reports, and the share of the processor busy during each run, the bench included.
 
 The sample project must be staged (tools/stage_project.py) and imported first. Timing figures depend on the machine
 and its load: record them with the load they ran under, never assert them on shared CI runners.
 
 Usage: redline_ab.py --godot <Godot 4.8 binary> [--runs 9] [--max-runs 30] [--target-ms 0.05]
                      [--conditions none,opened-closed,render-time,open:0,...,open:4,overlay] [--duration 20]
-                     [--warm-up 3] [--out <folder for the reports and the summary>]
+                     [--warm-up 3] [--max-fps 0] [--out <folder for the reports and the summary>]
 --resume carries on from the complete rounds already in --out, and --void-rounds leaves out rounds by their number
 (those run while the machine was under memory pressure, say); further rounds replace them. It exits with 0 when the
 A/B passed, 1 when it failed and 2 when it was inconclusive.
@@ -52,6 +55,9 @@ PROJECT = ROOT / "project"
 # Every tab of the default layout (addons/gubbins/layouts/full.tres) is a condition of its own.
 DEFAULT_CONDITIONS = "none,opened-closed,render-time,open:0,open:1,open:2,open:3,open:4,overlay"
 EXIT_CODES = {"passed": 0, "failed": 1, "inconclusive": 2}
+# The parts of the main thread's work each bench report gives, by their keys there: a cost's split between them says
+# where it fell (the board's process step, or the engine's draw of what the board made).
+WORK_PARTS = ("physics_ms", "process_ms", "draw_ms")
 
 # The fewest rounds whose interval can be bounded at 95 %: with five, even the widest (all the Walsh averages) covers
 # only 1 - 2/32 of the time.
@@ -106,6 +112,7 @@ class Condition:
     self_p99_ms: list[float] = field(default_factory=list)
     self_worst_ms: list[float] = field(default_factory=list)
     writes_per_second: list[float] = field(default_factory=list)
+    parts_ms: dict[str, list[float]] = field(default_factory=lambda: {part: [] for part in WORK_PARTS})
     render_time_probe: bool | None = None
 
 
@@ -166,7 +173,7 @@ def parse_condition(text: str) -> Condition:
 def run_once(godot: Path, condition: Condition, options: argparse.Namespace, report: Path, load: Load) -> None:
     command = [str(godot), "--path", str(PROJECT), "res://bench/bench.tscn", "--",
                f"--duration={options.duration}", f"--warm-up={options.warm_up}", f"--report={report}",
-               *condition.arguments]
+               f"--max-fps={options.max_fps}", *condition.arguments]
     before = cpu_times()
     subprocess.run(command, check=True, timeout=options.duration + options.warm_up + 120,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -183,6 +190,8 @@ def record_report(condition: Condition, result: dict, load: Load) -> None:
     """Adds one bench report's figures to `condition`, and the load it ran under to `load`."""
     condition.work_ms.append(float(result["work_ms"]["mean"]))
     condition.frame_ms.append(float(result["frame_ms"]["mean"]))
+    for part, values in condition.parts_ms.items():
+        values.append(float(result[part]["mean"]))
     redline = result.get("redline", {})
     condition.self_ms.append(float(redline.get("self_mean_usec", 0.0)) / 1000.0)
     self_figures = redline.get("self_ms", {})
@@ -216,11 +225,16 @@ def baseline_of(condition: Condition, conditions: list[Condition]) -> Condition:
     return conditions[0]
 
 
+def per_round(mine: list[float], theirs: list[float]) -> list[float]:
+    """Each round's value of `mine` less that of `theirs`: both hold one value a kept round, in the same order."""
+    return [first - second for first, second in zip(mine, theirs, strict=True)]
+
+
 def round_differences(condition: Condition, baseline: Condition) -> tuple[list[float], list[float]]:
     """Each round's difference of the mean work (`condition` less `baseline`, both run in that round), and the same less
     the board's own time in that round: the work the board's self time does not explain."""
-    work = [mine - theirs for mine, theirs in zip(condition.work_ms, baseline.work_ms, strict=True)]
-    return work, [change - board for change, board in zip(work, condition.self_ms, strict=True)]
+    work = per_round(condition.work_ms, baseline.work_ms)
+    return work, per_round(work, condition.self_ms)
 
 
 def summarise(conditions: list[Condition]) -> dict:
@@ -236,12 +250,15 @@ def summarise(conditions: list[Condition]) -> dict:
             "self_ms_p99_mean": statistics.fmean(condition.self_p99_ms) if condition.self_p99_ms else 0.0,
             "self_ms_worst": max(condition.self_worst_ms, default=0.0),
             "text_writes_per_second": statistics.fmean(condition.writes_per_second),
+            "parts_ms_mean": {part: statistics.fmean(values) for part, values in condition.parts_ms.items()},
         }
         if condition is not base:
             baseline = baseline_of(condition, conditions)
             work, unexplained = round_differences(condition, baseline)
             entry.update({"against": baseline.name, "work_difference_ms": paired(work).as_dict(),
-                          "unexplained_ms": paired(unexplained).as_dict()})
+                          "unexplained_ms": paired(unexplained).as_dict(),
+                          "parts_difference_ms": {part: paired(per_round(values, baseline.parts_ms[part])).as_dict()
+                                                  for part, values in condition.parts_ms.items()}})
         summary["conditions"][condition.name] = entry
     return summary
 
@@ -272,13 +289,16 @@ def verdict(summary: dict, target_ms: float) -> tuple[str, list[str]]:
         if name == summary["base"]:
             continue
         line = f"{name:>14} - {entry['against']}: {shown(entry['work_difference_ms'])}"
+        split = "; ".join(f"{part.removesuffix('_ms')} {shown(interval)}"
+                          for part, interval in entry["parts_difference_ms"].items())
         if not judged(name):
-            lines.append(f"{line}; the probe's own cost, not judged")
+            lines.append(f"{line}; the probe's own cost, not judged\n{'':>17}{split}")
             continue
         over = entry["unexplained_ms"]["low"] > 0.0
         failed = failed or over
         lines.append(f"{line}; self {entry['self_ms_mean']:.4f} ms; unexplained {shown(entry['unexplained_ms'])} -> "
-                     f"{'FAIL' if over else 'pass'}; {entry['text_writes_per_second']:.1f} texts a second")
+                     f"{'FAIL' if over else 'pass'}; {entry['text_writes_per_second']:.1f} texts a second\n"
+                     f"{'':>17}{split}")
     outcome = "failed" if failed else "passed" if narrow(summary, target_ms) else "inconclusive"
     if outcome == "inconclusive":
         lines.append(f"an interval is still +/- {target_ms:.4f} ms or wider: the cost is bounded only to its interval")
@@ -314,6 +334,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--warm-up", type=float, default=3.0)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--max-fps", type=int, default=0,
+                        help="cap each run's frame rate (0, the default, leaves it uncapped)")
     parser.add_argument("--resume", action="store_true",
                         help="carry on from the complete rounds already in --out")
     parser.add_argument("--void-rounds", default="",
@@ -348,6 +370,7 @@ def main(argv: list[str]) -> int:
             run_once(options.godot, condition, options, report_path(out, condition, index), load)
     summary["void_rounds"] = sorted(void)
     summary["target_ms"] = options.target_ms
+    summary["max_fps"] = options.max_fps
     summary["load"] = load.summary()
     outcome, lines = verdict(summary, options.target_ms)
     summary["outcome"] = outcome

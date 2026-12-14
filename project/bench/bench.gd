@@ -4,10 +4,12 @@
 ## Run: godot --path project res://bench/bench.tscn -- [--duration=<seconds>] [--warm-up=<seconds>] [--report=<file>]
 ##     [--redline=none|opened-closed|open|overlay|render-time] [--tab=<index>] [--capture=<png file>]
 ##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf] [--palette=<GubbinsPalette path>]
+##     [--max-fps=<frames a second; 0, the default, uncapped>]
 ## It quits when the run ends, with exit code 0 when it timed frames and 1 when it timed none. The report is JSON: the
-## settings, the frame and work figures, the machine's memory as the run ended, and Redline's condition with the
-## board's own time and the text it wrote a second. The board's time is also timed each frame: its figures, and the
-## frames over the plan's peak target with the texts each one shaped, which tell a burst of text from anything else.
+## settings, the figures of the frame, its work and the work's parts (physics, process, draw), the machine's memory as
+## the run ended, and Redline's condition with the board's own time and the text it wrote a second. The board's time
+## is also timed each frame: its figures, and the frames over the plan's peak target with the texts each one shaped,
+## which tell a burst of text from anything else.
 ##
 ## Redline's conditions, the A/B of tools/redline_ab.py: none (never made), opened-closed (made, shown for a moment,
 ## then hidden for the whole run), open (the panel shown on the tab given), overlay (the compact overlay of the shared
@@ -39,11 +41,23 @@ const OVER_PEAK_LISTED := 32
 var _duration_s := DEFAULT_DURATION_S
 var _warm_up_s := DEFAULT_WARM_UP_S
 var _report_path := DEFAULT_REPORT
+## Uncapped by default. A cap paces the frames as a game does, so the processor and the graphics card are no longer
+## saturated and a cost that is only a wait for the card (one more thing drawn a frame) can be told from work.
+var _max_fps := 0
 var _elapsed_s := 0.0
 var _probes: GubbinsProbes
 var _sampler: GubbinsSampler
-var _frames := GubbinsRunStats.new()
-var _work := GubbinsRunStats.new()
+## Each part of the frame the report gives, by its key there: the whole frame, the main thread's work, and the work's
+## parts, so a cost shows whether it fell in the process step or the draw.
+const PARTS := {
+	"frame_ms": GubbinsSampler.PART_FRAME,
+	"work_ms": GubbinsSampler.PART_WORK,
+	"physics_ms": GubbinsSampler.PART_PHYSICS,
+	"process_ms": GubbinsSampler.PART_PROCESS,
+	"draw_ms": GubbinsSampler.PART_DRAW,
+}
+## A run of each part, by its key in PARTS.
+var _runs: Dictionary[String, GubbinsRunStats] = {}
 var _measuring := false
 var _redline := "none"
 var _tab := 0
@@ -64,7 +78,7 @@ var _writes_seen := 0
 func _ready() -> void:
 	_read_arguments()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = 0
+	Engine.max_fps = _max_fps
 	_place_props()
 	_probes = GubbinsProbes.get_shared()
 	_sampler = _probes.acquire_sampler()
@@ -81,8 +95,8 @@ func _process(delta: float) -> void:
 		_reserve_runs()
 		# Starts the memory reader's thread, so the report's reading is in force by the end.
 		GubbinsMachineMemory.in_use_bytes()
-		_sampler.attach_run(GubbinsSampler.PART_FRAME, _frames)
-		_sampler.attach_run(GubbinsSampler.PART_WORK, _work)
+		for key: String in PARTS:
+			_sampler.attach_run(PARTS[key], _runs[key])
 		if _board != null:
 			_writes_at_start = _board.get_text_writes()
 			_writes_seen = _writes_at_start
@@ -108,8 +122,9 @@ func _time_board() -> void:
 func _reserve_runs() -> void:
 	var rate := _sampler.get_frames_timed() / maxf(_elapsed_s, 0.001)
 	var frames := int(ceilf(maxf(rate, 60.0) * 2.0 * _duration_s))
-	_frames.reserve(frames)
-	_work.reserve(frames)
+	for key: String in PARTS:
+		_runs[key] = GubbinsRunStats.new()
+		_runs[key].reserve(frames)
 	_self.reserve(frames)
 
 
@@ -137,6 +152,8 @@ func _read_arguments() -> void:
 				_msdf = true
 			"--palette":
 				_palette_path = parts[1]
+			"--max-fps":
+				_max_fps = maxi(int(parts[1]), 0)
 
 
 ## Makes the board of the condition asked for, in a layer of its own over the scene.
@@ -202,33 +219,34 @@ func _finish() -> void:
 		get_viewport().get_texture().get_image().save_png(_capture_path)
 	# The render-time probe the condition held (a board holds it while it shows the GPU time), read before release.
 	_render_time_probe = _probes.get_render_time_viewport_count() > 0
-	_sampler.detach_run(_frames)
-	_sampler.detach_run(_work)
+	for run: GubbinsRunStats in _runs.values():
+		_sampler.detach_run(run)
 	_probes.release_sampler()
 	if _redline == "render-time":
 		_probes.release_render_time(get_viewport().get_viewport_rid())
-	print("bench frame: ", _frames.describe())
-	print("bench work: ", _work.describe())
+	print("bench frame: ", _runs["frame_ms"].describe())
+	print("bench work: ", _runs["work_ms"].describe())
 	var report := {
 		"duration_s": _duration_s,
 		"warm_up_s": _warm_up_s,
+		"max_fps": _max_fps,
 		"engine": Engine.get_version_info().get("string", ""),
 		"library": GubbinsInfo.get_feature_tag(),
-		"frame_ms": _figures(_frames),
-		"work_ms": _figures(_work),
 		"redline": _redline_report(),
 		"machine_memory": {
 			"physical_bytes": GubbinsMachineMemory.physical_bytes(),
 			"in_use_bytes": GubbinsMachineMemory.in_use_bytes(),
 		},
 	}
+	for key: String in PARTS:
+		report[key] = _figures(_runs[key])
 	DirAccess.make_dir_recursive_absolute(_report_path.get_base_dir())
 	var file := FileAccess.open(_report_path, FileAccess.WRITE)
 	if file == null:
 		printerr("bench: the report could not be written to ", _report_path)
 	else:
 		file.store_string(JSON.stringify(report, "\t"))
-	get_tree().quit(0 if _frames.count() > 0 else 1)
+	get_tree().quit(0 if _runs["frame_ms"].count() > 0 else 1)
 
 
 func _redline_report() -> Dictionary:
