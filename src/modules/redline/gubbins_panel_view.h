@@ -74,6 +74,8 @@ private:
 	/// The tab title under `position`, or -1.
 	int32_t tab_at(const godot::Vector2 &position) const;
 	void hide_host_tooltip();
+	/// The height of a line of tab titles, the underline included.
+	float tab_line_height() const;
 	float body_top() const;
 	float body_height() const;
 
@@ -86,6 +88,9 @@ private:
 	draw::CanvasItem body_;
 	draw::CanvasItem markers_;
 	std::vector<draw::TextCell> tab_titles_;
+	/// Each title's place, set by `place_tabs` and read by the hit test, and the lines the titles wrap to.
+	std::vector<godot::Rect2> tab_rects_;
+	int32_t tab_lines_ = 0;
 	draw::TextCell footer_label_;
 	draw::TextCell footer_mean_;
 	draw::TextCell footer_worst_;

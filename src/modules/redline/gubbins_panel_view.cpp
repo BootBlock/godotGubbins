@@ -22,6 +22,8 @@ namespace {
 constexpr float PADDING = 8.0f;
 constexpr float ROW_GAP = 3.0f;
 constexpr float TAB_GAP = 16.0f;
+/// The space between two lines of tab titles, when they wrap.
+constexpr float TAB_LINE_GAP = 4.0f;
 constexpr float HEADING_SPACE = 6.0f;
 constexpr float MARKER_RADIUS = 2.5f;
 constexpr float SCROLL_LINES = 3.0f;
@@ -157,8 +159,15 @@ void GubbinsPanelView::on_built() {
 	update_minimum_size();
 }
 
+float GubbinsPanelView::tab_line_height() const {
+	// A title and its underline, which sits a pixel below the text and is two high.
+	return line_height() + scaled(3.0f);
+}
+
 float GubbinsPanelView::body_top() const {
-	return scaled(PADDING) + line_height() + scaled(PADDING) * 0.75f;
+	const float lines = static_cast<float>(std::max(tab_lines_, 1));
+	return scaled(PADDING) + lines * tab_line_height() + (lines - 1.0f) * scaled(TAB_LINE_GAP) +
+			scaled(PADDING) * 0.75f - scaled(3.0f);
 }
 
 float GubbinsPanelView::body_height() const {
@@ -206,14 +215,25 @@ void GubbinsPanelView::place_tabs() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_clear(tab_bar_.rid());
 	const float padding = scaled(PADDING);
+	const float right = get_size().x - padding;
+	const float line_step = tab_line_height() + scaled(TAB_LINE_GAP);
+	// Titles that do not fit the width wrap to a line of their own, so every tab stays in sight at any scale.
+	tab_rects_.resize(tab_titles_.size());
+	tab_lines_ = tab_titles_.empty() ? 0 : 1;
 	float x = padding;
+	float y = padding;
 	for (std::size_t index = 0; index < tab_titles_.size(); ++index) {
 		draw::TextCell &title = tab_titles_[index];
-		title.move_to(godot::Vector2(x, padding));
+		if (x > padding && x + title.width() > right) {
+			x = padding;
+			y += line_step;
+			++tab_lines_;
+		}
+		tab_rects_[index] = godot::Rect2(x, y, title.width(), tab_line_height());
+		title.move_to(godot::Vector2(x, y));
 		if (static_cast<int32_t>(index) == current_tab_) {
 			server->canvas_item_add_rect(tab_bar_.rid(),
-					godot::Rect2(x, padding + line_height() + scaled(1.0f), title.width(), scaled(2.0f)),
-					colour(ROLE_ACCENT));
+					godot::Rect2(x, y + line_height() + scaled(1.0f), title.width(), scaled(2.0f)), colour(ROLE_ACCENT));
 		}
 		x += title.width() + scaled(TAB_GAP);
 	}
@@ -288,17 +308,10 @@ int64_t GubbinsPanelView::row_at(const godot::Vector2 &position) const {
 }
 
 int32_t GubbinsPanelView::tab_at(const godot::Vector2 &position) const {
-	const float padding = scaled(PADDING);
-	if (position.y < padding || position.y > padding + line_height() + scaled(3.0f)) {
-		return -1;
-	}
-	float x = padding;
-	for (std::size_t index = 0; index < tab_titles_.size(); ++index) {
-		const float width = tab_titles_[index].width();
-		if (position.x >= x && position.x < x + width) {
+	for (std::size_t index = 0; index < tab_rects_.size(); ++index) {
+		if (tab_rects_[index].has_point(position)) {
 			return static_cast<int32_t>(index);
 		}
-		x += width + scaled(TAB_GAP);
 	}
 	return -1;
 }
