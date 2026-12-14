@@ -371,7 +371,7 @@ void GubbinsBoard::_process(double p_delta) {
 		}
 		refresh_next(group, group.spread.take(start, frame_usec), reading);
 	}
-	on_worked(start);
+	on_worked(start, frame_usec);
 	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
 	last_self_usec_ = end - start;
 	self_time_.add(end, last_self_usec_);

@@ -226,21 +226,30 @@ void GubbinsPanelView::place_footer() {
 	footer_label_.move_to(godot::Vector2(padding, y));
 	footer_worst_.move_to(godot::Vector2(padding, y));
 	footer_mean_.move_to(godot::Vector2(padding, y));
-	on_worked(-1);
+	// A placement shows the whole footer at once: it redraws everything anyway.
+	write_footer(FOOTER_WORST);
+	write_footer(FOOTER_MEAN);
 }
 
-void GubbinsPanelView::on_worked(int64_t now_usec) {
-	if (now_usec >= 0 && !footer_clock_.due(now_usec)) {
-		return;
+void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
+	if (footer_clock_.due(now_usec)) {
+		footer_spread_.start(FOOTER_CELLS, now_usec, footer_clock_.interval());
 	}
+	for (std::size_t count = footer_spread_.take(now_usec, frame_usec); count > 0; --count) {
+		write_footer(footer_cursor_);
+		footer_cursor_ = static_cast<FooterCell>((footer_cursor_ + 1) % FOOTER_CELLS);
+	}
+}
+
+void GubbinsPanelView::write_footer(FooterCell cell) {
 	const float right = get_size().x - scaled(PADDING) * 2.0f;
 	const godot::Color &shown = colour(ROLE_TEXT_MUTED);
-	if (footer_worst_.show_value(static_cast<double>(get_self_time_worst_usec()) / 1000.0,
-				logic::ValueUnit::MILLISECONDS, 3, shown, text_style(), right)) {
-		count_text_write();
-	}
-	if (footer_mean_.show_value(get_self_time_mean_usec() / 1000.0, logic::ValueUnit::MILLISECONDS, 3, shown,
-				text_style(), right - value_width() * 0.75f)) {
+	const bool wrote = cell == FOOTER_WORST
+			? footer_worst_.show_value(static_cast<double>(get_self_time_worst_usec()) / 1000.0,
+					  logic::ValueUnit::MILLISECONDS, 3, shown, text_style(), right)
+			: footer_mean_.show_value(get_self_time_mean_usec() / 1000.0, logic::ValueUnit::MILLISECONDS, 3, shown,
+					  text_style(), right - value_width() * 0.75f);
+	if (wrote) {
 		count_text_write();
 	}
 }

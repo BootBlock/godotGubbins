@@ -9,6 +9,7 @@
 #include "core/draw/canvas_item.h"
 #include "core/draw/text_cell.h"
 #include "core/logic/rate_clock.h"
+#include "core/logic/refresh_spread.h"
 #include "modules/redline/gubbins_board.h"
 #include "modules/redline/gubbins_layout.h"
 #include "modules/redline/gubbins_pins.h"
@@ -53,14 +54,19 @@ protected:
 	void place_rows() override;
 	void on_activating() override;
 	void on_built() override;
-	void on_worked(int64_t now_usec) override;
+	void on_worked(int64_t now_usec, int64_t frame_usec) override;
 	void on_active_changed(bool active) override;
 	void on_pins_changed() override;
 
 private:
+	/// The footer's values, written in this order.
+	enum FooterCell : std::uint8_t { FOOTER_WORST, FOOTER_MEAN, FOOTER_CELLS };
+
 	void show_tab();
 	void place_tabs();
 	void place_footer();
+	/// Shows the footer's `cell` (an unchanged value writes no text).
+	void write_footer(FooterCell cell);
 	void draw_markers();
 	void on_layout_changed();
 	/// The row under `position` (in the panel's coordinates), or -1.
@@ -84,6 +90,10 @@ private:
 	draw::TextCell footer_mean_;
 	draw::TextCell footer_worst_;
 	logic::RateClock footer_clock_{ 1'000'000 };
+	/// A due's footer values are spread over the frames to the next due, like the rows: one a frame
+	/// while a frame is shorter than half the interval.
+	logic::RefreshSpread footer_spread_;
+	FooterCell footer_cursor_ = FOOTER_WORST;
 
 	float scroll_ = 0.0f;
 	float content_height_ = 0.0f;

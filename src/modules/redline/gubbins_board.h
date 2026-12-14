@@ -112,8 +112,9 @@ protected:
 	virtual void on_activating() {}
 	/// After the rows are built: a subclass makes its own items.
 	virtual void on_built() {}
-	/// Each frame the board works, after the due rows: a subclass refreshes its own items (its footer, say).
-	virtual void on_worked(int64_t /*now_usec*/) {}
+	/// Each frame the board works, after the due rows, with the frame time: a subclass refreshes its own items (its
+	/// footer, say).
+	virtual void on_worked(int64_t /*now_usec*/, int64_t /*frame_usec*/) {}
 	/// When the board starts or stops working.
 	virtual void on_active_changed(bool /*active*/) {}
 	/// When the pins change while the board works (and once when it is given new pins while it works).
