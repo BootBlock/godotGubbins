@@ -15,7 +15,7 @@ and its load: record them with the load they ran under, never assert them on sha
 
 Usage: redline_ab.py --godot <Godot 4.8 binary> [--runs 9] [--max-runs 30] [--target-ms 0.05]
                      [--conditions none,opened-closed,open:0,overlay] [--duration 20] [--warm-up 3]
-                     [--graphs shader|polyline] [--out <folder for the reports and the summary>]
+                     [--out <folder for the reports and the summary>]
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def difference(base: list[float], other: list[float]) -> tuple[float, float]:
 def run_once(godot: Path, condition: Condition, options: argparse.Namespace, report: Path) -> None:
     command = [str(godot), "--path", str(PROJECT), "res://bench/bench.tscn", "--",
                f"--duration={options.duration}", f"--warm-up={options.warm_up}", f"--report={report}",
-               f"--graphs={options.graphs}", *condition.arguments]
+               *condition.arguments]
     subprocess.run(command, check=True, timeout=options.duration + options.warm_up + 120,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     result = json.loads(report.read_text(encoding="utf-8"))
@@ -133,7 +133,6 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--conditions", default="none,opened-closed,open:0,overlay")
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--warm-up", type=float, default=3.0)
-    parser.add_argument("--graphs", choices=("shader", "polyline"), default="shader")
     parser.add_argument("--out", type=Path, default=None)
     options = parser.parse_args(argv)
     conditions = [parse_condition(name.strip()) for name in options.conditions.split(",")]
@@ -157,7 +156,6 @@ def main(argv: list[str]) -> int:
         if narrow or rounds >= options.max_runs:
             break
     summary["target_ms"] = options.target_ms
-    summary["graphs"] = options.graphs
     passed, lines = verdict(summary)
     summary["passed"] = passed
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8", newline="\n")

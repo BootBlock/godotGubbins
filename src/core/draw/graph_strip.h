@@ -7,8 +7,6 @@
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/variant/color.hpp>
-#include <godot_cpp/variant/packed_color_array.hpp>
-#include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "core/draw/canvas_item.h"
@@ -43,17 +41,11 @@ struct GraphFrame {
 
 /// A graph in one canvas item of its own, redrawn only when its view asks (at the graph's rate, while it is shown).
 ///
-/// It draws one of two ways, compared by a measured spike: SHADER writes the samples into a float texture (one row a
-/// series, one texel a sample) and draws one quad whose shader draws the lines, the stacked areas, the budget and the
-/// grid, so the CPU cost is a copy of the samples whatever the graph's size; POLYLINE records the lines as one multiline
-/// a series from a point array sized once.
+/// It writes the samples into a float texture (one row a series, one texel a sample) and draws one quad whose shader
+/// draws the lines, the stacked areas, the budget and the grid, so the CPU cost is a copy of the samples whatever the
+/// graph's size. (A spike measured it against a polyline a series: the shader took about half the board's time.)
 class GraphStrip {
 public:
-	enum class Renderer : std::uint8_t {
-		SHADER,
-		POLYLINE,
-	};
-
 	/// The samples a graph holds: the sampler's history.
 	static constexpr std::int32_t SAMPLES = 600;
 
@@ -64,8 +56,8 @@ public:
 	GraphStrip(GraphStrip &&other) noexcept;
 	GraphStrip &operator=(GraphStrip &&other) noexcept;
 
-	/// Makes the graph's item under `parent`, drawn by `renderer`.
-	void create(const godot::RID &parent, Renderer renderer);
+	/// Makes the graph's item under `parent`.
+	void create(const godot::RID &parent);
 	/// Frees everything the graph holds.
 	void reset();
 
@@ -78,18 +70,13 @@ public:
 	/// Draws `frame` in `colours`.
 	void draw(const GraphFrame &frame, const GraphColours &colours);
 
-	Renderer renderer() const { return renderer_; }
-
 private:
-	void draw_shader(const GraphFrame &frame, const GraphColours &colours);
-	void draw_polyline(const GraphFrame &frame, const GraphColours &colours);
 	void release_shader_parts();
 
 	CanvasItem item_;
-	Renderer renderer_ = Renderer::SHADER;
 	godot::Vector2 size_;
 
-	// SHADER: the samples' image (sized once), its texture and the graph's material.
+	// The samples' image (sized once), its texture and the graph's material.
 	godot::Ref<godot::Image> samples_;
 	godot::RID texture_;
 	godot::RID material_;
@@ -106,10 +93,6 @@ private:
 		bool set = false;
 	};
 	ShownParams shown_{};
-
-	// POLYLINE: the segments' points and their one colour, sized once.
-	godot::PackedVector2Array points_;
-	godot::PackedColorArray colour_;
 };
 
 } // namespace gubbins::draw

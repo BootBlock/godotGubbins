@@ -169,7 +169,6 @@ GraphStrip &GraphStrip::operator=(GraphStrip &&other) noexcept {
 	if (this != &other) {
 		reset();
 		item_ = std::move(other.item_);
-		renderer_ = other.renderer_;
 		size_ = other.size_;
 		samples_ = std::move(other.samples_);
 		texture_ = std::exchange(other.texture_, godot::RID());
@@ -177,29 +176,21 @@ GraphStrip &GraphStrip::operator=(GraphStrip &&other) noexcept {
 		shown_colours_ = other.shown_colours_;
 		colours_set_ = std::exchange(other.colours_set_, false);
 		shown_ = std::exchange(other.shown_, ShownParams{});
-		points_ = std::move(other.points_);
-		colour_ = std::move(other.colour_);
 	}
 	return *this;
 }
 
-void GraphStrip::create(const godot::RID &parent, Renderer renderer) {
+void GraphStrip::create(const godot::RID &parent) {
 	reset();
-	renderer_ = renderer;
 	item_.create(parent);
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	if (renderer_ == Renderer::SHADER) {
-		samples_ = godot::Image::create_empty(SAMPLES, static_cast<std::int32_t>(GraphColours::MAX_SERIES), false,
-				godot::Image::FORMAT_RF);
-		texture_ = server->texture_2d_create(samples_);
-		material_ = server->material_create();
-		server->material_set_shader(material_, acquire_shader());
-		server->material_set_param(material_, params().samples, texture_);
-		server->canvas_item_set_material(item_.rid(), material_);
-	} else {
-		points_.resize(static_cast<int64_t>(SAMPLES) * 2);
-		colour_.resize(1);
-	}
+	samples_ = godot::Image::create_empty(SAMPLES, static_cast<std::int32_t>(GraphColours::MAX_SERIES), false,
+			godot::Image::FORMAT_RF);
+	texture_ = server->texture_2d_create(samples_);
+	material_ = server->material_create();
+	server->material_set_shader(material_, acquire_shader());
+	server->material_set_param(material_, params().samples, texture_);
+	server->canvas_item_set_material(item_.rid(), material_);
 }
 
 void GraphStrip::release_shader_parts() {
@@ -221,22 +212,12 @@ void GraphStrip::release_shader_parts() {
 void GraphStrip::reset() {
 	item_.reset();
 	release_shader_parts();
-	points_.clear();
-	colour_.clear();
 }
 
 void GraphStrip::draw(const GraphFrame &frame, const GraphColours &colours) {
 	if (!item_.exists() || size_.x <= 0.0f || size_.y <= 0.0f) {
 		return;
 	}
-	if (renderer_ == Renderer::SHADER) {
-		draw_shader(frame, colours);
-	} else {
-		draw_polyline(frame, colours);
-	}
-}
-
-void GraphStrip::draw_shader(const GraphFrame &frame, const GraphColours &colours) {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	// Each series right-aligned in its row, the columns before its oldest sample gaps.
 	float *texels = reinterpret_cast<float *>(samples_->ptrw());
@@ -289,60 +270,6 @@ void GraphStrip::draw_shader(const GraphFrame &frame, const GraphColours &colour
 		server->material_set_param(material_, names.background_colour, colours.background);
 		shown_colours_ = colours;
 		colours_set_ = true;
-	}
-}
-
-void GraphStrip::draw_polyline(const GraphFrame &frame, const GraphColours &colours) {
-	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	const godot::RID &item = item_.rid();
-	server->canvas_item_clear(item);
-	server->canvas_item_add_rect(item, godot::Rect2(godot::Vector2(), size_), colours.background);
-	const float per_unit = size_.y / std::max(frame.top, 1e-6f);
-	if (frame.grid_step > 0.0f) {
-		for (float value = frame.grid_step; value < frame.top; value += frame.grid_step) {
-			const float y = size_.y - value * per_unit;
-			server->canvas_item_add_line(item, godot::Vector2(0.0f, y), godot::Vector2(size_.x, y), colours.grid);
-		}
-	}
-	const float step = size_.x / static_cast<float>(SAMPLES - 1);
-	// A stacked series is drawn at the running sum of the series below it.
-	for (std::size_t row = 0; row < frame.series_count; ++row) {
-		const logic::FixedRing &ring = *frame.series[row];
-		const std::size_t held = std::min(ring.count(), static_cast<std::size_t>(SAMPLES));
-		const std::size_t first_column = static_cast<std::size_t>(SAMPLES) - held;
-		godot::Vector2 *points = points_.ptrw();
-		int64_t written = 0;
-		bool has_previous = false;
-		godot::Vector2 previous;
-		for (std::size_t index = 0; index < held; ++index) {
-			float value = ring.at(ring.count() - held + index);
-			if (frame.stacked) {
-				for (std::size_t below = 0; below < row && !std::isnan(value); ++below) {
-					const logic::FixedRing &under = *frame.series[below];
-					value += under.at(under.count() - held + index);
-				}
-			}
-			if (std::isnan(value)) {
-				has_previous = false;
-				continue;
-			}
-			const godot::Vector2 point(static_cast<float>(first_column + index) * step, size_.y - value * per_unit);
-			if (has_previous) {
-				points[written++] = previous;
-				points[written++] = point;
-			}
-			previous = point;
-			has_previous = true;
-		}
-		if (written > 0) {
-			colour_.set(0, colours.series[row]);
-			const godot::PackedVector2Array segments = written == points_.size() ? points_ : points_.slice(0, written);
-			server->canvas_item_add_multiline(item, segments, colour_, 1.5f);
-		}
-	}
-	if (!std::isnan(frame.budget) && frame.budget > 0.0f) {
-		const float y = size_.y - frame.budget * per_unit;
-		server->canvas_item_add_line(item, godot::Vector2(0.0f, y), godot::Vector2(size_.x, y), colours.budget, 1.5f);
 	}
 }
 

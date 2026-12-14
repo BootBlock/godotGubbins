@@ -75,9 +75,6 @@ public:
 	void set_pins(const godot::Ref<GubbinsPins> &pins);
 	godot::Ref<GubbinsPins> get_pins() const;
 
-	/// How its graphs are drawn (`GraphStrip::Renderer`): the renderer spike of stage G2.
-	void set_graph_renderer(int32_t renderer);
-	int32_t get_graph_renderer() const { return static_cast<int32_t>(graph_renderer_); }
 
 protected:
 	/// One figure the board shows.
@@ -195,7 +192,6 @@ private:
 	float ui_scale_ = 1.0f;
 	float line_height_ = 0.0f;
 	float value_width_ = 0.0f;
-	draw::GraphStrip::Renderer graph_renderer_ = draw::GraphStrip::Renderer::SHADER;
 
 	logic::SelfTime self_time_;
 	std::int64_t last_self_usec_ = 0;

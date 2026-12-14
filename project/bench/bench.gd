@@ -2,7 +2,7 @@
 ## fixture an A/B run of the suite measures on (each condition in a process of its own), not a general benchmark.
 ##
 ## Run: godot --path project res://bench/bench.tscn -- [--duration=<seconds>] [--warm-up=<seconds>] [--report=<file>]
-##     [--redline=none|opened-closed|open|overlay] [--tab=<index>] [--graphs=shader|polyline] [--capture=<png file>]
+##     [--redline=none|opened-closed|open|overlay] [--tab=<index>] [--capture=<png file>]
 ##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf]
 ## It quits when the run ends, with exit code 0 when it timed frames and 1 when it timed none. The report is JSON: the
 ## settings, the frame and work figures, the machine's memory as the run ended, and Redline's condition with the
@@ -45,7 +45,6 @@ var _work := GubbinsRunStats.new()
 var _measuring := false
 var _redline := "none"
 var _tab := 0
-var _graphs := 0
 var _capture_path := ""
 var _ui_scale := 1.0
 var _font_name := ""
@@ -123,8 +122,6 @@ func _read_arguments() -> void:
 				_redline = parts[1]
 			"--tab":
 				_tab = int(parts[1])
-			"--graphs":
-				_graphs = 1 if parts[1] == "polyline" else 0
 			"--capture":
 				_capture_path = parts[1]
 			"--ui-scale":
@@ -149,7 +146,6 @@ func _make_redline() -> void:
 		panel.size = Vector2(440, 760)
 		panel.current_tab = _tab
 		_board = panel
-	_board.graph_renderer = _graphs
 	_board.ui_scale = _ui_scale
 	if not _font_name.is_empty() or _msdf:
 		var font := SystemFont.new()
@@ -220,7 +216,7 @@ func _finish() -> void:
 
 
 func _redline_report() -> Dictionary:
-	var report := {"condition": _redline, "tab": _tab, "graphs": "polyline" if _graphs == 1 else "shader",
+	var report := {"condition": _redline, "tab": _tab,
 			"ui_scale": _ui_scale, "font": _font_name, "msdf": _msdf}
 	if _board != null:
 		report["active"] = _board.is_active()

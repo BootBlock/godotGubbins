@@ -65,8 +65,6 @@ void GubbinsBoard::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_probes"), &GubbinsBoard::get_probes);
 	ClassDB::bind_method(D_METHOD("set_pins", "pins"), &GubbinsBoard::set_pins);
 	ClassDB::bind_method(D_METHOD("get_pins"), &GubbinsBoard::get_pins);
-	ClassDB::bind_method(D_METHOD("set_graph_renderer", "renderer"), &GubbinsBoard::set_graph_renderer);
-	ClassDB::bind_method(D_METHOD("get_graph_renderer"), &GubbinsBoard::get_graph_renderer);
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "ui_scale", godot::PROPERTY_HINT_RANGE, "0.5,4,0.05"), "set_ui_scale",
 			"get_ui_scale");
@@ -75,8 +73,6 @@ void GubbinsBoard::_bind_methods() {
 			"set_probes", "get_probes");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "pins", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsPins"), "set_pins",
 			"get_pins");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "graph_renderer", godot::PROPERTY_HINT_ENUM, "Shader,Polyline"),
-			"set_graph_renderer", "get_graph_renderer");
 }
 
 GubbinsBoard::GubbinsBoard() {
@@ -270,7 +266,7 @@ void GubbinsBoard::build() {
 				}
 			}
 			if (row.figure->kind == FigureKind::GRAPH) {
-				row.graph.create(parent, graph_renderer_);
+				row.graph.create(parent);
 				row.scale.set_floor(std::isfinite(row.budget) && row.budget > 0.0 ? static_cast<float>(row.budget) :
 																					  1.0f);
 			}
@@ -505,12 +501,6 @@ void GubbinsBoard::set_ui_scale(float scale) {
 void GubbinsBoard::set_probes(const godot::Ref<GubbinsProbes> &probes) {
 	ERR_FAIL_COND_MSG(active_, "GubbinsBoard: set the probes while the board is hidden.");
 	probes_ = probes;
-}
-
-void GubbinsBoard::set_graph_renderer(int32_t renderer) {
-	ERR_FAIL_COND(renderer < 0 || renderer > static_cast<int32_t>(draw::GraphStrip::Renderer::POLYLINE));
-	graph_renderer_ = static_cast<draw::GraphStrip::Renderer>(renderer);
-	rebuild();
 }
 
 } // namespace gubbins
