@@ -226,15 +226,7 @@ void GubbinsBoard::read_host() {
 								std::lround(static_cast<float>(get_theme_font_size("font_size")) * ui_scale_))));
 	line_height_ = style_.font.is_valid() ? static_cast<float>(style_.font->get_height(style_.size)) : 0.0f;
 	// Measured the way the values are drawn, so the column fits them exactly.
-	if (style_.glyphs.complete()) {
-		value_width_ = style_.glyphs.width(WIDEST_VALUE);
-	} else {
-		value_width_ = style_.font.is_valid() ?
-				static_cast<float>(style_.font->get_string_size(WIDEST_VALUE, godot::HORIZONTAL_ALIGNMENT_LEFT, -1,
-														style_.size)
-								.x) :
-				0.0f;
-	}
+	value_width_ = style_.value_width(WIDEST_VALUE);
 }
 
 void GubbinsBoard::build() {
@@ -315,36 +307,37 @@ void GubbinsBoard::hold_probes() {
 	if (probes_.is_null()) {
 		probes_ = GubbinsProbes::get_shared();
 	}
-	if (needs_sampler && sampler_.is_null()) {
-		sampler_ = probes_->acquire_sampler();
-	} else if (!needs_sampler && sampler_.is_valid()) {
-		sampler_.unref();
-		probes_->release_sampler();
-	}
-	const godot::RID viewport = needs_render_time && get_viewport() != nullptr ? get_viewport()->get_viewport_rid() :
-																					godot::RID();
-	if (viewport != render_time_viewport_) {
-		if (render_time_viewport_.is_valid()) {
-			probes_->release_render_time(render_time_viewport_);
-		}
-		render_time_viewport_ = viewport;
-		if (render_time_viewport_.is_valid()) {
-			probes_->acquire_render_time(render_time_viewport_);
-		}
-	}
+	hold_sampler(needs_sampler);
+	hold_render_time(needs_render_time && get_viewport() != nullptr ? get_viewport()->get_viewport_rid() : godot::RID());
 }
 
 void GubbinsBoard::let_go_of_probes() {
 	if (probes_.is_null()) {
 		return;
 	}
-	if (sampler_.is_valid()) {
+	hold_sampler(false);
+	hold_render_time(godot::RID());
+}
+
+void GubbinsBoard::hold_sampler(bool held) {
+	if (held && sampler_.is_null()) {
+		sampler_ = probes_->acquire_sampler();
+	} else if (!held && sampler_.is_valid()) {
 		sampler_.unref();
 		probes_->release_sampler();
 	}
+}
+
+void GubbinsBoard::hold_render_time(const godot::RID &viewport) {
+	if (viewport == render_time_viewport_) {
+		return;
+	}
 	if (render_time_viewport_.is_valid()) {
 		probes_->release_render_time(render_time_viewport_);
-		render_time_viewport_ = godot::RID();
+	}
+	render_time_viewport_ = viewport;
+	if (render_time_viewport_.is_valid()) {
+		probes_->acquire_render_time(render_time_viewport_);
 	}
 }
 

@@ -6,13 +6,13 @@
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/transform2d.hpp>
 
 #include "core/changed_signal.h"
+#include "core/load_resource.h"
 
 namespace gubbins {
 
@@ -117,13 +117,8 @@ void GubbinsPanelView::on_layout_changed() {
 }
 
 void GubbinsPanelView::show_tab() {
-	godot::Ref<GubbinsLayout> layout = layout_;
-	if (layout.is_null()) {
-		godot::ResourceLoader *loader = godot::ResourceLoader::get_singleton();
-		if (loader->exists(GubbinsLayout::DEFAULT_PATH, "GubbinsLayout")) {
-			layout = loader->load(GubbinsLayout::DEFAULT_PATH, "GubbinsLayout");
-		}
-	}
+	const godot::Ref<GubbinsLayout> layout =
+			layout_.is_valid() ? layout_ : load_if_exists<GubbinsLayout>(GubbinsLayout::DEFAULT_PATH);
 	rebind_changed(shown_layout_, layout, callable_mp(this, &GubbinsPanelView::on_layout_changed), is_active());
 	const int32_t tabs = get_tab_count();
 	current_tab_ = tabs > 0 ? std::min(current_tab_, tabs - 1) : 0;

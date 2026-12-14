@@ -90,11 +90,6 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_pins(checks, tree)
 
 
-func _frames(tree: SceneTree, count: int) -> void:
-	for frame in count:
-		await tree.process_frame
-
-
 ## Waits a frame, then `count` more, and answers what moved over those `count`: the first frame (from 1) at which the
 ## object count moved (0 when it held), and the change of the object count and of the engine's static memory. The
 ## baseline is taken inside this coroutine, after its first wait: a waiting coroutine is itself an object (its
@@ -137,13 +132,13 @@ func _check_zero_while_hidden(checks: Checks, tree: SceneTree) -> void:
 	panel.visible = false
 	panel.size = Vector2(420, 640)
 	tree.root.add_child(panel)
-	await _frames(tree, 2)
+	await Checks.frames(tree, 2)
 	checks.expect(not panel.is_active(), "a hidden panel is not active")
 	checks.expect(not panel.is_processing(), "a hidden panel does not process")
 	checks.expect(not probes.is_any_on(), "a hidden panel holds no probe")
 
 	panel.visible = true
-	await _frames(tree, 2)
+	await Checks.frames(tree, 2)
 	checks.expect(panel.is_active() and panel.is_processing(), "a shown panel works")
 	checks.expect(probes.is_sampler_on(), "a shown Overview holds the sampler")
 	checks.expect_eq(probes.get_render_time_viewport_count(), 1, "a shown Overview measures its viewport's GPU time")
@@ -151,12 +146,12 @@ func _check_zero_while_hidden(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(panel.get_tab_count() >= 2, "the default layout has its tabs")
 
 	panel.visible = false
-	await _frames(tree, 2)
+	await Checks.frames(tree, 2)
 	checks.expect(not panel.is_processing(), "a panel hidden again does not process")
 	checks.expect(not probes.is_any_on(), "a panel hidden again holds no probe")
 
 	panel.visible = true
-	await _frames(tree, 1)
+	await Checks.frames(tree, 1)
 	tree.root.remove_child(panel)
 	checks.expect(not probes.is_any_on(), "a panel taken out of the tree holds no probe")
 	checks.expect(not panel.is_processing(), "a panel out of the tree does not process")
@@ -170,16 +165,16 @@ func _check_shared_source(checks: Checks, tree: SceneTree) -> void:
 	var second := _overlay_of(PackedStringArray(["shared/first"]))
 	tree.root.add_child(first)
 	tree.root.add_child(second)
-	await _frames(tree, 2)
+	await Checks.frames(tree, 2)
 	checks.expect(source.is_shown(), "a source two overlays show is shown")
 	second.visible = false
-	await _frames(tree, 1)
+	await Checks.frames(tree, 1)
 	checks.expect(source.is_shown(), "one overlay hidden does not hide the source the other shows")
 	first.visible = false
-	await _frames(tree, 1)
+	await Checks.frames(tree, 1)
 	checks.expect(not source.is_shown(), "the last overlay hidden hides the source")
 	var sampled := source.samples
-	await _frames(tree, 4)
+	await Checks.frames(tree, 4)
 	checks.expect_eq(source.samples, sampled, "a hidden source is never sampled")
 	first.free()
 	second.free()
@@ -228,7 +223,7 @@ func _check_spread(checks: Checks, tree: SceneTree) -> void:
 		ids.append("wide/row_%d" % index)
 	var overlay := _overlay_of(ids)
 	tree.root.add_child(overlay)
-	await _frames(tree, WARM_UP_FRAMES)
+	await Checks.frames(tree, WARM_UP_FRAMES)
 	var samples := source.samples
 	var first_writes := overlay.get_text_writes()
 	var writes := first_writes
@@ -275,7 +270,7 @@ func _watch_overlay(tree: SceneTree, key: StringName, source: TestSource, count:
 	GubbinsFigures.register_source(key, source)
 	var overlay := _overlay_of(PackedStringArray([key + "/first", key + "/second"]))
 	tree.root.add_child(overlay)
-	await _frames(tree, WARM_UP_FRAMES)
+	await Checks.frames(tree, WARM_UP_FRAMES)
 	var rows := overlay.get_row_count()
 	var writes := overlay.get_text_writes()
 	var samples := source.samples
@@ -295,13 +290,13 @@ func _check_pins(checks: Checks, tree: SceneTree) -> void:
 	var overlay := _overlay_of(PackedStringArray(["fps"]))
 	var pins := overlay.pins
 	tree.root.add_child(overlay)
-	await _frames(tree, 2)
+	await Checks.frames(tree, 2)
 	checks.expect_eq(overlay.get_row_count(), 1, "the overlay shows its one pin")
 	checks.expect(pins.toggle("draw_calls"), "toggling a new figure pins it")
-	await _frames(tree, 1)
+	await Checks.frames(tree, 1)
 	checks.expect_eq(overlay.get_row_count(), 2, "the overlay follows a new pin")
 	checks.expect(not pins.toggle("fps"), "toggling a pinned figure unpins it")
-	await _frames(tree, 1)
+	await Checks.frames(tree, 1)
 	checks.expect_eq(overlay.get_row_count(), 1, "the overlay follows an unpin")
 	overlay.free()
 
@@ -315,17 +310,17 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	panel.probes = probes
 	var overlay := _overlay_of(PackedStringArray(["fps", "off/first"]))
 	overlay.probes = probes
-	var before := tree.process_frame.get_connections().size()
+	var before := Checks.frame_connections(tree)
 	tree.root.add_child(panel)
 	tree.root.add_child(overlay)
-	await _frames(tree, 4)
+	await Checks.frames(tree, 4)
 	for board: GubbinsBoard in [panel, overlay]:
 		checks.expect(not board.is_active(), "%s does not work while Redline is off" % board.get_class())
 		checks.expect(not board.is_processing(), "%s does not process while Redline is off" % board.get_class())
 		checks.expect_eq(board.get_row_count(), 0, "%s builds no row while Redline is off" % board.get_class())
 	checks.expect(not probes.is_any_on(), "no probe is on while Redline is off")
 	checks.expect_eq(source.samples, 0, "no source is sampled while Redline is off")
-	checks.expect_eq(tree.process_frame.get_connections().size(), before, "nothing connects to the frame")
+	checks.expect_eq(Checks.frame_connections(tree), before, "nothing connects to a frame signal")
 	panel.free()
 	overlay.free()
 	GubbinsFigures.unregister_source(&"off")

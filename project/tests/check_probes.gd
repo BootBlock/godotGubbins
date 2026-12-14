@@ -13,16 +13,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(GubbinsProbes.get_shared() == GubbinsProbes.get_shared(), "the game has one shared set of probes")
 
 
-## How many callables are connected to each frame signal the sampler uses.
-func _frame_connections(tree: SceneTree) -> Array[int]:
-	return [tree.physics_frame.get_connections().size(), tree.process_frame.get_connections().size(),
-			RenderingServer.frame_pre_draw.get_connections().size(),
-			RenderingServer.frame_post_draw.get_connections().size()]
-
-
 func _check_sampler(checks: Checks, tree: SceneTree) -> void:
 	var probes := GubbinsProbes.new()
-	var before := _frame_connections(tree)
+	var before := Checks.frame_connections(tree)
 	var sampler := probes.acquire_sampler()
 	var second := probes.acquire_sampler()
 	checks.expect(sampler == second, "every holder gets the one sampler")
@@ -30,8 +23,7 @@ func _check_sampler(checks: Checks, tree: SceneTree) -> void:
 	var revision := probes.get_revision()
 	var run := GubbinsRunStats.new()
 	sampler.attach_run(GubbinsSampler.PART_FRAME, run)
-	for frame in FRAMES_TO_TIME + 1:
-		await tree.process_frame
+	await Checks.frames(tree, FRAMES_TO_TIME + 1)
 	checks.expect(sampler.get_frames_timed() >= FRAMES_TO_TIME - 1, "a held sampler times each frame (%d timed)" %
 			sampler.get_frames_timed())
 	checks.expect_eq(run.count(), sampler.get_frames_timed(), "an attached run gets every frame timed")
@@ -45,11 +37,10 @@ func _check_sampler(checks: Checks, tree: SceneTree) -> void:
 	probes.release_sampler()
 	checks.expect(not sampler.is_running() and not probes.is_sampler_on(), "the last release stops the sampler")
 	checks.expect(probes.get_revision() > revision, "turning the sampler off moves the revision")
-	checks.expect_eq(_frame_connections(tree), before, "a released sampler leaves no frame signal connected")
+	checks.expect_eq(Checks.frame_connections(tree), before, "a released sampler leaves no frame signal connected")
 	checks.expect_eq(sampler.get_frames_timed(), 0, "a released sampler forgets its frames")
 	var timed := run.count()
-	for frame in 3:
-		await tree.process_frame
+	await Checks.frames(tree, 3)
 	checks.expect_eq(run.count(), timed, "a released sampler times nothing more")
 	checks.expect(not probes.is_any_on(), "no probe is left on")
 

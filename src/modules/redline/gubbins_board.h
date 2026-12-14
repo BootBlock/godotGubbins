@@ -166,6 +166,11 @@ private:
 	void read_host();
 	void hold_probes();
 	void let_go_of_probes();
+	/// Holds the shared sampler when `held`, or lets it go; `probes_` must be set.
+	void hold_sampler(bool held);
+	/// Holds the render-time probe on `viewport` (none when it is not valid), letting go of any other; `probes_` must
+	/// be set.
+	void hold_render_time(const godot::RID &viewport);
 	void on_host_changed();
 	void relay_pins_changed();
 	void refresh_value(Row &row, const FigureContext &context);

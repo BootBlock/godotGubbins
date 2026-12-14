@@ -7,6 +7,20 @@ var passed := 0
 var group := ""
 
 
+## Waits `count` frames of `tree`.
+static func frames(tree: SceneTree, count: int) -> void:
+	for frame in count:
+		await tree.process_frame
+
+
+## How many callables are connected to each frame signal: the tree's physics and process frames and the rendering
+## server's frame pre-draw and post-draw, so a check can prove that a stopped probe or a hidden board left none behind.
+static func frame_connections(tree: SceneTree) -> Array[int]:
+	return [tree.physics_frame.get_connections().size(), tree.process_frame.get_connections().size(),
+			RenderingServer.frame_pre_draw.get_connections().size(),
+			RenderingServer.frame_post_draw.get_connections().size()]
+
+
 func fail(message: String) -> void:
 	failures.append("%s: %s" % [group, message] if not group.is_empty() else message)
 

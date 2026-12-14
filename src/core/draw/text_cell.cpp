@@ -15,6 +15,17 @@ void TextStyle::set(const godot::Ref<godot::Font> &next_font, std::int32_t next_
 	++revision;
 }
 
+float TextStyle::value_width(std::string_view text) const {
+	if (glyphs.complete()) {
+		return glyphs.width(text);
+	}
+	if (font.is_null()) {
+		return 0.0f;
+	}
+	const godot::String shown = godot::String::utf8(text.data(), static_cast<int64_t>(text.size()));
+	return static_cast<float>(font->get_string_size(shown, godot::HORIZONTAL_ALIGNMENT_LEFT, -1, size).x);
+}
+
 void TextCell::create(const godot::RID &parent) {
 	item_.create(parent);
 	key_ = NOTHING;

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/ref.hpp>
@@ -28,6 +29,9 @@ struct TextStyle {
 
 	/// Takes `font` at `size`, looks up their value glyphs, and moves the revision.
 	void set(const godot::Ref<godot::Font> &next_font, std::int32_t next_size);
+	/// The width of the value text `text` as a `TextCell` writes it in this style: from the glyphs when the style has
+	/// them all, otherwise from the font (0 with no font).
+	float value_width(std::string_view text) const;
 };
 
 /// One piece of text of a view, in a canvas item of its own: a value a row shows, or a label. It keeps what it shows

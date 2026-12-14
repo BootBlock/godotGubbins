@@ -5,12 +5,12 @@
 
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/translation_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/changed_signal.h"
+#include "core/load_resource.h"
 
 namespace gubbins {
 
@@ -117,12 +117,9 @@ void GubbinsHost::set_budgets(const godot::Ref<GubbinsBudget> &budgets) {
 godot::Ref<GubbinsBudget> GubbinsHost::get_budgets() const {
 	if (!budgets_loaded_) {
 		budgets_loaded_ = true;
-		godot::ResourceLoader *loader = godot::ResourceLoader::get_singleton();
-		if (loader->exists(DEFAULT_BUDGETS_PATH, "GubbinsBudget")) {
-			budgets_ = loader->load(DEFAULT_BUDGETS_PATH, "GubbinsBudget");
-			// An edit of the shipped budgets at run time is relayed like one of a host's own.
-			listen_to_changed(budgets_, callable_mp(const_cast<GubbinsHost *>(this), &GubbinsHost::notify_changed), true);
-		}
+		budgets_ = load_if_exists<GubbinsBudget>(DEFAULT_BUDGETS_PATH);
+		// An edit of the shipped budgets at run time is relayed like one of a host's own.
+		listen_to_changed(budgets_, callable_mp(const_cast<GubbinsHost *>(this), &GubbinsHost::notify_changed), true);
 	}
 	return budgets_;
 }

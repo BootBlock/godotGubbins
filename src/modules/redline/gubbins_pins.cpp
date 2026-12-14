@@ -5,6 +5,8 @@
 #include <godot_cpp/classes/resource_saver.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
+#include "core/load_resource.h"
+
 namespace gubbins {
 
 godot::Ref<GubbinsPins> GubbinsPins::shared_;
@@ -41,14 +43,10 @@ godot::Ref<GubbinsPins> GubbinsPins::get_shared() {
 	if (shared_.is_valid()) {
 		return shared_;
 	}
-	godot::ResourceLoader *loader = godot::ResourceLoader::get_singleton();
-	godot::Ref<GubbinsPins> loaded;
-	if (loader->exists(SAVE_PATH, "GubbinsPins")) {
-		loaded = loader->load(SAVE_PATH, "GubbinsPins", godot::ResourceLoader::CACHE_MODE_IGNORE);
-	}
-	if (loaded.is_null() && loader->exists(DEFAULT_PATH, "GubbinsPins")) {
+	godot::Ref<GubbinsPins> loaded = load_if_exists<GubbinsPins>(SAVE_PATH, godot::ResourceLoader::CACHE_MODE_IGNORE);
+	if (loaded.is_null()) {
 		// A copy, so the player's pins never edit the shipped preset.
-		const godot::Ref<GubbinsPins> preset = loader->load(DEFAULT_PATH, "GubbinsPins");
+		const godot::Ref<GubbinsPins> preset = load_if_exists<GubbinsPins>(DEFAULT_PATH);
 		if (preset.is_valid()) {
 			loaded.instantiate();
 			loaded->set_ids(preset->get_ids());
