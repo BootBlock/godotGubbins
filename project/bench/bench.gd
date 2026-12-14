@@ -2,7 +2,7 @@
 ## fixture an A/B run of the suite measures on (each condition in a process of its own), not a general benchmark.
 ##
 ## Run: godot --path project res://bench/bench.tscn -- [--duration=<seconds>] [--warm-up=<seconds>] [--report=<file>]
-##     [--redline=none|opened-closed|open|overlay] [--tab=<index>] [--capture=<png file>]
+##     [--redline=none|opened-closed|open|overlay|render-time] [--tab=<index>] [--capture=<png file>]
 ##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf] [--palette=<GubbinsPalette path>]
 ## It quits when the run ends, with exit code 0 when it timed frames and 1 when it timed none. The report is JSON: the
 ## settings, the frame and work figures, the machine's memory as the run ended, and Redline's condition with the
@@ -11,7 +11,8 @@
 ##
 ## Redline's conditions, the A/B of tools/redline_ab.py: none (never made), opened-closed (made, shown for a moment,
 ## then hidden for the whole run), open (the panel shown on the tab given), overlay (the compact overlay of the shared
-## pins). --capture saves the window's last frame, for a look at the panel or overlay as it draws. --ui-scale sizes the
+## pins), render-time (no board: only the render-time probe a board holds while it shows the GPU time, so the A/B can
+## tell the probe's cost from the board's). --capture saves the window's last frame, for a look at the panel or overlay as it draws. --ui-scale sizes the
 ## board's text and spacing; --font draws it in a system font in place of the theme's, and --msdf makes that font a
 ## multichannel signed distance field one (the board's shaped-text path), so a look covers each way text is drawn;
 ## --palette gives the host one of the shipped palettes (or any other).
@@ -51,6 +52,7 @@ var _ui_scale := 1.0
 var _font_name := ""
 var _msdf := false
 var _palette_path := ""
+var _render_time_probe := false
 var _board: GubbinsBoard
 var _writes_at_start := 0
 ## The board's own time each measured frame, in milliseconds, and the frames over the peak target: [microseconds, texts].
@@ -140,6 +142,9 @@ func _read_arguments() -> void:
 func _make_redline() -> void:
 	if _redline == "none":
 		return
+	if _redline == "render-time":
+		_probes.acquire_render_time(get_viewport())
+		return
 	if not _palette_path.is_empty():
 		GubbinsHost.get_installed().palette = load(_palette_path)
 	var layer := CanvasLayer.new()
@@ -194,9 +199,13 @@ func _finish() -> void:
 	if not _capture_path.is_empty():
 		DirAccess.make_dir_recursive_absolute(_capture_path.get_base_dir())
 		get_viewport().get_texture().get_image().save_png(_capture_path)
+	# The render-time probe the condition held (a board holds it while it shows the GPU time), read before release.
+	_render_time_probe = _probes.get_render_time_viewport_count() > 0
 	_sampler.detach_run(_frames)
 	_sampler.detach_run(_work)
 	_probes.release_sampler()
+	if _redline == "render-time":
+		_probes.release_render_time(get_viewport())
 	print("bench frame: ", _frames.describe())
 	print("bench work: ", _work.describe())
 	var report := {
@@ -225,6 +234,7 @@ func _redline_report() -> Dictionary:
 	var report := {"condition": _redline, "tab": _tab,
 			"ui_scale": _ui_scale, "font": _font_name, "msdf": _msdf,
 			"palette": _palette_path}
+	report["render_time_probe"] = _render_time_probe
 	if _board != null:
 		report["active"] = _board.is_active()
 		report["rows"] = _board.get_row_count()
