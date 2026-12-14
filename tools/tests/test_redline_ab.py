@@ -1,13 +1,17 @@
 """Tests of tools/redline_ab.py's statistics and verdict. The regressions they catch: an interval built with the wrong
 spread or the wrong t (too narrow, so noise passes as a cost or a real cost hides), a difference taken the wrong way
 round, a verdict that passes a cost the board's own time does not explain, or fails one it does, and a board that held
-the render-time probe charged with the probe's cost (or the probe's own cost judged as if it were a board's)."""
+the render-time probe charged with the probe's cost (or the probe's own cost judged as if it were a board's); an
+interval too wide to bound the cost reported as a pass; a render-time condition that held no probe; and a resumed A/B
+that keeps a void or partial round."""
 
 from __future__ import annotations
 
+import json
 import math
 import statistics
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -149,6 +153,46 @@ class LoadTests(unittest.TestCase):
         times = redline_ab.cpu_times()
         self.assertIsNotNone(times)
         self.assertLessEqual(times[0], times[1])
+
+
+class ResumeTests(unittest.TestCase):
+    @staticmethod
+    def report(work: float, ram_percent: float, cpu: float | None = None) -> dict:
+        report = {"work_ms": {"mean": work}, "frame_ms": {"mean": work + 0.1},
+                  "redline": {"render_time_probe": False},
+                  "machine_memory": {"physical_bytes": 1000, "in_use_bytes": int(ram_percent * 10)}}
+        if cpu is not None:
+            report["cpu_busy_percent"] = cpu
+        return report
+
+    def write_rounds(self, out: Path, conditions: list, rounds: int) -> None:
+        for index in range(1, rounds + 1):
+            for condition in conditions:
+                redline_ab.report_path(out, condition, index).write_text(
+                    json.dumps(self.report(1.0 + index / 100.0, 60.0 + index, 50.0)), encoding="utf-8")
+
+    def test_a_resumed_a_b_reads_the_complete_rounds_and_leaves_out_the_void_ones(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            conditions = [redline_ab.parse_condition("none"), redline_ab.parse_condition("overlay")]
+            self.write_rounds(out, conditions, 4)
+            load = redline_ab.Load()
+            index, kept = redline_ab.resume(out, conditions, {2}, load)
+            self.assertEqual((index, kept), (4, 3))
+            self.assertEqual(conditions[0].work_ms, [1.01, 1.03, 1.04])
+            self.assertEqual(load.ram_percent, [61.0, 61.0, 63.0, 63.0, 64.0, 64.0])
+            self.assertEqual(load.cpu_percent, [50.0] * 6)
+
+    def test_a_partial_round_is_run_again_not_kept(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            conditions = [redline_ab.parse_condition("none"), redline_ab.parse_condition("overlay")]
+            self.write_rounds(out, conditions, 2)
+            redline_ab.report_path(out, conditions[0], 3).write_text(json.dumps(self.report(9.0, 70.0)),
+                                                                      encoding="utf-8")
+            index, kept = redline_ab.resume(out, conditions, set(), redline_ab.Load())
+            self.assertEqual((index, kept), (2, 2))
+            self.assertNotIn(9.0, conditions[0].work_ms)
 
 
 class ConditionTests(unittest.TestCase):

@@ -26,7 +26,9 @@ and its load: record them with the load they ran under, never assert them on sha
 Usage: redline_ab.py --godot <Godot 4.8 binary> [--runs 9] [--max-runs 30] [--target-ms 0.05]
                      [--conditions none,opened-closed,render-time,open:0,...,open:4,overlay] [--duration 20]
                      [--warm-up 3] [--out <folder for the reports and the summary>]
-It exits with 0 when the A/B passed, 1 when it failed and 2 when it was inconclusive.
+--resume carries on from the complete rounds already in --out, and --void-rounds leaves out rounds by their number
+(those run while the machine was under memory pressure, say); further rounds replace them. It exits with 0 when the
+A/B passed, 1 when it failed and 2 when it was inconclusive.
 """
 
 from __future__ import annotations
@@ -147,6 +149,15 @@ def run_once(godot: Path, condition: Condition, options: argparse.Namespace, rep
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     busy = busy_percent(before, cpu_times())
     result = json.loads(report.read_text(encoding="utf-8"))
+    if busy is not None:
+        # Kept in the report, so a resumed A/B reads the load each run ran under.
+        result["cpu_busy_percent"] = busy
+        report.write_text(json.dumps(result, indent="\t"), encoding="utf-8", newline="\n")
+    record_report(condition, result, load)
+
+
+def record_report(condition: Condition, result: dict, load: Load) -> None:
+    """Adds one bench report's figures to `condition`, and the load it ran under to `load`."""
     condition.work_ms.append(float(result["work_ms"]["mean"]))
     condition.frame_ms.append(float(result["frame_ms"]["mean"]))
     redline = result.get("redline", {})
@@ -163,8 +174,9 @@ def run_once(godot: Path, condition: Condition, options: argparse.Namespace, rep
     if physical > 0 and in_use >= 0:
         load.ram_percent.append(100.0 * in_use / physical)
         shown.append(f"RAM {load.ram_percent[-1]:.0f} %")
+    busy = result.get("cpu_busy_percent")
     if busy is not None:
-        load.cpu_percent.append(busy)
+        load.cpu_percent.append(float(busy))
         shown.append(f"CPU {busy:.0f} %")
     print(f"  {condition.name:>14}: work {condition.work_ms[-1]:.3f} ms, frame {condition.frame_ms[-1]:.3f} ms, "
           f"self {condition.self_ms[-1]:.4f} ms ({', '.join(shown) or 'load unknown'})", flush=True)
@@ -228,6 +240,25 @@ def verdict(summary: dict, target_ms: float) -> tuple[str, list[str]]:
     return outcome, lines
 
 
+def report_path(out: Path, condition: Condition, index: int) -> Path:
+    return out / f"{condition.name.replace(':', '-')}-{index}.json"
+
+
+def resume(out: Path, conditions: list[Condition], void: set[int], load: Load) -> tuple[int, int]:
+    """Reads the complete rounds already in `out` (a round is complete when every condition has its report), skipping
+    the `void` ones, and answers the last complete round's index and how many rounds it kept. A partial round after
+    them is run again: its conditions ran in a rotated order, so keeping part of it would favour some conditions."""
+    index, kept = 0, 0
+    while all(report_path(out, condition, index + 1).is_file() for condition in conditions):
+        index += 1
+        if index in void:
+            continue
+        for condition in conditions:
+            record_report(condition, json.loads(report_path(out, condition, index).read_text(encoding="utf-8")), load)
+        kept += 1
+    return index, kept
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--godot", type=Path, required=True)
@@ -238,27 +269,39 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--warm-up", type=float, default=3.0)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--resume", action="store_true",
+                        help="carry on from the complete rounds already in --out")
+    parser.add_argument("--void-rounds", default="",
+                        help="rounds to leave out (e.g. ones run while the machine was under memory pressure); "
+                             "further rounds replace them")
     options = parser.parse_args(argv)
+    if options.resume and options.out is None:
+        parser.error("--resume needs the --out of the A/B it carries on")
+    void = {int(index) for index in options.void_rounds.split(",") if index.strip()}
     conditions = [parse_condition(name.strip()) for name in options.conditions.split(",")]
     if conditions[0].name != "none":
         parser.error("the first condition is the base and must be none")
     out = options.out or Path(tempfile.mkdtemp(prefix="redline-ab-"))
     out.mkdir(parents=True, exist_ok=True)
-    rounds = 0
     load = Load()
+    index, rounds = resume(out, conditions, void, load) if options.resume else (0, 0)
+    if rounds:
+        print(f"resumed {rounds} rounds from {out}; left out {sorted(void)}", flush=True)
     while True:
-        rounds += 1
-        print(f"round {rounds}", flush=True)
-        # Each round rotates the order, so no condition always runs first after a quiet spell.
-        shift = (rounds - 1) % len(conditions)
-        for condition in conditions[shift:] + conditions[:shift]:
-            run_once(options.godot, condition, options, out / f"{condition.name.replace(':', '-')}-{rounds}.json",
-                     load)
-        if rounds < max(options.runs, 2):
+        if rounds >= max(options.runs, 2):
+            summary = summarise(conditions)
+            if narrow(summary, options.target_ms) or rounds >= options.max_runs:
+                break
+        index += 1
+        if index in void:
             continue
-        summary = summarise(conditions)
-        if narrow(summary, options.target_ms) or rounds >= options.max_runs:
-            break
+        rounds += 1
+        print(f"round {index}", flush=True)
+        # Each round rotates the order, so no condition always runs first after a quiet spell.
+        shift = (index - 1) % len(conditions)
+        for condition in conditions[shift:] + conditions[:shift]:
+            run_once(options.godot, condition, options, report_path(out, condition, index), load)
+    summary["void_rounds"] = sorted(void)
     summary["target_ms"] = options.target_ms
     summary["load"] = load.summary()
     outcome, lines = verdict(summary, options.target_ms)
