@@ -52,7 +52,9 @@ godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addo
 target_sources(gubbins PRIVATE src/register_types.cpp src/register_types.h)
 target_include_directories(gubbins PRIVATE src)
 target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}")
-target_link_libraries(gubbins PRIVATE gubbins_logic)
+# The machine memory reader runs on a thread of the library's own.
+find_package(Threads REQUIRED)
+target_link_libraries(gubbins PRIVATE gubbins_logic Threads::Threads)
 
 gubbins_module(
     core

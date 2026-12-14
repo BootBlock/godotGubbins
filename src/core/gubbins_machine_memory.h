@@ -11,8 +11,8 @@ namespace gubbins {
 /// headroom, page file included, so it can pass the physical memory; never a measure of the RAM in use).
 ///
 /// `OS.get_memory_info` asks the platform on each call (measured on Windows at 0.15 to 0.43 ms a call on the main
-/// thread), so a read runs on the engine's worker pool, at most once a second, started by the first ask after the
-/// reading in force aged past that. An ask takes the last finished reading: it never waits for a read in flight, only
+/// thread), so a read runs on a reader thread of the library's own, at most once a second, started by the first ask
+/// after the reading in force aged past that. An ask takes the last finished reading: it never waits for a read in flight, only
 /// claims one the worker has already finished. A reading is so at most about one interval of its readers old. Until
 /// the first read has finished every figure is `UNKNOWN`. A worker thread that needs the physical memory once calls
 /// `physical_now`, which pays the platform's call where it is.
@@ -39,7 +39,7 @@ public:
 	/// The physical memory in bytes read now, or `UNKNOWN`: any thread, and it pays the platform's call.
 	static int64_t physical_now();
 
-	/// Waits for a read still on the pool and forgets every reading; the library calls it as it unloads.
+	/// Stops the reader thread (after any read in flight) and forgets every reading; the library calls it as it unloads.
 	static void shut_down();
 };
 
