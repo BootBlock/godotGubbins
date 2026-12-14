@@ -82,6 +82,10 @@ void GubbinsBoard::_bind_methods() {
 GubbinsBoard::GubbinsBoard() {
 	module_on_ = GubbinsModules::is_active(MODULE);
 	background_.create(get_canvas_item());
+	// The engine orders an item's children by draw index with an unstable sort, so siblings sharing the default index
+	// (the background and a board's cells, more than 16 of them in an overlay) can swap and lay the background over the
+	// text. A lower index keeps it under every sibling, the board's child nodes included.
+	godot::RenderingServer::get_singleton()->canvas_item_set_draw_index(background_.rid(), -1);
 }
 
 GubbinsBoard::~GubbinsBoard() {
