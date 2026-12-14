@@ -4,21 +4,24 @@
 Each condition runs in a process of its own, interleaved round by round so a drift of the machine's load falls on every
 condition alike: none (Redline never made), opened-closed (made, shown, then hidden for the run), render-time (no
 board: only the render-time probe a board holds while it shows the GPU time), open:<tab> (the panel shown on a tab),
-overlay (the compact overlay). Each run's report gives the mean frame time and the mean main-thread work; for each
-condition this tool reports the difference of the mean work from its baseline with its 95 % confidence interval
-(Welch), and adds rounds until every interval is narrower than --target-ms or --max-runs is reached. A board that held
-the render-time probe is compared with the render-time condition, so the probe's cost is measured on its own and the
-board is judged by what it adds; every other condition is compared with none.
+overlay (the compact overlay). Each run's report gives the mean frame time and the mean main-thread work. The
+comparison is paired: in each round, a condition's work less its baseline's work in the same round, so a drift of the
+load between rounds cancels. Each condition reports the Hodges-Lehmann estimate of those differences (the median of
+their Walsh averages) with its 95 % interval from the signed-rank test, which a stalled run in one round moves by a few
+places at most rather than widening every interval (a Welch interval of unpaired means is as wide as its worst run).
+It adds rounds until every interval is narrower than +/- --target-ms or --max-runs is reached. A board that held the
+render-time probe is compared with the render-time condition, so the probe's cost is measured on its own and the board
+is judged by what it adds; every other condition is compared with none.
 
-It passes when every interval is narrower than --target-ms, opened-closed differs from none by less than its interval,
-and each shown condition's difference, less the board's own reported time, is inside its interval: nothing costs more
-than the board's self time shows. It fails when a difference is outside its interval, and is inconclusive when none is
-but an interval is still wider than the target after --max-runs (a busy machine): the figures then bound the cost
-only to that width. The render-time line is the probe's own cost (the engine measuring the viewport's render time):
-reported, never judged, and the run stops with an error when that condition did not hold the probe. The summary also
-records each board's own time (its mean, the mean of each run's 99th percentile, and the worst frame) and the load the
-runs ran under: the machine's memory in use, from the bench's reports, and the share of the processor busy during each
-run, the bench included.
+Each board's work is also taken less its own reported time, round by round: the work its self time does not explain.
+The A/B fails when that interval lies wholly above zero for any board (opened-closed included, whose self time is
+none): something costs more than the board's self time shows. It passes when no board fails and every interval is
+narrower than the target, and is inconclusive when none fails but an interval is still wider after --max-runs (a busy
+machine): the figures then bound the cost only to that width. The render-time line is the probe's own cost (the engine
+measuring the viewport's render time): reported, never judged, and the run stops with an error when that condition
+did not hold the probe. The summary also records each board's own time (its mean, the mean of each run's 99th
+percentile, and the worst frame) and the load the runs ran under: the machine's memory in use, from the bench's
+reports, and the share of the processor busy during each run, the bench included.
 
 The sample project must be staged (tools/stage_project.py) and imported first. Timing figures depend on the machine
 and its load: record them with the load they ran under, never assert them on shared CI runners.
@@ -36,7 +39,6 @@ from __future__ import annotations
 import argparse
 import ctypes
 import json
-import math
 import statistics
 import subprocess
 import sys
@@ -51,15 +53,47 @@ PROJECT = ROOT / "project"
 DEFAULT_CONDITIONS = "none,opened-closed,render-time,open:0,open:1,open:2,open:3,open:4,overlay"
 EXIT_CODES = {"passed": 0, "failed": 1, "inconclusive": 2}
 
-# Student's t at 0.975 for 1 to 30 degrees of freedom; 1.96 beyond.
-T_975 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
-         2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042]
+# The fewest rounds whose interval can be bounded at 95 %: with five, even the widest (all the Walsh averages) covers
+# only 1 - 2/32 of the time.
+MIN_ROUNDS = 6
 
 
-def t_975(degrees: float) -> float:
-    """Student's t at 0.975 for `degrees` of freedom (rounded down; at least 1)."""
-    whole = max(1, int(math.floor(degrees)))
-    return T_975[whole - 1] if whole <= len(T_975) else 1.96
+def signed_rank_critical(rounds: int) -> int:
+    """The critical value of Wilcoxon's signed-rank statistic T for a two-sided 95 % interval from `rounds` paired
+    differences: the largest c with P(T <= c) <= 0.025 when there is no difference, from T's exact distribution (the
+    count of subsets of the ranks 1..n with each sum). It is the value the published tables give (n = 20: 52), and
+    the interval drops that many Walsh averages at each end."""
+    if rounds < MIN_ROUNDS:
+        raise ValueError(f"{rounds} rounds cannot bound a 95 % interval: run at least {MIN_ROUNDS}")
+    counts = [1]
+    for rank in range(1, rounds + 1):
+        counts = [(counts[total] if total < len(counts) else 0) + (counts[total - rank] if total >= rank else 0)
+                  for total in range(len(counts) + rank)]
+    limit, below, critical = 0.025 * 2 ** rounds, counts[0], 0
+    while below + counts[critical + 1] <= limit:
+        critical += 1
+        below += counts[critical]
+    return critical
+
+
+@dataclass(frozen=True)
+class Paired:
+    """A paired comparison: the Hodges-Lehmann estimate of the per-round differences (the median of their Walsh
+    averages) and its 95 % interval from the signed-rank test. One round's stalled run moves only the Walsh averages
+    it is part of, so it can shift the bounds by a few places but never widen the interval to its own size."""
+    estimate: float
+    low: float
+    high: float
+
+    def as_dict(self) -> dict:
+        return {"estimate": self.estimate, "low": self.low, "high": self.high}
+
+
+def paired(differences: list[float]) -> Paired:
+    """The estimate and 95 % interval of `differences`, one a round."""
+    walsh = sorted((first + second) / 2.0 for index, first in enumerate(differences) for second in differences[index:])
+    dropped = signed_rank_critical(len(differences))
+    return Paired(statistics.median(walsh), walsh[dropped], walsh[len(walsh) - 1 - dropped])
 
 
 @dataclass
@@ -129,17 +163,6 @@ def parse_condition(text: str) -> Condition:
     raise ValueError(f"unknown condition {text!r}")
 
 
-def difference(base: list[float], other: list[float]) -> tuple[float, float]:
-    """The difference of the means (other less base) and the half-width of its 95 % interval (Welch)."""
-    variance_base = statistics.variance(base) / len(base)
-    variance_other = statistics.variance(other) / len(other)
-    spread = variance_base + variance_other
-    if spread == 0.0:
-        return statistics.fmean(other) - statistics.fmean(base), 0.0
-    degrees = spread ** 2 / (variance_base ** 2 / (len(base) - 1) + variance_other ** 2 / (len(other) - 1))
-    return statistics.fmean(other) - statistics.fmean(base), t_975(degrees) * math.sqrt(spread)
-
-
 def run_once(godot: Path, condition: Condition, options: argparse.Namespace, report: Path, load: Load) -> None:
     command = [str(godot), "--path", str(PROJECT), "res://bench/bench.tscn", "--",
                f"--duration={options.duration}", f"--warm-up={options.warm_up}", f"--report={report}",
@@ -193,7 +216,16 @@ def baseline_of(condition: Condition, conditions: list[Condition]) -> Condition:
     return conditions[0]
 
 
+def round_differences(condition: Condition, baseline: Condition) -> tuple[list[float], list[float]]:
+    """Each round's difference of the mean work (`condition` less `baseline`, both run in that round), and the same less
+    the board's own time in that round: the work the board's self time does not explain."""
+    work = [mine - theirs for mine, theirs in zip(condition.work_ms, baseline.work_ms, strict=True)]
+    return work, [change - board for change, board in zip(work, condition.self_ms, strict=True)]
+
+
 def summarise(conditions: list[Condition]) -> dict:
+    """Each condition's means and, for all but the base, its paired comparison with its baseline. The lists of every
+    condition hold one value a kept round, in the same order, so the n-th values of two conditions ran in one round."""
     base = conditions[0]
     summary = {"base": base.name, "runs": len(base.work_ms), "conditions": {}}
     for condition in conditions:
@@ -207,36 +239,49 @@ def summarise(conditions: list[Condition]) -> dict:
         }
         if condition is not base:
             baseline = baseline_of(condition, conditions)
-            change, half_width = difference(baseline.work_ms, condition.work_ms)
-            entry.update({"against": baseline.name, "work_difference_ms": change, "interval_ms": half_width})
+            work, unexplained = round_differences(condition, baseline)
+            entry.update({"against": baseline.name, "work_difference_ms": paired(work).as_dict(),
+                          "unexplained_ms": paired(unexplained).as_dict()})
         summary["conditions"][condition.name] = entry
     return summary
 
 
+def judged(name: str) -> bool:
+    """Whether a condition is judged: every one but the render-time probe, whose own cost is reported only."""
+    return name != "render-time"
+
+
+def half_width(interval: dict) -> float:
+    return (interval["high"] - interval["low"]) / 2.0
+
+
 def narrow(summary: dict, target_ms: float) -> bool:
-    """Whether every interval is narrower than `target_ms`."""
-    return all(entry.get("interval_ms", 0.0) < target_ms for entry in summary["conditions"].values())
+    """Whether every interval is narrower than +/- `target_ms`."""
+    return all(half_width(entry[key]) < target_ms for entry in summary["conditions"].values()
+               for key in ("work_difference_ms", "unexplained_ms") if key in entry)
 
 
 def verdict(summary: dict, target_ms: float) -> tuple[str, list[str]]:
-    """The A/B's outcome (passed, failed or inconclusive) and a line a condition."""
-    lines, inside_all = [], True
+    """The A/B's outcome (passed, failed or inconclusive) and a line a condition. A condition fails when its whole
+    interval of unexplained work is above zero: it costs more than the board's self time shows, at 95 %."""
+    def shown(interval: dict) -> str:
+        return f"{interval['estimate']:+.4f} ms [{interval['low']:+.4f}, {interval['high']:+.4f}]"
+
+    lines, failed = [], False
     for name, entry in summary["conditions"].items():
         if name == summary["base"]:
             continue
-        if name == "render-time":
-            lines.append(f"{name:>14} - {entry['against']}: {entry['work_difference_ms']:+.4f} ms +/- "
-                         f"{entry['interval_ms']:.4f} ms; the probe's own cost, not judged")
+        line = f"{name:>14} - {entry['against']}: {shown(entry['work_difference_ms'])}"
+        if not judged(name):
+            lines.append(f"{line}; the probe's own cost, not judged")
             continue
-        unexplained = entry["work_difference_ms"] - entry["self_ms_mean"]
-        inside = abs(unexplained) <= entry["interval_ms"] or unexplained <= 0.0
-        inside_all = inside_all and inside
-        lines.append(f"{name:>14} - {entry['against']}: {entry['work_difference_ms']:+.4f} ms +/- "
-                     f"{entry['interval_ms']:.4f} ms; self {entry['self_ms_mean']:.4f} ms; unexplained {unexplained:+.4f} ms -> "
-                     f"{'pass' if inside else 'FAIL'}; {entry['text_writes_per_second']:.1f} texts a second")
-    outcome = "failed" if not inside_all else "passed" if narrow(summary, target_ms) else "inconclusive"
+        over = entry["unexplained_ms"]["low"] > 0.0
+        failed = failed or over
+        lines.append(f"{line}; self {entry['self_ms_mean']:.4f} ms; unexplained {shown(entry['unexplained_ms'])} -> "
+                     f"{'FAIL' if over else 'pass'}; {entry['text_writes_per_second']:.1f} texts a second")
+    outcome = "failed" if failed else "passed" if narrow(summary, target_ms) else "inconclusive"
     if outcome == "inconclusive":
-        lines.append(f"an interval is still {target_ms:.4f} ms or wider: the cost is bounded only to its interval")
+        lines.append(f"an interval is still +/- {target_ms:.4f} ms or wider: the cost is bounded only to its interval")
     return outcome, lines
 
 
@@ -288,7 +333,7 @@ def main(argv: list[str]) -> int:
     if rounds:
         print(f"resumed {rounds} rounds from {out}; left out {sorted(void)}", flush=True)
     while True:
-        if rounds >= max(options.runs, 2):
+        if rounds >= max(options.runs, MIN_ROUNDS):
             summary = summarise(conditions)
             if narrow(summary, options.target_ms) or rounds >= options.max_runs:
                 break

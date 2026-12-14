@@ -1,15 +1,15 @@
-"""Tests of tools/redline_ab.py's statistics and verdict. The regressions they catch: an interval built with the wrong
-spread or the wrong t (too narrow, so noise passes as a cost or a real cost hides), a difference taken the wrong way
-round, a verdict that passes a cost the board's own time does not explain, or fails one it does, and a board that held
-the render-time probe charged with the probe's cost (or the probe's own cost judged as if it were a board's); an
-interval too wide to bound the cost reported as a pass; a render-time condition that held no probe; and a resumed A/B
-that keeps a void or partial round."""
+"""Tests of tools/redline_ab.py's statistics and verdict. The regressions they catch: an interval built from the wrong
+critical value (too narrow, so noise passes as a cost, or too wide), a comparison that is not paired by round (so a
+drift of the load between rounds widens every interval) or not robust (so one stalled run widens every interval), a
+difference taken the wrong way round, a verdict that passes a cost the board's own time does not explain, or fails one
+it does, and a board that held the render-time probe charged with the probe's cost (or the probe's own cost judged as
+if it were a board's); an interval too wide to bound the cost reported as a pass; a render-time condition that held no
+probe; and a resumed A/B that keeps a void or partial round."""
 
 from __future__ import annotations
 
 import json
-import math
-import statistics
+import random
 import sys
 import tempfile
 import unittest
@@ -21,43 +21,102 @@ sys.path.insert(0, str(TOOLS))
 import redline_ab  # noqa: E402
 
 
-class DifferenceTests(unittest.TestCase):
-    def test_equal_spreads_match_the_textbook_interval(self) -> None:
-        base = [10.0, 10.2, 9.8, 10.1, 9.9]
-        other = [10.5, 10.7, 10.3, 10.6, 10.4]
-        change, half_width = redline_ab.difference(base, other)
-        self.assertAlmostEqual(change, 0.5)
-        # Equal sizes and spreads: Welch's degrees of freedom are 2(n - 1) = 8, so t = 2.306.
-        spread = math.sqrt(statistics.variance(base) / 5 + statistics.variance(other) / 5)
-        self.assertAlmostEqual(half_width, 2.306 * spread, places=9)
+class PairedTests(unittest.TestCase):
+    def test_the_critical_values_match_the_published_table(self) -> None:
+        # Two-sided 0.05 critical values of Wilcoxon's signed-rank statistic, as every table prints them.
+        table = {6: 0, 7: 2, 8: 3, 9: 5, 10: 8, 11: 10, 12: 13, 15: 25, 20: 52, 25: 89, 30: 137}
+        self.assertEqual({rounds: redline_ab.signed_rank_critical(rounds) for rounds in table}, table)
 
-    def test_the_difference_is_the_other_less_the_base(self) -> None:
-        change, _ = redline_ab.difference([2.0, 2.1, 1.9], [1.0, 1.1, 0.9])
-        self.assertAlmostEqual(change, -1.0)
+    def test_too_few_rounds_cannot_bound_an_interval(self) -> None:
+        with self.assertRaises(ValueError):
+            redline_ab.signed_rank_critical(redline_ab.MIN_ROUNDS - 1)
 
-    def test_unequal_spreads_take_fewer_degrees_of_freedom(self) -> None:
-        steady = [5.0, 5.01, 4.99, 5.0, 5.0, 5.01, 4.99, 5.0]
-        noisy = [5.0, 6.0, 4.0, 5.5, 4.5, 6.5, 3.5, 5.0]
-        _, half_width = redline_ab.difference(steady, noisy)
-        # Nearly all the spread is the noisy side's, so about n - 1 = 7 degrees: t is 2.365, not 2.145 (14 degrees).
-        spread = math.sqrt(statistics.variance(steady) / 8 + statistics.variance(noisy) / 8)
-        self.assertGreater(half_width, 2.3 * spread)
+    def test_the_estimate_is_the_median_of_the_walsh_averages(self) -> None:
+        # Walsh averages of 1, 2, 3, 4, 5, 6, 100: one wild value moves the mean to 17.3 but the estimate barely.
+        result = redline_ab.paired([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 100.0])
+        self.assertAlmostEqual(result.estimate, 4.0)
+        # n = 7, critical value 2: the third smallest and third largest of the 28 averages.
+        self.assertAlmostEqual(result.low, 2.0)
+        self.assertAlmostEqual(result.high, 52.5)
 
-    def test_t_falls_to_the_normal_beyond_the_table(self) -> None:
-        self.assertEqual(redline_ab.t_975(1000), 1.96)
-        self.assertEqual(redline_ab.t_975(0.5), 12.706)
+    def test_the_interval_covers_the_true_shift_about_95_times_in_100(self) -> None:
+        generator = random.Random(20261214)
+        covered = 0
+        for _ in range(2000):
+            result = redline_ab.paired([0.3 + generator.gauss(0.0, 1.0) for _ in range(12)])
+            covered += result.low <= 0.3 <= result.high
+        # The exact coverage at n = 12 is 1 - 2 P(T <= 13) = 0.958; a critical value one off gives 0.94 or 0.97.
+        self.assertGreater(covered / 2000, 0.945)
+        self.assertLess(covered / 2000, 0.97)
+
+
+class RoundTests(unittest.TestCase):
+    """A busy machine: each round's load moves every condition alike, and one run stalls. Each board costs what its
+    self time shows, so the A/B must pass."""
+
+    @staticmethod
+    def conditions(rounds: int, stalled_round: int | None) -> list[redline_ab.Condition]:
+        generator = random.Random(7)
+        drift = [generator.uniform(-1.0, 1.0) for _ in range(rounds)]
+        made = []
+        for name, cost, self_ms in (("none", 0.0, 0.0), ("open:0", 0.02, 0.02), ("overlay", 0.01, 0.01)):
+            condition = redline_ab.parse_condition(name)
+            condition.render_time_probe = False
+            for index in range(rounds):
+                work = 2.0 + drift[index] + cost + generator.gauss(0.0, 0.004)
+                if name == "none" and index == stalled_round:
+                    work += 45.0
+                condition.work_ms.append(work)
+                condition.frame_ms.append(work)
+                condition.self_ms.append(self_ms)
+                condition.writes_per_second.append(0.0)
+            made.append(condition)
+        return made
+
+    def test_a_drift_between_rounds_cancels(self) -> None:
+        summary = redline_ab.summarise(self.conditions(12, None))
+        board = summary["conditions"]["open:0"]
+        # The drift is +/- 1 ms a round: unpaired, no interval could be narrower than about 0.4 ms.
+        self.assertLess(redline_ab.half_width(board["work_difference_ms"]), 0.01)
+        self.assertLess(board["work_difference_ms"]["low"], 0.02)
+        self.assertGreater(board["work_difference_ms"]["high"], 0.02)
+
+    def test_a_stalled_run_in_one_round_widens_no_interval(self) -> None:
+        summary = redline_ab.summarise(self.conditions(12, stalled_round=4))
+        for name in ("open:0", "overlay"):
+            entry = summary["conditions"][name]
+            self.assertLess(redline_ab.half_width(entry["work_difference_ms"]), 0.01, name)
+            self.assertLess(redline_ab.half_width(entry["unexplained_ms"]), 0.01, name)
+        outcome, _ = redline_ab.verdict(summary, 0.05)
+        self.assertEqual(outcome, "passed")
+
+    def test_the_unexplained_work_is_the_difference_less_the_self_time(self) -> None:
+        summary = redline_ab.summarise(self.conditions(12, None))
+        board = summary["conditions"]["open:0"]
+        self.assertAlmostEqual(board["unexplained_ms"]["estimate"], board["work_difference_ms"]["estimate"] - 0.02,
+                               places=9)
+
+    def test_rounds_of_unequal_count_are_refused(self) -> None:
+        none, board, _ = self.conditions(8, None)
+        board.work_ms.pop()
+        with self.assertRaises(ValueError):
+            redline_ab.round_differences(board, none)
 
 
 class VerdictTests(unittest.TestCase):
+    TARGET_MS = 0.05
+
     @staticmethod
-    def summary(difference: float, interval: float, self_ms: float) -> dict:
+    def interval(estimate: float, half: float) -> dict:
+        return {"estimate": estimate, "low": estimate - half, "high": estimate + half}
+
+    def summary(self, difference: float, half: float, self_ms: float) -> dict:
         return {"base": "none", "conditions": {
             "none": {"self_ms_mean": 0.0, "text_writes_per_second": 0.0},
-            "open:0": {"against": "none", "work_difference_ms": difference, "interval_ms": interval,
+            "open:0": {"against": "none", "work_difference_ms": self.interval(difference, half),
+                       "unexplained_ms": self.interval(difference - self_ms, half),
                        "self_ms_mean": self_ms, "text_writes_per_second": 3.0},
         }}
-
-    TARGET_MS = 0.05
 
     def test_a_cost_the_self_time_explains_passes(self) -> None:
         outcome, _ = redline_ab.verdict(self.summary(0.030, 0.020, 0.025), self.TARGET_MS)
@@ -73,7 +132,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(outcome, "passed")
 
     def test_an_interval_wider_than_the_target_is_inconclusive_not_a_pass(self) -> None:
-        # The difference is inside its interval, but the interval is too wide to rule out a cost the target forbids.
+        # The unexplained interval holds zero, but it is too wide to rule out a cost the target forbids.
         outcome, lines = redline_ab.verdict(self.summary(0.060, 0.180, 0.005), self.TARGET_MS)
         self.assertEqual(outcome, "inconclusive")
         self.assertIn("bounded only", lines[-1])
@@ -84,7 +143,8 @@ class VerdictTests(unittest.TestCase):
 
     def test_the_probe_cost_is_reported_but_never_judged(self) -> None:
         summary = self.summary(0.010, 0.005, 0.040)
-        summary["conditions"]["render-time"] = {"against": "none", "work_difference_ms": 0.300, "interval_ms": 0.010,
+        summary["conditions"]["render-time"] = {"against": "none", "work_difference_ms": self.interval(0.300, 0.010),
+                                                "unexplained_ms": self.interval(0.300, 0.010),
                                                 "self_ms_mean": 0.0, "text_writes_per_second": 0.0}
         outcome, lines = redline_ab.verdict(summary, self.TARGET_MS)
         self.assertEqual(outcome, "passed")
@@ -101,15 +161,16 @@ class BaselineTests(unittest.TestCase):
         return condition
 
     def test_a_board_that_held_the_probe_is_measured_against_the_probe_alone(self) -> None:
-        none = self.condition("none", [1.00, 1.01, 0.99])
-        probe = self.condition("render-time", [1.30, 1.31, 1.29], probe=True)
-        board = self.condition("open:0", [1.32, 1.33, 1.31], probe=True)
+        # Six rounds, the fewest that bound an interval.
+        none = self.condition("none", [1.00, 1.01, 0.99, 1.02, 0.98, 1.00])
+        probe = self.condition("render-time", [1.30, 1.31, 1.29, 1.32, 1.28, 1.30], probe=True)
+        board = self.condition("open:0", [1.32, 1.33, 1.31, 1.34, 1.30, 1.32], probe=True)
         summary = redline_ab.summarise([none, probe, board])
         self.assertEqual(summary["conditions"]["open:0"]["against"], "render-time")
-        self.assertAlmostEqual(summary["conditions"]["open:0"]["work_difference_ms"], 0.02)
+        self.assertAlmostEqual(summary["conditions"]["open:0"]["work_difference_ms"]["estimate"], 0.02)
         # The probe itself, and a board that never held it, are measured against none.
         self.assertEqual(summary["conditions"]["render-time"]["against"], "none")
-        self.assertAlmostEqual(summary["conditions"]["render-time"]["work_difference_ms"], 0.30)
+        self.assertAlmostEqual(summary["conditions"]["render-time"]["work_difference_ms"]["estimate"], 0.30)
 
     def test_a_board_without_the_probe_is_measured_against_none(self) -> None:
         none = self.condition("none", [1.00, 1.01, 0.99])
