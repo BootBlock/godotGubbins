@@ -21,6 +21,7 @@
 #include "core/gubbins_probes.h"
 #include "core/logic/graph_scale.h"
 #include "core/logic/rate_clock.h"
+#include "core/logic/refresh_spread.h"
 #include "core/logic/self_time.h"
 #include "modules/redline/gubbins_pins.h"
 
@@ -149,11 +150,17 @@ protected:
 
 private:
 	/// A rate the board reads at, and the rows and sources read at it.
+	/// Rows that share a refresh interval. Each due starts a pass over the rows in view, spread over the frames to the
+	/// next due from where the last pass stopped, so no frame refreshes them all and none is left behind.
 	struct RateGroup {
 		logic::RateClock clock{ 0 };
 		std::vector<std::uint32_t> rows;
 		std::vector<godot::Ref<GubbinsSource>> sources;
+		logic::RefreshSpread spread;
+		std::size_t cursor = 0;
 	};
+	/// Refreshes the next `count` rows in view of `group`, from its cursor on.
+	void refresh_next(RateGroup &group, std::size_t count, const FigureContext &reading);
 
 	void update_activity(bool leaving = false);
 	void show_sources(bool shown);

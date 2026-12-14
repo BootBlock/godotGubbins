@@ -1,8 +1,9 @@
 ## Redline, the panel and the overlay. The regressions each check catches: a hidden or disabled board that still
 ## processes, holds a probe or polls a source (zero work while hidden); a shipped preset that names a figure no one
 ## knows; a board that shapes text when nothing it shows changed; a board that allocates while its values hold still,
-## or grows over a soak of changing values; pins the overlay does not follow; and two boards that hide a source under
-## each other.
+## or grows over a soak of changing values; a board that refreshes a due group's rows all in one frame (the burst that
+## broke the peak target) or skips one of them; pins the overlay does not follow; and two boards that hide a source
+## under each other.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -16,6 +17,11 @@ const STILL_FRAMES := 600
 const SOAK_FRAMES := 600
 ## A soak may hold one more text a row than it started with, never a growing amount.
 const SOAK_GROWTH_BYTES := 4096
+## The wide source's rows and rate: few dues, many rows each, so a burst would show.
+const WIDE_ROWS := 12
+const WIDE_RATE_HZ := 4.0
+## Long enough for several dues at any frame rate.
+const SPREAD_SECONDS := 1.5
 
 
 ## A source of two rows: constant values, or values that change every sample.
@@ -45,6 +51,31 @@ class TestSource extends GubbinsSource:
 		return PackedFloat64Array([4.25, 1234.0])
 
 
+## A source of `WIDE_ROWS` rows, every one changing at each sample, sampled `WIDE_RATE_HZ` times a second.
+class WideSource extends GubbinsSource:
+	var samples := 0
+
+	func _get_rows() -> Array[GubbinsRowSpec]:
+		var rows: Array[GubbinsRowSpec] = []
+		for index in WIDE_ROWS:
+			var row := GubbinsRowSpec.new()
+			row.id = StringName("row_%d" % index)
+			row.label_key = StringName("Row %d" % index)
+			row.unit = GubbinsRowSpec.UNIT_COUNT
+			rows.append(row)
+		return rows
+
+	func _get_rate_hz() -> float:
+		return WIDE_RATE_HZ
+
+	func _sample(_now_usec: int) -> PackedFloat64Array:
+		samples += 1
+		var values := PackedFloat64Array()
+		for index in WIDE_ROWS:
+			values.append(float(samples * 100 + index))
+		return values
+
+
 func run(checks: Checks, tree: SceneTree) -> void:
 	if OS.get_cmdline_user_args().has("--redline-off"):
 		await _check_switched_off(checks, tree)
@@ -55,6 +86,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_shared_source(checks, tree)
 	await _check_still_overlay(checks, tree)
 	await _check_soak(checks, tree)
+	await _check_spread(checks, tree)
 	await _check_pins(checks, tree)
 
 
@@ -184,6 +216,45 @@ func _check_soak(checks: Checks, tree: SceneTree) -> void:
 		var growth: int = watched.memory - control.memory
 		checks.expect(growth <= SOAK_GROWTH_BYTES, "a soak of changing values does not grow (%d bytes beyond the control)"
 				% growth)
+
+
+## An overlay of many rows due a few times a second: each due's rows are spread over the frames to the next due (at
+## most the share of a frame, plus one for a frame's jitter), and every row of every due is written.
+func _check_spread(checks: Checks, tree: SceneTree) -> void:
+	var source := WideSource.new()
+	GubbinsFigures.register_source(&"wide", source)
+	var ids := PackedStringArray()
+	for index in WIDE_ROWS:
+		ids.append("wide/row_%d" % index)
+	var overlay := _overlay_of(ids)
+	tree.root.add_child(overlay)
+	await _frames(tree, WARM_UP_FRAMES)
+	var samples := source.samples
+	var first_writes := overlay.get_text_writes()
+	var writes := first_writes
+	var most := 0
+	var started := Time.get_ticks_usec()
+	var frames := 0
+	while Time.get_ticks_usec() - started < SPREAD_SECONDS * 1_000_000.0:
+		await tree.process_frame
+		frames += 1
+		var now := overlay.get_text_writes()
+		most = maxi(most, now - writes)
+		writes = now
+	var seconds := (Time.get_ticks_usec() - started) / 1_000_000.0
+	var dues := source.samples - samples
+	var frames_a_due := maxf(1.0, floorf(frames / (seconds * WIDE_RATE_HZ)))
+	var share := int(ceilf(WIDE_ROWS / frames_a_due)) + 1
+	checks.expect_eq(overlay.get_row_count(), WIDE_ROWS, "the overlay shows every wide row")
+	if frames_a_due >= 2.0:
+		checks.expect(most <= share and most < WIDE_ROWS, "a due's rows are spread over its frames (%d in one frame, " %
+				most + "at most %d expected at %.0f frames a due)" % [share, frames_a_due])
+	# A due still being spread when the window ends has written only part of its rows, so one due is not counted.
+	var written := writes - first_writes
+	checks.expect(dues > 1 and written >= WIDE_ROWS * (dues - 1), "every row of every due is written (%d texts " %
+			written + "for %d dues of %d rows)" % [dues, WIDE_ROWS])
+	overlay.free()
+	GubbinsFigures.unregister_source(&"wide")
 
 
 ## An overlay, not yet in the tree, that shows `ids` from pins of its own.

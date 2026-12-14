@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <utility>
 
 #include <godot_cpp/classes/rendering_server.hpp>
@@ -97,30 +98,59 @@ void fragment() {
 }
 )";
 
-godot::RID &shared_shader() {
-	static godot::RID shader;
-	return shader;
-}
+/// The shader's parameter names, made once while any graph uses the shader: a name made from text on every draw hashes
+/// it and takes the engine's name table lock each time.
+struct ShaderParams {
+	godot::StringName samples{ "samples" };
+	godot::StringName series_count{ "series_count" };
+	godot::StringName stacked{ "stacked" };
+	godot::StringName top{ "top" };
+	godot::StringName budget{ "budget" };
+	godot::StringName grid_step{ "grid_step" };
+	godot::StringName size_px{ "size_px" };
+	godot::StringName series_colours{ "series_colours" };
+	godot::StringName fill_colour{ "fill_colour" };
+	godot::StringName budget_colour{ "budget_colour" };
+	godot::StringName grid_colour{ "grid_colour" };
+	godot::StringName background_colour{ "background_colour" };
+};
 
-int &shared_shader_users() {
-	static int users = 0;
-	return users;
+/// The one shader every shader graph shares, with its parameter names, made by the first user and freed by the last
+/// (so nothing of the engine's outlives it at unload).
+struct SharedShader {
+	godot::RID shader;
+	int users = 0;
+	std::optional<ShaderParams> params;
+};
+
+SharedShader &shared_shader() {
+	static SharedShader shared;
+	return shared;
 }
 
 godot::RID acquire_shader() {
-	if (shared_shader_users()++ == 0) {
+	SharedShader &shared = shared_shader();
+	if (shared.users++ == 0) {
 		godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-		shared_shader() = server->shader_create();
-		server->shader_set_code(shared_shader(), GRAPH_SHADER);
+		shared.shader = server->shader_create();
+		server->shader_set_code(shared.shader, GRAPH_SHADER);
+		shared.params.emplace();
 	}
-	return shared_shader();
+	return shared.shader;
 }
 
 void release_shader() {
-	if (--shared_shader_users() == 0) {
-		godot::RenderingServer::get_singleton()->free_rid(shared_shader());
-		shared_shader() = godot::RID();
+	SharedShader &shared = shared_shader();
+	if (--shared.users == 0) {
+		godot::RenderingServer::get_singleton()->free_rid(shared.shader);
+		shared.shader = godot::RID();
+		shared.params.reset();
 	}
+}
+
+/// The parameter names, valid while the caller holds the shader.
+const ShaderParams &params() {
+	return *shared_shader().params;
 }
 
 constexpr float NOT_A_SAMPLE = std::numeric_limits<float>::quiet_NaN();
@@ -146,6 +176,7 @@ GraphStrip &GraphStrip::operator=(GraphStrip &&other) noexcept {
 		material_ = std::exchange(other.material_, godot::RID());
 		shown_colours_ = other.shown_colours_;
 		colours_set_ = std::exchange(other.colours_set_, false);
+		shown_ = std::exchange(other.shown_, ShownParams{});
 		points_ = std::move(other.points_);
 		colour_ = std::move(other.colour_);
 	}
@@ -163,7 +194,7 @@ void GraphStrip::create(const godot::RID &parent, Renderer renderer) {
 		texture_ = server->texture_2d_create(samples_);
 		material_ = server->material_create();
 		server->material_set_shader(material_, acquire_shader());
-		server->material_set_param(material_, "samples", texture_);
+		server->material_set_param(material_, params().samples, texture_);
 		server->canvas_item_set_material(item_.rid(), material_);
 	} else {
 		points_.resize(static_cast<int64_t>(SAMPLES) * 2);
@@ -184,6 +215,7 @@ void GraphStrip::release_shader_parts() {
 	}
 	samples_.unref();
 	colours_set_ = false;
+	shown_ = ShownParams{};
 }
 
 void GraphStrip::reset() {
@@ -219,27 +251,45 @@ void GraphStrip::draw_shader(const GraphFrame &frame, const GraphColours &colour
 		}
 	}
 	server->texture_2d_update(texture_, samples_, 0);
-	server->material_set_param(material_, "series_count", static_cast<int64_t>(frame.series_count));
-	server->material_set_param(material_, "stacked", frame.stacked);
-	server->material_set_param(material_, "top", frame.top);
-	server->material_set_param(material_, "budget", std::isnan(frame.budget) ? -1.0f : frame.budget);
-	server->material_set_param(material_, "grid_step", frame.grid_step);
-	server->material_set_param(material_, "size_px", size_);
+	// Only what changed is sent: most draws move the samples alone.
+	const ShaderParams &names = params();
+	const auto series_count = static_cast<int64_t>(frame.series_count);
+	const float budget = std::isnan(frame.budget) ? -1.0f : frame.budget;
+	if (!shown_.set || shown_.series_count != series_count) {
+		server->material_set_param(material_, names.series_count, series_count);
+	}
+	if (!shown_.set || shown_.stacked != frame.stacked) {
+		server->material_set_param(material_, names.stacked, frame.stacked);
+	}
+	if (!shown_.set || shown_.top != frame.top) {
+		server->material_set_param(material_, names.top, frame.top);
+	}
+	if (!shown_.set || shown_.budget != budget) {
+		server->material_set_param(material_, names.budget, budget);
+	}
+	if (!shown_.set || shown_.grid_step != frame.grid_step) {
+		server->material_set_param(material_, names.grid_step, frame.grid_step);
+	}
+	if (!shown_.set || shown_.size != size_) {
+		server->material_set_param(material_, names.size_px, size_);
+		// The rect names the texture, whose contents change in place, so it is recorded again only for a new size.
+		server->canvas_item_clear(item_.rid());
+		server->canvas_item_add_texture_rect(item_.rid(), godot::Rect2(godot::Vector2(), size_), texture_);
+	}
+	shown_ = ShownParams{ series_count, frame.stacked, frame.top, budget, frame.grid_step, size_, true };
 	if (!colours_set_ || colours != shown_colours_) {
 		godot::PackedColorArray series;
 		for (const godot::Color &colour : colours.series) {
 			series.push_back(colour);
 		}
-		server->material_set_param(material_, "series_colours", series);
-		server->material_set_param(material_, "fill_colour", colours.fill);
-		server->material_set_param(material_, "budget_colour", colours.budget);
-		server->material_set_param(material_, "grid_colour", colours.grid);
-		server->material_set_param(material_, "background_colour", colours.background);
+		server->material_set_param(material_, names.series_colours, series);
+		server->material_set_param(material_, names.fill_colour, colours.fill);
+		server->material_set_param(material_, names.budget_colour, colours.budget);
+		server->material_set_param(material_, names.grid_colour, colours.grid);
+		server->material_set_param(material_, names.background_colour, colours.background);
 		shown_colours_ = colours;
 		colours_set_ = true;
 	}
-	server->canvas_item_clear(item_.rid());
-	server->canvas_item_add_texture_rect(item_.rid(), godot::Rect2(godot::Vector2(), size_), texture_);
 }
 
 void GraphStrip::draw_polyline(const GraphFrame &frame, const GraphColours &colours) {

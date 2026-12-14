@@ -31,6 +31,7 @@ add_library(
     src/core/logic/module_registry.h
     src/core/logic/probe_counts.h
     src/core/logic/rate_clock.h
+    src/core/logic/refresh_spread.h
     src/core/logic/rolling_stats.cpp
     src/core/logic/rolling_stats.h
     src/core/logic/run_stats.cpp
@@ -60,6 +61,8 @@ gubbins_module(
         src/core/core_module.cpp
         src/core/default_palette.h
         src/core/draw/canvas_item.h
+        src/core/draw/glyph_set.cpp
+        src/core/draw/glyph_set.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
         src/core/draw/text_cell.cpp

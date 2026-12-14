@@ -16,6 +16,7 @@ add_executable(
     test_module_registry.cpp
     test_probe_counts.cpp
     test_rate_clock.cpp
+    test_refresh_spread.cpp
     test_rolling_stats.cpp
     test_run_stats.cpp
     test_self_time.cpp

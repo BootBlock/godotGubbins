@@ -3,7 +3,8 @@
 // value rounded to its places (checked against the C library's own formatting); a byte scale that switches anywhere but
 // where the rounded figure reaches 1024, or two scales that share a key; thousands separators misplaced (at 0, 999,
 // 1,000, 1,000,000 and below 0); a "-0"; a precision outside 0 to 4 that is not clamped; a write past the caller's
-// capacity; text longer than MAX_FORMATTED; and NaN or infinity shown as a number.
+// capacity; text longer than MAX_FORMATTED; NaN or infinity shown as a number; and a character outside FORMAT_ALPHABET
+// (a view that draws values from glyphs looked up once would draw nothing for it).
 #include <doctest/doctest.h>
 
 #include <array>
@@ -19,6 +20,7 @@
 #include "core/logic/value_format.h"
 
 using gubbins::logic::format;
+using gubbins::logic::FORMAT_ALPHABET;
 using gubbins::logic::MAX_FORMATTED;
 using gubbins::logic::quantise;
 using gubbins::logic::UNAVAILABLE;
@@ -190,4 +192,24 @@ TEST_CASE("a small buffer takes the start of the text and nothing past its capac
 	CHECK(format(UNAVAILABLE, ValueUnit::COUNT, 0, buffer.data(), 2) == 2);
 	CHECK(std::string(buffer.data(), 2) == "--");
 	CHECK(buffer[2] == '2');
+}
+
+TEST_CASE("every character of every unit's text is in FORMAT_ALPHABET") {
+	std::mt19937_64 random(20261214);
+	std::uniform_real_distribution<double> exponent(-6.0, 16.0);
+	std::bernoulli_distribution negative(0.3);
+	for (const ValueUnit unit : UNITS) {
+		for (int precision = 0; precision <= 4; ++precision) {
+			for (int sample = 0; sample < 2000; ++sample) {
+				const double magnitude = std::pow(10.0, exponent(random));
+				const double value = negative(random) ? -magnitude : magnitude;
+				for (const char written : shown(value, unit, precision)) {
+					CHECK_MESSAGE(FORMAT_ALPHABET.find(written) != std::string_view::npos, written);
+				}
+			}
+			for (const char written : shown(std::nan(""), unit, precision)) {
+				CHECK(FORMAT_ALPHABET.find(written) != std::string_view::npos);
+			}
+		}
+	}
 }

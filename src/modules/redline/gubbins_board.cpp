@@ -221,16 +221,20 @@ void GubbinsBoard::read_host() {
 	graph_colours_.background = godot::Color(0.0f, 0.0f, 0.0f, 0.0f);
 	warning_share_ = host_->warning_share();
 
-	style_.font = get_theme_font("font");
-	style_.size = std::max(1, static_cast<int32_t>(std::lround(static_cast<float>(get_theme_font_size("font_size")) *
-									  ui_scale_)));
-	++style_.revision;
+	style_.set(get_theme_font("font"),
+			std::max(1, static_cast<int32_t>(
+								std::lround(static_cast<float>(get_theme_font_size("font_size")) * ui_scale_))));
 	line_height_ = style_.font.is_valid() ? static_cast<float>(style_.font->get_height(style_.size)) : 0.0f;
-	value_width_ = style_.font.is_valid() ?
-			static_cast<float>(style_.font->get_string_size(WIDEST_VALUE, godot::HORIZONTAL_ALIGNMENT_LEFT, -1,
-													style_.size)
-							.x) :
-			0.0f;
+	// Measured the way the values are drawn, so the column fits them exactly.
+	if (style_.glyphs.complete()) {
+		value_width_ = style_.glyphs.width(WIDEST_VALUE);
+	} else {
+		value_width_ = style_.font.is_valid() ?
+				static_cast<float>(style_.font->get_string_size(WIDEST_VALUE, godot::HORIZONTAL_ALIGNMENT_LEFT, -1,
+														style_.size)
+								.x) :
+				0.0f;
+	}
 }
 
 void GubbinsBoard::build() {
@@ -281,7 +285,9 @@ void GubbinsBoard::build() {
 		auto group = std::find_if(groups_.begin(), groups_.end(),
 				[interval](const RateGroup &held) { return held.clock.interval() == interval; });
 		if (group == groups_.end()) {
-			groups_.push_back(RateGroup{ logic::RateClock(interval), {}, {} });
+			RateGroup added;
+			added.clock = logic::RateClock(interval);
+			groups_.push_back(std::move(added));
 			group = groups_.end() - 1;
 		}
 		group->rows.push_back(static_cast<std::uint32_t>(index));
@@ -346,36 +352,46 @@ FigureContext GubbinsBoard::context() const {
 	return FigureContext{ sampler_.ptr(), render_time_viewport_ };
 }
 
-void GubbinsBoard::_process(double /*p_delta*/) {
+void GubbinsBoard::_process(double p_delta) {
 	godot::Time *time = godot::Time::get_singleton();
 	const int64_t start = static_cast<int64_t>(time->get_ticks_usec());
 	if (sources_revision_ != figure_sources_revision()) {
 		rebuild();
 	}
+	const auto frame_usec = static_cast<int64_t>(p_delta * 1'000'000.0);
 	const FigureContext reading = context();
 	for (RateGroup &group : groups_) {
-		if (!group.clock.due(start)) {
-			continue;
-		}
-		for (const godot::Ref<GubbinsSource> &source : group.sources) {
-			source->poll(start);
-		}
-		for (const std::uint32_t index : group.rows) {
-			Row &row = rows_[index];
-			if (!row.in_view) {
-				continue;
+		if (group.clock.due(start)) {
+			for (const godot::Ref<GubbinsSource> &source : group.sources) {
+				source->poll(start);
 			}
-			if (row.kind() == FigureKind::GRAPH) {
-				refresh_graph(row);
-			} else {
-				refresh_value(row, reading);
-			}
+			const auto in_view = static_cast<std::size_t>(std::count_if(group.rows.begin(), group.rows.end(),
+					[this](std::uint32_t index) { return rows_[index].in_view; }));
+			group.spread.start(in_view, start, group.clock.interval());
 		}
+		refresh_next(group, group.spread.take(start, frame_usec), reading);
 	}
 	on_worked(start);
 	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
 	last_self_usec_ = end - start;
 	self_time_.add(end, last_self_usec_);
+}
+
+void GubbinsBoard::refresh_next(RateGroup &group, std::size_t count, const FigureContext &reading) {
+	const std::size_t size = group.rows.size();
+	for (std::size_t looked = 0; count > 0 && looked < size; ++looked) {
+		Row &row = rows_[group.rows[group.cursor]];
+		group.cursor = (group.cursor + 1) % size;
+		if (!row.in_view) {
+			continue;
+		}
+		if (row.kind() == FigureKind::GRAPH) {
+			refresh_graph(row);
+		} else {
+			refresh_value(row, reading);
+		}
+		--count;
+	}
 }
 
 void GubbinsBoard::refresh(Row &row, int64_t /*now_usec*/) {

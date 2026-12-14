@@ -11,7 +11,9 @@ namespace gubbins::logic {
 
 /// The figures of a rolling window of the newest samples, for a live panel: the mean and the worst kept in amortised
 /// O(1) a sample (the sum is taken afresh once a window's worth of samples, so rounding never builds up), and the
-/// percentiles and the lows read from a fixed histogram in O(bins), only when asked. Nothing is sorted and nothing is
+/// percentiles and the lows read from a fixed histogram, only when asked, in O(blocks + one block's bins): the bins are
+/// grouped in blocks that keep their count and the sum of their samples' bin middles, so a read walks the blocks and
+/// opens at most the one or two it ends in. Nothing is sorted and nothing is
 /// allocated after construction.
 ///
 /// The histogram has fine bins of 0.05 ms up to 100 ms, coarse bins of 5 ms up to 1000 ms, and one bin beyond. A
@@ -59,6 +61,9 @@ public:
 	/// The bin that holds `ms`.
 	static std::size_t bin_of(float ms);
 
+	/// Bins a block groups, and the blocks.
+	static constexpr std::size_t BLOCK_BINS = 64;
+	static constexpr std::size_t BLOCK_COUNT = (BIN_COUNT + BLOCK_BINS - 1) / BLOCK_BINS;
 	/// The lower edge and the width of bin `bin`, in milliseconds (the bin beyond 1000 ms has no upper edge: its
 	/// width is infinite).
 	static double bin_lower(std::size_t bin);
@@ -68,9 +73,20 @@ private:
 	/// What a sample in bin `bin` counts as: its middle, never past the worst.
 	float representative(std::size_t bin, float worst) const;
 	void resum();
+	/// Counts one sample in (`by` 1) or out (`by` -1) of bin `bin` and its block.
+	void count_in_bin(std::size_t bin, int by);
+	/// The middle of bin `bin` in units of `MIDDLE_UNIT_MS`, exact (every bin middle is a whole number of them); 0 for
+	/// the bin beyond the coarse, which has no middle and is always read bin by bin.
+	static std::uint64_t middle_units(std::size_t bin);
+	static constexpr double MIDDLE_UNIT_MS = 0.025;
+
 
 	FixedRing window_;
 	std::array<std::uint32_t, BIN_COUNT> bins_{};
+	std::array<std::uint32_t, BLOCK_COUNT> blocks_{};
+	// Each block's sum of its samples' bin middles, in MIDDLE_UNIT_MS: whole numbers, so adding and taking away never
+	// drifts.
+	std::array<std::uint64_t, BLOCK_COUNT> block_middles_{};
 	double sum_ = 0.0;
 	// Pushes since the sum was last taken afresh from the window, so rounding never builds up.
 	std::size_t since_resum_ = 0;

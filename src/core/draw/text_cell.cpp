@@ -1,11 +1,19 @@
 #include "core/draw/text_cell.h"
 
-#include <array>
+#include <algorithm>
 #include <cstddef>
+#include <string_view>
 
 #include <godot_cpp/classes/rendering_server.hpp>
 
 namespace gubbins::draw {
+
+void TextStyle::set(const godot::Ref<godot::Font> &next_font, std::int32_t next_size) {
+	font = next_font;
+	size = next_size;
+	glyphs.build(font, size);
+	++revision;
+}
 
 void TextCell::create(const godot::RID &parent) {
 	item_.create(parent);
@@ -18,6 +26,9 @@ void TextCell::reset() {
 	line_.unref();
 	key_ = NOTHING;
 	text_ = godot::String();
+	glyph_length_ = 0;
+	by_glyphs_ = false;
+	width_ = 0.0f;
 	shaped_ = false;
 }
 
@@ -26,27 +37,37 @@ bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t prec
 	const std::int64_t key = logic::quantise(value, unit, precision);
 	const bool restyled = !shaped_ || style.revision != style_revision_;
 	if (key == key_ && !restyled) {
-		if (colour != colour_ || right - width() != x_) {
-			record(colour, right - width());
+		if (colour != colour_ || right - width_ != x_) {
+			record(colour, right - width_, style);
 		}
 		return false;
 	}
 	std::array<char, logic::MAX_FORMATTED> written{};
 	const std::size_t length = logic::format(key, unit, precision, written.data(), written.size());
 	key_ = key;
-	shape(godot::String::utf8(written.data(), static_cast<int64_t>(length)), style);
-	record(colour, right - width());
+	if (style.glyphs.complete()) {
+		std::copy_n(written.data(), length, glyph_text_.data());
+		glyph_length_ = length;
+		width_ = style.glyphs.width(std::string_view(glyph_text_.data(), glyph_length_));
+		text_ = godot::String();
+		by_glyphs_ = true;
+		style_revision_ = style.revision;
+		shaped_ = true;
+	} else {
+		shape(godot::String::utf8(written.data(), static_cast<int64_t>(length)), style);
+	}
+	record(colour, right - width_, style);
 	return true;
 }
 
 bool TextCell::show_text(const godot::String &text, const godot::Color &colour, const TextStyle &style) {
-	const bool reshape = !shaped_ || style.revision != style_revision_ || text != text_;
+	const bool reshape = !shaped_ || by_glyphs_ || style.revision != style_revision_ || text != text_;
 	if (reshape) {
 		key_ = NOTHING;
 		shape(text, style);
 	}
 	if (reshape || colour != colour_ || x_ != 0.0f) {
-		record(colour, 0.0f);
+		record(colour, 0.0f, style);
 	}
 	return reshape;
 }
@@ -58,27 +79,24 @@ void TextCell::shape(const godot::String &text, const TextStyle &style) {
 	line_->clear();
 	line_->add_string(text, style.font, style.size);
 	text_ = text;
+	by_glyphs_ = false;
+	width_ = line_->get_line_width();
 	style_revision_ = style.revision;
 	shaped_ = true;
 }
 
-void TextCell::record(const godot::Color &colour, float x) {
+void TextCell::record(const godot::Color &colour, float x, const TextStyle &style) {
 	colour_ = colour;
 	x_ = x;
 	if (!item_.exists()) {
 		return;
 	}
-	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	server->canvas_item_clear(item_.rid());
-	line_->draw(item_.rid(), godot::Vector2(x, 0.0f), colour);
-}
-
-float TextCell::width() const {
-	return shaped_ ? line_->get_line_width() : 0.0f;
-}
-
-float TextCell::line_height() const {
-	return shaped_ ? static_cast<float>(line_->get_size().y) : 0.0f;
+	godot::RenderingServer::get_singleton()->canvas_item_clear(item_.rid());
+	if (by_glyphs_) {
+		style.glyphs.draw(item_.rid(), std::string_view(glyph_text_.data(), glyph_length_), x, colour);
+	} else {
+		line_->draw(item_.rid(), godot::Vector2(x, 0.0f), colour);
+	}
 }
 
 } // namespace gubbins::draw

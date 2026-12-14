@@ -52,10 +52,10 @@ bool RollingStats::push(float ms) {
 	const bool evicts = window_.full();
 	const float evicted = window_.push(ms);
 	if (evicts) {
-		--bins_[bin_of(evicted)];
+		count_in_bin(bin_of(evicted), -1);
 		sum_ -= static_cast<double>(evicted);
 	}
-	++bins_[bin_of(ms)];
+	count_in_bin(bin_of(ms), 1);
 	sum_ += static_cast<double>(ms);
 	if (++since_resum_ >= window_.capacity()) {
 		resum();
@@ -76,6 +76,32 @@ bool RollingStats::push(float ms) {
 	return true;
 }
 
+std::uint64_t RollingStats::middle_units(std::size_t bin) {
+	// A fine middle is (2 bin + 1) x 0.025 ms; a coarse one is 100 ms + (2 k + 1) x 2.5 ms.
+	static_assert(FINE_WIDTH_MS == 2.0 * MIDDLE_UNIT_MS && COARSE_WIDTH_MS == 200.0 * MIDDLE_UNIT_MS &&
+			FINE_LIMIT_MS == 4000.0 * MIDDLE_UNIT_MS);
+	if (bin < FINE_BINS) {
+		return 2 * static_cast<std::uint64_t>(bin) + 1;
+	}
+	if (bin < FINE_BINS + COARSE_BINS) {
+		return 4000 + 100 * (2 * static_cast<std::uint64_t>(bin - FINE_BINS) + 1);
+	}
+	return 0;
+}
+
+void RollingStats::count_in_bin(std::size_t bin, int by) {
+	const std::size_t block = bin / BLOCK_BINS;
+	if (by > 0) {
+		++bins_[bin];
+		++blocks_[block];
+		block_middles_[block] += middle_units(bin);
+	} else {
+		--bins_[bin];
+		--blocks_[block];
+		block_middles_[block] -= middle_units(bin);
+	}
+}
+
 void RollingStats::resum() {
 	double sum = 0.0;
 	for (std::size_t index = 0; index < window_.count(); ++index) {
@@ -88,6 +114,8 @@ void RollingStats::resum() {
 void RollingStats::clear() {
 	window_.clear();
 	bins_.fill(0);
+	blocks_.fill(0);
+	block_middles_.fill(0);
 	sum_ = 0.0;
 	since_resum_ = 0;
 	peak_front_ = 0;
@@ -117,10 +145,17 @@ float RollingStats::percentile(double share) const {
 	}
 	const std::size_t rank = RunStats::rank_of(count, share);
 	std::size_t seen = 0;
-	for (std::size_t bin = 0; bin < BIN_COUNT; ++bin) {
-		seen += bins_[bin];
-		if (seen > rank) {
-			return representative(bin, worst());
+	for (std::size_t block = 0; block < BLOCK_COUNT; ++block) {
+		if (seen + blocks_[block] <= rank) {
+			seen += blocks_[block];
+			continue;
+		}
+		const std::size_t end = std::min(BIN_COUNT, (block + 1) * BLOCK_BINS);
+		for (std::size_t bin = block * BLOCK_BINS; bin < end; ++bin) {
+			seen += bins_[bin];
+			if (seen > rank) {
+				return representative(bin, worst());
+			}
 		}
 	}
 	return worst();
@@ -138,10 +173,26 @@ float RollingStats::low(double share) const {
 	const float top = worst();
 	std::size_t left = take;
 	double sum = 0.0;
-	for (std::size_t bin = BIN_COUNT; bin-- > 0 && left > 0;) {
-		const std::size_t from_bin = std::min<std::size_t>(bins_[bin], left);
-		sum += static_cast<double>(representative(bin, top)) * static_cast<double>(from_bin);
-		left -= from_bin;
+	// The highest block that holds a sample holds the worst, whose bin's middle may pass it (and the bin beyond the
+	// coarse has no middle), so it is read bin by bin, as is the block the take ends in; every block between is taken
+	// whole from its sum of middles.
+	bool opened_top = false;
+	for (std::size_t block = BLOCK_COUNT; block-- > 0 && left > 0;) {
+		if (blocks_[block] == 0) {
+			continue;
+		}
+		if (opened_top && blocks_[block] <= left) {
+			sum += static_cast<double>(block_middles_[block]) * MIDDLE_UNIT_MS;
+			left -= blocks_[block];
+			continue;
+		}
+		opened_top = true;
+		const std::size_t begin = block * BLOCK_BINS;
+		for (std::size_t bin = std::min(BIN_COUNT, begin + BLOCK_BINS); bin-- > begin && left > 0;) {
+			const std::size_t from_bin = std::min<std::size_t>(bins_[bin], left);
+			sum += static_cast<double>(representative(bin, top)) * static_cast<double>(from_bin);
+			left -= from_bin;
+		}
 	}
 	return static_cast<float>(sum / static_cast<double>(take));
 }

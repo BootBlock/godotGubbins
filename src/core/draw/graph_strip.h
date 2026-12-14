@@ -95,6 +95,17 @@ private:
 	godot::RID material_;
 	GraphColours shown_colours_{};
 	bool colours_set_ = false;
+	// The material's parameters and the item's rect as last sent, so a draw sends only what changed.
+	struct ShownParams {
+		int64_t series_count = 0;
+		bool stacked = false;
+		float top = 0.0f;
+		float budget = 0.0f;
+		float grid_step = 0.0f;
+		godot::Vector2 size;
+		bool set = false;
+	};
+	ShownParams shown_{};
 
 	// POLYLINE: the segments' points and their one colour, sized once.
 	godot::PackedVector2Array points_;

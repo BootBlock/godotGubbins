@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 namespace gubbins::logic {
 
@@ -33,6 +34,10 @@ constexpr int MAX_PRECISION = 4;
 constexpr std::int64_t MAX_DIGITS_VALUE = 999'999'999'999'999;
 /// The buffer size a caller gives `format`: the longest text any key formats to fits it.
 constexpr std::size_t MAX_FORMATTED = 40;
+
+/// Every character `format` writes, for every unit, precision and key. A view that draws values from glyphs it looked up
+/// once (with no text shaping) looks up exactly these.
+constexpr std::string_view FORMAT_ALPHABET = "0123456789-., %BKMGTimsfp";
 
 /// The key of `value` as `unit` shows it with `precision` decimal places: two values show the same text if and only if
 /// they have the same key (for the same unit and precision). The value is rounded half away from zero to the shown
