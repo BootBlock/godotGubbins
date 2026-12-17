@@ -214,11 +214,13 @@ void GubbinsBoard::read_host() {
 	for (std::size_t role = 0; role < ROLE_MAX; ++role) {
 		colours_[role] = host_->colour(string_of(DEFAULT_PALETTE[role].role));
 	}
-	graph_colours_.series = { colours_[ROLE_GRAPH_LINE], colours_[ROLE_GRAPH_LINE_2], colours_[ROLE_GRAPH_LINE_3] };
-	graph_colours_.fill = colours_[ROLE_GRAPH_FILL];
-	graph_colours_.budget = colours_[ROLE_BUDGET_LINE];
-	graph_colours_.grid = colours_[ROLE_GRAPH_GRID];
-	graph_colours_.background = godot::Color(0.0f, 0.0f, 0.0f, 0.0f);
+	draw::GraphColours graph_colours;
+	graph_colours.series = { colours_[ROLE_GRAPH_LINE], colours_[ROLE_GRAPH_LINE_2], colours_[ROLE_GRAPH_LINE_3] };
+	graph_colours.fill = colours_[ROLE_GRAPH_FILL];
+	graph_colours.budget = colours_[ROLE_BUDGET_LINE];
+	graph_colours.grid = colours_[ROLE_GRAPH_GRID];
+	graph_colours.background = godot::Color(0.0f, 0.0f, 0.0f, 0.0f);
+	graphs_.set_colours(graph_colours);
 	warning_share_ = host_->warning_share();
 
 	style_.set(get_theme_font("font"),
@@ -235,6 +237,7 @@ void GubbinsBoard::build() {
 	read_host();
 	const godot::StringName tier = host_->tier_name();
 	const godot::RID parent = rows_parent();
+	std::size_t graphs = 0;
 	rows_.reserve(static_cast<std::size_t>(items_.size()));
 	for (int64_t index = 0; index < items_.size(); ++index) {
 		Row row;
@@ -258,7 +261,7 @@ void GubbinsBoard::build() {
 				}
 			}
 			if (row.figure->kind == FigureKind::GRAPH) {
-				row.graph.create(parent);
+				++graphs;
 				row.scale.set_floor(std::isfinite(row.budget) && row.budget > 0.0 ? static_cast<float>(row.budget) :
 																					  1.0f);
 			}
@@ -267,6 +270,14 @@ void GubbinsBoard::build() {
 			++text_writes_;
 		}
 		rows_.push_back(std::move(row));
+	}
+	// A layer of samples a graph, the array made again only when the count changed.
+	graphs_.set_layers(graphs);
+	std::uint32_t layer = 0;
+	for (Row &row : rows_) {
+		if (row.kind() == FigureKind::GRAPH) {
+			row.graph.create(parent, DRAW_GRAPHS, graphs_, layer++);
+		}
 	}
 	for (std::size_t index = 0; index < rows_.size(); ++index) {
 		const Row &row = rows_[index];
@@ -453,7 +464,7 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	std::array<float, logic::GraphScale::MAX_GRID_LINES> lines{};
 	frame.grid_step = row.scale.grid_lines(lines.data(), lines.size()) > 0 ? lines[0] : 0.0f;
 	frame.budget = static_cast<float>(row.budget);
-	row.graph.draw(frame, graph_colours_);
+	row.graph.draw(frame);
 	if (row.value.show_value(frame.top, logic::ValueUnit::MILLISECONDS, 0, colours_[ROLE_TEXT_MUTED], style_,
 				row.rect.size.x)) {
 		++text_writes_;

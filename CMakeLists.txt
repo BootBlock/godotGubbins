@@ -69,6 +69,7 @@ gubbins_module(
         src/core/draw/glyph_set.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
+        src/core/draw/shared_state.h
         src/core/draw/text_cell.cpp
         src/core/draw/text_cell.h
         src/core/figures/figure_catalogue.cpp

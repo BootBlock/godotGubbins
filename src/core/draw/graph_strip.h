@@ -3,10 +3,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "core/draw/canvas_item.h"
@@ -40,50 +42,69 @@ struct GraphFrame {
 	float grid_step = 0.0f;
 };
 
-/// A graph in one canvas item of its own, redrawn only when its view asks (at the graph's rate, while it is shown).
-///
-/// It writes the samples into a float texture (one row a series, one texel a sample) and draws one quad whose shader
-/// draws the lines, the stacked areas, the budget and the grid, so the CPU cost is a copy of the samples whatever the
-/// graph's size. (It won a spike against a polyline a series; docs/redline.md, "Its cost", has the figures.)
-class GraphStrip {
+/// The one material every graph of a view draws with, so the engine draws them in one batch: the samples of every
+/// graph in one float texture array (a layer a graph, a row a series, a texel a sample) and the view's graph colours.
+/// A graph's own values (its layer, series, scale and size) are instance parameters of its item.
+class GraphMaterial {
 public:
 	/// The samples a graph holds: the sampler's history.
 	static constexpr std::int32_t SAMPLES = static_cast<std::int32_t>(GubbinsSampler::HISTORY_FRAMES);
 
-	GraphStrip() = default;
-	~GraphStrip();
-	GraphStrip(const GraphStrip &) = delete;
-	GraphStrip &operator=(const GraphStrip &) = delete;
-	GraphStrip(GraphStrip &&other) noexcept;
-	GraphStrip &operator=(GraphStrip &&other) noexcept;
+	GraphMaterial() = default;
+	~GraphMaterial();
+	// Graphs hold its address.
+	GraphMaterial(const GraphMaterial &) = delete;
+	GraphMaterial &operator=(const GraphMaterial &) = delete;
 
-	/// Makes the graph's item under `parent`.
-	void create(const godot::RID &parent);
-	/// Frees everything the graph holds.
-	void reset();
+	/// Holds a layer of samples for each of `count` graphs: a new texture array only when the count changed, none for
+	/// 0. The material is made with the first layer.
+	void set_layers(std::size_t count);
+	/// Draws every graph in `colours` (sent only when they changed).
+	void set_colours(const GraphColours &colours);
+
+	const godot::RID &rid() const { return material_; }
+	/// The samples of `layer`, to write before `upload`.
+	godot::Image &samples(std::uint32_t layer) { return *layers_[layer].ptr(); }
+	/// Sends the samples of `layer`, and only them.
+	void upload(std::uint32_t layer);
+
+private:
+	void send_colours();
+
+	godot::RID material_;
+	godot::RID texture_;
+	std::vector<godot::Ref<godot::Image>> layers_;
+	GraphColours colours_{};
+	bool colours_sent_ = false;
+};
+
+/// A graph in one canvas item of its own, redrawn only when its view asks (at the graph's rate, while it is shown).
+///
+/// It writes the samples into its layer of the view's `GraphMaterial` and draws one untextured rect whose shader draws
+/// the lines, the stacked areas, the budget and the grid, so the CPU cost is a copy of the samples whatever the
+/// graph's size, and every graph of the view shares one material and is drawn in one batch.
+class GraphStrip {
+public:
+	/// Makes the graph's item under `parent`, at `draw_index` among its siblings, drawn with `material` from its
+	/// `layer` (which outlives the graph).
+	void create(const godot::RID &parent, std::int32_t draw_index, GraphMaterial &material, std::uint32_t layer);
 
 	/// Sets the graph's size in pixels; it takes effect at the next `draw`.
 	void set_size(const godot::Vector2 &size) { size_ = size; }
 	const godot::Vector2 &size() const { return size_; }
 	void move_to(const godot::Vector2 &position) { item_.move_to(position); }
 	void set_visible(bool visible) { item_.set_visible(visible); }
+	bool exists() const { return item_.exists(); }
 
-	/// Draws `frame` in `colours`.
-	void draw(const GraphFrame &frame, const GraphColours &colours);
+	/// Draws `frame`.
+	void draw(const GraphFrame &frame);
 
 private:
-	void release_shader_parts();
-
 	CanvasItem item_;
+	GraphMaterial *material_ = nullptr;
+	std::uint32_t layer_ = 0;
 	godot::Vector2 size_;
-
-	// The samples' image (sized once), its texture and the graph's material.
-	godot::Ref<godot::Image> samples_;
-	godot::RID texture_;
-	godot::RID material_;
-	GraphColours shown_colours_{};
-	bool colours_set_ = false;
-	// The material's parameters and the item's rect as last sent, so a draw sends only what changed.
+	// The instance parameters and the item's rect as last sent, so a draw sends only what changed.
 	struct ShownParams {
 		int64_t series_count = 0;
 		bool stacked = false;

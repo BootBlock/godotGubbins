@@ -77,6 +77,9 @@ public:
 
 
 protected:
+	/// The draw order of the graphs' items under the rows' parent: above the background (-1) and the text (0).
+	static constexpr std::int32_t DRAW_GRAPHS = 1;
+
 	/// One figure the board shows.
 	struct Row {
 		godot::String id;
@@ -181,6 +184,8 @@ private:
 	FigureContext context() const;
 
 	godot::PackedStringArray items_;
+	// The graph material outlives the rows' graphs that draw with it.
+	draw::GraphMaterial graphs_;
 	std::vector<Row> rows_;
 	std::vector<RateGroup> groups_;
 
@@ -195,7 +200,6 @@ private:
 
 	draw::TextStyle style_;
 	std::array<godot::Color, ROLE_MAX> colours_{};
-	draw::GraphColours graph_colours_{};
 	double warning_share_ = GubbinsBudget::DEFAULT_WARNING_SHARE;
 	float ui_scale_ = 1.0f;
 	float line_height_ = 0.0f;
