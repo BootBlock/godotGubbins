@@ -2,6 +2,10 @@
 
 #include <optional>
 
+#include <godot_cpp/core/error_macros.hpp>
+
+#include "core/logic/probe_counts.h"
+
 namespace gubbins::draw {
 
 /// Engine state every view of a kind shares (a shader, a material, a mesh), made by the first user and freed by the
@@ -12,15 +16,19 @@ class SharedState {
 public:
 	/// Takes a use of the state, making it for the first user.
 	const State &acquire() {
-		if (users_++ == 0) {
+		if (users_.acquire() == logic::ProbeChange::TURNED_ON) {
 			state_.emplace();
 		}
 		return *state_;
 	}
 
-	/// Gives a use back, freeing the state with the last.
+	/// Gives a use back, freeing the state with the last. A use given back that was never taken is reported and
+	/// changes nothing.
 	void release() {
-		if (users_ > 0 && --users_ == 0) {
+		const logic::ProbeChange change = users_.release();
+		ERR_FAIL_COND_MSG(change == logic::ProbeChange::UNBALANCED,
+				"SharedState: release was called more often than acquire.");
+		if (change == logic::ProbeChange::TURNED_OFF) {
 			state_.reset();
 		}
 	}
@@ -30,7 +38,7 @@ public:
 
 private:
 	std::optional<State> state_;
-	int users_ = 0;
+	logic::ProbeCount users_;
 };
 
 } // namespace gubbins::draw
