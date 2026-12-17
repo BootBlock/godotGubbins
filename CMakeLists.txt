@@ -16,8 +16,8 @@ option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)"
 add_subdirectory(extern/godot-cpp SYSTEM)
 
 # The core's logic that needs no engine (rings, statistics, the frame split, probe counts, the module registry, bands,
-# value text, graph scales, rate clocks and self time): one static library, linked into the extension and into the
-# native tests, so both run the same code.
+# value text, graph scales, rate clocks, self time and quad slots): one static library, linked into the extension and
+# into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
     src/core/logic/bands.h
@@ -30,6 +30,7 @@ add_library(
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
     src/core/logic/probe_counts.h
+    src/core/logic/quad_slots.h
     src/core/logic/rate_clock.h
     src/core/logic/refresh_spread.h
     src/core/logic/rolling_stats.cpp
