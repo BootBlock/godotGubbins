@@ -27,9 +27,6 @@ const WIDE_RATE_HZ := 4.0
 const SPREAD_SECONDS := 1.5
 ## The sizes a restyle check scales a board to, ending at the size it started at.
 const RESTYLE_SCALES := [1.5, 2.0, 1.25, 1.0]
-## Longer than the panel's footer takes to write both its values again (once a second), so every value has been
-## written in the new style.
-const RESTYLE_SECONDS := 1.25
 
 
 ## A source of two rows: constant values, or values that change every sample.
@@ -380,14 +377,14 @@ func _check_restyle(checks: Checks, tree: SceneTree) -> void:
 	source.changing = true
 	var boards := _show_boards(tree, &"restyle", source)
 	await Checks.frames(tree, WARM_UP_FRAMES)
-	await tree.create_timer(RESTYLE_SECONDS).timeout
 	var built: Array[int] = []
 	for board in boards:
 		built.append(board.get_draw_item_count())
 	for scale: float in RESTYLE_SCALES:
 		for board in boards:
 			board.set_ui_scale(scale)
-		await tree.create_timer(RESTYLE_SECONDS).timeout
+		# One frame, well inside the footer's once-a-second rewrite: a restyle must move every piece of text at once.
+		await Checks.frames(tree, 1)
 	for index in boards.size():
 		checks.expect_eq(boards[index].get_draw_item_count(), built[index], "a %s restyled to %s and back draws "
 				% [boards[index].get_class(), str(RESTYLE_SCALES)] + "with the canvas items it did at first")

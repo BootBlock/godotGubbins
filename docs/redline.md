@@ -114,10 +114,11 @@ texture, or a label with a character no font has) is drawn by Godot's text serve
 Text is shaped again only when a value's shown text changes; over a still scene a board writes no
 text at all.
 
-An earlier version, which drew each piece of text in a canvas item of its own, was measured by
-the A/B's paired rounds on a busy desktop on 14 December 2026 and did not meet the targets: with a
-board shown, the game's main-thread work rose by about 0.1 to 0.36 ms a frame, 30 to 40 times the
-board's own time. That is why its drawing was rebuilt as above. Its own time was 3 to 9 µs a frame
+An earlier version, which drew each piece of text in a canvas item of its own, did not meet the
+targets. Its A/B ran on 14 December 2026 on a desktop busy with other work (72 to 98 % of its
+memory and 83 to 100 % of its processor in use, read while it ran). Taking each round's runs as a
+pair, with a sign-test interval, the game's main-thread work rose by about 0.1 to 0.36 ms a frame
+with a board shown, 30 to 40 times the board's own time. That is why its drawing was rebuilt as above. Its own time was 3 to 9 µs a frame
 (mean), so almost all of the cost was the engine drawing it.
 
 ### Measuring it yourself
