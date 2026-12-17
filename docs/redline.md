@@ -104,21 +104,21 @@ to draw it. A hidden board does no work at all, which the tests check on every b
 How Redline keeps the engine's share small: Godot's canvas renderer walks every visible canvas
 item and every drawing command in it on every frame, whether or not anything changed. A board
 therefore draws its text as glyphs in one batch a glyph texture (the panel keeps one for its
-scrolled body and one for its tab titles and footer), not as an item a row, so the engine's work
-to draw a board does not grow with its rows. A changed value rewrites its own glyphs, and the batch
-is sent once at the end of the frame, only when something in it changed. Every graph of a board
-shares one material and is drawn in the same batch as the others. Text the batch cannot draw, in a
-multichannel signed distance field or subpixel (LCD) font, or a label with a character no font
-has, is drawn by Godot's text server instead.
+scrolled body and one for its tab titles and footer), so its text no longer adds a canvas item a
+row. A changed value rewrites its own glyphs, and the batch is sent once at the end of the frame,
+only when something in it changed. Each graph still has a canvas item of its own, but every graph
+of a board shares one material, so the engine draws them in one batch. Text the batch cannot draw
+(in a multichannel signed distance field or subpixel LCD font, with a glyph whose image has no
+texture, or a label with a character no font has) is drawn by Godot's text server instead.
 
 Text is shaped again only when a value's shown text changes; over a still scene a board writes no
 text at all.
 
-An earlier version, which drew each piece of text in a canvas item of its own, was measured on
-14 December 2026 and did not meet the targets: with a board shown, the game's main-thread work
-rose by about 0.1 to 0.36 ms a frame, 30 to 40 times the board's own time. That is why its drawing
-was rebuilt as above. Its own time was 3 to 9 µs a frame (mean), so almost all of the cost was the
-engine drawing it.
+An earlier version, which drew each piece of text in a canvas item of its own, was measured by
+the A/B's paired rounds on a busy desktop on 14 December 2026 and did not meet the targets: with a
+board shown, the game's main-thread work rose by about 0.1 to 0.36 ms a frame, 30 to 40 times the
+board's own time. That is why its drawing was rebuilt as above. Its own time was 3 to 9 µs a frame
+(mean), so almost all of the cost was the engine drawing it.
 
 ### Measuring it yourself
 

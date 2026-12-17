@@ -47,8 +47,9 @@ struct TextStyle {
 /// into a cached `TextLine` whose glyphs are looked up once a shaping. It reserves slots in the batch for its glyphs (a
 /// value the most a value's text can hold, a label its own glyph count) and rewrites only them: a new text, colour or
 /// place changes its own quads and nothing else. Text the batch cannot draw (a value in a font that lacks one of the
-/// value glyphs, a font whose glyphs need the text server's own drawing, or a label with a glyph no font has) is drawn
-/// by the text server into a canvas item of the cell's own instead, made under the batch's parent.
+/// value glyphs, a font whose glyphs need the text server's own drawing, a glyph with an image but no texture, or a
+/// label with a glyph no font has) is drawn by the text server into a canvas item of the cell's own instead, made under
+/// the batch's parent.
 class TextCell {
 public:
 	/// Writes into `batch` from now on (which outlives the cell).
