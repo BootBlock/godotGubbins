@@ -39,15 +39,19 @@ class PairedTests(unittest.TestCase):
         self.assertAlmostEqual(result.low, 2.0)
         self.assertAlmostEqual(result.high, 52.5)
 
-    def test_the_interval_covers_the_true_shift_about_95_times_in_100(self) -> None:
-        generator = random.Random(20261214)
+    def test_the_interval_covers_the_true_shift_95_75_times_in_100_at_12_rounds(self) -> None:
+        # Given the sizes of 12 differences around the true shift, each of the 2 ** 12 sign patterns is equally likely
+        # for any symmetric noise, so running every pattern gives the interval's exact coverage. The sizes 1..12 are
+        # the ranks, and no Walsh average lands on the shift. The interval misses when T, the rank sum of one sign, is
+        # at most the critical value at either end: with the right one, 13, that is 87 patterns an end, so it covers
+        # 4096 - 2 * 87 = 3922 (0.9575); one off covers 3882 (0.9478, at 14) or 3956 (0.9658, at 12).
+        shift, rounds = 0.3, 12
         covered = 0
-        for _ in range(2000):
-            result = redline_ab.paired([0.3 + generator.gauss(0.0, 1.0) for _ in range(12)])
-            covered += result.low <= 0.3 <= result.high
-        # The exact coverage at n = 12 is 1 - 2 P(T <= 13) = 0.958; a critical value one off gives 0.94 or 0.97.
-        self.assertGreater(covered / 2000, 0.945)
-        self.assertLess(covered / 2000, 0.97)
+        for signs in range(2 ** rounds):
+            differences = [shift + (size if signs >> (size - 1) & 1 else -size) for size in range(1, rounds + 1)]
+            result = redline_ab.paired(differences)
+            covered += result.low <= shift <= result.high
+        self.assertEqual(covered, 3922)
 
 
 class RoundTests(unittest.TestCase):
