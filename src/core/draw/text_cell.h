@@ -112,11 +112,14 @@ private:
 	/// Places the shaped line's glyphs; false when one cannot be drawn as a quad.
 	bool place_line();
 	/// Draws through the batch when `batched` (reserving the spans the placed glyphs need), else through an item of
-	/// the cell's own, and draws the text.
-	void draw_as(bool batched, bool value);
-	/// Gives each layer the placed glyphs use a span that holds them: a value's the most a value's text can hold, so
-	/// a new value never reserves again; a label's its glyph count, and a label gives back the spans it no longer uses.
-	void reserve_spans(bool value);
+	/// the cell's own, and draws the text. `restyled` when the style changed since the text was last drawn.
+	void draw_as(bool batched, bool value, bool restyled);
+	/// Gives each texture the placed glyphs use a span that holds them: a value's the most a value's text can hold,
+	/// so a new value in the same style never reserves again (and keeps its spans, whichever glyphs it now uses); a
+	/// label's its glyph count, and a label gives back the spans it no longer uses. A restyled cell first gives back
+	/// every span it holds, so no span outlives the style it was reserved for. A span too small is replaced by a bigger
+	/// one, reserved before the old is given back.
+	void reserve_spans(bool value, bool restyled);
 	/// Draws the text in its colour at its place: rewrites its quads, or records its own item.
 	void redraw();
 

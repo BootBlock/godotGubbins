@@ -30,6 +30,7 @@ add_library(
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
     src/core/logic/probe_counts.h
+    src/core/logic/quad_layers.h
     src/core/logic/quad_slots.h
     src/core/logic/rate_clock.h
     src/core/logic/refresh_spread.h

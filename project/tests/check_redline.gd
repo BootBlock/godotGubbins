@@ -4,7 +4,8 @@
 ## that allocates while its values hold still, or grows over a minute's soak of changing values; a board that
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
-## row again instead of its glyph batch; and a font the batch cannot draw (MSDF) that leaves its rows undrawn.
+## row again instead of its glyph batch; a board whose glyph layers pile up as it is restyled (text that keeps a layer
+## of an old font size drawn); and a font the batch cannot draw (MSDF) that leaves its rows undrawn.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -24,6 +25,11 @@ const WIDE_ROWS := 12
 const WIDE_RATE_HZ := 4.0
 ## Long enough for several dues at any frame rate.
 const SPREAD_SECONDS := 1.5
+## The sizes a restyle check scales a board to, ending at the size it started at.
+const RESTYLE_SCALES := [1.5, 2.0, 1.25, 1.0]
+## Longer than the panel's footer takes to write both its values again (once a second), so every value has been
+## written in the new style.
+const RESTYLE_SECONDS := 1.25
 
 
 ## A source of two rows: constant values, or values that change every sample.
@@ -91,6 +97,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_spread(checks, tree)
 	await _check_pins(checks, tree)
 	await _check_draw_items(checks, tree)
+	await _check_restyle(checks, tree)
 	await _check_msdf_fallback(checks, tree)
 
 
@@ -363,6 +370,28 @@ func _check_draw_items(checks: Checks, tree: SceneTree) -> void:
 	few.free()
 	many.free()
 	GubbinsFigures.unregister_source(&"items")
+
+
+## A panel and an overlay of changing values, scaled to other sizes and back, draw with as many canvas items as they
+## did at first: every piece of text, the panel's footer values too, moves to the new size's glyph layer and leaves the
+## old one, which is hidden and taken by the next size.
+func _check_restyle(checks: Checks, tree: SceneTree) -> void:
+	var source := TestSource.new()
+	source.changing = true
+	var boards := _show_boards(tree, &"restyle", source)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	await tree.create_timer(RESTYLE_SECONDS).timeout
+	var built: Array[int] = []
+	for board in boards:
+		built.append(board.get_draw_item_count())
+	for scale: float in RESTYLE_SCALES:
+		for board in boards:
+			board.set_ui_scale(scale)
+		await tree.create_timer(RESTYLE_SECONDS).timeout
+	for index in boards.size():
+		checks.expect_eq(boards[index].get_draw_item_count(), built[index], "a %s restyled to %s and back draws "
+				% [boards[index].get_class(), str(RESTYLE_SCALES)] + "with the canvas items it did at first")
+	_hide_boards(boards, &"restyle")
 
 
 ## An overlay in a multichannel signed distance field font, whose glyphs only the text server can draw: every row's

@@ -70,76 +70,73 @@ SharedState<GlyphDrawing> &drawing() {
 
 GlyphBatch::~GlyphBatch() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	for (Layer &layer : layers_) {
-		layer.item.reset();
-		server->free_rid(layer.multimesh);
+	for (Drawn &drawn : drawn_) {
+		drawn.item.reset();
+		server->free_rid(drawn.multimesh);
 		drawing().release();
 	}
 }
 
-std::uint32_t GlyphBatch::layer_of(const godot::RID &texture) {
-	auto found = std::find_if(
-			layers_.begin(), layers_.end(), [&texture](const Layer &layer) { return layer.texture == texture; });
-	if (found == layers_.end()) {
-		found = std::find_if(layers_.begin(), layers_.end(), [](const Layer &layer) { return !layer.shown; });
-		if (found != layers_.end()) {
-			draw_with(*found, texture);
-		}
+GlyphBatch::Span GlyphBatch::reserve(const godot::RID &texture, std::uint32_t count) {
+	const auto reserved = layers_.reserve(texture, count);
+	if (reserved.change == logic::LayerChange::MADE) {
+		make_layer();
 	}
-	if (found != layers_.end()) {
-		if (!found->shown) {
-			found->item.set_visible(true);
-			found->shown = true;
-		}
-		return static_cast<std::uint32_t>(found - layers_.begin());
+	if (reserved.change != logic::LayerChange::KEPT) {
+		draw_with_texture(reserved.layer);
 	}
-	const GlyphDrawing &shared = drawing().acquire();
-	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	Layer &layer = layers_.emplace_back();
-	layer.item.create(parent_);
-	layer.multimesh = server->multimesh_create();
-	server->multimesh_set_mesh(layer.multimesh, shared.quad);
-	server->canvas_item_set_material(layer.item.rid(), shared.material);
-	draw_with(layer, texture);
-	return static_cast<std::uint32_t>(layers_.size() - 1);
-}
-
-void GlyphBatch::draw_with(Layer &layer, const godot::RID &texture) {
-	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	layer.texture = texture;
-	// The multimesh is drawn by reference: its buffer changes in place, and the command is recorded again only for
-	// another texture. (A layer's item is never clipped itself, so clearing it loses nothing.)
-	server->canvas_item_clear(layer.item.rid());
-	server->canvas_item_add_multimesh(layer.item.rid(), layer.multimesh, texture);
-}
-
-GlyphBatch::Span GlyphBatch::reserve(std::uint32_t layer, std::uint32_t count) {
-	return Span{ layer, layers_[layer].slots.reserve(count) };
+	show_if_occupied(reserved.layer);
+	return Span{ reserved.layer, reserved.slots };
 }
 
 void GlyphBatch::release(const Span &span) {
-	Layer &layer = layers_[span.layer];
-	layer.slots.release(span.slots);
-	if (layer.slots.empty() && layer.shown) {
-		layer.item.set_visible(false);
-		layer.shown = false;
+	layers_.release(span.layer, span.slots);
+	show_if_occupied(span.layer);
+}
+
+void GlyphBatch::make_layer() {
+	const GlyphDrawing &shared = drawing().acquire();
+	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
+	Drawn &drawn = drawn_.emplace_back();
+	drawn.item.create(parent_);
+	drawn.multimesh = server->multimesh_create();
+	server->multimesh_set_mesh(drawn.multimesh, shared.quad);
+	server->canvas_item_set_material(drawn.item.rid(), shared.material);
+}
+
+void GlyphBatch::draw_with_texture(std::uint32_t layer) {
+	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
+	const Drawn &drawn = drawn_[layer];
+	// The multimesh is drawn by reference: its buffer changes in place, and the command is recorded again only for
+	// another texture. (A layer's item is never clipped itself, so clearing it loses nothing.)
+	server->canvas_item_clear(drawn.item.rid());
+	server->canvas_item_add_multimesh(drawn.item.rid(), drawn.multimesh, layers_.key(layer));
+}
+
+void GlyphBatch::show_if_occupied(std::uint32_t layer) {
+	Drawn &drawn = drawn_[layer];
+	const bool occupied = layers_.occupied(layer);
+	if (drawn.shown != occupied) {
+		drawn.item.set_visible(occupied);
+		drawn.shown = occupied;
 	}
 }
 
 std::size_t GlyphBatch::item_count() const {
 	return static_cast<std::size_t>(
-			std::count_if(layers_.begin(), layers_.end(), [](const Layer &layer) { return layer.shown; }));
+			std::count_if(drawn_.begin(), drawn_.end(), [](const Drawn &drawn) { return drawn.shown; }));
 }
 
 void GlyphBatch::flush() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	for (Layer &layer : layers_) {
-		logic::QuadSlots<godot::PackedFloat32Array> &slots = layer.slots;
+	for (std::uint32_t layer = 0; layer < drawn_.size(); ++layer) {
+		const Drawn &drawn = drawn_[layer];
+		logic::QuadSlots<godot::PackedFloat32Array> &slots = layers_.slots(layer);
 		if (!slots.dirty() && !slots.bounds_grew()) {
 			continue;
 		}
 		if (slots.grew()) {
-			server->multimesh_allocate_data(layer.multimesh, static_cast<int64_t>(slots.slots()),
+			server->multimesh_allocate_data(drawn.multimesh, static_cast<int64_t>(slots.slots()),
 					godot::RenderingServer::MULTIMESH_TRANSFORM_2D, true, true);
 		}
 		if (slots.grew() || slots.bounds_grew()) {
@@ -148,12 +145,12 @@ void GlyphBatch::flush() {
 			// which the server reads as "none given".
 			const logic::QuadBounds &bounds = slots.bounds();
 			const godot::Vector2 size(std::max(0.0f, bounds.right - bounds.left), std::max(0.0f, bounds.bottom - bounds.top));
-			server->multimesh_set_custom_aabb(layer.multimesh,
+			server->multimesh_set_custom_aabb(drawn.multimesh,
 					godot::AABB(godot::Vector3(bounds.left, bounds.top, -0.5f), godot::Vector3(size.x, size.y, 1.0f)));
-			server->canvas_item_set_custom_rect(layer.item.rid(), true,
+			server->canvas_item_set_custom_rect(drawn.item.rid(), true,
 					godot::Rect2(godot::Vector2(bounds.left, bounds.top), size));
 		}
-		server->multimesh_set_buffer(layer.multimesh, slots.floats());
+		server->multimesh_set_buffer(drawn.multimesh, slots.floats());
 		slots.flushed();
 	}
 }

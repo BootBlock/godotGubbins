@@ -80,12 +80,13 @@ bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t prec
 	}
 	colour_ = colour;
 	x_ = right - width_;
-	draw_as(by_glyphs, true);
+	draw_as(by_glyphs, true, restyled);
 	return true;
 }
 
 bool TextCell::show_text(const godot::String &text, const godot::Color &colour, const TextStyle &style) {
-	const bool reshape = !shaped_ || by_glyphs_ || style.revision != style_revision_ || text != text_;
+	const bool restyled = !shaped_ || style.revision != style_revision_;
+	const bool reshape = restyled || by_glyphs_ || text != text_;
 	if (reshape) {
 		key_ = NOTHING;
 		shape(text, style);
@@ -94,7 +95,7 @@ bool TextCell::show_text(const godot::String &text, const godot::Color &colour, 
 		colour_ = colour;
 		x_ = 0.0f;
 		if (reshape) {
-			draw_as(place_line(), false);
+			draw_as(place_line(), false, restyled);
 		} else {
 			redraw();
 		}
@@ -188,14 +189,14 @@ bool TextCell::place_line() {
 	return true;
 }
 
-void TextCell::draw_as(bool batched, bool value) {
+void TextCell::draw_as(bool batched, bool value, bool restyled) {
 	if (!created()) {
 		batched_ = batched;
 		return;
 	}
 	if (batched) {
 		item_.reset();
-		reserve_spans(value);
+		reserve_spans(value, restyled);
 	} else {
 		reservation_.release_all();
 		placed_.clear();
@@ -209,41 +210,53 @@ void TextCell::draw_as(bool batched, bool value) {
 	redraw();
 }
 
-void TextCell::reserve_spans(bool value) {
+void TextCell::reserve_spans(bool value, bool restyled) {
 	GlyphBatch &batch = *reservation_.batch;
 	std::vector<GlyphBatch::Span> &spans = reservation_.spans;
-	for (Placed &glyph : placed_) {
-		glyph.layer = batch.layer_of(glyph.texture);
+	if (restyled) {
+		// The old style's textures are not the new one's: a span kept in one would keep its layer drawn for nothing.
+		reservation_.release_all();
 	}
-	for (const Placed &glyph : placed_) {
-		const auto held = std::find_if(spans.begin(), spans.end(),
-				[&glyph](const GlyphBatch::Span &span) { return span.layer == glyph.layer; });
-		if (value && held != spans.end()) {
+	for (auto glyph = placed_.begin(); glyph != placed_.end(); ++glyph) {
+		const godot::RID &texture = glyph->texture;
+		const auto uses = [&texture](const Placed &other) { return other.texture == texture; };
+		if (std::any_of(placed_.begin(), glyph, uses)) {
 			continue;
 		}
 		const auto needed = value ? static_cast<std::uint32_t>(logic::MAX_FORMATTED) :
-									static_cast<std::uint32_t>(std::count_if(placed_.begin(), placed_.end(),
-											[&glyph](const Placed &other) { return other.layer == glyph.layer; }));
-		if (held != spans.end()) {
-			if (held->slots.count >= needed) {
-				continue;
+									static_cast<std::uint32_t>(std::count_if(glyph, placed_.end(), uses));
+		const auto held = std::find_if(spans.begin(), spans.end(),
+				[&batch, &texture](const GlyphBatch::Span &span) { return batch.texture_of(span) == texture; });
+		std::uint32_t layer = 0;
+		if (held != spans.end() && held->slots.count >= needed) {
+			layer = held->layer;
+		} else {
+			// Reserved before the old span is given back, so the layer never empties (and is never taken for
+			// another texture) in between.
+			const GlyphBatch::Span grown = batch.reserve(texture, needed);
+			if (held != spans.end()) {
+				batch.release(*held);
+				*held = grown;
+			} else {
+				spans.push_back(grown);
 			}
-			batch.release(*held);
-			spans.erase(held);
+			layer = grown.layer;
 		}
-		spans.push_back(batch.reserve(glyph.layer, needed));
+		for (auto other = glyph; other != placed_.end(); ++other) {
+			if (uses(*other)) {
+				other->layer = layer;
+			}
+		}
 	}
 	if (!value) {
-		for (auto span = spans.begin(); span != spans.end();) {
+		std::erase_if(spans, [this, &batch](const GlyphBatch::Span &span) {
 			const bool used = std::any_of(placed_.begin(), placed_.end(),
-					[&span](const Placed &glyph) { return glyph.layer == span->layer; });
-			if (used) {
-				++span;
-			} else {
-				batch.release(*span);
-				span = spans.erase(span);
+					[&span](const Placed &glyph) { return glyph.layer == span.layer; });
+			if (!used) {
+				batch.release(span);
 			}
-		}
+			return !used;
+		});
 	}
 }
 
