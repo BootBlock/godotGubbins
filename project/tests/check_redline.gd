@@ -3,7 +3,8 @@
 ## preset that names a figure no one knows; a board that shapes text when nothing it shows changed; a panel or overlay
 ## that allocates while its values hold still, or grows over a minute's soak of changing values; a board that
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
-## overlay does not follow; and two boards that hide a source under each other.
+## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
+## row again instead of its glyph batch; and a font the batch cannot draw (MSDF) that leaves its rows undrawn.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -89,6 +90,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_soak(checks, tree)
 	await _check_spread(checks, tree)
 	await _check_pins(checks, tree)
+	await _check_draw_items(checks, tree)
+	await _check_msdf_fallback(checks, tree)
 
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
@@ -251,10 +254,7 @@ func _check_soak(checks: Checks, tree: SceneTree) -> void:
 func _check_spread(checks: Checks, tree: SceneTree) -> void:
 	var source := WideSource.new()
 	GubbinsFigures.register_source(&"wide", source)
-	var ids := PackedStringArray()
-	for index in WIDE_ROWS:
-		ids.append("wide/row_%d" % index)
-	var overlay := _overlay_of(ids)
+	var overlay := _overlay_of(_wide_ids(&"wide", WIDE_ROWS))
 	tree.root.add_child(overlay)
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	var samples := source.samples
@@ -341,6 +341,59 @@ func _check_pins(checks: Checks, tree: SceneTree) -> void:
 	await Checks.frames(tree, 1)
 	checks.expect_eq(overlay.get_row_count(), 1, "the overlay follows an unpin")
 	overlay.free()
+
+
+## Overlays of a few and of many changing rows draw their text with the same canvas items: the glyph batch's, whose
+## count does not grow with the rows.
+func _check_draw_items(checks: Checks, tree: SceneTree) -> void:
+	var source := WideSource.new()
+	GubbinsFigures.register_source(&"items", source)
+	var few := _overlay_of(_wide_ids(&"items", 2))
+	var many := _overlay_of(_wide_ids(&"items", WIDE_ROWS))
+	tree.root.add_child(few)
+	tree.root.add_child(many)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	checks.expect_eq(many.get_row_count(), WIDE_ROWS, "the overlay of many rows shows them all")
+	checks.expect(many.get_text_writes() > WIDE_ROWS, "the overlay of many rows writes its changing values (%d texts)"
+			% many.get_text_writes())
+	checks.expect_eq(many.get_draw_item_count(), few.get_draw_item_count(),
+			"%d rows draw with as many canvas items as 2 do" % WIDE_ROWS)
+	checks.expect(many.get_draw_item_count() < WIDE_ROWS, "%d rows draw with fewer canvas items than rows (%d)"
+			% [WIDE_ROWS, many.get_draw_item_count()])
+	few.free()
+	many.free()
+	GubbinsFigures.unregister_source(&"items")
+
+
+## An overlay in a multichannel signed distance field font, whose glyphs only the text server can draw: every row's
+## label and value falls back to an item of its own, and the rows are still shown and written.
+func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
+	var source := WideSource.new()
+	GubbinsFigures.register_source(&"msdf", source)
+	var overlay := _overlay_of(_wide_ids(&"msdf", 4))
+	# The engine's own font, as MSDF: a copy, so every other board keeps the plain one.
+	var font: FontFile = ThemeDB.fallback_font.duplicate()
+	font.multichannel_signed_distance_field = true
+	overlay.add_theme_font_override(&"font", font)
+	tree.root.add_child(overlay)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var writes := overlay.get_text_writes()
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	checks.expect_eq(overlay.get_row_count(), 4, "an MSDF overlay shows its rows")
+	checks.expect(overlay.get_text_writes() > writes, "an MSDF overlay writes its changing values")
+	# The background, and an item for each row's label and value.
+	checks.expect(overlay.get_draw_item_count() >= 1 + 4 * 2, "an MSDF overlay draws its text in items of its own "
+			+ "(%d items)" % overlay.get_draw_item_count())
+	overlay.free()
+	GubbinsFigures.unregister_source(&"msdf")
+
+
+## The first `count` row ids of a `WideSource` registered as `key`.
+func _wide_ids(key: StringName, count: int) -> PackedStringArray:
+	var ids := PackedStringArray()
+	for index in count:
+		ids.append("%s/row_%d" % [key, index])
+	return ids
 
 
 func _check_switched_off(checks: Checks, tree: SceneTree) -> void:

@@ -135,6 +135,14 @@ Text is shaped again only when a value's shown text changes: the panel wrote 24.
 and the overlay 17.9, with the camera moving and the figures changing. Over a still scene the
 overlay writes none.
 
+A board's text is drawn as glyphs in one batch a glyph texture (the panel keeps one for its
+scrolled body and one for its tab titles and footer), not as an item a row, so the engine's work
+to draw a board does not grow with its rows. A changed value rewrites its own glyphs, and the batch
+is sent once at the end of the frame, only when something in it changed. Every graph of a board
+shares one material and is drawn in the same batch as the others. Text the batch cannot draw, in a
+multichannel signed distance field or subpixel (LCD) font, or a label with a character no font
+has, is drawn by Godot's text server instead.
+
 ### Measuring it yourself
 
 Stage and import the sample project (see [building.md](building.md)), then run the A/B:
