@@ -14,6 +14,7 @@
 
 #include "core/default_palette.h"
 #include "core/draw/canvas_item.h"
+#include "core/draw/glyph_batch.h"
 #include "core/draw/graph_strip.h"
 #include "core/draw/text_cell.h"
 #include "core/figures/figure_catalogue.h"
@@ -27,13 +28,16 @@
 
 namespace gubbins {
 
-/// What the panel and the overlay share: a list of figures shown as rows (a value, a graph or a heading, each in canvas
-/// items of its own), read at each figure's own rate while the board is shown, and nothing at all while it is not.
+/// What the panel and the overlay share: a list of figures shown as rows (a value, a graph or a heading), read at each
+/// figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
+/// (`draw::GlyphBatch`, a canvas item a glyph texture however many rows there are) and its graphs in an item each
+/// sharing one material (`draw::GraphMaterial`), so the engine draws a board in a few batches whatever its rows.
 ///
 /// While it is hidden, out of the tree, or its module is off, a board processes nothing, holds no probe and no
 /// sampler, polls no source and listens to no host: its only cost is its existence. Shown, each frame costs a clock
-/// comparison a rate; a due rate reads only its rows in view, and a row records its item only when what it shows
-/// changed. The board times its own work (`get_self_time_mean_usec`, over the last 10 seconds).
+/// comparison a rate; a due rate reads only its rows in view, a row writes its glyphs or graph only when what it
+/// shows changed, and the batches send their quads at the end of the frame only when one changed. The board times its
+/// own work (`get_self_time_mean_usec`, over the last 10 seconds).
 class GubbinsBoard : public godot::Control {
 	GDCLASS(GubbinsBoard, godot::Control)
 
@@ -62,6 +66,9 @@ public:
 	int64_t get_text_writes() const { return text_writes_; }
 	/// The rows it shows.
 	int64_t get_row_count() const { return static_cast<int64_t>(rows_.size()); }
+	/// A diagnostic: the canvas items it draws with now (its background, its glyph batches' layers, an item for each
+	/// piece of text a batch cannot draw, one a graph, and a subclass's own). Text that batches adds none.
+	int64_t get_draw_item_count() const;
 
 	/// The size of its text and spacing, as a share of the theme's.
 	void set_ui_scale(float scale);
@@ -77,8 +84,9 @@ public:
 
 
 protected:
-	/// The draw order of the graphs' items under the rows' parent: above the background (-1) and the text (0).
+	/// The draw order of the items under a parent, above the background (-1) and the text (0, the default).
 	static constexpr std::int32_t DRAW_GRAPHS = 1;
+	static constexpr std::int32_t DRAW_MARKERS = 2;
 
 	/// One figure the board shows.
 	struct Row {
@@ -105,9 +113,12 @@ protected:
 
 	/// The item the rows are made under; a board that scrolls or clips gives its own.
 	virtual godot::RID rows_parent() const { return get_canvas_item(); }
-	/// Lays out the rows (sets each one's `rect` and `in_view`, and moves its cells); called after a build, a resize
-	/// and a restyle.
+	/// Lays out the rows (sets each one's `rect` and `in_view`, and moves its cells); called by `lay_out`.
 	virtual void place_rows() = 0;
+	/// Lays the board out (`place_rows`) and sends the text it moved: after a build, a resize, a restyle or a scroll.
+	void lay_out();
+	/// The canvas items a subclass draws with of its own, for `get_draw_item_count`.
+	virtual int64_t own_draw_item_count() const { return 0; }
 	/// Just before the board starts working: a subclass sets its items (`set_items`), so the first build is the only one.
 	virtual void on_activating() {}
 	/// After the rows are built: a subclass makes its own items.
@@ -151,6 +162,8 @@ protected:
 	const godot::Ref<GubbinsHost> &host() const { return host_; }
 	/// Counts a text a subclass shaped of its own.
 	void count_text_write() { ++text_writes_; }
+	/// The glyph batch for a subclass's own text, under the board's own item (unclipped, unscrolled).
+	draw::GlyphBatch &own_text() { return own_text_; }
 
 private:
 	/// A rate the board reads at, and the rows and sources read at it.
@@ -182,9 +195,13 @@ private:
 	void refresh_value(Row &row, const FigureContext &context);
 	void refresh_graph(Row &row);
 	FigureContext context() const;
+	/// Sends the text written since the last flush.
+	void flush_text();
 
 	godot::PackedStringArray items_;
-	// The graph material outlives the rows' graphs that draw with it.
+	// The batches and the graph material outlive the rows (and a subclass's cells) that write into them.
+	draw::GlyphBatch rows_text_;
+	draw::GlyphBatch own_text_;
 	draw::GraphMaterial graphs_;
 	std::vector<Row> rows_;
 	std::vector<RateGroup> groups_;

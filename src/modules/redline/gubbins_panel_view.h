@@ -18,7 +18,8 @@ namespace gubbins {
 
 /// Redline's full panel: a native `Control` a game puts in a window, scene or theme of its own. It shows one tab of
 /// its layout at a time (a row of tab titles above, a scrolled body of rows, and a footer with the panel's own cost),
-/// draws every piece in a canvas item of its own, and builds no tree of nodes.
+/// draws straight to the rendering server, and builds no tree of nodes. The body's text is one glyph batch, clipped
+/// and scrolled with the body; the tab titles and the footer are another, outside the clip.
 ///
 /// Click a tab title to show it; scroll the body with the wheel; right-click a row to pin it to the overlay or unpin
 /// it. A row's tooltip says what the figure is, through the host's tooltip or Godot's own.
@@ -57,6 +58,7 @@ protected:
 	void on_worked(int64_t now_usec, int64_t frame_usec) override;
 	void on_active_changed(bool active) override;
 	void on_pins_changed() override;
+	int64_t own_draw_item_count() const override;
 
 private:
 	/// The footer's values, written in this order.

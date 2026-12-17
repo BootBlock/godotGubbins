@@ -50,14 +50,14 @@ GubbinsOverlay::GubbinsOverlay() {
 void GubbinsOverlay::set_corner(Corner corner) {
 	corner_ = corner;
 	if (is_active()) {
-		place_rows();
+		lay_out();
 	}
 }
 
 void GubbinsOverlay::set_margin(float margin) {
 	margin_ = std::max(0.0f, margin);
 	if (is_active()) {
-		place_rows();
+		lay_out();
 	}
 }
 
@@ -66,7 +66,7 @@ void GubbinsOverlay::on_pins_changed() {
 }
 
 void GubbinsOverlay::on_viewport_resized() {
-	place_rows();
+	lay_out();
 }
 
 void GubbinsOverlay::on_activating() {

@@ -65,6 +65,8 @@ gubbins_module(
         src/core/core_module.cpp
         src/core/default_palette.h
         src/core/draw/canvas_item.h
+        src/core/draw/glyph_batch.cpp
+        src/core/draw/glyph_batch.h
         src/core/draw/glyph_set.cpp
         src/core/draw/glyph_set.h
         src/core/draw/graph_strip.cpp

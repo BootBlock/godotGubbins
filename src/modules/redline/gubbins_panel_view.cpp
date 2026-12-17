@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
@@ -58,10 +59,12 @@ GubbinsPanelView::GubbinsPanelView() {
 	tab_bar_.create(own);
 	body_.create(own);
 	markers_.create(body_.rid());
-	footer_label_.create(own);
-	footer_mean_.create(own);
-	footer_worst_.create(own);
-	godot::RenderingServer::get_singleton()->canvas_item_set_clip(body_.rid(), true);
+	footer_label_.create(own_text());
+	footer_mean_.create(own_text());
+	footer_worst_.create(own_text());
+	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
+	server->canvas_item_set_clip(body_.rid(), true);
+	server->canvas_item_set_draw_index(markers_.rid(), DRAW_MARKERS);
 }
 
 void GubbinsPanelView::_notification(int p_what) {
@@ -93,7 +96,7 @@ int32_t GubbinsPanelView::get_tab_count() const {
 void GubbinsPanelView::set_show_background(bool show) {
 	show_background_ = show;
 	if (is_active()) {
-		place_rows();
+		lay_out();
 	}
 }
 
@@ -138,8 +141,8 @@ void GubbinsPanelView::on_built() {
 	tab_titles_.resize(static_cast<std::size_t>(tabs));
 	for (int32_t index = 0; index < tabs; ++index) {
 		draw::TextCell &title = tab_titles_[static_cast<std::size_t>(index)];
-		if (!title.rid().is_valid()) {
-			title.create(tab_bar_.rid());
+		if (!title.created()) {
+			title.create(own_text());
 		}
 		const godot::Ref<GubbinsLayoutTab> tab = shown_layout_->get_tabs()[index];
 		const godot::String text = tab.is_valid() ? host()->translate(tab->get_title_key()) : godot::String("?");
@@ -341,7 +344,7 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 			case godot::MOUSE_BUTTON_WHEEL_DOWN: {
 				const float step = line_height() * SCROLL_LINES;
 				scroll_ += button->get_button_index() == godot::MOUSE_BUTTON_WHEEL_UP ? -step : step;
-				place_rows();
+				lay_out();
 				accept_event();
 				break;
 			}
@@ -388,6 +391,18 @@ void GubbinsPanelView::hide_host_tooltip() {
 		host_tooltip_shown_ = false;
 		host()->hide_tooltip();
 	}
+}
+
+int64_t GubbinsPanelView::own_draw_item_count() const {
+	// The tab bar, the body and the markers, and any title or footer text its batch cannot draw.
+	int64_t count = 3;
+	for (const draw::TextCell &title : tab_titles_) {
+		count += title.owns_item() ? 1 : 0;
+	}
+	for (const draw::TextCell *cell : { &footer_label_, &footer_mean_, &footer_worst_ }) {
+		count += cell->owns_item() ? 1 : 0;
+	}
+	return count;
 }
 
 godot::Vector2 GubbinsPanelView::_get_minimum_size() const {

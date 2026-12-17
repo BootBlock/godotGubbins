@@ -1,10 +1,16 @@
 #include "core/draw/text_cell.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <string_view>
 
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/text_server.hpp>
+#include <godot_cpp/classes/text_server_manager.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
 
 namespace gubbins::draw {
 
@@ -26,8 +32,21 @@ float TextStyle::value_width(std::string_view text) const {
 	return static_cast<float>(font->get_string_size(shown, godot::HORIZONTAL_ALIGNMENT_LEFT, -1, size).x);
 }
 
-void TextCell::create(const godot::RID &parent) {
-	item_.create(parent);
+void TextCell::Reservation::release_all() {
+	if (batch != nullptr) {
+		for (const GlyphBatch::Span &span : spans) {
+			batch->release(span);
+		}
+	}
+	spans.clear();
+}
+
+void TextCell::create(GlyphBatch &batch) {
+	reservation_ = Reservation{};
+	reservation_.batch = &batch;
+	item_.reset();
+	// A value's glyphs are placed again at every change: sized once, the list never allocates for one.
+	placed_.reserve(logic::MAX_FORMATTED);
 	key_ = NOTHING;
 	shaped_ = false;
 }
@@ -38,25 +57,30 @@ bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t prec
 	const bool restyled = !shaped_ || style.revision != style_revision_;
 	if (key == key_ && !restyled) {
 		if (colour != colour_ || right - width_ != x_) {
-			record(colour, right - width_, style);
+			colour_ = colour;
+			x_ = right - width_;
+			redraw();
 		}
 		return false;
 	}
 	std::array<char, logic::MAX_FORMATTED> written{};
 	const std::size_t length = logic::format(key, unit, precision, written.data(), written.size());
 	key_ = key;
-	if (style.glyphs.complete()) {
-		std::copy_n(written.data(), length, glyph_text_.data());
-		glyph_length_ = length;
-		width_ = style.glyphs.width(std::string_view(glyph_text_.data(), glyph_length_));
+	const bool by_glyphs = style.glyphs.complete();
+	if (by_glyphs) {
+		const std::string_view text(written.data(), length);
+		width_ = style.glyphs.width(text);
 		text_ = godot::String();
 		by_glyphs_ = true;
 		style_revision_ = style.revision;
 		shaped_ = true;
+		place_value(text, style);
 	} else {
 		shape(godot::String::utf8(written.data(), static_cast<int64_t>(length)), style);
 	}
-	record(colour, right - width_, style);
+	colour_ = colour;
+	x_ = right - width_;
+	draw_as(by_glyphs, true);
 	return true;
 }
 
@@ -67,9 +91,39 @@ bool TextCell::show_text(const godot::String &text, const godot::Color &colour, 
 		shape(text, style);
 	}
 	if (reshape || colour != colour_ || x_ != 0.0f) {
-		record(colour, 0.0f, style);
+		colour_ = colour;
+		x_ = 0.0f;
+		if (reshape) {
+			draw_as(place_line(), false);
+		} else {
+			redraw();
+		}
 	}
 	return reshape;
+}
+
+void TextCell::move_to(const godot::Vector2 &position) {
+	if (position == position_) {
+		return;
+	}
+	position_ = position;
+	if (batched_) {
+		redraw();
+	} else {
+		item_.move_to(position_);
+	}
+}
+
+void TextCell::set_visible(bool visible) {
+	if (visible == visible_) {
+		return;
+	}
+	visible_ = visible;
+	if (batched_) {
+		redraw();
+	} else {
+		item_.set_visible(visible_);
+	}
 }
 
 void TextCell::shape(const godot::String &text, const TextStyle &style) {
@@ -85,17 +139,148 @@ void TextCell::shape(const godot::String &text, const TextStyle &style) {
 	shaped_ = true;
 }
 
-void TextCell::record(const godot::Color &colour, float x, const TextStyle &style) {
-	colour_ = colour;
-	x_ = x;
-	if (!item_.exists()) {
+void TextCell::place_value(std::string_view text, const TextStyle &style) {
+	placed_.clear();
+	float pen = 0.0f;
+	for (const char character : text) {
+		const GlyphImage &glyph = style.glyphs.glyph(character);
+		if (glyph.texture.is_valid()) {
+			const godot::Vector2 at(pen + glyph.offset.x, style.glyphs.ascent() + glyph.offset.y);
+			placed_.push_back(Placed{ glyph.texture, 0, at, glyph.size, glyph.source, glyph.coloured });
+		}
+		pen += glyph.advance;
+	}
+}
+
+bool TextCell::place_line() {
+	placed_.clear();
+	const godot::Ref<godot::TextServer> server = godot::TextServerManager::get_singleton()->get_primary_interface();
+	const godot::TypedArray<godot::Dictionary> glyphs = server->shaped_text_get_glyphs(line_->get_rid());
+	// As `TextLine::draw` and the text server draw a line: the pen starts on the baseline and moves by each glyph's
+	// advance, each repeat of a glyph drawn again.
+	godot::Vector2 pen(0.0f, line_->get_line_ascent());
+	for (int64_t index = 0; index < glyphs.size(); ++index) {
+		const godot::Dictionary glyph = glyphs[index];
+		const godot::RID font = glyph["font_rid"];
+		const auto flags = static_cast<int64_t>(glyph["flags"]);
+		const auto repeat = static_cast<int64_t>(glyph["repeat"]);
+		const auto advance = static_cast<float>(glyph["advance"]);
+		const godot::Vector2 offset = glyph["offset"];
+		GlyphImage image;
+		if (font.is_valid()) {
+			if (!look_up_glyph(server, font, static_cast<std::int32_t>(static_cast<int64_t>(glyph["font_size"])),
+						static_cast<int64_t>(glyph["index"]), image)) {
+				return false;
+			}
+		} else if ((flags & (godot::TextServer::GRAPHEME_IS_VIRTUAL | godot::TextServer::GRAPHEME_IS_EMBEDDED_OBJECT)) ==
+				0) {
+			// No font has it: the text server draws its code in a box, which only it can.
+			return false;
+		}
+		for (int64_t time = 0; time < repeat; ++time) {
+			if (image.texture.is_valid()) {
+				placed_.push_back(Placed{ image.texture, 0, pen + offset + image.offset, image.size, image.source,
+						image.coloured });
+			}
+			pen.x += advance;
+		}
+	}
+	return true;
+}
+
+void TextCell::draw_as(bool batched, bool value) {
+	if (!created()) {
+		batched_ = batched;
 		return;
 	}
-	godot::RenderingServer::get_singleton()->canvas_item_clear(item_.rid());
-	if (by_glyphs_) {
-		style.glyphs.draw(item_.rid(), std::string_view(glyph_text_.data(), glyph_length_), x, colour);
+	if (batched) {
+		item_.reset();
+		reserve_spans(value);
 	} else {
-		line_->draw(item_.rid(), godot::Vector2(x, 0.0f), colour);
+		reservation_.release_all();
+		placed_.clear();
+		if (!item_.exists()) {
+			item_.create(reservation_.batch->parent());
+			item_.move_to(position_);
+			item_.set_visible(visible_);
+		}
+	}
+	batched_ = batched;
+	redraw();
+}
+
+void TextCell::reserve_spans(bool value) {
+	GlyphBatch &batch = *reservation_.batch;
+	std::vector<GlyphBatch::Span> &spans = reservation_.spans;
+	for (Placed &glyph : placed_) {
+		glyph.layer = batch.layer_of(glyph.texture);
+	}
+	for (const Placed &glyph : placed_) {
+		const auto held = std::find_if(spans.begin(), spans.end(),
+				[&glyph](const GlyphBatch::Span &span) { return span.layer == glyph.layer; });
+		if (value && held != spans.end()) {
+			continue;
+		}
+		const auto needed = value ? static_cast<std::uint32_t>(logic::MAX_FORMATTED) :
+									static_cast<std::uint32_t>(std::count_if(placed_.begin(), placed_.end(),
+											[&glyph](const Placed &other) { return other.layer == glyph.layer; }));
+		if (held != spans.end()) {
+			if (held->slots.count >= needed) {
+				continue;
+			}
+			batch.release(*held);
+			spans.erase(held);
+		}
+		spans.push_back(batch.reserve(glyph.layer, needed));
+	}
+	if (!value) {
+		for (auto span = spans.begin(); span != spans.end();) {
+			const bool used = std::any_of(placed_.begin(), placed_.end(),
+					[&span](const Placed &glyph) { return glyph.layer == span->layer; });
+			if (used) {
+				++span;
+			} else {
+				batch.release(*span);
+				span = spans.erase(span);
+			}
+		}
+	}
+}
+
+void TextCell::redraw() {
+	if (!created()) {
+		return;
+	}
+	if (!batched_) {
+		godot::RenderingServer::get_singleton()->canvas_item_clear(item_.rid());
+		line_->draw(item_.rid(), godot::Vector2(x_, 0.0f), colour_);
+		return;
+	}
+	GlyphBatch &batch = *reservation_.batch;
+	// A colour glyph keeps its own colours and takes the text's alpha, as the text server draws it.
+	const std::array<float, 4> tint{ colour_.r, colour_.g, colour_.b, colour_.a };
+	const std::array<float, 4> own{ 1.0f, 1.0f, 1.0f, colour_.a };
+	for (const GlyphBatch::Span &span : reservation_.spans) {
+		std::uint32_t slot = 0;
+		for (const Placed &glyph : placed_) {
+			if (!visible_ || glyph.layer != span.layer) {
+				continue;
+			}
+			// Snapped to whole pixels from the cell's place, as the text server draws text that is not
+			// subpixel-positioned.
+			logic::Quad quad;
+			quad.x = position_.x + std::floor(x_ + glyph.at.x);
+			quad.y = position_.y + std::floor(glyph.at.y);
+			quad.width = glyph.size.x;
+			quad.height = glyph.size.y;
+			quad.colour = glyph.coloured ? own : tint;
+			quad.source_x = glyph.source.position.x;
+			quad.source_y = glyph.source.position.y;
+			quad.source_width = glyph.source.size.x;
+			quad.source_height = glyph.source.size.y;
+			batch.write(span, slot++, quad);
+		}
+		batch.clear(span, slot);
 	}
 }
 

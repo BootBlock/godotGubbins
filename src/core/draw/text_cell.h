@@ -1,18 +1,23 @@
 #pragma once
 
-#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/text_line.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/rect2.hpp>
+#include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "core/draw/canvas_item.h"
+#include "core/draw/glyph_batch.h"
 #include "core/draw/glyph_set.h"
 #include "core/logic/value_format.h"
 
@@ -34,51 +39,104 @@ struct TextStyle {
 	float value_width(std::string_view text) const;
 };
 
-/// One piece of text of a view, in a canvas item of its own: a value a row shows, or a label. It keeps what it shows
-/// (a value's quantised key, or the text) and its colour, and writes its text and records its item only when one of
-/// those changes, so a value that holds still costs a comparison and a value that changes re-records one small item and
-/// nothing else. A value is drawn from the style's looked-up glyphs (no shaping) when the style has them all; a label,
-/// or a value in a font that lacks one, is shaped once into a cached `TextLine`.
+/// One piece of text of a view: a value a row shows, or a label. It keeps what it shows (a value's quantised key, or
+/// the text), its colour and its place, and writes its glyphs only when one of those changes, so a value that holds
+/// still costs a comparison.
+///
+/// It draws into its view's `GlyphBatch`: a value from the style's looked-up glyphs (no shaping), a label shaped once
+/// into a cached `TextLine` whose glyphs are looked up once a shaping. It reserves slots in the batch for its glyphs (a
+/// value the most a value's text can hold, a label its own glyph count) and rewrites only them: a new text, colour or
+/// place changes its own quads and nothing else. Text the batch cannot draw (a value in a font that lacks one of the
+/// value glyphs, a font whose glyphs need the text server's own drawing, or a label with a glyph no font has) is drawn
+/// by the text server into a canvas item of the cell's own instead, made under the batch's parent.
 class TextCell {
 public:
-	/// Makes the cell's item under `parent`.
-	void create(const godot::RID &parent);
+	/// Writes into `batch` from now on (which outlives the cell).
+	void create(GlyphBatch &batch);
+	bool created() const { return reservation_.batch != nullptr; }
 
-	/// Shows `value` in `unit` at `precision` digits, in `colour`, right-aligned to `right` (its item's own x). Returns
-	/// true when it wrote new text.
+	/// Shows `value` in `unit` at `precision` digits, in `colour`, right-aligned to `right` (from the cell's place).
+	/// Returns true when it wrote new text.
 	bool show_value(double value, logic::ValueUnit unit, std::int32_t precision, const godot::Color &colour,
 			const TextStyle &style, float right);
-	/// Shows `text` in `colour`, starting at x 0 of its item. Returns true when it shaped new text.
+	/// Shows `text` in `colour`, starting at the cell's place. Returns true when it shaped new text.
 	bool show_text(const godot::String &text, const godot::Color &colour, const TextStyle &style);
 
-	/// Places the cell's item at `position` in its parent.
-	void move_to(const godot::Vector2 &position) { item_.move_to(position); }
-	void set_visible(bool visible) { item_.set_visible(visible); }
+	/// Places the cell at `position` in the batch's parent.
+	void move_to(const godot::Vector2 &position);
+	void set_visible(bool visible);
 
 	/// The width of the text shown, in pixels (0 before the first show).
 	float width() const { return width_; }
-
-	const godot::RID &rid() const { return item_.rid(); }
+	/// Whether it draws into a canvas item of its own (text its batch cannot draw).
+	bool owns_item() const { return item_.exists(); }
 
 private:
-	/// Shapes `text` in `style`, unless it is what is shaped already.
+	/// One glyph to draw: its texture's layer, its rect from the text's origin (the top left of its line, not yet
+	/// snapped to whole pixels) and in its texture, and whether it keeps its own colours.
+	struct Placed {
+		godot::RID texture;
+		std::uint32_t layer = 0;
+		godot::Vector2 at;
+		godot::Vector2 size;
+		godot::Rect2 source;
+		bool coloured = false;
+	};
+
+	/// The spans the cell holds in its batch, given back when it goes.
+	struct Reservation {
+		GlyphBatch *batch = nullptr;
+		std::vector<GlyphBatch::Span> spans;
+
+		Reservation() = default;
+		~Reservation() { release_all(); }
+		Reservation(const Reservation &) = delete;
+		Reservation &operator=(const Reservation &) = delete;
+		Reservation(Reservation &&other) noexcept :
+				batch(std::exchange(other.batch, nullptr)), spans(std::exchange(other.spans, {})) {}
+		Reservation &operator=(Reservation &&other) noexcept {
+			if (this != &other) {
+				release_all();
+				batch = std::exchange(other.batch, nullptr);
+				spans = std::exchange(other.spans, {});
+			}
+			return *this;
+		}
+		void release_all();
+	};
+
+	/// Shapes `text` in `style`.
 	void shape(const godot::String &text, const TextStyle &style);
-	/// Clears the item and draws the text written last in `colour` at x `x`.
-	void record(const godot::Color &colour, float x, const TextStyle &style);
+	/// Places the glyphs of the value text `text` from the style's glyph set.
+	void place_value(std::string_view text, const TextStyle &style);
+	/// Places the shaped line's glyphs; false when one cannot be drawn as a quad.
+	bool place_line();
+	/// Draws through the batch when `batched` (reserving the spans the placed glyphs need), else through an item of
+	/// the cell's own, and draws the text.
+	void draw_as(bool batched, bool value);
+	/// Gives each layer the placed glyphs use a span that holds them: a value's the most a value's text can hold, so
+	/// a new value never reserves again; a label's its glyph count, and a label gives back the spans it no longer uses.
+	void reserve_spans(bool value);
+	/// Draws the text in its colour at its place: rewrites its quads, or records its own item.
+	void redraw();
 
 	static constexpr std::int64_t NOTHING = std::numeric_limits<std::int64_t>::min() + 1;
 
+	Reservation reservation_;
 	CanvasItem item_;
+	std::vector<Placed> placed_;
 	godot::Ref<godot::TextLine> line_;
 	std::int64_t key_ = NOTHING;
 	godot::String text_;
-	// A value drawn from glyphs: its characters (from `logic::format`, so all in the alphabet).
-	std::array<char, logic::MAX_FORMATTED> glyph_text_{};
-	std::size_t glyph_length_ = 0;
+	// Whether the text shown is a value drawn from the glyph set (no line shaped for it).
 	bool by_glyphs_ = false;
+	bool batched_ = false;
 	float width_ = 0.0f;
 	godot::Color colour_;
+	// The text's left end, from the cell's place.
 	float x_ = 0.0f;
+	godot::Vector2 position_;
+	bool visible_ = true;
 	std::uint64_t style_revision_ = 0;
 	bool shaped_ = false;
 };

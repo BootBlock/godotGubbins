@@ -59,6 +59,7 @@ void GubbinsBoard::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_last_self_time_usec"), &GubbinsBoard::get_last_self_time_usec);
 	ClassDB::bind_method(D_METHOD("get_text_writes"), &GubbinsBoard::get_text_writes);
 	ClassDB::bind_method(D_METHOD("get_row_count"), &GubbinsBoard::get_row_count);
+	ClassDB::bind_method(D_METHOD("get_draw_item_count"), &GubbinsBoard::get_draw_item_count);
 	ClassDB::bind_method(D_METHOD("set_ui_scale", "scale"), &GubbinsBoard::set_ui_scale);
 	ClassDB::bind_method(D_METHOD("get_ui_scale"), &GubbinsBoard::get_ui_scale);
 	ClassDB::bind_method(D_METHOD("set_probes", "probes"), &GubbinsBoard::set_probes);
@@ -82,6 +83,7 @@ GubbinsBoard::GubbinsBoard() {
 	// (the background and a board's cells, more than 16 of them in an overlay) can swap and lay the background over the
 	// text. A lower index keeps it under every sibling, the board's child nodes included.
 	godot::RenderingServer::get_singleton()->canvas_item_set_draw_index(background_.rid(), -1);
+	own_text_.create(get_canvas_item());
 }
 
 GubbinsBoard::~GubbinsBoard() {
@@ -110,7 +112,7 @@ void GubbinsBoard::_notification(int p_what) {
 			break;
 		case NOTIFICATION_RESIZED:
 			if (active_ && built_ && !resizing_self_) {
-				place_rows();
+				lay_out();
 			}
 			break;
 		default:
@@ -237,6 +239,9 @@ void GubbinsBoard::build() {
 	read_host();
 	const godot::StringName tier = host_->tier_name();
 	const godot::RID parent = rows_parent();
+	if (!rows_text_.exists()) {
+		rows_text_.create(parent);
+	}
 	std::size_t graphs = 0;
 	rows_.reserve(static_cast<std::size_t>(items_.size()));
 	for (int64_t index = 0; index < items_.size(); ++index) {
@@ -244,7 +249,7 @@ void GubbinsBoard::build() {
 		row.id = items_[index];
 		row.figure = resolve_figure(utf8_of(row.id), *host_.ptr());
 		row.budget = std::numeric_limits<double>::quiet_NaN();
-		row.label.create(parent);
+		row.label.create(rows_text_);
 		godot::Color label_colour = colours_[ROLE_TEXT_MUTED];
 		godot::String label_text;
 		if (!row.figure.has_value()) {
@@ -255,7 +260,7 @@ void GubbinsBoard::build() {
 			if (row.figure->kind == FigureKind::HEADING) {
 				label_colour = colours_[ROLE_ACCENT];
 			} else {
-				row.value.create(parent);
+				row.value.create(rows_text_);
 				if (!row.figure->budget.is_empty()) {
 					row.budget = host_->budget(row.figure->budget, tier);
 				}
@@ -303,7 +308,25 @@ void GubbinsBoard::build() {
 	built_ = true;
 	dirty_ = false;
 	on_built();
+	lay_out();
+}
+
+void GubbinsBoard::lay_out() {
 	place_rows();
+	flush_text();
+}
+
+void GubbinsBoard::flush_text() {
+	rows_text_.flush();
+	own_text_.flush();
+}
+
+int64_t GubbinsBoard::get_draw_item_count() const {
+	auto count = static_cast<int64_t>(1 + rows_text_.item_count() + own_text_.item_count());
+	for (const Row &row : rows_) {
+		count += (row.label.owns_item() ? 1 : 0) + (row.value.owns_item() ? 1 : 0) + (row.graph.exists() ? 1 : 0);
+	}
+	return count + own_draw_item_count();
 }
 
 void GubbinsBoard::hold_probes() {
@@ -385,6 +408,7 @@ void GubbinsBoard::_process(double p_delta) {
 		refresh_next(group, group.spread.take(start, frame_usec), reading);
 	}
 	on_worked(start, frame_usec);
+	flush_text();
 	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
 	last_self_usec_ = end - start;
 	self_time_.add(end, last_self_usec_);
