@@ -17,6 +17,7 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   hidden. Layouts (`GubbinsLayout`), pins (`GubbinsPins`, saved per player), budgets
   (`GubbinsBudget`) and palettes (`GubbinsPalette`, three shipped) are resources; the figure
   catalogue (`GubbinsFigures`) lists every figure. Each board times itself, and the panel shows
-  that cost; Redline's measured cost is in [docs/redline.md](docs/redline.md).
+  that cost. What Redline costs a game is not yet measured for this version
+  ([docs/redline.md](docs/redline.md)).
 - The bench scene's options for Redline's conditions, tabs, captures, UI scale, fonts and palettes,
   and `tools/redline_ab.py`, the A/B that measures what Redline costs a game.

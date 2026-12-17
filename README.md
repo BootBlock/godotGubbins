@@ -10,8 +10,9 @@ ready-made prompt.
 ## What it does
 
 - **Redline** (built, experimental), a live performance panel and compact overlay, written in C++
-  so it costs a game almost nothing (and nothing at all while hidden). Frame time with spikes
-  against your budget, 1 % and 0.1 % lows, engine counters, memory, and its own cost shown.
+  and drawn in batches to cost a game as little as it can (and nothing at all while hidden). Frame
+  time with spikes against your budget, 1 % and 0.1 % lows, engine counters, memory, and its own
+  cost shown.
   See [docs/redline.md](docs/redline.md).
 
 ## What it will do

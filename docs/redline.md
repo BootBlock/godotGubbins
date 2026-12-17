@@ -94,54 +94,31 @@ every panel and overlay does nothing, whatever the scene holds.
 ## Its cost
 
 Redline times itself: the panel's footer shows its own cost a frame, and a panel or overlay
-reports it to your own code (`get_self_time_mean_usec()`, `get_self_time_worst_usec()`). The
-figures below were measured on 14 December 2026, on the sample project's bench scene
-(`project/bench`): a camera flown round a fixed scene, uncapped.
+reports it to your own code (`get_self_time_mean_usec()`, `get_self_time_worst_usec()`).
 
-**Its own time a frame**, from the bench's report in CI (GitHub's hosted runners, headless):
+**What Redline costs a game is not yet measured** for this version. The targets are under
+0.02 ms of main-thread time a frame for the open panel (under 0.05 ms in its worst frame) and
+under 0.01 ms for the overlay, all of it counted: Redline's own time and the work the engine does
+to draw it. A hidden board does no work at all, which the tests check on every build.
 
-| | Windows x86_64 | Linux x86_64 |
-|---|---|---|
-| Panel, mean | 3.6 µs | 3.3 µs |
-| Panel, worst frame | 50 µs | 39 µs |
-| Overlay, mean | 1.9 µs | 1.6 µs |
-| Overlay, worst frame | 26 µs | 20 µs |
-
-Hosted runners are shared and noisy: another run of the same code read a mean of 7.1 µs and a
-worst frame of 90 µs for the panel.
-
-**What it costs the game**, from an A/B of the bench on a Windows desktop that was busy with other
-work (memory 66-83 % in use, the processor near 100 %): 30 rounds of each condition, interleaved,
-each run in a process of its own. Each line is the difference of the mean main-thread work a frame
-from its baseline, with its 95 % confidence interval:
-
-| Condition | Against | Difference | Redline's own time |
-|---|---|---|---|
-| Made, shown, then hidden | none | +0.024 ± 0.153 ms | 0 |
-| The render-time probe alone | none | +0.088 ± 0.179 ms | (the engine's cost) |
-| The panel, first tab | the render-time probe | +0.066 ± 0.176 ms | 0.005 ms |
-| The overlay | the render-time probe | +0.004 ± 0.180 ms | 0.0039 ms |
-
-Every difference is inside its interval: on this machine, a hidden board costs nothing that can be
-measured, and a shown one costs nothing beyond the time it reports for itself. Under this load the
-intervals stayed near 0.15-0.18 ms; on a quiet machine they narrow.
-
-The render-time probe is the engine measuring the viewport's render time on the CPU and the GPU.
-A panel or overlay switches it on only while it is shown with a `gpu` or `render_cpu` row (both
-shipped layouts and the default pins have `gpu`), and switches it off when it is hidden. Its
-cost is the engine's, so the A/B judges a board against the probe alone, not against nothing.
-
-Text is shaped again only when a value's shown text changes: the panel wrote 24.2 texts a second
-and the overlay 17.9, with the camera moving and the figures changing. Over a still scene the
-overlay writes none.
-
-A board's text is drawn as glyphs in one batch a glyph texture (the panel keeps one for its
+How Redline keeps the engine's share small: Godot's canvas renderer walks every visible canvas
+item and every drawing command in it on every frame, whether or not anything changed. A board
+therefore draws its text as glyphs in one batch a glyph texture (the panel keeps one for its
 scrolled body and one for its tab titles and footer), not as an item a row, so the engine's work
 to draw a board does not grow with its rows. A changed value rewrites its own glyphs, and the batch
 is sent once at the end of the frame, only when something in it changed. Every graph of a board
 shares one material and is drawn in the same batch as the others. Text the batch cannot draw, in a
 multichannel signed distance field or subpixel (LCD) font, or a label with a character no font
 has, is drawn by Godot's text server instead.
+
+Text is shaped again only when a value's shown text changes; over a still scene a board writes no
+text at all.
+
+An earlier version, which drew each piece of text in a canvas item of its own, was measured on
+14 December 2026 and did not meet the targets: with a board shown, the game's main-thread work
+rose by about 0.1 to 0.36 ms a frame, 30 to 40 times the board's own time. That is why its drawing
+was rebuilt as above. Its own time was 3 to 9 µs a frame (mean), so almost all of the cost was the
+engine drawing it.
 
 ### Measuring it yourself
 
@@ -152,7 +129,10 @@ python tools/redline_ab.py --godot <Godot 4.8 binary> --out <folder>
 ```
 
 It adds rounds until each interval is narrower than `--target-ms` (0.05 ms by default) or it has run
-`--max-runs` (30). `--conditions` chooses the conditions; `--duration` and `--warm-up` set each
+`--max-runs` (30). It judges each board by rounds: in each round every condition runs once, and the
+difference within a round is what counts, so a slow round does not widen every interval. `--max-fps`
+caps the frame rate, `--resume` adds rounds to an earlier `--out`, and `--void-rounds` leaves out
+rounds you know were disturbed. `--conditions` chooses the conditions; `--duration` and `--warm-up` set each
 run's length. The summary (`summary.json` in `--out`) lists each condition's figures. Record the
 machine's load with them: these figures depend on the machine and on what else it runs.
 
