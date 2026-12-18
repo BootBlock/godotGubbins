@@ -284,16 +284,24 @@ constexpr std::array<GraphEntry, 3> GRAPHS{ {
 /// The height of a graph, in the view's units before its scale.
 constexpr float GRAPH_HEIGHT = 72.0f;
 
-/// A heading: its id and its text.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 8> HEADINGS{ {
-		{ "heading.timing", "Timing" },
-		{ "heading.rendering", "Rendering" },
-		{ "heading.memory", "Memory" },
-		{ "heading.objects", "Objects" },
-		{ "heading.physics", "Physics" },
-		{ "heading.navigation", "Navigation" },
-		{ "heading.pipelines", "Pipeline compiles" },
-		{ "heading.machine", "Machine" },
+/// A heading: its id, its text, and the root of the module's family whose block it heads (empty for the core's): a
+/// module's heading is a figure only while its family is registered, so a layout leaves it out with its block.
+struct HeadingEntry {
+	std::string_view id;
+	std::string_view text;
+	std::string_view family;
+};
+
+constexpr std::array<HeadingEntry, 9> HEADINGS{ {
+		{ "heading.timing", "Timing", {} },
+		{ "heading.rendering", "Rendering", {} },
+		{ "heading.memory", "Memory", {} },
+		{ "heading.objects", "Objects", {} },
+		{ "heading.physics", "Physics", {} },
+		{ "heading.navigation", "Navigation", {} },
+		{ "heading.pipelines", "Pipeline compiles", {} },
+		{ "heading.machine", "Machine", {} },
+		{ "heading.counters", "Counters", "counter" },
 } };
 
 /// The registered sources, in the order they were registered.
@@ -326,6 +334,18 @@ const FigureFamily *family_of(std::string_view id) {
 		}
 	}
 	return nullptr;
+}
+
+/// The heading `id` names, or null.
+const HeadingEntry *heading_of(std::string_view id) {
+	const auto found =
+			std::find_if(HEADINGS.begin(), HEADINGS.end(), [id](const HeadingEntry &heading) { return heading.id == id; });
+	return found != HEADINGS.end() ? &*found : nullptr;
+}
+
+/// Whether `heading` is a figure now: the core's always, a module's while its family is registered.
+bool heading_shown(const HeadingEntry &heading) {
+	return heading.family.empty() || family_of(heading.family) != nullptr;
 }
 
 godot::String translated(const GubbinsHost &host, std::string_view text) {
@@ -661,13 +681,14 @@ std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &hos
 		figure.tooltip = translated(host, entry.tooltip);
 		return figure;
 	}
-	for (const auto &[heading_id, text] : HEADINGS) {
-		if (heading_id == id) {
-			Figure figure;
-			figure.kind = FigureKind::HEADING;
-			figure.label = translated(host, text);
-			return figure;
+	if (const HeadingEntry *heading = heading_of(id)) {
+		if (!heading_shown(*heading)) {
+			return std::nullopt;
 		}
+		Figure figure;
+		figure.kind = FigureKind::HEADING;
+		figure.label = translated(host, heading->text);
+		return figure;
 	}
 	if (const FigureFamily *family = family_of(id)) {
 		return family->resolve(id, host);
@@ -714,6 +735,13 @@ FigureFeed *feed_of(std::span<const std::unique_ptr<FigureFeed>> feeds, const Fi
 }
 
 std::string_view figure_missing_module(std::string_view id) {
+	if (const HeadingEntry *heading = heading_of(id)) {
+		// A module's heading is missing with its family.
+		if (heading_shown(*heading)) {
+			return {};
+		}
+		id = heading->family;
+	}
 	if (family_of(id) != nullptr) {
 		return {};
 	}
@@ -782,8 +810,10 @@ double read_figure(const Figure &figure, const FigureContext &context) {
 
 godot::PackedStringArray figure_ids() {
 	godot::PackedStringArray ids;
-	for (const auto &[heading_id, text] : HEADINGS) {
-		ids.push_back(string_of(heading_id));
+	for (const HeadingEntry &heading : HEADINGS) {
+		if (heading_shown(heading)) {
+			ids.push_back(string_of(heading.id));
+		}
 	}
 	for (const PartEntry &part : PARTS) {
 		for (const StatisticEntry &statistic : STATISTICS) {
