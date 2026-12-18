@@ -6,10 +6,10 @@
 
 #include <cstdint>
 
-#include "modules/guide/logic/hardware_class.h"
+#include "core/logic/hardware_class.h"
 
-using gubbins::guide::hardware_vendor;
-using gubbins::guide::memory_tier_gib;
+using gubbins::logic::hardware_vendor;
+using gubbins::logic::memory_tier_gib;
 
 namespace {
 

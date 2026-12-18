@@ -1,24 +1,18 @@
 #include "modules/guide/gubbins_evidence.h"
 
 #include <cmath>
-#include <optional>
 
-#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/node.hpp>
-#include <godot_cpp/classes/os.hpp>
-#include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/array.hpp>
 
-#include "core/figures/figure_catalogue.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_info.h"
-#include "core/gubbins_machine_memory.h"
+#include "core/run_environment.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/logic/rule_engine.h"
-#include "modules/guide/logic/hardware_class.h"
 
 namespace gubbins {
 
@@ -27,25 +21,6 @@ namespace {
 /// `value`, or null where it is not measured: JSON has no NAN.
 godot::Variant number_or_null(double value) {
 	return std::isfinite(value) ? godot::Variant(value) : godot::Variant();
-}
-
-godot::String version_text(const godot::Dictionary &info) {
-	return godot::String::num_int64(info.get("major", 0)) + "." + godot::String::num_int64(info.get("minor", 0)) + "." +
-			godot::String::num_int64(info.get("patch", 0)) + " (" + godot::String(info.get("status", "")) + ")";
-}
-
-/// Whether the graphics adapter is integrated: the figure catalogue's own reading (`gpu_integrated`), or nothing where
-/// the adapter does not say.
-std::optional<bool> integrated_gpu(const GubbinsHost &host) {
-	const std::optional<Figure> figure = resolve_figure("gpu_integrated", host);
-	if (!figure.has_value()) {
-		return std::nullopt;
-	}
-	const double value = read_figure(*figure, FigureContext{});
-	if (std::isnan(value)) {
-		return std::nullopt;
-	}
-	return value != 0.0;
 }
 
 } // namespace
@@ -96,28 +71,13 @@ godot::Ref<GubbinsEvidence> GubbinsEvidence::gather(const godot::Ref<GubbinsFind
 	godot::Ref<GubbinsEvidence> evidence;
 	evidence.instantiate();
 	evidence->finding_ = finding;
-	godot::Engine *engine = godot::Engine::get_singleton();
-	godot::OS *os = godot::OS::get_singleton();
-	godot::RenderingServer *rendering = godot::RenderingServer::get_singleton();
-	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-
-	evidence->engine_ = "Godot " + version_text(engine->get_version_info());
-	evidence->renderer_ = rendering->get_current_rendering_method();
-	evidence->platform_ = os->get_name() + ", " + engine->get_architecture_name();
-	evidence->cpu_ = string_of(guide::hardware_vendor(utf8_of(os->get_processor_name()))) + ", " +
-			host->translate_filled("{count} logical cores", { { "count", os->get_processor_count() } });
-	const std::optional<bool> integrated = integrated_gpu(*host.ptr());
-	evidence->gpu_ = string_of(guide::hardware_vendor(utf8_of(rendering->get_video_adapter_vendor())));
-	if (integrated.has_value()) {
-		evidence->gpu_ += ", " + host->translate(*integrated ? "integrated" : "discrete");
-	}
-	int64_t physical = GubbinsMachineMemory::physical_bytes();
-	if (physical == GubbinsMachineMemory::UNKNOWN) {
-		physical = GubbinsMachineMemory::physical_now();
-	}
-	const std::optional<int> tier = guide::memory_tier_gib(physical);
-	evidence->memory_ = tier.has_value() ? host->translate_filled("{size} GiB class", { { "size", *tier } }) :
-										   host->translate("unknown");
+	const RunEnvironment environment = RunEnvironment::gather(*GubbinsHost::get_installed().ptr());
+	evidence->engine_ = environment.engine;
+	evidence->renderer_ = environment.renderer;
+	evidence->platform_ = environment.platform;
+	evidence->cpu_ = environment.cpu;
+	evidence->gpu_ = environment.gpu;
+	evidence->memory_ = environment.memory;
 
 	if (godot::SceneTree *tree = running_tree()) {
 		if (godot::Node *scene = tree->get_current_scene()) {
@@ -156,13 +116,7 @@ godot::Dictionary GubbinsEvidence::to_dictionary() const {
 		}
 		finding["evidence"] = measured;
 	}
-	godot::Dictionary environment;
-	environment["engine"] = engine_;
-	environment["renderer"] = renderer_;
-	environment["platform"] = platform_;
-	environment["cpu"] = cpu_;
-	environment["gpu"] = gpu_;
-	environment["memory"] = memory_;
+	const RunEnvironment environment{ engine_, renderer_, platform_, cpu_, gpu_, memory_ };
 	godot::Dictionary scene;
 	scene["path"] = scene_path_;
 	scene["nodes"] = node_paths_;
@@ -171,7 +125,7 @@ godot::Dictionary GubbinsEvidence::to_dictionary() const {
 	bundle["suite_version"] = GubbinsInfo::get_version();
 	bundle["rule"] = rule;
 	bundle["finding"] = finding;
-	bundle["environment"] = environment;
+	bundle["environment"] = environment.to_dictionary();
 	bundle["scene"] = scene;
 	return bundle;
 }

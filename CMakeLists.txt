@@ -17,7 +17,7 @@ add_subdirectory(extern/godot-cpp SYSTEM)
 
 # The core's logic that needs no engine (rings, statistics, the frame split and its totals, the "Bound by" verdict,
 # probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets,
-# adapter kinds and the redactor): one static
+# adapter kinds, hardware classes and the redactor): one static
 # library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
@@ -31,6 +31,8 @@ add_library(
     src/core/logic/frame_totals.h
     src/core/logic/graph_scale.cpp
     src/core/logic/graph_scale.h
+    src/core/logic/hardware_class.cpp
+    src/core/logic/hardware_class.h
     src/core/logic/id_set.h
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
@@ -75,13 +77,11 @@ target_include_directories(gubbins_diagnose_logic PUBLIC src)
 godot_native_cxx(gubbins_diagnose_logic LIBRARY)
 godot_native_warnings(gubbins_diagnose_logic)
 
-# The guide module's logic that needs no engine (the prompt template's parse, the fill, the cut to the size cap and the
-# hardware classes): a static library of its own, over the core's (the redactor), linked into the extension when the
+# The guide module's logic that needs no engine (the prompt template's parse, the fill and the cut to the size cap): a
+# static library of its own, over the core's (the redactor), linked into the extension when the
 # module is built and always into the native tests.
 add_library(
     gubbins_guide_logic STATIC
-    src/modules/guide/logic/hardware_class.cpp
-    src/modules/guide/logic/hardware_class.h
     src/modules/guide/logic/prompt.cpp
     src/modules/guide/logic/prompt.h
 )
@@ -105,6 +105,8 @@ gubbins_module(
     core
     REQUIRED
     SOURCES
+        src/core/background_writer.cpp
+        src/core/background_writer.h
         src/core/changed_signal.h
         src/core/core_module.cpp
         src/core/default_palette.h
@@ -157,6 +159,8 @@ gubbins_module(
         src/core/project_setting.h
         src/core/resource_packs.cpp
         src/core/resource_packs.h
+        src/core/run_environment.cpp
+        src/core/run_environment.h
         src/core/running_tree.h
         src/core/text.h
         src/core/variant_number.h

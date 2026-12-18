@@ -4,22 +4,19 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <string_view>
-#include <utility>
+#include <vector>
 
-#include <godot_cpp/classes/dir_access.hpp>
-#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/json.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
-#include <godot_cpp/classes/time.hpp>
-#include <godot_cpp/classes/worker_thread_pool.hpp>
 #include <godot_cpp/core/class_db.hpp>
-#include <godot_cpp/variant/callable_method_pointer.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 
 #include "core/gubbins_modules.h"
 #include "core/gubbins_probes.h"
+#include "core/gubbins_sampler.h"
 #include "core/logic/fixed_ring.h"
 #include "core/text.h"
 #include "modules/guide/guide_settings.h"
@@ -29,6 +26,10 @@ namespace gubbins {
 namespace {
 
 const char *const SIGNAL_WRITTEN = "written";
+
+constexpr std::string_view JSON_EXTENSION = ".json";
+constexpr std::string_view CSV_EXTENSION = ".csv";
+constexpr std::array<std::string_view, 2> EXTENSIONS{ JSON_EXTENSION, CSV_EXTENSION };
 
 /// The parts of the frame the CSV holds, in its columns' order, and their headings.
 constexpr std::array<GubbinsSampler::Part, 5> CSV_PARTS{ GubbinsSampler::PART_FRAME, GubbinsSampler::PART_PHYSICS,
@@ -47,47 +48,44 @@ godot::String file_safe(const godot::String &rule_id) {
 	return safe.is_empty() ? godot::String("finding") : safe;
 }
 
-godot::String two_digits(int64_t value) {
-	return godot::String::num_int64(value).pad_zeros(2);
-}
+/// One bundle: a copy of the evidence and of each part's history, oldest first, one a `CSV_PARTS`.
+class EvidenceJob : public WriteJob {
+public:
+	godot::Dictionary bundle;
+	std::array<std::vector<float>, CSV_PARTS.size()> parts;
 
-/// The time now, UTC, as a file name writes it: `20261218-153012`.
-godot::String file_time() {
-	const godot::Dictionary now = godot::Time::get_singleton()->get_datetime_dict_from_system(true);
-	return godot::String::num_int64(now["year"]) + two_digits(now["month"]) + two_digits(now["day"]) + "-" +
-			two_digits(now["hour"]) + two_digits(now["minute"]) + two_digits(now["second"]);
-}
-
-/// Writes `text` to the absolute `path`.
-godot::Error write_text(const godot::String &path, const std::string &text) {
-	const godot::Ref<godot::FileAccess> file = godot::FileAccess::open(path, godot::FileAccess::WRITE);
-	if (file.is_null()) {
-		return godot::FileAccess::get_open_error();
+protected:
+	godot::Error write() override {
+		const godot::Error error = write_file(JSON_EXTENSION, utf8_of(godot::JSON::stringify(bundle, "\t", false)));
+		return error != godot::OK ? error : write_file(CSV_EXTENSION, frames_csv());
 	}
-	file->store_string(string_of(text));
-	const godot::Error error = file->get_error();
-	file->close();
-	return error;
-}
+
+private:
+	std::string frames_csv() const {
+		std::string csv(CSV_HEADING);
+		std::size_t rows = 0;
+		for (const std::vector<float> &part : parts) {
+			rows = std::max(rows, part.size());
+		}
+		std::array<char, 32> number{};
+		for (std::size_t row = 0; row < rows; ++row) {
+			csv += std::to_string(row);
+			for (const std::vector<float> &part : parts) {
+				csv += ',';
+				const float value = row < part.size() ? part[row] : std::nanf("");
+				if (std::isfinite(value)) {
+					const std::to_chars_result written = std::to_chars(number.data(), number.data() + number.size(),
+							value, std::chars_format::fixed, 3);
+					csv.append(number.data(), written.ptr);
+				}
+			}
+			csv += '\n';
+		}
+		return csv;
+	}
+};
 
 } // namespace
-
-/// One bundle being written: everything the worker reads, copied on the main thread, and what it answers.
-struct GubbinsEvidenceWriter::Job {
-	int64_t task = -1;
-	uint64_t writer_id = 0;
-	/// The writer's own number for it, which its `finish` names (the pool's task id is not known to the worker).
-	uint64_t serial = 0;
-	godot::String file_name;
-	godot::String folder;
-	godot::String json_path;
-	godot::String csv_path;
-	godot::Dictionary bundle;
-	/// Each part's history, oldest first, one a `CSV_PARTS`.
-	std::array<std::vector<float>, CSV_PARTS.size()> parts;
-	logic::Redactor redactor;
-	godot::Error error = godot::OK;
-};
 
 void GubbinsEvidenceWriter::_bind_methods() {
 	using godot::ClassDB;
@@ -106,48 +104,17 @@ void GubbinsEvidenceWriter::_bind_methods() {
 			PropertyInfo(Variant::INT, "error")));
 }
 
-GubbinsEvidenceWriter::GubbinsEvidenceWriter() = default;
+GubbinsEvidenceWriter::GubbinsEvidenceWriter() : files_(*this, &GubbinsEvidenceWriter::announce) {}
 
-GubbinsEvidenceWriter::~GubbinsEvidenceWriter() {
-	godot::WorkerThreadPool *pool = godot::WorkerThreadPool::get_singleton();
-	for (const std::unique_ptr<Job> &job : jobs_) {
-		pool->wait_for_task_completion(job->task);
-	}
+void GubbinsEvidenceWriter::announce(godot::Object &owner, const WriteJob &job) {
+	owner.emit_signal(SIGNAL_WRITTEN, job.file_name(JSON_EXTENSION), job.error());
 }
 
 godot::String GubbinsEvidenceWriter::write(const godot::Ref<GubbinsEvidence> &evidence) {
 	if (!GubbinsModules::is_active(GUIDE_MODULE) || evidence.is_null() || evidence->get_finding().is_null()) {
 		return godot::String();
 	}
-	godot::Ref<GubbinsRedactor> redactor = redactor_;
-	if (redactor.is_null()) {
-		if (game_redactor_.is_null()) {
-			game_redactor_ = GubbinsRedactor::for_this_game();
-		}
-		redactor = game_redactor_;
-	}
-
-	auto job = std::make_unique<Job>();
-	job->writer_id = get_instance_id();
-	job->serial = ++last_serial_;
-	godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
-	job->folder = settings->globalize_path(FOLDER);
-	const godot::String stem = file_safe(evidence->get_finding()->get_rule_id()) + "-" + file_time();
-	godot::String name = stem;
-	for (int suffix = 2; godot::FileAccess::file_exists(godot::String(FOLDER).path_join(name + ".json")) ||
-			 std::any_of(jobs_.begin(), jobs_.end(),
-					 [&name](const std::unique_ptr<Job> &other) { return other->file_name == name + ".json"; });
-			++suffix) {
-		name = stem + godot::String("-") + godot::String::num_int64(suffix);
-	}
-	job->file_name = name + ".json";
-	job->json_path = job->folder.path_join(job->file_name);
-	job->csv_path = job->folder.path_join(name + ".csv");
-	evidence->set_evidence_file(job->file_name);
-	job->bundle = evidence->to_dictionary();
-	job->bundle["frames_file"] = name + ".csv";
-	job->redactor = redactor->rules();
-
+	auto job = std::make_unique<EvidenceJob>();
 	// The frame history, only where the sampler is on already: holding it once more turns nothing on or off.
 	const godot::Ref<GubbinsProbes> probes = GubbinsProbes::get_shared();
 	if (probes.is_valid() && probes->is_sampler_on()) {
@@ -159,80 +126,13 @@ godot::String GubbinsEvidenceWriter::write(const godot::Ref<GubbinsEvidence> &ev
 		}
 		probes->release_sampler();
 	}
-
-	Job *running = job.get();
-	jobs_.push_back(std::move(job));
-	running->task = godot::WorkerThreadPool::get_singleton()->add_native_task(&GubbinsEvidenceWriter::write_job,
-			running, false, "godotGubbins evidence bundle");
-	return running->file_name;
-}
-
-void GubbinsEvidenceWriter::write_job(void *data) {
-	Job &job = *static_cast<Job *>(data);
-	godot::Error error = godot::DirAccess::make_dir_recursive_absolute(job.folder);
-	if (error == godot::ERR_ALREADY_EXISTS) {
-		error = godot::OK;
-	}
-	if (error == godot::OK) {
-		error = write_text(job.json_path,
-				job.redactor.redact(utf8_of(godot::JSON::stringify(job.bundle, "\t", false))).text);
-	}
-	if (error == godot::OK) {
-		std::string csv(CSV_HEADING);
-		std::size_t rows = 0;
-		for (const std::vector<float> &part : job.parts) {
-			rows = std::max(rows, part.size());
-		}
-		std::array<char, 32> number{};
-		for (std::size_t row = 0; row < rows; ++row) {
-			csv += std::to_string(row);
-			for (const std::vector<float> &part : job.parts) {
-				csv += ',';
-				const float value = row < part.size() ? part[row] : std::nanf("");
-				if (std::isfinite(value)) {
-					const std::to_chars_result written = std::to_chars(number.data(), number.data() + number.size(),
-							value, std::chars_format::fixed, 3);
-					csv.append(number.data(), written.ptr);
-				}
-			}
-			csv += '\n';
-		}
-		error = write_text(job.csv_path, job.redactor.redact(csv).text);
-	}
-	job.error = error;
-	// The job's last act: its `finish` names it, so it is announced however soon the main thread runs it, even before
-	// the pool marks this task complete.
-	callable_mp_static(&GubbinsEvidenceWriter::finish).bind(job.writer_id, job.serial).call_deferred();
-}
-
-void GubbinsEvidenceWriter::finish(uint64_t writer_id, uint64_t serial) {
-	if (GubbinsEvidenceWriter *writer =
-					godot::Object::cast_to<GubbinsEvidenceWriter>(godot::ObjectDB::get_instance(writer_id))) {
-		writer->collect(serial);
-	}
-}
-
-void GubbinsEvidenceWriter::wait() {
-	collect(EVERY_JOB);
-}
-
-void GubbinsEvidenceWriter::collect(uint64_t serial) {
-	godot::WorkerThreadPool *pool = godot::WorkerThreadPool::get_singleton();
-	std::vector<std::pair<godot::String, godot::Error>> finished;
-	for (auto job = jobs_.begin(); job != jobs_.end();) {
-		if (serial != EVERY_JOB && (*job)->serial != serial) {
-			++job;
-			continue;
-		}
-		// A job named by its `finish` is at its last statement: this wait is the moment it takes to return.
-		pool->wait_for_task_completion((*job)->task);
-		finished.emplace_back((*job)->file_name, (*job)->error);
-		job = jobs_.erase(job);
-	}
-	// The state first, then the signals, so a listener that writes again finds it whole.
-	for (const auto &[name, error] : finished) {
-		emit_signal(SIGNAL_WRITTEN, name, error);
-	}
+	const godot::String name =
+			files_.free_name(FOLDER, file_safe(evidence->get_finding()->get_rule_id()), EXTENSIONS);
+	evidence->set_evidence_file(name + string_of(JSON_EXTENSION));
+	job->bundle = evidence->to_dictionary();
+	job->bundle["frames_file"] = name + string_of(CSV_EXTENSION);
+	files_.start<GubbinsEvidenceWriter>(std::move(job), FOLDER, name, files_.redaction(redactor_));
+	return name + string_of(JSON_EXTENSION);
 }
 
 } // namespace gubbins

@@ -1,4 +1,4 @@
-#include "modules/guide/logic/hardware_class.h"
+#include "core/logic/hardware_class.h"
 
 #include <algorithm>
 #include <cctype>
@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-namespace gubbins::guide {
+namespace gubbins::logic {
 
 namespace {
 
@@ -73,4 +73,4 @@ std::string_view hardware_vendor(std::string_view name) {
 	return "other";
 }
 
-} // namespace gubbins::guide
+} // namespace gubbins::logic
