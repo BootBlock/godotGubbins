@@ -286,7 +286,10 @@ func _check_redactor(checks: Checks) -> void:
 			OS.set_environment(variable, saved_hosts[variable])
 	var system_host := ""
 	if OS.get_name() == "Linux":
-		system_host = FileAccess.get_file_as_string("/proc/sys/kernel/hostname").strip_edges()
+		# Read a line, not the whole file: a /proc file reports a length of 0, so get_file_as_string reads nothing.
+		var hostname_file := FileAccess.open("/proc/sys/kernel/hostname", FileAccess.READ)
+		if hostname_file != null:
+			system_host = hostname_file.get_line().strip_edges()
 	elif OS.get_name() == "Windows":
 		# The NetBIOS name, which Windows also sets as COMPUTERNAME.
 		system_host = saved_hosts.get("COMPUTERNAME", "")
