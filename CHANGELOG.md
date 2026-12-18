@@ -51,6 +51,15 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   and redacted; evidence bundles written on a worker thread (`GubbinsEvidenceWriter`); and the
   setting `gubbins/prompt/preview`. A golden prompt for each core rule. What Guide costs a game is
   not yet measured for this version ([docs/guide.md](docs/guide.md)).
+- Guide's findings view (`GubbinsFindingsView`), a control built of standard controls that lists a
+  diagnosis's findings (standing, resolved and verified, costliest first) with their guidance and
+  "Copy prompt for an agent", updates only on the diagnosis's signals, reuses its rows and does
+  nothing while hidden; the prompt preview (`GubbinsPromptPreview`), which shows the exact text, its
+  size, token estimate, redactions and cut before anything reaches the clipboard (unless
+  `gubbins/prompt/preview` is off) and exports the evidence bundle; `GubbinsDiagnosis` gains
+  `costs_changed`. The sample project gains a broken scene with one fault (`project/broken/`) and a
+  main scene that shows the panel and the findings view over it. What the view costs a game is not
+  yet measured for this version.
 - The core's redactor (`GubbinsRedactor`), which rewrites absolute paths to `res://` and `user://`
   and removes user and host names, email and IP addresses and token-like strings, with counts by
   kind; pack loading shared by rules and guidance. A finding keeps the "Bound by" verdict as it was

@@ -28,13 +28,14 @@ ready-made prompt.
   to check first, the fixes and their trade-offs, Godot's own documentation, and a verify clause
   that marks a fix verified once it has held; a self-contained Markdown prompt for a coding agent,
   built from the measured evidence within a size cap, with paths, names, addresses and secrets
-  redacted; and an evidence bundle (JSON and CSV) to attach to it. Projects add guidance packs and
-  prompt templates. See [docs/guide.md](docs/guide.md).
+  redacted, previewed before it is copied; an evidence bundle (JSON and CSV) to attach to it; and
+  the findings view, a themeable control that lists the findings with their guidance and does
+  nothing while hidden. A broken sample scene shows it all on a real fault. Projects add guidance
+  packs and prompt templates. See [docs/guide.md](docs/guide.md).
 
 ## What it will do
 
-- **The findings view.** Redline's panel lists the findings with their guidance, and previews a
-  prompt before it is copied; and the rest of the core rule pack.
+- **The rest of the core rule pack.**
 - **Capture.** Cost scopes for your own code, a hitch recorder, and export to CSV, JSON and
   Chrome trace.
 - **GDExtension advisor.** From measured evidence, whether moving a script to native code would

@@ -6,8 +6,9 @@ trade-offs, and Godot's own documentation. It **verifies** a fix: once a finding
 guidance's verify clause must hold for its sustain window before the finding is marked verified. And
 it builds **a prompt for a coding agent**, a self-contained Markdown brief of the finding and its
 evidence, with paths and names redacted, and can export the **evidence bundle** beside it.
-Stability: **experimental** (its API may change before 1.0). The findings view and the preview
-dialog in Redline's panel come in a later change; this document covers what they are built on.
+It shows all of this in **the findings view** (`GubbinsFindingsView`), a control a game places where
+it likes, and previews every prompt before it is copied (`GubbinsPromptPreview`).
+Stability: **experimental** (its API may change before 1.0).
 
 Guide needs Diagnose. With the Project Setting `gubbins/modules/guide/enabled` off (or Diagnose
 off, or `GUBBINS_MODULE_GUIDE=OFF` at build time) it does nothing at all: no guidance is read, no
@@ -179,7 +180,86 @@ come to about four characters a token in the common tokenisers. It is an estimat
 not a count any one model gives.
 
 **Preview.** The Project Setting `gubbins/prompt/preview` (on by default) says whether a prompt is
-shown before it is copied; Redline's findings view reads it.
+shown before it is copied; the findings view reads it (see [The preview](#the-preview)).
+
+## The findings view
+
+`GubbinsFindingsView` is a native `Control`: put it in a window, a scene or a theme of your own, as
+you do Redline's `GubbinsPanelView` (the sample project's main scene, `project/demo/demo.tscn`,
+shows the two side by side over the broken sample scene).
+
+```gdscript
+var view := GubbinsFindingsView.new()
+view.diagnosis = my_diagnosis # optional: without one, the view makes its own
+add_child(view)
+view.prompt_copied.connect(func(finding, text, to_clipboard, previewed): print(finding.get_rule_id()))
+```
+
+Each finding is a row: its severity, its rule's title, what it costs a frame (in milliseconds, as
+the panel writes them; `---` for a rule with no cost), the "Bound by" verdict as it was raised, its
+state (standing, resolved or verified), and **Copy prompt for an agent**. Standing findings come
+first, then resolved ones, then verified ones; within each, the costliest first and a finding with
+no cost last. A rule has one row: raised again, its new finding takes the row. Select a row (click
+it, or reach it with the keyboard and press it) to see its guidance below the list: what it means,
+the likely causes, what to check first, the fixes with their trade-offs, the documentation (each
+link opens in the system's browser) and how the fix is verified. A rule whose guidance is not
+installed says so.
+
+**The diagnosis.** A game that runs a `GubbinsDiagnosis` of its own gives it to the view
+(`diagnosis`); a view given none makes its own (the project's rule packs over the live figures) the
+first time it is shown, and keeps it. Either way the view holds it (`acquire`) only while it is
+shown, as a board holds what it shows, so a hidden view keeps no diagnosis working.
+
+**Built from standard controls.** The view is buttons, labels and scroll containers, so it is
+clickable, scrollable, reachable by keyboard and styled by the game's theme. The colours it sets
+itself are the host's palette roles (`text`, `text_muted`, `accent`, `background`, and `good`,
+`warning` and `bad` for states and severities; `show_background` off leaves the background to the
+window); its tooltips go through the host's `show_tooltip` (Godot's own where the host shows none);
+every text passes the host's `translate`.
+
+**What it costs.** It updates only on the diagnosis's signals: `finding_raised`, `finding_resolved`,
+`finding_verified`, and `costs_changed`, which a diagnosis emits after an evaluation that changed a
+standing finding's cost, so the order and the costs shown stay current. It never processes a frame.
+Its rows are a pool, made as the list first grows and reused, never freed; a row whose finding,
+state, cost and wording are as shown is not written again. Hidden, out of the tree, or with Guide
+off, it does nothing: it holds no diagnosis and listens to no signal, and with Guide off it makes
+no control at all. Shown again, it reads the diagnosis's findings once (`get_findings`,
+`get_verifying`) and goes on.
+
+## The preview
+
+**Copy prompt for an agent** gathers the finding's evidence from the running game
+(`GubbinsEvidence.gather`), builds the prompt (`GubbinsPromptBuilder`) and shows it in a dialog,
+`GubbinsPromptPreview`, before anything is copied. The dialog shows:
+
+- the exact text that will be copied, read-only and scrollable, in a monospace font (a theme that
+  gives the type variation `GubbinsPromptText` a font of its own keeps it);
+- its size in characters against the cap, and the approximate token count;
+- what was redacted, each kind with its count ("Redacted: user names 1."), or that nothing was;
+- what was cut to fit the cap, by the names the prompt's cut notice uses, and whether it was still
+  cut short at a line;
+- **Export the evidence bundle**: it writes the bundle on the engine's worker threads (never
+  blocking a frame) and, once it is written, builds the prompt again, which then names the bundle's
+  file; if the writing fails, the dialog says why and the prompt stays as it was.
+
+**Copy to clipboard** hands that text, exactly as shown, to `DisplayServer.clipboard_set`. Nothing
+reaches the clipboard from the view without the preview, unless the Project Setting
+`gubbins/prompt/preview` is off: then the action copies at once and the view's status line says it
+copied without a preview. On a display with no clipboard (a headless run) nothing is copied, and the
+status line says so. Either way the view emits `prompt_copied(finding, text, to_clipboard,
+previewed)` with the text.
+
+## The broken sample scene
+
+The sample project's `project/broken/coin_field.tscn` is a small level with one clear, fixable
+performance fault, for trying the guidance and the prompt on a real scene: a field of coins to
+collect, each spinning and bobbing where it was placed. Run it (or the demo scene, which shows it
+with the panel and the findings view) and Diagnose raises the fault within a few seconds.
+
+What the fault is **not**, so the hunt starts in the right place: it is not the coins' meshes or
+materials, not draw calls or the GPU (each coin is a small mesh that casts no shadow), not physics
+(there is none), not a leak (nothing is made after the level loads), and not the size of the level.
+The scene itself carries no hint of the fix; the finding's guidance and its prompt are the way in.
 
 ## The redactor
 
@@ -252,6 +332,27 @@ never part of a bundle.
   (every core rule's fix verified once its cause goes), the packs, the faults, the prompt's cap and
   cut, the template's faults and the evidence bundle; and, run with Guide switched off, that nothing
   of it does any work.
+- The findings view and the preview (`project/tests/check_findings_view.gd`), driven through their
+  own controls' signals on a scripted diagnosis: the rows follow each raise, resolve, verify and
+  change of cost in their order, the pool's rows are reused, a hidden view (and, run with Guide
+  off, any view) does no work and holds nothing, the guidance shown is the selected finding's, the
+  text copied is the text shown, the counts shown are the builder's, the preview switched off
+  copies at once and says so, and an exported bundle is then named by the prompt.
+- The broken sample scene (`project/tests/check_broken.gd`): run headless as the current scene under
+  the project's own diagnosis for the proof horizon, it raises `CPU-NODES-001` and no other rule;
+  the prompt built from its gathered evidence names the rule, the scene's `res://` path, the
+  measured count of nodes processing and the verify clause, and the game's own redactor finds
+  nothing personal left in it.
+- **Deferred: a prompt pasted into an agent leads to the fix** (a recorded manual check, not yet
+  run). Its steps: (1) build the library and stage the sample project (see
+  [building.md](building.md)); (2) open `project/` in Godot 4.8 and run the main scene; (3) wait
+  until `CPU-NODES-001` is listed in the findings view, select it and check its guidance; (4) press
+  **Copy prompt for an agent**, export the evidence bundle in the preview, check the text and the
+  redaction counts, and copy it; (5) in a fresh copy of the sample project, give the prompt and the
+  bundle to a coding agent with nothing else, and let it change the project; (6) run the main scene
+  again: the fix passes when `CPU-NODES-001` is not raised for the proof horizon (28 seconds) or,
+  raised, resolves and is marked verified, and the coins still spin and bob; (7) record the agent,
+  its model, the change it made, and the figures before and after.
 - A golden prompt for each core rule (`project/tests/check_prompts.gd`, `project/tests/prompts/`): fed
   fixed evidence, the built prompt equals its committed file. Run the checks with
   `-- --update-golden` to write them afresh after a deliberate change, and review the diff.
@@ -259,7 +360,7 @@ never part of a bundle.
 ## Its cost
 
 What Guide costs a game is **not yet measured** for this version. Off, or on and not asked, it does
-nothing. A diagnosis with verify clauses evaluates one more compiled program a rule once a diagnose
+nothing; a hidden findings view does nothing either. A diagnosis with verify clauses evaluates one more compiled program a rule once a diagnose
 window, in the pass it already makes, and allocates nothing for it. Building a prompt and redacting
 it allocate and run on the calling thread, once a build; an evidence bundle's writing runs on a
 worker thread.
