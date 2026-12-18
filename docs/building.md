@@ -50,8 +50,15 @@ module that is on needs one that is off. The core cannot be left out. A project 
 built module off at run time with the Project Setting `gubbins/modules/<name>/enabled` (a restart
 applies it). The sample project's checks prove a switched-off module does nothing: write
 `[gubbins]` and `modules/<name>/enabled=false` to `project/override.cfg`, run the checks with
-`-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off` or `--capture-off`), then delete
-the file.
+`-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off`, `--capture-off` or
+`--counters-off`), then delete the file.
+
+Counters (`-DGUBBINS_MODULE_COUNTERS=OFF` to leave it out) reads the machine through one file a
+platform, which the build chooses: `counters_windows.cpp`, `counters_linux.cpp`, or, on any other
+platform, a reader that answers that the platform has none. On Windows the library links no counter
+library: it loads `pdh.dll` and `dxgi.dll` from the system folder only, at the first read that needs
+one, so a system without one still loads the library and its counters say why they have no value.
+On Linux it needs no library past the C library: it reads `/proc` and `/sys`.
 
 ## Reusing the build rules
 

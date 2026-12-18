@@ -176,6 +176,7 @@ panel and the rules read the one catalogue):
 | Engine counters | `draw_calls`, `primitives`, `objects_drawn`, `objects`, `resources`, `nodes`, `orphan_nodes`, `static_memory`, `video_memory`, `texture_memory`, `buffer_memory`, `streaming_texture_memory`, `physics_3d_active`, `physics_3d_pairs`, `physics_3d_islands`, `physics_2d_active`, `physics_2d_pairs`, `physics_2d_islands`, `navigation_maps`, `navigation_agents`, `navigation_polygons`, `audio_latency` | At the window's end. |
 | Pipeline compilations | `compiles_canvas`, `compiles_mesh`, `compiles_surface`, `compiles_draw`, `compiles_specialisation` | Counts since the game started, at the window's end (`slope` gives a rate). |
 | Machine memory | `machine_in_use`, `machine_available` | In bytes, read once a second on a worker thread. |
+| Counters, while it runs | `counter.process_cpu`, `counter.machine_cpu`, `counter.process_private`, `counter.process_resident`, `counter.gpu_load`, `counter.video_memory_used`, `counter.video_memory_budget`, `counter.video_memory_total` | Read once a second on a worker thread while a rule holds one; unknown where the platform gives none ([counters.md](counters.md)). |
 | Engine settings | `physics_interpolation` (1 or 0), `physics_ticks`, `max_physics_steps`, `max_fps`, `vsync` (1 or 0), `frame_cap` (ms) | At the window's end. |
 | The census of the tree | `nodes_processing`, `nodes_physics_processing`, `shadow_lights`, `voxel_gi` | The counts of the last whole walk of the tree (below); unmeasured until the first walk ends. |
 | Render passes | `visible_draw_calls`, `visible_primitives`, `shadow_draw_calls`, `shadow_primitives` | The main view's last frame, by pass (`RenderingServer.viewport_get_render_info`), at the window's end. |
@@ -209,8 +210,9 @@ view draws with: its current camera's own environment, else its world's, else th
 a view with none (a 2D game) reads 0. `render_pixels` is the main view's size scaled by its 3D
 resolution scale, in each direction. `gpu_integrated` is 1 where the graphics adapter says it is
 integrated, 0 where it is discrete, virtual or the processor, and unmeasured where it says neither
-(as headless). The engine gives no reading of the video memory's size, so no metric tells a small
-card from a large one; the platform counters (a later version) will.
+(as headless). The engine gives no reading of the video memory's size; Counters'
+`counter.video_memory_total` gives the adapter's, where the platform does, to tell a small card from
+a large one.
 
 ## The core pack
 

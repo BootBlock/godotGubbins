@@ -1,0 +1,116 @@
+# Counters: the machine's and the process's counters
+
+Counters reads what the engine does not: the game's process's processor use and memory, the whole
+machine's processor use, the load of the GPU the game renders with and the video memory. Each is a
+figure, `counter.<id>`, that a Redline board shows and a Diagnose trigger reads, read once a second
+on a worker thread of its own, and only while something holds it. A counter the platform cannot read
+says why, as a fixed reason; it never shows a guess.
+Stability: **experimental** (its API may change before 1.0).
+
+With the Project Setting `gubbins/modules/counters/enabled` off (or `GUBBINS_MODULE_COUNTERS=OFF` at
+build time) it does nothing at all: no counter figure resolves (a layout or a rule that names one
+leaves it out quietly, `GubbinsFigures.get_missing_module`, the shipped layout's Counters heading
+with it), no worker starts, nothing is read, and every counter's reason says the module is off.
+
+## The figures
+
+| Figure | What it is | Windows | Linux |
+|---|---|---|---|
+| `counter.process_cpu` | The game's processor time as a share of the whole machine's (every logical processor), over the last second, in percent. | `GetProcessTimes` | `/proc/self/stat` (user and system time) |
+| `counter.machine_cpu` | The whole machine's processor use, by every process, over the last second, in percent. | PDH `\Processor Information(_Total)\% Processor Utility` | `/proc/stat` (the total less the idle and the I/O wait) |
+| `counter.process_private` | The memory the game's process holds for itself alone, in bytes. | Private bytes (commit charge) | `smaps_rollup`'s private pages, clean and dirty: resident pages, a different measure from Windows' |
+| `counter.process_resident` | The game's process's memory now in physical RAM, in bytes. | Working set | `VmRSS` |
+| `counter.gpu_load` | The load of the busiest engine of the adapter the game renders with, by every process, over the last second, in percent. | PDH `\GPU Engine(*)\Utilization Percentage`, summed per engine of the adapter as Task Manager does | The device's `gpu_busy_percent` (amdgpu) |
+| `counter.video_memory_used` | The video memory the game's process uses on that adapter, in bytes. | DXGI `QueryVideoMemoryInfo`'s usage | Each of the process's DRM clients' `drm-memory-vram` (or `drm-resident-vram`) in `/proc/self/fdinfo`, a client counted once |
+| `counter.video_memory_budget` | The video memory the system lets the process use before it is under pressure, in bytes. | DXGI's budget | None: Linux has no such measure |
+| `counter.video_memory_total` | The adapter's dedicated video memory, in bytes. | DXGI's dedicated video memory | The device's `mem_info_vram_total` (amdgpu) |
+
+The machine's RAM is the core's (`machine_in_use`, `machine_available`), not repeated here. The
+shipped full layout shows every counter under the heading `heading.counters` at the foot of its
+Memory tab; a board reads them only while that tab is shown.
+
+The adapter is the one the engine renders with. On Windows it is found among DXGI's by its name
+(`RenderingServer.get_video_adapter_name()`); on Linux the graphics device
+(`/sys/class/drm/card<n>/device`) is the lowest-numbered of the engine's adapter's vendor
+(`get_video_adapter_vendor()`), or, where none is, the lowest-numbered that has a counter's file. The
+adapter's name and vendor are compared and never shown, exported or stored.
+
+## The reader
+
+One reader serves every board and rule. It starts its worker thread at the first read of a held
+counter and reads only the counters held, at most once a second; while nothing holds a counter it
+reads nothing and costs nothing. The main thread never waits for a read: a board's sample claims the
+finished reading and asks for the next. A counter whose hold begins reads nothing until its first
+reading arrives, and a rate's first reading after its hold begins (whose span began before it) is
+dropped, so a rate shows one to two seconds after it is first held. A system library (Windows) or a
+file (Linux) is opened at the first read that needs it and kept open between reads; the worker's
+buffers keep their size.
+
+`GubbinsCounters` answers for a counter from any script: `get_ids()`, `get_value(id)` (NAN where it
+has no value), `is_available(id)`, `get_reason(id)` (the reason's text, translated) and
+`get_reason_code(id)` (one of the `REASON_*` constants; -1 for an id that is no counter's), and
+`is_reader_running()` and `get_read_count()`.
+
+## Unavailable figures
+
+A counter with no value reads NAN, "unknown" to a trigger (so it never fires a rule), and keeps a
+fixed reason, with the platform's status where a call failed (a PDH status, an HRESULT or an errno).
+A reason's text never names a path, a device or the adapter.
+
+| Reason | When |
+|---|---|
+| `REASON_NOT_READ_YET` | Not read since it was held, or its rate has no span yet. |
+| `REASON_PLATFORM_UNSUPPORTED` | The platform has no reader of the counters in this build (neither Windows nor Linux). |
+| `REASON_MODULE_OFF` | The module is switched off. |
+| `REASON_LIBRARY_MISSING` | `pdh.dll` or `dxgi.dll` did not load. |
+| `REASON_INTERFACE_MISSING` | The library lacks a function or an interface the read needs. |
+| `REASON_COUNTER_MISSING` | The system has no such performance counter. |
+| `REASON_CALL_FAILED` | A call of the platform failed; its status is kept. |
+| `REASON_NO_ADAPTER_MATCH` | No adapter of DXGI's has the engine's adapter's name (never a guess). |
+| `REASON_NO_RENDERING_ADAPTER` | The engine renders with no adapter (it runs headless). |
+| `REASON_DRIVER_GIVES_NONE` | The driver gives no such figure (a Linux driver other than amdgpu has no `gpu_busy_percent`; a driver whose `fdinfo` gives no video memory). |
+| `REASON_NO_DRM_DEVICE` | No graphics device of the kernel's is the engine's. |
+| `REASON_FILE_UNREADABLE` | A file of the system's that holds it could not be read; its errno is kept. |
+| `REASON_PARSE_FAILED` | A file of the system's was not in the form expected. |
+| `REASON_NOT_ON_PLATFORM` | The platform has no such measure (Linux's video memory budget). |
+
+## A process's processor time
+
+`GubbinsCounters.read_process(pid)` reads any process's processor time of all time (user and system,
+in seconds) and its I/O operations of all time, now, on the calling thread: a dictionary of
+`processor_seconds`, `operations` (Windows' reads, writes and other operations; Linux's read and
+write system calls, `/proc/<pid>/io`) and `reason` (empty where it was read; -1 for both numbers
+where it was not). A tool that runs the game as a child process reads its cost this way.
+`GubbinsCounters.private_bytes_now()` reads the process's private bytes now, on any thread (-1 where
+it cannot), for an allocation check: the sample project's checks join it to Redline's still check,
+which fails where a board's private bytes grow over 600 still frames by more than an idle control
+window's and one page.
+
+## The proofs
+
+- The readings and their reasons through the worker's handover, the holds counted per counter, the
+  rates' first reading dropped, the processor shares (zero time, a counter run backwards, the
+  logical processors, the clamp), Windows' GPU Engine instances (parsed, summed per engine, the
+  busiest taken, another adapter's ignored), and the texts of Linux's files: a process's name with
+  spaces and `)`, a missing `smaps_rollup` field, a text a full buffer cut short, a DRM client open
+  through two files, the vendors' names (`tests/native/test_counter_reading.cpp`,
+  `test_worker_reading.cpp`, `test_cpu_share.cpp`, `test_gpu_engine_instances.cpp`,
+  `test_proc_text.cpp`).
+- The checks (`project/tests/check_counters.gd`), on Windows and on Linux in CI: the bindings and
+  every counter listed; nothing read and no worker started while nothing is held; held through a
+  panel, the process's processor use and memory read above 0 within five seconds, the machine's read
+  or explained, and the adapter's counters headless each with its reason; the resident memory within
+  a tenth of the operating system's own tool's (`tasklist` on Windows, `ps -o rss=` on Linux); no
+  read once the last holder lets go; a process's processor time read, and an unreadable one
+  explained; no reason that names the adapter or a system path; and, run with Counters switched off
+  (CI's counters-off run), that nothing is read, no worker starts and every counter says why.
+- Not yet proven: the processor, GPU and video memory figures against the operating system's own
+  tools (Task Manager or `typeperf` on Windows, `top` and `radeontop` on Linux) on a real GPU, which
+  needs a windowed run on that hardware.
+
+## Its cost
+
+What Counters costs a game is **not yet measured** for this version. While nothing holds a counter
+it reads nothing and starts no thread. While one is held, the reads run on the worker thread once a
+second, and the main thread's part is a sample's claim of the finished reading and an ask (an atomic
+store and a wake): it allocates nothing and never waits on a lock.

@@ -51,7 +51,9 @@ the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id,
 - a graph (`graph.frame`, `graph.work`, `graph.parts`) or a heading (`heading.timing`);
 - a figure another module adds while it runs, such as Diagnose's "Bound by" verdict (`bound_by`, the
   second row of the shipped Overview, after its timing heading; see [diagnose.md](diagnose.md)), or
-  Capture's hitches in the last minute (`hitches`, on the shipped Frames tab);
+  Capture's hitches in the last minute (`hitches`, on the shipped Frames tab), or Counters' machine
+  and process counters (`counter.process_cpu`, under their own heading, `heading.counters`, at the
+  foot of the shipped Memory tab; see [counters.md](counters.md));
 - a row of your own source, `<key>/<row>` (see below).
 
 While Capture runs, an open panel or overlay holds its hitch recorder (unless
