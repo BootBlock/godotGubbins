@@ -144,7 +144,8 @@ func _check_presets(checks: Checks) -> void:
 			continue
 		for tab: GubbinsLayoutTab in layout.tabs:
 			for id in tab.items:
-				checks.expect(GubbinsFigures.has(id), "%s names %s, a figure that exists" % [path, id])
+				checks.expect(GubbinsFigures.has(id) or not GubbinsFigures.get_missing_module(id).is_empty(),
+						"%s names %s, a figure that exists (or one of a module that does not run)" % [path, id])
 	var pins: GubbinsPins = load(DEFAULT_PINS)
 	checks.expect(pins != null and pins.ids.size() == 8, "the shipped pins are eight figures")
 	for id in pins.ids if pins != null else PackedStringArray():

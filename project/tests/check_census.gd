@@ -2,18 +2,29 @@
 ## check catches: a census that walks while unheld, or keeps walking (or keeps its counts) after its last holder lets
 ## go; a count that takes in a node it must not (one whose processing is off or disabled, a light without a shadow or
 ## hidden, a hidden VoxelGI) or misses one it must; a walk spread over frames whose counts differ from a whole walk's; a
-## board or a diagnosis that does not hold the census while it shows or reads a count, or holds it after; and an
-## environment figure read from the wrong environment (a camera's own comes first), a render info figure read from
-## another pass, a GPU kind mapped wrongly, or 3D pixels not scaled by the view's 3D scale.
+## walk that counts a node of a subtree taken out of the tree while it is under way (a shadowed light out of the tree
+## still says it is visible), or counts twice a node moved under a parent it has still to visit; a board or a diagnosis that does not hold the census while it shows or
+## reads a count, or holds it after; an environment figure read from the wrong environment (a camera's own comes
+## first); and 3D pixels not scaled by the view's 3D scale (set to a scale of the check's own, as headless it is 1).
+##
+## What headless cannot prove is proven elsewhere: every render pass reads 0 headless, so which pass each render info
+## figure reads is checked by the windowed proof run (diagnose/run_proofs.gd), and the adapter names no kind headless,
+## so the map from a GPU's kind to `gpu_integrated` is pinned natively (tests/native/test_adapter_kind.cpp). Here those
+## figures are only read through a diagnosis and compared with the engine's own readings.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
+const Proofs := preload("res://diagnose/proofs.gd")
 const Ticker := preload("res://diagnose/ticker.gd")
 const SECOND := 1_000_000
 ## Enough nodes that a held census needs several frames for one walk.
 const MANY := 1500
 ## How long a held census is waited for, at most: past its first walk and a whole second one.
 const WALK_SECONDS := 6.0
+## The shadowed lights of the subtree a walk is in when it is taken out of the tree, queued behind its tickers.
+const REMOVED_LIGHTS := 4
+## The 3D resolution scale the view figures are read at: not 1, so a figure that leaves the scale out reads otherwise.
+const SCALE_3D := 0.5
 ## Each counted figure and its census count.
 const COUNTED := {
 	"nodes_processing": GubbinsCensus.COUNT_PROCESSING,
@@ -25,6 +36,7 @@ const COUNTED := {
 
 func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_census(checks, tree)
+	await _check_walk_under_change(checks, tree)
 	if not OS.get_cmdline_user_args().has("--redline-off"):
 		await _check_board_holds(checks, tree)
 	if OS.get_cmdline_user_args().has("--diagnose-off"):
@@ -70,6 +82,14 @@ static func _counted_subtree() -> Array:
 		GubbinsCensus.COUNT_VOXEL_GI: 1,
 	}
 	return [subtree, expected]
+
+
+## A node with `count` children whose process step runs, and no process step of its own.
+static func _ticking_subtree(count: int) -> Node:
+	var subtree := Node.new()
+	for index in count:
+		subtree.add_child(Ticker.new())
+	return subtree
 
 
 static func _counts(census: GubbinsCensus) -> Array[int]:
@@ -126,6 +146,60 @@ func _check_census(checks: Checks, tree: SceneTree) -> void:
 	subtree.free()
 
 
+## A walk spread over frames while the tree changes under it. The census walks the last child first, so a subtree added
+## last is the first the walk enters: after its first frame some of the subtree's nodes are counted and the rest are
+## still queued, by id.
+func _check_walk_under_change(checks: Checks, tree: SceneTree) -> void:
+	var probes := GubbinsProbes.new()
+	var census := probes.acquire_census()
+	census.walk_now()
+	var base := census.get_count(GubbinsCensus.COUNT_PROCESSING)
+
+	var base_lights := census.get_count(GubbinsCensus.COUNT_SHADOW_LIGHTS)
+
+	# A subtree taken out of the tree (kept, not freed) while the walk has its nodes queued: its shadowed lights, its
+	# first children, are visited after its tickers, so they are still queued when it goes.
+	var removed := Node3D.new()
+	for index in REMOVED_LIGHTS:
+		var light := OmniLight3D.new()
+		light.shadow_enabled = true
+		removed.add_child(light)
+	for index in MANY:
+		removed.add_child(Ticker.new())
+	tree.root.add_child(removed)
+	var walks := census.get_walks()
+	await tree.process_frame
+	checks.expect_eq(census.get_walks(), walks, "a walk of the subtree is under way after one frame")
+	tree.root.remove_child(removed)
+	checks.expect(await _walked(tree, census, 1, WALK_SECONDS), "the walk over the removed subtree ends")
+	checks.expect_eq(census.get_count(GubbinsCensus.COUNT_SHADOW_LIGHTS), base_lights,
+			"a shadowed light taken out of the tree before the walk reached it is not counted")
+	var counted := census.get_count(GubbinsCensus.COUNT_PROCESSING)
+	checks.expect(counted >= base and counted < base + MANY,
+			"the nodes taken out before they were visited are not counted (%d, from %d)" % [counted, base])
+	removed.free()
+	probes.release_census()
+
+	# Two nodes of a subtree the walk is in, one visited and one still queued, moved under a parent still to visit.
+	var later := Node.new()
+	tree.root.add_child(later)
+	var ticking := _ticking_subtree(MANY)
+	tree.root.add_child(ticking)
+	census = probes.acquire_census()
+	walks = census.get_walks()
+	await tree.process_frame
+	checks.expect_eq(census.get_walks(), walks, "a walk of the moving subtree is under way after one frame")
+	for moved: Node in [ticking.get_child(ticking.get_child_count() - 1), ticking.get_child(0)]:
+		ticking.remove_child(moved)
+		later.add_child(moved)
+	checks.expect(await _walked(tree, census, 1, WALK_SECONDS), "the walk over the moved nodes ends")
+	checks.expect_eq(census.get_count(GubbinsCensus.COUNT_PROCESSING), base + MANY,
+			"a node moved under a parent still to visit is counted once")
+	probes.release_census()
+	later.free()
+	ticking.free()
+
+
 func _check_board_holds(checks: Checks, tree: SceneTree) -> void:
 	var probes := GubbinsProbes.new()
 	var pins := GubbinsPins.new()
@@ -146,23 +220,11 @@ func _check_board_holds(checks: Checks, tree: SceneTree) -> void:
 	overlay.free()
 
 
-## A diagnosis of one rule that fires at once and captures `evidence`, over the live figures.
-static func _evidence_diagnosis(trigger: String, evidence: PackedStringArray) -> GubbinsDiagnosis:
-	var rule := GubbinsRule.new()
-	rule.id = "TEST-EVIDENCE-001"
-	rule.trigger = trigger
-	rule.evidence = evidence
-	var diagnosis := GubbinsDiagnosis.new()
-	diagnosis.probes = GubbinsProbes.new()
-	diagnosis.rules = [rule] as Array[GubbinsRule]
-	return diagnosis
-
-
 func _check_through_diagnosis(checks: Checks, tree: SceneTree) -> void:
 	var made: Array = _counted_subtree()
 	var subtree: Node = made[0]
 	tree.root.add_child(subtree)
-	var diagnosis := _evidence_diagnosis("nodes_processing >= 0", PackedStringArray(COUNTED.keys()))
+	var diagnosis := Proofs.evidence_diagnosis("nodes_processing >= 0", PackedStringArray(COUNTED.keys()))
 	var probes := diagnosis.probes
 	var reference := GubbinsProbes.new().acquire_census()
 	var raised: Array[GubbinsFinding] = []
@@ -192,9 +254,11 @@ func _check_view_figures(checks: Checks, tree: SceneTree) -> void:
 	var scene := Node3D.new()
 	scene.add_child(world)
 	tree.root.add_child(scene)
-	var ids := PackedStringArray(["sdfgi", "volumetric_fog", "ssil", "gpu_integrated", "render_pixels",
-			"visible_draw_calls", "visible_primitives", "shadow_draw_calls", "shadow_primitives"])
-	var evidence := _evidence_now(ids)
+	var ids := PackedStringArray(["sdfgi", "volumetric_fog", "ssil", "gpu_integrated", "render_pixels"])
+	ids.append_array(PackedStringArray(Proofs.RENDER_PASSES.keys()))
+	var scale_before := tree.root.scaling_3d_scale
+	tree.root.scaling_3d_scale = SCALE_3D
+	var evidence := Proofs.figures_now(ids)
 	checks.expect(evidence.get("sdfgi") == 1.0 and evidence.get("volumetric_fog") == 0.0 and
 			evidence.get("ssil") == 1.0, "the environment figures read the world's environment (%s)" % evidence)
 
@@ -204,7 +268,7 @@ func _check_view_figures(checks: Checks, tree: SceneTree) -> void:
 	camera.environment = camera_environment
 	scene.add_child(camera)
 	camera.current = true
-	evidence = _evidence_now(ids)
+	evidence = Proofs.figures_now(ids)
 	checks.expect(evidence.get("sdfgi") == 0.0 and evidence.get("volumetric_fog") == 1.0 and
 			evidence.get("ssil") == 0.0, "a camera's own environment comes before the world's (%s)" % evidence)
 
@@ -215,30 +279,14 @@ func _check_view_figures(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(integrated == kinds[kind] if kinds.has(kind) else is_nan(integrated),
 			"the GPU's kind maps to gpu_integrated (%s for kind %d)" % [integrated, kind])
 	var size := tree.root.get_visible_rect().size
-	var scale := tree.root.scaling_3d_scale
-	checks.expect_eq(evidence.get("render_pixels"), roundf(size.x * scale) * roundf(size.y * scale),
-			"render_pixels is the view's size by its 3D scale")
+	var scaled := roundf(size.x * SCALE_3D) * roundf(size.y * SCALE_3D)
+	checks.expect(scaled != size.x * size.y, "the view's size (%s) tells a scaled count from an unscaled one" % size)
+	checks.expect_eq(evidence.get("render_pixels"), scaled, "render_pixels is the view's size by its 3D scale")
+	tree.root.scaling_3d_scale = scale_before
 	var viewport := tree.root.get_viewport_rid()
-	var passes := {
-		"visible_draw_calls": [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
-				RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME],
-		"visible_primitives": [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
-				RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME],
-		"shadow_draw_calls": [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW,
-				RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME],
-		"shadow_primitives": [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW,
-				RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME],
-	}
-	for id: String in passes:
-		checks.expect_eq(evidence.get(id), float(RenderingServer.viewport_get_render_info(viewport, passes[id][0],
-				passes[id][1])), "the figure %s reads its pass of the main view" % id)
+	# Headless every pass reads 0, so this proves the path (the main view, read as a number), not the pass.
+	for id: String in Proofs.RENDER_PASSES:
+		var pass_of: Array = Proofs.RENDER_PASSES[id]
+		checks.expect_eq(evidence.get(id), float(RenderingServer.viewport_get_render_info(viewport, pass_of[0],
+				pass_of[1])), "the figure %s reads the main view as the engine does" % id)
 	scene.free()
-
-
-## The values of `ids` now, read by a diagnosis of the live figures.
-static func _evidence_now(ids: PackedStringArray) -> Dictionary:
-	var diagnosis := _evidence_diagnosis("sdfgi >= 0", ids)
-	var raised: Array[GubbinsFinding] = []
-	diagnosis.finding_raised.connect(func(finding: GubbinsFinding) -> void: raised.append(finding))
-	diagnosis.evaluate(SECOND)
-	return raised[0].get_evidence() if not raised.is_empty() else {}

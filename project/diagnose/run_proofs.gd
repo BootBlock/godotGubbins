@@ -1,6 +1,9 @@
 ## The windowed proof of the core rule pack: runs each proof scene (proofs.gd) for its fixed time with a live diagnosis
-## of the core pack, then the clean scene, and prints which rules each one fired. Exit code 0 when every scene fired
-## its rules and nothing else and the clean scene fired none; 1 on a miss, a false fire, or a pack that did not load.
+## of the core pack, then the clean scene, and prints which rules each one fired; then, on the shadows scene, checks
+## that each render info figure reads its own pass of the main view (headless every pass reads 0, so only a run that
+## draws can tell the passes apart). Exit code 0 when every scene fired its rules and nothing else, the clean scene
+## fired none and every render info figure read its pass; 1 on a miss, a false fire, a figure read from another pass,
+## or a pack that did not load.
 ##
 ## It is a timing run (its rules read the frame's times and the GPU's), so it runs windowed on a real GPU, one process
 ## at a time, as part of a release's measurement block, never on a shared CI runner:
@@ -14,6 +17,8 @@ const EXTENSION_PATH := "res://addons/gubbins/gubbins.gdextension"
 const WINDOW_SIZE := Vector2i(1280, 720)
 ## Frames given to a scene to leave the tree before the next one starts.
 const SETTLE_FRAMES := 5
+## Frames the shadows scene draws before its render passes are read, so its shadow maps are drawn.
+const PASS_FRAMES := 30
 
 
 func _initialize() -> void:
@@ -61,8 +66,36 @@ func _run() -> void:
 				"PASS" if verdict["passed"] else "FAIL (missed %s, false fires %s)" % [verdict["missed"],
 						verdict["false_fires"]]])
 		failed += 0 if verdict["passed"] else 1
-	print("%d scene(s) failed." % failed if failed > 0 else "Every scene passed.")
+	if only.is_empty() and not await _render_passes_read():
+		failed += 1
+	print("%d check(s) failed." % failed if failed > 0 else "Every scene passed, and every render pass was read.")
 	quit(1 if failed > 0 else 0)
+
+
+## Whether each render info figure reads its own pass of the main view: on the shadows scene, whose visible and shadow
+## passes both draw and differ, each figure must equal the engine's reading of its pass in the same frame.
+func _render_passes_read() -> bool:
+	var scene: Node = load(Proofs.SHADOWS).instantiate()
+	root.add_child(scene)
+	for frame in PASS_FRAMES:
+		await process_frame
+	var figures := Proofs.figures_now(PackedStringArray(Proofs.RENDER_PASSES.keys()))
+	var viewport := root.get_viewport_rid()
+	var passed := true
+	for id: String in Proofs.RENDER_PASSES:
+		var pass_of: Array = Proofs.RENDER_PASSES[id]
+		var engine := float(RenderingServer.viewport_get_render_info(viewport, pass_of[0], pass_of[1]))
+		var read: float = figures.get(id, NAN)
+		print("render pass %s: figure %s, engine %s" % [id, read, engine])
+		passed = passed and read == engine
+	var apart: bool = figures.get("visible_draw_calls", 0.0) > 0.0 and figures.get("shadow_draw_calls", 0.0) > 0.0 \
+			and figures.get("visible_draw_calls") != figures.get("shadow_draw_calls")
+	print("render passes: %s" % ("PASS" if passed and apart else
+			"FAIL (a figure read another pass, or the passes did not draw apart)"))
+	scene.queue_free()
+	for frame in SETTLE_FRAMES:
+		await process_frame
+	return passed and apart
 
 
 ## Runs the scene at `scene_path` for `seconds` under a diagnosis of its own, and answers the rules it raised, in order.

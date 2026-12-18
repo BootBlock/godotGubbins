@@ -1,9 +1,11 @@
 ## The core rule pack on real scenes, headless: each proof scene whose rule reads only counts and settings
 ## (diagnose/proofs.gd) runs in the tree under a live diagnosis of those rules, which must fire its rule and no other;
-## then the clean scene runs as long as the slowest of them, and must fire none. Counts, not times, so the checks are
-## deterministic. The regressions they catch: a count or setting rule that a real cause does not fire, or that a clean
-## scene fires; a census, a monitor or a setting the live figures read wrongly; and a scene that no longer causes its
-## rule. The rules that read times and the GPU are proven windowed, by diagnose/run_proofs.gd.
+## then the clean scene, which must fire none. Each runs for the same fixed horizon (proofs.gd, HEADLESS_SECONDS), past
+## the last window at which any of those rules can first be raised, so "no other" covers the slowest of them (the leak
+## rule) on every scene. Counts, not times, so the checks are deterministic. The regressions they catch: a count or
+## setting rule that a real cause does not fire, or that a clean scene or another rule's scene fires; a census, a
+## monitor or a setting the live figures read wrongly; and a scene that no longer causes its rule. The rules that read
+## times and the GPU are proven windowed, by diagnose/run_proofs.gd.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -26,11 +28,11 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	for proof: Dictionary in Proofs.PROOFS:
 		if not proof["headless"]:
 			continue
-		var fired := await _fired_in(tree, proof["scene"], rules, proof["seconds"], PackedStringArray(proof["fires"]))
+		var fired := await _fired_in(tree, proof["scene"], rules, Proofs.HEADLESS_SECONDS)
 		var verdict := Proofs.verdict(PackedStringArray(proof["fires"]), fired)
 		checks.expect(verdict["passed"], "%s fires %s and nothing else (fired %s)" % [proof["scene"].get_file(),
 				proof["fires"], fired])
-	var clean := await _fired_in(tree, Proofs.CLEAN, rules, Proofs.CLEAN_SECONDS, PackedStringArray())
+	var clean := await _fired_in(tree, Proofs.CLEAN, rules, Proofs.HEADLESS_SECONDS)
 	checks.expect(clean.is_empty(), "the clean scene fires no rule (fired %s)" % clean)
 	Engine.max_fps = max_fps_before
 	GubbinsHost.install(host_before)
@@ -49,10 +51,10 @@ static func _headless_rules() -> Array[GubbinsRule]:
 	return rules
 
 
-## Runs the scene at `scene_path` under a held diagnosis of `rules` until it has fired every rule of `fires` or
-## `seconds` have passed, and answers the rules it fired, in order.
-static func _fired_in(tree: SceneTree, scene_path: String, rules: Array[GubbinsRule], seconds: float,
-		fires: PackedStringArray) -> PackedStringArray:
+## Runs the scene at `scene_path` under a held diagnosis of `rules` for `seconds`, and answers the rules it fired, in
+## order.
+static func _fired_in(tree: SceneTree, scene_path: String, rules: Array[GubbinsRule],
+		seconds: float) -> PackedStringArray:
 	var scene: Node = load(scene_path).instantiate()
 	tree.root.add_child(scene)
 	var fired := PackedStringArray()
@@ -66,8 +68,6 @@ static func _fired_in(tree: SceneTree, scene_path: String, rules: Array[GubbinsR
 	var started := Time.get_ticks_usec()
 	while Time.get_ticks_usec() - started < seconds * 1_000_000.0:
 		await tree.process_frame
-		if not fires.is_empty() and Array(fires).all(func(id: String) -> bool: return fired.has(id)):
-			break
 	diagnosis.release()
 	scene.free()
 	await Checks.frames(tree, 2)

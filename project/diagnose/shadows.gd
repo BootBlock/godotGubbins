@@ -1,5 +1,8 @@
 ## Shadow cost (GPU-SHADOW-001): eight omni lights with shadows over a dozen dense spheres, so each light draws every
-## sphere into the six faces of its shadow map, and the shadow passes draw far more than the camera sees.
+## sphere into the six faces of its shadow map, and the shadow passes draw far more than the camera sees. The count
+## of lights is chosen, not derived from the rule's threshold (a time of the GPU): eight shadowed lights, each drawing
+## the spheres in its range into up to six faces, are meant to put the shadow passes past what the camera sees, and
+## whether they do, and cost more than the proof budget's GPU time, is what the windowed run shows.
 extends "res://diagnose/proof_scene.gd"
 
 const LIGHTS := 8

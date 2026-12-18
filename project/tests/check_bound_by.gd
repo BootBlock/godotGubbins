@@ -2,7 +2,9 @@
 ## differently from the GDScript judgement it ports ("GPU: 15.0 of 16.7 ms", the cap's rate rather than its interval,
 ## the card's share rounded to a whole percent), or does not name a host row by its label; a judgement through the
 ## binding that disagrees with the native rules (a host row, a memory shortfall read from the host's dictionary); a
-## host's frame cap name that is not asked; and a "Bound by" figure missing from the catalogue or the Overview preset.
+## host's frame cap name that is not asked; a "Bound by" figure missing from the catalogue or the Overview preset while
+## Diagnose runs; and, with Diagnose switched off (`-- --diagnose-off`), a "Bound by" figure still in the catalogue, an
+## id of it taken for one no one knows, or a board that shows its row or holds anything for it.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -12,17 +14,37 @@ const GIB := 1024 * 1024 * 1024
 const FULL_LAYOUT := "res://addons/gubbins/layouts/full.tres"
 
 
+## A source of one row spent inside the process step: a host row "Bound by" reads.
+class HostRowSource extends GubbinsSource:
+	func _get_rows() -> Array[GubbinsRowSpec]:
+		var row := GubbinsRowSpec.new()
+		row.id = &"streaming"
+		row.label_key = &"Streaming"
+		row.unit = GubbinsRowSpec.UNIT_MILLISECONDS
+		row.frame_part = GubbinsRowSpec.FRAME_PART_PROCESS
+		return [row]
+
+	func _sample(_now_usec: int) -> PackedFloat64Array:
+		return PackedFloat64Array([1.0])
+
+
 ## A host that names its cap itself.
 class CapHost extends GubbinsHost:
 	func _frame_cap_name() -> String:
 		return "the display"
 
 
-func run(checks: Checks, _tree: SceneTree) -> void:
+func run(checks: Checks, tree: SceneTree) -> void:
 	_check_texts(checks)
 	_check_judgements(checks)
 	_check_host_seam(checks)
-	_check_catalogue(checks)
+	var diagnose_off := OS.get_cmdline_user_args().has("--diagnose-off")
+	if diagnose_off:
+		_check_catalogue_off(checks)
+	else:
+		_check_catalogue(checks)
+	if not OS.get_cmdline_user_args().has("--redline-off"):
+		await _check_board_row(checks, tree, not diagnose_off)
 
 
 ## A judgement fed one sample at time zero.
@@ -90,6 +112,7 @@ func _check_host_seam(checks: Checks) -> void:
 
 func _check_catalogue(checks: Checks) -> void:
 	checks.expect_eq(GubbinsFigures.describe("bound_by").get("kind"), "text", "bound_by is a text figure")
+	checks.expect_eq(GubbinsFigures.get_missing_module("bound_by"), "", "Bound by misses no module while Diagnose runs")
 	checks.expect(GubbinsFigures.has("bound_by.gpu") and GubbinsFigures.has("bound_by.host"),
 			"each cause of Bound by is a figure")
 	checks.expect(not GubbinsFigures.has("bound_by.nothing"), "an unknown cause is no figure")
@@ -105,3 +128,53 @@ func _check_catalogue(checks: Checks) -> void:
 	checks.expect(GubbinsFigures.get_ids().has("checks/answer"), "a custom monitor is listed")
 	Performance.remove_custom_monitor(&"checks/answer")
 	checks.expect(not GubbinsFigures.has("checks/answer"), "a removed monitor is no longer a figure")
+
+
+## With Diagnose off, its figures are out of the catalogue, and known as its own rather than as no one's.
+func _check_catalogue_off(checks: Checks) -> void:
+	checks.expect(not GubbinsFigures.has("bound_by") and not GubbinsFigures.has("bound_by.gpu"),
+			"Bound by is no figure while Diagnose is off")
+	checks.expect(not GubbinsFigures.get_ids().has("bound_by"), "Bound by is not listed while Diagnose is off")
+	checks.expect(GubbinsFigures.get_missing_module("bound_by") == "diagnose" and
+			GubbinsFigures.get_missing_module("bound_by.gpu") == "diagnose",
+			"Bound by and its causes are known as Diagnose's while it is off")
+	checks.expect_eq(GubbinsFigures.get_missing_module("not_a_figure"), "", "an unknown id is no module's")
+	checks.expect_eq(GubbinsFigures.get_missing_module("fps"), "", "a core figure misses no module")
+
+
+## A board that shows Bound by: with Diagnose running, its row shows and holds the sampler, the render time and the
+## host rows' source; with Diagnose off, the row is left out (an unknown id beside it is still shown) and nothing is
+## held for it. The full layout's Overview, which names Bound by, shows a row fewer with Diagnose off.
+func _check_board_row(checks: Checks, tree: SceneTree, diagnose_on: bool) -> void:
+	var source := HostRowSource.new()
+	GubbinsFigures.register_source(&"bound_by_check", source)
+	var probes := GubbinsProbes.new()
+	var pins := GubbinsPins.new()
+	pins.ids = PackedStringArray(["bound_by", "no_such_figure"])
+	var overlay := GubbinsOverlay.new()
+	overlay.pins = pins
+	overlay.probes = probes
+	tree.root.add_child(overlay)
+	await Checks.frames(tree, 2)
+	if diagnose_on:
+		checks.expect_eq(overlay.get_row_count(), 2, "a board shows Bound by and the unknown id while Diagnose runs")
+		checks.expect(probes.is_sampler_on() and probes.get_render_time_viewport_count() == 1 and source.is_shown(),
+				"a shown Bound by row holds the sampler, the render time and the host rows' source")
+	else:
+		checks.expect_eq(overlay.get_row_count(), 1,
+				"a board leaves Bound by out, and shows the unknown id, with Diagnose off")
+		checks.expect(not probes.is_any_on() and not source.is_shown(),
+				"a board holds nothing for Bound by with Diagnose off")
+	overlay.free()
+	GubbinsFigures.unregister_source(&"bound_by_check")
+
+	var layout: GubbinsLayout = load(FULL_LAYOUT)
+	var overview: GubbinsLayoutTab = layout.tabs[0]
+	var panel := GubbinsPanelView.new()
+	panel.probes = GubbinsProbes.new()
+	panel.size = Vector2(420, 640)
+	tree.root.add_child(panel)
+	await Checks.frames(tree, 2)
+	checks.expect_eq(panel.get_row_count(), overview.items.size() - (0 if diagnose_on else 1),
+			"the Overview shows every row it names, less Bound by with Diagnose off")
+	panel.free()

@@ -1,5 +1,7 @@
 ## Overdraw and transparency (GPU-FILL-001): a stack of faint transparent quads, each covering the whole view, so each
-## pixel is blended once a quad while the geometry stays a handful of triangles.
+## pixel is blended once a quad while the geometry stays a handful of triangles. The count of layers is chosen, not
+## derived from the rule's threshold (a time of the GPU): 128 full-view blends a pixel, with the geometry far under a
+## quarter of its budgets, and whether they cost more than the proof budget's GPU time is what the windowed run shows.
 extends "res://diagnose/proof_scene.gd"
 
 const LAYERS := 128
