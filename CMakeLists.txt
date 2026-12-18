@@ -177,6 +177,8 @@ gubbins_module(
         src/modules/diagnose/gubbins_rule.h
         src/modules/diagnose/gubbins_scripted_metrics.cpp
         src/modules/diagnose/gubbins_scripted_metrics.h
+        src/modules/diagnose/gubbins_verify_source.cpp
+        src/modules/diagnose/gubbins_verify_source.h
         src/modules/diagnose/live_metrics.cpp
         src/modules/diagnose/live_metrics.h
         src/modules/diagnose/metric_feed.h

@@ -31,11 +31,15 @@ public:
 	/// Every value, by metric id (a `String` or a `StringName` key, kept as a `String`).
 	void set_values(const godot::Dictionary &values);
 	godot::Dictionary get_values() const { return values_; }
+	/// The "Bound by" verdict a finding raised over these metrics captures.
+	void set_verdict(const godot::String &verdict) { verdict_ = verdict; }
+	godot::String get_verdict() const { return verdict_; }
 
 	std::optional<std::uint32_t> resolve(std::string_view id) override;
 	void clear_slots() override { slots_.clear(); }
 	std::size_t slot_count() const override { return slots_.size(); }
 	void read(std::span<double> values, std::int64_t now_usec) override;
+	godot::String verdict() const override { return verdict_; }
 
 private:
 	// Scripted values need nothing held and no sampling between windows: these are the feed's, never the class's own.
@@ -43,6 +47,7 @@ private:
 	void tick(std::int64_t /*now_usec*/) override {}
 
 	godot::Dictionary values_;
+	godot::String verdict_;
 	/// The id of each slot, as a key of `values_`.
 	std::vector<godot::String> slots_;
 };

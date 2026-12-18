@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <span>
 
+#include <godot_cpp/variant/string.hpp>
+
 #include "modules/diagnose/logic/trigger_program.h"
 
 namespace gubbins {
@@ -24,6 +26,8 @@ public:
 	/// Writes every slot's value over the window that ends at `now_usec` into `values` (one a slot, NAN for one not
 	/// measured), and starts the next window.
 	virtual void read(std::span<double> values, std::int64_t now_usec) = 0;
+	/// The "Bound by" verdict now, as a finding raised now captures it, or empty where the feed reads none.
+	virtual godot::String verdict() const { return godot::String(); }
 
 protected:
 	~MetricFeed() override = default;

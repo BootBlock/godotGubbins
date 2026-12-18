@@ -6,7 +6,11 @@
 // severity, or one naming no rule that passes in silence; a rule loaded on a renderer, platform or engine it does not
 // target; a faulty rule that loads anyway, or whose fault does not name the rule, the field and the column; a second
 // rule of the same id that does not replace the first, or that leaves the first's load fault reported; and a reload
-// that raises again what already stands.
+// that raises again what already stands; and, for a rule whose guidance gives a verify clause, a finding verified before
+// it resolved, or before the clause has held for its own `for` (or, without one, the rule's), or verified after the rule
+// was raised again; a verify clause that is evaluated only while it is watched (so its slope has no window), a faulty
+// clause that fails the rule or is not reported under its guidance's id and column, or is reported once a rule that
+// shares it; and a reload that forgets a watch.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -293,4 +297,135 @@ TEST_CASE("a reload carries each standing finding over by id") {
 	second.carry_from(first);
 	CHECK(second.ranked().size() == 1);
 	CHECK(at_second(second, scripted, 3).empty()); // already raised: not raised again
+}
+
+namespace {
+
+RuleSpec verified(std::string id, std::string trigger, std::string verify) {
+	RuleSpec made = spec(std::move(id), std::move(trigger));
+	made.verify = std::move(verify);
+	made.verify_owner = "guide.test";
+	return made;
+}
+
+} // namespace
+
+TEST_CASE("a resolved finding is verified once its verify clause has held for its own for clause") {
+	ScriptedMetrics scripted = metrics();
+	const RuleSpec gpu = verified("GPU-001", "gpu > budget.gpu_ms", "gpu <= budget.gpu_ms * 0.9 for 2s");
+	RuleEngine engine;
+	engine.load(std::span(&gpu, 1), {}, desktop(), scripted, SECOND);
+	REQUIRE(engine.problems().empty());
+	scripted.set("budget.gpu_ms", 10.0);
+	scripted.set("gpu", 12.0);
+	CHECK(at_second(engine, scripted, 1) == std::vector<std::pair<std::string, FindingChange>>{
+			{ "GPU-001", FindingChange::RAISED } });
+	// The clause holds while the finding stands: nothing is verified before it resolves.
+	scripted.set("gpu", 8.0);
+	CHECK(at_second(engine, scripted, 2) == std::vector<std::pair<std::string, FindingChange>>{
+			{ "GPU-001", FindingChange::RESOLVED } });
+	CHECK(engine.rule(0).verifying);
+	// The watch starts with the next window and needs two in a row.
+	CHECK(at_second(engine, scripted, 3).empty());
+	CHECK(at_second(engine, scripted, 4) == std::vector<std::pair<std::string, FindingChange>>{
+			{ "GPU-001", FindingChange::VERIFIED } });
+	CHECK_FALSE(engine.rule(0).verifying);
+	CHECK(at_second(engine, scripted, 5).empty());
+}
+
+TEST_CASE("a verify clause without a for clause holds for the rule's own sustain window, and a lapse restarts it") {
+	ScriptedMetrics scripted = metrics();
+	const RuleSpec gpu = verified("GPU-001", "gpu > budget.gpu_ms for 2s", "gpu < budget.gpu_ms * 0.9");
+	RuleEngine engine;
+	engine.load(std::span(&gpu, 1), {}, desktop(), scripted, SECOND);
+	scripted.set("budget.gpu_ms", 10.0);
+	scripted.set("gpu", 12.0);
+	at_second(engine, scripted, 1);
+	REQUIRE(at_second(engine, scripted, 2).size() == 1);
+	scripted.set("gpu", 9.5); // under the budget, but not under the clause's 9
+	at_second(engine, scripted, 3);
+	REQUIRE(at_second(engine, scripted, 4).size() == 1); // resolved
+	CHECK(at_second(engine, scripted, 5).empty());
+	scripted.set("gpu", 8.0);
+	CHECK(at_second(engine, scripted, 6).empty());
+	scripted.set("gpu", 9.5);
+	CHECK(at_second(engine, scripted, 7).empty()); // a lapse breaks the run
+	scripted.set("gpu", 8.0);
+	CHECK(at_second(engine, scripted, 8).empty());
+	CHECK(at_second(engine, scripted, 9) == std::vector<std::pair<std::string, FindingChange>>{
+			{ "GPU-001", FindingChange::VERIFIED } });
+}
+
+TEST_CASE("a finding raised again before its fix is verified ends the watch") {
+	ScriptedMetrics scripted = metrics();
+	const RuleSpec gpu = verified("GPU-001", "gpu > budget.gpu_ms", "gpu < budget.gpu_ms for 3s");
+	RuleEngine engine;
+	engine.load(std::span(&gpu, 1), {}, desktop(), scripted, SECOND);
+	scripted.set("budget.gpu_ms", 10.0);
+	scripted.set("gpu", 12.0);
+	at_second(engine, scripted, 1);
+	scripted.set("gpu", 8.0);
+	at_second(engine, scripted, 2);
+	CHECK(engine.rule(0).verifying);
+	scripted.set("gpu", 12.0);
+	CHECK(at_second(engine, scripted, 3) == std::vector<std::pair<std::string, FindingChange>>{
+			{ "GPU-001", FindingChange::RAISED } });
+	CHECK_FALSE(engine.rule(0).verifying);
+	for (std::int64_t second = 4; second < 10; ++second) {
+		for (const auto &[id, change] : at_second(engine, scripted, second)) {
+			CHECK(change != FindingChange::VERIFIED);
+		}
+	}
+}
+
+TEST_CASE("a verify clause's slope has its window when the watch starts") {
+	ScriptedMetrics scripted{ "orphan_nodes" };
+	const RuleSpec leak = verified("LEAK-001", "slope(orphan_nodes, 3s) > 0.5", "slope(orphan_nodes, 3s) <= 0");
+	RuleEngine engine;
+	engine.load(std::span(&leak, 1), {}, desktop(), scripted, SECOND);
+	for (std::int64_t second = 1; second <= 6; ++second) {
+		scripted.set("orphan_nodes", static_cast<double>(10 * second));
+		at_second(engine, scripted, second);
+	}
+	REQUIRE(engine.ranked().size() == 1);
+	// The leak stops: the trigger's slope lapses as the window drains, and the clause, evaluated all along, holds as
+	// soon as the watch starts.
+	std::vector<FindingChange> changes;
+	for (std::int64_t second = 7; second <= 12; ++second) {
+		for (const auto &[id, change] : at_second(engine, scripted, second)) {
+			changes.push_back(change);
+		}
+	}
+	CHECK(changes == std::vector<FindingChange>{ FindingChange::RESOLVED, FindingChange::VERIFIED });
+}
+
+TEST_CASE("a faulty verify clause is reported once under its guidance's id, and its rules load without it") {
+	ScriptedMetrics scripted = metrics();
+	const std::vector<RuleSpec> specs{ verified("GPU-001", "gpu > 1", "gpus < 1"),
+		verified("GPU-002", "gpu > 2", "gpus < 1") };
+	RuleEngine engine;
+	engine.load(specs, {}, desktop(), scripted, SECOND);
+	CHECK(engine.rule_count() == 2);
+	REQUIRE(engine.problems().size() == 1);
+	CHECK(engine.problems()[0].message() == "guide.test: verify, column 1: unknown metric 'gpus'");
+	CHECK(engine.rule(0).verify.ops.empty());
+}
+
+TEST_CASE("a reload carries a watch of a verify clause over by id") {
+	ScriptedMetrics scripted = metrics();
+	const RuleSpec gpu = verified("GPU-001", "gpu > budget.gpu_ms", "gpu < budget.gpu_ms for 2s");
+	RuleEngine first;
+	first.load(std::span(&gpu, 1), {}, desktop(), scripted, SECOND);
+	scripted.set("budget.gpu_ms", 10.0);
+	scripted.set("gpu", 12.0);
+	at_second(first, scripted, 1);
+	scripted.set("gpu", 8.0);
+	at_second(first, scripted, 2);
+	at_second(first, scripted, 3);
+	RuleEngine second;
+	second.load(std::span(&gpu, 1), {}, desktop(), scripted, SECOND);
+	second.carry_from(first);
+	CHECK(second.rule(0).verifying);
+	CHECK(at_second(second, scripted, 4) == std::vector<std::pair<std::string, FindingChange>>{
+			{ "GPU-001", FindingChange::VERIFIED } });
 }

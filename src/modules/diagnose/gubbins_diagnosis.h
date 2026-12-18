@@ -16,6 +16,7 @@
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
 #include "modules/diagnose/gubbins_scripted_metrics.h"
+#include "modules/diagnose/gubbins_verify_source.h"
 #include "modules/diagnose/live_metrics.h"
 #include "modules/diagnose/logic/rule_engine.h"
 
@@ -26,7 +27,9 @@ namespace gubbins {
 /// version), compiles each trigger and cost once, and, while held, evaluates every rule once a diagnose window
 /// (`INTERVAL_USEC`) over the window's metrics. A finding is raised when its rule's trigger has held for its sustain
 /// window and resolved when it has not held for as long; each is emitted (`finding_raised`, `finding_resolved`) and the
-/// standing ones are ranked by what they cost (`get_findings`).
+/// standing ones are ranked by what they cost (`get_findings`). Where its rule's guidance has a verify clause (from the
+/// guide module's guidebook, or its own `verify_source`), a resolved finding is watched until the clause has held for
+/// its sustain window, then verified (`finding_verified`); raised again first, the old finding is never verified.
 ///
 /// It is held like a probe (`acquire`, `release`): the first holder starts it and the last stops it. Unheld, or with the
 /// diagnose module off, it does nothing at all: no frame signal, no probe, no source shown. Held, it connects to the
@@ -66,6 +69,8 @@ public:
 
 	/// The standing findings, costliest first.
 	godot::TypedArray<GubbinsFinding> get_findings() const;
+	/// The resolved findings whose verify clause is watched, in their rules' order.
+	godot::TypedArray<GubbinsFinding> get_verifying() const;
 	/// The ids of the rules loaded, in their order. Like the two below, it loads the rules first if they are not loaded
 	/// or are out of date (while the module runs).
 	godot::PackedStringArray get_rule_ids();
@@ -83,8 +88,13 @@ public:
 	/// The probes the live metrics hold through: the game's shared set unless a test gives its own.
 	void set_probes(const godot::Ref<GubbinsProbes> &probes);
 	godot::Ref<GubbinsProbes> get_probes() const { return probes_; }
+	/// Where it finds each rule's verify clause (null: the one the guide module installs while it runs, if any).
+	void set_verify_source(const godot::Ref<GubbinsVerifySource> &source);
+	godot::Ref<GubbinsVerifySource> get_verify_source() const { return verify_source_; }
 
 private:
+	/// The verify source in force: its own, else the installed one, while it serves.
+	godot::Ref<GubbinsVerifySource> serving_verify_source() const;
 	MetricFeed &feed();
 	void ensure_loaded();
 	void start();
@@ -95,12 +105,18 @@ private:
 	godot::TypedArray<GubbinsRule> rules_;
 	godot::Ref<GubbinsScriptedMetrics> metrics_;
 	godot::Ref<GubbinsProbes> probes_;
+	godot::Ref<GubbinsVerifySource> verify_source_;
+	/// The verify source the rules were last loaded with, and its revision then.
+	godot::Ref<GubbinsVerifySource> loaded_verify_source_;
+	int64_t verify_revision_ = 0;
 	godot::Ref<GubbinsHost> host_;
 	LiveMetrics live_;
 	diagnose::RuleEngine engine_;
 	/// Each loaded rule's resource and its standing finding (null while none), in the engine's order.
 	std::vector<godot::Ref<GubbinsRule>> loaded_rules_;
 	std::vector<godot::Ref<GubbinsFinding>> findings_;
+	/// Each loaded rule's resolved finding whose verify clause is watched (null while none), in the engine's order.
+	std::vector<godot::Ref<GubbinsFinding>> verifying_;
 	std::vector<diagnose::LoadProblem> problems_;
 	/// One value a metric slot, written each evaluation in place.
 	std::vector<double> values_;

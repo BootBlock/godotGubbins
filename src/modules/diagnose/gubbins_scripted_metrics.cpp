@@ -14,7 +14,10 @@ void GubbinsScriptedMetrics::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_value", "id"), &GubbinsScriptedMetrics::get_value);
 	ClassDB::bind_method(D_METHOD("set_values", "values"), &GubbinsScriptedMetrics::set_values);
 	ClassDB::bind_method(D_METHOD("get_values"), &GubbinsScriptedMetrics::get_values);
+	ClassDB::bind_method(D_METHOD("set_verdict", "verdict"), &GubbinsScriptedMetrics::set_verdict);
+	ClassDB::bind_method(D_METHOD("get_verdict"), &GubbinsScriptedMetrics::get_verdict);
 	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::DICTIONARY, "values"), "set_values", "get_values");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::STRING, "verdict"), "set_verdict", "get_verdict");
 }
 
 void GubbinsScriptedMetrics::set_value(const godot::String &id, double value) {

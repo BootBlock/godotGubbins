@@ -10,6 +10,8 @@ enum class FindingChange : std::uint8_t {
 	NONE,
 	RAISED,
 	RESOLVED,
+	/// A resolved finding's verify clause has held for its sustain window: the fix is confirmed.
+	VERIFIED,
 };
 
 /// Whether a rule's finding stands, from its trigger's answer at each evaluation: raised once the trigger has held for

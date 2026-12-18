@@ -11,6 +11,7 @@
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
 #include "modules/diagnose/gubbins_scripted_metrics.h"
+#include "modules/diagnose/gubbins_verify_source.h"
 #include "modules/diagnose/rule_packs.h"
 
 namespace {
@@ -22,6 +23,7 @@ void register_diagnose_classes() {
 	GDREGISTER_CLASS(gubbins::GubbinsRule);
 	GDREGISTER_CLASS(gubbins::GubbinsFinding);
 	GDREGISTER_CLASS(gubbins::GubbinsScriptedMetrics);
+	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsVerifySource);
 	GDREGISTER_CLASS(gubbins::GubbinsDiagnosis);
 	gubbins::declare_rule_settings();
 }
@@ -33,6 +35,7 @@ void start_diagnose() {
 
 void unload_diagnose() {
 	gubbins::unregister_figure_family(gubbins::bound_by_family());
+	gubbins::GubbinsVerifySource::install(godot::Ref<gubbins::GubbinsVerifySource>());
 }
 
 } // namespace

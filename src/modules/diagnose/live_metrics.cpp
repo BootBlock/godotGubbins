@@ -3,7 +3,9 @@
 #include <limits>
 
 #include "core/gubbins_host.h"
+#include "core/figures/figure_family.h"
 #include "core/gubbins_sampler.h"
+#include "modules/diagnose/bound_by_feed.h"
 
 namespace gubbins {
 
@@ -12,6 +14,35 @@ namespace {
 constexpr double NOT_MEASURED = std::numeric_limits<double>::quiet_NaN();
 
 } // namespace
+
+LiveMetrics::Reading LiveMetrics::reading_of(const Figure &figure) {
+	switch (figure.source) {
+		case FigureSource::SAMPLER:
+			return figure.statistic == Statistic::MEAN || figure.statistic == Statistic::LAST ? Reading::FRAME_MEAN :
+																							   Reading::AT_END;
+		case FigureSource::FRAMES_PER_SECOND:
+			return Reading::FRAMES_PER_SECOND;
+		case FigureSource::RENDER_GPU:
+		case FigureSource::RENDER_CPU:
+			return Reading::SAMPLED_MEAN;
+		case FigureSource::SOURCE_ROW:
+			return figure.unit == logic::ValueUnit::MILLISECONDS ? Reading::SAMPLED_MEAN : Reading::AT_END;
+		default:
+			return Reading::AT_END;
+	}
+}
+
+godot::String LiveMetrics::verdict() const {
+	const FigureFeed *feed = feed_of(hold_.feeds(), &bound_by_family());
+	if (feed == nullptr) {
+		return godot::String();
+	}
+	Figure figure;
+	figure.kind = FigureKind::TEXT;
+	// The feed's band value is NAN until its first judgement: "Measuring" is no verdict.
+	const double judged = feed->text_band_value(figure);
+	return judged == judged ? feed->text(figure) : godot::String();
+}
 
 std::optional<std::uint32_t> LiveMetrics::resolve(std::string_view id) {
 	for (std::size_t index = 0; index < slots_.size(); ++index) {
@@ -25,25 +56,7 @@ std::optional<std::uint32_t> LiveMetrics::resolve(std::string_view id) {
 	}
 	Slot slot;
 	slot.id = std::string(id);
-	switch (figure->source) {
-		case FigureSource::SAMPLER:
-			slot.reading = figure->statistic == Statistic::MEAN || figure->statistic == Statistic::LAST ?
-					Reading::FRAME_MEAN :
-					Reading::AT_END;
-			break;
-		case FigureSource::FRAMES_PER_SECOND:
-			slot.reading = Reading::FRAMES_PER_SECOND;
-			break;
-		case FigureSource::RENDER_GPU:
-		case FigureSource::RENDER_CPU:
-			slot.reading = Reading::SAMPLED_MEAN;
-			break;
-		case FigureSource::SOURCE_ROW:
-			slot.reading = figure->unit == logic::ValueUnit::MILLISECONDS ? Reading::SAMPLED_MEAN : Reading::AT_END;
-			break;
-		default:
-			break;
-	}
+	slot.reading = reading_of(*figure);
 	hold_.need(*figure, *host_.ptr());
 	slot.figure = std::move(*figure);
 	slots_.push_back(std::move(slot));

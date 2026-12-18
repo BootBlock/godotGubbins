@@ -125,6 +125,22 @@ void RuleEngine::load(std::span<const RuleSpec> specs, const RuleOverrides &over
 		if (!evidence_known) {
 			continue;
 		}
+		if (!spec.verify.empty()) {
+			Program verify;
+			if (compile(spec.verify, ExpressionKind::TRIGGER, metrics, verify, error)) {
+				rule.verify_sustain_usec = verify.sustain_usec > 0 ? verify.sustain_usec : rule.trigger.sustain_usec;
+				rule.verify = std::move(verify);
+				rule.verify_state = ProgramState(rule.verify, interval_usec);
+			} else {
+				// The rule loads without it: the fault is its guidance's, reported once however many rules share it.
+				LoadProblem problem{ spec.verify_owner, "verify", error.column, error.reason };
+				if (std::none_of(problems_.begin(), problems_.end(), [&problem](const LoadProblem &known) {
+						return known.rule_id == problem.rule_id && known.field == problem.field;
+					})) {
+					problems_.push_back(std::move(problem));
+				}
+			}
+		}
 		rule.evidence_values.assign(rule.evidence_slots.size(), UNMEASURED);
 		rule.trigger_state = ProgramState(rule.trigger, interval_usec);
 		rule.cost_state = ProgramState(rule.cost, interval_usec);
@@ -169,6 +185,21 @@ std::span<const RuleEvent> RuleEngine::evaluate(std::span<const double> metrics,
 		if (change != FindingChange::NONE) {
 			events_.push_back(RuleEvent{ index, change });
 		}
+		if (!rule.verify.ops.empty()) {
+			const bool fixed = holds(diagnose::evaluate(rule.verify, rule.verify_state, metrics, now_usec));
+			if (change == FindingChange::RAISED) {
+				rule.verifying = false;
+			} else if (change == FindingChange::RESOLVED) {
+				// The watch starts with the next window: the one that resolved it is the trigger's.
+				rule.verifying = true;
+				rule.verification.clear();
+			} else if (rule.verifying &&
+					rule.verification.update(fixed, window_start_usec, now_usec, rule.verify_sustain_usec) ==
+							FindingChange::RAISED) {
+				rule.verifying = false;
+				events_.push_back(RuleEvent{ index, FindingChange::VERIFIED });
+			}
+		}
 	}
 	rank();
 	return events_;
@@ -207,6 +238,10 @@ void RuleEngine::carry_from(const RuleEngine &earlier) {
 		rule.sustain = before.sustain;
 		rule.held = before.held;
 		rule.cost_ms = before.cost_ms;
+		if (!rule.verify.ops.empty()) {
+			rule.verifying = before.verifying;
+			rule.verification = before.verification;
+		}
 		if (before.evidence_values.size() == rule.evidence_values.size()) {
 			rule.evidence_values = before.evidence_values;
 		}

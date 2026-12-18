@@ -45,15 +45,21 @@ public:
 	void hold(bool held) override;
 	void tick(std::int64_t now_usec) override;
 	void read(std::span<double> values, std::int64_t now_usec) override;
+	/// The last verdict of the "Bound by" feed its figures hold (a rule that reads `bound_by.<cause>`), or empty where
+	/// they hold none or it has not judged yet.
+	godot::String verdict() const override;
 
-private:
-	/// How a slot is read over a window.
+	/// How a metric is read over a window.
 	enum class Reading : std::uint8_t {
 		AT_END, ///< Read once, at the window's end.
 		FRAME_MEAN, ///< The mean of a part over the frames timed in the window.
 		FRAMES_PER_SECOND, ///< From the window's mean frame.
 		SAMPLED_MEAN, ///< Sampled at the frame rate of figures and meaned.
 	};
+	/// How `figure` is read as a metric: the one map, which a prompt that says how each figure was measured reads too.
+	static Reading reading_of(const Figure &figure);
+
+private:
 
 	struct Slot {
 		std::string id;

@@ -25,6 +25,7 @@ namespace {
 
 const char *const SIGNAL_RAISED = "finding_raised";
 const char *const SIGNAL_RESOLVED = "finding_resolved";
+const char *const SIGNAL_VERIFIED = "finding_verified";
 const char *const SIGNAL_PROCESS = "process_frame";
 
 int64_t now_usec() {
@@ -44,6 +45,7 @@ void GubbinsDiagnosis::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("reload"), &GubbinsDiagnosis::reload);
 	ClassDB::bind_method(D_METHOD("evaluate", "now_usec"), &GubbinsDiagnosis::evaluate);
 	ClassDB::bind_method(D_METHOD("get_findings"), &GubbinsDiagnosis::get_findings);
+	ClassDB::bind_method(D_METHOD("get_verifying"), &GubbinsDiagnosis::get_verifying);
 	ClassDB::bind_method(D_METHOD("get_rule_ids"), &GubbinsDiagnosis::get_rule_ids);
 	ClassDB::bind_method(D_METHOD("get_skipped_ids"), &GubbinsDiagnosis::get_skipped_ids);
 	ClassDB::bind_method(D_METHOD("get_problems"), &GubbinsDiagnosis::get_problems);
@@ -53,6 +55,8 @@ void GubbinsDiagnosis::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_metrics"), &GubbinsDiagnosis::get_metrics);
 	ClassDB::bind_method(D_METHOD("set_probes", "probes"), &GubbinsDiagnosis::set_probes);
 	ClassDB::bind_method(D_METHOD("get_probes"), &GubbinsDiagnosis::get_probes);
+	ClassDB::bind_method(D_METHOD("set_verify_source", "source"), &GubbinsDiagnosis::set_verify_source);
+	ClassDB::bind_method(D_METHOD("get_verify_source"), &GubbinsDiagnosis::get_verify_source);
 
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "rules", godot::PROPERTY_HINT_ARRAY_TYPE, "GubbinsRule"), "set_rules",
 			"get_rules");
@@ -62,10 +66,15 @@ void GubbinsDiagnosis::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "probes", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsProbes",
 						 godot::PROPERTY_USAGE_NONE),
 			"set_probes", "get_probes");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "verify_source", godot::PROPERTY_HINT_RESOURCE_TYPE,
+						 "GubbinsVerifySource", godot::PROPERTY_USAGE_NONE),
+			"set_verify_source", "get_verify_source");
 
 	ADD_SIGNAL(godot::MethodInfo(SIGNAL_RAISED,
 			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
 	ADD_SIGNAL(godot::MethodInfo(SIGNAL_RESOLVED,
+			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
+	ADD_SIGNAL(godot::MethodInfo(SIGNAL_VERIFIED,
 			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
 	BIND_CONSTANT(INTERVAL_USEC);
 }
@@ -146,7 +155,19 @@ void GubbinsDiagnosis::ensure_loaded() {
 	}
 	if (!loaded_ || stale_ || catalogue_revision_ != figure_catalogue_revision()) {
 		reload();
+		return;
 	}
+	// The guidance's verify clauses compile with the rules: a guidebook reloaded, or one installed or gone, reloads.
+	const godot::Ref<GubbinsVerifySource> source = serving_verify_source();
+	if (source != loaded_verify_source_ || (source.is_valid() && source->get_revision() != verify_revision_)) {
+		reload();
+	}
+}
+
+godot::Ref<GubbinsVerifySource> GubbinsDiagnosis::serving_verify_source() const {
+	const godot::Ref<GubbinsVerifySource> source =
+			verify_source_.is_valid() ? verify_source_ : GubbinsVerifySource::get_installed();
+	return source.is_valid() && source->serves() ? source : godot::Ref<GubbinsVerifySource>();
 }
 
 void GubbinsDiagnosis::reload() {
@@ -176,6 +197,28 @@ void GubbinsDiagnosis::reload() {
 	for (const godot::Ref<GubbinsRule> &rule : collected.rules) {
 		specs.push_back(rule->to_spec());
 	}
+	// Each rule's guidance's verify clause, where a verify source serves: a rule whose guidance it does not know is
+	// reported (the last rule of each id, the one that loads), and loads without one.
+	loaded_verify_source_ = serving_verify_source();
+	verify_revision_ = loaded_verify_source_.is_valid() ? loaded_verify_source_->get_revision() : 0;
+	if (loaded_verify_source_.is_valid()) {
+		for (std::size_t index = 0; index < specs.size(); ++index) {
+			const godot::StringName guidance_id = collected.rules[index]->get_guidance_id();
+			const bool replaced = std::any_of(specs.begin() + static_cast<std::ptrdiff_t>(index) + 1, specs.end(),
+					[&specs, index](const diagnose::RuleSpec &later) { return later.id == specs[index].id; });
+			if (guidance_id.is_empty() || replaced) {
+				continue;
+			}
+			const GubbinsVerifySource::Clause clause = loaded_verify_source_->verify_clause(guidance_id);
+			if (!clause.known) {
+				problems_.push_back(diagnose::LoadProblem{ specs[index].id, "guidance_id", 0,
+						"names no guidance '" + utf8_of(godot::String(guidance_id)) + "'" });
+				continue;
+			}
+			specs[index].verify = utf8_of(clause.text);
+			specs[index].verify_owner = utf8_of(godot::String(guidance_id));
+		}
+	}
 
 	MetricFeed &metrics = feed();
 	metrics.hold(false);
@@ -189,6 +232,7 @@ void GubbinsDiagnosis::reload() {
 	// Each rule's resource (the last of its id, as the engine keeps the last) and its standing finding, carried over.
 	std::vector<godot::Ref<GubbinsRule>> resources(loaded.rule_count());
 	std::vector<godot::Ref<GubbinsFinding>> findings(loaded.rule_count());
+	std::vector<godot::Ref<GubbinsFinding>> verifying(loaded.rule_count());
 	for (std::size_t index = 0; index < loaded.rule_count(); ++index) {
 		const godot::String id = string_of(loaded.rule(index).id);
 		for (const godot::Ref<GubbinsRule> &rule : collected.rules) {
@@ -199,6 +243,9 @@ void GubbinsDiagnosis::reload() {
 		const std::optional<std::size_t> before = engine_.find(loaded.rule(index).id);
 		if (before.has_value() && *before < findings_.size() && loaded.rule(index).sustain.raised()) {
 			findings[index] = findings_[*before];
+		}
+		if (before.has_value() && *before < verifying_.size() && loaded.rule(index).verifying) {
+			verifying[index] = verifying_[*before];
 		}
 	}
 	// A standing finding whose rule is gone (removed, turned off, or no longer applying) is resolved, never dropped:
@@ -212,10 +259,11 @@ void GubbinsDiagnosis::reload() {
 	engine_ = std::move(loaded);
 	loaded_rules_ = std::move(resources);
 	findings_ = std::move(findings);
+	verifying_ = std::move(verifying);
 	values_.assign(metrics.slot_count(), std::numeric_limits<double>::quiet_NaN());
 	problems_.insert(problems_.end(), engine_.problems().begin(), engine_.problems().end());
 	for (const diagnose::LoadProblem &problem : problems_) {
-		ERR_PRINT("godotGubbins: a rule did not load: " + string_of(problem.message()));
+		ERR_PRINT("godotGubbins: a rule, an override or a guidance has a fault: " + string_of(problem.message()));
 	}
 	if (held) {
 		metrics.hold(true);
@@ -253,12 +301,21 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 				evidence[ids[static_cast<int64_t>(slot)]] = rule.evidence_values[slot];
 			}
 			findings_[event.rule] = GubbinsFinding::raised(string_of(rule.id), resource,
-					static_cast<GubbinsRule::Severity>(rule.severity), rule.cost_ms, evidence, now);
+					static_cast<GubbinsRule::Severity>(rule.severity), rule.cost_ms, evidence, metrics.verdict(), now);
+			// Raised again before its fix was verified: the earlier finding is never verified.
+			verifying_[event.rule].unref();
 			emitted.emplace_back(SIGNAL_RAISED, findings_[event.rule]);
 		} else if (event.change == diagnose::FindingChange::RESOLVED && findings_[event.rule].is_valid()) {
 			findings_[event.rule]->resolve(now);
 			emitted.emplace_back(SIGNAL_RESOLVED, findings_[event.rule]);
+			if (rule.verifying) {
+				verifying_[event.rule] = findings_[event.rule];
+			}
 			findings_[event.rule].unref();
+		} else if (event.change == diagnose::FindingChange::VERIFIED && verifying_[event.rule].is_valid()) {
+			verifying_[event.rule]->verify(now);
+			emitted.emplace_back(SIGNAL_VERIFIED, verifying_[event.rule]);
+			verifying_[event.rule].unref();
 		}
 	}
 	for (std::size_t index = 0; index < findings_.size(); ++index) {
@@ -279,6 +336,16 @@ godot::TypedArray<GubbinsFinding> GubbinsDiagnosis::get_findings() const {
 		}
 	}
 	return ranked;
+}
+
+godot::TypedArray<GubbinsFinding> GubbinsDiagnosis::get_verifying() const {
+	godot::TypedArray<GubbinsFinding> watched;
+	for (const godot::Ref<GubbinsFinding> &finding : verifying_) {
+		if (finding.is_valid()) {
+			watched.push_back(finding);
+		}
+	}
+	return watched;
 }
 
 godot::PackedStringArray GubbinsDiagnosis::get_rule_ids() {
@@ -323,6 +390,11 @@ void GubbinsDiagnosis::set_metrics(const godot::Ref<GubbinsScriptedMetrics> &met
 	if (holders_.on()) {
 		reload();
 	}
+}
+
+void GubbinsDiagnosis::set_verify_source(const godot::Ref<GubbinsVerifySource> &source) {
+	verify_source_ = source;
+	stale_ = true;
 }
 
 void GubbinsDiagnosis::set_probes(const godot::Ref<GubbinsProbes> &probes) {
