@@ -134,6 +134,23 @@ target_link_libraries(gubbins_capture_logic PUBLIC gubbins_logic Threads::Thread
 godot_native_cxx(gubbins_capture_logic LIBRARY)
 godot_native_warnings(gubbins_capture_logic)
 
+# The counters module's logic that needs no engine (a reading of the counters and why one has no value, the holds and
+# the first rate dropped, the processor shares, and the graphics engines' instances and load): a static library of its
+# own, over the core's (the worker reading), linked into the extension when the module is built and always into the
+# native tests.
+add_library(
+    gubbins_counters_logic STATIC
+    src/modules/counters/logic/counter_reading.cpp
+    src/modules/counters/logic/counter_reading.h
+    src/modules/counters/logic/cpu_share.h
+    src/modules/counters/logic/gpu_engines.cpp
+    src/modules/counters/logic/gpu_engines.h
+)
+target_include_directories(gubbins_counters_logic PUBLIC src)
+target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)
+godot_native_cxx(gubbins_counters_logic LIBRARY)
+godot_native_warnings(gubbins_counters_logic)
+
 # Every module is compiled into this one library.
 add_library(gubbins SHARED)
 godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addons/gubbins/bin")
