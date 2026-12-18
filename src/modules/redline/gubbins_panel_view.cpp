@@ -30,6 +30,8 @@ constexpr float MARKER_RADIUS = 2.5f;
 constexpr float SCROLL_LINES = 3.0f;
 constexpr float MINIMUM_WIDTH = 240.0f;
 constexpr float MINIMUM_HEIGHT = 160.0f;
+/// How far left of the worst cost the footer's mean cost ends, in value widths.
+constexpr float FOOTER_MEAN_SHIFT = 0.75f;
 
 } // namespace
 
@@ -266,7 +268,7 @@ void GubbinsPanelView::write_footer(FooterCell cell) {
 			? footer_worst_.show_value(static_cast<double>(get_self_time_worst_usec()) / 1000.0,
 					  logic::ValueUnit::MILLISECONDS, 3, shown, text_style(), right)
 			: footer_mean_.show_value(get_self_time_mean_usec() / 1000.0, logic::ValueUnit::MILLISECONDS, 3, shown,
-					  text_style(), right - value_width() * 0.75f);
+					  text_style(), right - value_width() * FOOTER_MEAN_SHIFT);
 	if (wrote) {
 		count_text_write();
 	}
@@ -406,8 +408,12 @@ int64_t GubbinsPanelView::own_draw_item_count() const {
 }
 
 godot::Vector2 GubbinsPanelView::_get_minimum_size() const {
-	const float width = scaled(PADDING) * 3.0f + widest_label() + value_width();
-	return godot::Vector2(std::max(scaled(MINIMUM_WIDTH), width), scaled(MINIMUM_HEIGHT));
+	const float padding = scaled(PADDING);
+	// A row: its label and its value, a padding apart, inside the side paddings.
+	const float rows = padding * 3.0f + widest_label() + value_width();
+	// The footer: its label and its two values, a padding apart; the values end two paddings from the right edge.
+	const float footer = padding * 4.0f + footer_label_.width() + value_width() * (1.0f + FOOTER_MEAN_SHIFT);
+	return godot::Vector2(std::max({ scaled(MINIMUM_WIDTH), rows, footer }), scaled(MINIMUM_HEIGHT));
 }
 
 } // namespace gubbins

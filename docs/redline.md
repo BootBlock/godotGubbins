@@ -13,8 +13,9 @@ var layer := CanvasLayer.new()
 add_child(layer)
 
 var panel := GubbinsPanelView.new()
-panel.position = Vector2(16, 16)
-panel.size = Vector2(440, 760)
+panel.size.x = 440
+# The window's height less a 16-pixel margin, following the window as it resizes.
+panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE, Control.PRESET_MODE_KEEP_WIDTH, 16)
 layer.add_child(panel)
 
 var overlay := GubbinsOverlay.new()

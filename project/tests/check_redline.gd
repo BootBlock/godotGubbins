@@ -5,7 +5,8 @@
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
 ## row again instead of its glyph batch; a board whose glyph layers pile up as it is restyled (text that keeps a layer
-## of an old font size drawn); and a font the batch cannot draw (MSDF) that leaves its rows undrawn.
+## of an old font size drawn); a font the batch cannot draw (MSDF) that leaves its rows undrawn; and a panel whose
+## minimum width leaves out its footer, so the footer's label runs into its costs.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -27,6 +28,15 @@ const WIDE_RATE_HZ := 4.0
 const SPREAD_SECONDS := 1.5
 ## The sizes a restyle check scales a board to, ending at the size it started at.
 const RESTYLE_SCALES := [1.5, 2.0, 1.25, 1.0]
+## The footer's label, and a translation of it far wider than any row's label.
+const FOOTER_KEY := &"Panel cost, mean and worst"
+const LONG_FOOTER := "The panel's own cost a frame, its mean and its worst over the last ten seconds"
+
+
+## A host that translates the footer's label to `LONG_FOOTER` and keeps every other key.
+class LongFooterHost extends GubbinsHost:
+	func _translate(key: StringName) -> String:
+		return LONG_FOOTER if key == FOOTER_KEY else String(key)
 
 
 ## A source of two rows: constant values, or values that change every sample.
@@ -96,6 +106,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_draw_items(checks, tree)
 	await _check_restyle(checks, tree)
 	await _check_msdf_fallback(checks, tree)
+	await _check_footer_fits(checks, tree)
 
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
@@ -412,6 +423,22 @@ func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
 			+ "(%d items)" % overlay.get_draw_item_count())
 	overlay.free()
 	GubbinsFigures.unregister_source(&"msdf")
+
+
+## A panel is never narrower than its footer: its minimum width holds the footer's label, which a host may translate
+## to anything, beside its two costs, so the label cannot run into them at any scale.
+func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
+	GubbinsHost.install(LongFooterHost.new())
+	var panel := GubbinsPanelView.new()
+	panel.ui_scale = 1.5
+	tree.root.add_child(panel)
+	await Checks.frames(tree, 2)
+	var size := roundi(panel.get_theme_font_size(&"font_size") * panel.ui_scale)
+	var label := panel.get_theme_font(&"font").get_string_size(LONG_FOOTER, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var minimum := panel.get_combined_minimum_size().x
+	checks.expect(minimum > label, "a panel is wider than its footer's label (%.0f px; label %.0f px)" % [minimum, label])
+	panel.free()
+	GubbinsHost.install(null)
 
 
 ## The first `count` row ids of a `WideSource` registered as `key`.

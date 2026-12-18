@@ -34,6 +34,9 @@ const LAP_S := 20.0
 ## The plan's peak target for the board's own time a frame, and how many frames over it the report lists.
 const PEAK_TARGET_USEC := 50
 const OVER_PEAK_LISTED := 32
+## The panel's width, and its margin from the window's edges, in pixels.
+const PANEL_WIDTH := 440.0
+const PANEL_MARGIN := 16
 
 @onready var _camera: Camera3D = %Camera
 @onready var _props: Node3D = %Props
@@ -171,8 +174,9 @@ func _make_redline() -> void:
 		_board = GubbinsOverlay.new()
 	else:
 		var panel := GubbinsPanelView.new()
-		panel.position = Vector2(16, 16)
-		panel.size = Vector2(440, 760)
+		# The panel spans the window's height less a margin, so a capture shows its footer.
+		panel.size.x = PANEL_WIDTH
+		panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE, Control.PRESET_MODE_KEEP_WIDTH, PANEL_MARGIN)
 		panel.current_tab = _tab
 		_board = panel
 	_board.ui_scale = _ui_scale
