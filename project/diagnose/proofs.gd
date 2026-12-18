@@ -5,7 +5,7 @@
 ## every machine), which only the windowed run shows crosses its threshold.
 ##
 ## A proof whose rule reads only counts and settings runs headless in the checks (`tests/check_diagnose_scenes.gd`),
-## where it is deterministic; one whose rule reads a time or a figure of the GPU runs windowed, for a short fixed time,
+## where it is deterministic; one whose rule reads a time or a figure of the GPU runs windowed, for the proof horizon,
 ## in `run_proofs.gd`, the deferred measurement of a release.
 extends RefCounted
 
@@ -17,20 +17,19 @@ const CLEAN := "res://diagnose/clean.tscn"
 ## against and GPU-COMPILE-001's cost reads.
 const PROOF_BUDGETS := "res://diagnose/proof_budgets.tres"
 
-## Each proof: its scene, the rules it must fire, whether it runs headless (its rules read only counts and settings),
-## and the seconds a windowed run gives it (past its rule's sustain window, and past the walk of the tree and the
-## "Bound by" verdict where its rule reads them).
+## Each proof: its scene, the rules it must fire, and whether it runs headless (its rules read only counts and
+## settings). Every scene runs for the proof horizon (HORIZON_SECONDS), headless or windowed.
 const PROOFS: Array[Dictionary] = [
-	{"scene": "res://diagnose/script_heavy.tscn", "fires": ["CPU-SCRIPT-001"], "headless": false, "seconds": 8.0},
-	{"scene": "res://diagnose/nodes_processing.tscn", "fires": ["CPU-NODES-001"], "headless": true, "seconds": 8.0},
-	{"scene": "res://diagnose/pipeline_compiles.tscn", "fires": ["GPU-COMPILE-001"], "headless": false, "seconds": 8.0},
-	{"scene": "res://diagnose/draw_calls.tscn", "fires": ["CPU-DRAWCALLS-001"], "headless": false, "seconds": 10.0},
-	{"scene": "res://diagnose/shadows.tscn", "fires": ["GPU-SHADOW-001"], "headless": false, "seconds": 8.0},
-	{"scene": "res://diagnose/overdraw.tscn", "fires": ["GPU-FILL-001"], "headless": false, "seconds": 8.0},
-	{"scene": "res://diagnose/global_illumination.tscn", "fires": ["GPU-GI-001"], "headless": false, "seconds": 10.0},
-	{"scene": "res://diagnose/physics_jitter.tscn", "fires": ["PHYS-JITTER-001"], "headless": true, "seconds": 8.0},
-	{"scene": "res://diagnose/physics_cost.tscn", "fires": ["PHYS-COST-001"], "headless": false, "seconds": 8.0},
-	{"scene": "res://diagnose/leak.tscn", "fires": ["MEM-LEAK-001"], "headless": true, "seconds": 30.0},
+	{"scene": "res://diagnose/script_heavy.tscn", "fires": ["CPU-SCRIPT-001"], "headless": false},
+	{"scene": "res://diagnose/nodes_processing.tscn", "fires": ["CPU-NODES-001"], "headless": true},
+	{"scene": "res://diagnose/pipeline_compiles.tscn", "fires": ["GPU-COMPILE-001"], "headless": false},
+	{"scene": "res://diagnose/draw_calls.tscn", "fires": ["CPU-DRAWCALLS-001"], "headless": false},
+	{"scene": "res://diagnose/shadows.tscn", "fires": ["GPU-SHADOW-001"], "headless": false},
+	{"scene": "res://diagnose/overdraw.tscn", "fires": ["GPU-FILL-001"], "headless": false},
+	{"scene": "res://diagnose/global_illumination.tscn", "fires": ["GPU-GI-001"], "headless": false},
+	{"scene": "res://diagnose/physics_jitter.tscn", "fires": ["PHYS-JITTER-001"], "headless": true},
+	{"scene": "res://diagnose/physics_cost.tscn", "fires": ["PHYS-COST-001"], "headless": false},
+	{"scene": "res://diagnose/leak.tscn", "fires": ["MEM-LEAK-001"], "headless": true},
 ]
 
 ## Each render info figure and the pass and kind of count it reads of the main view.
@@ -47,14 +46,14 @@ const RENDER_PASSES := {
 ## The scene whose visible and shadow passes both draw, where the render passes are told apart.
 const SHADOWS := "res://diagnose/shadows.tscn"
 
-## The seconds the clean scene runs: as long as the slowest proof, so every rule had the time to fire.
-const CLEAN_SECONDS := 30.0
-## The seconds each headless proof and the headless clean scene run: past the last window at which any rule the
-## headless checks load can first be raised, so "it fires its rule and no other" covers every one of them. The last is
-## MEM-LEAK-001: its slope over 5 s needs six windows' values, so it is first known at window 6, and it must then hold
-## for 20 windows (6 to 25), so a cause present from the start raises it at window 25. Three windows more allow for the
-## scene's start.
-const HEADLESS_SECONDS := 28.0
+## The proof horizon: the seconds every proof scene and the clean scene run, headless and windowed, past the last
+## window at which any rule of the core pack can first be raised, so "it fires its rules and nothing else" (and the
+## clean scene's "nothing") covers every rule on every scene. The last is MEM-LEAK-001: its slope over 5 s needs six
+## windows' values, so it is first known at window 6, and it must then hold for 20 windows (6 to 25), so a cause present
+## from the start raises it at window 25; every other core rule is raised by window 3 (a 3 s sustain window, or a 1 s
+## slope held for 2 s), and the census's walk (every 2 s) and "Bound by" (2.5 s) are read well before. Three windows
+## more allow for the scene's start.
+const HORIZON_SECONDS := 28.0
 
 
 ## The rules the proofs fire, headless ones only when `headless`, in the order of PROOFS.

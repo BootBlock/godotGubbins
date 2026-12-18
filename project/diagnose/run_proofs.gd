@@ -1,5 +1,6 @@
-## The windowed proof of the core rule pack: runs each proof scene (proofs.gd) for its fixed time with a live diagnosis
-## of the core pack, then the clean scene, and prints which rules each one fired; then, on the shadows scene, checks
+## The windowed proof of the core rule pack: runs each proof scene (proofs.gd) for the proof horizon (proofs.gd,
+## HORIZON_SECONDS, past the last window at which any core rule can first be raised) with a live diagnosis of the core
+## pack, then the clean scene for as long, and prints which rules each one fired; then, on the shadows scene, checks
 ## that each render info figure reads its own pass of the main view (headless every pass reads 0, so only a run that
 ## draws can tell the passes apart). Exit code 0 when every scene fired its rules and nothing else, the clean scene
 ## fired none and every render info figure read its pass; 1 on a miss, a false fire, a figure read from another pass,
@@ -54,13 +55,13 @@ func _run() -> void:
 
 	var runs: Array[Dictionary] = []
 	runs.append_array(Proofs.PROOFS)
-	runs.append({"scene": Proofs.CLEAN, "fires": [], "seconds": Proofs.CLEAN_SECONDS})
+	runs.append({"scene": Proofs.CLEAN, "fires": []})
 	var failed := 0
 	for proof: Dictionary in runs:
 		var scene_path: String = proof["scene"]
 		if not only.is_empty() and scene_path.get_file().get_basename() != only:
 			continue
-		var fired := await _fired_in(scene_path, proof["seconds"])
+		var fired := await _fired_in(scene_path, Proofs.HORIZON_SECONDS)
 		var verdict := Proofs.verdict(PackedStringArray(proof["fires"]), fired)
 		print("%s: fired %s; %s" % [scene_path.get_file().get_basename(), fired,
 				"PASS" if verdict["passed"] else "FAIL (missed %s, false fires %s)" % [verdict["missed"],

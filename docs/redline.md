@@ -50,7 +50,7 @@ the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id,
   `frame.mean`, `frame.p99`, `frame.low_1` (the 1 % low) or `work.worst`;
 - a graph (`graph.frame`, `graph.work`, `graph.parts`) or a heading (`heading.timing`);
 - a figure another module adds while it runs, such as Diagnose's "Bound by" verdict (`bound_by`, the
-  first row of the shipped Overview; see [diagnose.md](diagnose.md));
+  second row of the shipped Overview, after its timing heading; see [diagnose.md](diagnose.md));
 - a row of your own source, `<key>/<row>` (see below).
 
 Redline needs only the core. Where the module that adds a figure is switched off or not built, a

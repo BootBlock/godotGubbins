@@ -1,8 +1,8 @@
 ## The core rule pack on real scenes, headless: each proof scene whose rule reads only counts and settings
 ## (diagnose/proofs.gd) runs in the tree under a live diagnosis of those rules, which must fire its rule and no other;
-## then the clean scene, which must fire none. Each runs for the same fixed horizon (proofs.gd, HEADLESS_SECONDS), past
-## the last window at which any of those rules can first be raised, so "no other" covers the slowest of them (the leak
-## rule) on every scene. Counts, not times, so the checks are deterministic. The regressions they catch: a count or
+## then the clean scene, which must fire none. Each runs for the proof horizon (proofs.gd, HORIZON_SECONDS), past the
+## last window at which any core rule can first be raised, so "no other" covers the slowest of them (the leak rule) on
+## every scene. Counts, not times, so the checks are deterministic. The regressions they catch: a count or
 ## setting rule that a real cause does not fire, or that a clean scene or another rule's scene fires; a census, a
 ## monitor or a setting the live figures read wrongly; and a scene that no longer causes its rule. The rules that read
 ## times and the GPU are proven windowed, by diagnose/run_proofs.gd.
@@ -28,11 +28,11 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	for proof: Dictionary in Proofs.PROOFS:
 		if not proof["headless"]:
 			continue
-		var fired := await _fired_in(tree, proof["scene"], rules, Proofs.HEADLESS_SECONDS)
+		var fired := await _fired_in(tree, proof["scene"], rules, Proofs.HORIZON_SECONDS)
 		var verdict := Proofs.verdict(PackedStringArray(proof["fires"]), fired)
 		checks.expect(verdict["passed"], "%s fires %s and nothing else (fired %s)" % [proof["scene"].get_file(),
 				proof["fires"], fired])
-	var clean := await _fired_in(tree, Proofs.CLEAN, rules, Proofs.HEADLESS_SECONDS)
+	var clean := await _fired_in(tree, Proofs.CLEAN, rules, Proofs.HORIZON_SECONDS)
 	checks.expect(clean.is_empty(), "the clean scene fires no rule (fired %s)" % clean)
 	Engine.max_fps = max_fps_before
 	GubbinsHost.install(host_before)

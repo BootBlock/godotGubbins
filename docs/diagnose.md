@@ -237,15 +237,18 @@ Every rule is proven on **fed figures** (`project/tests/check_core_rules.gd`, in
 model its cause raise it exactly when its sustain window has held, with the cost its table gives;
 the clean figures keep it quiet; a single window's spike does not raise it; and it resolves once its
 cause goes. Each also has a **real scene** (`project/diagnose/`, listed in `proofs.gd`) that causes
-it, a modest cause, and a clean scene that causes none; a scene whose rule reads a count or a rate is
-sized from the rule's threshold, one whose rule reads a time or the GPU is a chosen cause. Three of
-the scene proofs run now, headless, in CI; the other seven are written but **not yet run**: they
-need a window and a real GPU, and run in the deferred measurement block.
+it, a modest cause, and a clean scene that causes none. Every scene, headless or windowed, runs for
+the same **proof horizon** (`proofs.gd`, `HORIZON_SECONDS`, 28 seconds): past the last window at
+which any core rule can first be raised (the leak rule's, window 25), so a scene that must fire its
+rule and nothing else, or the clean scene that must fire nothing, is watched long enough for every
+rule to show a false fire. A scene whose rule reads a count or a rate is sized from the rule's
+threshold, one whose rule reads a time or the GPU is a chosen cause. Three of the scene proofs run
+now, headless, in CI; the other seven are written but **not yet run**: they need a window and a
+real GPU, and run in the deferred measurement block.
 
 - The rules that read only counts and settings (`CPU-NODES-001`, `PHYS-JITTER-001`,
   `MEM-LEAK-001`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
-  each scene, and the clean scene, runs for a fixed 28 seconds, past the last window at which any of
-  the three can first be raised (the leak rule's, window 25), and must fire its rule and no other;
+  each scene, and the clean scene, runs for the proof horizon and must fire its rule and no other;
   the clean scene none.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part
   of a release's measurement block (never on a shared runner):
@@ -254,10 +257,10 @@ need a window and a real GPU, and run in the deferred measurement block.
   godot --path project --script res://diagnose/run_proofs.gd [-- --only=<scene>]
   ```
 
-  It runs each scene for its fixed time (8 to 30 seconds) under a live diagnosis of the core pack,
-  with the host's budgets the proof budgets (`project/diagnose/proof_budgets.tres`: the shipped
-  budgets with the GPU's and each part's time budget halved or lower, and the frame budget kept at
-  16.67 ms, which "Bound by" judges against), prints the rules each scene fired, then checks on the
+  It runs each scene, and the clean scene, for the proof horizon under a live diagnosis of the core
+  pack, with the host's budgets the proof budgets (`project/diagnose/proof_budgets.tres`: the
+  shipped budgets with the GPU's and each part's time budget halved or lower, and the frame budget
+  kept at 16.67 ms, which "Bound by" judges against), prints the rules each scene fired, then checks on the
   shadows scene that each render pass figure reads its own pass (headless every pass reads 0). It
   exits 0 when every scene fired its rules and nothing else, the clean scene fired none and every
   pass figure read its pass; 1 on a miss, a false fire, a figure read from another pass, or a core

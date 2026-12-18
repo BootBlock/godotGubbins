@@ -143,7 +143,7 @@ jobs:
         run: '"$GODOT_BIN" --headless --path project --import'
       - name: Run the sample project's checks
         shell: bash
-        # About four minutes here: the headless scene proofs alone run four scenes 28 seconds each.
+        # The headless scene proofs run four scenes for the proof horizon (28 s each), plus the other checks.
         timeout-minutes: 8
         run: '"$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd'
       - name: Run the bench scene briefly
