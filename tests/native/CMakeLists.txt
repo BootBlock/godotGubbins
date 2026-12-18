@@ -22,6 +22,7 @@ add_executable(
     test_quad_layers.cpp
     test_quad_slots.cpp
     test_rate_clock.cpp
+    test_redactor.cpp
     test_refresh_spread.cpp
     test_rolling_stats.cpp
     test_rule_engine.cpp

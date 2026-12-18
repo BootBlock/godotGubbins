@@ -3,15 +3,14 @@
 #include <algorithm>
 #include <string>
 
-#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 
 #include "core/project_setting.h"
+#include "core/resource_packs.h"
 #include "core/text.h"
 
 namespace gubbins {
@@ -25,47 +24,23 @@ int version_part(const godot::Dictionary &info, const char *key) {
 } // namespace
 
 void declare_rule_settings() {
-	declare_setting(PACKS_SETTING, godot::PackedStringArray(), false, godot::PROPERTY_HINT_TYPE_STRING,
-			godot::String::num_int64(godot::Variant::STRING) + "/" + godot::String::num_int64(godot::PROPERTY_HINT_DIR) +
-					":");
+	declare_packs_setting(PACKS_SETTING);
 	declare_setting(OVERRIDES_SETTING, godot::Dictionary(), false);
 }
 
 godot::PackedStringArray configured_packs() {
-	godot::PackedStringArray packs;
-	packs.push_back(CORE_PACK);
-	packs.append_array(godot::ProjectSettings::get_singleton()->get_setting(PACKS_SETTING, godot::PackedStringArray()));
-	return packs;
+	return configured_packs(CORE_PACK, PACKS_SETTING);
 }
 
 CollectedRules collect_rules(const godot::PackedStringArray &packs) {
+	PackContents contents = collect_pack(packs, CORE_PACK, GubbinsRule::get_class_static());
 	CollectedRules collected;
-	godot::ResourceLoader *loader = godot::ResourceLoader::get_singleton();
-	for (const godot::String &pack : packs) {
-		const godot::String folder = pack.trim_suffix("/");
-		if (!godot::DirAccess::dir_exists_absolute(folder)) {
-			if (folder != CORE_PACK) {
-				collected.problems.push_back(diagnose::LoadProblem{ utf8_of(folder), "pack", 0,
-						"the pack folder does not exist" });
-			}
-			continue;
-		}
-		// The loader's listing, which an exported game's remapped and converted resources keep.
-		godot::PackedStringArray files = loader->list_directory(folder);
-		files.sort();
-		for (const godot::String &file : files) {
-			if (file.ends_with("/") || !(file.ends_with(".tres") || file.ends_with(".res"))) {
-				continue;
-			}
-			const godot::String path = folder.path_join(file);
-			const godot::Ref<GubbinsRule> rule = loader->load(path);
-			if (rule.is_null()) {
-				collected.problems.push_back(
-						diagnose::LoadProblem{ utf8_of(path), "pack", 0, "the file is not a GubbinsRule" });
-				continue;
-			}
-			collected.rules.push_back(rule);
-		}
+	collected.rules.reserve(contents.resources.size());
+	for (const godot::Ref<godot::Resource> &resource : contents.resources) {
+		collected.rules.push_back(resource);
+	}
+	for (const PackProblem &problem : contents.problems) {
+		collected.problems.push_back(diagnose::LoadProblem{ utf8_of(problem.path), "pack", 0, problem.reason });
 	}
 	return collected;
 }

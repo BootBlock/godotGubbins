@@ -16,8 +16,8 @@ option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)"
 add_subdirectory(extern/godot-cpp SYSTEM)
 
 # The core's logic that needs no engine (rings, statistics, the frame split and its totals, the "Bound by" verdict,
-# probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets and
-# adapter kinds): one static
+# probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets,
+# adapter kinds and the redactor): one static
 # library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
@@ -39,6 +39,8 @@ add_library(
     src/core/logic/quad_layers.h
     src/core/logic/quad_slots.h
     src/core/logic/rate_clock.h
+    src/core/logic/redactor.cpp
+    src/core/logic/redactor.h
     src/core/logic/refresh_spread.h
     src/core/logic/rolling_stats.cpp
     src/core/logic/rolling_stats.h
@@ -124,6 +126,8 @@ gubbins_module(
         src/core/gubbins_palette.h
         src/core/gubbins_probes.cpp
         src/core/gubbins_probes.h
+        src/core/gubbins_redactor.cpp
+        src/core/gubbins_redactor.h
         src/core/gubbins_run_stats.cpp
         src/core/gubbins_run_stats.h
         src/core/gubbins_sampler.cpp
@@ -133,6 +137,8 @@ gubbins_module(
         src/core/load_resource.h
         src/core/module_definition.h
         src/core/project_setting.h
+        src/core/resource_packs.cpp
+        src/core/resource_packs.h
         src/core/running_tree.h
         src/core/text.h
         src/core/variant_number.h
