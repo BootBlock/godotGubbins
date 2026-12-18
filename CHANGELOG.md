@@ -89,3 +89,8 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   minute's, and Redline's graphs mark each hitch, its tooltip naming its largest part and top scope.
   Every export now redacts each scope's name as a text of its own, so a path in one is taken out of
   the CSV's headings too. What the hitch recorder costs a game is not yet measured for this version.
+- Counters (experimental), its Windows half: `GubbinsCounters` and the figures `counter.<id>` (the
+  process's and the machine's processor use, the process's private and resident memory, the GPU's
+  load and the video memory used, budgeted and in total), read once a second on a worker thread and
+  only while held, each unavailable one with a fixed reason; the machine memory reader and it share
+  one worker reading. What Counters costs a game is not yet measured for this version.

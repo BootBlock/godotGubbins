@@ -151,6 +151,15 @@ target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_counters_logic LIBRARY)
 godot_native_warnings(gubbins_counters_logic)
 
+# The counters' reader of the platform: one file a platform, the only place its calls are made.
+if(WIN32)
+    set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_windows.cpp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_linux.cpp)
+else()
+    set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_unsupported.cpp)
+endif()
+
 # Every module is compiled into this one library.
 add_library(gubbins SHARED)
 godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addons/gubbins/bin")
@@ -158,7 +167,7 @@ godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addo
 target_sources(gubbins PRIVATE src/register_types.cpp src/register_types.h)
 target_include_directories(gubbins PRIVATE src addons/gubbins/include)
 target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}")
-# The machine memory reader runs on a thread of the library's own.
+# The machine memory reader and the counters' reader each run on a thread of the library's own.
 target_link_libraries(gubbins PRIVATE gubbins_logic Threads::Threads)
 
 gubbins_module(
@@ -326,6 +335,22 @@ gubbins_module(
         src/modules/capture/scope_helper_check.cpp
         src/modules/capture/scope_recorder.cpp
         src/modules/capture/scope_recorder.h
+)
+gubbins_module(
+    counters
+    DEPENDS core
+    LIBRARIES gubbins_counters_logic
+    SOURCES
+        ${GUBBINS_COUNTERS_PLATFORM}
+        src/modules/counters/counter_figures.cpp
+        src/modules/counters/counter_figures.h
+        src/modules/counters/counter_reader.cpp
+        src/modules/counters/counter_reader.h
+        src/modules/counters/counters_module.cpp
+        src/modules/counters/counters_settings.h
+        src/modules/counters/gubbins_counters.cpp
+        src/modules/counters/gubbins_counters.h
+        src/modules/counters/platform/counters_platform.h
 )
 gubbins_write_module_list()
 

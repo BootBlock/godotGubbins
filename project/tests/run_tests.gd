@@ -34,6 +34,7 @@ const GROUPS := [
 	"res://tests/check_findings_view.gd",
 	"res://tests/check_broken.gd",
 	"res://tests/check_capture.gd",
+	"res://tests/check_counters.gd",
 ]
 
 const Checks := preload("res://tests/checks.gd")

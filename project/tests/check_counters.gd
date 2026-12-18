@@ -1,0 +1,190 @@
+## Counters: the machine's and the process's counters. The regressions each check catches: the class, a method or a
+## counter's id not registered, or a counter missing from the figure catalogue; the worker started, or a read made,
+## while no counter is held; a held counter that never gets a value (the process's processor time, private and
+## resident memory) or reads 0; the machine's processor use neither read nor explained; a GPU or video memory figure
+## that reads a number, or no reason, on a run with no rendering adapter; reads that go on after the last holder let
+## go, or a value shown after it; a resident memory that differs from the operating system's own tool by more than a
+## tenth; another process's processor time unread, or an unreadable one with no reason; a reason that names the
+## graphics adapter or a system path; and the switched-off module, which must read nothing, start no worker and say
+## why for every counter.
+## Run with `-- --counters-off` (and `gubbins/modules/counters/enabled=false` in override.cfg) to check the
+## switched-off module instead.
+extends RefCounted
+
+const Checks := preload("res://tests/checks.gd")
+const Capture := preload("res://tests/check_capture.gd")
+const IDS := ["counter.process_cpu", "counter.machine_cpu", "counter.process_private", "counter.process_resident",
+		"counter.gpu_load", "counter.video_memory_used", "counter.video_memory_budget", "counter.video_memory_total"]
+const PROCESS_IDS := ["counter.process_cpu", "counter.process_private", "counter.process_resident"]
+const ADAPTER_IDS := ["counter.gpu_load", "counter.video_memory_used", "counter.video_memory_budget",
+		"counter.video_memory_total"]
+const METHODS := ["get_ids", "is_available", "get_value", "get_reason_code", "get_reason", "private_bytes_now",
+		"read_process", "is_reader_running", "get_read_count"]
+## The longest a held counter is given to read (its reads are a second apart, the rates' first dropped): a span to
+## watch, never a timing.
+const WAIT_MSEC := 5_000
+## How long a let-go reader is given to finish the read in flight, and then watched for no more.
+const SETTLE_MSEC := 1_500
+const QUIET_MSEC := 2_500
+## The most the resident memory may differ from the operating system's own tool's, as a share.
+const RESIDENT_TOLERANCE := 0.10
+
+
+func run(checks: Checks, tree: SceneTree) -> void:
+	_check_bindings(checks)
+	if OS.get_cmdline_user_args().has("--counters-off"):
+		await _check_switched_off(checks, tree)
+		return
+	checks.expect(GubbinsModules.is_enabled("counters"), "Counters runs by default")
+	for id: String in IDS:
+		checks.expect(GubbinsFigures.has(id), "%s is a figure" % id)
+		checks.expect(GubbinsFigures.get_ids().has(id), "the catalogue lists %s" % id)
+	await _check_unheld(checks, tree)
+	if GubbinsModules.is_enabled("redline"):
+		await _check_held(checks, tree)
+	_check_processes(checks)
+
+
+func _check_bindings(checks: Checks) -> void:
+	checks.expect(ClassDB.class_exists("GubbinsCounters"), "GubbinsCounters is registered")
+	for method: String in METHODS:
+		checks.expect(ClassDB.class_has_method("GubbinsCounters", method), "GubbinsCounters.%s is bound" % method)
+	checks.expect_eq(GubbinsCounters.get_ids(), PackedStringArray(IDS), "every counter's id is listed, in order")
+	checks.expect_eq(GubbinsCounters.get_reason_code("counter.not_one"), -1, "an id that is no counter's has no reason")
+
+
+## Nothing is read, and no worker started, while nothing holds a counter.
+func _check_unheld(checks: Checks, tree: SceneTree) -> void:
+	checks.expect(not GubbinsCounters.is_reader_running(), "no worker runs while no counter is held")
+	var count := GubbinsCounters.get_read_count()
+	await Checks.frames(tree, 3)
+	checks.expect(not GubbinsCounters.is_reader_running(), "no worker starts over frames with no counter held")
+	checks.expect_eq(GubbinsCounters.get_read_count(), count, "nothing is read with no counter held")
+	for id: String in IDS:
+		checks.expect_eq(GubbinsCounters.get_reason_code(id), GubbinsCounters.REASON_NOT_READ_YET,
+				"%s is not read while unheld" % id)
+		checks.expect(is_nan(GubbinsCounters.get_value(id)), "%s has no value while unheld" % id)
+
+
+## A panel that shows every counter holds them: the process's read within seconds, every other read or explained,
+## and nothing read once it closes.
+func _check_held(checks: Checks, tree: SceneTree) -> void:
+	var panel := Capture._panel_of(PackedStringArray(IDS))
+	tree.root.add_child(panel)
+	var started := Time.get_ticks_msec()
+	while not _all_settled(PROCESS_IDS) and Time.get_ticks_msec() - started < WAIT_MSEC:
+		await tree.process_frame
+	checks.expect(GubbinsCounters.is_reader_running(), "holding a counter starts the worker")
+	checks.expect(GubbinsCounters.get_read_count() > 0, "a held counter is read")
+	var supported := OS.get_name() == "Windows"
+	for id: String in PROCESS_IDS:
+		if supported:
+			checks.expect(GubbinsCounters.is_available(id), "%s is read within %d ms (%s)" % [id, WAIT_MSEC,
+					GubbinsCounters.get_reason(id)])
+			checks.expect(GubbinsCounters.get_value(id) > 0.0, "%s reads above 0 (%s)" % [id,
+					GubbinsCounters.get_value(id)])
+		else:
+			checks.expect_eq(GubbinsCounters.get_reason_code(id), GubbinsCounters.REASON_PLATFORM_UNSUPPORTED,
+					"%s says this platform has no reader yet" % id)
+	checks.expect(GubbinsCounters.is_available("counter.machine_cpu") or
+			not GubbinsCounters.get_reason("counter.machine_cpu").is_empty(),
+			"the machine's processor use is read or explained")
+	if DisplayServer.get_name() == "headless":
+		for id: String in ADAPTER_IDS:
+			checks.expect_eq(GubbinsCounters.get_reason_code(id),
+					GubbinsCounters.REASON_NO_RENDERING_ADAPTER if supported else
+					GubbinsCounters.REASON_PLATFORM_UNSUPPORTED, "%s has no adapter headless" % id)
+			checks.expect(not GubbinsCounters.get_reason(id).is_empty(), "%s says why" % id)
+	_check_reason_texts(checks)
+	if supported:
+		_check_resident(checks)
+
+	Capture._free_board(panel)
+	started = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < SETTLE_MSEC:
+		await tree.process_frame
+	var count := GubbinsCounters.get_read_count()
+	started = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < QUIET_MSEC:
+		await tree.process_frame
+	checks.expect_eq(GubbinsCounters.get_read_count(), count, "nothing is read once the last holder lets go")
+	for id: String in IDS:
+		checks.expect(is_nan(GubbinsCounters.get_value(id)), "%s shows no value once let go" % id)
+
+
+## Whether each of `ids` has a value or a reason other than not read yet.
+static func _all_settled(ids: Array) -> bool:
+	for id: String in ids:
+		if GubbinsCounters.get_reason_code(id) == GubbinsCounters.REASON_NOT_READ_YET:
+			return false
+	return true
+
+
+## No reason names the graphics adapter or a system path.
+func _check_reason_texts(checks: Checks) -> void:
+	var adapter := RenderingServer.get_video_adapter_name().strip_edges()
+	for id: String in IDS:
+		var reason := GubbinsCounters.get_reason(id)
+		checks.expect(adapter.is_empty() or not reason.contains(adapter), "%s's reason never names the adapter" % id)
+		for path in ["/sys", "/proc", ":\\", "/dev"]:
+			checks.expect(not reason.contains(path), "%s's reason names no system path (%s)" % [id, reason])
+
+
+## The resident memory is the operating system's own tool's (Task Manager's "memory", tasklist's), within a tenth.
+func _check_resident(checks: Checks) -> void:
+	var output: Array = []
+	var pid := OS.get_process_id()
+	var code := OS.execute("tasklist", ["/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH"], output)
+	var resident := GubbinsCounters.get_value("counter.process_resident")
+	checks.expect_eq(code, 0, "tasklist runs")
+	if code != 0 or output.is_empty():
+		return
+	# The last field is the memory in KiB, its digits grouped as the machine's locale writes them ("123,456 K").
+	var fields := String(output[0]).strip_edges().split("\",\"")
+	var digits := ""
+	for character in fields[fields.size() - 1]:
+		if character >= "0" and character <= "9":
+			digits += character
+	checks.expect(not digits.is_empty(), "tasklist gives the process's memory (%s)" % output[0])
+	if digits.is_empty():
+		return
+	var tool_bytes := float(digits.to_int()) * 1024.0
+	checks.expect(absf(resident - tool_bytes) <= tool_bytes * RESIDENT_TOLERANCE,
+			"the resident memory (%d) is tasklist's (%d) within a tenth" % [resident, tool_bytes])
+
+
+## A process's processor time and operations, and the process's private bytes now.
+func _check_processes(checks: Checks) -> void:
+	var own := GubbinsCounters.read_process(OS.get_process_id())
+	var bad := GubbinsCounters.read_process(-1)
+	checks.expect(not String(bad["reason"]).is_empty(), "a process that cannot be read says why")
+	checks.expect_eq(float(bad["processor_seconds"]), -1.0, "and has no processor time")
+	if OS.get_name() != "Windows":
+		checks.expect(not String(own["reason"]).is_empty(), "this platform says it cannot read a process yet")
+		return
+	checks.expect(String(own["reason"]).is_empty(), "the game's own process is read (%s)" % own["reason"])
+	checks.expect(float(own["processor_seconds"]) >= 0.0, "its processor time is read")
+	checks.expect(int(own["operations"]) >= 0, "its operations are read")
+	checks.expect(GubbinsCounters.private_bytes_now() > 0, "the private bytes are read now")
+
+
+## With Counters off, nothing is read, no worker starts, and every counter says the module is off.
+func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
+	checks.expect(not GubbinsModules.is_enabled("counters"), "Counters is switched off")
+	for id: String in IDS:
+		checks.expect(not GubbinsFigures.has(id), "%s is no figure" % id)
+		checks.expect_eq(GubbinsFigures.get_missing_module(id), "counters", "%s is left out quietly" % id)
+		checks.expect_eq(GubbinsCounters.get_reason_code(id), GubbinsCounters.REASON_MODULE_OFF,
+				"%s says the module is off" % id)
+		checks.expect(not GubbinsCounters.get_reason(id).is_empty(), "%s says why" % id)
+		checks.expect(is_nan(GubbinsCounters.get_value(id)), "%s has no value" % id)
+	checks.expect_eq(GubbinsCounters.private_bytes_now(), -1, "no private bytes are read")
+	checks.expect(not String(GubbinsCounters.read_process(OS.get_process_id())["reason"]).is_empty(),
+			"no process is read")
+	if GubbinsModules.is_enabled("redline"):
+		var overlay := Capture._overlay_of(PackedStringArray(IDS))
+		tree.root.add_child(overlay)
+		await Checks.frames(tree, 3)
+		Capture._free_board(overlay)
+	checks.expect(not GubbinsCounters.is_reader_running(), "no worker starts")
+	checks.expect_eq(GubbinsCounters.get_read_count(), 0, "nothing is read")
