@@ -5,7 +5,8 @@
 // instead of cost, or with an unmeasured cost first; an override that does not turn a rule off or on or change its
 // severity, or one naming no rule that passes in silence; a rule loaded on a renderer, platform or engine it does not
 // target; a faulty rule that loads anyway, or whose fault does not name the rule, the field and the column; a second
-// rule of the same id that does not replace the first; and a reload that raises again what already stands.
+// rule of the same id that does not replace the first, or that leaves the first's load fault reported; and a reload
+// that raises again what already stands.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -264,6 +265,19 @@ TEST_CASE("a later rule of the same id replaces the earlier in its place") {
 	CHECK(engine.rule(1).severity == Severity::INFO);
 	scripted.set("gpu", 50.0);
 	CHECK(at_second(engine, scripted, 1).size() == 2); // the replaced trigger (gpu > 1) is gone
+}
+
+TEST_CASE("a rule that replaces a faulty one of the same id drops the fault") {
+	ScriptedMetrics scripted = metrics();
+	std::vector<RuleSpec> specs{ spec("SHARED", "gpu >"), spec("OTHER", "nothing_known > 1"),
+		spec("SHARED", "gpu > 1") };
+	RuleEngine engine;
+	engine.load(specs, {}, desktop(), scripted, SECOND);
+	REQUIRE(engine.rule_count() == 1);
+	CHECK(engine.rule(0).id == "SHARED");
+	// The first SHARED's trigger fault went with it; the other rule's fault stands.
+	REQUIRE(engine.problems().size() == 1);
+	CHECK(engine.problems()[0].rule_id == "OTHER");
 }
 
 TEST_CASE("a reload carries each standing finding over by id") {

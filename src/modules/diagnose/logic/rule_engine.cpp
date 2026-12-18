@@ -79,12 +79,14 @@ void RuleEngine::load(std::span<const RuleSpec> specs, const RuleOverrides &over
 			problems_.push_back(LoadProblem{ spec.id, "id", 0, "a rule needs an id" });
 			continue;
 		}
-		// A later spec of the same id replaces the earlier, whether or not it loads.
+		// A later spec of the same id replaces the earlier, whether or not it loads: its rule, its skip and its load
+		// problems all go.
 		const std::optional<std::size_t> earlier = find(spec.id);
 		if (earlier.has_value()) {
 			rules_.erase(rules_.begin() + static_cast<std::ptrdiff_t>(*earlier));
 		}
 		std::erase(skipped_, spec.id);
+		std::erase_if(problems_, [&spec](const LoadProblem &problem) { return problem.rule_id == spec.id; });
 		const RuleOverride *override_found = override_of(overrides, spec.id);
 		const bool enabled = override_found != nullptr && override_found->enabled.has_value() ?
 				*override_found->enabled :
