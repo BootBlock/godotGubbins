@@ -30,8 +30,6 @@ public:
 	ThreadPlaces(const ThreadPlaces &) = delete;
 	ThreadPlaces &operator=(const ThreadPlaces &) = delete;
 
-	std::size_t count() const { return taken_.size(); }
-
 	/// Whether a thread of `standing`, which holds no place, asks for one: it never asked, or a place has been given
 	/// back since it was refused. No lock.
 	bool may_ask(const Standing &standing) const {

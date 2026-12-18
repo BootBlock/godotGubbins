@@ -40,7 +40,6 @@ public:
 		}
 	}
 
-	bool empty() const { return listeners_.empty(); }
 	/// The listeners listed, those removed during a telling not yet swept included.
 	std::size_t size() const { return listeners_.size(); }
 
