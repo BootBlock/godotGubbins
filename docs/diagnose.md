@@ -4,7 +4,8 @@ Diagnose says what limits your game and recognises common performance problems w
 has two parts: the **"Bound by"** verdict, which Redline's panel shows on its Overview, and the
 **rules engine**, which evaluates rules (text resources you can read, change and add to) over the
 game's figures and raises a finding when one fires. Stability: **experimental** (its API may change
-before 1.0). The guidance that explains each finding, and the prompts built from it, come later.
+before 1.0). The guidance that explains each finding, verifies its fix and builds a prompt from it is
+Guide's ([guide.md](guide.md)).
 
 ## "Bound by"
 
@@ -67,8 +68,11 @@ diagnosis.acquire() # starts it; release() stops it
 A finding is **raised** when its rule's trigger has held for the rule's sustain window, and
 **resolved** when it has not held for as long; one window the other way breaks a run, so a single
 spike neither raises nor resolves one. `finding_raised` and `finding_resolved` hand on the
-`GubbinsFinding` (its rule, severity, cost, evidence, and when it was raised and resolved), and
-`get_findings()` lists the standing ones, costliest first.
+`GubbinsFinding` (its rule, severity, cost, evidence, the "Bound by" verdict as it was raised, and
+when it was raised and resolved), and `get_findings()` lists the standing ones, costliest first.
+While Guide runs, a resolved finding whose guidance has a verify clause is watched
+(`get_verifying()`) until the clause has held for its sustain window, then verified
+(`finding_verified`; see [guide.md](guide.md)).
 
 Held like a probe (`acquire`, `release`), a diagnosis does no work at all until it is held or after
 its last holder lets go: no frame signal, no probe, no source shown. Held, it holds only what its
@@ -95,7 +99,7 @@ A rule is a `GubbinsRule`, a text `.tres`:
 | `severity` | `SEVERITY_INFO`, `SEVERITY_WARNING` (the default) or `SEVERITY_CRITICAL`. |
 | `cost` | What a finding costs in milliseconds, its excess over the budget, such as `max(0, gpu - budget.gpu_ms)`. Findings are ranked by it; a finding with no cost ranks last. |
 | `evidence` | The metric ids whose values are captured when it is raised. |
-| `guidance_id` | The id of the guidance that explains it (the guidance itself comes later). |
+| `guidance_id` | The id of the guidance that explains it ([guide.md](guide.md)). While Guide runs, an id that names no guidance is reported. |
 | `enabled` | Whether it runs by default. |
 
 ```
@@ -226,10 +230,10 @@ two for `GPU-COMPILE-001` and twenty for the leak rule.
 | `PHYS-COST-001` | `physics.mean > budget.physics_ms for 3s` | The physics steps over their budget, 4 ms by default; past it, a slow step can make the next frame run more steps and fall further behind. | The excess over the budget. |
 | `MEM-LEAK-001` | `slope(orphan_nodes, 5s) > 0.5 or slope(resources, 5s) > 0.5 or slope(objects, 5s) > 10 for 20s` | Godot's documentation names a rising orphan node count a leak. A rise each five seconds held for twenty: a load or a pool filled once is a step, which holds for at most five windows, and a spike for at most three, so neither fires it. It sees leaks of about one node or resource every two seconds or faster (ten objects a second); a slower leak is missed. Critical. | 0: it costs no frame time yet. |
 
-Each rule names the guidance that will explain it (`guide.cpu.script`, `guide.cpu.nodes_processing`,
+Each rule names the guidance that explains it (`guide.cpu.script`, `guide.cpu.nodes_processing`,
 `guide.gpu.pipeline_compiles`, `guide.cpu.draw_calls`, `guide.gpu.shadows`, `guide.gpu.overdraw`,
 `guide.gpu.global_illumination`, `guide.physics.jitter`, `guide.physics.cost`,
-`guide.memory.leaks`); the guidance itself comes later.
+`guide.memory.leaks`), shipped in Guide's core guidance pack ([guide.md](guide.md)).
 
 ### The proofs
 

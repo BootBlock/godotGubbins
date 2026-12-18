@@ -4,8 +4,8 @@ A native optimisation suite for Godot 4.8: it measures your game, says what limi
 tells you what to check first and how to fix it, and can hand the finding to a coding agent as a
 ready-made prompt.
 
-> **Status: early development.** Redline and Diagnose are built and experimental: their APIs may
-> change before 1.0. The other modules are still to come.
+> **Status: early development.** Redline, Diagnose and Guide are built and experimental: their APIs
+> may change before 1.0. The other modules are still to come.
 
 ## What it does
 
@@ -24,14 +24,17 @@ ready-made prompt.
   global illumination and volumetrics on weak hardware, physics jitter without interpolation, physics
   cost, and leaks. Projects add rule packs and override shipped rules by id. See
   [docs/diagnose.md](docs/diagnose.md).
+- **Guide** (built, experimental), guidance for each finding: what it means, its likely causes, what
+  to check first, the fixes and their trade-offs, Godot's own documentation, and a verify clause
+  that marks a fix verified once it has held; a self-contained Markdown prompt for a coding agent,
+  built from the measured evidence within a size cap, with paths, names, addresses and secrets
+  redacted; and an evidence bundle (JSON and CSV) to attach to it. Projects add guidance packs and
+  prompt templates. See [docs/guide.md](docs/guide.md).
 
 ## What it will do
 
-- **Guidance.** For each finding: what it means, what to check first, the fixes and their
-  trade-offs, and how to verify the fix; and the rest of the core rule pack.
-- **Prompts for an agent.** Every finding can be copied as a self-contained prompt for a coding
-  agent, built from the measured evidence, previewed before it is copied, with paths and names
-  redacted.
+- **The findings view.** Redline's panel lists the findings with their guidance, and previews a
+  prompt before it is copied; and the rest of the core rule pack.
 - **Capture.** Cost scopes for your own code, a hitch recorder, and export to CSV, JSON and
   Chrome trace.
 - **GDExtension advisor.** From measured evidence, whether moving a script to native code would

@@ -75,6 +75,21 @@ target_include_directories(gubbins_diagnose_logic PUBLIC src)
 godot_native_cxx(gubbins_diagnose_logic LIBRARY)
 godot_native_warnings(gubbins_diagnose_logic)
 
+# The guide module's logic that needs no engine (the prompt template's parse, the fill, the cut to the size cap and the
+# hardware classes): a static library of its own, over the core's (the redactor), linked into the extension when the
+# module is built and always into the native tests.
+add_library(
+    gubbins_guide_logic STATIC
+    src/modules/guide/logic/hardware_class.cpp
+    src/modules/guide/logic/hardware_class.h
+    src/modules/guide/logic/prompt.cpp
+    src/modules/guide/logic/prompt.h
+)
+target_include_directories(gubbins_guide_logic PUBLIC src)
+target_link_libraries(gubbins_guide_logic PUBLIC gubbins_logic)
+godot_native_cxx(gubbins_guide_logic LIBRARY)
+godot_native_warnings(gubbins_guide_logic)
+
 # Every module is compiled into this one library.
 add_library(gubbins SHARED)
 godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addons/gubbins/bin")
@@ -184,6 +199,27 @@ gubbins_module(
         src/modules/diagnose/metric_feed.h
         src/modules/diagnose/rule_packs.cpp
         src/modules/diagnose/rule_packs.h
+)
+gubbins_module(
+    guide
+    DEPENDS core diagnose
+    LIBRARIES gubbins_guide_logic
+    SOURCES
+        src/modules/guide/guide_module.cpp
+        src/modules/guide/guide_settings.cpp
+        src/modules/guide/guide_settings.h
+        src/modules/guide/gubbins_evidence.cpp
+        src/modules/guide/gubbins_evidence.h
+        src/modules/guide/gubbins_evidence_writer.cpp
+        src/modules/guide/gubbins_evidence_writer.h
+        src/modules/guide/gubbins_guidance.cpp
+        src/modules/guide/gubbins_guidance.h
+        src/modules/guide/gubbins_guidebook.cpp
+        src/modules/guide/gubbins_guidebook.h
+        src/modules/guide/gubbins_prompt_builder.cpp
+        src/modules/guide/gubbins_prompt_builder.h
+        src/modules/guide/gubbins_prompt_template.cpp
+        src/modules/guide/gubbins_prompt_template.h
 )
 gubbins_write_module_list()
 

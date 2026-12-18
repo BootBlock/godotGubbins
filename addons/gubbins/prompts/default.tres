@@ -1,0 +1,72 @@
+[gd_resource type="GubbinsPromptTemplate" format=3]
+
+[resource]
+text = "# Fix a performance problem in this Godot project: {{rule_title}}
+
+{{cut_notice}}
+
+## Task
+
+godotGubbins, a performance suite that runs inside this Godot project, raised the finding **{{rule_id}}** (version {{rule_version}}, {{severity}}, area {{area}}): {{rule_title}}. Find its cause in this project and fix it, then show by measurement that the fix worked.
+
+## What was measured
+
+- Bound by: {{verdict}}
+- Cost: {{cost}}
+- The rule fires when: `{{trigger}}`
+
+{{measurements}}
+
+## Where the game ran
+
+{{environment}}
+
+## Where it happened
+
+{{scene}}
+
+{{evidence_file}}
+
+## What the finding means
+
+{{meaning}}
+
+## Likely causes
+
+{{causes}}
+
+## Check first
+
+{{first_checks}}
+
+## Fixes and their trade-offs
+
+{{fixes}}
+
+## Documentation
+
+{{links}}
+
+## Verify the fix
+
+{{verify}}
+
+To re-measure with the suite:
+
+1. Run the game the same way as before (the same scene, settings and machine), with godotGubbins' Diagnose module on (the Project Setting `gubbins/modules/diagnose/enabled`).
+2. Before the change, reproduce the situation until **{{rule_id}}** is raised, and note its cost and the measurements above.
+3. After the change, run the same situation for at least as long. The fix holds when {{rule_id}} is not raised again, or, once it resolves, it is marked verified.
+
+## Constraints
+
+- Keep the project's public API: the names, signals, exported properties and scene paths that other code, scenes or saved data rely on.
+- Measure before and after the change, the same way, and report both.
+- Change only what this finding needs. Report anything else you notice rather than changing it.
+
+## Definition of done
+
+- The cause is named, with the evidence in this project that shows it.
+- The fix is made, and its trade-off is stated.
+- A re-measure shows {{rule_id}} no longer raised, or verified, and the figures before and after are reported.
+"
+cut_order = PackedStringArray("links", "causes", "fixes", "environment", "first_checks", "scene", "measurements")

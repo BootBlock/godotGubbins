@@ -1,0 +1,47 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Free nodes when they are done with: queue_free() rather than only remove_child(), and free scenes that are never added."
+trade_off = "A freed node cannot be reused; keep a pool if reuse matters, and free the pool when it goes."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Break reference cycles between RefCounted objects with weakref() or by clearing a reference when done."
+trade_off = "Code must handle a weak reference whose target is gone."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Free plain Objects explicitly, or make them RefCounted so they free themselves."
+trade_off = "RefCounted objects must not form cycles."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Load shared resources once and reuse them; clear caches when their contents are no longer needed."
+trade_off = "A cache that holds less may load again later."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Debugger panel (Monitors and the Visual Profiler)"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/debug/debugger_panel.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Node (queue_free and print_orphan_nodes)"
+url = "https://docs.godotengine.org/en/stable/classes/class_node.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "RefCounted"
+url = "https://docs.godotengine.org/en/stable/classes/class_refcounted.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Performance (the monitors)"
+url = "https://docs.godotengine.org/en/stable/classes/class_performance.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_5"]
+title = "General optimisation tips"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/general_optimization.html"
+
+[resource]
+id = &"guide.memory.leaks"
+title = "Orphan nodes, resources or objects keep rising: a leak"
+meaning = "The count of orphan nodes (nodes removed from the tree but never freed), resources or objects has kept rising for twenty seconds. Godot's documentation names a rising orphan node count a leak: each one holds memory, and its scripts' references keep more alive, so the game's memory grows until it slows down or runs out."
+causes = PackedStringArray("Nodes removed with remove_child() and never freed (queue_free() or free()), or kept in an array after they leave the tree.", "Scenes instanced and never added to the tree, or never freed after use.", "Objects (Object, not RefCounted) created with new() and never freed.", "Cyclic references between RefCounted objects, which are never freed automatically.", "Resources loaded or duplicated every time they are used, and kept in a cache that is never cleared.")
+first_checks = PackedStringArray("Watch the Monitors tab's Orphan Nodes, Objects and Resources counts while repeating an action: the one that rises with the action is the leak's.", "Call print_orphan_nodes() (in a debug build) after the count has risen, to list the orphans and their types.", "Search the scripts for remove_child() calls and Object.new() calls, and check each one's matching free.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4"), SubResource("link_5")])
+verify = "slope(orphan_nodes, 5s) <= 0 and slope(resources, 5s) <= 0.1 and slope(objects, 5s) <= 2 for 30s"

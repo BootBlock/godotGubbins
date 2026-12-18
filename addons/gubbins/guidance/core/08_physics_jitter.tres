@@ -1,0 +1,39 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Turn physics interpolation on (physics/common/physics_interpolation), and move physics objects only in _physics_process."
+trade_off = "Objects are drawn up to one physics step behind; teleports need reset_physics_interpolation() so they do not slide."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Raise the physics tick rate to the display's rate or above."
+trade_off = "Physics costs more CPU in step with the rate."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Cap the frame rate to the physics rate or a whole multiple of it."
+trade_off = "A lower frame rate on fast displays."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Physics interpolation"
+url = "https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/index.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Using physics interpolation"
+url = "https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/using_physics_interpolation.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Idle and physics processing"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Troubleshooting physics issues"
+url = "https://docs.godotengine.org/en/stable/tutorials/physics/troubleshooting_physics_issues.html"
+
+[resource]
+id = &"guide.physics.jitter"
+title = "Moving bodies jitter: physics is not interpolated"
+meaning = "Physics interpolation is off while bodies move and the frame rate differs from the physics rate. Without interpolation a body is drawn where the last physics step left it, so on frames with no physics step it does not move and on others it jumps: motion stutters, most visibly on high refresh rate displays or with an uncapped frame rate."
+causes = PackedStringArray("physics/common/physics_interpolation is off (its default).", "The display's refresh rate or the frame cap differs from the physics tick rate (60 by default).", "Cameras or objects moved in _process follow bodies moved in _physics_process, so the two disagree from frame to frame.")
+first_checks = PackedStringArray("Check physics/common/physics_interpolation in the Project Settings.", "Compare the physics tick rate with the frame rate the game runs at (the godotGubbins figures physics_ticks and frame_cap).", "Check where moving objects and the camera are moved: _process or _physics_process.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4")])
+verify = "physics_interpolation == 1 or max(frame_cap - 1000 / physics_ticks, 1000 / physics_ticks - frame_cap) <= 0.5 for 3s"

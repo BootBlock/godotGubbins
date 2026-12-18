@@ -1,0 +1,47 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Switch processing off where it is not needed: set_process(false) and set_physics_process(false), and on again when the node has work."
+trade_off = "The node must be told when to start again, by a signal or its owner."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Use a VisibleOnScreenNotifier3D or VisibleOnScreenEnabler3D (2D: the 2D ones) to stop nodes off screen."
+trade_off = "Anything that must act off screen (AI that hunts the player, timers) needs another way to keep going."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Have one manager node update many plain objects in a loop instead of each object processing itself."
+trade_off = "Less of the per-node convenience: the manager owns the objects' updates and their order."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Replace many identical visual nodes with a MultiMeshInstance3D, or drive them through the servers."
+trade_off = "They are no longer nodes: no per-instance scripts, signals or collision without building them yourself."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/index.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "CPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/cpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Idle and physics processing"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Avoid using nodes for everything"
+url = "https://docs.godotengine.org/en/stable/tutorials/best_practices/node_alternatives.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_5"]
+title = "Optimisation using MultiMeshes"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html"
+
+[resource]
+id = &"guide.cpu.nodes_processing"
+title = "Too many nodes process every frame"
+meaning = "More nodes have their process or physics process switched on than the budget allows. Each call costs its dispatch from the engine to the script however little it does, so thousands of small _process calls cost the main thread time every frame, even when most of them return at once."
+causes = PackedStringArray("Every instance of a common scene (an enemy, a pickup, a projectile, a UI item) has a _process that runs whether or not it has anything to do.", "Nodes off screen, asleep or far away keep processing.", "A script defines _process or _physics_process only to check a condition that rarely changes.")
+first_checks = PackedStringArray("Find the scripts with _process or _physics_process that are instanced most often (the Remote scene tree while the game runs shows the instances).", "For each, ask whether it needs to run every frame, or only on an event, a timer or while visible.", "Check the Profiler for script functions called thousands of times a frame.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4"), SubResource("link_5")])
+verify = "nodes_processing <= budget.nodes_processing * 0.9 for 5s"

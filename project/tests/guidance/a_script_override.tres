@@ -1,0 +1,7 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[resource]
+id = &"guide.cpu.script"
+title = "The project's own guidance for a script-heavy frame"
+meaning = "A project pack's guidance replaces the shipped guidance of its id."
+verify = "process.mean <= budget.process_ms * 0.5"

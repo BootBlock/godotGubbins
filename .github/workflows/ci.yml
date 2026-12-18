@@ -172,6 +172,13 @@ jobs:
           printf '[gubbins]\n\nmodules/diagnose/enabled=false\n' > project/override.cfg
           "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --diagnose-off
           rm project/override.cfg
+      - name: Prove a switched-off Guide does nothing
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          printf '[gubbins]\n\nmodules/guide/enabled=false\n' > project/override.cfg
+          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --guide-off
+          rm project/override.cfg
       - name: Prove a stale library is reported
         shell: bash
         timeout-minutes: 8

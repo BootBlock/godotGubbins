@@ -1,0 +1,47 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Turn shadows off on lights that do not need them, and on meshes whose shadow is not seen (cast_shadow off)."
+trade_off = "Less grounded small objects and less depth from fill lights."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Reduce the directional shadow's splits and max distance, and use distance fade on omni and spot shadows."
+trade_off = "Far shadows disappear or soften; more visible shadow transitions."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Use simpler shadow meshes (a mesh's shadow-only LOD, or a low-detail proxy with cast_shadow set to shadows only)."
+trade_off = "Shadows may not match the mesh exactly up close."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Lower the shadow atlas and map sizes or the filter quality, perhaps per quality setting."
+trade_off = "Blurrier or more aliased shadow edges."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_5"]
+action = "Bake lighting for static lights (LightmapGI) and keep real-time shadows for what moves."
+trade_off = "Baking time, and baked light does not change at run time."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "3D lights and shadows"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/lights_and_shadows.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Optimising 3D performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "GPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Using Lightmap global illumination"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_lightmap_gi.html"
+
+[resource]
+id = &"guide.gpu.shadows"
+title = "Shadows cost the GPU more than its budget allows"
+meaning = "The GPU takes longer than its budget, and the shadow passes draw at least as many primitives as the camera does: shadows are at least half of the geometry the GPU draws. An omni light's shadow draws the scene around it up to six times and a directional light's up to four (one each split), so a few shadowed lights can multiply the scene's cost."
+causes = PackedStringArray("Several omni or spot lights with shadows on, overlapping the visible area.", "A directional light with four splits and a long max distance, drawing far geometry into each split.", "High-detail meshes cast shadows where a simpler shape would do, or small objects cast shadows no one sees.", "Large shadow atlas or shadow map sizes, or soft shadow filtering at a high quality.")
+first_checks = PackedStringArray("Compare the godotGubbins figures shadow_primitives and visible_primitives, and shadow_lights: how many lights cast shadows?", "Turn shadows off light by light and watch the GPU time to find the costly ones.", "Check the DirectionalLight3D's split count and max distance, and the project's shadow sizes and filter quality (rendering/lights_and_shadows).")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4"), SubResource("fix_5")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4")])
+verify = "gpu <= budget.gpu_ms * 0.9 for 5s"

@@ -1,0 +1,51 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Use primitive shapes (box, sphere, capsule) or simple convex hulls on moving bodies; keep concave shapes for static geometry."
+trade_off = "Collision matches the visual mesh less closely."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Let bodies sleep (can_sleep), freeze or remove those far from the player, and reduce areas that overlap many bodies."
+trade_off = "Woken or far objects may behave differently from the rest of the world."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Use collision layers and masks so only the bodies that must interact are tested."
+trade_off = "Layers must be planned and kept consistent."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Use Jolt Physics for 3D (physics/3d/physics_engine) where the project still uses Godot Physics."
+trade_off = "Some behaviour differs between the two engines; test the game's feel after switching."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_5"]
+action = "Lower the physics tick rate where the game allows, with interpolation on to keep motion smooth."
+trade_off = "Less precise collision for fast objects; tunnelling needs continuous collision detection."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Troubleshooting physics issues"
+url = "https://docs.godotengine.org/en/stable/tutorials/physics/troubleshooting_physics_issues.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Using Jolt Physics"
+url = "https://docs.godotengine.org/en/stable/tutorials/physics/using_jolt_physics.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Collision shapes (3D)"
+url = "https://docs.godotengine.org/en/stable/tutorials/physics/collision_shapes_3d.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Physics introduction"
+url = "https://docs.godotengine.org/en/stable/tutorials/physics/physics_introduction.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_5"]
+title = "Performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/index.html"
+
+[resource]
+id = &"guide.physics.cost"
+title = "Physics takes longer than its budget"
+meaning = "The physics steps take longer than their budget. Past it the game can fall behind: a frame that runs late runs more physics steps to catch up (up to the max steps per frame), which makes it later still, and the game slows down or stutters."
+causes = PackedStringArray("Many active bodies, or bodies that never sleep.", "Complex collision shapes: concave (trimesh) shapes on moving bodies, or detailed convex shapes where primitives would do.", "Many pairs of shapes in contact, such as piles of bodies or large overlapping areas.", "Expensive work in _physics_process scripts, or many ray and shape queries each step.", "A high physics tick rate.")
+first_checks = PackedStringArray("Read the Monitors tab's physics figures (active objects, collision pairs, islands) and the godotGubbins figures physics_3d_active and physics_3d_pairs.", "Check the Profiler for time in _physics_process functions, apart from the physics engine's own time.", "Check the shapes used on moving bodies and areas, and whether bodies are allowed to sleep.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4"), SubResource("fix_5")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4"), SubResource("link_5")])
+verify = "physics.mean <= budget.physics_ms * 0.9 for 5s"

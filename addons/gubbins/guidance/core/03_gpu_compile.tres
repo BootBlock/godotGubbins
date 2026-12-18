@@ -1,0 +1,43 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Show what will appear before play starts: draw each material, effect and particle once during a loading screen (off camera or behind it), so its pipelines compile there."
+trade_off = "Longer loading, and the list of what to warm must be kept up to date as content changes."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Share materials: use fewer shaders with parameters (and per-instance uniforms) instead of many unique ones."
+trade_off = "Less freedom per object; a shared shader with many branches can cost more per pixel."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Keep the shader cache on, so a pipeline compiled on one run is loaded on the next."
+trade_off = "The first run on each machine and driver still compiles; the cache uses disk space."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Load scenes before they are needed (ResourceLoader.load_threaded_request) and warm their materials at that time."
+trade_off = "More memory held while the scene waits to be used."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Reducing stutter from shader (pipeline) compilations"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/pipeline_compilations.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/index.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "GPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Background loading"
+url = "https://docs.godotengine.org/en/stable/tutorials/io/background_loading.html"
+
+[resource]
+id = &"guide.gpu.pipeline_compiles"
+title = "Pipelines compile as frames draw: first-sight hitches"
+meaning = "The renderer compiled rendering pipelines while frames were drawing, in two windows in a row. A pipeline compiles the first time a material, a mesh's surface format, a light setup or a rendering feature is first drawn in a combination not seen before, and the frame that compiles it stalls: a hitch the first time something appears."
+causes = PackedStringArray("Materials, effects or particles appear for the first time during play (an explosion, a new area, a weapon's first shot).", "Ubershaders cannot cover the case: a specialisation (a light count, shadows, a feature switched on) appears for the first time.", "Many unique materials or shaders where a few shared ones with parameters would do.", "A scene loaded during play brings new materials that were never drawn at load time.")
+first_checks = PackedStringArray("Watch the Monitors tab's pipeline compilation counters (Draw, Specialisation) while reproducing the hitch: which rise at the moment it happens?", "Note what appears on screen for the first time at that moment.", "Check the Project Settings under rendering/shaders: whether the shader cache is on, and whether ubershaders are in use.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4")])
+verify = "slope(compiles_draw, 1s) == 0 for 10s"

@@ -1,0 +1,155 @@
+// Pins the prompt's template, its fill and its cut to the size cap. The regressions each catches: a placeholder left
+// unfilled or filled with another's block; an unknown placeholder, an empty one or a `{{` with no `}}` that passes in
+// silence, or whose fault names the wrong line or column; an empty block that leaves a run of blank lines; a prompt
+// over its cap; a cut that takes part of a table, or blocks out of the template's order, or a block that was not
+// needed; a cut that the prompt does not name; redaction that runs on the blocks alone rather than the whole text, or
+// whose counts are lost; a length counted in bytes rather than characters; and a token estimate that is not
+// characters / 4 rounded up.
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+#include "core/logic/redactor.h"
+#include "modules/guide/logic/prompt.h"
+
+using gubbins::guide::build_prompt;
+using gubbins::guide::BuiltPrompt;
+using gubbins::guide::character_count;
+using gubbins::guide::parse_template;
+using gubbins::guide::ParsedTemplate;
+using gubbins::guide::PromptBlock;
+using gubbins::guide::PromptWording;
+using gubbins::guide::TemplateFault;
+using gubbins::guide::token_estimate;
+using gubbins::logic::RedactionInputs;
+using gubbins::logic::RedactionKind;
+using gubbins::logic::Redactor;
+
+namespace {
+
+ParsedTemplate parsed(const std::string &text) {
+	ParsedTemplate result;
+	std::vector<TemplateFault> faults;
+	parse_template(text, result, faults);
+	REQUIRE(faults.empty());
+	return result;
+}
+
+PromptWording wording() {
+	return PromptWording{ "(cut)", "Cut: ", "(cut short)" };
+}
+
+/// A table of `rows` rows, each `| row <n> | value |`.
+std::string table(int rows) {
+	std::string text = "| Row | Value |\n|---|---|\n";
+	for (int row = 0; row < rows; ++row) {
+		text += "| row " + std::to_string(row) + " | " + std::to_string(row * 7) + " |\n";
+	}
+	return text;
+}
+
+std::vector<PromptBlock> blocks() {
+	return {
+		PromptBlock{ "rule_id", "", "GPU-EXAMPLE-001" },
+		PromptBlock{ "measurements", "measurements", table(20) },
+		PromptBlock{ "links", "documentation links", "- [Performance](https://docs.godotengine.org/en/stable/)\n" },
+		PromptBlock{ "causes", "likely causes", "- Many lights.\n- Large shadow maps.\n" },
+		PromptBlock{ "scene", "scene", "" },
+	};
+}
+
+const std::string TEMPLATE = "# Fix {{rule_id}}\n\n{{cut_notice}}\n\n## Measured\n\n{{measurements}}\n\n## Scene\n\n"
+							 "{{scene}}\n\n## Causes\n\n{{causes}}\n\n## Links\n\n{{links}}\n\nDone when {{rule_id}} "
+							 "stays quiet.\n";
+
+} // namespace
+
+TEST_CASE("a template parses into its runs and placeholders, and reports each fault by line and column") {
+	ParsedTemplate result;
+	std::vector<TemplateFault> faults;
+	parse_template("A {{rule_id}} b {not one} {{severity}}", result, faults);
+	CHECK(faults.empty());
+	REQUIRE(result.parts.size() == 4);
+	CHECK(result.parts[1].placeholder);
+	CHECK(result.parts[1].text == "rule_id");
+	CHECK(result.parts[2].text == " b {not one} ");
+	CHECK(result.parts[3].text == "severity");
+
+	parse_template("Line one\nx {{nope}} and {{ }}\n{{rule_id\n}}", result, faults);
+	REQUIRE(faults.size() == 3);
+	CHECK(faults[0].message() == "line 2, column 3: no placeholder is named 'nope'");
+	CHECK(faults[1].message() == "line 2, column 16: ' ' is not a placeholder's name");
+	CHECK(faults[2].message() == "line 3, column 1: '{{' has no '}}' on its line");
+	// A faulty placeholder stays as literal text.
+	CHECK(result.parts.size() == 1);
+	CHECK(result.parts[0].text == "Line one\nx {{nope}} and {{ }}\n{{rule_id\n}}");
+}
+
+TEST_CASE("a prompt under its cap is filled whole, with no gap where a block is empty") {
+	const std::vector<PromptBlock> filled = blocks();
+	const std::vector<std::string> order{ "links", "causes", "measurements" };
+	const BuiltPrompt built = build_prompt(parsed(TEMPLATE), filled, order, 100'000, Redactor(), wording());
+	CHECK(built.cut.empty());
+	CHECK_FALSE(built.truncated);
+	CHECK(built.text.starts_with("# Fix GPU-EXAMPLE-001\n\n## Measured\n\n| Row | Value |"));
+	CHECK(built.text.find("## Scene\n\n## Causes") != std::string::npos);
+	CHECK(built.text.find("\n\n\n") == std::string::npos);
+	CHECK(built.text.ends_with("Done when GPU-EXAMPLE-001 stays quiet.\n"));
+	CHECK(built.characters == character_count(built.text));
+	CHECK(built.tokens == token_estimate(built.characters));
+}
+
+TEST_CASE("over its cap, blocks are cut whole in the template's order until it fits, and the prompt names them") {
+	const std::vector<PromptBlock> filled = blocks();
+	const std::vector<std::string> order{ "scene", "links", "causes", "measurements" };
+	const BuiltPrompt whole = build_prompt(parsed(TEMPLATE), filled, order, 100'000, Redactor(), wording());
+	// A cap the links and causes must go to meet, but the table need not.
+	const std::size_t cap = whole.characters - 30;
+	const BuiltPrompt built = build_prompt(parsed(TEMPLATE), filled, order, cap, Redactor(), wording());
+	CHECK(built.characters <= cap);
+	CHECK_FALSE(built.truncated);
+	// The empty scene block is never "cut"; the links go first, then the causes.
+	CHECK(built.cut == std::vector<std::string>{ "links", "causes" });
+	CHECK(built.text.find("Cut: documentation links, likely causes.") != std::string::npos);
+	CHECK(built.text.find("## Links\n\n(cut)") != std::string::npos);
+	// The table is whole: every row is there.
+	CHECK(built.text.find(table(20)) != std::string::npos);
+
+	// A cap below the table's own length cuts the table whole, never a row of it.
+	const BuiltPrompt small = build_prompt(parsed(TEMPLATE), filled, order, 250, Redactor(), wording());
+	CHECK(small.characters <= 250);
+	CHECK(small.cut == std::vector<std::string>{ "links", "causes", "measurements" });
+	CHECK(small.text.find("| row") == std::string::npos);
+}
+
+TEST_CASE("a prompt still over its cap with everything cuttable cut is cut short at a line, within the cap") {
+	const std::vector<PromptBlock> filled = blocks();
+	const std::vector<std::string> order{ "links" };
+	const BuiltPrompt built = build_prompt(parsed(TEMPLATE), filled, order, 120, Redactor(), wording());
+	CHECK(built.truncated);
+	CHECK(built.characters <= 120);
+	CHECK(built.text.ends_with("\n(cut short)\n"));
+}
+
+TEST_CASE("the redactor runs on the whole filled text, and its counts are the prompt's") {
+	RedactionInputs inputs;
+	inputs.project_dir = "/" + std::string("work") + "/sample";
+	inputs.user_names = { "zorbled" };
+	const std::vector<PromptBlock> filled{ PromptBlock{ "rule_id", "", "TEST-001" } };
+	const BuiltPrompt built = build_prompt(parsed("Seen by zorbled in /work/sample/a.tscn for {{rule_id}}.\n"), filled,
+			{}, 1000, Redactor(inputs), wording());
+	CHECK(built.text == "Seen by <user> in res://a.tscn for TEST-001.\n");
+	CHECK(built.redactions[static_cast<std::size_t>(RedactionKind::USER_NAME)] == 1);
+	CHECK(built.redactions[static_cast<std::size_t>(RedactionKind::PROJECT_PATH)] == 1);
+}
+
+TEST_CASE("a prompt's length is in characters, and its tokens are a quarter of them rounded up") {
+	CHECK(character_count("abc") == 3);
+	CHECK(character_count("caf\xC3\xA9 \xE2\x80\x94 \xF0\x9F\x8E\xAE") == 8);
+	CHECK(token_estimate(0) == 0);
+	CHECK(token_estimate(1) == 1);
+	CHECK(token_estimate(4) == 1);
+	CHECK(token_estimate(5) == 2);
+	CHECK(token_estimate(12'000) == 3'000);
+}

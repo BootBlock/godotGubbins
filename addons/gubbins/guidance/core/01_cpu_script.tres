@@ -1,0 +1,51 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Run the work only when its inputs change (a signal, a setter, a dirty flag) instead of every frame."
+trade_off = "Logic becomes event-driven: easier to miss an update, and harder to follow than a plain loop."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Spread periodic work over frames or a timer (every 0.1 s, or a slice of the objects each frame)."
+trade_off = "Results lag by up to the interval; fine for AI and UI, wrong for input and anything the player sees move."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Cache what you look up (nodes with @onready, groups and queries) and reuse arrays and dictionaries instead of building new ones."
+trade_off = "Cached references must be kept valid when nodes are freed or moved."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Move heavy, self-contained work to a WorkerThreadPool task, and apply its result on the main thread."
+trade_off = "Threads need care: the scene tree is not thread-safe, so only data crosses, and results arrive a frame or more later."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_5"]
+action = "Rewrite a measured hot loop in C++ (a GDExtension) or with engine calls that do the loop natively (PackedArray methods, servers)."
+trade_off = "More code to build and maintain per platform; worth it only for a loop the profiler proves is the cost."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/index.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "CPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/cpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Idle and physics processing"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "The Profiler"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/debug/the_profiler.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_5"]
+title = "Using multiple threads"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multiple_threads.html"
+
+[resource]
+id = &"guide.cpu.script"
+title = "Scripts and nodes take longer than their budget"
+meaning = "The process step (every _process call, every timer, tween and AnimationPlayer advanced in idle time, and every deferred call) takes longer than its budget, so it alone can make a frame miss its target. It is CPU time on the main thread, spent in your scripts or in the engine work they ask for."
+causes = PackedStringArray("A script does heavy work every frame that could run less often, or only when something changes: searches over many nodes (get_nodes_in_group, find_child), path finding, string building, or loops over large arrays.", "Many nodes each run a small _process, and their dispatch adds up.", "Work that belongs in the physics step (moving bodies, queries) runs in _process, or the other way round.", "Objects are created and freed every frame (instancing scenes, building arrays and dictionaries), so allocation and the scene tree's bookkeeping dominate.", "A signal or a setter fires far more often than it needs to, rebuilding UI or data each time.")
+first_checks = PackedStringArray("Open the Profiler (Debugger, Profiler), start it, reproduce the scene, and sort by Self time: the script functions at the top are the cost.", "Turn on the Profiler's script functions view and compare the frame time with and without the scene's busiest nodes.", "Check the Monitors tab's Process time against the frame: a steady cost points to per-frame work, spikes to work done in bursts.", "Count how many nodes have processing on (the godotGubbins figure nodes_processing) and which scripts they run.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4"), SubResource("fix_5")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4"), SubResource("link_5")])
+verify = "process.mean <= budget.process_ms * 0.9 for 5s"

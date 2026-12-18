@@ -1,0 +1,47 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Reduce transparent overdraw: smaller or fewer particles, alpha scissor or alpha hash instead of blending for foliage, and depth pre-pass where it applies."
+trade_off = "Hard edges or dithering instead of smooth blending."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Render the 3D view at a lower resolution with FSR or another scaler (rendering/scaling_3d), at least on weaker hardware."
+trade_off = "A softer image."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Lower or turn off the costliest screen-space effects, or offer them as quality settings."
+trade_off = "Less ambient occlusion, reflections or bloom."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Simplify costly fragment shaders: fewer texture reads, work moved to the vertex shader or baked into textures."
+trade_off = "Less detail, and more textures to author."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "GPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Optimising 3D performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Resolution scaling"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/resolution_scaling.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "3D rendering limitations"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/3d_rendering_limitations.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_5"]
+title = "Performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/index.html"
+
+[resource]
+id = &"guide.gpu.overdraw"
+title = "The GPU is over its budget on pixels, not geometry"
+meaning = "The GPU takes longer than its budget while the geometry is well under its budgets: the time goes on pixels. That is overdraw (pixels shaded many times, mostly by transparent surfaces and particles), costly fragment shaders, screen-space effects, or simply the resolution. The engine gives no time per pass, so this rule cannot tell which: the first checks do."
+causes = PackedStringArray("Many large transparent surfaces or particles overlapping on screen (smoke, foliage cards, UI layers over the 3D view).", "Fragment shaders that do a lot per pixel (many texture reads, loops, noise).", "Screen-space effects on at a high quality: SSAO, SSR, glow, depth of field, screen-space antialiasing.", "Rendering at a high resolution, or a 3D scale above 1.")
+first_checks = PackedStringArray("Switch the viewport's debug draw to Overdraw (the editor viewport's Display menu) and look for bright areas.", "Lower the 3D resolution scale (rendering/scaling_3d/scale) for a test: if the GPU time falls in step, the cost is per pixel.", "Turn the environment's screen-space effects off one at a time and watch the GPU time.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4"), SubResource("link_5")])
+verify = "gpu <= budget.gpu_ms * 0.9 for 5s"

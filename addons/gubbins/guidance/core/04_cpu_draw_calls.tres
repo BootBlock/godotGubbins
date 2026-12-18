@@ -1,0 +1,47 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Draw repeated meshes as one MultiMeshInstance3D (or a GPUParticles3D for effects)."
+trade_off = "Instances are not separate nodes: no per-instance scripts or culling, and the whole multimesh is drawn if any of it is visible."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Merge static meshes that share a material, and reduce the materials per mesh (texture atlases, one material where several differ only in colour)."
+trade_off = "Merged meshes are culled as one; atlases take care to author and can bleed at mip levels."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Add occlusion culling (an OccluderInstance3D baked for the level) and visibility ranges (HLOD) for distant detail."
+trade_off = "Occluders must be baked and kept current; culling itself costs a little CPU each frame."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Reduce shadow casters: turn cast_shadow off where a shadow is not seen, and limit the lights with shadows."
+trade_off = "Some lighting fidelity lost; small objects may look less grounded."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Optimising 3D performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Optimisation using MultiMeshes"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Occlusion culling"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/occlusion_culling.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Visibility ranges (HLOD)"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/visibility_ranges.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_5"]
+title = "Performance"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/index.html"
+
+[resource]
+id = &"guide.cpu.draw_calls"
+title = "Too many draw calls: the CPU's half of rendering is over its budget"
+meaning = "The scene asks for more draw calls than the budget, and the draw step (the CPU's work to prepare and submit them) takes longer than its own budget while the GPU is not what holds the frame. Each draw call costs the CPU time in the renderer and the driver, so many small meshes and materials cost more than a few large ones."
+causes = PackedStringArray("Many separate MeshInstance3D nodes of the same mesh (trees, rocks, props) each drawn on their own.", "Many materials or surfaces per object, each a draw call of its own.", "Nothing hides what the camera cannot see: no occlusion culling, no visibility ranges, everything drawn at every distance.", "Many shadow-casting lights, each drawing the casters again.")
+first_checks = PackedStringArray("Read the Monitors tab's draw calls and objects drawn, and see which part of the scene adds most of them by hiding branches of the tree.", "Count the materials and surfaces on the most common meshes.", "Check whether occlusion culling is on (Project Settings, rendering/occlusion_culling) and whether the scene has occluders.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4"), SubResource("link_5")])
+verify = "draw.mean <= budget.draw_ms * 0.9 for 5s"

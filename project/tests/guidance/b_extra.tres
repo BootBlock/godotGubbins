@@ -1,0 +1,6 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[resource]
+id = &"guide.test.extra"
+title = "A project's guidance for a rule of its own"
+meaning = "A project pack's guidance of a new id is added after the shipped guidance."

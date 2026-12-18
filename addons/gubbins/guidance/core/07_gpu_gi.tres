@@ -1,0 +1,47 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Offer quality presets that turn these effects off or down on weaker hardware, and choose a default from the GPU."
+trade_off = "Lighting differs between presets; art must look acceptable without them."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Bake static lighting with LightmapGI instead of SDFGI or VoxelGI where the scene does not change."
+trade_off = "Baking time, no dynamic indirect light, and lightmap memory."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Lower the effects' quality: fewer SDFGI cascades and probe rays, half-resolution GI, a lower VoxelGI subdivision, a smaller volumetric fog volume."
+trade_off = "Coarser, noisier or lagging indirect light and fog."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Use the Mobile renderer for low-end targets, which leaves these effects out."
+trade_off = "A different feature set and look; some effects must be redone."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Introduction to global illumination"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Using SDFGI"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_sdfgi.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Using VoxelGI"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_voxel_gi.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Volumetric fog and fog volumes"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/volumetric_fog.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_5"]
+title = "Overview of renderers"
+url = "https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html"
+
+[resource]
+id = &"guide.gpu.global_illumination"
+title = "Global illumination or volumetric fog is too costly for this GPU"
+meaning = "The GPU takes longer than its budget with SDFGI, VoxelGI, SSIL or volumetric fog on. These are Forward+'s costliest effects; Godot's documentation advises against them on low-end and integrated GPUs, and on such hardware they can take most of the frame on their own."
+causes = PackedStringArray("SDFGI on with many cascades or a high probe ray count, or updating every frame.", "A VoxelGI with a high subdivision, or several overlapping.", "Volumetric fog at a high size and depth, or with many lights affecting it.", "SSIL at a high quality or at full resolution.", "An integrated or low-end GPU (the godotGubbins figure gpu_integrated).")
+first_checks = PackedStringArray("Turn each of SDFGI, VoxelGI, SSIL and volumetric fog off in turn and watch the GPU time.", "Check the quality settings each uses (rendering/global_illumination and rendering/environment in the Project Settings).", "Check whether the machine's GPU is integrated, and whether the game offers a lower quality preset for it.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4"), SubResource("link_5")])
+verify = "gpu <= budget.gpu_ms * 0.9 for 5s"

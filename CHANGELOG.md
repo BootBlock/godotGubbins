@@ -40,5 +40,20 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   lights and the VoxelGI volumes, by a walk of the tree at 0.5 Hz), the main view's render passes
   (draw calls and primitives, visible and shadow) and its settings (SDFGI, volumetric fog, SSIL, its
   3D pixels, an integrated GPU); the shipped budgets gain `nodes_processing`.
+- Guide (experimental): guidance for each rule (`GubbinsGuidance`, with `GubbinsGuidanceFix` and
+  `GubbinsGuidanceLink`), read from guidance packs as rule packs are (`GubbinsGuidebook`, the core
+  pack `addons/gubbins/guidance/core/` with a guidance for each core rule, project packs in
+  `gubbins/guidance/packs`); verified fixes (a resolved finding's guidance verify clause, compiled
+  with the rules and evaluated in the same pass, holding for its sustain window marks it verified:
+  `finding_verified`, `GubbinsFinding.is_verified`, `GubbinsDiagnosis.get_verifying`); the prompt for
+  an agent (`GubbinsPromptBuilder`, `GubbinsPrompt`, `GubbinsEvidence`, `GubbinsPromptTemplate` with
+  the shipped `addons/gubbins/prompts/default.tres`), cut by priority to `gubbins/prompt/max_characters`
+  and redacted; evidence bundles written on a worker thread (`GubbinsEvidenceWriter`); and the
+  setting `gubbins/prompt/preview`. A golden prompt for each core rule. What Guide costs a game is
+  not yet measured for this version ([docs/guide.md](docs/guide.md)).
+- The core's redactor (`GubbinsRedactor`), which rewrites absolute paths to `res://` and `user://`
+  and removes user and host names, email and IP addresses and token-like strings, with counts by
+  kind; pack loading shared by rules and guidance. A finding keeps the "Bound by" verdict as it was
+  raised (`GubbinsFinding.get_verdict`, `GubbinsScriptedMetrics.verdict`).
 - The bench scene's options for Redline's conditions, tabs, captures, UI scale, fonts and palettes,
   and `tools/redline_ab.py`, the A/B that measures what Redline costs a game.
