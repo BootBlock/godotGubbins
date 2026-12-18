@@ -44,10 +44,10 @@ public:
 	FigureFeed *need(const Figure &figure, const GubbinsHost &host);
 
 	/// Holds what the declared figures need, the render time measured on `viewport` (none where it is not valid), and
-	/// lets go of what they no longer need. A reader that did not hold restarts each feed, so a span it was not held
-	/// for never counts.
+	/// lets go of what they no longer need. Each feed is told it is held (`FigureFeed::set_held`); a reader that did not
+	/// hold restarts each feed, so a span it was not held for never counts.
 	void hold(const godot::RID &viewport);
-	/// Lets go of everything it holds.
+	/// Lets go of everything it holds, each feed told first.
 	void release();
 	bool holding() const { return holding_; }
 

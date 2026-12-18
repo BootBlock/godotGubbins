@@ -35,6 +35,10 @@ public:
 	virtual const std::vector<godot::Ref<GubbinsSource>> &sources() const = 0;
 	/// Forgets what it gathered, so a span its reader did not hold it for never counts.
 	virtual void restart() = 0;
+	/// Told when its reader starts and stops holding what its figures need (`FigureHold::hold`, `release`), so a feed
+	/// that keeps a measurement of its own on (the cost scopes' recording) keeps it on only while it is read. A feed let
+	/// go while held lets go of what it holds itself. Nothing by default.
+	virtual void set_held(bool /*held*/) {}
 	/// Takes a sample at `now_usec` from `context` (its reader's sampler and viewport, and the sources polled just
 	/// before), judging through `host` where it judges.
 	virtual void sample(std::int64_t now_usec, const FigureContext &context, const GubbinsHost &host) = 0;

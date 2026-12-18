@@ -70,8 +70,9 @@ void FigureHold::hold(const godot::RID &viewport) {
 		}
 	}
 	shown_ = sources_;
-	if (starting) {
-		for (const std::unique_ptr<FigureFeed> &feed : feeds_) {
+	for (const std::unique_ptr<FigureFeed> &feed : feeds_) {
+		feed->set_held(true);
+		if (starting) {
 			feed->restart();
 		}
 	}
@@ -82,6 +83,9 @@ void FigureHold::release() {
 		return;
 	}
 	holding_ = false;
+	for (const std::unique_ptr<FigureFeed> &feed : feeds_) {
+		feed->set_held(false);
+	}
 	for (const godot::Ref<GubbinsSource> &source : shown_) {
 		source->release_shown();
 	}
