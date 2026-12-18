@@ -110,13 +110,21 @@ std::vector<CounterChange> counter_changes(const Hitch &hitch, std::span<const s
 /// recorded once `post_roll` frames have passed, when its record is full, or when a hitch frame in its post-roll opens
 /// the next hitch. Every slot's storage is made as the log is and reused, unless a hitch handed out still holds its
 /// record: it is then left to its holder and the slot takes a spare, made off the frame by `prepare_spares` when the
-/// hitch was handed out, so no frame makes a record (one is made in the frame only where no spare was prepared).
+/// hitch was handed out, so no frame makes a record (one is made in the frame only where no spare was prepared, or
+/// where more than `OPENS_BETWEEN_PREPARATIONS` hitches open before the next preparation).
 class HitchLog {
 public:
 	/// The longest run a hitch's record has room for; a longer one fills it, and the hitch is recorded there.
 	static constexpr std::size_t MAX_RUN_FRAMES = 60;
 	/// The hitches whose time `recorded_since` counts back over.
 	static constexpr std::size_t RECENT_HITCHES = 256;
+	/// The most hitches that open between two calls of `prepare_spares` when it is called after every frame that
+	/// records one, before the next frame (the deferred announcement: a frame closes after its draw, and a call deferred
+	/// then runs before the next one's): a hitch opens only while none is open, so the next one opens only once the open
+	/// one is recorded, which prepares again after that frame; but that frame may open the next hitch too (a hitch frame
+	/// in the post-roll), before the preparation runs. They open in the open hitch's slot, or the next to open, and the
+	/// one after it.
+	static constexpr std::size_t OPENS_BETWEEN_PREPARATIONS = 2;
 
 	/// What a frame did to the hitches.
 	struct Closed {
@@ -144,8 +152,12 @@ public:
 	bool restart();
 	/// Forgets every hitch kept; one still open goes on.
 	void clear();
-	/// Makes one spare record for each slot whose record a hitch handed out still holds, and lets go of the spares past
-	/// those: called off the frame, after hitches are handed out, so a hitch that opens in such a slot takes a spare.
+	/// Makes one spare record for each of the next `OPENS_BETWEEN_PREPARATIONS` slots to open (from the open hitch's, or
+	/// the next to open) whose record a hitch handed out still holds, and lets go of the spares past those, so at most
+	/// `OPENS_BETWEEN_PREPARATIONS` are kept: called off the frame, after hitches are handed out and after every frame
+	/// that records a hitch, so a hitch that opens in such a slot takes a spare. A slot further on is prepared for at a
+	/// later call, before a hitch can open in it; a record held only for the call (the array a getter is building)
+	/// counts as held, and costs at most those spares.
 	void prepare_spares();
 	/// The spare records ready.
 	std::size_t spares() const { return spares_.size(); }

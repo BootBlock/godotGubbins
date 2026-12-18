@@ -99,7 +99,7 @@ private:
 	static capture::HitchSettings read_settings();
 	/// Announces each hitch recorded since the last time, after the frame that recorded it: never inside the
 	/// sampler's own telling of a frame. It makes the `GubbinsHitch` each announcement hands out, and the log's spare
-	/// records for the hitches its listeners keep (`capture::HitchLog::prepare_spares`).
+	/// records for the hitches its listeners keep in the next slots to open (`capture::HitchLog::prepare_spares`).
 	void announce_recorded();
 	void schedule_announcement();
 	/// Holds the recording, the sampler and the counters, its log made afresh where the settings changed.

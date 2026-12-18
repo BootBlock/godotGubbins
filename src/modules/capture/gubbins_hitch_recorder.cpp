@@ -182,7 +182,8 @@ void GubbinsHitchRecorder::announce_recorded() {
 		emit_signal(SIGNAL_HITCH_RECORDED, hitch);
 	}
 	announcing_hitches_.clear();
-	// Once the listeners have had them: a spare only for each hitch one of them kept.
+	// Once the listeners have had them: a spare only for each hitch one of them kept in the next slots to open. After
+	// every frame that records a hitch, as the log's bound on its spares asks.
 	log_->prepare_spares();
 }
 
@@ -227,6 +228,7 @@ godot::TypedArray<GubbinsHitch> GubbinsHitchRecorder::get_hitches() {
 		for (std::size_t index = 0; index < log_->count(); ++index) {
 			hitches.push_back(hitch_at(index));
 		}
+		// The array holds every hitch here, but only the next slots to open are prepared for: at most the log's bound.
 		log_->prepare_spares();
 	}
 	return hitches;

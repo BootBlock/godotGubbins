@@ -5,7 +5,9 @@
 // hitch does not end; a hitch opened again by the frames after it; a run's first frame misnumbered, so a post-roll cut
 // by the next hitch is not where that hitch begins; the oldest hitch not the one replaced, or a hitch handed out
 // overwritten by a later one; a slot whose record is held making a record in the frame although a spare was prepared,
-// or spares kept past the records held; a restart that loses the open hitch; the top scopes out of order; the
+// or spares kept past the records held; spares made for every held slot rather than only the slots a hitch can open
+// in before the next preparation, or none for the second of those (a hitch opening as the one before it is recorded);
+// a restart that loses the open hitch; the top scopes out of order; the
 // counters that changed not listed, or listed out of the order asked; and the largest part misjudged.
 #include <doctest/doctest.h>
 
@@ -310,6 +312,49 @@ TEST_CASE("a slot whose record is held takes a spare prepared off the frame") {
 	log.prepare_spares();
 	CHECK(log.spares() == 1);
 	held.reset();
+	log.prepare_spares();
+	CHECK(log.spares() == 0);
+}
+
+TEST_CASE("spares are made only for the held slots a hitch can open in before the next preparation") {
+	HitchSettings settings = small_settings();
+	settings.keep = 6;
+	HitchLog log(settings);
+	Feeder feed(log);
+	feed.warm_up();
+	for (std::size_t hitch = 0; hitch < settings.keep; ++hitch) {
+		feed.frame(SPIKE_MS);
+		feed.normal(10);
+	}
+	REQUIRE(log.count() == settings.keep);
+	// Every hitch handed out and held, as a get-all leaves them while it prepares: only the next slots to open need one.
+	std::vector<std::shared_ptr<CaptureRecord>> held;
+	for (std::size_t index = 0; index < log.count(); ++index) {
+		held.push_back(log.at(index).record);
+	}
+	log.prepare_spares();
+	CHECK(log.spares() == HitchLog::OPENS_BETWEEN_PREPARATIONS);
+	// A hitch opens in the oldest held slot, and a hitch frame in its post-roll records it and opens the next in the
+	// following held slot, on the same frame, before any preparation: each takes a spare, neither makes a record.
+	CHECK(feed.frame(SPIKE_MS).opened);
+	CHECK(log.spares() == 1);
+	feed.normal(1);
+	const HitchLog::Closed closed = feed.frame(SPIKE_MS);
+	CHECK(closed.recorded);
+	CHECK(closed.opened);
+	CHECK(log.spares() == 0);
+	feed.normal(3);
+	REQUIRE(log.count() == settings.keep);
+	for (std::size_t index = 0; index < held.size(); ++index) {
+		CHECK(log.at(settings.keep - 2).record != held[index]);
+		CHECK(log.at(settings.keep - 1).record != held[index]);
+	}
+	CHECK(held[0]->frames().size() == 4 + 1 + 3); // the replaced hitches' frames are left to their holder
+	CHECK(held[1]->frames().size() == 4 + 1 + 3);
+	// The next slots to open are held again: two spares, however many more are held.
+	log.prepare_spares();
+	CHECK(log.spares() == HitchLog::OPENS_BETWEEN_PREPARATIONS);
+	held.clear();
 	log.prepare_spares();
 	CHECK(log.spares() == 0);
 }

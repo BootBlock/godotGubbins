@@ -99,7 +99,7 @@ HitchLog::HitchLog(const HitchSettings &settings) :
 			CaptureRecord(settings_.pre_roll + 1, pre_roll_spans(settings_), settings_.counters) } {
 	staged_.reserve(pre_roll_spans(settings_));
 	slots_.resize(settings_.keep);
-	spares_.reserve(settings_.keep);
+	spares_.reserve(std::min(OPENS_BETWEEN_PREPARATIONS, settings_.keep));
 	for (Hitch &slot : slots_) {
 		slot.record = make_record();
 	}
@@ -302,8 +302,11 @@ void HitchLog::clear() {
 }
 
 void HitchLog::prepare_spares() {
-	const auto held = static_cast<std::size_t>(std::count_if(
-			slots_.begin(), slots_.end(), [](const Hitch &slot) { return slot.record.use_count() > 1; }));
+	// Only the slots a hitch can open in before the next call: `open` takes `slots_[next_]`, then the slots after it.
+	std::size_t held = 0;
+	for (std::size_t ahead = 0; ahead < std::min(OPENS_BETWEEN_PREPARATIONS, slots_.size()); ++ahead) {
+		held += slots_[(next_ + ahead) % slots_.size()].record.use_count() > 1 ? 1 : 0;
+	}
 	while (spares_.size() < held) {
 		spares_.push_back(make_record());
 	}

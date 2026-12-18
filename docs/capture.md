@@ -185,10 +185,13 @@ frame's spans past the pre-roll's half are dropped (the frame kept), and a frame
 hitch's room ends the hitch before it (`get_dropped_spans()` counts what was dropped). The recorder
 keeps the last `gubbins/capture/hitch_keep` hitches (16), the oldest replaced; their storage is made
 at the first hold and reused, unless a `GubbinsHitch` your code still holds keeps a hitch's frames:
-the slot then takes a spare record, made when the hitch was handed to your code (in the
-announcement or `get_hitches()`), never in a frame's recording. `get_hitches()` lists them, oldest first, and `clear()` forgets
-them; they stay readable after the boards close. Changing a hitch setting takes effect at the next
-hold, and forgets the hitches kept.
+the slot then takes a spare record, never made in a frame's recording. Spares are made when hitches
+are handed to your code (in the announcement or `get_hitches()`), one for each of the next two slots
+to open whose hitch your code holds (at most two: no hitch can open in a slot further on before the
+next announcement), and let go of at the next announcement or `get_hitches()` once no longer
+needed. `get_hitches()` lists the hitches, oldest first, and `clear()` forgets them; they stay
+readable after the boards close. Changing a hitch setting takes effect at the next hold, and forgets
+the hitches kept.
 
 **What a hitch says** (`GubbinsHitch`, and `to_dictionary()`):
 
@@ -327,6 +330,7 @@ its counters once a frame and allocates nothing after it starts. The hitch recor
 or overlay is open, records the scopes as a capture does, reads the counters and judges each frame
 against the medians (two histogram reads); its recording of a frame allocates nothing after its
 first hold, a hitch's copy of the pre-roll included (a slot whose hitch your code holds takes the
-spare made for it). A hitch recorded
-costs a deferred call, which makes the `GubbinsHitch` it hands out and, for each hitch your code
-holds, a spare record. An export runs on a worker thread.
+spare made for it). A hitch recorded costs a deferred call, which makes the `GubbinsHitch` it hands
+out and a spare record for each of the next two slots to open whose hitch your code holds (at most
+two records kept, however many hitches your code holds); `get_hitches()` makes one `GubbinsHitch` for
+each hitch kept, and the same spares. An export runs on a worker thread.
