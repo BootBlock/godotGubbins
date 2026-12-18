@@ -145,6 +145,9 @@ struct CounterRequest {
 	/// The engine's adapter's name (`RenderingServer.get_video_adapter_name`), compared with the platform's adapters
 	/// and never shown, written out or stored; empty where the engine renders with none.
 	std::wstring_view adapter_name;
+	/// The engine's adapter's vendor (`RenderingServer.get_video_adapter_vendor`), where a platform finds the adapter
+	/// by its vendor (Linux's graphics devices name no adapter); never shown, written out or stored.
+	std::wstring_view adapter_vendor;
 };
 
 } // namespace gubbins::counters

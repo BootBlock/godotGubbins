@@ -15,6 +15,12 @@ std::int64_t ticks_usec() {
 	return static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 }
 
+/// `text` into `wide`, its room kept.
+void assign_wide(std::wstring &wide, const godot::String &text) {
+	const godot::CharWideString chars = text.wide_string();
+	wide.assign(chars.get_data() != nullptr ? chars.get_data() : L"");
+}
+
 } // namespace
 
 CounterReader::CounterReader() : worker_(MACHINE_INTERVAL_USEC, Read{ this }) {}
@@ -31,9 +37,9 @@ void CounterReader::hold(CounterMask mask) {
 	// A counter whose hold begins shows nothing of an earlier hold.
 	worker_.in_force().forget(begun);
 	if ((begun & ADAPTER_COUNTERS) != 0) {
-		const godot::CharWideString name =
-				godot::RenderingServer::get_singleton()->get_video_adapter_name().wide_string();
-		engine_adapter_.assign(name.get_data() != nullptr ? name.get_data() : L"");
+		godot::RenderingServer *server = godot::RenderingServer::get_singleton();
+		assign_wide(engine_adapter_.name, server->get_video_adapter_name());
+		assign_wide(engine_adapter_.vendor, server->get_video_adapter_vendor());
 	}
 }
 
@@ -58,10 +64,14 @@ void CounterReader::refresh(std::int64_t now_usec) {
 	// No read is in flight, so the worker reads nothing of the request while it is written.
 	request_.mask = holds_.held();
 	request_.begun = holds_.take_begun();
-	if (request_adapter_ != engine_adapter_) {
-		request_adapter_ = engine_adapter_;
+	if (request_adapter_.name != engine_adapter_.name) {
+		request_adapter_.name = engine_adapter_.name;
 	}
-	request_.adapter_name = request_adapter_;
+	if (request_adapter_.vendor != engine_adapter_.vendor) {
+		request_adapter_.vendor = engine_adapter_.vendor;
+	}
+	request_.adapter_name = request_adapter_.name;
+	request_.adapter_vendor = request_adapter_.vendor;
 	worker_.ask();
 }
 

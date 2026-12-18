@@ -26,7 +26,7 @@ public:
 	static CounterReader &shared();
 
 	/// Holds each counter of `mask` once more; an adapter counter's first hold reads which adapter the engine renders
-	/// with, for the worker to find.
+	/// with (its name and vendor), for the worker to find.
 	void hold(CounterMask mask);
 	/// Lets go of one hold of each counter of `mask`.
 	void release(CounterMask mask);
@@ -58,14 +58,20 @@ private:
 
 	void read(CounterReading &reading);
 
+	/// The engine's adapter as the platform looks for it: never shown, written out or stored.
+	struct EngineAdapter {
+		std::wstring name;
+		std::wstring vendor;
+	};
+
 	/// The main thread's.
 	HoldMask holds_;
-	/// The engine's adapter's name, read at an adapter counter's first hold; never shown, written out or stored.
-	std::wstring engine_adapter_;
-	/// What the next read is asked for, written only while no read is in flight; its adapter's name views
+	/// The engine's adapter, read at an adapter counter's first hold.
+	EngineAdapter engine_adapter_;
+	/// What the next read is asked for, written only while no read is in flight; its adapter's views
 	/// `request_adapter_`.
 	CounterRequest request_;
-	std::wstring request_adapter_;
+	EngineAdapter request_adapter_;
 	/// The worker's.
 	CounterPlatform platform_;
 	RateDiscard discard_;
