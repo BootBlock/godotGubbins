@@ -196,36 +196,15 @@ void GubbinsSampler::detach_run(const godot::Ref<GubbinsRunStats> &run) {
 
 void GubbinsSampler::add_frame_listener(FrameListener *listener) {
 	ERR_FAIL_NULL(listener);
-	if (std::find(listeners_.begin(), listeners_.end(), listener) == listeners_.end()) {
-		listeners_.push_back(listener);
-	}
+	listeners_.add(listener);
 }
 
 void GubbinsSampler::remove_frame_listener(FrameListener *listener) {
-	const auto found = std::find(listeners_.begin(), listeners_.end(), listener);
-	if (found == listeners_.end()) {
-		return;
-	}
-	if (telling_listeners_) {
-		*found = nullptr;
-	} else {
-		listeners_.erase(found);
-	}
+	listeners_.remove(listener);
 }
 
 void GubbinsSampler::tell_listeners() {
-	if (listeners_.empty()) {
-		return;
-	}
-	telling_listeners_ = true;
-	// By index, so a listener added meanwhile is told of this frame too and a removal never moves one.
-	for (std::size_t index = 0; index < listeners_.size(); ++index) {
-		if (FrameListener *listener = listeners_[index]) {
-			listener->frame_timed(split_.last(), split_.last_marks());
-		}
-	}
-	telling_listeners_ = false;
-	std::erase(listeners_, nullptr);
+	listeners_.tell([this](FrameListener &listener) { listener.frame_timed(split_.last(), split_.last_marks()); });
 }
 
 void GubbinsSampler::clear() {

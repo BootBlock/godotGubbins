@@ -34,6 +34,7 @@ add_library(
     src/core/logic/hardware_class.cpp
     src/core/logic/hardware_class.h
     src/core/logic/id_set.h
+    src/core/logic/listener_list.h
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
@@ -90,7 +91,8 @@ target_link_libraries(gubbins_guide_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_guide_logic LIBRARY)
 godot_native_warnings(gubbins_guide_logic)
 
-# The capture module's logic that needs no engine (the cost scopes' intern table, each thread's stack and ring, a
+# The capture module's logic that needs no engine (the cost scopes' intern table, the threads' places, each thread's
+# stack and ring, a
 # frame's totals and the figures' windows, a capture's record, its CSV, JSON and Chrome trace text, and the hitch
 # recorder's detection and log): a static
 # library of its own, over the core's (rolling statistics, the frame split), linked into the extension when the module
@@ -117,6 +119,8 @@ add_library(
     src/modules/capture/logic/scope_totals.cpp
     src/modules/capture/logic/scope_totals.h
     src/modules/capture/logic/span_ring.h
+    src/modules/capture/logic/thread_places.cpp
+    src/modules/capture/logic/thread_places.h
     src/modules/capture/logic/thread_scopes.cpp
     src/modules/capture/logic/thread_scopes.h
 )

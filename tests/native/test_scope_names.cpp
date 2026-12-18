@@ -1,7 +1,8 @@
 // Pins ScopeNames, the cost scopes' intern table. The regressions each catches: a name given a second id (its time
 // split across two rows), a lookup that misses an interned key or finds one never interned, an id handed out past the
 // table's capacity (overwriting another name's totals) rather than the shared overflow id, the overflow reported more
-// than once or never, and two threads interning one new name at once and getting different ids.
+// than once or never, a key begun after the table keeps no more keys sent to the locked intern each time rather than
+// answered the overflow id with no lock, and two threads interning one new name at once and getting different ids.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -87,6 +88,23 @@ TEST_CASE("keys past those kept are not kept, and still answer the overflow id")
 	CHECK(unkept.key_index == ScopeNames::NO_KEY);
 	CHECK(unkept.id == OVERFLOW_SCOPE);
 	CHECK_FALSE(names.find(key(ScopeNames::MAX_KEYS)).has_value());
+}
+
+TEST_CASE("a lookup finds a kept key, leaves a new one to intern, and answers overflow once no key can be kept") {
+	ScopeNames names;
+	CHECK_FALSE(names.lookup(key(0)).has_value()); // new, with room: to be interned
+	names.intern(key(0), keep_nothing);
+	REQUIRE(names.lookup(key(0)).has_value());
+	CHECK(*names.lookup(key(0)) == 0);
+	for (std::size_t index = 1; index < ScopeNames::MAX_KEYS; ++index) {
+		names.intern(key(index), keep_nothing);
+	}
+	CHECK(*names.lookup(key(1)) == 1);
+	CHECK(*names.lookup(key(ScopeNames::MAX_KEYS - 1)) == OVERFLOW_SCOPE); // kept, past the names' capacity
+	// Full: a key never seen is answered at once, with no intern (no lock), under the overflow id.
+	REQUIRE(names.lookup(key(ScopeNames::MAX_KEYS)).has_value());
+	CHECK(*names.lookup(key(ScopeNames::MAX_KEYS)) == OVERFLOW_SCOPE);
+	CHECK_FALSE(names.find(key(ScopeNames::MAX_KEYS)).has_value()); // and still not interned
 }
 
 TEST_CASE("threads interning the same names at once agree on every id") {

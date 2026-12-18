@@ -1,7 +1,5 @@
 #include "modules/capture/scope_recorder.h"
 
-#include <algorithm>
-
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -28,11 +26,10 @@ const void *key_of(const godot::StringName &name) {
 	return *reinterpret_cast<const void *const *>(name._native_ptr());
 }
 
-/// The calling thread's place in the recording, given back as the thread ends.
+/// The calling thread's place in the recording and its stack and ring, given back as the thread ends.
 struct ThreadPlace {
 	ThreadScopes *scopes = nullptr;
-	/// Whether every place was taken when it asked: it records nothing.
-	bool refused = false;
+	ThreadPlaces::Standing standing;
 
 	ThreadPlace() = default;
 	ThreadPlace(const ThreadPlace &) = delete;
@@ -40,7 +37,7 @@ struct ThreadPlace {
 	~ThreadPlace() {
 		if (scopes != nullptr) {
 			if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
-				recorder->release_thread(scopes);
+				recorder->release_thread(*scopes, standing);
 			}
 		}
 	}
@@ -78,7 +75,6 @@ void ScopeRecorder::shut_down() {
 }
 
 ScopeRecorder::ScopeRecorder() : windows_(static_cast<std::size_t>(GubbinsSampler::WINDOW_FRAMES)) {
-	sinks_.reserve(8);
 	left_open_.reserve(8);
 }
 
@@ -117,21 +113,11 @@ void ScopeRecorder::release() {
 
 void ScopeRecorder::add_sink(ScopeSink *sink) {
 	ERR_FAIL_NULL(sink);
-	if (std::find(sinks_.begin(), sinks_.end(), sink) == sinks_.end()) {
-		sinks_.push_back(sink);
-	}
+	sinks_.add(sink);
 }
 
 void ScopeRecorder::remove_sink(ScopeSink *sink) {
-	const auto found = std::find(sinks_.begin(), sinks_.end(), sink);
-	if (found == sinks_.end()) {
-		return;
-	}
-	if (telling_sinks_) {
-		*found = nullptr;
-	} else {
-		sinks_.erase(found);
-	}
+	sinks_.remove(sink);
 }
 
 ScopeId ScopeRecorder::id_of(const godot::StringName &name) {
@@ -143,7 +129,7 @@ ScopeId ScopeRecorder::id_of(const godot::StringName &name) {
 		}
 		return OVERFLOW_SCOPE;
 	}
-	if (const std::optional<ScopeId> found = table_.find(key)) {
+	if (const std::optional<ScopeId> found = table_.lookup(key)) {
 		return *found;
 	}
 	return intern(name, key);
@@ -204,47 +190,29 @@ std::vector<std::string> ScopeRecorder::thread_names() const {
 }
 
 ThreadScopes *ScopeRecorder::thread_scopes() {
-	if (this_thread.scopes != nullptr || this_thread.refused) {
+	if (this_thread.scopes != nullptr || !places_.may_ask(this_thread.standing)) {
 		return this_thread.scopes;
 	}
 	godot::OS *os = godot::OS::get_singleton();
 	const bool main = os->get_thread_caller_id() == os->get_main_thread_id();
-	const std::lock_guard<std::mutex> lock(threads_mutex_);
-	std::size_t place = MAX_THREADS;
-	if (main) {
-		place = places_[0].taken ? MAX_THREADS : 0;
-	} else {
-		for (std::size_t index = 1; index < MAX_THREADS; ++index) {
-			if (!places_[index].taken) {
-				place = index;
-				break;
-			}
-		}
-	}
-	if (place == MAX_THREADS) {
-		this_thread.refused = true;
-		threads_refused_.fetch_add(1, std::memory_order_relaxed);
+	if (!places_.take(main, this_thread.standing)) {
 		return nullptr;
 	}
-	Place &taken = places_[place];
-	if (taken.scopes == nullptr) {
-		taken.scopes = std::make_unique<ThreadScopes>();
-		threads_[place].store(taken.scopes.get(), std::memory_order_release);
+	// The place is this thread's alone until it is given back, so its stack and ring are made, once, with no lock.
+	const std::size_t place = this_thread.standing.place;
+	if (made_[place] == nullptr) {
+		made_[place] = std::make_unique<ThreadScopes>(
+				place == 0 ? ThreadScopes::OpenBefore::NOTHING : ThreadScopes::OpenBefore::UNKNOWN);
+		threads_[place].store(made_[place].get(), std::memory_order_release);
 	}
-	taken.taken = true;
-	this_thread.scopes = taken.scopes.get();
+	this_thread.scopes = made_[place].get();
 	return this_thread.scopes;
 }
 
-void ScopeRecorder::release_thread(ThreadScopes *scopes) {
+void ScopeRecorder::release_thread(ThreadScopes &scopes, ThreadPlaces::Standing &standing) {
 	// On the ending thread, its producer: what it left open is forgotten before another thread takes its place.
-	scopes->restart(0);
-	const std::lock_guard<std::mutex> lock(threads_mutex_);
-	for (Place &place : places_) {
-		if (place.scopes.get() == scopes) {
-			place.taken = false;
-		}
-	}
+	scopes.restart(0);
+	places_.give_back(standing);
 }
 
 void ScopeRecorder::begin(const godot::StringName &name) {
@@ -261,7 +229,8 @@ void ScopeRecorder::begin(const godot::StringName &name) {
 }
 
 void ScopeRecorder::end() {
-	// A thread that has no place began no scope while recording: its end closes one begun before, and is passed over.
+	// A thread with no place (never the main thread while recording) began no scope of the recording: its end closes
+	// one begun before, and is passed over.
 	ThreadScopes *scopes = this_thread.scopes;
 	if (scopes == nullptr) {
 		return;
@@ -276,27 +245,25 @@ void ScopeRecorder::end() {
 void ScopeRecorder::frame_timed(const logic::FrameParts &frame, const logic::FrameMarks &marks) {
 	if (starting_) {
 		// The recording starts as a frame ends, so its first frame is whole and no scope is open across its start on
-		// the main thread. A span of an earlier recording still in a ring is passed over by its generation.
+		// the main thread. A span of an earlier recording still in a ring is passed over by its generation. The main
+		// thread takes its place now, so an end there with nothing open is counted even before its first begin.
 		starting_ = false;
-		generation_.store(generation_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+		const std::uint32_t generation = generation_.load(std::memory_order_relaxed) + 1;
+		generation_.store(generation, std::memory_order_release);
+		if (ThreadScopes *main = thread_scopes()) {
+			main->restart(generation);
+		}
 		recording.store(true, std::memory_order_release);
 		return;
 	}
 	if (!recording.load(std::memory_order_relaxed)) {
 		return;
 	}
-	telling_sinks_ = true;
 	drain();
 	report_faults();
 	report_left_open();
 	windows_.push(totals_);
-	for (std::size_t index = 0; index < sinks_.size(); ++index) {
-		if (ScopeSink *sink = sinks_[index]) {
-			sink->scope_frame(frame, marks, totals_);
-		}
-	}
-	telling_sinks_ = false;
-	std::erase(sinks_, nullptr);
+	sinks_.tell([&](ScopeSink &sink) { sink.scope_frame(frame, marks, totals_); });
 	totals_.clear();
 }
 
@@ -313,11 +280,7 @@ void ScopeRecorder::drain() {
 				return;
 			}
 			totals_.add(span);
-			for (std::size_t index = 0; index < sinks_.size(); ++index) {
-				if (ScopeSink *sink = sinks_[index]) {
-					sink->scope_span(span, thread);
-				}
-			}
+			sinks_.tell([&](ScopeSink &sink) { sink.scope_span(span, thread); });
 		});
 	}
 }
@@ -347,7 +310,7 @@ void ScopeRecorder::report_faults() {
 								  "frame's are not recorded.",
 				static_cast<int64_t>(ThreadScopes::RING_SPANS)));
 	}
-	if (threads_refused_.load(std::memory_order_relaxed) > 0 && !reported_threads_) {
+	if (places_.refusals() > 0 && !reported_threads_) {
 		reported_threads_ = true;
 		WARN_PRINT(godot::vformat("GubbinsScope: more than %d threads record scopes at once; the scopes of the "
 								  "threads past them are not recorded.",
@@ -401,7 +364,7 @@ godot::Dictionary ScopeRecorder::faults() const {
 	faults["unmatched_ends"] = static_cast<int64_t>(unmatched);
 	faults["too_deep"] = static_cast<int64_t>(too_deep);
 	faults["dropped_spans"] = static_cast<int64_t>(dropped_spans());
-	faults["threads_refused"] = static_cast<int64_t>(threads_refused_.load(std::memory_order_relaxed));
+	faults["threads_refused"] = static_cast<int64_t>(places_.refusals());
 	faults["names_overflowed"] = table_.overflowed();
 	faults["left_open"] = open;
 	return faults;

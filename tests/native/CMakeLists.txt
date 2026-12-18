@@ -21,6 +21,7 @@ add_executable(
     test_hitch_detector.cpp
     test_hitch_log.cpp
     test_id_set.cpp
+    test_listener_list.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
     test_probe_counts.cpp
@@ -36,6 +37,7 @@ add_executable(
     test_scope_totals.cpp
     test_run_stats.cpp
     test_self_time.cpp
+    test_thread_places.cpp
     test_thread_scopes.cpp
     test_trigger_language.cpp
     test_value_format.cpp

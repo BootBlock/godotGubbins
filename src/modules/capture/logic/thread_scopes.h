@@ -14,17 +14,26 @@ namespace gubbins::capture {
 /// main thread. Its thread alone begins and ends scopes on it; the main thread alone drains it. Nothing is allocated
 /// after it is made.
 ///
-/// A fault never stops the game: an end with no scope open is counted (`unmatched_ends`), a scope begun past the
-/// stack's depth is counted (`too_deep`) and passed over with its end, and a span the full ring refuses is counted
-/// (`dropped`). After a `restart` (a new recording), ends with no scope open are passed over in silence until the
-/// thread's first begin: they close scopes begun before the recording.
+/// A fault never stops the game: a scope begun past the stack's depth is counted (`too_deep`) and passed over with its
+/// end, and a span the full ring refuses is counted (`dropped`). An end with no scope open of the recording is counted
+/// (`unmatched_ends`) where the thread had nothing open as the recording started (`OpenBefore::NOTHING`, the main
+/// thread's); on any other thread it may close a scope begun before the recording started, however many scopes of the
+/// recording it has begun and ended since, so it is passed over for the whole recording.
 class ThreadScopes {
 public:
 	static constexpr std::size_t MAX_DEPTH = 64;
 	/// The spans a thread can finish between two drains (a frame) before it drops one.
 	static constexpr std::size_t RING_SPANS = 16384;
 
-	explicit ThreadScopes(std::size_t ring_spans = RING_SPANS) : ring_(ring_spans) {}
+	/// What its thread may have had open, unrecorded, as a recording started.
+	enum class OpenBefore : std::uint8_t {
+		/// Nothing: the main thread, whose recording starts as a frame ends, where none of its scopes is open.
+		NOTHING,
+		/// Any number of scopes.
+		UNKNOWN,
+	};
+
+	explicit ThreadScopes(OpenBefore before, std::size_t ring_spans = RING_SPANS) : before_(before), ring_(ring_spans) {}
 
 	/// Forgets every open scope and starts the recording `generation`; on its own thread.
 	void restart(std::uint32_t generation);
@@ -64,8 +73,8 @@ private:
 	std::size_t depth_ = 0;
 	/// Scopes begun past the stack's depth and not yet ended.
 	std::size_t beyond_ = 0;
-	/// Whether an end with no scope open is passed over in silence: from a restart to the first begin.
-	bool passing_over_ = true;
+	/// Whether an end with no scope open of the recording may close one begun before it, and so is passed over.
+	OpenBefore before_;
 	std::uint32_t generation_ = 0;
 	SpanRing ring_;
 	std::atomic<std::uint32_t> unmatched_ends_{ 0 };

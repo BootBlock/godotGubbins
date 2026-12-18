@@ -6,11 +6,9 @@ void ThreadScopes::restart(std::uint32_t generation) {
 	generation_ = generation;
 	depth_ = 0;
 	beyond_ = 0;
-	passing_over_ = true;
 }
 
 void ThreadScopes::begin(ScopeId id, std::int64_t usec) {
-	passing_over_ = false;
 	if (depth_ == MAX_DEPTH) {
 		++beyond_;
 		count(too_deep_);
@@ -25,7 +23,7 @@ void ThreadScopes::end(std::int64_t usec) {
 		return;
 	}
 	if (depth_ == 0) {
-		if (!passing_over_) {
+		if (before_ == OpenBefore::NOTHING) {
 			count(unmatched_ends_);
 		}
 		return;

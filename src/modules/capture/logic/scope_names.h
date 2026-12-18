@@ -17,8 +17,9 @@ namespace gubbins::capture {
 ///
 /// It holds `MAX_NAMES` names. A name past that is counted under the one shared `OVERFLOW_SCOPE` id, and the first such
 /// name is reported (`Interned::first_overflow`). The keys of up to `MAX_KEYS` names, those past the capacity
-/// included, are kept for a lookup with no lock; a key past that takes the lock each time it is begun. Lookups run on
-/// any thread at once; an intern takes a lock, once a name.
+/// included, are kept for a lookup with no lock. Lookups run on any thread at once, with no lock; the only lock is an
+/// intern's, taken the first time a key is begun while the table still keeps new keys. Once `MAX_KEYS` are kept, every
+/// key not kept counts under `OVERFLOW_SCOPE` with no lock (`lookup`).
 class ScopeNames {
 public:
 	static constexpr std::size_t MAX_NAMES = SCOPE_IDS - 1;
@@ -49,6 +50,18 @@ public:
 		return std::nullopt;
 	}
 
+	/// The id a scope begun under `key` (never null) counts under, with no lock: its own where the key is kept, or
+	/// `OVERFLOW_SCOPE` for a key not kept once no more keys are kept; nothing for a new key the table still has room to
+	/// keep (`intern` it).
+	std::optional<ScopeId> lookup(const void *key) const {
+		// Read first: every key published before the table was full is then found below.
+		const bool full = keys_.load(std::memory_order_acquire) == MAX_KEYS;
+		if (const std::optional<ScopeId> found = find(key)) {
+			return found;
+		}
+		return full ? std::optional<ScopeId>(OVERFLOW_SCOPE) : std::nullopt;
+	}
+
 	/// The id of `key` (never null), interning it if it is new. `keep(const Interned &)` is called, under the table's
 	/// lock, before any other thread can find a key it adds, so its caller keeps what the key stands for alive.
 	template <typename Keep>
@@ -67,8 +80,9 @@ public:
 			interned.first_overflow = !overflowed_;
 			overflowed_ = true;
 		}
-		if (keys_ < MAX_KEYS) {
-			interned.key_index = keys_++;
+		const std::size_t keys = keys_.load(std::memory_order_relaxed);
+		if (keys < MAX_KEYS) {
+			interned.key_index = keys;
 		}
 		keep(interned);
 		if (interned.key_index != NO_KEY) {
@@ -78,6 +92,8 @@ public:
 			}
 			slots_[slot].id.store(interned.id, std::memory_order_relaxed);
 			slots_[slot].key.store(key, std::memory_order_release);
+			// Counted once published, so a `lookup` that reads the table full finds every key kept.
+			keys_.store(keys + 1, std::memory_order_release);
 		}
 		if (interned.added) {
 			names_.store(names + 1, std::memory_order_release);
@@ -112,7 +128,8 @@ private:
 	std::array<Slot, SLOTS> slots_{};
 	mutable std::mutex mutex_;
 	std::atomic<std::size_t> names_{ 0 };
-	std::size_t keys_ = 0;
+	/// The keys kept, written under the lock.
+	std::atomic<std::size_t> keys_{ 0 };
 	bool overflowed_ = false;
 };
 

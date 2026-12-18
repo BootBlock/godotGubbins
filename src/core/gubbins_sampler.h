@@ -13,6 +13,7 @@
 #include "core/logic/fixed_ring.h"
 #include "core/logic/frame_split.h"
 #include "core/logic/frame_totals.h"
+#include "core/logic/listener_list.h"
 #include "core/logic/rolling_stats.h"
 
 namespace gubbins {
@@ -146,9 +147,7 @@ private:
 	logic::FrameTotals totals_;
 	std::array<PartFigures, PART_MAX> parts_;
 	std::vector<AttachedRun> runs_;
-	/// The frame listeners; a removed one is left null while they are being told, and swept after.
-	std::vector<FrameListener *> listeners_;
-	bool telling_listeners_ = false;
+	logic::ListenerList<FrameListener> listeners_;
 	// The tree it is connected to, by id, so a tree freed first is never touched.
 	godot::ObjectID tree_id_;
 	bool running_ = false;

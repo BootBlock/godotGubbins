@@ -25,8 +25,8 @@ void drain_into(ThreadScopes &scopes, ScopeTotals &totals) {
 } // namespace
 
 TEST_CASE("a frame's totals add every thread's spans of a name, its calls and its time") {
-	ThreadScopes main_thread(64);
-	ThreadScopes worker(64);
+	ThreadScopes main_thread(ThreadScopes::OpenBefore::NOTHING, 64);
+	ThreadScopes worker(ThreadScopes::OpenBefore::UNKNOWN, 64);
 	main_thread.restart(1);
 	worker.restart(1);
 	main_thread.begin(1, 1'000);
@@ -51,7 +51,7 @@ TEST_CASE("a frame's totals add every thread's spans of a name, its calls and it
 }
 
 TEST_CASE("a scope nested in one of its own name adds its call but not its time again") {
-	ThreadScopes scopes(64);
+	ThreadScopes scopes(ThreadScopes::OpenBefore::NOTHING, 64);
 	scopes.restart(1);
 	scopes.begin(4, 0);
 	scopes.begin(4, 1'000); // recursion
@@ -64,7 +64,7 @@ TEST_CASE("a scope nested in one of its own name adds its call but not its time 
 }
 
 TEST_CASE("a clear forgets the frame's names, so the next frame starts from nothing") {
-	ThreadScopes scopes(64);
+	ThreadScopes scopes(ThreadScopes::OpenBefore::NOTHING, 64);
 	scopes.restart(1);
 	scopes.begin(9, 0);
 	scopes.end(1'000);

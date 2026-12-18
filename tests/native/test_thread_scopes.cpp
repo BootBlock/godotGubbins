@@ -1,9 +1,10 @@
 // Pins ThreadScopes and its SpanRing, one thread's cost scopes. The regressions each catches: a span closed with the
 // wrong scope's start or name (nesting unwound out of order), a depth off by one, an end with no scope open that
-// crashes or closes something or goes uncounted, the ends after a new recording (which close scopes begun before it)
-// counted as faults, a scope past the stack's depth that corrupts the stack or unbalances its end, a full ring that
-// overwrites unread spans rather than counting the drop, a scope nested in one of its own name not marked, and spans
-// lost or duplicated between a producing thread and the draining one.
+// crashes or closes something or goes uncounted on the main thread, the end of a scope begun before the recording on
+// another thread counted as a fault (even after scopes of the recording begun and ended inside it), a scope past the
+// stack's depth that corrupts the stack or unbalances its end, a full ring that overwrites unread spans rather than
+// counting the drop, a scope nested in one of its own name not marked, and spans lost or duplicated between a
+// producing thread and the draining one.
 #include <doctest/doctest.h>
 
 #include <cstddef>
@@ -17,6 +18,7 @@
 using gubbins::capture::ScopeSpan;
 using gubbins::capture::SpanRing;
 using gubbins::capture::ThreadScopes;
+using OpenBefore = gubbins::capture::ThreadScopes::OpenBefore;
 
 namespace {
 
@@ -29,7 +31,7 @@ std::vector<ScopeSpan> drained(ThreadScopes &scopes) {
 } // namespace
 
 TEST_CASE("nested scopes close innermost first, each with its own start, name and depth") {
-	ThreadScopes scopes(16);
+	ThreadScopes scopes(OpenBefore::NOTHING, 16);
 	scopes.restart(1);
 	scopes.begin(10, 1'000);
 	scopes.begin(11, 1'200);
@@ -55,7 +57,7 @@ TEST_CASE("nested scopes close innermost first, each with its own start, name an
 }
 
 TEST_CASE("an end with no scope open is counted and closes nothing") {
-	ThreadScopes scopes(16);
+	ThreadScopes scopes(OpenBefore::NOTHING, 16);
 	scopes.restart(1);
 	scopes.begin(3, 0);
 	scopes.end(10);
@@ -70,26 +72,48 @@ TEST_CASE("an end with no scope open is counted and closes nothing") {
 	CHECK(spans[0].depth == 0);
 }
 
-TEST_CASE("after a restart, ends with no scope open are passed over until the thread's first begin") {
-	ThreadScopes scopes(16);
+TEST_CASE("on the main thread, which has nothing open as a recording starts, every end with nothing open is a fault") {
+	ThreadScopes scopes(OpenBefore::NOTHING, 16);
 	scopes.restart(1);
-	scopes.end(5); // closes a scope begun before the recording
-	scopes.end(6);
-	CHECK(scopes.unmatched_ends() == 0);
+	scopes.end(5); // before any begin
+	CHECK(scopes.unmatched_ends() == 1);
 	scopes.begin(1, 10);
 	scopes.end(11);
-	scopes.end(12); // now a fault
-	CHECK(scopes.unmatched_ends() == 1);
+	scopes.end(12);
+	CHECK(scopes.unmatched_ends() == 2);
 	scopes.begin(2, 20);
 	scopes.restart(2); // a new recording forgets what was open
 	CHECK(scopes.depth() == 0);
 	CHECK(scopes.generation() == 2);
 	scopes.end(25);
-	CHECK(scopes.unmatched_ends() == 1);
+	CHECK(scopes.unmatched_ends() == 3);
+}
+
+TEST_CASE("on another thread, a scope begun before the recording ends in silence around the recording's own scopes") {
+	ThreadScopes scopes(OpenBefore::UNKNOWN, 16);
+	scopes.restart(1);
+	// An outer scope begun before the recording, then one of the recording's inside it, then the outer's end.
+	scopes.begin(1, 10);
+	scopes.end(11);
+	scopes.end(12);
+	CHECK(scopes.unmatched_ends() == 0);
+	REQUIRE(drained(scopes).size() == 1);
+	// Two outer scopes, the second ended after another scope of the recording: still no fault.
+	scopes.end(13);
+	scopes.begin(2, 20);
+	scopes.end(21);
+	scopes.end(22);
+	CHECK(scopes.unmatched_ends() == 0);
+	// A restart (a new recording) changes nothing: what was open before it is not known either.
+	scopes.begin(3, 30);
+	scopes.restart(2);
+	scopes.end(35);
+	CHECK(scopes.unmatched_ends() == 0);
+	CHECK(scopes.depth() == 0);
 }
 
 TEST_CASE("scopes past the stack's depth are counted, passed over with their ends, and the stack stays balanced") {
-	ThreadScopes scopes(256);
+	ThreadScopes scopes(OpenBefore::NOTHING, 256);
 	scopes.restart(1);
 	for (std::size_t level = 0; level < ThreadScopes::MAX_DEPTH + 2; ++level) {
 		scopes.begin(static_cast<gubbins::capture::ScopeId>(level), static_cast<std::int64_t>(level));
@@ -108,7 +132,7 @@ TEST_CASE("scopes past the stack's depth are counted, passed over with their end
 }
 
 TEST_CASE("a full ring counts the spans it drops and keeps those it holds") {
-	ThreadScopes scopes(4);
+	ThreadScopes scopes(OpenBefore::NOTHING, 4);
 	scopes.restart(1);
 	for (std::int64_t index = 0; index < 6; ++index) {
 		scopes.begin(static_cast<gubbins::capture::ScopeId>(index), index * 10);
@@ -125,7 +149,7 @@ TEST_CASE("a full ring counts the spans it drops and keeps those it holds") {
 }
 
 TEST_CASE("a scope nested in one of its own name is marked") {
-	ThreadScopes scopes(16);
+	ThreadScopes scopes(OpenBefore::NOTHING, 16);
 	scopes.restart(1);
 	scopes.begin(7, 0);
 	scopes.begin(8, 1);
