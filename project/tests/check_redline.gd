@@ -31,6 +31,8 @@ const RESTYLE_SCALES := [1.5, 2.0, 1.25, 1.0]
 ## The footer's label, and a translation of it far wider than any row's label.
 const FOOTER_KEY := &"Panel cost, mean and worst"
 const LONG_FOOTER := "The panel's own cost a frame, its mean and its worst over the last ten seconds"
+## A footer cost as wide as a slow frame's: the footer shows each cost in milliseconds to three places.
+const FOOTER_COST := "88.888 ms"
 
 
 ## A host that translates the footer's label to `LONG_FOOTER` and keeps every other key.
@@ -434,9 +436,13 @@ func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
 	tree.root.add_child(panel)
 	await Checks.frames(tree, 2)
 	var size := roundi(panel.get_theme_font_size(&"font_size") * panel.ui_scale)
-	var label := panel.get_theme_font(&"font").get_string_size(LONG_FOOTER, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var font := panel.get_theme_font(&"font")
+	var label := font.get_string_size(LONG_FOOTER, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var cost := font.get_string_size(FOOTER_COST, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var minimum := panel.get_combined_minimum_size().x
-	checks.expect(minimum > label, "a panel is wider than its footer's label (%.0f px; label %.0f px)" % [minimum, label])
+	# Narrower than the label and both costs side by side, they would overlap however they were placed.
+	checks.expect(minimum > label + cost * 2.0, "a panel holds its footer's label beside both costs "
+			+ "(%.0f px; label %.0f px, a cost %.0f px)" % [minimum, label, cost])
 	panel.free()
 	GubbinsHost.install(null)
 
