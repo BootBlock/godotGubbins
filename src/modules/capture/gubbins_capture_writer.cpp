@@ -18,6 +18,7 @@
 #include "core/gubbins_modules.h"
 #include "core/run_environment.h"
 #include "core/text.h"
+#include "modules/capture/capture_counters.h"
 #include "modules/capture/capture_settings.h"
 #include "modules/capture/logic/capture_csv.h"
 #include "modules/capture/logic/capture_json.h"
@@ -30,7 +31,8 @@ namespace gubbins {
 namespace {
 
 const char *const SIGNAL_WRITTEN = "written";
-constexpr const char *FILE_STEM = "capture";
+constexpr const char *CAPTURE_STEM = "capture";
+constexpr const char *HITCH_STEM = "hitch";
 
 /// Each format's flag and its file's extension, in the order `written` names the files.
 struct FormatFile {
@@ -89,10 +91,10 @@ godot::Array strings_of(const std::vector<std::string> &texts) {
 	return strings;
 }
 
-/// What a capture's export says of it, besides its frames: the suite's version, where the game ran, and how the
-/// capture went.
-godot::Dictionary summary_of(const GubbinsCapture &source, const capture::CaptureRecord &record,
-		const capture::CaptureNames &names) {
+/// What an export says of what it holds, besides its frames: the suite's version, where the game ran, and how the
+/// recording went.
+godot::Dictionary summary_of(const capture::CaptureRecord &record, const capture::CaptureNames &names,
+		int64_t dropped_spans) {
 	godot::Array threads;
 	for (std::size_t place = 0; place < names.threads.size(); ++place) {
 		if ((record.threads() & (std::uint64_t{ 1 } << place)) != 0) {
@@ -109,7 +111,7 @@ godot::Dictionary summary_of(const GubbinsCapture &source, const capture::Captur
 	recorded["max_frames"] = static_cast<int64_t>(record.max_frames());
 	recorded["max_spans"] = static_cast<int64_t>(record.max_spans());
 	recorded["stopped"] = capture::capture_end_name(record.ended());
-	recorded["dropped_spans"] = source.get_dropped_spans();
+	recorded["dropped_spans"] = dropped_spans;
 	recorded["threads"] = threads;
 	recorded["scopes"] = scopes;
 	recorded["counters"] = strings_of(names.counters);
@@ -129,6 +131,8 @@ void GubbinsCaptureWriter::_bind_methods() {
 	using godot::PropertyInfo;
 	using godot::Variant;
 	ClassDB::bind_method(D_METHOD("write", "capture", "formats"), &GubbinsCaptureWriter::write, DEFVAL(FORMAT_ALL));
+	ClassDB::bind_method(
+			D_METHOD("write_hitch", "hitch", "formats"), &GubbinsCaptureWriter::write_hitch, DEFVAL(FORMAT_ALL));
 	ClassDB::bind_method(D_METHOD("is_writing"), &GubbinsCaptureWriter::is_writing);
 	ClassDB::bind_method(D_METHOD("wait"), &GubbinsCaptureWriter::wait);
 	ClassDB::bind_method(D_METHOD("set_redactor", "redactor"), &GubbinsCaptureWriter::set_redactor);
@@ -157,10 +161,44 @@ void GubbinsCaptureWriter::announce(godot::Object &owner, const WriteJob &job) {
 	owner.emit_signal(SIGNAL_WRITTEN, file_names, job.error());
 }
 
+bool GubbinsCaptureWriter::can_write(int64_t formats) const {
+	return GubbinsModules::is_active(CAPTURE_MODULE) && capture::ScopeRecorder::get() != nullptr &&
+			(formats & FORMAT_ALL) != 0;
+}
+
+capture::CaptureNames GubbinsCaptureWriter::snapshot_names() {
+	const capture::ScopeRecorder &recorder = *capture::ScopeRecorder::get();
+	capture::CaptureNames names;
+	// Each scope's name is redacted once, as a text of its own, so every format and the summary write it redacted
+	// (inside a finished text a path is seen only after a space, a bracket or a quote, never after `Scope:`).
+	const logic::Redactor &redactor = files_.redaction(redactor_);
+	names.scopes = recorder.names_utf8();
+	for (std::string &scope : names.scopes) {
+		if (!scope.empty()) {
+			scope = redactor.redact(scope).text;
+		}
+	}
+	names.threads = recorder.thread_names();
+	for (const std::string_view id : CaptureCounters::IDS) {
+		names.counters.emplace_back(id);
+	}
+	return names;
+}
+
+godot::String GubbinsCaptureWriter::start_export(const std::shared_ptr<const capture::CaptureRecord> &record,
+		capture::CaptureNames names, godot::Dictionary summary, const char *stem, int64_t formats) {
+	auto job = std::make_unique<CaptureJob>();
+	job->record = record;
+	job->formats = formats & FORMAT_ALL;
+	job->names = std::move(names);
+	job->summary = std::move(summary);
+	const godot::String name = files_.free_name(FOLDER, stem, EXTENSIONS);
+	files_.start<GubbinsCaptureWriter>(std::move(job), FOLDER, name, files_.redaction(redactor_));
+	return name;
+}
+
 godot::String GubbinsCaptureWriter::write(const godot::Ref<GubbinsCapture> &source, int64_t formats) {
-	const capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
-	if (!GubbinsModules::is_active(CAPTURE_MODULE) || recorder == nullptr || source.is_null() ||
-			(formats & FORMAT_ALL) == 0) {
+	if (!can_write(formats) || source.is_null()) {
 		return godot::String();
 	}
 	ERR_FAIL_COND_V_MSG(source->is_recording(), godot::String(),
@@ -169,19 +207,23 @@ godot::String GubbinsCaptureWriter::write(const godot::Ref<GubbinsCapture> &sour
 	if (record == nullptr || record->frames().empty()) {
 		return godot::String();
 	}
+	capture::CaptureNames names = snapshot_names();
+	godot::Dictionary summary = summary_of(*record, names, source->get_dropped_spans());
+	return start_export(record, std::move(names), std::move(summary), CAPTURE_STEM, formats);
+}
 
-	auto job = std::make_unique<CaptureJob>();
-	job->record = record;
-	job->formats = formats & FORMAT_ALL;
-	job->names.scopes = recorder->names_utf8();
-	job->names.threads = recorder->thread_names();
-	for (const std::string_view id : GubbinsCapture::COUNTER_IDS) {
-		job->names.counters.emplace_back(id);
+godot::String GubbinsCaptureWriter::write_hitch(const godot::Ref<GubbinsHitch> &hitch, int64_t formats) {
+	if (!can_write(formats) || hitch.is_null()) {
+		return godot::String();
 	}
-	job->summary = summary_of(*source.ptr(), *record, job->names);
-	const godot::String name = files_.free_name(FOLDER, FILE_STEM, EXTENSIONS);
-	files_.start<GubbinsCaptureWriter>(std::move(job), FOLDER, name, files_.redaction(redactor_));
-	return name;
+	const std::shared_ptr<const capture::CaptureRecord> record = hitch->hitch().record;
+	if (record == nullptr || record->frames().empty()) {
+		return godot::String();
+	}
+	capture::CaptureNames names = snapshot_names();
+	godot::Dictionary summary = summary_of(*record, names, hitch->get_dropped_spans());
+	summary["hitch"] = hitch->describe(names.scopes);
+	return start_export(record, std::move(names), std::move(summary), HITCH_STEM, formats);
 }
 
 } // namespace gubbins

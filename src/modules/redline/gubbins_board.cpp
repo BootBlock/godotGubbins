@@ -87,7 +87,9 @@ GubbinsBoard::GubbinsBoard() {
 }
 
 // Its `FigureHold` lets go of whatever it still holds.
-GubbinsBoard::~GubbinsBoard() = default;
+GubbinsBoard::~GubbinsBoard() {
+	hold_hitches(false);
+}
 
 void GubbinsBoard::_notification(int p_what) {
 	switch (p_what) {
@@ -141,9 +143,20 @@ void GubbinsBoard::update_activity(bool leaving) {
 		set_process(false);
 		hold_.release();
 	}
+	hold_hitches(active_);
 	listen_to_changed(host_, callable_mp(this, &GubbinsBoard::on_host_changed), active_);
 	listen_to_changed(get_pins(), callable_mp(this, &GubbinsBoard::relay_pins_changed), active_);
 	on_active_changed(active_);
+}
+
+void GubbinsBoard::hold_hitches(bool held) {
+	if (held && hitches_ == nullptr) {
+		HitchMarks *marks = hitch_marks();
+		hitches_ = marks != nullptr && marks->hold() ? marks : nullptr;
+	} else if (!held && hitches_ != nullptr) {
+		hitches_->release();
+		hitches_ = nullptr;
+	}
 }
 
 void GubbinsBoard::set_items(const godot::PackedStringArray &ids) {
@@ -201,6 +214,7 @@ void GubbinsBoard::read_host() {
 	graph_colours.budget = colours_[ROLE_BUDGET_LINE];
 	graph_colours.grid = colours_[ROLE_GRAPH_GRID];
 	graph_colours.background = godot::Color(0.0f, 0.0f, 0.0f, 0.0f);
+	graph_colours.marker = colours_[ROLE_BAD];
 	graphs_.set_colours(graph_colours);
 	warning_share_ = host_->warning_share();
 
@@ -474,11 +488,63 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	std::array<float, logic::GraphScale::MAX_GRID_LINES> lines{};
 	frame.grid_step = row.scale.grid_lines(lines.data(), lines.size()) > 0 ? lines[0] : 0.0f;
 	frame.budget = static_cast<float>(row.budget);
+	mark_hitches(row, *sampler, frame.series_count > 0 ? frame.series[0]->count() : 0);
+	frame.marks = mark_ago_;
 	row.graph.draw(frame);
 	if (row.value.show_value(frame.top, logic::ValueUnit::MILLISECONDS, 0, colours_[ROLE_TEXT_MUTED], style_,
 				row.rect.size.x)) {
 		++text_writes_;
 	}
+}
+
+void GubbinsBoard::mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held) {
+	mark_ago_.clear();
+	row.marks.clear();
+	row.marks_newest = sampler.totals().frames;
+	// The recorder counts frames by the shared sampler: a board reading another (a test's) marks nothing.
+	if (hitches_ == nullptr || hitches_->sampler() != &sampler) {
+		return;
+	}
+	// Sized once for the most the recorder keeps, so a hitch recorded later allocates nothing here.
+	mark_ago_.reserve(hitches_->most());
+	row.marks.reserve(hitches_->most());
+	const auto samples = std::min<std::size_t>(held, static_cast<std::size_t>(draw::GraphMaterial::SAMPLES));
+	for (const std::int64_t frame : hitches_->frames()) {
+		const std::int64_t ago = row.marks_newest - frame;
+		if (ago >= 0 && static_cast<std::size_t>(ago) < samples) {
+			mark_ago_.push_back(static_cast<std::uint32_t>(ago));
+			row.marks.push_back(frame);
+		}
+	}
+}
+
+std::int64_t GubbinsBoard::mark_at(const Row &row, const godot::Vector2 &position) const {
+	constexpr float REACH_PX = 3.0f;
+	constexpr auto SAMPLES = static_cast<float>(draw::GraphMaterial::SAMPLES);
+	const float width = row.rect.size.x;
+	const float local_x = position.x - row.rect.position.x;
+	if (row.marks.empty() || width <= 0.0f || local_x < 0.0f || local_x >= width ||
+			position.y < row.rect.position.y + line_height_ || position.y >= row.rect.get_end().y) {
+		return -1;
+	}
+	// The sample under the point, as the shader lays them out: the newest at the right edge.
+	const float ago = SAMPLES - 1.0f - std::floor(local_x / width * SAMPLES);
+	const float reach = std::max(1.0f, std::ceil(scaled(REACH_PX) * SAMPLES / width));
+	std::int64_t nearest = -1;
+	float nearest_by = reach + 1.0f;
+	for (const std::int64_t frame : row.marks) {
+		const float by = std::abs(static_cast<float>(row.marks_newest - frame) - ago);
+		if (by <= reach && by < nearest_by) {
+			nearest = frame;
+			nearest_by = by;
+		}
+	}
+	return nearest;
+}
+
+godot::String GubbinsBoard::mark_tooltip(const Row &row, const godot::Vector2 &position) const {
+	const std::int64_t frame = mark_at(row, position);
+	return frame >= 0 && hitches_ != nullptr ? hitches_->tooltip(frame) : godot::String();
 }
 
 void GubbinsBoard::place_row(Row &row, bool in_view) {

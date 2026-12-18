@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include <godot_cpp/classes/image.hpp>
@@ -17,7 +18,8 @@
 
 namespace gubbins::draw {
 
-/// The colours a graph is drawn in: one a series, the area under a lone line, the budget line and the grid.
+/// The colours a graph is drawn in: one a series, the area under a lone line, the budget line, the grid, and the
+/// marker at a marked sample.
 struct GraphColours {
 	static constexpr std::size_t MAX_SERIES = 3;
 	std::array<godot::Color, MAX_SERIES> series{};
@@ -25,12 +27,13 @@ struct GraphColours {
 	godot::Color budget;
 	godot::Color grid;
 	godot::Color background;
+	godot::Color marker;
 
 	bool operator==(const GraphColours &other) const = default;
 };
 
 /// What a graph draws: its series (rings of samples, oldest first, NaN a gap), stacked or as lines, against a top value
-/// and a budget line.
+/// and a budget line, and a marker at each marked sample (a hitch's frame, say).
 struct GraphFrame {
 	std::array<const logic::FixedRing *, GraphColours::MAX_SERIES> series{};
 	std::size_t series_count = 0;
@@ -40,15 +43,21 @@ struct GraphFrame {
 	float budget = 0.0f;
 	/// The value between two grid lines, or 0 for none.
 	float grid_step = 0.0f;
+	/// The samples marked, each by how many samples before the newest it is (0 the newest); one past what the graph
+	/// holds is not drawn.
+	std::span<const std::uint32_t> marks;
 };
 
 /// The one material every graph of a view draws with, so the engine draws them in one batch: the samples of every
-/// graph in one float texture array (a layer a graph, a row a series, a texel a sample) and the view's graph colours.
+/// graph in one float texture array (a layer a graph, a row a series and a last row of its marks, a texel a sample) and
+/// the view's graph colours.
 /// A graph's own values (its layer, series, scale and size) are instance parameters of its item.
 class GraphMaterial {
 public:
 	/// The samples a graph holds: the sampler's history.
 	static constexpr std::int32_t SAMPLES = static_cast<std::int32_t>(GubbinsSampler::HISTORY_FRAMES);
+	/// The row of a layer its marks are in (1 at a marked sample, else 0), after the series'.
+	static constexpr std::int32_t MARK_ROW = static_cast<std::int32_t>(GraphColours::MAX_SERIES);
 
 	GraphMaterial() = default;
 	~GraphMaterial();

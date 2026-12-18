@@ -1,0 +1,87 @@
+// Pins HitchDetector, what judges a frame a hitch. The regressions each catches: a frame judged before the median has a
+// full window (a spike at the recording's start taken against a median of a few frames); a frame judged by the factor
+// alone (a slow game's frame twice its median flagged as a few milliseconds' jump), or by the floor alone (a fast
+// game's frame of ten times a tiny median passed over while it stays under the floor), or against a median that
+// already holds the frame itself; and a restart that keeps the old frames' median.
+#include <doctest/doctest.h>
+
+#include "modules/capture/logic/hitch_detector.h"
+
+using gubbins::capture::HitchDetector;
+using gubbins::capture::HitchThresholds;
+using gubbins::capture::is_hitch;
+using gubbins::logic::FrameParts;
+
+namespace {
+
+FrameParts frame_of(double frame_ms, double work_ms = 0.0) {
+	FrameParts parts;
+	parts.frame_ms = frame_ms;
+	parts.work_ms = work_ms;
+	return parts;
+}
+
+/// Feeds `count` frames of `frame_ms`, answering whether any was judged a hitch.
+bool feed(HitchDetector &detector, double frame_ms, std::size_t count) {
+	bool any = false;
+	for (std::size_t index = 0; index < count; ++index) {
+		any = detector.judge(frame_of(frame_ms, frame_ms / 2.0)) || any;
+	}
+	return any;
+}
+
+} // namespace
+
+TEST_CASE("a frame is a hitch only past both the factor and the floor") {
+	const HitchThresholds thresholds;
+	CHECK(is_hitch(25.1, 10.0, thresholds)); // 2.51 times, and 15.1 ms past the median
+	CHECK_FALSE(is_hitch(24.9, 10.0, thresholds)); // past the floor, under the factor
+	CHECK_FALSE(is_hitch(9.9, 2.0, thresholds)); // nearly five times, under the floor
+	CHECK(is_hitch(10.1, 2.0, thresholds));
+	CHECK_FALSE(is_hitch(25.0, 10.0, thresholds)); // exactly the factor is not past it
+	const HitchThresholds strict{ 4.0, 20.0 };
+	CHECK_FALSE(is_hitch(35.0, 10.0, strict));
+	CHECK(is_hitch(41.0, 10.0, strict));
+}
+
+TEST_CASE("no frame is judged a hitch until the median has a full window") {
+	HitchDetector detector{ HitchThresholds{} };
+	CHECK_FALSE(feed(detector, 10.0, HitchDetector::WINDOW_FRAMES - 1));
+	CHECK_FALSE(detector.warmed_up());
+	CHECK_FALSE(detector.judge(frame_of(500.0))); // judged against 119 frames: still warming up
+	CHECK(detector.warmed_up());
+	HitchDetector warm{ HitchThresholds{} };
+	CHECK_FALSE(feed(warm, 10.0, HitchDetector::WINDOW_FRAMES));
+	CHECK(warm.judge(frame_of(500.0)));
+}
+
+TEST_CASE("a frame is judged against the median of the frames before it") {
+	HitchDetector detector{ HitchThresholds{} };
+	feed(detector, 10.0, HitchDetector::WINDOW_FRAMES);
+	CHECK(detector.judge(frame_of(30.0, 12.0)));
+	CHECK(detector.judged_frame_ms() == doctest::Approx(10.0));
+	CHECK(detector.judged_work_ms() == doctest::Approx(5.0));
+	// The hitch frame joined the window; one frame never moves the median of 120 past its histogram bin (0.05 ms).
+	CHECK(detector.judge(frame_of(30.0)));
+	CHECK(detector.judged_frame_ms() == doctest::Approx(10.0).epsilon(0.005));
+	CHECK_FALSE(detector.judge(frame_of(10.0)));
+}
+
+TEST_CASE("the median follows a slower pace, so frames at the new pace are not hitches") {
+	HitchDetector detector{ HitchThresholds{} };
+	feed(detector, 4.0, HitchDetector::WINDOW_FRAMES);
+	CHECK(detector.judge(frame_of(40.0)));
+	CHECK(feed(detector, 40.0, HitchDetector::WINDOW_FRAMES / 4)); // hitches while the old pace holds the median
+	feed(detector, 40.0, HitchDetector::WINDOW_FRAMES);
+	CHECK_FALSE(feed(detector, 40.0, 10)); // the new pace is the median now
+	CHECK(detector.judged_frame_ms() == doctest::Approx(40.0));
+}
+
+TEST_CASE("a restart warms up afresh") {
+	HitchDetector detector{ HitchThresholds{} };
+	feed(detector, 10.0, HitchDetector::WINDOW_FRAMES);
+	detector.restart();
+	CHECK_FALSE(detector.warmed_up());
+	CHECK(detector.judged_frame_ms() == 0.0);
+	CHECK_FALSE(feed(detector, 100.0, 1));
+}

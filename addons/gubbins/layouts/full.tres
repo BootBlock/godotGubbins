@@ -6,7 +6,7 @@ items = PackedStringArray("heading.timing", "bound_by", "fps", "frame.mean", "fr
 
 [sub_resource type="GubbinsLayoutTab" id="frames"]
 title_key = &"Frames"
-items = PackedStringArray("heading.timing", "frame.last", "frame.mean", "frame.p50", "frame.p95", "frame.p99", "frame.low_1", "frame.low_01", "frame.worst", "work.mean", "work.p99", "work.low_1", "work.worst", "graph.work")
+items = PackedStringArray("heading.timing", "frame.last", "frame.mean", "frame.p50", "frame.p95", "frame.p99", "frame.low_1", "frame.low_01", "frame.worst", "hitches", "work.mean", "work.p99", "work.low_1", "work.worst", "graph.work")
 
 [sub_resource type="GubbinsLayoutTab" id="rendering"]
 title_key = &"Rendering"

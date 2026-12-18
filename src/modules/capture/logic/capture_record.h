@@ -52,6 +52,8 @@ public:
 	bool add_frame(const logic::FrameParts &parts, const logic::FrameMarks &marks, std::span<const double> counters);
 	/// Ends the record as `why` (nothing where it has ended already); the spans of a frame not closed are not kept.
 	void end(CaptureEnd why);
+	/// Forgets every frame and span and records afresh in the same storage, its most frames and spans unchanged.
+	void restart();
 
 	CaptureEnd ended() const { return ended_; }
 	std::size_t max_frames() const { return max_frames_; }

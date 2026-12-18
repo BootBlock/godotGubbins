@@ -18,8 +18,9 @@ namespace {
 
 /// The graphs' one shader: each fragment reads the samples its column spans in its graph's layer (the largest of them,
 /// so a spike narrower than a pixel still shows), and draws the series as lines over a filled area, or stacked, with
-/// the budget line and the grid. Samples are a texture array of a layer a graph and a row a series, NaN a gap. A
-/// graph's own values are instance parameters, so every graph shares the material.
+/// the budget line, the grid, and a marker under them where a sample its column spans is marked. Samples are a texture
+/// array of a layer a graph, a row a series and a last row of marks, NaN a gap. A graph's own values are instance
+/// parameters, so every graph shares the material.
 constexpr const char *GRAPH_SHADER = R"(shader_type canvas_item;
 render_mode unshaded;
 
@@ -36,8 +37,10 @@ uniform vec4 fill_colour : source_color;
 uniform vec4 budget_colour : source_color;
 uniform vec4 grid_colour : source_color;
 uniform vec4 background_colour : source_color;
+uniform vec4 marker_colour : source_color;
 
 const float LINE_PX = 1.5;
+const int MARK_ROW = 3;
 
 // The largest sample of series s over columns [first, last], or -1 when every one is a gap (no sample is negative).
 float span_peak(int s, int first, int last) {
@@ -59,6 +62,12 @@ void fragment() {
 	float height_px = (1.0 - UV.y) * size_px.y;
 	float px_per_unit = size_px.y / max(top, 1e-6);
 	vec4 colour = background_colour;
+	for (int column = first; column <= last; column++) {
+		if (texelFetch(samples, ivec3(column, MARK_ROW, sample_layer), 0).r > 0.5) {
+			colour = mix(colour, vec4(marker_colour.rgb, 1.0), marker_colour.a);
+			break;
+		}
+	}
 	if (grid_step > 0.0) {
 		float from_line = mod(height_px, grid_step * px_per_unit);
 		if (from_line < 1.0 && height_px > 1.0) {
@@ -118,6 +127,7 @@ struct GraphShader {
 	godot::StringName budget_colour{ "budget_colour" };
 	godot::StringName grid_colour{ "grid_colour" };
 	godot::StringName background_colour{ "background_colour" };
+	godot::StringName marker_colour{ "marker_colour" };
 
 	GraphShader() {
 		godot::RenderingServer *server = godot::RenderingServer::get_singleton();
@@ -135,6 +145,8 @@ SharedState<GraphShader> &graph_shader() {
 }
 
 constexpr float NOT_A_SAMPLE = std::numeric_limits<float>::quiet_NaN();
+static_assert(GraphColours::MAX_SERIES == 3 && GraphMaterial::MARK_ROW == 3,
+		"the shader's series_colours and MARK_ROW match the layer's rows");
 
 } // namespace
 
@@ -170,8 +182,7 @@ void GraphMaterial::set_layers(std::size_t count) {
 	godot::TypedArray<godot::Image> images;
 	for (godot::Ref<godot::Image> &layer : layers_) {
 		if (layer.is_null()) {
-			layer = godot::Image::create_empty(SAMPLES, static_cast<std::int32_t>(GraphColours::MAX_SERIES), false,
-					godot::Image::FORMAT_RF);
+			layer = godot::Image::create_empty(SAMPLES, MARK_ROW + 1, false, godot::Image::FORMAT_RF);
 		}
 		images.push_back(layer);
 	}
@@ -203,6 +214,7 @@ void GraphMaterial::send_colours() {
 	server->material_set_param(material_, names.budget_colour, colours_.budget);
 	server->material_set_param(material_, names.grid_colour, colours_.grid);
 	server->material_set_param(material_, names.background_colour, colours_.background);
+	server->material_set_param(material_, names.marker_colour, colours_.marker);
 	colours_sent_ = true;
 }
 
@@ -239,6 +251,13 @@ void GraphStrip::draw(const GraphFrame &frame) {
 		std::fill(out, out + empty, NOT_A_SAMPLE);
 		for (std::size_t index = 0; index < held; ++index) {
 			out[empty + index] = ring.at(ring.count() - held + index);
+		}
+	}
+	float *marked = texels + static_cast<std::size_t>(GraphMaterial::MARK_ROW) * SAMPLES;
+	std::fill(marked, marked + SAMPLES, 0.0f);
+	for (const std::uint32_t ago : frame.marks) {
+		if (ago < SAMPLES) {
+			marked[SAMPLES - 1 - ago] = 1.0f;
 		}
 	}
 	material_->upload(layer_);

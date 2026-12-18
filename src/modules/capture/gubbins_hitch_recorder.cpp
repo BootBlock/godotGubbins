@@ -1,0 +1,256 @@
+#include "modules/capture/gubbins_hitch_recorder.h"
+
+#include <limits>
+
+#include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
+#include <godot_cpp/classes/time.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/error_macros.hpp>
+#include <godot_cpp/variant/callable_method_pointer.hpp>
+
+#include "core/gubbins_host.h"
+#include "core/gubbins_modules.h"
+#include "core/gubbins_probes.h"
+#include "core/running_tree.h"
+#include "core/text.h"
+#include "modules/capture/capture_settings.h"
+
+namespace gubbins {
+
+namespace {
+
+const char *const SIGNAL_HITCH_RECORDED = "hitch_recorded";
+/// The places a marker's tooltip writes a hitch's times with.
+constexpr int TOOLTIP_PLACES = 1;
+
+godot::Variant setting(const char *name, const godot::Variant &fallback) {
+	return godot::ProjectSettings::get_singleton()->get_setting(name, fallback);
+}
+
+std::size_t count_setting(const char *name, int64_t fallback) {
+	const auto value = static_cast<int64_t>(setting(name, fallback));
+	return static_cast<std::size_t>(value > 0 ? value : 0);
+}
+
+/// The `res://` path of the scene the game shows now, or empty.
+godot::String current_scene_path() {
+	const godot::SceneTree *tree = running_tree();
+	const godot::Node *scene = tree != nullptr ? tree->get_current_scene() : nullptr;
+	return scene != nullptr ? scene->get_scene_file_path() : godot::String();
+}
+
+} // namespace
+
+godot::Ref<GubbinsHitchRecorder> GubbinsHitchRecorder::shared_;
+
+void GubbinsHitchRecorder::_bind_methods() {
+	using godot::ClassDB;
+	using godot::D_METHOD;
+	using godot::PropertyInfo;
+	using godot::Variant;
+	ClassDB::bind_static_method("GubbinsHitchRecorder", D_METHOD("get_shared"), &GubbinsHitchRecorder::get_shared);
+	ClassDB::bind_method(D_METHOD("is_held"), &GubbinsHitchRecorder::is_held);
+	ClassDB::bind_method(D_METHOD("is_warmed_up"), &GubbinsHitchRecorder::is_warmed_up);
+	ClassDB::bind_method(D_METHOD("get_hitches"), &GubbinsHitchRecorder::get_hitches);
+	ClassDB::bind_method(D_METHOD("clear"), &GubbinsHitchRecorder::clear);
+	ADD_SIGNAL(godot::MethodInfo(SIGNAL_HITCH_RECORDED,
+			PropertyInfo(Variant::OBJECT, "hitch", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsHitch")));
+}
+
+godot::Ref<GubbinsHitchRecorder> GubbinsHitchRecorder::get_shared() {
+	if (shared_.is_null()) {
+		shared_.instantiate();
+	}
+	return shared_;
+}
+
+void GubbinsHitchRecorder::free_shared() {
+	shared_.unref();
+}
+
+GubbinsHitchRecorder::GubbinsHitchRecorder() = default;
+
+GubbinsHitchRecorder::~GubbinsHitchRecorder() {
+	if (holders_.on()) {
+		holders_.clear();
+		stop();
+	}
+}
+
+capture::HitchSettings GubbinsHitchRecorder::read_settings() {
+	capture::HitchSettings settings;
+	settings.thresholds.factor = static_cast<double>(setting(HITCH_FACTOR_SETTING, DEFAULT_HITCH_FACTOR));
+	settings.thresholds.min_ms = static_cast<double>(setting(HITCH_MIN_MS_SETTING, DEFAULT_HITCH_MIN_MS));
+	settings.pre_roll = count_setting(HITCH_PRE_ROLL_SETTING, DEFAULT_HITCH_PRE_ROLL);
+	settings.post_roll = count_setting(HITCH_POST_ROLL_SETTING, DEFAULT_HITCH_POST_ROLL);
+	settings.max_spans = count_setting(HITCH_MAX_SPANS_SETTING, DEFAULT_HITCH_MAX_SPANS);
+	settings.keep = count_setting(HITCH_KEEP_SETTING, DEFAULT_HITCH_KEEP);
+	settings.counters = CaptureCounters::IDS.size();
+	return settings;
+}
+
+bool GubbinsHitchRecorder::is_warmed_up() const {
+	return holders_.on() && log_ != nullptr && log_->warmed_up();
+}
+
+bool GubbinsHitchRecorder::acquire() {
+	if (!GubbinsModules::is_active(CAPTURE_MODULE) || capture::ScopeRecorder::get() == nullptr ||
+			!static_cast<bool>(setting(HITCHES_SETTING, DEFAULT_HITCHES))) {
+		return false;
+	}
+	if (holders_.acquire() == logic::ProbeChange::TURNED_ON) {
+		start();
+	}
+	return true;
+}
+
+void GubbinsHitchRecorder::release() {
+	const logic::ProbeChange change = holders_.release();
+	ERR_FAIL_COND_MSG(change == logic::ProbeChange::UNBALANCED,
+			"godotGubbins: the hitch recorder was released more often than it was held.");
+	if (change == logic::ProbeChange::TURNED_OFF) {
+		stop();
+	}
+}
+
+void GubbinsHitchRecorder::start() {
+	const capture::HitchSettings settings = read_settings();
+	if (log_ == nullptr || !(settings == settings_)) {
+		// Its storage is made once for the settings, and reused at every later hold while they stand.
+		log_ = std::make_unique<capture::HitchLog>(settings);
+		settings_ = settings;
+		scenes_.assign(log_->settings().keep, godot::String());
+		frames_.clear();
+		frames_.reserve(log_->settings().keep);
+		announced_ = 0;
+	}
+	sampler_ = GubbinsProbes::get_shared()->acquire_sampler();
+	counters_.hold();
+	capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
+	recorder->acquire();
+	recorder->add_sink(&sink_);
+}
+
+void GubbinsHitchRecorder::stop() {
+	if (capture::ScopeRecorder *recorder = capture::ScopeRecorder::get()) {
+		recorder->remove_sink(&sink_);
+		recorder->release();
+	}
+	counters_.release();
+	if (sampler_.is_valid()) {
+		sampler_.unref();
+		GubbinsProbes::get_shared()->release_sampler();
+	}
+	if (log_->restart()) {
+		schedule_announcement();
+	}
+}
+
+void GubbinsHitchRecorder::Sink::scope_span(const capture::ScopeSpan &span, std::uint8_t thread) {
+	recorder_->log_->add_span(span, thread);
+}
+
+void GubbinsHitchRecorder::Sink::scope_frame(
+		const logic::FrameParts &frame, const logic::FrameMarks &marks, const capture::ScopeTotals &totals) {
+	GubbinsHitchRecorder &owner = *recorder_;
+	// The sampler tells its listeners after it counts the frame, so its count is this frame's number.
+	const capture::HitchLog::Closed closed = owner.log_->add_frame(
+			frame, marks, owner.counters_.read(), totals, owner.sampler_->totals().frames);
+	if (closed.opened) {
+		owner.scene_of(owner.log_->opened()) = current_scene_path();
+	}
+	if (closed.recorded) {
+		owner.schedule_announcement();
+	}
+}
+
+void GubbinsHitchRecorder::schedule_announcement() {
+	if (!announcing_) {
+		announcing_ = true;
+		callable_mp(this, &GubbinsHitchRecorder::announce_recorded).call_deferred();
+	}
+}
+
+void GubbinsHitchRecorder::announce_recorded() {
+	announcing_ = false;
+	if (log_ == nullptr) {
+		return;
+	}
+	// The state first, then the signals, so a listener that reads or clears the hitches finds them whole.
+	std::vector<godot::Ref<GubbinsHitch>> recorded;
+	for (std::size_t index = 0; index < log_->count(); ++index) {
+		if (log_->at(index).summary.serial > announced_) {
+			recorded.push_back(hitch_at(index));
+		}
+	}
+	announced_ = log_->recorded();
+	list_frames();
+	for (const godot::Ref<GubbinsHitch> &hitch : recorded) {
+		emit_signal(SIGNAL_HITCH_RECORDED, hitch);
+	}
+}
+
+godot::Ref<GubbinsHitch> GubbinsHitchRecorder::hitch_at(std::size_t index) const {
+	const capture::Hitch &hitch = log_->at(index);
+	return godot::Ref<GubbinsHitch>(memnew(GubbinsHitch(hitch, scene_of(hitch.summary.serial))));
+}
+
+void GubbinsHitchRecorder::list_frames() {
+	frames_.clear();
+	for (std::size_t index = 0; index < log_->count(); ++index) {
+		frames_.push_back(log_->at(index).summary.frame_number);
+	}
+}
+
+godot::String GubbinsHitchRecorder::tooltip_of(std::int64_t frame) const {
+	for (std::size_t index = 0; log_ != nullptr && index < log_->count(); ++index) {
+		const capture::Hitch &hitch = log_->at(index);
+		const capture::HitchSummary &summary = hitch.summary;
+		if (summary.frame_number != frame) {
+			continue;
+		}
+		const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+		const capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
+		const capture::CapturedFrame &peak = hitch.record->frames()[summary.peak];
+		const godot::String scope = summary.top_scope_count > 0 && recorder != nullptr ?
+				godot::String(recorder->name_of(summary.top_scopes[0].id)) :
+				host->translate("none");
+		return host->translate_filled(
+				"Hitch: {frame}, against a median of {median}. Largest part: {part}. Top scope: {scope}.",
+				{ { "frame", value_text(peak.parts.frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
+						{ "median", value_text(summary.median_frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
+						{ "part", host->translate(capture::hitch_part_name(capture::largest_part(peak.parts))) },
+						{ "scope", scope } });
+	}
+	return godot::String();
+}
+
+godot::TypedArray<GubbinsHitch> GubbinsHitchRecorder::get_hitches() {
+	godot::TypedArray<GubbinsHitch> hitches;
+	if (log_ != nullptr) {
+		for (std::size_t index = 0; index < log_->count(); ++index) {
+			hitches.push_back(hitch_at(index));
+		}
+	}
+	return hitches;
+}
+
+void GubbinsHitchRecorder::clear() {
+	if (log_ == nullptr) {
+		return;
+	}
+	log_->clear();
+	announced_ = log_->recorded();
+	list_frames();
+}
+
+double GubbinsHitchRecorder::recent_hitches() const {
+	if (!holders_.on() || log_ == nullptr) {
+		return std::numeric_limits<double>::quiet_NaN();
+	}
+	const auto now = static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+	return static_cast<double>(log_->recorded_since(now - RECENT_USEC));
+}
+
+} // namespace gubbins

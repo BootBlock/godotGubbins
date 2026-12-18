@@ -62,6 +62,16 @@ void CaptureRecord::end(CaptureEnd why) {
 	ended_ = why;
 }
 
+void CaptureRecord::restart() {
+	frames_.clear();
+	spans_.clear();
+	counters_.clear();
+	open_frame_spans_ = 0;
+	threads_ = 0;
+	spans_overflowed_ = false;
+	ended_ = CaptureEnd::RECORDING;
+}
+
 std::vector<ScopeId> CaptureRecord::scope_ids() const {
 	std::array<bool, SCOPE_IDS> present{};
 	for (const CapturedSpan &kept : spans_) {

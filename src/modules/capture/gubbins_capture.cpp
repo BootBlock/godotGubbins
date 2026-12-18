@@ -1,15 +1,12 @@
 #include "modules/capture/gubbins_capture.h"
 
 #include <algorithm>
-#include <limits>
-#include <optional>
 
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
-#include "core/gubbins_host.h"
 #include "core/gubbins_modules.h"
 #include "core/text.h"
 #include "modules/capture/capture_settings.h"
@@ -73,9 +70,7 @@ void GubbinsCapture::_bind_methods() {
 
 GubbinsCapture::GubbinsCapture() :
 		max_frames_(setting_or(CAPTURE_MAX_FRAMES_SETTING, DEFAULT_CAPTURE_MAX_FRAMES)),
-		max_spans_(setting_or(CAPTURE_MAX_SPANS_SETTING, DEFAULT_CAPTURE_MAX_SPANS)) {
-	counter_values_.resize(COUNTER_IDS.size());
-}
+		max_spans_(setting_or(CAPTURE_MAX_SPANS_SETTING, DEFAULT_CAPTURE_MAX_SPANS)) {}
 
 GubbinsCapture::~GubbinsCapture() {
 	release_holds();
@@ -93,7 +88,7 @@ void GubbinsCapture::set_max_spans(int64_t spans) {
 
 godot::PackedStringArray GubbinsCapture::get_counter_ids() {
 	godot::PackedStringArray ids;
-	for (const std::string_view id : COUNTER_IDS) {
+	for (const std::string_view id : CaptureCounters::IDS) {
 		ids.push_back(string_of(id));
 	}
 	return ids;
@@ -117,19 +112,8 @@ bool GubbinsCapture::start() {
 		announce_stop();
 	}
 	record_ = std::make_shared<capture::CaptureRecord>(static_cast<std::size_t>(max_frames_),
-			static_cast<std::size_t>(max_spans_), COUNTER_IDS.size());
-
-	// The counters as a board reads them, from the figure catalogue: what reading them needs is held with them.
-	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	counters_.clear();
-	counters_hold_.begin();
-	for (const std::string_view id : COUNTER_IDS) {
-		counters_.push_back(resolve_figure(id, *host.ptr()));
-		if (counters_.back().has_value()) {
-			counters_hold_.need(*counters_.back(), *host.ptr());
-		}
-	}
-	counters_hold_.hold(main_viewport());
+			static_cast<std::size_t>(max_spans_), CaptureCounters::IDS.size());
+	counters_.hold();
 
 	recorder->acquire();
 	recorder->add_sink(&sink_);
@@ -158,7 +142,7 @@ void GubbinsCapture::release_holds() {
 		recorder->remove_sink(&sink_);
 		recorder->release();
 	}
-	counters_hold_.release();
+	counters_.release();
 }
 
 void GubbinsCapture::announce_stop() {
@@ -198,13 +182,7 @@ void GubbinsCapture::Sink::scope_span(const capture::ScopeSpan &span, std::uint8
 void GubbinsCapture::Sink::scope_frame(
 		const logic::FrameParts &frame, const logic::FrameMarks &marks, const capture::ScopeTotals & /*totals*/) {
 	GubbinsCapture &owner = *capture_;
-	const FigureContext context = owner.counters_hold_.context();
-	for (std::size_t index = 0; index < owner.counters_.size(); ++index) {
-		const std::optional<Figure> &counter = owner.counters_[index];
-		owner.counter_values_[index] =
-				counter.has_value() ? read_figure(*counter, context) : std::numeric_limits<double>::quiet_NaN();
-	}
-	if (!owner.record_->add_frame(frame, marks, owner.counter_values_)) {
+	if (!owner.record_->add_frame(frame, marks, owner.counters_.read())) {
 		owner.ended_itself();
 	}
 }

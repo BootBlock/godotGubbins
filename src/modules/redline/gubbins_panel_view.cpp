@@ -73,6 +73,7 @@ void GubbinsPanelView::_notification(int p_what) {
 	if (p_what == NOTIFICATION_MOUSE_EXIT) {
 		tooltip_.hide();
 		hovered_row_ = -1;
+		hovered_mark_ = -1;
 	}
 }
 
@@ -359,34 +360,49 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 	if (motion.is_null()) {
 		return;
 	}
-	const int64_t row = row_at(motion->get_position());
-	if (row == hovered_row_) {
+	int64_t row = -1;
+	int64_t mark = -1;
+	const godot::String text = tooltip_at(motion->get_position(), row, mark);
+	if (row == hovered_row_ && mark == hovered_mark_) {
 		return;
 	}
 	tooltip_.hide();
 	hovered_row_ = row;
-	if (row < 0) {
+	hovered_mark_ = mark;
+	if (row < 0 || text.is_empty()) {
 		return;
 	}
-	const Row &hovered = rows()[static_cast<std::size_t>(row)];
-	if (hovered.figure.has_value() && !hovered.figure->tooltip.is_empty()) {
-		godot::Rect2 rect = hovered.rect;
-		rect.position += get_global_position() + godot::Vector2(0.0f, body_top());
-		// Where the host shows none, `_get_tooltip` gives Godot's own the same text.
-		tooltip_.show(host(), hovered.figure->tooltip, rect);
+	godot::Rect2 rect = rows()[static_cast<std::size_t>(row)].rect;
+	rect.position += get_global_position() + godot::Vector2(0.0f, body_top());
+	// Where the host shows none, `_get_tooltip` gives Godot's own the same text.
+	tooltip_.show(host(), text, rect);
+}
+
+godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64_t &row, int64_t &mark) const {
+	row = row_at(position);
+	mark = -1;
+	if (row < 0) {
+		return godot::String();
 	}
+	const Row &hovered = rows()[static_cast<std::size_t>(row)];
+	const godot::Vector2 in_body = position - godot::Vector2(0.0f, body_top());
+	mark = mark_at(hovered, in_body);
+	if (mark >= 0) {
+		const godot::String marked = mark_tooltip(hovered, in_body);
+		if (!marked.is_empty()) {
+			return marked;
+		}
+	}
+	return hovered.figure.has_value() ? hovered.figure->tooltip : godot::String();
 }
 
 godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position) const {
 	if (tooltip_.is_host_shown()) {
 		return godot::String();
 	}
-	const int64_t row = row_at(p_at_position);
-	if (row < 0) {
-		return godot::String();
-	}
-	const Row &hovered = rows()[static_cast<std::size_t>(row)];
-	return hovered.figure.has_value() ? hovered.figure->tooltip : godot::String();
+	int64_t row = -1;
+	int64_t mark = -1;
+	return tooltip_at(p_at_position, row, mark);
 }
 
 int64_t GubbinsPanelView::own_draw_item_count() const {

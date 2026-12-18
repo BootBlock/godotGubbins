@@ -1,18 +1,13 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <memory>
-#include <optional>
-#include <string_view>
-#include <vector>
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 
-#include "core/figures/figure_catalogue.h"
-#include "core/figures/figure_hold.h"
+#include "modules/capture/capture_counters.h"
 #include "modules/capture/logic/capture_record.h"
 #include "modules/capture/scope_recorder.h"
 
@@ -43,11 +38,6 @@ public:
 		STOP_SPANS_FULL, ///< A frame's spans would have passed `max_spans`.
 	};
 
-	/// The counters each frame keeps, by figure id, in their order.
-	static constexpr std::array<std::string_view, 13> COUNTER_IDS{ "nodes_processing", "nodes", "orphan_nodes",
-		"objects", "draw_calls", "primitives", "static_memory", "video_memory", "compiles_canvas", "compiles_mesh",
-		"compiles_surface", "compiles_draw", "compiles_specialisation" };
-
 	GubbinsCapture();
 	~GubbinsCapture() override;
 
@@ -74,6 +64,7 @@ public:
 	int64_t get_scope_calls(const godot::StringName &name) const;
 	/// The name of each thread its spans ran on, the main thread first.
 	godot::PackedStringArray get_threads() const;
+	/// The counters each frame keeps, by figure id, in their order (`CaptureCounters::IDS`).
 	static godot::PackedStringArray get_counter_ids();
 
 	/// What it recorded, for an export to share while it writes: a later `start` records into a record of its own.
@@ -103,11 +94,7 @@ private:
 
 	Sink sink_{ *this };
 	std::shared_ptr<capture::CaptureRecord> record_;
-	FigureHold counters_hold_;
-	/// Each counter's figure, or none where the catalogue does not resolve it (its value is then unread).
-	std::vector<std::optional<Figure>> counters_;
-	/// One value a counter, written each frame in place.
-	std::vector<double> counter_values_;
+	CaptureCounters counters_;
 	int64_t max_frames_;
 	int64_t max_spans_;
 	uint64_t dropped_at_start_ = 0;

@@ -91,7 +91,8 @@ godot_native_cxx(gubbins_guide_logic LIBRARY)
 godot_native_warnings(gubbins_guide_logic)
 
 # The capture module's logic that needs no engine (the cost scopes' intern table, each thread's stack and ring, a
-# frame's totals and the figures' windows, a capture's record, and its CSV, JSON and Chrome trace text): a static
+# frame's totals and the figures' windows, a capture's record, its CSV, JSON and Chrome trace text, and the hitch
+# recorder's detection and log): a static
 # library of its own, over the core's (rolling statistics, the frame split), linked into the extension when the module
 # is built and always into the native tests.
 add_library(
@@ -107,6 +108,10 @@ add_library(
     src/modules/capture/logic/capture_trace.h
     src/modules/capture/logic/export_text.cpp
     src/modules/capture/logic/export_text.h
+    src/modules/capture/logic/hitch_detector.cpp
+    src/modules/capture/logic/hitch_detector.h
+    src/modules/capture/logic/hitch_log.cpp
+    src/modules/capture/logic/hitch_log.h
     src/modules/capture/logic/scope_names.h
     src/modules/capture/logic/scope_span.h
     src/modules/capture/logic/scope_totals.cpp
@@ -183,6 +188,8 @@ gubbins_module(
         src/core/gubbins_sampler.h
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
+        src/core/hitch_marks.cpp
+        src/core/hitch_marks.h
         src/core/host_tooltip.h
         src/core/load_resource.h
         src/core/machine_names.cpp
@@ -273,6 +280,8 @@ gubbins_module(
     LIBRARIES gubbins_capture_logic
     SOURCES
         addons/gubbins/include/gubbins_scope.hpp
+        src/modules/capture/capture_counters.cpp
+        src/modules/capture/capture_counters.h
         src/modules/capture/capture_module.cpp
         src/modules/capture/capture_settings.cpp
         src/modules/capture/capture_settings.h
@@ -280,8 +289,14 @@ gubbins_module(
         src/modules/capture/gubbins_capture.h
         src/modules/capture/gubbins_capture_writer.cpp
         src/modules/capture/gubbins_capture_writer.h
+        src/modules/capture/gubbins_hitch.cpp
+        src/modules/capture/gubbins_hitch.h
+        src/modules/capture/gubbins_hitch_recorder.cpp
+        src/modules/capture/gubbins_hitch_recorder.h
         src/modules/capture/gubbins_scope.cpp
         src/modules/capture/gubbins_scope.h
+        src/modules/capture/hitch_figures.cpp
+        src/modules/capture/hitch_figures.h
         src/modules/capture/scope_calls.h
         src/modules/capture/scope_figures.cpp
         src/modules/capture/scope_figures.h

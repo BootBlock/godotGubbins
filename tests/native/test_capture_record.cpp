@@ -1,8 +1,8 @@
 // Pins CaptureRecord, what a capture keeps. The regressions each catches: a capture that grows past its most frames or
 // spans, or goes on recording once full rather than ending itself and saying why; a frame kept with only some of its
 // spans when they overflow; a frame's spans placed in another frame's range; the counters of a frame read from
-// another's; the threads its spans ran on not marked; and an origin later than a span that started before the first
-// frame (a negative time in the export).
+// another's; the threads its spans ran on not marked; an origin later than a span that started before the first frame
+// (a negative time in the export); and a restart that keeps a frame, a span or a thread of the record before it.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -107,4 +107,24 @@ TEST_CASE("the sizes are at least one, and the origin is the earliest time held"
 	early.add_span(span_at(900, 1'200), 1); // begun on a worker before the frame's start
 	early.add_frame(frame_of(0.0), marks_at(1'000, 2'000), {});
 	CHECK(early.origin_usec() == 900);
+}
+
+TEST_CASE("a restart records afresh in the same storage") {
+	CaptureRecord record(2, 2, 1);
+	record.add_span(span_at(0, 1, 3), 5);
+	const std::array<double, 1> counters{ 4.0 };
+	record.add_frame(frame_of(1.0), marks_at(0, 10), counters);
+	record.add_frame(frame_of(1.0), marks_at(10, 20), counters);
+	REQUIRE(record.ended() == CaptureEnd::FRAMES_FULL);
+	record.restart();
+	CHECK(record.ended() == CaptureEnd::RECORDING);
+	CHECK(record.frames().empty());
+	CHECK(record.spans().empty());
+	CHECK(record.threads() == 0);
+	CHECK(record.max_frames() == 2);
+	record.add_span(span_at(30, 31, 1), 0);
+	CHECK(record.add_frame(frame_of(2.0), marks_at(30, 40), counters));
+	CHECK(record.counters_of(0)[0] == 4.0);
+	CHECK(record.spans_of(record.frames()[0]).size() == 1);
+	CHECK(record.threads() == 1);
 }

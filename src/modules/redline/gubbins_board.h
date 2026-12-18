@@ -22,6 +22,7 @@
 #include "core/figures/figure_hold.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_probes.h"
+#include "core/hitch_marks.h"
 #include "core/logic/bands.h"
 #include "core/logic/graph_scale.h"
 #include "core/logic/rate_clock.h"
@@ -35,6 +36,9 @@ namespace gubbins {
 /// "Bound by"), read at each figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
 /// (`draw::GlyphBatch`, a canvas item a glyph texture however many rows there are) and its graphs in an item each
 /// sharing one material (`draw::GraphMaterial`), so the engine draws a board in a few batches whatever its rows.
+///
+/// While it is shown it holds the hitch recorder (where Capture runs and `gubbins/capture/hitches` is on) and marks each
+/// hitch it keeps on its graphs, at the hitch's frame.
 ///
 /// While it is hidden, out of the tree, or its module is off, a board processes nothing, holds no probe and no
 /// sampler, polls no source and listens to no host: its only cost is its existence. Shown, each frame costs a clock
@@ -108,6 +112,9 @@ protected:
 		godot::Rect2 rect;
 		/// Whether it is in view: a row out of view reads and records nothing.
 		bool in_view = true;
+		/// A graph's marked hitches as last drawn: each one's frame, and the sampler's newest frame then.
+		std::vector<std::int64_t> marks;
+		std::int64_t marks_newest = 0;
 
 		FigureKind kind() const { return figure.has_value() ? figure->kind : FigureKind::VALUE; }
 	};
@@ -173,6 +180,11 @@ protected:
 	void count_text_write() { ++text_writes_; }
 	/// The glyph batch for a subclass's own text, under the board's own item (unclipped, unscrolled).
 	draw::GlyphBatch &own_text() { return own_text_; }
+	/// The tooltip of the hitch marked on `row`'s graph at `position` (in the rows' parent's coordinates), within a few
+	/// pixels; empty where none is marked there.
+	godot::String mark_tooltip(const Row &row, const godot::Vector2 &position) const;
+	/// The frame of the hitch marked on `row`'s graph at `position`, or -1.
+	std::int64_t mark_at(const Row &row, const godot::Vector2 &position) const;
 
 private:
 	/// A rate the board reads at, and the rows and sources read at it.
@@ -203,6 +215,10 @@ private:
 	/// The colour of a value in `band`, or that of `fallback` in none.
 	const godot::Color &band_colour(logic::Band band, PaletteRole fallback) const;
 	void refresh_graph(Row &row);
+	/// Writes the hitches the recorder keeps that `row`'s graph holds into its marks and `mark_ago_`.
+	void mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held);
+	/// Holds the hitch recorder while the board works, or lets it go.
+	void hold_hitches(bool held);
 	/// Sends the text written since the last flush.
 	void flush_text();
 
@@ -220,6 +236,10 @@ private:
 	draw::CanvasItem background_;
 	/// What its rows read, held while it works.
 	FigureHold hold_;
+	/// The hitch recorder, while the board works and the project lets it hold one (else null).
+	HitchMarks *hitches_ = nullptr;
+	/// The marks of the graph being drawn, by how far before its newest sample each lies.
+	std::vector<std::uint32_t> mark_ago_;
 	std::int64_t catalogue_revision_ = -1;
 
 	draw::TextStyle style_;

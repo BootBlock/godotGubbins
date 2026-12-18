@@ -23,7 +23,8 @@ namespace gubbins {
 /// and scrolled with the body; the tab titles and the footer are another, outside the clip.
 ///
 /// Click a tab title to show it; scroll the body with the wheel; right-click a row to pin it to the overlay or unpin
-/// it. A row's tooltip says what the figure is, through the host's tooltip or Godot's own.
+/// it. A row's tooltip says what the figure is, and a hitch's marker on a graph names the hitch's largest part and its
+/// costliest scope, through the host's tooltip or Godot's own.
 class GubbinsPanelView : public GubbinsBoard {
 	GDCLASS(GubbinsPanelView, GubbinsBoard)
 
@@ -102,9 +103,15 @@ private:
 	logic::RefreshSpread footer_spread_;
 	FooterCell footer_cursor_ = FOOTER_WORST;
 
+	/// The tooltip `position` (in the panel's coordinates) shows: a marked hitch's, else its row's figure's; and the
+	/// row and hitch it is for (-1 for none).
+	godot::String tooltip_at(const godot::Vector2 &position, int64_t &row, int64_t &mark) const;
+
 	float scroll_ = 0.0f;
 	float content_height_ = 0.0f;
 	int64_t hovered_row_ = -1;
+	/// The frame of the hitch whose marker the pointer is over, or -1.
+	int64_t hovered_mark_ = -1;
 	HostTooltip tooltip_;
 };
 
