@@ -27,9 +27,11 @@ namespace gubbins {
 /// version), compiles each trigger and cost once, and, while held, evaluates every rule once a diagnose window
 /// (`INTERVAL_USEC`) over the window's metrics. A finding is raised when its rule's trigger has held for its sustain
 /// window and resolved when it has not held for as long; each is emitted (`finding_raised`, `finding_resolved`) and the
-/// standing ones are ranked by what they cost (`get_findings`). Where its rule's guidance has a verify clause (from the
-/// guide module's guidebook, or its own `verify_source`), a resolved finding is watched until the clause has held for
-/// its sustain window, then verified (`finding_verified`); raised again first, the old finding is never verified.
+/// standing ones are ranked by what they cost (`get_findings`), kept current each evaluation (`costs_changed` says
+/// when a standing finding's cost changed, so a view re-ranks only then). Where its rule's guidance has a verify
+/// clause (from the guide module's guidebook, or its own `verify_source`), a resolved finding is watched until the
+/// clause has held for its sustain window, then verified (`finding_verified`); raised again first, the old finding is
+/// never verified.
 ///
 /// It is held like a probe (`acquire`, `release`): the first holder starts it and the last stops it. Unheld, or with the
 /// diagnose module off, it does nothing at all: no frame signal, no probe, no source shown. Held, it connects to the

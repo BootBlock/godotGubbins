@@ -1,6 +1,7 @@
 #include "modules/diagnose/gubbins_diagnosis.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <utility>
@@ -26,10 +27,16 @@ namespace {
 const char *const SIGNAL_RAISED = "finding_raised";
 const char *const SIGNAL_RESOLVED = "finding_resolved";
 const char *const SIGNAL_VERIFIED = "finding_verified";
+const char *const SIGNAL_COSTS = "costs_changed";
 const char *const SIGNAL_PROCESS = "process_frame";
 
 int64_t now_usec() {
 	return static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+}
+
+/// Whether two costs are the same, an unmeasured one (NAN) the same as another.
+bool same_cost(double first, double second) {
+	return first == second || (std::isnan(first) && std::isnan(second));
 }
 
 } // namespace
@@ -76,6 +83,7 @@ void GubbinsDiagnosis::_bind_methods() {
 			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
 	ADD_SIGNAL(godot::MethodInfo(SIGNAL_VERIFIED,
 			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
+	ADD_SIGNAL(godot::MethodInfo(SIGNAL_COSTS));
 	BIND_CONSTANT(INTERVAL_USEC);
 }
 
@@ -318,13 +326,20 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 			verifying_[event.rule].unref();
 		}
 	}
+	// A finding raised in this evaluation already has its cost; one that stood before is told its new one.
+	bool costs_changed = false;
 	for (std::size_t index = 0; index < findings_.size(); ++index) {
 		if (findings_[index].is_valid()) {
-			findings_[index]->set_cost_ms(engine_.rule(index).cost_ms);
+			const double cost = engine_.rule(index).cost_ms;
+			costs_changed = costs_changed || !same_cost(findings_[index]->get_cost_ms(), cost);
+			findings_[index]->set_cost_ms(cost);
 		}
 	}
 	for (const auto &[signal, finding] : emitted) {
 		emit_signal(signal, finding);
+	}
+	if (costs_changed) {
+		emit_signal(SIGNAL_COSTS);
 	}
 }
 

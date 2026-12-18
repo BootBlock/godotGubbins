@@ -70,6 +70,8 @@ A finding is **raised** when its rule's trigger has held for the rule's sustain 
 spike neither raises nor resolves one. `finding_raised` and `finding_resolved` hand on the
 `GubbinsFinding` (its rule, severity, cost, evidence, the "Bound by" verdict as it was raised, and
 when it was raised and resolved), and `get_findings()` lists the standing ones, costliest first.
+A standing finding's cost is kept current each evaluation; `costs_changed` is emitted after an
+evaluation that changed one, so a view re-ranks only then.
 While Guide runs, a resolved finding whose guidance has a verify clause is watched
 (`get_verifying()`) until the clause has held for its sustain window, then verified
 (`finding_verified`; see [guide.md](guide.md)).
