@@ -39,14 +39,16 @@ FigureFeed *FigureHold::need(const Figure &figure, const GubbinsHost &host) {
 	if (figure.family == nullptr) {
 		return nullptr;
 	}
-	if (FigureFeed *feed = feed_of(feeds_, figure.family)) {
-		return feed;
+	FigureFeed *feed = feed_of(feeds_, figure.family);
+	if (feed == nullptr) {
+		feeds_.push_back(figure.family->make_feed(host));
+		feed = feeds_.back().get();
+		for (const godot::Ref<GubbinsSource> &source : feed->sources()) {
+			add_source_once(sources_, source);
+		}
 	}
-	feeds_.push_back(figure.family->make_feed(host));
-	for (const godot::Ref<GubbinsSource> &source : feeds_.back()->sources()) {
-		add_source_once(sources_, source);
-	}
-	return feeds_.back().get();
+	feed->declare(figure);
+	return feed;
 }
 
 void FigureHold::hold(const godot::RID &viewport) {

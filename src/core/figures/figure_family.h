@@ -35,6 +35,9 @@ public:
 	virtual const std::vector<godot::Ref<GubbinsSource>> &sources() const = 0;
 	/// Forgets what it gathered, so a span its reader did not hold it for never counts.
 	virtual void restart() = 0;
+	/// Told of each figure of its family its reader declares (`FigureHold::need`), before the reader holds it, so a
+	/// feed that measures each figure on its own (a machine counter) measures only those read. Nothing by default.
+	virtual void declare(const Figure & /*figure*/) {}
 	/// Told when its reader starts and stops holding what its figures need (`FigureHold::hold`, `release`), so a feed
 	/// that keeps a measurement of its own on (the cost scopes' recording) keeps it on only while it is read. A feed let
 	/// go while held lets go of what it holds itself. Nothing by default.

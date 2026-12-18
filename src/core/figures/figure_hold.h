@@ -39,8 +39,8 @@ public:
 	/// stays held until the next `hold` or `release`.
 	void begin();
 	/// Declares `figure`: what reading it needs, its source and, for a family's figure, its family's feed (made on its
-	/// family's first figure, built through `host`), which it answers (null for any other figure). A feed lives until
-	/// the next `begin`.
+	/// family's first figure, built through `host`, and told of the figure), which it answers (null for any other
+	/// figure). A feed lives until the next `begin`.
 	FigureFeed *need(const Figure &figure, const GubbinsHost &host);
 
 	/// Holds what the declared figures need, the render time measured on `viewport` (none where it is not valid), and
