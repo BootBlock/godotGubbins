@@ -44,6 +44,14 @@ the sampler and the main view's render-time probe only while it is shown, and a 
 hidden for never counts. **For a script**, `GubbinsBoundBy` judges figures you feed it (a benchmark,
 a fly-through, a test of your host) with the same rules and text.
 
+**Part of Diagnose.** "Bound by" is Diagnose's: its figures (`bound_by` and `bound_by.<cause>`) are a
+family the module adds to the figure catalogue as it starts. Redline needs only the core, so with
+Diagnose switched off (`gubbins/modules/diagnose/enabled`) or not built (`GUBBINS_MODULE_DIAGNOSE=OFF`)
+the panel loads the shipped Overview without the row, quietly, and holds nothing for it: the
+catalogue knows the ids as Diagnose's (`GubbinsFigures.get_missing_module("bound_by")` is
+`diagnose`), so a layout or a pin that names one leaves it out, while an id no one knows is still
+shown as such.
+
 ## The rules engine
 
 A `GubbinsDiagnosis` loads the rules that apply, compiles each trigger once, and, while it is held,
@@ -158,7 +166,7 @@ panel and the rules read the one catalogue):
 | Parts of the frame | `frame`, `work`, `physics`, `process`, `draw` with `.mean` or `.last` | The mean over the diagnose window of every frame timed in it, never one frame's. |
 | Their statistics | the same parts with `.worst`, `.p50`, `.p95`, `.p99`, `.low_1`, `.low_01` | Over the last 1,200 frames, at the window's end. |
 | Frame rate | `fps` | From the window's mean frame. |
-| Render times | `gpu`, `render_cpu` | The main view's measured times, sampled four times a second and meaned over the window (unmeasured where the view is not measured). |
+| Render times | `gpu`, `render_cpu` | The main view's measured times, sampled four times a second and meaned over the window (unmeasured until the view's measurement has a reading: the engine reads 0 before, as it does headless). |
 | Engine counters | `draw_calls`, `primitives`, `objects_drawn`, `objects`, `resources`, `nodes`, `orphan_nodes`, `static_memory`, `video_memory`, `texture_memory`, `buffer_memory`, `streaming_texture_memory`, `physics_3d_active`, `physics_3d_pairs`, `physics_3d_islands`, `physics_2d_active`, `physics_2d_pairs`, `physics_2d_islands`, `navigation_maps`, `navigation_agents`, `navigation_polygons`, `audio_latency` | At the window's end. |
 | Pipeline compilations | `compiles_canvas`, `compiles_mesh`, `compiles_surface`, `compiles_draw`, `compiles_specialisation` | Counts since the game started, at the window's end (`slope` gives a rate). |
 | Machine memory | `machine_in_use`, `machine_available` | In bytes, read once a second on a worker thread. |
@@ -166,7 +174,7 @@ panel and the rules read the one catalogue):
 | The census of the tree | `nodes_processing`, `nodes_physics_processing`, `shadow_lights`, `voxel_gi` | The counts of the last whole walk of the tree (below); unmeasured until the first walk ends. |
 | Render passes | `visible_draw_calls`, `visible_primitives`, `shadow_draw_calls`, `shadow_primitives` | The main view's last frame, by pass (`RenderingServer.viewport_get_render_info`), at the window's end. |
 | The main view's settings | `sdfgi`, `volumetric_fog`, `ssil` (1 or 0), `render_pixels`, `gpu_integrated` (1 or 0) | At the window's end (below). |
-| "Bound by" | `bound_by.<cause>`: `none`, `capped`, `gpu`, `memory`, `video_memory`, `physics`, `process`, `draw`, `waiting`, `host` | 1 while the last verdict is that cause, else 0; unmeasured before the first verdict. |
+| "Bound by" | `bound_by.<cause>`: `none`, `capped`, `gpu`, `memory`, `video_memory`, `physics`, `process`, `draw`, `waiting`, `host` | 1 while the last verdict is that cause, else 0; unmeasured before the first verdict. Diagnose's own family (above). |
 | Budgets | `budget.<figure>`, such as `budget.frame_ms`, `budget.gpu_ms`, `budget.draw_calls` | The host's budget at the tier in force (read again when the host changes). |
 | Your sources | `<source key>/<row>` | A millisecond row is sampled at its rate and meaned over the window; any other row is its last value. |
 | Your custom monitors | the monitor's name, such as `game/enemies` | `Performance.get_custom_monitor` at the window's end (a time monitor in milliseconds). A name with a character outside letters, digits, `_`, `.` and `/` cannot be named in a trigger. |
@@ -177,7 +185,9 @@ only while a diagnosis or a board that reads one of its counts holds it (`Gubbin
 `acquire_census`); unheld it does no work at all. Its cost is a walk: a few engine calls a node, so
 linear in the nodes in the tree. A walk visits at most 512 nodes a frame, so a large tree spreads it
 over frames and no frame pays the whole walk, and its counts are published when it ends. A node
-added or removed during a walk may be counted or missed by that walk, never twice. It counts:
+added, removed or moved during a walk may be counted or missed by that walk, never twice: the walk
+keeps the ids it has visited (in a set it reuses, so it allocates only when the tree outgrows every
+walk before), and passes over a node taken out of the tree with its subtree. It counts:
 
 - `nodes_processing`: the nodes whose process or physics process is on and that can process now
   (not disabled, not paused); `nodes_physics_processing`, those whose physics process is on.
@@ -200,14 +210,15 @@ The shipped core pack, `addons/gubbins/rules/core/`, covers the ten most common 
 problems. Each rule's time thresholds are the host's budgets (`budget.<figure>`, the shipped
 `addons/gubbins/budgets/default.tres` aims at 60 frames a second), so a game that sets its own
 budgets sets its own thresholds; a rule whose budget the host does not give stays quiet. Each
-waits three windows before it is raised, so a hitch never raises one; the leak rule waits twenty.
+waits for its sustain window before it is raised, so a hitch never raises one: three windows,
+two for `GPU-COMPILE-001` and twenty for the leak rule.
 
 | Id | Fires when | Why that threshold | Cost |
 |---|---|---|---|
 | `CPU-SCRIPT-001` | `process.mean > budget.process_ms for 3s` | The process step (scripts and nodes) over its budget, 4 ms of a 16.7 ms frame by default, the share left once physics, the CPU's half of rendering and the GPU's wait are paid. | The excess over the budget. |
-| `CPU-NODES-001` | `nodes_processing > budget.nodes_processing for 3s` | Each process call costs its dispatch however little it does; Godot's own advice is to turn processing off where it is not needed. At about a microsecond a call, 1,000 nodes (the default budget) spend about 1 ms a frame in dispatch alone, a quarter of the process budget. | A proxy: a microsecond a node past the budget. |
+| `CPU-NODES-001` | `nodes_processing > budget.nodes_processing for 3s` | Each process call costs its dispatch however little it does; Godot's own advice is to turn processing off where it is not needed. The budget (1,000 nodes) is the suite's chosen default, not a figure from Godot's documentation. | A proxy, assumed and not measured: a microsecond a node past the budget (`* 0.001` ms), a guess at a call's dispatch that ranks the finding below a measured excess of a millisecond or more. The real cost a call is to be measured in the deferred measurement block. |
 | `GPU-COMPILE-001` | `slope(compiles_draw, 1s) > 0 for 2s` | A pipeline compiled as a frame draws stalls that frame (the first sight of a material or a pass); since Godot 4.4 the ubershaders should leave none, so compiles in two windows in a row are a run of first-sight hitches. Forward+ and Mobile. | The worst frame's excess over the frame budget. |
-| `CPU-DRAWCALLS-001` | `draw_calls > budget.draw_calls and draw.mean > budget.draw_ms and bound_by.gpu == 0 for 3s` | Many draw calls cost the CPU's half of rendering; the budget (2,000) is the order Godot's documentation gives for desktops. It fires only when the draw step is also over its budget and the GPU is not what holds the frame, so the draw step's time is the CPU's. | The draw step's excess over its budget. |
+| `CPU-DRAWCALLS-001` | `draw_calls > budget.draw_calls and draw.mean > budget.draw_ms and bound_by.gpu == 0 for 3s` | Many draw calls cost the CPU's half of rendering. The budget (2,000) is the suite's chosen default for a desktop at 60 frames a second, not a figure from Godot's documentation: a starting point a game replaces with its own. It fires only when the draw step is also over its time budget and the GPU is not what holds the frame, so the count alone never fires it. | The draw step's excess over its budget. |
 | `GPU-SHADOW-001` | `gpu > budget.gpu_ms and shadow_primitives >= visible_primitives for 3s` | A shadowed omni light draws the scene up to six times and a directional light up to four; when the shadow passes draw at least as much as the camera sees, shadows are at least half of the geometry the GPU draws. | The GPU's excess over its budget, times the shadow passes' share of the primitives. |
 | `GPU-FILL-001` | `gpu > budget.gpu_ms and primitives < budget.primitives / 4 and draw_calls < budget.draw_calls / 4` and no GI or volumetric effect on, `for 3s` | The GPU over its budget while the geometry is under a quarter of its budgets: the time goes on pixels, overdraw, transparency, costly shaders or the resolution. It is a proxy: the engine gives no per-pass GPU time, so it cannot tell overdraw from a costly shader or a high resolution, nor see a fill cost hidden under heavy geometry. | The GPU's excess over its budget. |
 | `GPU-GI-001` | `gpu > budget.gpu_ms and (sdfgi == 1 or volumetric_fog == 1 or ssil == 1 or voxel_gi > 0) for 3s` | SDFGI, VoxelGI, SSIL and volumetric fog are Forward+'s costliest effects, which Godot's documentation advises against on low-end and integrated GPUs; weak hardware is hardware whose GPU misses its budget with them on. Forward+ only. | The GPU's excess over its budget. |
@@ -222,16 +233,20 @@ Each rule names the guidance that will explain it (`guide.cpu.script`, `guide.cp
 
 ### The proofs
 
-Each rule is proven twice. **Fed figures** (`project/tests/check_core_rules.gd`, in CI): figures
-that model its cause raise it exactly when its sustain window has held, with the cost its table
-gives; the clean figures keep it quiet; a single window's spike does not raise it; and it resolves
-once its cause goes. **Real scenes** (`project/diagnose/`): one scene a rule that causes it, the
-smallest cause that crosses its threshold, and a clean scene that causes none (the list is
-`proofs.gd`).
+Every rule is proven on **fed figures** (`project/tests/check_core_rules.gd`, in CI): figures that
+model its cause raise it exactly when its sustain window has held, with the cost its table gives;
+the clean figures keep it quiet; a single window's spike does not raise it; and it resolves once its
+cause goes. Each also has a **real scene** (`project/diagnose/`, listed in `proofs.gd`) that causes
+it, a modest cause, and a clean scene that causes none; a scene whose rule reads a count or a rate is
+sized from the rule's threshold, one whose rule reads a time or the GPU is a chosen cause. Three of
+the scene proofs run now, headless, in CI; the other seven are written but **not yet run**: they
+need a window and a real GPU, and run in the deferred measurement block.
 
 - The rules that read only counts and settings (`CPU-NODES-001`, `PHYS-JITTER-001`,
   `MEM-LEAK-001`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
-  each scene must fire its rule and no other, and the clean scene none.
+  each scene, and the clean scene, runs for a fixed 28 seconds, past the last window at which any of
+  the three can first be raised (the leak rule's, window 25), and must fire its rule and no other;
+  the clean scene none.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part
   of a release's measurement block (never on a shared runner):
 
@@ -241,14 +256,22 @@ smallest cause that crosses its threshold, and a clean scene that causes none (t
 
   It runs each scene for its fixed time (8 to 30 seconds) under a live diagnosis of the core pack,
   with the host's budgets the proof budgets (`project/diagnose/proof_budgets.tres`: the shipped
-  budgets with each time budget tightened, so the modest scenes cross them on any desktop), prints
-  the rules each scene fired, and exits 0 when every scene fired its rules and nothing else and the
-  clean scene fired none; 1 on a miss, a false fire, or a core rule that did not load.
+  budgets with the GPU's and each part's time budget halved or lower, and the frame budget kept at
+  16.67 ms, which "Bound by" judges against), prints the rules each scene fired, then checks on the
+  shadows scene that each render pass figure reads its own pass (headless every pass reads 0). It
+  exits 0 when every scene fired its rules and nothing else, the clean scene fired none and every
+  pass figure read its pass; 1 on a miss, a false fire, a figure read from another pass, or a core
+  rule that did not load.
 
 ## Its cost
 
-What Diagnose costs a game is **not yet measured** for this version. Unheld it does nothing; held,
-each frame costs a clock comparison, four samples a second read the figures that need them, and an
-evaluation once a second runs each rule's compiled program over the window's values without
-allocating. The census, held only while a rule reads one of its counts, walks the tree at 0.5 Hz,
-at most 512 nodes a frame (above).
+What Diagnose costs a game is **not yet measured** for this version. Unheld it does nothing. Held,
+it runs on the scene tree's process frame, and each frame it reads the clock, checks that its module
+runs and that its rules are current (two flags and a comparison of the catalogue's revision), and
+asks two rate clocks whether they are due. Four times a second it polls the sources its rules read,
+reads the figures that are meaned over the window and samples "Bound by" where a rule reads it; once
+a second it reads every metric and runs each rule's compiled program over the window's values
+without allocating. What it holds costs on its own: the sampler, where a rule reads a part of the
+frame, records every frame (four signal hooks); the main view's render-time measurement, where a
+rule reads the GPU, times every frame it draws; and the census, held only while a rule reads one of
+its counts, walks the tree at 0.5 Hz, at most 512 nodes a frame (above).

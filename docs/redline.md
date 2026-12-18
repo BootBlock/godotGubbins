@@ -49,7 +49,14 @@ the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id,
 - a statistic of a part of the frame (`frame`, `work`, `physics`, `process`, `draw`), such as
   `frame.mean`, `frame.p99`, `frame.low_1` (the 1 % low) or `work.worst`;
 - a graph (`graph.frame`, `graph.work`, `graph.parts`) or a heading (`heading.timing`);
+- a figure another module adds while it runs, such as Diagnose's "Bound by" verdict (`bound_by`, the
+  first row of the shipped Overview; see [diagnose.md](diagnose.md));
 - a row of your own source, `<key>/<row>` (see below).
+
+Redline needs only the core. Where the module that adds a figure is switched off or not built, a
+layout or a pin that names it leaves its row out quietly (`GubbinsFigures.get_missing_module(id)`
+names the module), and nothing is held for it; an id no one knows is still shown, marked, so a typo
+is seen.
 
 ## The overlay
 

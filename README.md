@@ -15,7 +15,8 @@ ready-made prompt.
   cost shown.
   See [docs/redline.md](docs/redline.md).
 - **Diagnose** (built, experimental), a "Bound by" verdict (the frame cap, GPU, CPU rendering, game
-  logic, physics, memory, waiting, or a cause of your own) and a rules engine: rules are text
+  logic, physics, memory, waiting, or a cause of your own; Redline's Overview shows it while Diagnose
+  runs) and a rules engine: rules are text
   resources whose triggers, in a small language over the game's figures, are compiled once and
   evaluated once a second; findings are raised and resolved over sustain windows and ranked by what
   they cost. The core rule pack recognises the ten most common problems: a script-heavy frame, too

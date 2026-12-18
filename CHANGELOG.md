@@ -20,23 +20,25 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   that cost. What Redline costs a game is not yet measured for this version
   ([docs/redline.md](docs/redline.md)).
 - Diagnose (experimental): "Bound by" (`GubbinsBoundBy`, and the `bound_by` row on Redline's
-  Overview), which judges over 2.5 seconds what holds the frame rate back and can name a host's own
-  figure spent inside a part of the frame (`GubbinsRowSpec.frame_part`); the rules engine
+  Overview while Diagnose runs), which judges over 2.5 seconds what holds the frame rate back and can
+  name a host's own figure spent inside a part of the frame (`GubbinsRowSpec.frame_part`); the rules engine
   (`GubbinsDiagnosis`, `GubbinsRule`, `GubbinsFinding`, `GubbinsScriptedMetrics`) with its trigger
   language compiled once at load, sustain windows, ranking by cost, rule packs
   (`gubbins/rules/packs`) and overrides by id (`gubbins/rules/overrides`). The figure catalogue
-  gains the engine's physics and frame-cap settings, budgets (`budget.<figure>`), "Bound by" causes
-  and the project's custom monitors; the host gains `_frame_cap_name`. What Diagnose costs a game
+  gains the engine's physics and frame-cap settings, budgets (`budget.<figure>`), the project's
+  custom monitors and the figures a running module adds ("Bound by" and its causes; a layout that
+  names a figure of a module that does not run leaves it out, `GubbinsFigures.get_missing_module`);
+  the host gains `_frame_cap_name`. What Diagnose costs a game
   is not yet measured for this version ([docs/diagnose.md](docs/diagnose.md)).
 - Diagnose's core rule pack (`addons/gubbins/rules/core/`): ten rules, for a script-heavy frame,
   too many nodes processing, first-sight pipeline compiles, too many draw calls, shadow cost,
   overdraw, global illumination and volumetrics on weak hardware, physics jitter without
-  interpolation, physics cost and leaks, each proven on fed figures and on a scripted scene of the
-  sample project (`project/diagnose/`; the timed ones by `run_proofs.gd`, run windowed). The figure
-  catalogue gains the census of the scene tree (`GubbinsCensus`, held through `GubbinsProbes`: the
-  nodes processing, the shadowed lights and the VoxelGI volumes, by a walk of the tree at 0.5 Hz),
-  the main view's render passes (draw calls and primitives, visible and shadow) and its settings
-  (SDFGI, volumetric fog, SSIL, its 3D pixels, an integrated GPU); the shipped budgets gain
-  `nodes_processing`. A reload that drops a rule now resolves its standing finding.
+  interpolation, physics cost and leaks, each proven on fed figures, with a scripted scene each in the
+  sample project (`project/diagnose/`): three run headless in CI; the seven that read times or the
+  GPU are run windowed by `run_proofs.gd`, not yet run. The figure catalogue gains the census of the
+  scene tree (`GubbinsCensus`, held through `GubbinsProbes`: the nodes processing, the shadowed
+  lights and the VoxelGI volumes, by a walk of the tree at 0.5 Hz), the main view's render passes
+  (draw calls and primitives, visible and shadow) and its settings (SDFGI, volumetric fog, SSIL, its
+  3D pixels, an integrated GPU); the shipped budgets gain `nodes_processing`.
 - The bench scene's options for Redline's conditions, tabs, captures, UI scale, fonts and palettes,
   and `tools/redline_ab.py`, the A/B that measures what Redline costs a game.
