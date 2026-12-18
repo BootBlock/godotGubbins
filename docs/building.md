@@ -48,7 +48,10 @@ Every module is built into the one library by default. To leave one out, configu
 `-DGUBBINS_MODULE_<NAME>=OFF` (for example `-DGUBBINS_MODULE_REDLINE=OFF`). Configuring fails when a
 module that is on needs one that is off. The core cannot be left out. A project can also switch a
 built module off at run time with the Project Setting `gubbins/modules/<name>/enabled` (a restart
-applies it).
+applies it). The sample project's checks prove a switched-off module does nothing: write
+`[gubbins]` and `modules/<name>/enabled=false` to `project/override.cfg`, run the checks with
+`-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off` or `--capture-off`), then delete
+the file.
 
 ## Reusing the build rules
 

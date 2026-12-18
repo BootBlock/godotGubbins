@@ -66,3 +66,15 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   raised (`GubbinsFinding.get_verdict`, `GubbinsScriptedMetrics.verdict`).
 - The bench scene's options for Redline's conditions, tabs, captures, UI scale, fonts and palettes,
   and `tools/redline_ab.py`, the A/B that measures what Redline costs a game.
+- Capture (experimental), its first half: cost scopes (`GubbinsScope.begin`, `end`, `get_faults`,
+  `get_names`, `is_native_helper_bound`), nesting on any thread, recorded only while held and one
+  branch otherwise, with the native helper `addons/gubbins/include/gubbins_scope.hpp` for other
+  GDExtensions; the scope figures `scope.<name>` and `scope.<name>.calls`, which a board shows and a
+  rule reads; captures (`GubbinsCapture`, sized by `gubbins/capture/max_frames` and
+  `gubbins/capture/max_spans`, stopping themselves when full) of each frame's parts, the board's
+  counters and every scope span; and their export on a worker thread (`GubbinsCaptureWriter`) as
+  CSV with PresentMon-style columns, JSON and a Chrome trace, redacted; `tools/trace_check.py`
+  checks a trace. The sampler gains native frame listeners and each frame's marks in time; the
+  evidence writer's background writing and the hardware classes move into the core, its behaviour
+  unchanged. What Capture costs a game is not yet measured for this version
+  ([docs/capture.md](docs/capture.md)).
