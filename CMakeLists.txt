@@ -135,9 +135,9 @@ godot_native_cxx(gubbins_capture_logic LIBRARY)
 godot_native_warnings(gubbins_capture_logic)
 
 # The counters module's logic that needs no engine (a reading of the counters and why one has no value, the holds and
-# the first rate dropped, the processor shares, and the graphics engines' instances and load): a static library of its
-# own, over the core's (the worker reading), linked into the extension when the module is built and always into the
-# native tests.
+# the first rate dropped, the processor shares, the graphics engines' instances and load, and the texts of Linux's
+# /proc and /sys files): a static library of its own, over the core's (the worker reading), linked into the extension
+# when the module is built and always into the native tests.
 add_library(
     gubbins_counters_logic STATIC
     src/modules/counters/logic/counter_reading.cpp
@@ -145,6 +145,8 @@ add_library(
     src/modules/counters/logic/cpu_share.h
     src/modules/counters/logic/gpu_engines.cpp
     src/modules/counters/logic/gpu_engines.h
+    src/modules/counters/logic/proc_text.cpp
+    src/modules/counters/logic/proc_text.h
 )
 target_include_directories(gubbins_counters_logic PUBLIC src)
 target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)

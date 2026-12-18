@@ -28,6 +28,7 @@ add_executable(
     test_memory_reading.cpp
     test_module_registry.cpp
     test_probe_counts.cpp
+    test_proc_text.cpp
     test_prompt.cpp
     test_quad_layers.cpp
     test_quad_slots.cpp

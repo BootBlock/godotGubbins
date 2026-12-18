@@ -2,7 +2,7 @@
 // logical processors (one busy core read as 100 % of an eight-core machine); a span with no time passed, or a counter
 // that ran backwards (reset or wrapped), read as a number rather than unknown; a share past 100 % or below 0 shown
 // unclamped; the machine's busy time counting the idle or the I/O wait; and the first reading of a process's span
-// read as a share although no span had begun.
+// read as a share although no span had begun (the process's or the machine's).
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -13,6 +13,7 @@
 
 using gubbins::counters::busy_share;
 using gubbins::counters::machine_share;
+using gubbins::counters::MachineShare;
 using gubbins::counters::process_share;
 using gubbins::counters::ProcessShare;
 
@@ -52,4 +53,12 @@ TEST_CASE("each reading closes the span the last opened; the first has none") {
 	CHECK(share.next(7'000, 11'000, 4) == doctest::Approx(50.0));
 	CHECK(std::isnan(share.next(6'000, 12'000, 4))); // the processor time ran backwards
 	CHECK(share.next(6'400, 13'000, 4) == doctest::Approx(10.0)); // the backwards reading still opened the span
+}
+
+TEST_CASE("each machine reading closes the span the last opened; the first has none") {
+	MachineShare share;
+	CHECK(std::isnan(share.next(10'000, 6'000, 1'000)));
+	CHECK(share.next(11'000, 6'600, 1'100) == doctest::Approx(30.0)); // 300 busy of 1000
+	CHECK(std::isnan(share.next(12'000, 7'500, 1'000))); // the I/O wait ran backwards
+	CHECK(share.next(13'000, 8'000, 1'000) == doctest::Approx(50.0)); // the backwards reading still opened the span
 }

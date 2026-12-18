@@ -56,4 +56,27 @@ private:
 	bool has_last_ = false;
 };
 
+/// The machine's processor use between consecutive readings of its counters of all time (`/proc/stat`'s `cpu`
+/// line): each `next` closes the span the last opened. The first has no span (NAN).
+class MachineShare {
+public:
+	/// The busy share since the last reading, in percent, or NAN for the first, for no time passed or a counter that
+	/// ran backwards; the reading opens the next span either way.
+	double next(std::int64_t total, std::int64_t idle, std::int64_t iowait) {
+		const double share = has_last_ ? machine_share(total - last_total_, idle - last_idle_, iowait - last_iowait_) :
+										 std::numeric_limits<double>::quiet_NaN();
+		last_total_ = total;
+		last_idle_ = idle;
+		last_iowait_ = iowait;
+		has_last_ = true;
+		return share;
+	}
+
+private:
+	std::int64_t last_total_ = 0;
+	std::int64_t last_idle_ = 0;
+	std::int64_t last_iowait_ = 0;
+	bool has_last_ = false;
+};
+
 } // namespace gubbins::counters
