@@ -47,3 +47,29 @@ TEST_CASE("a reset forgets the frame in flight") {
 	CHECK_FALSE(split.mark(Mark::PROCESS, 10'000)); // opens afresh, not a 10 ms frame
 	CHECK(split.last().frame_ms == 0.0);
 }
+
+// The marks a capture and a trace place a frame's parts by: a mark taken from the wrong part, or carried over from the
+// frame before, puts a part at the wrong time in an exported trace.
+TEST_CASE("a closed frame's marks place its parts in time") {
+	FrameSplit split;
+	split.mark(Mark::PROCESS, 1'000);
+	split.mark(Mark::PRE_DRAW, 3'000);
+	split.mark(Mark::POST_DRAW, 4'500);
+	split.mark(Mark::PHYSICS, 6'000);
+	split.mark(Mark::PHYSICS, 6'800);
+	REQUIRE(split.mark(Mark::PROCESS, 8'000));
+	const auto &marks = split.last_marks();
+	CHECK(marks.start_usec == 1'000);
+	CHECK(marks.end_usec == 8'000);
+	CHECK(marks.draw_start_usec == 3'000);
+	CHECK(marks.draw_end_usec == 4'500);
+	CHECK(marks.physics_start_usec == 6'000);
+
+	REQUIRE(split.mark(Mark::PROCESS, 9'000)); // a turn with no physics and no draw
+	const auto &bare = split.last_marks();
+	CHECK(bare.start_usec == 8'000);
+	CHECK(bare.end_usec == 9'000);
+	CHECK(bare.draw_start_usec == -1);
+	CHECK(bare.draw_end_usec == -1);
+	CHECK(bare.physics_start_usec == -1);
+}

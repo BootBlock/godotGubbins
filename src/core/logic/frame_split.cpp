@@ -23,10 +23,14 @@ bool FrameSplit::mark(Mark kind, std::int64_t usec) {
 			if (closed) {
 				last_ = FrameParts{ ms_between(process_at_, usec), physics_ms, process_ms_, draw_ms_,
 					physics_ms + process_ms_ + draw_ms_ };
+				const bool drawn = pre_draw_at_ >= 0 && post_draw_at_ >= 0;
+				last_marks_ = FrameMarks{ process_at_, usec, drawn ? pre_draw_at_ : -1, drawn ? post_draw_at_ : -1,
+					physics_at_ };
 			}
 			process_at_ = usec;
 			physics_at_ = -1;
 			pre_draw_at_ = -1;
+			post_draw_at_ = -1;
 			process_ms_ = 0.0;
 			draw_ms_ = 0.0;
 			return closed;
@@ -40,6 +44,7 @@ bool FrameSplit::mark(Mark kind, std::int64_t usec) {
 		case Mark::POST_DRAW:
 			if (pre_draw_at_ >= 0) {
 				draw_ms_ = ms_between(pre_draw_at_, usec);
+				post_draw_at_ = usec;
 			}
 			return false;
 	}
@@ -48,9 +53,11 @@ bool FrameSplit::mark(Mark kind, std::int64_t usec) {
 
 void FrameSplit::reset() {
 	last_ = FrameParts{};
+	last_marks_ = FrameMarks{};
 	process_at_ = -1;
 	physics_at_ = -1;
 	pre_draw_at_ = -1;
+	post_draw_at_ = -1;
 	process_ms_ = 0.0;
 	draw_ms_ = 0.0;
 }

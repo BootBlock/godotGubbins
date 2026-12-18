@@ -17,6 +17,20 @@
 
 namespace gubbins {
 
+/// A native reader of every frame the sampler times (a capture, the cost scopes' drain): told of each frame as it
+/// closes, on the main thread, with the sampler's own record of it, so it never keeps a clock of its own.
+class FrameListener {
+public:
+	virtual ~FrameListener() = default;
+	/// The frame just closed: its parts and where they lay in time.
+	virtual void frame_timed(const logic::FrameParts &frame, const logic::FrameMarks &marks) = 0;
+
+protected:
+	FrameListener() = default;
+	FrameListener(const FrameListener &) = default;
+	FrameListener &operator=(const FrameListener &) = default;
+};
+
 /// The one sampler: times each frame and its parts from the engine's own marks, and keeps for each part a history for
 /// a graph and a rolling window for its figures.
 ///
@@ -81,6 +95,12 @@ public:
 	void attach_run(Part part, const godot::Ref<GubbinsRunStats> &run);
 	void detach_run(const godot::Ref<GubbinsRunStats> &run);
 
+	/// Tells `listener` of every frame timed until it is removed, after the sampler's own figures take the frame. Each
+	/// listener is added once; one may be added or removed while the listeners are being told (by a listener itself),
+	/// and one removed then is never told again.
+	void add_frame_listener(FrameListener *listener);
+	void remove_frame_listener(FrameListener *listener);
+
 	/// Forgets every frame timed so far; the sampler goes on.
 	void clear();
 
@@ -109,6 +129,7 @@ private:
 	void on_pre_draw();
 	void on_post_draw();
 	void record(const logic::FrameParts &frame);
+	void tell_listeners();
 
 	struct PartFigures {
 		logic::FixedRing history{ static_cast<std::size_t>(HISTORY_FRAMES) };
@@ -125,6 +146,9 @@ private:
 	logic::FrameTotals totals_;
 	std::array<PartFigures, PART_MAX> parts_;
 	std::vector<AttachedRun> runs_;
+	/// The frame listeners; a removed one is left null while they are being told, and swept after.
+	std::vector<FrameListener *> listeners_;
+	bool telling_listeners_ = false;
 	// The tree it is connected to, by id, so a tree freed first is never touched.
 	godot::ObjectID tree_id_;
 	bool running_ = false;

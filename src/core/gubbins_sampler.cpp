@@ -1,5 +1,6 @@
 #include "core/gubbins_sampler.h"
 
+#include <algorithm>
 #include <vector>
 
 #include <godot_cpp/classes/rendering_server.hpp>
@@ -131,6 +132,7 @@ void GubbinsSampler::mark(Mark kind, int64_t usec) {
 	ERR_FAIL_INDEX(static_cast<int>(kind), 4);
 	if (split_.mark(static_cast<logic::FrameSplit::Mark>(kind), usec)) {
 		record(split_.last());
+		tell_listeners();
 		emit_signal(SIGNAL_FRAME_TIMED);
 	}
 }
@@ -190,6 +192,40 @@ void GubbinsSampler::attach_run(Part part, const godot::Ref<GubbinsRunStats> &ru
 
 void GubbinsSampler::detach_run(const godot::Ref<GubbinsRunStats> &run) {
 	std::erase_if(runs_, [&run](const AttachedRun &attached) { return attached.run == run; });
+}
+
+void GubbinsSampler::add_frame_listener(FrameListener *listener) {
+	ERR_FAIL_NULL(listener);
+	if (std::find(listeners_.begin(), listeners_.end(), listener) == listeners_.end()) {
+		listeners_.push_back(listener);
+	}
+}
+
+void GubbinsSampler::remove_frame_listener(FrameListener *listener) {
+	const auto found = std::find(listeners_.begin(), listeners_.end(), listener);
+	if (found == listeners_.end()) {
+		return;
+	}
+	if (telling_listeners_) {
+		*found = nullptr;
+	} else {
+		listeners_.erase(found);
+	}
+}
+
+void GubbinsSampler::tell_listeners() {
+	if (listeners_.empty()) {
+		return;
+	}
+	telling_listeners_ = true;
+	// By index, so a listener added meanwhile is told of this frame too and a removal never moves one.
+	for (std::size_t index = 0; index < listeners_.size(); ++index) {
+		if (FrameListener *listener = listeners_[index]) {
+			listener->frame_timed(split_.last(), split_.last_marks());
+		}
+	}
+	telling_listeners_ = false;
+	std::erase(listeners_, nullptr);
 }
 
 void GubbinsSampler::clear() {
