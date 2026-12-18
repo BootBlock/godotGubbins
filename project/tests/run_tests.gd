@@ -22,6 +22,7 @@ const GROUPS := [
 	"res://tests/check_redline.gd",
 	"res://tests/check_bound_by.gd",
 	"res://tests/check_diagnose.gd",
+	"res://tests/check_census.gd",
 ]
 
 const Checks := preload("res://tests/checks.gd")

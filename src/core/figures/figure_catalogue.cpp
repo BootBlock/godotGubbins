@@ -1,16 +1,22 @@
 #include "core/figures/figure_catalogue.h"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <utility>
 #include <vector>
 
+#include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/environment.hpp>
 #include <godot_cpp/classes/performance.hpp>
+#include <godot_cpp/classes/rendering_device.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/classes/world3d.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
 #include "core/figures/bound_by_feed.h"
@@ -95,7 +101,28 @@ constexpr ValueEntry fact_entry(std::string_view id, EngineFact fact, ValueUnit 
 		true, "", label, tooltip };
 }
 
-constexpr std::array<ValueEntry, 38> VALUES{ {
+constexpr ValueEntry census_entry(std::string_view id, GubbinsCensus::Count count, std::string_view budget,
+		std::string_view label, std::string_view tooltip) {
+	return { id, FigureSource::CENSUS, static_cast<std::int32_t>(count), 1.0, ValueUnit::COUNT, 0, WALK_INTERVAL_USEC, true,
+		budget, label, tooltip };
+}
+
+using godot::RenderingServer;
+
+/// The key a render info figure keeps in `Figure::monitor`: its pass and its kind of count.
+constexpr std::int32_t render_info_key(
+		RenderingServer::ViewportRenderInfoType type, RenderingServer::ViewportRenderInfo info) {
+	return static_cast<std::int32_t>(type) * static_cast<std::int32_t>(RenderingServer::VIEWPORT_RENDER_INFO_MAX) +
+			static_cast<std::int32_t>(info);
+}
+
+constexpr ValueEntry render_info_entry(std::string_view id, RenderingServer::ViewportRenderInfoType type,
+		RenderingServer::ViewportRenderInfo info, std::string_view label, std::string_view tooltip) {
+	return { id, FigureSource::RENDER_INFO, render_info_key(type, info), 1.0, ValueUnit::COUNT, 0, COUNT_INTERVAL_USEC,
+		true, "", label, tooltip };
+}
+
+constexpr std::array<ValueEntry, 51> VALUES{ {
 		{ "fps", FigureSource::FRAMES_PER_SECOND, 0, 1.0, ValueUnit::FRAMES_PER_SECOND, 0, FRAME_INTERVAL_USEC, false,
 				"fps", "Frames a second", "Frames a second, from the mean frame time of the last 1,200 frames." },
 		{ "gpu", FigureSource::RENDER_GPU, 0, 1.0, ValueUnit::MILLISECONDS, 2, FRAME_INTERVAL_USEC, true, "gpu_ms",
@@ -180,6 +207,41 @@ constexpr std::array<ValueEntry, 38> VALUES{ {
 				"1 where the vertical sync is on, in any mode, else 0."),
 		fact_entry("frame_cap", EngineFact::FRAME_CAP, ValueUnit::MILLISECONDS, 2, "Frame held to",
 				"The shortest frame the game is held to by its frame cap or vertical sync (0 when uncapped)."),
+		census_entry("nodes_processing", GubbinsCensus::COUNT_PROCESSING, "nodes_processing", "Nodes processing",
+				"The nodes in the tree whose process or physics process runs each frame or step: counted by a walk of the "
+				"tree every two seconds."),
+		census_entry("nodes_physics_processing", GubbinsCensus::COUNT_PHYSICS_PROCESSING, "",
+				"Nodes physics processing",
+				"The nodes in the tree whose physics process runs each physics step: counted by a walk of the tree every "
+				"two seconds."),
+		census_entry("shadow_lights", GubbinsCensus::COUNT_SHADOW_LIGHTS, "", "Shadowed lights",
+				"The 3D lights visible in the tree that cast shadows: counted by a walk of the tree every two seconds."),
+		census_entry("voxel_gi", GubbinsCensus::COUNT_VOXEL_GI, "", "VoxelGI volumes",
+				"The VoxelGI volumes visible in the tree: counted by a walk of the tree every two seconds."),
+		render_info_entry("visible_draw_calls", RenderingServer::VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
+				RenderingServer::VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, "Draw calls, visible",
+				"The draw calls of the main view's last frame that drew what the camera sees (no shadow, no 2D)."),
+		render_info_entry("visible_primitives", RenderingServer::VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
+				RenderingServer::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME, "Primitives, visible",
+				"The primitives of the main view's last frame drawn for what the camera sees (no shadow, no 2D)."),
+		render_info_entry("shadow_draw_calls", RenderingServer::VIEWPORT_RENDER_INFO_TYPE_SHADOW,
+				RenderingServer::VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, "Draw calls, shadows",
+				"The draw calls of the main view's last frame that drew shadow maps."),
+		render_info_entry("shadow_primitives", RenderingServer::VIEWPORT_RENDER_INFO_TYPE_SHADOW,
+				RenderingServer::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME, "Primitives, shadows",
+				"The primitives of the main view's last frame drawn into shadow maps."),
+		fact_entry("sdfgi", EngineFact::SDFGI, ValueUnit::NONE, 0, "SDFGI",
+				"1 where the environment the main view draws with has SDFGI (signed distance field global "
+				"illumination) on, else 0."),
+		fact_entry("volumetric_fog", EngineFact::VOLUMETRIC_FOG, ValueUnit::NONE, 0, "Volumetric fog",
+				"1 where the environment the main view draws with has volumetric fog on, else 0."),
+		fact_entry("ssil", EngineFact::SSIL, ValueUnit::NONE, 0, "SSIL",
+				"1 where the environment the main view draws with has screen-space indirect lighting on, else 0."),
+		fact_entry("gpu_integrated", EngineFact::GPU_INTEGRATED, ValueUnit::NONE, 0, "Integrated GPU",
+				"1 where the graphics adapter is integrated with the processor, 0 where it is another kind; "
+				"unmeasured where the renderer does not say."),
+		fact_entry("render_pixels", EngineFact::RENDER_PIXELS, ValueUnit::COUNT, 0, "3D pixels",
+				"The pixels the main view renders its 3D at: its size, scaled by its 3D resolution scale."),
 } };
 
 /// The ids of the "Bound by" causes, in the order of `logic::BoundCause`.
@@ -399,6 +461,81 @@ std::optional<Figure> resolve_custom_monitor(std::string_view id) {
 	return figure;
 }
 
+const godot::Window *main_window() {
+	const godot::SceneTree *tree =
+			godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
+	return tree != nullptr ? tree->get_root() : nullptr;
+}
+
+/// The environment the main view draws with: its camera's own, else its world's, else its world's fallback; null where
+/// it has none (a 2D game), whose 3D settings then read as off.
+godot::Ref<godot::Environment> main_environment(const godot::Window &window) {
+	if (const godot::Camera3D *camera = window.get_camera_3d()) {
+		if (godot::Ref<godot::Environment> own = camera->get_environment(); own.is_valid()) {
+			return own;
+		}
+	}
+	const godot::Ref<godot::World3D> world = window.find_world_3d();
+	if (world.is_null()) {
+		return {};
+	}
+	const godot::Ref<godot::Environment> environment = world->get_environment();
+	return environment.is_valid() ? environment : world->get_fallback_environment();
+}
+
+double read_environment_fact(EngineFact fact) {
+	const godot::Window *window = main_window();
+	if (window == nullptr) {
+		return NOT_READ;
+	}
+	const godot::Ref<godot::Environment> environment = main_environment(*window);
+	if (environment.is_null()) {
+		return 0.0;
+	}
+	switch (fact) {
+		case EngineFact::SDFGI:
+			return environment->is_sdfgi_enabled() ? 1.0 : 0.0;
+		case EngineFact::VOLUMETRIC_FOG:
+			return environment->is_volumetric_fog_enabled() ? 1.0 : 0.0;
+		default:
+			return environment->is_ssil_enabled() ? 1.0 : 0.0;
+	}
+}
+
+double read_gpu_integrated() {
+	switch (RenderingServer::get_singleton()->get_video_adapter_type()) {
+		case godot::RenderingDevice::DEVICE_TYPE_INTEGRATED_GPU:
+			return 1.0;
+		case godot::RenderingDevice::DEVICE_TYPE_DISCRETE_GPU:
+		case godot::RenderingDevice::DEVICE_TYPE_VIRTUAL_GPU:
+		case godot::RenderingDevice::DEVICE_TYPE_CPU:
+			return 0.0;
+		default:
+			return NOT_READ;
+	}
+}
+
+double read_render_pixels() {
+	const godot::Window *window = main_window();
+	if (window == nullptr) {
+		return NOT_READ;
+	}
+	const godot::Vector2 size = window->get_visible_rect().size;
+	const auto scale = static_cast<double>(window->get_scaling_3d_scale());
+	return std::round(static_cast<double>(size.x) * scale) * std::round(static_cast<double>(size.y) * scale);
+}
+
+double read_render_info(std::int32_t key) {
+	const godot::RID viewport = main_viewport();
+	if (!viewport.is_valid()) {
+		return NOT_READ;
+	}
+	constexpr auto kinds = static_cast<std::int32_t>(RenderingServer::VIEWPORT_RENDER_INFO_MAX);
+	return static_cast<double>(RenderingServer::get_singleton()->viewport_get_render_info(viewport,
+			static_cast<RenderingServer::ViewportRenderInfoType>(key / kinds),
+			static_cast<RenderingServer::ViewportRenderInfo>(key % kinds)));
+}
+
 double read_fact(EngineFact fact) {
 	godot::Engine *engine = godot::Engine::get_singleton();
 	switch (fact) {
@@ -419,6 +556,14 @@ double read_fact(EngineFact fact) {
 					0.0;
 		case EngineFact::FRAME_CAP:
 			return GubbinsHost::get_installed()->frame_cap_ms();
+		case EngineFact::SDFGI:
+		case EngineFact::VOLUMETRIC_FOG:
+		case EngineFact::SSIL:
+			return read_environment_fact(fact);
+		case EngineFact::GPU_INTEGRATED:
+			return read_gpu_integrated();
+		case EngineFact::RENDER_PIXELS:
+			return read_render_pixels();
 	}
 	return NOT_READ;
 }
@@ -521,6 +666,11 @@ std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &hos
 	return resolve_custom_monitor(id);
 }
 
+godot::RID main_viewport() {
+	const godot::Window *window = main_window();
+	return window != nullptr ? window->get_viewport_rid() : godot::RID();
+}
+
 std::string_view bound_by_cause_id(std::int32_t cause) {
 	return cause >= 0 && static_cast<std::size_t>(cause) < BOUND_BY_CAUSES.size() ?
 			BOUND_BY_CAUSES[static_cast<std::size_t>(cause)] :
@@ -577,6 +727,12 @@ double read_figure(const Figure &figure, const FigureContext &context) {
 		}
 		case FigureSource::BUDGET:
 			return figure.constant;
+		case FigureSource::CENSUS:
+			return context.census != nullptr ?
+					context.census->count(static_cast<GubbinsCensus::Count>(figure.monitor)) :
+					NOT_READ;
+		case FigureSource::RENDER_INFO:
+			return read_render_info(figure.monitor);
 	}
 	return NOT_READ;
 }

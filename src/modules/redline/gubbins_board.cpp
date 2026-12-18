@@ -351,16 +351,19 @@ int64_t GubbinsBoard::get_draw_item_count() const {
 void GubbinsBoard::hold_probes() {
 	bool needs_sampler = false;
 	bool needs_render_time = false;
+	bool needs_census = false;
 	for (const Row &row : rows_) {
 		if (row.figure.has_value()) {
 			needs_sampler = needs_sampler || row.figure->needs_sampler();
 			needs_render_time = needs_render_time || row.figure->needs_render_time();
+			needs_census = needs_census || row.figure->needs_census();
 		}
 	}
 	if (probes_.is_null()) {
 		probes_ = GubbinsProbes::get_shared();
 	}
 	hold_sampler(needs_sampler);
+	hold_census(needs_census);
 	hold_render_time(needs_render_time && get_viewport() != nullptr ? get_viewport()->get_viewport_rid() : godot::RID());
 }
 
@@ -378,6 +381,7 @@ void GubbinsBoard::let_go_of_probes() {
 		return;
 	}
 	hold_sampler(false);
+	hold_census(false);
 	hold_render_time(godot::RID());
 }
 
@@ -387,6 +391,15 @@ void GubbinsBoard::hold_sampler(bool held) {
 	} else if (!held && sampler_.is_valid()) {
 		sampler_.unref();
 		probes_->release_sampler();
+	}
+}
+
+void GubbinsBoard::hold_census(bool held) {
+	if (held && census_.is_null()) {
+		census_ = probes_->acquire_census();
+	} else if (!held && census_.is_valid()) {
+		census_.unref();
+		probes_->release_census();
 	}
 }
 
@@ -404,7 +417,8 @@ void GubbinsBoard::hold_render_time(const godot::RID &viewport) {
 }
 
 FigureContext GubbinsBoard::context() const {
-	return FigureContext{ sampler_.ptr(), render_time_viewport_, bound_by_.has_value() ? &*bound_by_ : nullptr };
+	return FigureContext{ sampler_.ptr(), render_time_viewport_, bound_by_.has_value() ? &*bound_by_ : nullptr,
+		census_.ptr() };
 }
 
 void GubbinsBoard::_process(double p_delta) {

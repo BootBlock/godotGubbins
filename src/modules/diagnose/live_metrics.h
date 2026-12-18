@@ -30,8 +30,8 @@ class GubbinsHost;
 /// times a second and meaned, an unmeasured sample counted apart. Any other figure (a percentile, a count, memory, a
 /// setting, a monitor) is read at the window's end.
 ///
-/// It holds the sampler, the render-time probe, the sources it reads and the "Bound by" verdict only while its
-/// diagnosis is held, and only those its rules need.
+/// It holds the sampler, the render-time probe, the census of the tree, the sources it reads and the "Bound by" verdict
+/// only while its diagnosis is held, and only those its rules need.
 class LiveMetrics : public MetricFeed {
 public:
 	/// The probes it holds through, and the host whose budgets and labels the figures read (`set_probes`, `set_host`
@@ -74,6 +74,7 @@ private:
 	std::vector<godot::Ref<GubbinsSource>> sources_;
 	std::optional<BoundByFeed> bound_by_;
 	godot::Ref<GubbinsSampler> sampler_;
+	godot::Ref<GubbinsCensus> census_;
 	godot::RID viewport_;
 	logic::FrameTotals mark_;
 	logic::RateClock sample_clock_{ FRAME_INTERVAL_USEC };

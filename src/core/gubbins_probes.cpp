@@ -27,12 +27,16 @@ void GubbinsProbes::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("release_render_time", "viewport"), &GubbinsProbes::release_render_time);
 	ClassDB::bind_method(D_METHOD("is_render_time_on", "viewport"), &GubbinsProbes::is_render_time_on);
 	ClassDB::bind_method(D_METHOD("get_render_time_viewport_count"), &GubbinsProbes::get_render_time_viewport_count);
+	ClassDB::bind_method(D_METHOD("acquire_census"), &GubbinsProbes::acquire_census);
+	ClassDB::bind_method(D_METHOD("release_census"), &GubbinsProbes::release_census);
+	ClassDB::bind_method(D_METHOD("is_census_on"), &GubbinsProbes::is_census_on);
 	ClassDB::bind_method(D_METHOD("get_revision"), &GubbinsProbes::get_revision);
 	ClassDB::bind_method(D_METHOD("is_any_on"), &GubbinsProbes::is_any_on);
 }
 
 GubbinsProbes::GubbinsProbes() {
 	sampler_.instantiate();
+	census_.instantiate();
 }
 
 GubbinsProbes::~GubbinsProbes() {
@@ -62,6 +66,10 @@ void GubbinsProbes::turn_everything_off() {
 		set_measure_render_time(render_time_holders_.key_at(index), false);
 	}
 	render_time_holders_.clear();
+	if (census_holders_.on()) {
+		census_->stop();
+		census_holders_.clear();
+	}
 }
 
 godot::Ref<GubbinsSampler> GubbinsProbes::acquire_sampler() {
@@ -102,6 +110,24 @@ void GubbinsProbes::release_render_time(const godot::RID &viewport) {
 	}
 }
 
+godot::Ref<GubbinsCensus> GubbinsProbes::acquire_census() {
+	if (census_holders_.acquire() == logic::ProbeChange::TURNED_ON) {
+		census_->start();
+		++revision_;
+	}
+	return census_;
+}
+
+void GubbinsProbes::release_census() {
+	const logic::ProbeChange change = census_holders_.release();
+	ERR_FAIL_COND_MSG(change == logic::ProbeChange::UNBALANCED,
+			"GubbinsProbes: the census was released more often than it was acquired.");
+	if (change == logic::ProbeChange::TURNED_OFF) {
+		census_->stop();
+		++revision_;
+	}
+}
+
 bool GubbinsProbes::is_render_time_on(const godot::RID &viewport) const {
 	return render_time_holders_.on(viewport);
 }
@@ -110,7 +136,7 @@ int64_t GubbinsProbes::get_render_time_viewport_count() const {
 }
 
 bool GubbinsProbes::is_any_on() const {
-	return sampler_holders_.on() || render_time_holders_.keys_on() > 0;
+	return sampler_holders_.on() || render_time_holders_.keys_on() > 0 || census_holders_.on();
 }
 
 } // namespace gubbins

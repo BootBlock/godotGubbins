@@ -4,13 +4,15 @@
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/rid.hpp>
 
+#include "core/gubbins_census.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/probe_counts.h"
 
 namespace gubbins {
 
 /// The one owner of every measurement that costs something of its own while it is on: the sampler (four signal hooks
-/// a frame) and each viewport's render-time measurement (CPU and GPU timestamp queries every frame it draws).
+/// a frame), each viewport's render-time measurement (CPU and GPU timestamp queries every frame it draws) and the
+/// census of the scene tree (a walk of every node at 0.5 Hz).
 ///
 /// Each is reference-counted: the first acquire turns it on and the last matching release turns it off, so two holders
 /// never turn one off under each other, and a holder that lets go leaves nothing running behind it. Nothing else in the
@@ -46,6 +48,12 @@ public:
 	/// How many viewports have their render time measured.
 	int64_t get_render_time_viewport_count() const;
 
+	/// Holds the census of the scene tree, starting its walks if this is its first holder, and returns it.
+	godot::Ref<GubbinsCensus> acquire_census();
+	/// Lets go of the census; the last holder stops its walks and clears its counts.
+	void release_census();
+	bool is_census_on() const { return census_holders_.on(); }
+
 	/// A number that moves whenever a probe is turned on or off, so a reader rebuilds what it shows of them only then.
 	int64_t get_revision() const { return revision_; }
 	/// Whether any probe is on.
@@ -59,6 +67,8 @@ private:
 	godot::Ref<GubbinsSampler> sampler_;
 	logic::ProbeCount sampler_holders_;
 	logic::KeyedProbeCounts<godot::RID> render_time_holders_;
+	godot::Ref<GubbinsCensus> census_;
+	logic::ProbeCount census_holders_;
 	int64_t revision_ = 0;
 };
 

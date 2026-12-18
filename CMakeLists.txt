@@ -106,6 +106,8 @@ gubbins_module(
         src/core/gubbins_bound_by.h
         src/core/gubbins_budget.cpp
         src/core/gubbins_budget.h
+        src/core/gubbins_census.cpp
+        src/core/gubbins_census.h
         src/core/gubbins_figures.cpp
         src/core/gubbins_figures.h
         src/core/gubbins_host.cpp

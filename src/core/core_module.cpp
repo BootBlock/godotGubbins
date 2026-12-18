@@ -3,6 +3,7 @@
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_bound_by.h"
 #include "core/gubbins_budget.h"
+#include "core/gubbins_census.h"
 #include "core/gubbins_figures.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_info.h"
@@ -23,6 +24,7 @@ void register_core_classes() {
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsMachineMemory);
 	GDREGISTER_CLASS(gubbins::GubbinsRunStats);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsSampler);
+	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsCensus);
 	GDREGISTER_CLASS(gubbins::GubbinsProbes);
 	GDREGISTER_CLASS(gubbins::GubbinsPalette);
 	GDREGISTER_CLASS(gubbins::GubbinsBudget);

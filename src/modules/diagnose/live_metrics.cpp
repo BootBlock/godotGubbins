@@ -3,10 +3,6 @@
 #include <algorithm>
 #include <limits>
 
-#include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/scene_tree.hpp>
-#include <godot_cpp/classes/window.hpp>
-
 #include "core/gubbins_host.h"
 #include "core/gubbins_sampler.h"
 
@@ -29,13 +25,6 @@ double part_of(const logic::FrameParts &means, GubbinsSampler::Part part) {
 		default:
 			return means.work_ms;
 	}
-}
-
-/// The main window's viewport, whose render time the GPU figures read.
-godot::RID main_viewport() {
-	const godot::SceneTree *tree =
-			godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
-	return tree != nullptr && tree->get_root() != nullptr ? tree->get_root()->get_viewport_rid() : godot::RID();
 }
 
 void add_once(std::vector<godot::Ref<GubbinsSource>> &sources, const godot::Ref<GubbinsSource> &source) {
@@ -110,8 +99,13 @@ void LiveMetrics::hold(bool held) {
 				[](const Slot &slot) { return slot.figure.needs_sampler(); });
 		const bool needs_render_time = std::any_of(slots_.begin(), slots_.end(),
 				[](const Slot &slot) { return slot.figure.needs_render_time(); });
+		const bool needs_census = std::any_of(slots_.begin(), slots_.end(),
+				[](const Slot &slot) { return slot.figure.needs_census(); });
 		if (needs_sampler) {
 			sampler_ = probes_->acquire_sampler();
+		}
+		if (needs_census) {
+			census_ = probes_->acquire_census();
 		}
 		viewport_ = needs_render_time ? main_viewport() : godot::RID();
 		if (viewport_.is_valid()) {
@@ -138,10 +132,14 @@ void LiveMetrics::hold(bool held) {
 		sampler_.unref();
 		probes_->release_sampler();
 	}
+	if (census_.is_valid()) {
+		census_.unref();
+		probes_->release_census();
+	}
 }
 
 FigureContext LiveMetrics::context() const {
-	return FigureContext{ sampler_.ptr(), viewport_, bound_by_.has_value() ? &*bound_by_ : nullptr };
+	return FigureContext{ sampler_.ptr(), viewport_, bound_by_.has_value() ? &*bound_by_ : nullptr, census_.ptr() };
 }
 
 void LiveMetrics::start_window() {

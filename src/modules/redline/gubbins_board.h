@@ -195,6 +195,8 @@ private:
 	void let_go_of_probes();
 	/// Holds the shared sampler when `held`, or lets it go; `probes_` must be set.
 	void hold_sampler(bool held);
+	/// Holds the shared census of the tree when `held`, or lets it go; `probes_` must be set.
+	void hold_census(bool held);
 	/// Holds the render-time probe on `viewport` (none when it is not valid), letting go of any other; `probes_` must
 	/// be set.
 	void hold_render_time(const godot::RID &viewport);
@@ -224,6 +226,7 @@ private:
 	draw::CanvasItem background_;
 	godot::Ref<GubbinsProbes> probes_;
 	godot::Ref<GubbinsSampler> sampler_;
+	godot::Ref<GubbinsCensus> census_;
 	godot::RID render_time_viewport_;
 	/// The "Bound by" verdict the board feeds, while a row reads it.
 	std::optional<BoundByFeed> bound_by_;

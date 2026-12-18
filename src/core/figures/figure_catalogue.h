@@ -10,6 +10,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 
+#include "core/gubbins_census.h"
 #include "core/gubbins_sampler.h"
 #include "core/gubbins_source.h"
 #include "core/logic/value_format.h"
@@ -60,6 +61,8 @@ enum class FigureSource : std::uint8_t {
 	ENGINE_FACT, ///< A setting of the engine in force (`EngineFact`).
 	CUSTOM_MONITOR, ///< A monitor the project added (`Performance.add_custom_monitor`), by its name.
 	BUDGET, ///< The host's budget of a figure at the tier in force, read when the figure is resolved.
+	CENSUS, ///< A count of the census of the scene tree (`GubbinsCensus::Count`, the census held).
+	RENDER_INFO, ///< A count of the main viewport's last frame, by pass (`RenderingServer.viewport_get_render_info`).
 };
 
 /// The engine's settings in force that a figure reads.
@@ -70,6 +73,11 @@ enum class EngineFact : std::uint8_t {
 	MAX_FPS, ///< The frame cap, in frames a second (0 for none).
 	VSYNC, ///< 1 where the vertical sync is on (in any mode), else 0.
 	FRAME_CAP, ///< The host's frame cap, in milliseconds (0 for none).
+	SDFGI, ///< 1 where the environment the main view draws with has SDFGI on, else 0.
+	VOLUMETRIC_FOG, ///< 1 where that environment has volumetric fog on, else 0.
+	SSIL, ///< 1 where that environment has screen-space indirect lighting on, else 0.
+	GPU_INTEGRATED, ///< 1 where the graphics adapter is integrated, 0 where it is another known kind.
+	RENDER_PIXELS, ///< The pixels the main view renders its 3D at (its size scaled by its 3D scale).
 };
 
 /// A figure as a view shows it, resolved once from its id when the view builds its layout (never per frame): how it
@@ -79,7 +87,8 @@ struct Figure {
 	FigureSource source = FigureSource::MONITOR;
 	GubbinsSampler::Part part = GubbinsSampler::PART_FRAME;
 	Statistic statistic = Statistic::MEAN;
-	/// An engine monitor (`Performance.Monitor`), an `EngineFact`, or a "Bound by" cause (`logic::BoundCause`).
+	/// An engine monitor (`Performance.Monitor`), an `EngineFact`, a "Bound by" cause (`logic::BoundCause`), a census
+	/// count (`GubbinsCensus::Count`), or a render info's pass and kind (`render_info_key`).
 	std::int32_t monitor = 0;
 	/// A custom monitor's name.
 	godot::StringName name;
@@ -120,20 +129,28 @@ struct Figure {
 	}
 	/// Whether reading it needs a "Bound by" verdict fed (`FigureContext::bound_by`).
 	bool needs_bound_by() const { return source == FigureSource::BOUND_BY; }
+	/// Whether reading it needs the census of the scene tree held (`FigureContext::census`).
+	bool needs_census() const { return source == FigureSource::CENSUS; }
 };
 
-/// What a read needs: the sampler, when held, the viewport whose render time is measured, and the "Bound by" verdict
-/// its reader feeds, when one does.
+/// What a read needs: the sampler, when held, the viewport whose render time is measured, the "Bound by" verdict its
+/// reader feeds, when one does, and the census, when held.
 struct FigureContext {
 	const GubbinsSampler *sampler = nullptr;
 	godot::RID viewport;
 	const BoundByFeed *bound_by = nullptr;
+	const GubbinsCensus *census = nullptr;
 };
 
-/// The rates figures are read at: frame figures four times a second, counts twice, the machine's memory once.
+/// The rates figures are read at: frame figures four times a second, counts twice, the machine's memory once, and the
+/// census's walks of the tree every two seconds.
 inline constexpr std::int64_t FRAME_INTERVAL_USEC = 250'000;
 inline constexpr std::int64_t COUNT_INTERVAL_USEC = 500'000;
 inline constexpr std::int64_t MACHINE_INTERVAL_USEC = 1'000'000;
+inline constexpr std::int64_t WALK_INTERVAL_USEC = GubbinsCensus::WALK_INTERVAL_USEC;
+
+/// The main window's viewport: the view the render figures and the environment's settings are read from.
+godot::RID main_viewport();
 
 /// The figure `id` names, its text translated by `host`, or nothing for an id no one knows. A built-in id is a part
 /// and a statistic (`frame.mean`, `work.p99`, `draw.low_1`), a named figure (`fps`, `gpu`, `draw_calls`,
