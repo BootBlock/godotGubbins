@@ -18,6 +18,7 @@
 
 #include "core/default_palette.h"
 #include "core/gubbins_host.h"
+#include "core/host_tooltip.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/guide/gubbins_guidance.h"
@@ -163,7 +164,6 @@ private:
 	/// The guidebook in force: its own, else the shared one.
 	godot::Ref<GubbinsGuidebook> guidebook() const;
 	void set_status(const godot::String &text, PaletteRole role);
-	void hide_host_tooltip();
 
 	void on_finding(const godot::Ref<GubbinsFinding> &finding);
 	void on_costs_changed();
@@ -199,6 +199,7 @@ private:
 	GubbinsPromptPreview *preview_ = nullptr;
 	/// The finding whose prompt the preview shows.
 	godot::Ref<GubbinsFinding> previewed_;
+	HostTooltip tooltip_;
 
 	/// Changes whenever the texts must be written again (the host, its language or the theme changed).
 	uint64_t wording_ = 1;
@@ -208,7 +209,6 @@ private:
 	bool active_ = false;
 	bool holding_ = false;
 	bool show_background_ = true;
-	bool host_tooltip_shown_ = false;
 	/// Set until its texts are first written, and when the host, language or theme changed while hidden, so it rewords
 	/// when next shown.
 	bool reword_due_ = true;

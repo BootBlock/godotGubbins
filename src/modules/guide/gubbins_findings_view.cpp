@@ -229,7 +229,7 @@ void GubbinsFindingsView::stop() {
 	}
 	holding_ = false;
 	listen_to_changed(host_, callable_mp(this, &GubbinsFindingsView::on_host_changed), false);
-	hide_host_tooltip();
+	tooltip_.hide();
 }
 
 void GubbinsFindingsView::build() {
@@ -713,21 +713,12 @@ void GubbinsFindingsView::on_hover(int64_t row, int64_t part) {
 		text = host_->translate("Build a prompt for a coding agent from this finding's evidence, to see before it is "
 								"copied.");
 	}
-	hide_host_tooltip();
-	host_tooltip_shown_ = host_->show_tooltip(text, control->get_global_rect());
 	// Where the host shows none, Godot's own tooltip shows the same text.
-	control->set_tooltip_text(host_tooltip_shown_ ? godot::String() : text);
+	control->set_tooltip_text(tooltip_.show(host_, text, control->get_global_rect()) ? godot::String() : text);
 }
 
 void GubbinsFindingsView::on_unhover() {
-	hide_host_tooltip();
-}
-
-void GubbinsFindingsView::hide_host_tooltip() {
-	if (host_tooltip_shown_) {
-		host_tooltip_shown_ = false;
-		host_->hide_tooltip();
-	}
+	tooltip_.hide();
 }
 
 void GubbinsFindingsView::on_content_resized() {

@@ -149,6 +149,7 @@ gubbins_module(
         src/core/gubbins_sampler.h
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
+        src/core/host_tooltip.h
         src/core/load_resource.h
         src/core/machine_names.cpp
         src/core/machine_names.h

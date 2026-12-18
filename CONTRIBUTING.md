@@ -23,10 +23,15 @@ duplicate.
 
 ## Evidence for a performance problem
 
-Once the suite can export it, attach its **evidence bundle** (JSON and CSV) or a capture, or paste
-the **prompt** it copies for a finding. Both pass the suite's redaction before you see them, which
-removes local paths, user and machine names and email addresses. Check the preview and remove
-anything else you do not want to share.
+Attach the finding's **evidence bundle**, or paste the **prompt** the suite copies for it. In the
+findings view, press **Copy prompt for an agent** on the finding, then **Export the evidence
+bundle** in the preview: it writes a JSON file and a CSV file of the same name to
+`user://gubbins/evidence/` (Godot's user data folder for your project; **Project > Open User Data
+Folder** in the editor opens it), and attach both to the issue. From a script,
+`GubbinsEvidenceWriter.new().write(GubbinsEvidence.gather(finding))` writes the same bundle. Both
+pass the suite's redaction before you see them, which removes local paths, user and machine names,
+email addresses, IP addresses and tokens. Check the preview and the files, and remove anything else
+you do not want to share.
 
 Please describe hardware as classes (an 8-core desktop CPU, an 8 GB mid-range GPU), never serial
 numbers.

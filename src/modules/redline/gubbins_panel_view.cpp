@@ -71,7 +71,7 @@ GubbinsPanelView::GubbinsPanelView() {
 
 void GubbinsPanelView::_notification(int p_what) {
 	if (p_what == NOTIFICATION_MOUSE_EXIT) {
-		hide_host_tooltip();
+		tooltip_.hide();
 		hovered_row_ = -1;
 	}
 }
@@ -113,7 +113,7 @@ void GubbinsPanelView::on_active_changed(bool active) {
 	if (active) {
 		footer_clock_.reset();
 	} else {
-		hide_host_tooltip();
+		tooltip_.hide();
 	}
 }
 
@@ -363,7 +363,7 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 	if (row == hovered_row_) {
 		return;
 	}
-	hide_host_tooltip();
+	tooltip_.hide();
 	hovered_row_ = row;
 	if (row < 0) {
 		return;
@@ -372,12 +372,13 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 	if (hovered.figure.has_value() && !hovered.figure->tooltip.is_empty()) {
 		godot::Rect2 rect = hovered.rect;
 		rect.position += get_global_position() + godot::Vector2(0.0f, body_top());
-		host_tooltip_shown_ = host()->show_tooltip(hovered.figure->tooltip, rect);
+		// Where the host shows none, `_get_tooltip` gives Godot's own the same text.
+		tooltip_.show(host(), hovered.figure->tooltip, rect);
 	}
 }
 
 godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position) const {
-	if (host_tooltip_shown_) {
+	if (tooltip_.is_host_shown()) {
 		return godot::String();
 	}
 	const int64_t row = row_at(p_at_position);
@@ -386,13 +387,6 @@ godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position
 	}
 	const Row &hovered = rows()[static_cast<std::size_t>(row)];
 	return hovered.figure.has_value() ? hovered.figure->tooltip : godot::String();
-}
-
-void GubbinsPanelView::hide_host_tooltip() {
-	if (host_tooltip_shown_) {
-		host_tooltip_shown_ = false;
-		host()->hide_tooltip();
-	}
 }
 
 int64_t GubbinsPanelView::own_draw_item_count() const {

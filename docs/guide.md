@@ -124,8 +124,20 @@ var evidence := GubbinsEvidence.gather(finding) # the environment and the scene,
 var prompt := GubbinsPromptBuilder.new().build(evidence)
 print(prompt.get_character_count(), " characters, about ", prompt.get_token_estimate(), " tokens")
 print(prompt.get_redactions()) # each kind's count
-DisplayServer.clipboard_set(prompt.get_text())
+
+# Copy it through the preview: nothing reaches the clipboard without it, unless the developer has
+# turned it off (the Project Setting gubbins/prompt/preview).
+if ProjectSettings.get_setting("gubbins/prompt/preview"):
+	var preview := GubbinsPromptPreview.new()
+	add_child(preview)
+	preview.open(evidence, prompt) # its Copy button copies exactly the text it shows
+else:
+	DisplayServer.clipboard_set(prompt.get_text())
 ```
+
+The findings view's own action does all of this for a finding: `copy_prompt(finding)` gathers the
+evidence, builds the prompt and previews it, or copies it at once with the preview off (see
+[The preview](#the-preview)).
 
 **The evidence** (`GubbinsEvidence`) is the finding (its rule, severity, cost, its measured values
 and the verdict), where the game ran (the engine's version, the renderer, the platform, and the

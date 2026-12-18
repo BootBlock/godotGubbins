@@ -8,6 +8,7 @@
 
 #include "core/draw/canvas_item.h"
 #include "core/draw/text_cell.h"
+#include "core/host_tooltip.h"
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "modules/redline/gubbins_board.h"
@@ -75,7 +76,6 @@ private:
 	int64_t row_at(const godot::Vector2 &position) const;
 	/// The tab title under `position`, or -1.
 	int32_t tab_at(const godot::Vector2 &position) const;
-	void hide_host_tooltip();
 	/// The height of a line of tab titles, the underline included.
 	float tab_line_height() const;
 	float body_top() const;
@@ -105,7 +105,7 @@ private:
 	float scroll_ = 0.0f;
 	float content_height_ = 0.0f;
 	int64_t hovered_row_ = -1;
-	bool host_tooltip_shown_ = false;
+	HostTooltip tooltip_;
 };
 
 } // namespace gubbins
