@@ -123,7 +123,7 @@ TEST_CASE("over its cap, blocks are cut whole in the template's order until it f
 	CHECK(small.text.find("| row") == std::string::npos);
 }
 
-TEST_CASE("a prompt still over its cap with everything cuttable cut is cut short at a line, within the cap") {
+TEST_CASE("still over its cap with every cuttable block cut, a prompt is cut short where a block starts") {
 	const std::vector<PromptBlock> filled = blocks();
 	const std::vector<std::string> order{ "links" };
 	const BuiltPrompt built = build_prompt(parsed(TEMPLATE), filled, order, 120, Redactor(), wording());

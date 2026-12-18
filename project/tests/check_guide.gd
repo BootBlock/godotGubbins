@@ -25,6 +25,8 @@ const SECOND := 1_000_000
 ## The most frames a bundle written on the worker threads is given to be announced: a span to watch, not a timing.
 const ANNOUNCE_FRAMES := 600
 const DOCS := "https://docs.godotengine.org/en/stable/"
+## The environment variables the redactor for this game also reads a host name from.
+const HOST_VARIABLES: PackedStringArray = ["COMPUTERNAME", "HOSTNAME", "HOST"]
 ## Each setting the module declares and its default.
 var _settings := {
 	"gubbins/guidance/packs": PackedStringArray(),
@@ -270,22 +272,32 @@ func _check_redactor(checks: Checks) -> void:
 	checks.expect(counts["user_name"] == 1 and counts["host_name"] == 1 and counts["project_path"] == 1 and
 			counts["outside_path"] == 1 and counts["email"] == 0, "the counts are the redaction's (%s)" % counts)
 
+	# The machine's host name as the system gives it, which a desktop launch's environment often lacks (HOSTNAME is a
+	# shell's own variable, seldom exported). The environment's host variables are cleared for the one call, so only the
+	# system lookup can name the machine, and put back straight after it; the name itself is never printed.
+	var saved_hosts := {}
+	for variable in HOST_VARIABLES:
+		if OS.has_environment(variable):
+			saved_hosts[variable] = OS.get_environment(variable)
+		OS.unset_environment(variable)
 	var game := GubbinsRedactor.for_this_game()
+	for variable in HOST_VARIABLES:
+		if saved_hosts.has(variable):
+			OS.set_environment(variable, saved_hosts[variable])
+	var system_host := ""
+	if OS.get_name() == "Linux":
+		system_host = FileAccess.get_file_as_string("/proc/sys/kernel/hostname").strip_edges()
+	elif OS.get_name() == "Windows":
+		# The NetBIOS name, which Windows also sets as COMPUTERNAME.
+		system_host = saved_hosts.get("COMPUTERNAME", "")
+	checks.expect(not system_host.is_empty() and game.host_names.has(system_host),
+			"it is told the machine's own host name, from the system, with no host name in the environment")
 	checks.expect_eq(game.project_path, ProjectSettings.globalize_path("res://"), "it is told the project's folder")
 	checks.expect_eq(game.user_path, OS.get_user_data_dir(), "it is told the user data folder")
 	checks.expect_eq(game.redact(ProjectSettings.globalize_path("res://tests/check_guide.gd")),
 			"res://tests/check_guide.gd", "a path of this project comes back as res://")
 	checks.expect_eq(game.redact(OS.get_user_data_dir().path_join("logs/godot.log")), "user://logs/godot.log",
 			"a path of the user data folder comes back as user://")
-	# The machine's host name as the system gives it, which a desktop launch's environment often lacks (HOSTNAME is a
-	# shell's own variable, seldom exported); the name itself is never printed.
-	var system_host := ""
-	if OS.get_name() == "Linux":
-		system_host = FileAccess.get_file_as_string("/proc/sys/kernel/hostname").strip_edges()
-	elif OS.get_name() == "Windows":
-		system_host = OS.get_environment("COMPUTERNAME")
-	checks.expect(not system_host.is_empty() and game.host_names.has(system_host),
-			"it is told the machine's own host name, from the system")
 
 
 ## A finding of `rule` raised over `values`, with its verdict.
@@ -431,7 +443,10 @@ func _check_evidence(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(csv.begins_with("frame,frame_ms,physics_ms,process_ms,draw_ms,work_ms\n"),
 			"the frame history is written beside it as CSV")
 
-	# Not waited for, a bundle is announced on the main thread once its worker is done: its own finish names it.
+	# Not waited for, a bundle is announced on the main thread once its worker is done: its own finish names it. This
+	# catches a finish path broken outright (a finish never posted, or its serial never matched); it cannot reproduce
+	# the race of a finish run before the pool marks its task complete, which needs a test-only hook into the pool that
+	# this suite does not ship. That race is closed by construction: each finish collects its own job by its serial.
 	var third := writer.write(evidence)
 	for _frame in ANNOUNCE_FRAMES:
 		if not writer.is_writing():
