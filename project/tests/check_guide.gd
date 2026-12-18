@@ -1,15 +1,16 @@
-## Guide: guidance, verified findings, the redactor, prompts and evidence bundles. The regressions each check catches:
-## a class or a Project Setting not registered, or a setting with the wrong default; a core rule whose guidance does
-## not resolve, lacks a part (meaning, causes, first checks, fixes with trade-offs, links to Godot's documentation,
-## a verify clause), or whose verify clause does not compile over the metrics; a guidance pack not read in order, a
-## project guidance that does not replace the shipped one of its id in its place, or a missing folder or a file that is
-## not a guidance passing in silence; a rule naming no guidance, or a faulty verify clause, not reported (or failing
-## the rule); a resolved finding never verified, verified before its clause has held, or verified after its rule was
-## raised again, and a core rule whose fix is never verified once its cause goes; a guidebook changed under a diagnosis
-## that keeps its old clauses; the redactor's binding, its counts by kind and the paths it is told for this game; a
-## prompt over its cap, with a cut it does not name, with a character count or token estimate that is not its own, or
-## with a name the redactor should have taken; a template fault not reported; an evidence bundle not written to its
-## folder by its file name, written unredacted, or not announced; and the switched-off module, which must do nothing.
+## Guide: guidance, verified findings, the redactor, prompts and evidence bundles. The regressions each check catches: a
+## class or a Project Setting not registered, or a setting with the wrong default; a core rule whose guidance does not
+## resolve, lacks a part (meaning, causes, first checks, fixes with trade-offs, links to Godot's documentation, a verify
+## clause), or whose verify clause does not compile over the metrics; a guidance pack not read in order, a project
+## guidance that does not replace the shipped one of its id in its place, or a missing folder or a file that is not a
+## guidance passing in silence; a rule naming no guidance, or a faulty verify clause, not reported (or failing the
+## rule); a resolved finding never verified, verified before its clause has held, or verified after its rule was raised
+## again, and a core rule whose fix is never verified once its cause goes; a guidebook changed under a diagnosis that
+## keeps its old clauses; the redactor's binding, its counts by kind, and the paths and the system's host name it is
+## told for this game; a prompt over its cap, with a cut it does not name, with a character count or token estimate that
+## is not its own, or with a name the redactor should have taken, or cut labels left untranslated; a template fault not
+## reported; an evidence bundle not written to its folder by its file name, written unredacted, or not announced (waited
+## for or not); and the switched-off module, which must do nothing.
 ## Run with `-- --guide-off` (and `gubbins/modules/guide/enabled=false` in override.cfg) to check the switched-off
 ## module instead; with `-- --diagnose-off`, Guide is off too (it needs Diagnose).
 extends RefCounted
@@ -276,6 +277,15 @@ func _check_redactor(checks: Checks) -> void:
 			"res://tests/check_guide.gd", "a path of this project comes back as res://")
 	checks.expect_eq(game.redact(OS.get_user_data_dir().path_join("logs/godot.log")), "user://logs/godot.log",
 			"a path of the user data folder comes back as user://")
+	# The machine's host name as the system gives it, which a desktop launch's environment often lacks (HOSTNAME is a
+	# shell's own variable, seldom exported); the name itself is never printed.
+	var system_host := ""
+	if OS.get_name() == "Linux":
+		system_host = FileAccess.get_file_as_string("/proc/sys/kernel/hostname").strip_edges()
+	elif OS.get_name() == "Windows":
+		system_host = OS.get_environment("COMPUTERNAME")
+	checks.expect(not system_host.is_empty() and game.host_names.has(system_host),
+			"it is told the machine's own host name, from the system")
 
 
 ## A finding of `rule` raised over `values`, with its verdict.

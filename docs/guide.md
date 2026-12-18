@@ -268,8 +268,10 @@ The redactor (`GubbinsRedactor`, in the core) runs on the whole prompt after the
 and on each evidence bundle, so a path inside an error message is caught as well as one in a field.
 `GubbinsRedactor.for_this_game()` is told the project's folder (`ProjectSettings.globalize_path("res://")`),
 the user data folder, the user names (the `USERNAME`, `USER` and `LOGNAME` environment variables and
-the home folder's own name) and the host names (`COMPUTERNAME`, `HOSTNAME`, `HOST`); a tool sets them
-itself. It makes one pass over the text, and each place is matched by the first rule that matches
+the home folder's own name) and the host names (the machine's own, from the operating system:
+`GetComputerNameExW` on Windows, its NetBIOS, DNS host and full names, and `gethostname` on Linux,
+since a desktop launch's environment often lacks them; then `COMPUTERNAME`, `HOSTNAME` and `HOST`); a
+tool sets them itself. It makes one pass over the text, and each place is matched by the first rule that matches
 there:
 
 - **Paths.** An absolute path starts with a drive letter, a colon and a slash of either kind; two
@@ -342,8 +344,10 @@ never part of a bundle.
 - The broken sample scene (`project/tests/check_broken.gd`): run headless as the current scene under
   the project's own diagnosis for the proof horizon, it raises `CPU-NODES-001` and no other rule;
   the prompt built from its gathered evidence names the rule, the scene's `res://` path, the
-  measured count of nodes processing and the verify clause, and the game's own redactor finds
-  nothing personal left in it.
+  measured count of nodes processing and the verify clause. The scene's root is named after a
+  synthetic user (assembled at run time and told to the game's own redactor as a user name), so the
+  gathered node path carries a personal value into the builder: the prompt keeps the node path with
+  the name taken out and counted, so a builder that stops redacting fails it.
 - **Deferred: a prompt pasted into an agent leads to the fix** (a recorded manual check, not yet
   run). Its steps: (1) build the library and stage the sample project (see
   [building.md](building.md)); (2) open `project/` in Godot 4.8 and run the main scene; (3) wait

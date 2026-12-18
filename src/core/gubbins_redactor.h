@@ -16,7 +16,7 @@ namespace gubbins {
 /// the suite builds passes one on its whole text.
 ///
 /// `for_this_game()` is told the project's and the user data folder, the user names and the host names from the
-/// engine and the environment (never a serial or a device id); a test sets them itself. Its rules are prepared once,
+/// engine, the operating system and the environment (never a serial or a device id); a test sets them itself. Its rules are prepared once,
 /// when an input changes, and reused for every text.
 class GubbinsRedactor : public godot::RefCounted {
 	GDCLASS(GubbinsRedactor, godot::RefCounted)
@@ -26,8 +26,8 @@ protected:
 
 public:
 	/// A redactor told of the machine the game runs on: the project's folder, the user data folder, the user names
-	/// (`USERNAME`, `USER`, `LOGNAME` and the home folder's name) and the host names (`COMPUTERNAME`, `HOSTNAME`,
-	/// `HOST`).
+	/// (`USERNAME`, `USER`, `LOGNAME` and the home folder's name) and the host names (the system's own,
+	/// `machine_host_names`, then `COMPUTERNAME`, `HOSTNAME` and `HOST`).
 	static godot::Ref<GubbinsRedactor> for_this_game();
 
 	void set_project_path(const godot::String &path);

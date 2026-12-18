@@ -150,6 +150,8 @@ gubbins_module(
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
         src/core/load_resource.h
+        src/core/machine_names.cpp
+        src/core/machine_names.h
         src/core/module_definition.h
         src/core/project_setting.h
         src/core/resource_packs.cpp

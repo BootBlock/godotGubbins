@@ -44,10 +44,6 @@ struct RedactionInputs {
 struct Redaction {
 	std::string text;
 	RedactionCounts counts{};
-
-	/// Every redaction, of every kind.
-	std::size_t total() const;
-	std::size_t count(RedactionKind kind) const { return counts[static_cast<std::size_t>(kind)]; }
 };
 
 /// Takes what is personal out of a finished text (a prompt, an evidence bundle) before anyone sees it, in one pass from
@@ -67,8 +63,9 @@ struct Redaction {
 ///   hold a dot, so `/root/Main/Player` is kept as the node path it is.
 /// - **Email addresses**: a local part of letters, digits and `._%+-`, an `@` and a domain of two labels or more, the
 ///   last of two letters or more.
-/// - **Secrets by name**: a value after `password`, `passwd`, `pwd`, `secret`, `token`, `api_key` (or `apikey`,
-///   `api-key`), `access_key`, `access_token`, `auth_token`, `private_key` or `client_secret`, then `:` or `=`.
+/// - **Secrets by name**: a value after `password`, `passwd`, `pwd`, `secret`, `secret_key`, `token`, `api_key` (or
+///   `apikey`, `api-key`), `access_key`, `access_token`, `auth_token`, `private_key` or `client_secret`, then `:` or
+///   `=`.
 /// - **IP addresses**: four numbers of 0 to 255 joined by dots; or groups of one to four hexadecimal digits joined by
 ///   colons, with a `::`, six groups or more, or three or more with a letter among them (so a time, `12:30:45`, is
 ///   left).

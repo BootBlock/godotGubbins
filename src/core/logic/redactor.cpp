@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <numeric>
 
 namespace gubbins::logic {
 
@@ -445,10 +444,6 @@ std::size_t match_token(std::string_view text, std::size_t at, Redaction &out) {
 
 std::string_view redaction_kind_name(RedactionKind kind) {
 	return KIND_NAMES[static_cast<std::size_t>(kind)];
-}
-
-std::size_t Redaction::total() const {
-	return std::accumulate(counts.begin(), counts.end(), std::size_t{ 0 });
 }
 
 Redactor::Redactor(const RedactionInputs &inputs) {

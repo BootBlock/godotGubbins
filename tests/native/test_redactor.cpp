@@ -10,6 +10,8 @@
 // (over-redaction); and counts by kind that do not match what was done.
 #include <doctest/doctest.h>
 
+#include <cstddef>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -58,6 +60,16 @@ std::string windows(const std::vector<std::string> &parts) {
 	return path;
 }
 
+/// What `done` counted of `kind`.
+std::size_t count(const Redaction &done, RedactionKind kind) {
+	return done.counts[static_cast<std::size_t>(kind)];
+}
+
+/// What `done` counted of every kind.
+std::size_t total(const Redaction &done) {
+	return std::accumulate(done.counts.begin(), done.counts.end(), std::size_t{ 0 });
+}
+
 bool contains(const std::string &text, const std::string &part) {
 	return text.find(part) != std::string::npos;
 }
@@ -68,8 +80,8 @@ TEST_CASE("a path inside the project becomes res://, with either slash, in any c
 	const Redactor rules = redactor();
 	Redaction done = rules.redact("Loaded " + windows({ DRIVE, "Work", "Sample Game", "levels", "arena.tscn" }) + ".");
 	CHECK(done.text == "Loaded res://levels/arena.tscn.");
-	CHECK(done.count(RedactionKind::PROJECT_PATH) == 1);
-	CHECK(done.total() == 1);
+	CHECK(count(done, RedactionKind::PROJECT_PATH) == 1);
+	CHECK(total(done) == 1);
 	done = rules.redact("at " + std::string(1, 'd') + ":/work/SAMPLE GAME/player/player.gd:42");
 	CHECK(done.text == "at res://player/player.gd:42");
 	done = rules.redact("(" + PROJECT + ")");
@@ -77,13 +89,13 @@ TEST_CASE("a path inside the project becomes res://, with either slash, in any c
 	// A folder that only starts like the project's is outside it.
 	done = rules.redact("in " + PROJECT + "s/old/file.gd");
 	CHECK(done.text == "in <outside project>");
-	CHECK(done.count(RedactionKind::OUTSIDE_PATH) == 1);
+	CHECK(count(done, RedactionKind::OUTSIDE_PATH) == 1);
 }
 
 TEST_CASE("a path inside the user data folder becomes user://") {
 	const Redaction done = redactor().redact("saved to " + USER_DATA + "/saves/slot_1.tres and logged");
 	CHECK(done.text == "saved to user://saves/slot_1.tres and logged");
-	CHECK(done.count(RedactionKind::USER_PATH) == 1);
+	CHECK(count(done, RedactionKind::USER_PATH) == 1);
 	CHECK_FALSE(contains(done.text, USER));
 }
 
@@ -104,8 +116,8 @@ TEST_CASE("every other absolute path is <outside project>, whole, on every platf
 	const Redaction error =
 			rules.redact("ERROR: Cannot open file '" + windows({ DRIVE, "Temp", USER, "save.dat" }) + "'.");
 	CHECK(error.text == "ERROR: Cannot open file '<outside project>'.");
-	CHECK(error.count(RedactionKind::OUTSIDE_PATH) == 1);
-	CHECK(error.count(RedactionKind::USER_NAME) == 0);
+	CHECK(count(error, RedactionKind::OUTSIDE_PATH) == 1);
+	CHECK(count(error, RedactionKind::USER_NAME) == 0);
 	// Two paths with a space between are two.
 	CHECK(rules.redact(HOME_ROOT + "/a/b " + HOME_ROOT + "/c/d").text == "<outside project> <outside project>");
 }
@@ -116,17 +128,17 @@ TEST_CASE("a node path under /root is kept, the root user's home is not, and nam
 	CHECK(rules.redact("at /root/.cache/godot/shader_cache").text == "at <outside project>");
 	const Redaction named = rules.redact("freed /root/Main/" + USER + "_ghost/Weapon twice");
 	CHECK(named.text == "freed /root/Main/<user>_ghost/Weapon twice");
-	CHECK(named.count(RedactionKind::USER_NAME) == 1);
+	CHECK(count(named, RedactionKind::USER_NAME) == 1);
 	// "root" is a generic account name: never removed.
-	CHECK(named.count(RedactionKind::OUTSIDE_PATH) == 0);
+	CHECK(count(named, RedactionKind::OUTSIDE_PATH) == 0);
 }
 
 TEST_CASE("user and host names go as whole words in any case, and nowhere inside a longer word") {
 	const Redactor rules = redactor();
 	Redaction done = rules.redact("Built by " + USER + " on " + HOST_LABEL + "; " + HOST + " answered.");
 	CHECK(done.text == "Built by <user> on <host>; <host> answered.");
-	CHECK(done.count(RedactionKind::USER_NAME) == 1);
-	CHECK(done.count(RedactionKind::HOST_NAME) == 2);
+	CHECK(count(done, RedactionKind::USER_NAME) == 1);
+	CHECK(count(done, RedactionKind::HOST_NAME) == 2);
 	done = rules.redact("ZORBLED said, and " + USER + "s and pre" + USER + " stayed.");
 	CHECK(done.text == "<user> said, and " + USER + "s and pre" + USER + " stayed.");
 }
@@ -135,11 +147,11 @@ TEST_CASE("email and IP addresses go; times, versions and ratios stay") {
 	const Redactor rules = redactor();
 	const Redaction done = rules.redact("Mail " + EMAIL + ", ping " + IPV4 + " or [" + IPV6 + "]:8080 or ::1.");
 	CHECK(done.text == "Mail <email>, ping <ip address> or [<ip address>]:8080 or <ip address>.");
-	CHECK(done.count(RedactionKind::EMAIL) == 1);
-	CHECK(done.count(RedactionKind::IP_ADDRESS) == 3);
+	CHECK(count(done, RedactionKind::EMAIL) == 1);
+	CHECK(count(done, RedactionKind::IP_ADDRESS) == 3);
 	const std::string kept = "At 12:30:45 on Godot 4.8.1, 3/4 of frames, ratio 16:9, call Node::get_child.";
 	CHECK(rules.redact(kept).text == kept);
-	CHECK(rules.redact(kept).total() == 0);
+	CHECK(total(rules.redact(kept)) == 0);
 }
 
 TEST_CASE("token-like strings go; identifiers, res:// paths and documentation links stay") {
@@ -148,7 +160,7 @@ TEST_CASE("token-like strings go; identifiers, res:// paths and documentation li
 			MIXED_TOKEN + " password=hunter2 api_key: \"abc\"");
 	CHECK(done.text ==
 			"hash <token> key <token> id <token> bearer <token> password=<token> api_key: \"<token>\"");
-	CHECK(done.count(RedactionKind::TOKEN) == 6);
+	CHECK(count(done, RedactionKind::TOKEN) == 6);
 	const std::string kept = "See res://addons/gubbins/rules/core/01_cpu_script.tres and "
 							 "https://docs.godotengine.org/en/stable/tutorials/performance/index.html for "
 							 "PhysicsServer3DRenderingServerExtension4 and Enemy01SpawnPointNorthWest2 and "
@@ -180,9 +192,9 @@ TEST_CASE("a corpus of every kind keeps nothing personal and every project path"
 	CHECK(contains(done.text, "Script res://player/player.gd:88"));
 	CHECK(contains(done.text, "user://logs/godot.log"));
 	CHECK(contains(done.text, "Node /root/Main/Players/<user> freed"));
-	CHECK(done.count(RedactionKind::PROJECT_PATH) == 2);
-	CHECK(done.count(RedactionKind::USER_PATH) == 1);
-	CHECK(done.count(RedactionKind::EMAIL) == 1);
-	CHECK(done.count(RedactionKind::IP_ADDRESS) == 2);
-	CHECK(done.count(RedactionKind::TOKEN) == 5);
+	CHECK(count(done, RedactionKind::PROJECT_PATH) == 2);
+	CHECK(count(done, RedactionKind::USER_PATH) == 1);
+	CHECK(count(done, RedactionKind::EMAIL) == 1);
+	CHECK(count(done, RedactionKind::IP_ADDRESS) == 2);
+	CHECK(count(done, RedactionKind::TOKEN) == 5);
 }

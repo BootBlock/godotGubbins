@@ -1,10 +1,12 @@
 ## The broken sample scene (res://broken/coin_field.tscn), headless, through the real path a developer takes: the scene
 ## runs as the current scene under a live diagnosis of the project's rule packs, which must raise its one fault
 ## (CPU-NODES-001) and no other rule; then the finding's evidence is gathered from the running game and its prompt
-## built with the game's own redactor. The prompt must name the rule, the scene's `res://` path, the measured count
-## of nodes processing and how to verify the fix, and hold nothing the redactor would still take out. The regressions
-## it catches: a broken scene that no longer shows its fault, or shows a second one; evidence that loses the scene or
-## the figure; and a prompt that leaks a path, a user's or a machine's name.
+## built with the game's own redactor. The scene's root is named after a user, a synthetic name assembled at run time
+## and told to that redactor as one of the machine's user names, so the gathered evidence carries a personal value
+## (the scene's node path) into the builder. The prompt must name the rule, the scene's `res://` path, the measured
+## count of nodes processing and how to verify the fix, and hold the node path with the name taken out and counted.
+## The regressions it catches: a broken scene that no longer shows its fault, or shows a second one; evidence that
+## loses the scene or the figure; and a builder that stops redacting the whole prompt, so the user's name reaches it.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -26,6 +28,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	var max_fps_before := Engine.max_fps
 	Engine.max_fps = FRAME_RATE
 	var scene: Node = load(SCENE).instantiate()
+	scene.name = _planted_user() + "_field"
 	tree.root.add_child(scene)
 	tree.current_scene = scene
 
@@ -49,10 +52,12 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	if not raised.is_empty():
 		var finding := raised[0]
 		var evidence := GubbinsEvidence.gather(finding)
-		var prompt := GubbinsPromptBuilder.new().build(evidence)
+		var builder := GubbinsPromptBuilder.new()
+		builder.redactor = _game_redactor()
+		var prompt := builder.build(evidence)
 		checks.expect(prompt != null, "its prompt is built")
 		if prompt != null:
-			_check_prompt(checks, finding, prompt.get_text())
+			_check_prompt(checks, finding, prompt)
 	diagnosis.release()
 	tree.current_scene = null
 	scene.free()
@@ -61,7 +66,22 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	GubbinsHost.install(host_before)
 
 
-func _check_prompt(checks: Checks, finding: GubbinsFinding, text: String) -> void:
+## The synthetic user the scene's root is named after, assembled at run time so no file holds it.
+static func _planted_user() -> String:
+	return "quill" + "wort"
+
+
+## The game's own redactor, told the planted user among this machine's user names.
+static func _game_redactor() -> GubbinsRedactor:
+	var redactor := GubbinsRedactor.for_this_game()
+	var users := redactor.user_names
+	users.append(_planted_user())
+	redactor.user_names = users
+	return redactor
+
+
+func _check_prompt(checks: Checks, finding: GubbinsFinding, prompt: GubbinsPrompt) -> void:
+	var text := prompt.get_text()
 	checks.expect(text.contains("**%s**" % RULE), "the prompt names the rule")
 	checks.expect(text.contains("`%s`" % SCENE), "the prompt names the scene by its res:// path")
 	var nodes: float = finding.get_evidence().get("nodes_processing", 0.0)
@@ -71,15 +91,13 @@ func _check_prompt(checks: Checks, finding: GubbinsFinding, text: String) -> voi
 	checks.expect(text.contains("## Verify the fix") and
 			text.contains("nodes_processing <= budget.nodes_processing * 0.9 for 5s"),
 			"the prompt says how the fix is verified")
-	# Nothing personal: the game's own redactor (told this machine's folders and user and host names) finds nothing left
-	# to take, and the project's folder, which it would have turned into res://, is not there.
-	var redactor := GubbinsRedactor.for_this_game()
+	# The user's name the gathered node path carried is taken out by the builder's redaction, and counted.
+	checks.expect(not text.containsn(_planted_user()), "the user's name the evidence carried is not in the prompt")
+	checks.expect(text.contains("`/root/<user>_field`"), "the scene's node path is kept, with the name taken out")
+	checks.expect(int(prompt.get_redactions().get("user_name", 0)) >= 1, "the prompt counts the user's name redacted")
+	# Nothing else personal: the same redactor finds nothing left to take, and the project's folder is not there.
+	var redactor := _game_redactor()
 	checks.expect_eq(redactor.redact(text), text, "the redactor finds nothing personal left in the prompt")
-	var left := []
-	for kind: String in redactor.get_counts():
-		if redactor.get_counts()[kind] != 0:
-			left.append(kind)
-	checks.expect(left.is_empty(), "no kind of personal data is left (%s)" % [left])
 	var project := ProjectSettings.globalize_path("res://").trim_suffix("/")
 	checks.expect(not text.contains(project) and not text.contains(project.replace("/", "\\")),
 			"the project's folder is not in the prompt")
