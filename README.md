@@ -18,13 +18,16 @@ ready-made prompt.
   logic, physics, memory, waiting, or a cause of your own) and a rules engine: rules are text
   resources whose triggers, in a small language over the game's figures, are compiled once and
   evaluated once a second; findings are raised and resolved over sustain windows and ranked by what
-  they cost. Projects add rule packs and override shipped rules by id. The core rule pack is still
-  to come. See [docs/diagnose.md](docs/diagnose.md).
+  they cost. The core rule pack recognises the ten most common problems: a script-heavy frame, too
+  many nodes processing, first-sight pipeline compiles, too many draw calls, shadow cost, overdraw,
+  global illumination and volumetrics on weak hardware, physics jitter without interpolation, physics
+  cost, and leaks. Projects add rule packs and override shipped rules by id. See
+  [docs/diagnose.md](docs/diagnose.md).
 
 ## What it will do
 
 - **Guidance.** For each finding: what it means, what to check first, the fixes and their
-  trade-offs, and how to verify the fix; and the core rule pack of common problems.
+  trade-offs, and how to verify the fix; and the rest of the core rule pack.
 - **Prompts for an agent.** Every finding can be copied as a self-contained prompt for a coding
   agent, built from the measured evidence, previewed before it is copied, with paths and names
   redacted.
