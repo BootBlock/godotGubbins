@@ -32,7 +32,8 @@ A guidance is a `GubbinsGuidance`, a text `.tres` that a rule names by its id
 | `verify` | What holds once the cause is fixed: an expression of the trigger language, with an optional `for`. |
 
 Every text is an English source string, passed through the host's `translate` when it is shown, so a
-game's translation catalogue can carry it.
+game's translation catalogue can carry it. A sentence that carries a value is one string with a named
+placeholder (`{count} logical cores`), filled after translation, so a translation may move the value.
 
 ```
 [gd_resource type="GubbinsGuidance" format=3]

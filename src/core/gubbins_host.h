@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <initializer_list>
+#include <utility>
 
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -10,6 +12,7 @@
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
+#include <godot_cpp/variant/variant.hpp>
 
 #include "core/default_palette.h"
 #include "core/gubbins_budget.h"
@@ -62,6 +65,15 @@ public:
 
 	/// The text of `key` in the player's language. Default: the engine's translation (`TranslationServer`).
 	godot::String translate(const godot::StringName &key) const;
+
+	/// A named value `translate_filled` puts in a text: its name, as the text writes it between braces, and its value.
+	using Placeholder = std::pair<const char *, godot::Variant>;
+
+	/// Native: the text of `key` in the player's language (`translate`), then each `{name}` in it filled with that
+	/// placeholder's value (`String.format`). A sentence that carries a value is one key with a named placeholder
+	/// ("{count} logical cores"), so a translator may move the value within it; the values are filled after
+	/// translation, so they are never translated themselves.
+	godot::String translate_filled(const godot::StringName &key, std::initializer_list<Placeholder> values) const;
 
 	/// The budget of `figure` (such as `frame_ms`) at the graphics tier `tier`, or NAN for none. Default: the host's
 	/// `budgets`, which the default host reads from `DEFAULT_BUDGETS_PATH` at its first ask.

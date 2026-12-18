@@ -91,6 +91,15 @@ godot::String GubbinsHost::translate(const godot::StringName &key) const {
 	return godot::TranslationServer::get_singleton()->translate(key);
 }
 
+godot::String GubbinsHost::translate_filled(const godot::StringName &key,
+		std::initializer_list<Placeholder> values) const {
+	godot::Dictionary named;
+	for (const auto &[name, value] : values) {
+		named[name] = value;
+	}
+	return translate(key).format(named);
+}
+
 double GubbinsHost::budget(const godot::StringName &figure, const godot::StringName &tier) const {
 	double result = 0.0;
 	if (GDVIRTUAL_CALL(_budget, figure, tier, result)) {

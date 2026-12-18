@@ -191,9 +191,11 @@ void GubbinsPromptPreview::show_prompt() {
 	text_->set_caret_line(0);
 	text_->set_v_scroll(0.0);
 
-	size_->set_text(count_text(prompt_->get_character_count()) + " " + host.translate("characters of a cap of") + " " +
-			count_text(prompt_->get_max_characters()) + ", " + host.translate("about") + " " + count_text(prompt_->get_token_estimate()) + " " +
-			host.translate("tokens (characters / 4)."));
+	size_->set_text(host.translate_filled(
+			"{characters} characters of a cap of {cap}, about {tokens} tokens (characters / 4).",
+			{ { "characters", count_text(prompt_->get_character_count()) },
+					{ "cap", count_text(prompt_->get_max_characters()) },
+					{ "tokens", count_text(prompt_->get_token_estimate()) } }));
 
 	const godot::Dictionary counts = prompt_->get_redactions();
 	godot::String redacted;
@@ -274,8 +276,8 @@ void GubbinsPromptPreview::on_written(const godot::String &file_name, int64_t er
 		prompt_ = rebuilt;
 		show_prompt();
 	}
-	set_export_status(host_->translate("Exported") + " " + file_name + " " + host_->translate("to") + " " +
-					GubbinsEvidenceWriter::FOLDER + "; " + host_->translate("the prompt names it."),
+	set_export_status(host_->translate_filled("Exported {file} to {folder}; the prompt names it.",
+							  { { "file", file_name }, { "folder", GubbinsEvidenceWriter::FOLDER } }),
 			ROLE_GOOD);
 }
 

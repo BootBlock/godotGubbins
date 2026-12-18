@@ -105,7 +105,7 @@ godot::Ref<GubbinsEvidence> GubbinsEvidence::gather(const godot::Ref<GubbinsFind
 	evidence->renderer_ = rendering->get_current_rendering_method();
 	evidence->platform_ = os->get_name() + ", " + engine->get_architecture_name();
 	evidence->cpu_ = string_of(guide::hardware_vendor(utf8_of(os->get_processor_name()))) + ", " +
-			godot::String::num_int64(os->get_processor_count()) + " " + host->translate("logical cores");
+			host->translate_filled("{count} logical cores", { { "count", os->get_processor_count() } });
 	const std::optional<bool> integrated = integrated_gpu(*host.ptr());
 	evidence->gpu_ = string_of(guide::hardware_vendor(utf8_of(rendering->get_video_adapter_vendor())));
 	if (integrated.has_value()) {
@@ -116,7 +116,7 @@ godot::Ref<GubbinsEvidence> GubbinsEvidence::gather(const godot::Ref<GubbinsFind
 		physical = GubbinsMachineMemory::physical_now();
 	}
 	const std::optional<int> tier = guide::memory_tier_gib(physical);
-	evidence->memory_ = tier.has_value() ? godot::String::num_int64(*tier) + " " + host->translate("GiB class") :
+	evidence->memory_ = tier.has_value() ? host->translate_filled("{size} GiB class", { { "size", *tier } }) :
 										   host->translate("unknown");
 
 	if (godot::SceneTree *tree = running_tree()) {

@@ -48,6 +48,9 @@ public:
 
 	godot::String tr(const char *text) const { return host_.translate(text); }
 	godot::String tr(const godot::String &text) const { return host_.translate(godot::StringName(text)); }
+	godot::String tr(const char *text, std::initializer_list<GubbinsHost::Placeholder> values) const {
+		return host_.translate_filled(text, values);
+	}
 
 	/// `value` of the metric `id`, written as the figure catalogue writes it (its unit and precision), or as a bare
 	/// number for a metric the catalogue does not know.
@@ -70,18 +73,18 @@ public:
 		}
 		switch (LiveMetrics::reading_of(*figure)) {
 			case LiveMetrics::Reading::FRAME_MEAN:
-				return tr("mean of every frame in the") + " " + count(WINDOW_SECONDS) + " s " + tr("window");
+				return tr("mean of every frame in the {seconds} s window", { { "seconds", count(WINDOW_SECONDS) } });
 			case LiveMetrics::Reading::FRAMES_PER_SECOND:
 				return tr("from the window's mean frame");
 			case LiveMetrics::Reading::SAMPLED_MEAN:
-				return tr("sampled") + " " + count(SAMPLES_A_SECOND) + " " +
-						tr("times a second, meaned over the window");
+				return tr("sampled {count} times a second, meaned over the window",
+						{ { "count", count(SAMPLES_A_SECOND) } });
 			case LiveMetrics::Reading::AT_END:
 				break;
 		}
 		if (figure->source == FigureSource::SAMPLER) {
-			return tr("over the last") + " " + count(GubbinsSampler::WINDOW_FRAMES) + " " +
-					tr("frames, at the window's end");
+			return tr("over the last {count} frames, at the window's end",
+					{ { "count", count(GubbinsSampler::WINDOW_FRAMES) } });
 		}
 		if (figure->source == FigureSource::BUDGET) {
 			return tr("the game's budget");
@@ -218,8 +221,9 @@ godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEv
 	const BlockWriter writer(*host.ptr());
 	guide::PromptWording wording;
 	wording.cut_block = utf8_of(writer.tr("_Cut to fit the prompt's size cap._"));
-	wording.cut_notice = utf8_of("> **" + writer.tr("Cut to fit the size cap of") + " " +
-			value_text(static_cast<double>(cap), logic::ValueUnit::COUNT, 0) + " " + writer.tr("characters") +
+	wording.cut_notice = utf8_of("> **" +
+			writer.tr("Cut to fit the size cap of {count} characters",
+					{ { "count", value_text(static_cast<double>(cap), logic::ValueUnit::COUNT, 0) } }) +
 			":** ");
 	wording.truncated = utf8_of(writer.tr("_The prompt was cut short here to fit its size cap._"));
 
@@ -257,8 +261,8 @@ std::vector<guide::PromptBlock> GubbinsPromptBuilder::blocks_of(const GubbinsEvi
 	} else if (cost <= 0.0) {
 		add("cost", writer.tr("none in frame time"));
 	} else {
-		add("cost", value_text(cost, logic::ValueUnit::MILLISECONDS, 2) + " " +
-						writer.tr("a frame over its budget"));
+		add("cost", writer.tr("{cost} a frame over its budget",
+							{ { "cost", value_text(cost, logic::ValueUnit::MILLISECONDS, 2) } }));
 	}
 
 	const godot::Dictionary measured = finding.get_evidence();
@@ -291,9 +295,9 @@ std::vector<guide::PromptBlock> GubbinsPromptBuilder::blocks_of(const GubbinsEvi
 	add("scene", scene.is_empty() ? writer.tr("Not recorded.") : scene);
 	add("evidence_file", evidence.get_evidence_file().is_empty() ?
 					godot::String() :
-					writer.tr("The developer will attach the evidence bundle") + " " +
-							code(evidence.get_evidence_file()) + " " +
-							writer.tr("(JSON, with the frame times beside it as CSV of the same name)."));
+					writer.tr("The developer will attach the evidence bundle {file} (JSON, with the frame times beside it "
+							  "as CSV of the same name).",
+							{ { "file", code(evidence.get_evidence_file()) } }));
 
 	if (guidance.is_null()) {
 		const godot::String none = writer.tr("No guidance is installed for this rule.");
