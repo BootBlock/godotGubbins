@@ -6,11 +6,15 @@
 ## frame ends, that crashes or goes uncounted; a capture that does not stop itself when its frames or spans are full,
 ## or does not say why; a capture that leaves the sampler, a probe or a frame signal behind; a scope figure that does
 ## not turn the recording on while read, off once let go, or that a rule cannot read; the three files not written,
-## not parseable, missing a column or a required trace field, out of `ts` order, or unredacted; and the switched-off
-## module, which must record, hold and write nothing.
+## not parseable, missing a column or a required trace field, out of `ts` order, or unredacted (a scope's name that is
+## an absolute path left in the CSV's heading among them); the hitch recorder held while no panel or overlay is open,
+## while its setting is off or its module is, or not let go when they close; a planted spike not caught, or caught
+## without its context (its scope as the top scope, the scene, the pre-roll and post-roll), its marker's tooltip not
+## naming it, or its export unwritten or out of the trace format; and the switched-off module, which must record, hold
+## and write nothing.
 ## Run with `-- --capture-off` (and `gubbins/modules/capture/enabled=false` in override.cfg) to check the switched-off
-## module instead. With `-- --trace-out=<path>`, the trace written is also copied to `<path>`, for the trace check
-## (tools/trace_check.py).
+## module instead. With `-- --trace-out=<path>`, the trace written is also copied to `<path>`, and with
+## `-- --hitch-trace-out=<path>` the planted hitch's trace, for the trace check (tools/trace_check.py).
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -20,10 +24,27 @@ const FOLDER := "user://gubbins/captures"
 const WAIT_FRAMES := 600
 ## The frames each check scopes in.
 const SCOPED_FRAMES := 5
+## A scope's name that is an absolute path starting with a slash: every export must redact it.
+const PATH_SCOPE := &"/tmp/gubbins-check/scope"
+const HITCHES_SETTING := "gubbins/capture/hitches"
+## The planted spike: one frame held this long inside a named scope, far past any headless frame's median.
+const SPIKE_MSEC := 150
+const SPIKE_SCOPE := &"check.hitch"
+## The scene the planted spike's hitch must name as current.
+const HITCH_SCENE := "res://tests/hitch_scene.tscn"
+## How long a graph is given to draw again (it draws at its rate, four times a second).
+const GRAPH_REDRAW_USEC := 600_000
 ## Each setting the module declares and its default.
 var _settings := {
 	"gubbins/capture/max_frames": 3600,
 	"gubbins/capture/max_spans": 262144,
+	"gubbins/capture/hitches": true,
+	"gubbins/capture/hitch_factor": 2.5,
+	"gubbins/capture/hitch_min_ms": 8.0,
+	"gubbins/capture/hitch_pre_roll": 120,
+	"gubbins/capture/hitch_post_roll": 30,
+	"gubbins/capture/hitch_max_spans": 8192,
+	"gubbins/capture/hitch_keep": 16,
 }
 
 
@@ -39,17 +60,22 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		checks.expect_eq(ProjectSettings.get_setting(setting), _settings[setting], "%s defaults as documented" % setting)
 	_check_bindings(checks)
 	await _check_unheld(checks, tree)
-	await _check_scopes(checks, tree, _trace_out(args))
+	await _check_scopes(checks, tree, _arg(args, "--trace-out="))
 	await _check_full(checks, tree)
+	if GubbinsModules.is_enabled("redline"):
+		await _check_hitch_holds(checks, tree)
+		await _check_planted_hitch(checks, tree, _arg(args, "--hitch-trace-out="))
+	else:
+		await _check_hitches_without_boards(checks, tree)
 	if GubbinsModules.is_enabled("diagnose"):
 		await _check_figures(checks, tree)
 
 
-## The path `--trace-out=<path>` names, or empty.
-static func _trace_out(args: PackedStringArray) -> String:
+## The value of the argument `<prefix><value>` (`--trace-out=`), or empty.
+static func _arg(args: PackedStringArray, prefix: String) -> String:
 	for arg in args:
-		if arg.begins_with("--trace-out="):
-			return arg.trim_prefix("--trace-out=")
+		if arg.begins_with(prefix):
+			return arg.trim_prefix(prefix)
 	return ""
 
 
@@ -67,8 +93,10 @@ static func _within(tree: SceneTree, done: Callable) -> bool:
 
 
 func _check_bindings(checks: Checks) -> void:
-	for name in ["GubbinsScope", "GubbinsCapture", "GubbinsCaptureWriter"]:
+	for name in ["GubbinsScope", "GubbinsCapture", "GubbinsCaptureWriter", "GubbinsHitchRecorder", "GubbinsHitch"]:
 		checks.expect(ClassDB.class_exists(name), "%s is registered" % name)
+	checks.expect(ClassDB.class_has_method("GubbinsCaptureWriter", "write_hitch"), "a hitch can be exported")
+	checks.expect(GubbinsFigures.has("hitches"), "the hitches figure is in the catalogue")
 	for method in ["begin", "end", "is_recording", "get_names", "get_faults", "is_native_helper_bound"]:
 		checks.expect(ClassDB.class_has_method("GubbinsScope", method), "GubbinsScope.%s is bound" % method)
 	checks.expect(GubbinsScope.is_native_helper_bound(),
@@ -86,6 +114,8 @@ func _check_bindings(checks: Checks) -> void:
 ## Nothing holds the recording: a scope records nothing and interns nothing.
 func _check_unheld(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not GubbinsScope.is_recording(), "scopes do not record while nothing holds them")
+	checks.expect(not GubbinsHitchRecorder.get_shared().is_held(),
+			"nothing holds the hitch recorder while no panel or overlay is open")
 	GubbinsScope.begin(&"check.unheld")
 	GubbinsScope.end()
 	GubbinsScope.end()
@@ -123,6 +153,8 @@ func _check_scopes(checks: Checks, tree: SceneTree, trace_out: String) -> void:
 	GubbinsScope.begin(StringName(ProjectSettings.globalize_path("res://") + "check"))
 	GubbinsScope.end()
 	GubbinsScope.begin(&"zorbled.tick")
+	GubbinsScope.end()
+	GubbinsScope.begin(PATH_SCOPE)
 	GubbinsScope.end()
 
 	# The faults: an end with nothing open, and a scope left open as a frame ends. Neither stops the game.
@@ -208,9 +240,11 @@ func _check_writer(checks: Checks, tree: SceneTree, capture: GubbinsCapture, tra
 	var json_text := FileAccess.get_file_as_string(FOLDER.path_join(name + ".json"))
 	for text in [csv, json_text, trace_text]:
 		checks.expect(not text.contains("zorbled"), "an export is redacted: no user name")
-	for text in [json_text, trace_text]:
 		checks.expect(not text.contains(ProjectSettings.globalize_path("res://")),
 				"an export is redacted: no path of this machine in a scope's name")
+		# Inside a finished text a path is seen only after a space, a bracket or a quote: never after `Scope:`.
+		checks.expect(not text.contains(String(PATH_SCOPE).get_base_dir()),
+				"an export is redacted: no absolute path in a scope's name, the CSV's heading included")
 
 	if not trace_out.is_empty():
 		var copy := FileAccess.open(trace_out, FileAccess.WRITE)
@@ -222,7 +256,8 @@ func _check_writer(checks: Checks, tree: SceneTree, capture: GubbinsCapture, tra
 		DirAccess.remove_absolute(FOLDER.path_join(file))
 
 
-func _check_trace_events(checks: Checks, events: Array) -> void:
+## The events hold the fields, the order and, for each scope in `scopes`, a span on its thread.
+func _check_trace_events(checks: Checks, events: Array, scopes_expected: Array = []) -> void:
 	var last_ts := -1.0
 	var metadata := true
 	var whole := true
@@ -243,8 +278,12 @@ func _check_trace_events(checks: Checks, events: Array) -> void:
 				scopes[event["name"]] = int(event["tid"])
 	checks.expect(whole, "every event has the fields the format requires")
 	checks.expect(ordered, "the metadata comes first, then every event in ts order")
-	checks.expect(scopes.has("check.main") and scopes.has("check.worker") and
-			scopes["check.main"] != scopes["check.worker"], "the main thread's and the worker's scopes are on their threads")
+	if scopes_expected.is_empty():
+		checks.expect(scopes.has("check.main") and scopes.has("check.worker") and
+				scopes["check.main"] != scopes["check.worker"],
+				"the main thread's and the worker's scopes are on their threads")
+	for scope: String in scopes_expected:
+		checks.expect(scopes.has(scope), "the trace has the scope %s's spans" % scope)
 
 
 func _check_full(checks: Checks, tree: SceneTree) -> void:
@@ -310,6 +349,190 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not GubbinsScope.is_recording(), "letting the last holder go turns the recording off")
 
 
+## An overlay of `ids` pinned, of its own pins.
+static func _overlay_of(ids: PackedStringArray) -> GubbinsOverlay:
+	var pins := GubbinsPins.new()
+	pins.ids = ids
+	var overlay := GubbinsOverlay.new()
+	overlay.pins = pins
+	return overlay
+
+
+## A panel of one tab of `ids`.
+static func _panel_of(ids: PackedStringArray) -> GubbinsPanelView:
+	var tab := GubbinsLayoutTab.new()
+	tab.title_key = &"Hitches"
+	tab.items = ids
+	var tabs: Array[GubbinsLayoutTab] = [tab]
+	var layout := GubbinsLayout.new()
+	layout.tabs = tabs
+	var panel := GubbinsPanelView.new()
+	panel.layout = layout
+	panel.size = Vector2(420, 320)
+	return panel
+
+
+static func _free_board(board: GubbinsBoard) -> void:
+	board.get_parent().remove_child(board)
+	board.free()
+
+
+## The hitch recorder is held only while a panel or an overlay is open, and only while its setting is on.
+func _check_hitch_holds(checks: Checks, tree: SceneTree) -> void:
+	var recorder := GubbinsHitchRecorder.get_shared()
+	var probes := GubbinsProbes.get_shared()
+	var sampler_before := probes.is_sampler_on()
+	var connections := Checks.frame_connections(tree)
+	checks.expect(not recorder.is_held(), "the hitch recorder is not held with every board closed")
+
+	ProjectSettings.set_setting(HITCHES_SETTING, false)
+	var unset := _overlay_of(PackedStringArray(["fps"]))
+	tree.root.add_child(unset)
+	await Checks.frames(tree, 3)
+	checks.expect(unset.is_active(), "an overlay shows with the hitch recorder switched off")
+	checks.expect(not recorder.is_held(), "an open overlay does not hold the hitch recorder with its setting off")
+	checks.expect(not GubbinsScope.is_recording(), "nothing records for the hitch recorder with its setting off")
+	_free_board(unset)
+	ProjectSettings.set_setting(HITCHES_SETTING, true)
+
+	var panel := _panel_of(PackedStringArray(["fps"]))
+	tree.root.add_child(panel)
+	await Checks.frames(tree, 2)
+	checks.expect(recorder.is_held(), "an open panel holds the hitch recorder")
+	checks.expect(await _within(tree, _recording), "the hitch recorder turns the scopes' recording on")
+	var overlay := _overlay_of(PackedStringArray(["fps"]))
+	tree.root.add_child(overlay)
+	panel.visible = false
+	await Checks.frames(tree, 2)
+	checks.expect(recorder.is_held(), "an open overlay holds it while the panel is hidden")
+	_free_board(overlay)
+	checks.expect(not recorder.is_held(), "closing the last board lets the hitch recorder go")
+	await Checks.frames(tree, 2)
+	checks.expect(not GubbinsScope.is_recording(), "the hitch recorder let go stops the recording")
+	panel.visible = true
+	await Checks.frames(tree, 2)
+	checks.expect(recorder.is_held(), "a panel shown again holds it again")
+	_free_board(panel)
+	await Checks.frames(tree, 2)
+	checks.expect(not recorder.is_held(), "a panel taken out of the tree lets it go")
+	checks.expect_eq(probes.is_sampler_on(), sampler_before, "the hitch recorder let go leaves the sampler as it was")
+	checks.expect_eq(Checks.frame_connections(tree), connections, "it leaves no frame signal connected")
+
+
+## With Redline off no board works, so nothing holds the hitch recorder however many are open.
+func _check_hitches_without_boards(checks: Checks, tree: SceneTree) -> void:
+	var overlay := _overlay_of(PackedStringArray(["fps", "hitches"]))
+	tree.root.add_child(overlay)
+	await Checks.frames(tree, 3)
+	checks.expect(not GubbinsHitchRecorder.get_shared().is_held(),
+			"an overlay holds no hitch recorder while Redline is off")
+	checks.expect(not GubbinsScope.is_recording(), "nothing records for the hitch recorder while Redline is off")
+	_free_board(overlay)
+
+
+## One frame held `SPIKE_MSEC` inside a named scope, after the warm-up, with a panel and an overlay open: the recorder
+## catches it with its context and the panel marks it. A deterministic correctness check, not a timing: it asserts the
+## hitch is there and what it says, never a figure.
+func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: String) -> void:
+	var recorder := GubbinsHitchRecorder.get_shared()
+	recorder.clear()
+	var previous_scene := tree.current_scene
+	var scene := Node.new()
+	scene.scene_file_path = HITCH_SCENE
+	tree.root.add_child(scene)
+	tree.current_scene = scene
+	var panel := _panel_of(PackedStringArray(["graph.frame", "hitches"]))
+	var overlay := _overlay_of(PackedStringArray(["hitches"]))
+	tree.root.add_child(panel)
+	tree.root.add_child(overlay)
+	var recorded: Array[GubbinsHitch] = []
+	recorder.hitch_recorded.connect(func(hitch: GubbinsHitch) -> void: recorded.append(hitch))
+	checks.expect(await _within(tree, recorder.is_warmed_up), "the hitch recorder warms up while a board is open")
+
+	await tree.process_frame
+	GubbinsScope.begin(SPIKE_SCOPE)
+	OS.delay_msec(SPIKE_MSEC)
+	GubbinsScope.end()
+	var planted := func() -> GubbinsHitch:
+		for hitch in recorded:
+			var top: Array = hitch.get_top_scopes()
+			if not top.is_empty() and top[0]["name"] == String(SPIKE_SCOPE):
+				return hitch
+		return null
+	checks.expect(await _within(tree, func() -> bool: return planted.call() != null),
+			"the planted spike is recorded as a hitch, its scope the costliest")
+	var hitch: GubbinsHitch = planted.call()
+	if hitch != null:
+		checks.expect(recorder.get_hitches().any(func(kept: GubbinsHitch) -> bool:
+				return kept.get_frame() == hitch.get_frame()), "the recorder keeps the hitch it announced")
+		checks.expect_eq(hitch.get_scene_path(), HITCH_SCENE, "the hitch names the scene that was current")
+		checks.expect_eq(hitch.get_pre_roll_frames(), 120, "it keeps the pre-roll's frames before it")
+		checks.expect_eq(hitch.get_post_roll_frames(), 30, "it keeps the post-roll's frames after it")
+		checks.expect(hitch.get_run_frames() >= 1, "its run holds the spike")
+		checks.expect_eq(hitch.get_frame_count(), hitch.get_pre_roll_frames() + hitch.get_run_frames() +
+				hitch.get_post_roll_frames(), "its frames are its pre-roll, its run and its post-roll")
+		checks.expect(["physics", "process", "draw", "wait"].has(hitch.get_largest_part()),
+				"it names its largest part (%s)" % hitch.get_largest_part())
+		await _check_hitch_marker(checks, tree, panel)
+		await _check_hitch_export(checks, tree, hitch, hitch_trace_out)
+
+	_free_board(panel)
+	_free_board(overlay)
+	tree.current_scene = previous_scene
+	scene.free()
+	await Checks.frames(tree, 2)
+	checks.expect(not recorder.is_held(), "the boards closed let the hitch recorder go")
+	checks.expect(not GubbinsScope.is_recording(), "and the recording stops")
+
+
+## The panel's frame graph marks the planted hitch: somewhere over the graph its tooltip names the hitch's scope.
+func _check_hitch_marker(checks: Checks, tree: SceneTree, panel: GubbinsPanelView) -> void:
+	var started := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - started < GRAPH_REDRAW_USEC:
+		await tree.process_frame
+	var marked := false
+	for y in range(0, int(panel.size.y), 4):
+		for x in range(0, int(panel.size.x)):
+			if panel.get_tooltip(Vector2(x, y)).contains(String(SPIKE_SCOPE)):
+				marked = true
+				break
+		if marked:
+			break
+	checks.expect(marked, "the panel's frame graph marks the hitch, its tooltip naming the hitch's top scope")
+
+
+func _check_hitch_export(checks: Checks, tree: SceneTree, hitch: GubbinsHitch, hitch_trace_out: String) -> void:
+	var writer := GubbinsCaptureWriter.new()
+	writer.redactor = Guide.fixed_redactor()
+	var name := writer.write_hitch(hitch)
+	checks.expect(RegEx.create_from_string("^hitch-\\d{8}-\\d{6}(-\\d+)?$").search(name) != null,
+			"a hitch's export is named by the time (%s)" % name)
+	writer.wait()
+	var csv := FileAccess.get_file_as_string(FOLDER.path_join(name + ".csv"))
+	checks.expect_eq(csv.strip_edges().split("\n").size(), hitch.get_frame_count() + 1, "its CSV has a row a frame")
+	checks.expect(csv.get_slice("\n", 0).split(",").has("Scope:" + String(SPIKE_SCOPE)), "its CSV has the spike's scope")
+	var json: Variant = JSON.parse_string(FileAccess.get_file_as_string(FOLDER.path_join(name + ".json")))
+	checks.expect(json is Dictionary and json["summary"].has("hitch"), "its JSON parses, with the hitch's summary")
+	if json is Dictionary and json["summary"].has("hitch"):
+		var summary: Dictionary = json["summary"]["hitch"]
+		checks.expect_eq(summary["top_scopes"][0]["name"], String(SPIKE_SCOPE), "its summary names the top scope")
+		checks.expect_eq(summary["scene_path"], HITCH_SCENE, "its summary names the scene")
+		checks.expect_eq(json["frames"].size(), hitch.get_frame_count(), "it holds every frame of the hitch")
+	var trace_text := FileAccess.get_file_as_string(FOLDER.path_join(name + ".trace.json"))
+	var trace: Variant = JSON.parse_string(trace_text)
+	checks.expect(trace is Dictionary and trace["traceEvents"] is Array, "its trace parses")
+	if trace is Dictionary:
+		_check_trace_events(checks, trace["traceEvents"], [String(SPIKE_SCOPE)])
+	if not hitch_trace_out.is_empty():
+		var copy := FileAccess.open(hitch_trace_out, FileAccess.WRITE)
+		checks.expect(copy != null, "the hitch's trace is copied to %s" % hitch_trace_out)
+		if copy != null:
+			copy.store_string(trace_text)
+			copy.close()
+	for extension in [".csv", ".json", ".trace.json"]:
+		DirAccess.remove_absolute(FOLDER.path_join(name + extension))
+
+
 ## With Capture off, nothing of it works: no recording, no capture, no export, no hold.
 func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not GubbinsModules.is_enabled("capture"), "Capture is switched off")
@@ -330,5 +553,14 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not GubbinsFigures.has("scope.check.off"), "no scope figure resolves")
 	checks.expect_eq(GubbinsFigures.get_missing_module("scope.check.off"), "capture",
 			"a scope figure is left out quietly, its module named")
+	var overlay := _overlay_of(PackedStringArray(["fps", "hitches"]))
+	tree.root.add_child(overlay)
+	await Checks.frames(tree, 3)
+	checks.expect(not GubbinsHitchRecorder.get_shared().is_held(), "an open overlay holds no hitch recorder")
+	checks.expect(GubbinsHitchRecorder.get_shared().get_hitches().is_empty(), "no hitch is kept")
+	checks.expect(not GubbinsScope.is_recording(), "an open overlay records no scope")
+	checks.expect_eq(GubbinsFigures.get_missing_module("hitches"), "capture",
+			"the hitches figure is left out quietly, its module named")
+	_free_board(overlay)
 	checks.expect_eq(probes.is_sampler_on(), sampler_before, "nothing holds the sampler for it")
 	checks.expect_eq(Checks.frame_connections(tree), connections, "nothing connects to a frame signal for it")

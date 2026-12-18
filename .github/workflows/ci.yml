@@ -145,10 +145,12 @@ jobs:
         shell: bash
         # The headless scene proofs run four scenes for the proof horizon (28 s each), plus the other checks.
         timeout-minutes: 8
-        run: '"$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --trace-out="$RUNNER_TEMP/capture.trace.json"'
-      - name: Check the trace a capture wrote
+        run: '"$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --trace-out="$RUNNER_TEMP/capture.trace.json" --hitch-trace-out="$RUNNER_TEMP/hitch.trace.json"'
+      - name: Check the traces a capture and a hitch wrote
         shell: bash
-        run: python tools/trace_check.py "$RUNNER_TEMP/capture.trace.json"
+        run: |
+          python tools/trace_check.py "$RUNNER_TEMP/capture.trace.json"
+          python tools/trace_check.py "$RUNNER_TEMP/hitch.trace.json"
       - name: Run the bench scene briefly
         shell: bash
         timeout-minutes: 5
