@@ -6,7 +6,6 @@
 #include <initializer_list>
 
 #include <godot_cpp/classes/h_box_container.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/scroll_container.hpp>
 #include <godot_cpp/classes/text_server.hpp>
 #include <godot_cpp/classes/v_split_container.hpp>
@@ -17,6 +16,7 @@
 #include "core/changed_signal.h"
 #include "core/gubbins_modules.h"
 #include "core/logic/value_format.h"
+#include "core/project_setting.h"
 #include "core/text.h"
 #include "modules/diagnose/logic/rule_engine.h"
 #include "modules/guide/clipboard.h"
@@ -649,7 +649,7 @@ void GubbinsFindingsView::copy_prompt(const godot::Ref<GubbinsFinding> &finding)
 		return;
 	}
 	previewed_ = finding;
-	if (static_cast<bool>(godot::ProjectSettings::get_singleton()->get_setting(PROMPT_PREVIEW_SETTING, true))) {
+	if (read_setting(PROMPT_PREVIEW_SETTING, true)) {
 		set_status(godot::String(), ROLE_TEXT_MUTED);
 		get_preview()->open(evidence, prompt);
 		return;

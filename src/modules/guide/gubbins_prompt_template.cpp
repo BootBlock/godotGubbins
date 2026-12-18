@@ -1,10 +1,10 @@
 #include "modules/guide/gubbins_prompt_template.h"
 
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 
 #include "core/load_resource.h"
+#include "core/project_setting.h"
 #include "core/text.h"
 #include "modules/guide/guide_settings.h"
 
@@ -55,8 +55,7 @@ godot::PackedStringArray GubbinsPromptTemplate::get_problems() const {
 }
 
 godot::Ref<GubbinsPromptTemplate> GubbinsPromptTemplate::configured() {
-	const godot::String named =
-			godot::ProjectSettings::get_singleton()->get_setting(PROMPT_TEMPLATE_SETTING, godot::String());
+	const godot::String named = read_setting(PROMPT_TEMPLATE_SETTING, godot::String());
 	const godot::String path = named.strip_edges().is_empty() ? godot::String(DEFAULT_PROMPT_TEMPLATE) : named;
 	const godot::Ref<GubbinsPromptTemplate> loaded = load_if_exists<GubbinsPromptTemplate>(path);
 	ERR_FAIL_COND_V_MSG(loaded.is_null(), loaded,

@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <optional>
 
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 #include "core/project_setting.h"
@@ -88,10 +87,7 @@ void GubbinsModules::load() {
 		}
 	}
 	registry().emplace(infos());
-	godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
-	registry()->resolve([settings](std::string_view name) {
-		return static_cast<bool>(settings->get_setting(setting_of(name), true));
-	});
+	registry()->resolve([](std::string_view name) { return read_setting(setting_of(name), true); });
 	for (const ModuleDefinition *definition : DEFINITIONS) {
 		if (definition->start != nullptr && registry()->active(definition->info.name)) {
 			definition->start();

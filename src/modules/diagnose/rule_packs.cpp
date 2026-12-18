@@ -5,7 +5,6 @@
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 
@@ -47,8 +46,7 @@ CollectedRules collect_rules(const godot::PackedStringArray &packs) {
 
 diagnose::RuleOverrides configured_overrides(std::vector<diagnose::LoadProblem> &problems) {
 	diagnose::RuleOverrides overrides;
-	const godot::Dictionary setting =
-			godot::ProjectSettings::get_singleton()->get_setting(OVERRIDES_SETTING, godot::Dictionary());
+	const godot::Dictionary setting = read_setting(OVERRIDES_SETTING, godot::Dictionary());
 	const godot::Array ids = setting.keys();
 	for (int64_t index = 0; index < ids.size(); ++index) {
 		const std::string id = utf8_of(godot::String(ids[index]));

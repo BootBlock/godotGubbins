@@ -2,7 +2,6 @@
 
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/global_constants.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 
 #include "core/project_setting.h"
@@ -19,7 +18,7 @@ void declare_packs_setting(const godot::String &setting) {
 godot::PackedStringArray configured_packs(const godot::String &shipped_pack, const godot::String &setting) {
 	godot::PackedStringArray packs;
 	packs.push_back(shipped_pack);
-	packs.append_array(godot::ProjectSettings::get_singleton()->get_setting(setting, godot::PackedStringArray()));
+	packs.append_array(read_setting(setting, godot::PackedStringArray()));
 	return packs;
 }
 

@@ -9,7 +9,6 @@
 #include <string_view>
 #include <utility>
 
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/array.hpp>
@@ -19,6 +18,7 @@
 #include "core/gubbins_modules.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/value_format.h"
+#include "core/project_setting.h"
 #include "core/text.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/live_metrics.h"
@@ -215,8 +215,7 @@ godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEv
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
 	const int64_t cap = std::max<int64_t>(max_characters_ > 0 ?
 					max_characters_ :
-					static_cast<int64_t>(godot::ProjectSettings::get_singleton()->get_setting(
-							PROMPT_MAX_CHARACTERS_SETTING, DEFAULT_PROMPT_MAX_CHARACTERS)),
+					read_setting(PROMPT_MAX_CHARACTERS_SETTING, DEFAULT_PROMPT_MAX_CHARACTERS),
 			1);
 	const BlockWriter writer(*host.ptr());
 	guide::PromptWording wording;

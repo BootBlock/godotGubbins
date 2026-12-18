@@ -29,8 +29,8 @@ inline void declare_setting(const godot::String &name, const godot::Variant &ini
 	settings->add_property_info(info);
 }
 
-/// The Project Setting `name` the suite reads, as a `T` (a bool, an integer or a float), or `fallback` where the project
-/// has none.
+/// The Project Setting `name` the suite reads, as a `T` (a bool, an integer, a float, a `String`, a `Dictionary` or a
+/// `PackedStringArray`), or `fallback` where the project has none.
 template <typename T>
 T read_setting(const godot::String &name, T fallback) {
 	return static_cast<T>(godot::ProjectSettings::get_singleton()->get_setting(name, fallback));
