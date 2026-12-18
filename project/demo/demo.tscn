@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://broken/coin_field.tscn" id="1_field"]
+
+[node name="Demo" type="Node3D"]
+
+[node name="CoinField" parent="." instance=ExtResource("1_field")]
+
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="Columns" type="HBoxContainer" parent="Interface"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+alignment = 2
+
+[node name="Panel" type="GubbinsPanelView" parent="Interface/Columns"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+
+[node name="Findings" type="GubbinsFindingsView" parent="Interface/Columns"]
+custom_minimum_size = Vector2(440, 0)
+layout_mode = 2

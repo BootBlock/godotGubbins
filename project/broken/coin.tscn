@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://broken/coin.gd" id="1_coin"]
+
+[sub_resource type="StandardMaterial3D" id="Material_coin"]
+albedo_color = Color(1, 0.78, 0.2, 1)
+metallic = 0.9
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="Mesh_coin"]
+material = SubResource("Material_coin")
+top_radius = 0.3
+bottom_radius = 0.3
+height = 0.06
+radial_segments = 24
+rings = 1
+
+[node name="Coin" type="Node3D"]
+script = ExtResource("1_coin")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+mesh = SubResource("Mesh_coin")
+cast_shadow = 0
