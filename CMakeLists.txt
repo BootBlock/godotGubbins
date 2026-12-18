@@ -29,6 +29,7 @@ add_library(
     src/core/logic/frame_totals.h
     src/core/logic/graph_scale.cpp
     src/core/logic/graph_scale.h
+    src/core/logic/id_set.h
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
@@ -131,6 +132,7 @@ gubbins_module(
         src/core/load_resource.h
         src/core/module_definition.h
         src/core/project_setting.h
+        src/core/running_tree.h
         src/core/text.h
 )
 gubbins_module(

@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <limits>
 
-#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/light3d.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
@@ -13,15 +12,13 @@
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
+#include "core/running_tree.h"
+
 namespace gubbins {
 
 namespace {
 
 const char *const SIGNAL_PROCESS = "process_frame";
-
-godot::SceneTree *running_tree() {
-	return godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
-}
 
 /// A budget no walk reaches: the whole walk in one go.
 constexpr int64_t WHOLE_WALK = std::numeric_limits<int64_t>::max();
@@ -83,6 +80,7 @@ void GubbinsCensus::stop() {
 	}
 	walking_ = false;
 	pending_.clear();
+	visited_.clear();
 	published_.fill(-1);
 	walks_ = 0;
 }
@@ -105,6 +103,7 @@ void GubbinsCensus::walk_now() {
 void GubbinsCensus::begin_walk() {
 	counting_.fill(0);
 	pending_.clear();
+	visited_.clear();
 	const godot::SceneTree *tree = running_tree();
 	if (tree != nullptr && tree->get_root() != nullptr) {
 		pending_.push_back(godot::ObjectID(tree->get_root()->get_instance_id()));
@@ -117,7 +116,10 @@ void GubbinsCensus::step(int64_t budget) {
 		const godot::ObjectID id = pending_.back();
 		pending_.pop_back();
 		const godot::Node *node = godot::Object::cast_to<godot::Node>(godot::ObjectDB::get_instance(id));
-		if (node == nullptr) {
+		// A node freed, or taken out of the tree, since it was queued is passed over with its subtree (out of the
+		// tree, a light still says it is visible); one moved under a parent still queued is reached twice, and
+		// counted once.
+		if (node == nullptr || !node->is_inside_tree() || !visited_.insert(static_cast<std::uint64_t>(id))) {
 			continue;
 		}
 		const int32_t children = node->get_child_count(true);

@@ -14,6 +14,7 @@ add_executable(
     test_fixed_ring.cpp
     test_frame_split.cpp
     test_graph_scale.cpp
+    test_id_set.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
     test_probe_counts.cpp
