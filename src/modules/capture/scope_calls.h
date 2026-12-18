@@ -6,8 +6,8 @@
 
 namespace gubbins::capture {
 
-/// Whether the cost scopes record now: the one switch every begin and end tests first, so a scope costs one branch
-/// while nothing holds the recording (and always while the capture module is off).
+/// Whether the cost scopes record now: the one switch every begin and end tests first, so past its call a scope costs
+/// one branch while nothing holds the recording (and always while the capture module is off).
 inline std::atomic<bool> recording{ false };
 
 /// A begin and an end while recording: what `begin_scope` and `end_scope` call past the switch.

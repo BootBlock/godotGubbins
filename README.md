@@ -34,8 +34,8 @@ ready-made prompt.
   nothing while hidden. A broken sample scene shows it all on a real fault. Projects add guidance
   packs and prompt templates. See [docs/guide.md](docs/guide.md).
 - **Capture** (built, experimental), cost scopes for your own code from GDScript, C# and C++
-  (`GubbinsScope.begin`/`end`, and a header-only helper for other GDExtensions) that cost one branch
-  until something records them, shown on Redline and read by Diagnose's rules as `scope.<name>`;
+  (`GubbinsScope.begin`/`end`, and a header-only helper for other GDExtensions) that, past the
+  engine's call into them, cost one branch until something records them, shown on Redline and read by Diagnose's rules as `scope.<name>`;
   captures of every frame's parts, counters and scope spans on every thread; a hitch recorder that,
   while Redline is open, keeps the frames before and after each spike with their scopes, counters,
   pipeline compiles and scene, and marks it on Redline's graphs; and their export as CSV with

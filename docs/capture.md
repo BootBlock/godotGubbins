@@ -12,7 +12,8 @@ With the Project Setting `gubbins/modules/capture/enabled` off (or `GUBBINS_MODU
 build time) it does nothing at all: no scope records, no capture starts, no file is written, and no
 scope figure resolves (a layout or a rule that names one leaves it out quietly,
 `GubbinsFigures.get_missing_module`), and no board holds the hitch recorder. On, it still does
-nothing until something holds the recording: a scope then costs one branch.
+nothing until something holds the recording: past its call (the engine's call of a bound static
+method from GDScript or C#), a scope then costs one branch.
 
 ## Cost scopes
 
@@ -37,27 +38,34 @@ constant, so nothing is made a call.
 **Recording.** A scope records only while something holds the recording: a capture that records, a
 board or a diagnosis that reads a scope figure, or the hitch recorder (so while a Redline panel or
 overlay is open). While
-nothing holds it, `begin` and `end` test one switch and return. The first holder starts the recording
+nothing holds it, `begin` and `end`, once called, test one switch and return. The first holder starts the recording
 as the next frame ends, so the first frame recorded is whole; the last holder to let go stops it at
 once. `GubbinsScope.is_recording()` says whether it records now.
 
 **While recording**, each name is interned once into a table of 255 names (every later name is
 counted under one shared name, `(other scopes)`, and the first is reported). Each thread is given,
-on its first scope, its own stack of 64 open scopes and its own ring of 16,384 finished spans; that
-is the only lock and allocation its scopes take. The main thread drains every thread's ring once a
-frame, as the sampler closes the frame (no second clock), into each name's time and calls for the
-frame, every thread together. A scope nested in one of its own name adds its call, not its time
-again. Up to 64 threads record at once; a thread that ends gives its place to the next.
+on its first scope, a place with its own stack of 64 open scopes and its own ring of 16,384
+finished spans, made the first time the place is used and kept for the next thread that takes it.
+Up to 64 threads record at once; a thread that ends gives its place back, and a thread refused for
+want of one asks again on its next scope once a place has been given back (until then it records
+nothing and its scopes take no lock). A scope takes a lock only in two cases: a thread's first scope
+(or a refused thread's first after a place is given back), and the first begin of a name, on any
+thread, while the table still keeps new names' keys (512 of them, those past the 255 names
+included); once 512 are kept, every new name counts under `(other scopes)` with no lock. Every other
+begin finds its name with no lock and no allocation. The main thread drains every thread's ring
+once a frame, as the sampler closes the frame (no second clock), into each name's time and calls
+for the frame, every thread together. A scope nested in one of its own name adds its call, not its
+time again.
 
 **Faults never stop the game.** Each is counted (`GubbinsScope.get_faults()`) and reported once:
 
 | Fault | What happens |
 |---|---|
-| `end` with no scope open on its thread | Nothing is closed (`unmatched_ends`). Ends that close scopes begun before the recording started are passed over. |
+| `end` with no scope open on its thread | Nothing is closed. On the main thread, where a recording starts as a frame ends with no scope open, it is counted (`unmatched_ends`). On any other thread it may close a scope begun before the recording started (with the recording's own scopes begun and ended inside it), so it is passed over for the whole recording, never counted. |
 | A scope still open on the main thread as a frame ends | Reported once a name (`left_open`); it is recorded when it ends. |
 | More than 64 scopes open at once on one thread | The deeper ones are not recorded (`too_deep`); their ends are matched. |
 | More than 16,384 spans finished by one thread in one frame | The rest of that frame's are dropped (`dropped_spans`). |
-| More than 64 threads recording at once | The later threads' scopes are not recorded (`threads_refused`). |
+| More than 64 threads recording at once | A thread refused a place records nothing until a place is given back (`threads_refused` counts each refusal). |
 | More than 255 names | Later names are counted under `(other scopes)` (`names_overflowed`). |
 
 `GubbinsScope.get_names()` lists every name interned so far.
@@ -83,8 +91,7 @@ static methods `GubbinsScope.begin` and `GubbinsScope.end` once, on the first sc
 godot-cpp's ClassDB method binds (by the hashes of their signatures), and calls them with no
 `Variant`. Where godotGubbins is not loaded, or was built without its capture module or as another
 version, it warns once and every scope does nothing. `GubbinsScope.is_native_helper_bound()` says
-whether the helper finds the two methods on the running engine. Inside godotGubbins, the same
-`gubbins::Scope` calls the recording directly.
+whether the helper finds the two methods on the running engine.
 
 ## Scope and hitch figures
 
@@ -177,8 +184,9 @@ newest frames whose spans fit; older ones are left out), and the rest to its run
 frame's spans past the pre-roll's half are dropped (the frame kept), and a frame whose spans pass the
 hitch's room ends the hitch before it (`get_dropped_spans()` counts what was dropped). The recorder
 keeps the last `gubbins/capture/hitch_keep` hitches (16), the oldest replaced; their storage is made
-at the first hold and reused, unless a `GubbinsHitch` your code still holds keeps a hitch's frames
-(the slot then takes new storage). `get_hitches()` lists them, oldest first, and `clear()` forgets
+at the first hold and reused, unless a `GubbinsHitch` your code still holds keeps a hitch's frames:
+the slot then takes a spare record, made when the hitch was handed to your code (in the
+announcement or `get_hitches()`), never in a frame's recording. `get_hitches()` lists them, oldest first, and `clear()` forgets
 them; they stay readable after the boards close. Changing a hitch setting takes effect at the next
 hold, and forgets the hitches kept.
 
@@ -187,6 +195,7 @@ hold, and forgets the hitches kept.
 | Getter | What it is |
 |---|---|
 | `get_frame()` | The sampler's count of frames timed at its peak frame. |
+| `get_first_frame()` | The same count at its run's first frame, the frame first judged a hitch. A post-roll cut short by the next hitch ends at that hitch's first frame. |
 | `get_time_s()` | Its peak frame's start, in seconds from the engine's start. |
 | `get_frame_ms()`, `get_work_ms()` | Its peak frame's time and work. |
 | `get_median_frame_ms()`, `get_median_work_ms()` | The medians its first frame was judged against. |
@@ -281,13 +290,16 @@ Screenshots and save data are never written.
 
 ## The proofs
 
-- The intern table and its overflow, nesting and a mismatched end, a full ring, the drain into a
+- The intern table, its overflow and its lookup with no lock once full, the threads' places (a
+  refused thread asking again once a place is given back), nesting, a mismatched end on the main
+  thread and the end of a scope begun before the recording on another, a full ring, the drain into a
   frame's totals on fed times, the figures' windows, the capture's full stop, the CSV's columns, and
   the trace's events, their order and their fields (`tests/native/test_scope_names.cpp`,
-  `test_thread_scopes.cpp`, `test_scope_totals.cpp`, `test_capture_record.cpp`,
-  `test_capture_export.cpp`); the hitch detection on fed frames (the warm-up, the factor and the
-  floor, the median of the frames before), and the hitch log's pre-roll and post-roll bounds, runs as
-  one hitch, recovery, the slots' replacement, the top scopes and the counters that changed
+  `test_thread_places.cpp`, `test_thread_scopes.cpp`, `test_scope_totals.cpp`,
+  `test_capture_record.cpp`, `test_capture_export.cpp`); the hitch detection on fed frames (the
+  warm-up, the factor and the floor, the median of the frames before, on a window the frame would
+  tip), and the hitch log's pre-roll and post-roll bounds, runs as one hitch, recovery, the slots'
+  replacement and their spare records, the top scopes and the counters that changed
   (`test_hitch_detector.cpp`, `test_hitch_log.cpp`).
 - The trace check's own tests (`tools/tests/test_trace_check.py`); CI runs the check on the trace the
   sample project's checks write.
@@ -298,18 +310,23 @@ Screenshots and save data are never written.
   redacted (a scope's name that is an absolute path among them); the hitch recorder held only while a
   panel or overlay is open and its setting is on; a planted spike (one frame of `OS.delay_msec(150)`
   inside a named scope, after the warm-up, headless) caught with its scope as the top scope, its
-  scene, its pre-roll and post-roll, marked on the panel's graph with a tooltip naming it, and
+  scene, its pre-roll and post-roll (one cut short only where the next hitch's first frame is its
+  last), marked on the panel's graph with a tooltip naming it, and
   exported (CI runs the trace check on its trace too); and, run with Capture switched off, that
   nothing records, holds or writes.
 
 ## Its cost
 
 What Capture costs a game is **not yet measured** for this version. Off, or on and not held, a scope
-costs one branch (and, from native code outside godotGubbins, the two calls into the engine that
-reach it). While recording, a scope reads the engine's clock twice and writes one span into its
-thread's ring, with no lock and no allocation after its thread's first scope; the main thread drains
-the rings once a frame. A capture reads its counters once a frame and allocates nothing after it
-starts. The hitch recorder, while a panel or overlay is open, records the scopes as a capture does,
-reads the counters and judges each frame against the medians (two histogram reads), and allocates
-nothing in a frame after its first hold; a hitch recorded costs a deferred call and its copy of the
-pre-roll. An export runs on a worker thread.
+costs its call and then one branch: the call is the engine's (a bound static method called from
+GDScript or C#, or, from native code outside godotGubbins, the two calls into the engine the helper
+makes). While recording, a scope reads the engine's clock twice and writes one span into its
+thread's ring; it takes a lock or allocates only as the recording section above says (a thread's
+first scope, a name's first begin). The main thread drains the rings once a frame. A capture reads
+its counters once a frame and allocates nothing after it starts. The hitch recorder, while a panel
+or overlay is open, records the scopes as a capture does, reads the counters and judges each frame
+against the medians (two histogram reads); its recording of a frame allocates nothing after its
+first hold, a hitch's copy of the pre-roll included (a slot whose hitch your code holds takes the
+spare made for it). A hitch recorded
+costs a deferred call, which makes the `GubbinsHitch` it hands out and, for each hitch your code
+holds, a spare record. An export runs on a worker thread.
