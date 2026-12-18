@@ -1,14 +1,14 @@
 ## Headless checks of the staged addon. Exit code 0 when every check passes, 1 otherwise.
 ## Run: godot --headless --path project --script res://tests/run_tests.gd [-- --expect-stale] [-- --redline-off]
-## [-- --diagnose-off] [-- --guide-off] [-- --capture-off] [-- --trace-out=<path>] [-- --hitch-trace-out=<path>]
-## [-- --update-golden]
+## [-- --diagnose-off] [-- --guide-off] [-- --capture-off] [-- --counters-off] [-- --trace-out=<path>]
+## [-- --hitch-trace-out=<path>] [-- --update-golden]
 ## With --expect-stale, the library must report itself stale (CI runs it after corrupting the
 ## recorded hashes, to prove the check can fail). With --redline-off, Redline must be switched off (CI runs it with an
 ## override.cfg that turns its module off, to prove a switched-off module does nothing). With --diagnose-off, the same
-## for Diagnose, with --guide-off for Guide, and with --capture-off for Capture. With --trace-out=<path>, the Chrome trace
-## a capture check writes is also copied to <path>, for tools/trace_check.py, and with --hitch-trace-out=<path> the trace of
-## the planted hitch. With --update-golden, the golden prompts (tests/prompts/) are written
-## afresh rather than checked, for their diff to be reviewed.
+## for Diagnose, with --guide-off for Guide, with --capture-off for Capture, and with --counters-off for Counters.
+## With --trace-out=<path>, the Chrome trace a capture check writes is also copied to <path>, for tools/trace_check.py,
+## and with --hitch-trace-out=<path> the trace of the planted hitch. With --update-golden, the golden prompts
+## (tests/prompts/) are written afresh rather than checked, for their diff to be reviewed.
 ##
 ## Each check_*.gd file under res://tests/ is a group: a RefCounted with a run(checks, tree) method,
 ## which may await frames. The groups load only once the library is, since they name its classes.

@@ -1,7 +1,8 @@
 ## Redline, the panel and the overlay. The regressions each check catches: a hidden or disabled board that still
 ## processes, holds a probe, polls a source or leaves a frame signal connected (zero work while hidden); a shipped
 ## preset that names a figure no one knows; a board that shapes text when nothing it shows changed; a panel or overlay
-## that allocates while its values hold still, or grows over a minute's soak of changing values; a board that
+## that allocates while its values hold still (in the engine's memory, or natively, in the process's private bytes),
+## or grows over a minute's soak of changing values; a board that
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
 ## row again instead of its glyph batch; a board whose glyph layers pile up as it is restyled (text that keeps a layer
@@ -21,6 +22,10 @@ const STILL_FRAMES := 600
 const SOAK_HALF_SECONDS := 30.0
 ## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
 const SOAK_SETTLE_BYTES := 4096
+## What the process's private bytes may grow by over the still window past the control's: one page, the granule the
+## system commits memory in, so a step the allocator took in either window is no failure but a board's allocating a
+## frame is.
+const PRIVATE_PAGE_BYTES := 4096
 ## The wide source's rows and rate: few dues, many rows each, so a burst would show.
 const WIDE_ROWS := 12
 const WIDE_RATE_HZ := 4.0
@@ -113,13 +118,14 @@ func run(checks: Checks, tree: SceneTree) -> void:
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
 ## it lasted, the first frame (from 1) at which the object count moved (0 when it held), and the change of the object
-## count and of the engine's static memory. The baseline is taken inside this coroutine, after its first wait: a
+## count, of the engine's static memory and of the process's private bytes (Counters', `-1` where it does not run). The baseline is taken inside this coroutine, after its first wait: a
 ## waiting coroutine is itself an object (its GDScriptFunctionState), so a baseline taken by its caller before the call
 ## would count it.
 func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	await tree.process_frame
 	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
 	var memory := OS.get_static_memory_usage()
+	var private_bytes := _private_bytes()
 	var started := Time.get_ticks_usec()
 	var moved_at := 0
 	var frames := 0
@@ -133,7 +139,13 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 		"moved_at": moved_at,
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT) - objects,
 		"memory": OS.get_static_memory_usage() - memory,
+		"private": _private_bytes() - private_bytes if private_bytes >= 0 else -1,
 	}
+
+
+## The process's private bytes now, or -1 where Counters does not run (or cannot read them here).
+static func _private_bytes() -> int:
+	return GubbinsCounters.private_bytes_now() if GubbinsModules.is_enabled("counters") else -1
 
 
 func _check_presets(checks: Checks) -> void:
@@ -236,6 +248,10 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 			control + "the count first moved at frame %d)" % watched.moved_at)
 	if OS.is_debug_build():
 		checks.expect_eq(watched.memory, control.memory, "values that hold still allocate nothing beyond the control")
+	# The native allocations the engine's memory does not count; left out quietly where Counters does not run.
+	if watched.private >= 0 and control.private >= 0:
+		checks.expect(watched.private <= control.private + PRIVATE_PAGE_BYTES, "values that hold still grow the "
+				+ "process's private bytes no more than the control (%d, control %d)" % [watched.private, control.private])
 	_hide_boards(boards, &"still")
 
 
