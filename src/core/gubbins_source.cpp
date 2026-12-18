@@ -25,6 +25,8 @@ void GubbinsRowSpec::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_precision"), &GubbinsRowSpec::get_precision);
 	ClassDB::bind_method(D_METHOD("set_budget_figure", "figure"), &GubbinsRowSpec::set_budget_figure);
 	ClassDB::bind_method(D_METHOD("get_budget_figure"), &GubbinsRowSpec::get_budget_figure);
+	ClassDB::bind_method(D_METHOD("set_frame_part", "part"), &GubbinsRowSpec::set_frame_part);
+	ClassDB::bind_method(D_METHOD("get_frame_part"), &GubbinsRowSpec::get_frame_part);
 
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "id"), "set_id", "get_id");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "label_key"), "set_label_key", "get_label_key");
@@ -35,6 +37,8 @@ void GubbinsRowSpec::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "precision", godot::PROPERTY_HINT_RANGE, "0,6"), "set_precision",
 			"get_precision");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "budget_figure"), "set_budget_figure", "get_budget_figure");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "frame_part", godot::PROPERTY_HINT_ENUM, "None,Physics,Process,Draw"),
+			"set_frame_part", "get_frame_part");
 
 	BIND_ENUM_CONSTANT(UNIT_NONE);
 	BIND_ENUM_CONSTANT(UNIT_MILLISECONDS);
@@ -42,6 +46,10 @@ void GubbinsRowSpec::_bind_methods() {
 	BIND_ENUM_CONSTANT(UNIT_BYTES);
 	BIND_ENUM_CONSTANT(UNIT_PERCENT);
 	BIND_ENUM_CONSTANT(UNIT_FRAMES_PER_SECOND);
+	BIND_ENUM_CONSTANT(FRAME_PART_NONE);
+	BIND_ENUM_CONSTANT(FRAME_PART_PHYSICS);
+	BIND_ENUM_CONSTANT(FRAME_PART_PROCESS);
+	BIND_ENUM_CONSTANT(FRAME_PART_DRAW);
 }
 
 void GubbinsSource::_bind_methods() {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -17,9 +18,11 @@
 #include "core/draw/glyph_batch.h"
 #include "core/draw/graph_strip.h"
 #include "core/draw/text_cell.h"
+#include "core/figures/bound_by_feed.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_probes.h"
+#include "core/logic/bands.h"
 #include "core/logic/graph_scale.h"
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
@@ -28,8 +31,8 @@
 
 namespace gubbins {
 
-/// What the panel and the overlay share: a list of figures shown as rows (a value, a graph or a heading), read at each
-/// figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
+/// What the panel and the overlay share: a list of figures shown as rows (a value, a graph, a heading or a text such as
+/// "Bound by"), read at each figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
 /// (`draw::GlyphBatch`, a canvas item a glyph texture however many rows there are) and its graphs in an item each
 /// sharing one material (`draw::GraphMaterial`), so the engine draws a board in a few batches whatever its rows.
 ///
@@ -157,6 +160,9 @@ protected:
 	float widest_label() const;
 	/// The width a value takes at most, in the board's style.
 	float value_width() const { return value_width_; }
+	/// The width the value column needs: a value's, or the widest text a text row has shown (which only grows, so a
+	/// verdict that changes never makes the board jump back and forth).
+	float column_width() const { return std::max(value_width_, widest_text_); }
 	std::vector<Row> &rows() { return rows_; }
 	const std::vector<Row> &rows() const { return rows_; }
 	const godot::Ref<GubbinsHost> &host() const { return host_; }
@@ -175,6 +181,8 @@ private:
 		std::vector<godot::Ref<GubbinsSource>> sources;
 		logic::RefreshSpread spread;
 		std::size_t cursor = 0;
+		/// Whether a due of the group samples the board's "Bound by" feed (it holds a row that reads it).
+		bool feeds_bound_by = false;
 	};
 	/// Refreshes the next `count` rows in view of `group`, from its cursor on.
 	void refresh_next(RateGroup &group, std::size_t count, const FigureContext &reading);
@@ -193,6 +201,10 @@ private:
 	void on_host_changed();
 	void relay_pins_changed();
 	void refresh_value(Row &row, const FigureContext &context);
+	/// Shows a text row's text (the "Bound by" verdict), right-aligned in its row.
+	void refresh_text(Row &row);
+	/// The colour of a value in `band`, or that of `fallback` in none.
+	const godot::Color &band_colour(logic::Band band, PaletteRole fallback) const;
 	void refresh_graph(Row &row);
 	FigureContext context() const;
 	/// Sends the text written since the last flush.
@@ -213,6 +225,8 @@ private:
 	godot::Ref<GubbinsProbes> probes_;
 	godot::Ref<GubbinsSampler> sampler_;
 	godot::RID render_time_viewport_;
+	/// The "Bound by" verdict the board feeds, while a row reads it.
+	std::optional<BoundByFeed> bound_by_;
 	std::int64_t sources_revision_ = -1;
 
 	draw::TextStyle style_;
@@ -221,6 +235,7 @@ private:
 	float ui_scale_ = 1.0f;
 	float line_height_ = 0.0f;
 	float value_width_ = 0.0f;
+	float widest_text_ = 0.0f;
 
 	logic::SelfTime self_time_;
 	std::int64_t last_self_usec_ = 0;
@@ -230,6 +245,8 @@ private:
 	bool built_ = false;
 	// Set while `resize_to` resizes the board, so its own resize does not lay it out a second time.
 	bool resizing_self_ = false;
+	// Set when a text row grew past the column, so the board lays out again at the end of the frame.
+	bool relayout_ = false;
 	bool dirty_ = true;
 };
 

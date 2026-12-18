@@ -1,7 +1,9 @@
 # Modules: each is a folder of sources compiled into the one library, switched at build time by the CMake option
 # GUBBINS_MODULE_<NAME> (on by default) and at run time by the Project Setting gubbins/modules/<name>/enabled.
 #
-#   gubbins_module(<name> [REQUIRED] [DEPENDS <module>...] SOURCES <file>...)
+#   gubbins_module(<name> [REQUIRED] [DEPENDS <module>...] [LIBRARIES <target>...] SOURCES <file>...)
+#
+# LIBRARIES are linked into the library with the module (its engine-free logic, say), and only when it is built.
 #
 # A REQUIRED module (the core) has no switch. A module is declared after every module it depends on, and configuring
 # fails when a module is on and one it depends on is off, so a module is never built without what it needs. Each
@@ -9,7 +11,7 @@
 # the modules built, which the library reads.
 
 function(gubbins_module NAME)
-    cmake_parse_arguments(PARSE_ARGV 1 ARG "REQUIRED" "" "DEPENDS;SOURCES")
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "REQUIRED" "" "DEPENDS;LIBRARIES;SOURCES")
     string(TOUPPER "${NAME}" upper)
     if(ARG_REQUIRED)
         set(enabled ON)
@@ -31,6 +33,9 @@ function(gubbins_module NAME)
         endif()
     endforeach()
     target_sources(gubbins PRIVATE ${ARG_SOURCES})
+    if(ARG_LIBRARIES)
+        target_link_libraries(gubbins PRIVATE ${ARG_LIBRARIES})
+    endif()
     set_property(GLOBAL APPEND PROPERTY GUBBINS_MODULES "${NAME}")
 endfunction()
 

@@ -36,6 +36,7 @@ protected:
 	GDVIRTUAL0RC(godot::StringName, _tier_name)
 	GDVIRTUAL0RC(godot::Dictionary, _memory_pressure)
 	GDVIRTUAL0RC(double, _frame_cap_ms)
+	GDVIRTUAL0RC(godot::String, _frame_cap_name)
 
 public:
 	/// The path of the shipped budgets the default host reads.
@@ -63,12 +64,19 @@ public:
 	godot::StringName tier_name() const;
 
 	/// How far the game is short of memory: `system_shortfall` and `video_shortfall`, in bytes (0 for none). Default:
-	/// both 0, as the suite knows no budget of the game's.
+	/// both 0, as the suite knows no budget of the game's. It may also give the figures "Bound by" shows of a shortfall:
+	/// `available_bytes` (the memory left to allocate; the machine's own reading when absent), `video_used_bytes` and
+	/// `video_bytes` (the card's memory in use and its size).
 	godot::Dictionary memory_pressure() const;
 
 	/// The shortest frame the game is held to, in milliseconds, or 0 when uncapped. Default: the longer of the frame
 	/// cap (`Engine.max_fps`) and, with vertical sync on, the main screen's refresh interval.
 	double frame_cap_ms() const;
+
+	/// What holds the frame to `frame_cap_ms`, in the player's language, as "Bound by" names it ("Held by VSync at 144
+	/// FPS"). Default: "VSync" where the vertical sync's interval is the longer, else "the frame cap", each through
+	/// `translate`.
+	godot::String frame_cap_name() const;
 
 	/// The band of `value` for `figure` at the tier in force (`tier_name`), against `budget`, with the warning share of
 	/// the host's `budgets`; BAND_NONE when the figure has no budget.

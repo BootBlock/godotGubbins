@@ -1,0 +1,113 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/core/object_id.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+
+#include "core/gubbins_host.h"
+#include "core/gubbins_probes.h"
+#include "core/logic/probe_counts.h"
+#include "modules/diagnose/gubbins_finding.h"
+#include "modules/diagnose/gubbins_rule.h"
+#include "modules/diagnose/gubbins_scripted_metrics.h"
+#include "modules/diagnose/live_metrics.h"
+#include "modules/diagnose/logic/rule_engine.h"
+
+namespace gubbins {
+
+/// The rules engine at work on the running game: it loads the rules that apply (the core pack, the project's packs of
+/// `gubbins/rules/packs`, with the overrides of `gubbins/rules/overrides`, filtered by renderer, platform and engine
+/// version), compiles each trigger and cost once, and, while held, evaluates every rule once a diagnose window
+/// (`INTERVAL_USEC`) over the window's metrics. A finding is raised when its rule's trigger has held for its sustain
+/// window and resolved when it has not held for as long; each is emitted (`finding_raised`, `finding_resolved`) and the
+/// standing ones are ranked by what they cost (`get_findings`).
+///
+/// It is held like a probe (`acquire`, `release`): the first holder starts it and the last stops it. Unheld, or with the
+/// diagnose module off, it does nothing at all: no frame signal, no probe, no source shown. Held, it connects to the
+/// scene tree's process frame and holds only what its rules' metrics need.
+///
+/// A test or a tool gives it `rules` of its own in place of the packs, and `metrics` (a `GubbinsScriptedMetrics`) in
+/// place of the live ones, and calls `evaluate` with times of its own.
+class GubbinsDiagnosis : public godot::RefCounted {
+	GDCLASS(GubbinsDiagnosis, godot::RefCounted)
+
+protected:
+	static void _bind_methods();
+
+public:
+	/// The module whose switch turns every diagnosis off.
+	static constexpr const char *MODULE = "diagnose";
+	/// The diagnose window: the span each evaluation covers, in microseconds.
+	static constexpr int64_t INTERVAL_USEC = 1'000'000;
+
+	~GubbinsDiagnosis() override;
+
+	/// Holds it working: the first holder starts it. False (and nothing done) while the diagnose module is off.
+	bool acquire();
+	/// Lets go of it; the last holder stops it, leaving no work behind.
+	void release();
+	/// Whether a holder keeps it working.
+	bool is_held() const { return holders_.on(); }
+
+	/// Loads and compiles the rules again now (it loads them itself before its first evaluation, and again when the
+	/// sources registered, its host, or its own `rules` or `metrics` change).
+	void reload();
+	/// Evaluates every rule over the window from the last evaluation to `now_usec` (a `Time.get_ticks_usec` reading,
+	/// or a test's own time), raising and resolving findings. Does nothing while the module is off.
+	void evaluate(int64_t now_usec);
+
+	/// The standing findings, costliest first.
+	godot::TypedArray<GubbinsFinding> get_findings() const;
+	/// The ids of the rules loaded, in their order. Like the two below, it loads the rules first if they are not loaded
+	/// or are out of date (while the module runs).
+	godot::PackedStringArray get_rule_ids();
+	/// The ids of the rules left out as off or not applying here.
+	godot::PackedStringArray get_skipped_ids();
+	/// Each fault of the last load, one line each: the rule's id, the field, the column and the reason.
+	godot::PackedStringArray get_problems();
+
+	/// The rules it loads in place of the packs (none: the packs).
+	void set_rules(const godot::TypedArray<GubbinsRule> &rules);
+	godot::TypedArray<GubbinsRule> get_rules() const { return rules_; }
+	/// The metrics it reads in place of the live ones (null: the live ones).
+	void set_metrics(const godot::Ref<GubbinsScriptedMetrics> &metrics);
+	godot::Ref<GubbinsScriptedMetrics> get_metrics() const { return metrics_; }
+	/// The probes the live metrics hold through: the game's shared set unless a test gives its own.
+	void set_probes(const godot::Ref<GubbinsProbes> &probes);
+	godot::Ref<GubbinsProbes> get_probes() const { return probes_; }
+
+private:
+	MetricFeed &feed();
+	void ensure_loaded();
+	void start();
+	void stop();
+	void on_frame();
+	void on_host_changed();
+
+	godot::TypedArray<GubbinsRule> rules_;
+	godot::Ref<GubbinsScriptedMetrics> metrics_;
+	godot::Ref<GubbinsProbes> probes_;
+	godot::Ref<GubbinsHost> host_;
+	LiveMetrics live_;
+	diagnose::RuleEngine engine_;
+	/// Each loaded rule's resource and its standing finding (null while none), in the engine's order.
+	std::vector<godot::Ref<GubbinsRule>> loaded_rules_;
+	std::vector<godot::Ref<GubbinsFinding>> findings_;
+	std::vector<diagnose::LoadProblem> problems_;
+	/// One value a metric slot, written each evaluation in place.
+	std::vector<double> values_;
+	logic::ProbeCount holders_;
+	godot::ObjectID tree_id_;
+	int64_t window_start_usec_ = -1;
+	int64_t next_due_usec_ = 0;
+	int64_t sources_revision_ = -1;
+	bool loaded_ = false;
+	bool stale_ = true;
+};
+
+} // namespace gubbins

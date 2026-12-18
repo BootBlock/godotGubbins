@@ -1,0 +1,319 @@
+#include "modules/diagnose/gubbins_diagnosis.h"
+
+#include <cstddef>
+#include <limits>
+#include <utility>
+
+#include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/time.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/error_macros.hpp>
+#include <godot_cpp/variant/callable_method_pointer.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+
+#include "core/changed_signal.h"
+#include "core/figures/figure_catalogue.h"
+#include "core/gubbins_modules.h"
+#include "core/text.h"
+#include "modules/diagnose/rule_packs.h"
+
+namespace gubbins {
+
+namespace {
+
+const char *const SIGNAL_RAISED = "finding_raised";
+const char *const SIGNAL_RESOLVED = "finding_resolved";
+const char *const SIGNAL_PROCESS = "process_frame";
+
+int64_t now_usec() {
+	return static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+}
+
+} // namespace
+
+void GubbinsDiagnosis::_bind_methods() {
+	using godot::ClassDB;
+	using godot::D_METHOD;
+	using godot::PropertyInfo;
+	using godot::Variant;
+	ClassDB::bind_method(D_METHOD("acquire"), &GubbinsDiagnosis::acquire);
+	ClassDB::bind_method(D_METHOD("release"), &GubbinsDiagnosis::release);
+	ClassDB::bind_method(D_METHOD("is_held"), &GubbinsDiagnosis::is_held);
+	ClassDB::bind_method(D_METHOD("reload"), &GubbinsDiagnosis::reload);
+	ClassDB::bind_method(D_METHOD("evaluate", "now_usec"), &GubbinsDiagnosis::evaluate);
+	ClassDB::bind_method(D_METHOD("get_findings"), &GubbinsDiagnosis::get_findings);
+	ClassDB::bind_method(D_METHOD("get_rule_ids"), &GubbinsDiagnosis::get_rule_ids);
+	ClassDB::bind_method(D_METHOD("get_skipped_ids"), &GubbinsDiagnosis::get_skipped_ids);
+	ClassDB::bind_method(D_METHOD("get_problems"), &GubbinsDiagnosis::get_problems);
+	ClassDB::bind_method(D_METHOD("set_rules", "rules"), &GubbinsDiagnosis::set_rules);
+	ClassDB::bind_method(D_METHOD("get_rules"), &GubbinsDiagnosis::get_rules);
+	ClassDB::bind_method(D_METHOD("set_metrics", "metrics"), &GubbinsDiagnosis::set_metrics);
+	ClassDB::bind_method(D_METHOD("get_metrics"), &GubbinsDiagnosis::get_metrics);
+	ClassDB::bind_method(D_METHOD("set_probes", "probes"), &GubbinsDiagnosis::set_probes);
+	ClassDB::bind_method(D_METHOD("get_probes"), &GubbinsDiagnosis::get_probes);
+
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "rules", godot::PROPERTY_HINT_ARRAY_TYPE, "GubbinsRule"), "set_rules",
+			"get_rules");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "metrics", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsScriptedMetrics",
+						 godot::PROPERTY_USAGE_NONE),
+			"set_metrics", "get_metrics");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "probes", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsProbes",
+						 godot::PROPERTY_USAGE_NONE),
+			"set_probes", "get_probes");
+
+	ADD_SIGNAL(godot::MethodInfo(SIGNAL_RAISED,
+			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
+	ADD_SIGNAL(godot::MethodInfo(SIGNAL_RESOLVED,
+			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
+	BIND_CONSTANT(INTERVAL_USEC);
+}
+
+GubbinsDiagnosis::~GubbinsDiagnosis() {
+	if (holders_.on()) {
+		holders_.clear();
+		stop();
+	}
+}
+
+MetricFeed &GubbinsDiagnosis::feed() {
+	if (metrics_.is_valid()) {
+		return *metrics_.ptr();
+	}
+	return live_;
+}
+
+bool GubbinsDiagnosis::acquire() {
+	if (!GubbinsModules::is_active(MODULE)) {
+		return false;
+	}
+	if (holders_.acquire() == logic::ProbeChange::TURNED_ON) {
+		start();
+	}
+	return true;
+}
+
+void GubbinsDiagnosis::release() {
+	const logic::ProbeChange change = holders_.release();
+	ERR_FAIL_COND_MSG(change == logic::ProbeChange::UNBALANCED,
+			"GubbinsDiagnosis: release was called more often than acquire.");
+	if (change == logic::ProbeChange::TURNED_OFF) {
+		stop();
+	}
+}
+
+void GubbinsDiagnosis::start() {
+	ensure_loaded();
+	feed().hold(true);
+	listen_to_changed(host_, callable_mp(this, &GubbinsDiagnosis::on_host_changed), true);
+	godot::SceneTree *tree = godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
+	if (tree != nullptr) {
+		tree->connect(SIGNAL_PROCESS, callable_mp(this, &GubbinsDiagnosis::on_frame));
+		tree_id_ = godot::ObjectID(tree->get_instance_id());
+	}
+	const int64_t now = now_usec();
+	window_start_usec_ = now;
+	next_due_usec_ = now + INTERVAL_USEC;
+}
+
+void GubbinsDiagnosis::stop() {
+	if (godot::Object *tree = godot::ObjectDB::get_instance(tree_id_)) {
+		tree->disconnect(SIGNAL_PROCESS, callable_mp(this, &GubbinsDiagnosis::on_frame));
+	}
+	tree_id_ = godot::ObjectID();
+	listen_to_changed(host_, callable_mp(this, &GubbinsDiagnosis::on_host_changed), false);
+	feed().hold(false);
+}
+
+void GubbinsDiagnosis::on_host_changed() {
+	stale_ = true;
+}
+
+void GubbinsDiagnosis::on_frame() {
+	const int64_t now = now_usec();
+	ensure_loaded();
+	feed().tick(now);
+	if (now >= next_due_usec_) {
+		// Kept to the schedule, unless a pause left it a whole window behind.
+		next_due_usec_ = now - next_due_usec_ >= INTERVAL_USEC ? now + INTERVAL_USEC : next_due_usec_ + INTERVAL_USEC;
+		evaluate(now);
+	}
+}
+
+void GubbinsDiagnosis::ensure_loaded() {
+	if (!GubbinsModules::is_active(MODULE)) {
+		return;
+	}
+	if (!loaded_ || stale_ || sources_revision_ != figure_sources_revision()) {
+		reload();
+	}
+}
+
+void GubbinsDiagnosis::reload() {
+	loaded_ = true;
+	stale_ = false;
+	sources_revision_ = figure_sources_revision();
+	const bool held = holders_.on();
+	// The host whose budgets, labels and changes the rules read, listened to only while held.
+	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+	rebind_changed(host_, host, callable_mp(this, &GubbinsDiagnosis::on_host_changed), held);
+
+	CollectedRules collected;
+	if (rules_.is_empty()) {
+		collected = collect_rules(configured_packs());
+	} else {
+		for (int64_t index = 0; index < rules_.size(); ++index) {
+			const godot::Ref<GubbinsRule> rule = rules_[index];
+			if (rule.is_valid()) {
+				collected.rules.push_back(rule);
+			}
+		}
+	}
+	problems_ = std::move(collected.problems);
+	const diagnose::RuleOverrides overrides = configured_overrides(problems_);
+	std::vector<diagnose::RuleSpec> specs;
+	specs.reserve(collected.rules.size());
+	for (const godot::Ref<GubbinsRule> &rule : collected.rules) {
+		specs.push_back(rule->to_spec());
+	}
+
+	MetricFeed &metrics = feed();
+	metrics.hold(false);
+	metrics.clear_slots();
+	live_.set_host(host_);
+	live_.set_probes(probes_);
+	diagnose::RuleEngine loaded;
+	loaded.load(specs, overrides, current_environment(collected.rules), metrics, INTERVAL_USEC);
+	loaded.carry_from(engine_);
+
+	// Each rule's resource (the last of its id, as the engine keeps the last) and its standing finding, carried over.
+	std::vector<godot::Ref<GubbinsRule>> resources(loaded.rule_count());
+	std::vector<godot::Ref<GubbinsFinding>> findings(loaded.rule_count());
+	for (std::size_t index = 0; index < loaded.rule_count(); ++index) {
+		const godot::String id = string_of(loaded.rule(index).id);
+		for (const godot::Ref<GubbinsRule> &rule : collected.rules) {
+			if (rule->get_id() == id) {
+				resources[index] = rule;
+			}
+		}
+		const std::optional<std::size_t> before = engine_.find(loaded.rule(index).id);
+		if (before.has_value() && *before < findings_.size() && loaded.rule(index).sustain.raised()) {
+			findings[index] = findings_[*before];
+		}
+	}
+	engine_ = std::move(loaded);
+	loaded_rules_ = std::move(resources);
+	findings_ = std::move(findings);
+	values_.assign(metrics.slot_count(), std::numeric_limits<double>::quiet_NaN());
+	problems_.insert(problems_.end(), engine_.problems().begin(), engine_.problems().end());
+	for (const diagnose::LoadProblem &problem : problems_) {
+		ERR_PRINT("godotGubbins: a rule did not load: " + string_of(problem.message()));
+	}
+	if (held) {
+		metrics.hold(true);
+	}
+}
+
+void GubbinsDiagnosis::evaluate(int64_t now) {
+	if (!GubbinsModules::is_active(MODULE)) {
+		return;
+	}
+	ensure_loaded();
+	if (window_start_usec_ < 0) {
+		window_start_usec_ = now - INTERVAL_USEC;
+	}
+	MetricFeed &metrics = feed();
+	metrics.read(values_, now);
+	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
+	window_start_usec_ = now;
+	// The state changes first, then the signals, so a listener that reloads or lets go finds it whole.
+	std::vector<std::pair<const char *, godot::Ref<GubbinsFinding>>> emitted;
+	for (const diagnose::RuleEvent &event : events) {
+		const diagnose::CompiledRule &rule = engine_.rule(event.rule);
+		if (event.change == diagnose::FindingChange::RAISED) {
+			const godot::Ref<GubbinsRule> &resource = loaded_rules_[event.rule];
+			godot::Dictionary evidence;
+			const godot::PackedStringArray ids = resource.is_valid() ? resource->get_evidence() : godot::PackedStringArray();
+			for (std::size_t slot = 0; slot < rule.evidence_values.size() && static_cast<int64_t>(slot) < ids.size();
+					++slot) {
+				evidence[ids[static_cast<int64_t>(slot)]] = rule.evidence_values[slot];
+			}
+			findings_[event.rule] = GubbinsFinding::raised(string_of(rule.id), resource,
+					static_cast<GubbinsRule::Severity>(rule.severity), rule.cost_ms, evidence, now);
+			emitted.emplace_back(SIGNAL_RAISED, findings_[event.rule]);
+		} else if (event.change == diagnose::FindingChange::RESOLVED && findings_[event.rule].is_valid()) {
+			findings_[event.rule]->resolve(now);
+			emitted.emplace_back(SIGNAL_RESOLVED, findings_[event.rule]);
+			findings_[event.rule].unref();
+		}
+	}
+	for (std::size_t index = 0; index < findings_.size(); ++index) {
+		if (findings_[index].is_valid()) {
+			findings_[index]->set_cost_ms(engine_.rule(index).cost_ms);
+		}
+	}
+	for (const auto &[signal, finding] : emitted) {
+		emit_signal(signal, finding);
+	}
+}
+
+godot::TypedArray<GubbinsFinding> GubbinsDiagnosis::get_findings() const {
+	godot::TypedArray<GubbinsFinding> ranked;
+	for (const std::size_t index : engine_.ranked()) {
+		if (index < findings_.size() && findings_[index].is_valid()) {
+			ranked.push_back(findings_[index]);
+		}
+	}
+	return ranked;
+}
+
+godot::PackedStringArray GubbinsDiagnosis::get_rule_ids() {
+	ensure_loaded();
+	godot::PackedStringArray ids;
+	for (std::size_t index = 0; index < engine_.rule_count(); ++index) {
+		ids.push_back(string_of(engine_.rule(index).id));
+	}
+	return ids;
+}
+
+godot::PackedStringArray GubbinsDiagnosis::get_skipped_ids() {
+	ensure_loaded();
+	godot::PackedStringArray ids;
+	for (const std::string &id : engine_.skipped()) {
+		ids.push_back(string_of(id));
+	}
+	return ids;
+}
+
+godot::PackedStringArray GubbinsDiagnosis::get_problems() {
+	ensure_loaded();
+	godot::PackedStringArray lines;
+	for (const diagnose::LoadProblem &problem : problems_) {
+		lines.push_back(string_of(problem.message()));
+	}
+	return lines;
+}
+
+void GubbinsDiagnosis::set_rules(const godot::TypedArray<GubbinsRule> &rules) {
+	rules_ = rules;
+	stale_ = true;
+}
+
+void GubbinsDiagnosis::set_metrics(const godot::Ref<GubbinsScriptedMetrics> &metrics) {
+	if (metrics == metrics_) {
+		return;
+	}
+	feed().hold(false);
+	metrics_ = metrics;
+	stale_ = true;
+	if (holders_.on()) {
+		reload();
+	}
+}
+
+void GubbinsDiagnosis::set_probes(const godot::Ref<GubbinsProbes> &probes) {
+	ERR_FAIL_COND_MSG(holders_.on(), "GubbinsDiagnosis: set the probes while it is not held.");
+	probes_ = probes;
+}
+
+} // namespace gubbins

@@ -6,8 +6,8 @@
 
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
 
+#include "core/project_setting.h"
 #include "core/text.h"
 
 namespace gubbins {
@@ -40,20 +40,6 @@ const std::array<logic::ModuleInfo, MODULE_COUNT> &infos() {
 std::optional<logic::ModuleRegistry> &registry() {
 	static std::optional<logic::ModuleRegistry> held;
 	return held;
-}
-
-/// Adds the switch of a module to the Project Settings, on by default, kept as a project sets it.
-void add_switch(const godot::String &setting) {
-	godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
-	if (!settings->has_setting(setting)) {
-		settings->set_setting(setting, true);
-	}
-	settings->set_initial_value(setting, true);
-	settings->set_restart_if_changed(setting, true);
-	godot::Dictionary info;
-	info["name"] = setting;
-	info["type"] = godot::Variant::BOOL;
-	settings->add_property_info(info);
 }
 
 } // namespace
@@ -97,7 +83,8 @@ void GubbinsModules::load() {
 	for (const ModuleDefinition *definition : DEFINITIONS) {
 		definition->register_classes();
 		if (definition->info.switchable) {
-			add_switch(setting_of(definition->info.name));
+			// On by default, kept as a project sets it, read as the library loads.
+			declare_setting(setting_of(definition->info.name), true, true);
 		}
 	}
 	registry().emplace(infos());

@@ -143,6 +143,7 @@ void GubbinsSampler::record(const logic::FrameParts &frame) {
 	for (const AttachedRun &attached : runs_) {
 		attached.run->run().add(static_cast<float>(value_of(frame, attached.part)));
 	}
+	totals_.add(frame);
 	++frames_timed_;
 }
 

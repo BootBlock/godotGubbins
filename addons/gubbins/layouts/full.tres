@@ -2,7 +2,7 @@
 
 [sub_resource type="GubbinsLayoutTab" id="overview"]
 title_key = &"Overview"
-items = PackedStringArray("heading.timing", "fps", "frame.mean", "frame.low_1", "frame.p99", "work.mean", "gpu", "graph.frame", "physics.mean", "process.mean", "draw.mean", "graph.parts", "heading.memory", "static_memory", "video_memory", "machine_in_use")
+items = PackedStringArray("heading.timing", "bound_by", "fps", "frame.mean", "frame.low_1", "frame.p99", "work.mean", "gpu", "graph.frame", "physics.mean", "process.mean", "draw.mean", "graph.parts", "heading.memory", "static_memory", "video_memory", "machine_in_use")
 
 [sub_resource type="GubbinsLayoutTab" id="frames"]
 title_key = &"Frames"

@@ -6,9 +6,14 @@
 #include <utility>
 #include <vector>
 
+#include <godot_cpp/classes/display_server.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/performance.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
 
+#include "core/figures/bound_by_feed.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_machine_memory.h"
 #include "core/text.h"
@@ -84,7 +89,13 @@ constexpr ValueEntry monitor_entry(std::string_view id, Performance::Monitor mon
 		unit == ValueUnit::BYTES ? 1 : 0, COUNT_INTERVAL_USEC, true, budget, label, tooltip };
 }
 
-constexpr std::array<ValueEntry, 32> VALUES{ {
+constexpr ValueEntry fact_entry(std::string_view id, EngineFact fact, ValueUnit unit, std::int32_t precision,
+		std::string_view label, std::string_view tooltip) {
+	return { id, FigureSource::ENGINE_FACT, static_cast<std::int32_t>(fact), 1.0, unit, precision, COUNT_INTERVAL_USEC,
+		true, "", label, tooltip };
+}
+
+constexpr std::array<ValueEntry, 38> VALUES{ {
 		{ "fps", FigureSource::FRAMES_PER_SECOND, 0, 1.0, ValueUnit::FRAMES_PER_SECOND, 0, FRAME_INTERVAL_USEC, false,
 				"fps", "Frames a second", "Frames a second, from the mean frame time of the last 1,200 frames." },
 		{ "gpu", FigureSource::RENDER_GPU, 0, 1.0, ValueUnit::MILLISECONDS, 2, FRAME_INTERVAL_USEC, true, "gpu_ms",
@@ -156,7 +167,30 @@ constexpr std::array<ValueEntry, 32> VALUES{ {
 				"second." },
 		monitor_entry("streaming_texture_memory", Performance::RENDER_STREAMING_TEXTURE_MEM_USED, ValueUnit::BYTES,
 				"streaming_texture_memory_bytes", "Streamed textures", "The video memory streamed textures hold."),
+		fact_entry("physics_interpolation", EngineFact::PHYSICS_INTERPOLATION, ValueUnit::NONE, 0,
+				"Physics interpolation",
+				"1 where the scene tree interpolates physics between steps (smooth motion at any frame rate), else 0."),
+		fact_entry("physics_ticks", EngineFact::PHYSICS_TICKS, ValueUnit::COUNT, 0, "Physics steps a second",
+				"The physics steps the engine runs a second."),
+		fact_entry("max_physics_steps", EngineFact::MAX_PHYSICS_STEPS, ValueUnit::COUNT, 0, "Physics steps a frame, most",
+				"The most physics steps one frame may run to catch up."),
+		fact_entry("max_fps", EngineFact::MAX_FPS, ValueUnit::FRAMES_PER_SECOND, 0, "Frame cap",
+				"The frame cap the engine holds the game to (0 for none)."),
+		fact_entry("vsync", EngineFact::VSYNC, ValueUnit::NONE, 0, "Vertical sync",
+				"1 where the vertical sync is on, in any mode, else 0."),
+		fact_entry("frame_cap", EngineFact::FRAME_CAP, ValueUnit::MILLISECONDS, 2, "Frame held to",
+				"The shortest frame the game is held to by its frame cap or vertical sync (0 when uncapped)."),
 } };
+
+/// The ids of the "Bound by" causes, in the order of `logic::BoundCause`.
+constexpr std::array<std::string_view, 10> BOUND_BY_CAUSES{ "none", "capped", "gpu", "memory", "video_memory",
+	"physics", "process", "draw", "waiting", "host" };
+static_assert(BOUND_BY_CAUSES.size() == static_cast<std::size_t>(logic::BoundCause::HOST) + 1);
+
+/// The "Bound by" verdict's id, and the prefix of its causes' and of the budgets' ids.
+constexpr std::string_view BOUND_BY_ID = "bound_by";
+constexpr std::string_view BOUND_BY_PREFIX = "bound_by.";
+constexpr std::string_view BUDGET_PREFIX = "budget.";
 
 /// A graph: its id, its series, how it draws them and the budget it draws as a line.
 struct GraphEntry {
@@ -284,6 +318,111 @@ std::optional<Figure> resolve_source_row(std::string_view id, const GubbinsHost 
 	return std::nullopt;
 }
 
+std::optional<Figure> resolve_bound_by(std::string_view id, const GubbinsHost &host) {
+	Figure figure;
+	figure.source = FigureSource::BOUND_BY;
+	figure.interval_usec = FRAME_INTERVAL_USEC;
+	if (id == BOUND_BY_ID) {
+		figure.kind = FigureKind::TEXT;
+		figure.budget = godot::StringName("frame_ms");
+		figure.label = translated(host, "Bound by");
+		figure.tooltip = translated(host,
+				"What holds the frame rate back, judged every 2.5 seconds from the frame's parts: the frame cap or vertical "
+				"sync, the GPU, memory, physics, the game's logic, the CPU's half of rendering, or a wait outside the "
+				"game.");
+		return figure;
+	}
+	if (!id.starts_with(BOUND_BY_PREFIX)) {
+		return std::nullopt;
+	}
+	const std::string_view cause = id.substr(BOUND_BY_PREFIX.size());
+	for (std::size_t index = 0; index < BOUND_BY_CAUSES.size(); ++index) {
+		if (BOUND_BY_CAUSES[index] == cause) {
+			figure.monitor = static_cast<std::int32_t>(index);
+			figure.label = translated(host, "Bound by") + ": " + string_of(cause);
+			figure.tooltip = translated(host, "1 while the last \"Bound by\" verdict names this cause, else 0.");
+			return figure;
+		}
+	}
+	return std::nullopt;
+}
+
+std::optional<Figure> resolve_budget(std::string_view id, const GubbinsHost &host) {
+	if (!id.starts_with(BUDGET_PREFIX) || id.size() == BUDGET_PREFIX.size()) {
+		return std::nullopt;
+	}
+	const std::string_view budget = id.substr(BUDGET_PREFIX.size());
+	Figure figure;
+	figure.source = FigureSource::BUDGET;
+	figure.constant = host.budget(godot::StringName(string_of(budget)), host.tier_name());
+	figure.unit = budget.ends_with("_ms") ? ValueUnit::MILLISECONDS :
+			budget.ends_with("_bytes")   ? ValueUnit::BYTES :
+										   ValueUnit::NONE;
+	figure.precision = 2;
+	figure.interval_usec = COUNT_INTERVAL_USEC;
+	figure.label = translated(host, "Budget") + ": " + string_of(budget);
+	figure.tooltip = translated(host, "The host's budget of this figure at the graphics tier in force.");
+	return figure;
+}
+
+std::optional<Figure> resolve_custom_monitor(std::string_view id) {
+	Performance *performance = Performance::get_singleton();
+	const godot::StringName name(string_of(id));
+	if (!performance->has_custom_monitor(name)) {
+		return std::nullopt;
+	}
+	Figure figure;
+	figure.source = FigureSource::CUSTOM_MONITOR;
+	figure.name = name;
+	figure.unit = ValueUnit::NONE;
+	figure.precision = 2;
+	figure.interval_usec = COUNT_INTERVAL_USEC;
+	figure.label = string_of(id);
+	// The monitor's own type says how it is written: a quantity, bytes, or seconds (shown in milliseconds).
+	const godot::TypedArray<godot::StringName> names = performance->get_custom_monitor_names();
+	const godot::PackedInt32Array types = performance->get_custom_monitor_types();
+	const int64_t index = names.find(name);
+	if (index >= 0 && index < types.size()) {
+		switch (static_cast<Performance::MonitorType>(types[index])) {
+			case Performance::MONITOR_TYPE_MEMORY:
+				figure.unit = ValueUnit::BYTES;
+				figure.precision = 1;
+				break;
+			case Performance::MONITOR_TYPE_TIME:
+				figure.unit = ValueUnit::MILLISECONDS;
+				figure.scale = 1000.0;
+				break;
+			default:
+				break;
+		}
+	}
+	return figure;
+}
+
+double read_fact(EngineFact fact) {
+	godot::Engine *engine = godot::Engine::get_singleton();
+	switch (fact) {
+		case EngineFact::PHYSICS_INTERPOLATION: {
+			const godot::SceneTree *tree = godot::Object::cast_to<godot::SceneTree>(engine->get_main_loop());
+			return tree != nullptr ? (tree->is_physics_interpolation_enabled() ? 1.0 : 0.0) : NOT_READ;
+		}
+		case EngineFact::PHYSICS_TICKS:
+			return static_cast<double>(engine->get_physics_ticks_per_second());
+		case EngineFact::MAX_PHYSICS_STEPS:
+			return static_cast<double>(engine->get_max_physics_steps_per_frame());
+		case EngineFact::MAX_FPS:
+			return static_cast<double>(engine->get_max_fps());
+		case EngineFact::VSYNC:
+			return godot::DisplayServer::get_singleton()->window_get_vsync_mode() !=
+							godot::DisplayServer::VSYNC_DISABLED ?
+					1.0 :
+					0.0;
+		case EngineFact::FRAME_CAP:
+			return GubbinsHost::get_installed()->frame_cap_ms();
+	}
+	return NOT_READ;
+}
+
 double read_sampled(const Figure &figure, const GubbinsSampler &sampler) {
 	const logic::RollingStats &rolling = sampler.rolling(figure.part);
 	if (rolling.count() == 0) {
@@ -367,10 +506,25 @@ std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &hos
 			return figure;
 		}
 	}
+	if (std::optional<Figure> bound_by = resolve_bound_by(id, host)) {
+		return bound_by;
+	}
+	if (std::optional<Figure> budget = resolve_budget(id, host)) {
+		return budget;
+	}
 	if (std::optional<Figure> sampled = resolve_sampled(id, host)) {
 		return sampled;
 	}
-	return resolve_source_row(id, host);
+	if (std::optional<Figure> row = resolve_source_row(id, host)) {
+		return row;
+	}
+	return resolve_custom_monitor(id);
+}
+
+std::string_view bound_by_cause_id(std::int32_t cause) {
+	return cause >= 0 && static_cast<std::size_t>(cause) < BOUND_BY_CAUSES.size() ?
+			BOUND_BY_CAUSES[static_cast<std::size_t>(cause)] :
+			std::string_view();
 }
 
 double read_figure(const Figure &figure, const FigureContext &context) {
@@ -406,6 +560,23 @@ double read_figure(const Figure &figure, const FigureContext &context) {
 			const godot::PackedFloat64Array &values = figure.source_object->values();
 			return figure.row >= 0 && figure.row < values.size() ? values[figure.row] : NOT_READ;
 		}
+		case FigureSource::BOUND_BY:
+			// The text has no value; a cause is 1 while it is the verdict.
+			if (figure.kind == FigureKind::TEXT || context.bound_by == nullptr || !context.bound_by->judged()) {
+				return NOT_READ;
+			}
+			return static_cast<std::int32_t>(context.bound_by->cause()) == figure.monitor ? 1.0 : 0.0;
+		case FigureSource::ENGINE_FACT:
+			return read_fact(static_cast<EngineFact>(figure.monitor));
+		case FigureSource::CUSTOM_MONITOR: {
+			const godot::Variant value = Performance::get_singleton()->get_custom_monitor(figure.name);
+			const godot::Variant::Type type = value.get_type();
+			return type == godot::Variant::INT || type == godot::Variant::FLOAT || type == godot::Variant::BOOL ?
+					static_cast<double>(value) * figure.scale :
+					NOT_READ;
+		}
+		case FigureSource::BUDGET:
+			return figure.constant;
 	}
 	return NOT_READ;
 }
@@ -426,6 +597,10 @@ godot::PackedStringArray figure_ids() {
 	for (const GraphEntry &entry : GRAPHS) {
 		ids.push_back(string_of(entry.id));
 	}
+	ids.push_back(string_of(BOUND_BY_ID));
+	for (const std::string_view cause : BOUND_BY_CAUSES) {
+		ids.push_back(string_of(BOUND_BY_PREFIX) + string_of(cause));
+	}
 	for (const RegisteredSource &registered : sources()) {
 		const godot::TypedArray<GubbinsRowSpec> rows = registered.source->get_rows();
 		for (int64_t index = 0; index < rows.size(); ++index) {
@@ -434,6 +609,10 @@ godot::PackedStringArray figure_ids() {
 				ids.push_back(godot::String(registered.key) + "/" + godot::String(spec->get_id()));
 			}
 		}
+	}
+	const godot::TypedArray<godot::StringName> monitors = Performance::get_singleton()->get_custom_monitor_names();
+	for (int64_t index = 0; index < monitors.size(); ++index) {
+		ids.push_back(godot::String(godot::StringName(monitors[index])));
 	}
 	return ids;
 }

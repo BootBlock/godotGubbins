@@ -20,6 +20,8 @@ const char *kind_name(FigureKind kind) {
 			return "graph";
 		case FigureKind::HEADING:
 			return "heading";
+		case FigureKind::TEXT:
+			return "text";
 	}
 	return "value";
 }

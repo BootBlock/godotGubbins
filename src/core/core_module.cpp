@@ -1,6 +1,7 @@
 #include <godot_cpp/core/class_db.hpp>
 
 #include "core/figures/figure_catalogue.h"
+#include "core/gubbins_bound_by.h"
 #include "core/gubbins_budget.h"
 #include "core/gubbins_figures.h"
 #include "core/gubbins_host.h"
@@ -29,6 +30,7 @@ void register_core_classes() {
 	GDREGISTER_CLASS(gubbins::GubbinsRowSpec);
 	GDREGISTER_CLASS(gubbins::GubbinsSource);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsFigures);
+	GDREGISTER_CLASS(gubbins::GubbinsBoundBy);
 }
 
 void unload_core() {

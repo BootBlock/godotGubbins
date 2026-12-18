@@ -140,6 +140,10 @@ void GubbinsBoard::update_activity(bool leaving) {
 		for (RateGroup &group : groups_) {
 			group.clock.reset();
 		}
+		// A span the board was hidden for never counts towards a verdict.
+		if (bound_by_.has_value()) {
+			bound_by_->restart();
+		}
 		set_process(true);
 	} else {
 		set_process(false);
@@ -236,6 +240,8 @@ void GubbinsBoard::read_host() {
 void GubbinsBoard::build() {
 	rows_.clear();
 	groups_.clear();
+	bound_by_.reset();
+	widest_text_ = 0.0f;
 	read_host();
 	const godot::StringName tier = host_->tier_name();
 	const godot::RID parent = rows_parent();
@@ -299,9 +305,22 @@ void GubbinsBoard::build() {
 			group = groups_.end() - 1;
 		}
 		group->rows.push_back(static_cast<std::uint32_t>(index));
-		const godot::Ref<GubbinsSource> &source = row.figure->source_object;
-		if (source.is_valid() && std::find(group->sources.begin(), group->sources.end(), source) == group->sources.end()) {
-			group->sources.push_back(source);
+		const auto add_source = [&group](const godot::Ref<GubbinsSource> &source) {
+			if (source.is_valid() && std::find(group->sources.begin(), group->sources.end(), source) == group->sources.end()) {
+				group->sources.push_back(source);
+			}
+		};
+		add_source(row.figure->source_object);
+		if (row.figure->needs_bound_by()) {
+			if (!bound_by_.has_value()) {
+				bound_by_.emplace();
+				bound_by_->build(*host_.ptr());
+			}
+			// The host rows the verdict reads are polled with the rows that show it.
+			group->feeds_bound_by = true;
+			for (const godot::Ref<GubbinsSource> &source : bound_by_->sources()) {
+				add_source(source);
+			}
 		}
 	}
 	sources_revision_ = figure_sources_revision();
@@ -385,7 +404,7 @@ void GubbinsBoard::hold_render_time(const godot::RID &viewport) {
 }
 
 FigureContext GubbinsBoard::context() const {
-	return FigureContext{ sampler_.ptr(), render_time_viewport_ };
+	return FigureContext{ sampler_.ptr(), render_time_viewport_, bound_by_.has_value() ? &*bound_by_ : nullptr };
 }
 
 void GubbinsBoard::_process(double p_delta) {
@@ -401,6 +420,9 @@ void GubbinsBoard::_process(double p_delta) {
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
 				source->poll(start);
 			}
+			if (group.feeds_bound_by) {
+				bound_by_->sample(start, reading, *host_.ptr());
+			}
 			const auto in_view = static_cast<std::size_t>(std::count_if(group.rows.begin(), group.rows.end(),
 					[this](std::uint32_t index) { return rows_[index].in_view; }));
 			group.spread.start(in_view, start, group.clock.interval());
@@ -408,6 +430,10 @@ void GubbinsBoard::_process(double p_delta) {
 		refresh_next(group, group.spread.take(start, frame_usec), reading);
 	}
 	on_worked(start, frame_usec);
+	if (relayout_) {
+		relayout_ = false;
+		lay_out();
+	}
 	flush_text();
 	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
 	last_self_usec_ = end - start;
@@ -442,24 +468,52 @@ void GubbinsBoard::refresh(Row &row) {
 	}
 }
 
-void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {
-	const Figure &figure = *row.figure;
-	const double value = read_figure(figure, reading);
-	const godot::Color *shown = &colours_[ROLE_TEXT];
-	switch (logic::band_of(value, row.budget, warning_share_, figure.higher_is_worse)) {
+const godot::Color &GubbinsBoard::band_colour(logic::Band band, PaletteRole fallback) const {
+	switch (band) {
 		case logic::Band::GOOD:
-			shown = &colours_[ROLE_GOOD];
-			break;
+			return colours_[ROLE_GOOD];
 		case logic::Band::WARNING:
-			shown = &colours_[ROLE_WARNING];
-			break;
+			return colours_[ROLE_WARNING];
 		case logic::Band::BAD:
-			shown = &colours_[ROLE_BAD];
-			break;
+			return colours_[ROLE_BAD];
 		case logic::Band::NONE:
 			break;
 	}
-	if (row.value.show_value(value, figure.unit, figure.precision, *shown, style_, row.rect.size.x)) {
+	return colours_[fallback];
+}
+
+void GubbinsBoard::refresh_text(Row &row) {
+	if (!bound_by_.has_value()) {
+		return;
+	}
+	// Coloured by the judged window's mean frame against the frame's budget, as the verdict is about the frame.
+	const godot::Color &shown = bound_by_->judged() ?
+			band_colour(logic::band_of(bound_by_->frame_ms(), row.budget, warning_share_, true), ROLE_TEXT) :
+			colours_[ROLE_TEXT_MUTED];
+	if (row.value.show_text(bound_by_->text(), shown, style_)) {
+		++text_writes_;
+	}
+	row.value.move_to(row.rect.position + godot::Vector2(std::max(0.0f, row.rect.size.x - row.value.width()), 0.0f));
+	if (row.value.width() > widest_text_) {
+		widest_text_ = row.value.width();
+		// A text wider than the column has been: the board lays out again for it (rarely: the width only grows).
+		if (widest_text_ > value_width_) {
+			update_minimum_size();
+			relayout_ = true;
+		}
+	}
+}
+
+void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {
+	const Figure &figure = *row.figure;
+	if (figure.kind == FigureKind::TEXT) {
+		refresh_text(row);
+		return;
+	}
+	const double value = read_figure(figure, reading);
+	const godot::Color &shown =
+			band_colour(logic::band_of(value, row.budget, warning_share_, figure.higher_is_worse), ROLE_TEXT);
+	if (row.value.show_value(value, figure.unit, figure.precision, shown, style_, row.rect.size.x)) {
 		++text_writes_;
 	}
 }

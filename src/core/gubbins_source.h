@@ -32,6 +32,16 @@ public:
 		UNIT_FRAMES_PER_SECOND,
 	};
 
+	/// The part of the main thread's work a row's milliseconds are spent inside, so "Bound by" can name the row where
+	/// it is most of that part (a world streamer's time inside the process step, say). The same order and meaning as
+	/// `logic::FramePart`.
+	enum FramePart {
+		FRAME_PART_NONE,
+		FRAME_PART_PHYSICS,
+		FRAME_PART_PROCESS,
+		FRAME_PART_DRAW,
+	};
+
 	void set_id(const godot::StringName &id) { id_ = id; }
 	godot::StringName get_id() const { return id_; }
 	void set_label_key(const godot::StringName &key) { label_key_ = key; }
@@ -44,6 +54,9 @@ public:
 	int32_t get_precision() const { return precision_; }
 	void set_budget_figure(const godot::StringName &figure) { budget_figure_ = figure; }
 	godot::StringName get_budget_figure() const { return budget_figure_; }
+	/// Where the row's value is spent (a millisecond row only; NONE for any other).
+	void set_frame_part(FramePart part) { frame_part_ = part; }
+	FramePart get_frame_part() const { return frame_part_; }
 
 private:
 	godot::StringName id_;
@@ -53,6 +66,7 @@ private:
 	int32_t precision_ = 1;
 	// The figure `GubbinsHost.budget` bands the value by, or empty for none.
 	godot::StringName budget_figure_;
+	FramePart frame_part_ = FRAME_PART_NONE;
 };
 
 /// A game's own rows: a script extends it, declares its rows once (`_get_rows`) and answers `_sample` with one value
@@ -112,3 +126,4 @@ private:
 } // namespace gubbins
 
 VARIANT_ENUM_CAST(gubbins::GubbinsRowSpec::Unit);
+VARIANT_ENUM_CAST(gubbins::GubbinsRowSpec::FramePart);

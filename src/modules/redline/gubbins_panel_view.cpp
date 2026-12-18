@@ -410,7 +410,7 @@ int64_t GubbinsPanelView::own_draw_item_count() const {
 godot::Vector2 GubbinsPanelView::_get_minimum_size() const {
 	const float padding = scaled(PADDING);
 	// A row: its label and its value, a padding apart, inside the side paddings.
-	const float rows = padding * 3.0f + widest_label() + value_width();
+	const float rows = padding * 3.0f + widest_label() + column_width();
 	// The footer: its label and its two values, a padding apart; the values end two paddings from the right edge.
 	const float footer = padding * 4.0f + footer_label_.width() + value_width() * (1.0f + FOOTER_MEAN_SHIFT);
 	return godot::Vector2(std::max({ scaled(MINIMUM_WIDTH), rows, footer }), scaled(MINIMUM_HEIGHT));

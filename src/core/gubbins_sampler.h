@@ -12,6 +12,7 @@
 #include "core/gubbins_run_stats.h"
 #include "core/logic/fixed_ring.h"
 #include "core/logic/frame_split.h"
+#include "core/logic/frame_totals.h"
 #include "core/logic/rolling_stats.h"
 
 namespace gubbins {
@@ -87,6 +88,9 @@ public:
 	const logic::RollingStats &rolling(Part part) const { return figures(part).rolling; }
 	const logic::FixedRing &history(Part part) const { return figures(part).history; }
 	const logic::FrameParts &last() const { return split_.last(); }
+	/// The running totals of every frame it has timed since it was made (never cleared), from which a reader takes the
+	/// means of the frames since a mark of its own (`logic::FrameTotals::means_since`).
+	const logic::FrameTotals &totals() const { return totals_; }
 
 private:
 	friend class GubbinsProbes;
@@ -114,6 +118,7 @@ private:
 	};
 
 	logic::FrameSplit split_;
+	logic::FrameTotals totals_;
 	std::array<PartFigures, PART_MAX> parts_;
 	std::vector<AttachedRun> runs_;
 	// The tree it is connected to, by id, so a tree freed first is never touched.

@@ -27,6 +27,7 @@ void GubbinsHost::_bind_methods() {
 	GDVIRTUAL_BIND(_tier_name);
 	GDVIRTUAL_BIND(_memory_pressure);
 	GDVIRTUAL_BIND(_frame_cap_ms);
+	GDVIRTUAL_BIND(_frame_cap_name);
 
 	ClassDB::bind_method(D_METHOD("colour", "role"), &GubbinsHost::colour);
 	ClassDB::bind_method(D_METHOD("show_tooltip", "text", "rect"), &GubbinsHost::show_tooltip);
@@ -36,6 +37,7 @@ void GubbinsHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("tier_name"), &GubbinsHost::tier_name);
 	ClassDB::bind_method(D_METHOD("memory_pressure"), &GubbinsHost::memory_pressure);
 	ClassDB::bind_method(D_METHOD("frame_cap_ms"), &GubbinsHost::frame_cap_ms);
+	ClassDB::bind_method(D_METHOD("frame_cap_name"), &GubbinsHost::frame_cap_name);
 	ClassDB::bind_method(D_METHOD("band_of", "figure", "value", "higher_is_worse"), &GubbinsHost::band_of);
 	ClassDB::bind_method(D_METHOD("set_palette", "palette"), &GubbinsHost::set_palette);
 	ClassDB::bind_method(D_METHOD("get_palette"), &GubbinsHost::get_palette);
@@ -146,21 +148,45 @@ godot::Dictionary GubbinsHost::memory_pressure() const {
 	return result;
 }
 
+namespace {
+
+/// The engine's own caps, in milliseconds (0 for none): the frame cap (`Engine.max_fps`) and, with vertical sync on,
+/// the main screen's refresh interval.
+struct EngineCaps {
+	double fps_cap_ms = 0.0;
+	double vsync_ms = 0.0;
+
+	static EngineCaps read() {
+		EngineCaps caps;
+		const int32_t max_fps = godot::Engine::get_singleton()->get_max_fps();
+		caps.fps_cap_ms = max_fps > 0 ? 1000.0 / static_cast<double>(max_fps) : 0.0;
+		godot::DisplayServer *display = godot::DisplayServer::get_singleton();
+		if (display->window_get_vsync_mode() != godot::DisplayServer::VSYNC_DISABLED) {
+			const double refresh_hz = display->screen_get_refresh_rate();
+			caps.vsync_ms = refresh_hz > 0.0 ? 1000.0 / refresh_hz : 0.0;
+		}
+		return caps;
+	}
+};
+
+} // namespace
+
 double GubbinsHost::frame_cap_ms() const {
 	double result = 0.0;
 	if (GDVIRTUAL_CALL(_frame_cap_ms, result)) {
 		return result;
 	}
-	const int32_t max_fps = godot::Engine::get_singleton()->get_max_fps();
-	double cap_ms = max_fps > 0 ? 1000.0 / static_cast<double>(max_fps) : 0.0;
-	godot::DisplayServer *display = godot::DisplayServer::get_singleton();
-	if (display->window_get_vsync_mode() != godot::DisplayServer::VSYNC_DISABLED) {
-		const double refresh_hz = display->screen_get_refresh_rate();
-		if (refresh_hz > 0.0) {
-			cap_ms = std::fmax(cap_ms, 1000.0 / refresh_hz);
-		}
+	const EngineCaps caps = EngineCaps::read();
+	return std::fmax(caps.fps_cap_ms, caps.vsync_ms);
+}
+
+godot::String GubbinsHost::frame_cap_name() const {
+	godot::String result;
+	if (GDVIRTUAL_CALL(_frame_cap_name, result)) {
+		return result;
 	}
-	return cap_ms;
+	const EngineCaps caps = EngineCaps::read();
+	return translate(caps.vsync_ms > 0.0 && caps.vsync_ms >= caps.fps_cap_ms ? "VSync" : "the frame cap");
 }
 
 void GubbinsHost::install(const godot::Ref<GubbinsHost> &host) {

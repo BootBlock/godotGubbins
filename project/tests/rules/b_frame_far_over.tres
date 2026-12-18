@@ -1,0 +1,7 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "TEST-PACK-002"
+title = &"The frame is far over 100 ms"
+area = &"timing"
+trigger = "frame.mean > 100 for 2s"

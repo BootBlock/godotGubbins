@@ -51,7 +51,8 @@ godot_native_cxx(gubbins_logic LIBRARY)
 godot_native_warnings(gubbins_logic)
 
 # The diagnose module's logic that needs no engine (the trigger language's compiler and evaluator, sustain windows, rule
-# filters and the rules engine): a static library of its own, linked into the native tests.
+# filters and the rules engine): a static library of its own, linked into the extension when the module is built and
+# always into the native tests.
 add_library(
     gubbins_diagnose_logic STATIC
     src/modules/diagnose/logic/rule_engine.cpp
@@ -97,8 +98,12 @@ gubbins_module(
         src/core/draw/shared_state.h
         src/core/draw/text_cell.cpp
         src/core/draw/text_cell.h
+        src/core/figures/bound_by_feed.cpp
+        src/core/figures/bound_by_feed.h
         src/core/figures/figure_catalogue.cpp
         src/core/figures/figure_catalogue.h
+        src/core/gubbins_bound_by.cpp
+        src/core/gubbins_bound_by.h
         src/core/gubbins_budget.cpp
         src/core/gubbins_budget.h
         src/core/gubbins_figures.cpp
@@ -123,6 +128,7 @@ gubbins_module(
         src/core/gubbins_source.h
         src/core/load_resource.h
         src/core/module_definition.h
+        src/core/project_setting.h
         src/core/text.h
 )
 gubbins_module(
@@ -140,6 +146,26 @@ gubbins_module(
         src/modules/redline/gubbins_pins.cpp
         src/modules/redline/gubbins_pins.h
         src/modules/redline/redline_module.cpp
+)
+gubbins_module(
+    diagnose
+    DEPENDS core
+    LIBRARIES gubbins_diagnose_logic
+    SOURCES
+        src/modules/diagnose/diagnose_module.cpp
+        src/modules/diagnose/gubbins_diagnosis.cpp
+        src/modules/diagnose/gubbins_diagnosis.h
+        src/modules/diagnose/gubbins_finding.cpp
+        src/modules/diagnose/gubbins_finding.h
+        src/modules/diagnose/gubbins_rule.cpp
+        src/modules/diagnose/gubbins_rule.h
+        src/modules/diagnose/gubbins_scripted_metrics.cpp
+        src/modules/diagnose/gubbins_scripted_metrics.h
+        src/modules/diagnose/live_metrics.cpp
+        src/modules/diagnose/live_metrics.h
+        src/modules/diagnose/metric_feed.h
+        src/modules/diagnose/rule_packs.cpp
+        src/modules/diagnose/rule_packs.h
 )
 gubbins_write_module_list()
 

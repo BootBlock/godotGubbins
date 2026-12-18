@@ -16,13 +16,16 @@
 
 namespace gubbins {
 
+class BoundByFeed;
 class GubbinsHost;
 
-/// What a figure id names: a value a row shows, a graph, or a heading over a block of rows.
+/// What a figure id names: a value a row shows, a graph, a heading over a block of rows, or a text a row shows (a
+/// verdict such as "Bound by").
 enum class FigureKind : std::uint8_t {
 	VALUE,
 	GRAPH,
 	HEADING,
+	TEXT,
 };
 
 /// How a graph draws its series: each as a line, or stacked as filled areas (the parts of a frame).
@@ -53,6 +56,20 @@ enum class FigureSource : std::uint8_t {
 	MACHINE_IN_USE, ///< The machine's physical memory in use (`GubbinsMachineMemory`, read on a worker).
 	MACHINE_AVAILABLE, ///< The memory a new allocation can take without growing the swap.
 	SOURCE_ROW, ///< A row of a registered `GubbinsSource`.
+	BOUND_BY, ///< The "Bound by" verdict (`BoundByFeed`): its text, or 1 where its cause is `fact` (else 0).
+	ENGINE_FACT, ///< A setting of the engine in force (`EngineFact`).
+	CUSTOM_MONITOR, ///< A monitor the project added (`Performance.add_custom_monitor`), by its name.
+	BUDGET, ///< The host's budget of a figure at the tier in force, read when the figure is resolved.
+};
+
+/// The engine's settings in force that a figure reads.
+enum class EngineFact : std::uint8_t {
+	PHYSICS_INTERPOLATION, ///< 1 where the scene tree interpolates physics, else 0.
+	PHYSICS_TICKS, ///< Physics steps a second.
+	MAX_PHYSICS_STEPS, ///< The most physics steps a frame may run.
+	MAX_FPS, ///< The frame cap, in frames a second (0 for none).
+	VSYNC, ///< 1 where the vertical sync is on (in any mode), else 0.
+	FRAME_CAP, ///< The host's frame cap, in milliseconds (0 for none).
 };
 
 /// A figure as a view shows it, resolved once from its id when the view builds its layout (never per frame): how it
@@ -62,7 +79,12 @@ struct Figure {
 	FigureSource source = FigureSource::MONITOR;
 	GubbinsSampler::Part part = GubbinsSampler::PART_FRAME;
 	Statistic statistic = Statistic::MEAN;
+	/// An engine monitor (`Performance.Monitor`), an `EngineFact`, or a "Bound by" cause (`logic::BoundCause`).
 	std::int32_t monitor = 0;
+	/// A custom monitor's name.
+	godot::StringName name;
+	/// A budget's value, read when the figure was resolved.
+	double constant = 0.0;
 	/// What a monitor's reading is multiplied by (seconds to milliseconds, say).
 	double scale = 1.0;
 	logic::ValueUnit unit = logic::ValueUnit::NONE;
@@ -89,18 +111,23 @@ struct Figure {
 	/// Whether reading it needs the sampler held.
 	bool needs_sampler() const {
 		return kind == FigureKind::GRAPH || source == FigureSource::SAMPLER ||
-				source == FigureSource::FRAMES_PER_SECOND;
+				source == FigureSource::FRAMES_PER_SECOND || source == FigureSource::BOUND_BY;
 	}
 	/// Whether reading it needs the viewport's render-time probe held.
 	bool needs_render_time() const {
-		return kind == FigureKind::VALUE && (source == FigureSource::RENDER_GPU || source == FigureSource::RENDER_CPU);
+		return kind != FigureKind::GRAPH && (source == FigureSource::RENDER_GPU || source == FigureSource::RENDER_CPU ||
+													source == FigureSource::BOUND_BY);
 	}
+	/// Whether reading it needs a "Bound by" verdict fed (`FigureContext::bound_by`).
+	bool needs_bound_by() const { return source == FigureSource::BOUND_BY; }
 };
 
-/// What a read needs: the sampler, when held, and the viewport whose render time is measured.
+/// What a read needs: the sampler, when held, the viewport whose render time is measured, and the "Bound by" verdict
+/// its reader feeds, when one does.
 struct FigureContext {
 	const GubbinsSampler *sampler = nullptr;
 	godot::RID viewport;
+	const BoundByFeed *bound_by = nullptr;
 };
 
 /// The rates figures are read at: frame figures four times a second, counts twice, the machine's memory once.
@@ -110,14 +137,20 @@ inline constexpr std::int64_t MACHINE_INTERVAL_USEC = 1'000'000;
 
 /// The figure `id` names, its text translated by `host`, or nothing for an id no one knows. A built-in id is a part
 /// and a statistic (`frame.mean`, `work.p99`, `draw.low_1`), a named figure (`fps`, `gpu`, `draw_calls`,
-/// `video_memory`), a graph (`graph.frame`, `graph.parts`) or a heading (`heading.timing`); a registered source's row is
-/// `<source key>/<row id>`.
+/// `video_memory`), an engine setting (`physics_interpolation`, `physics_ticks`), the "Bound by" verdict (`bound_by`, a
+/// text) or one of its causes (`bound_by.gpu`, 1 while it is the verdict), a budget (`budget.frame_ms`, the host's at
+/// the tier in force), a graph (`graph.frame`, `graph.parts`) or a heading (`heading.timing`); a registered source's
+/// row is `<source key>/<row id>`, and a project's custom monitor is its name (`game/enemies`).
 std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host);
 
 /// The value of `figure` now, or NAN when it cannot be read (its source is not held, or not read yet).
 double read_figure(const Figure &figure, const FigureContext &context);
 
-/// Every figure id there is: the built-in ones, then each registered source's rows.
+/// The id of each "Bound by" cause (`none`, `capped`, `gpu`, ...), in the order of `logic::BoundCause`.
+std::string_view bound_by_cause_id(std::int32_t cause);
+
+/// Every figure id there is: the built-in ones (with each "Bound by" cause, and no budget), then each registered
+/// source's rows, then the project's custom monitors.
 godot::PackedStringArray figure_ids();
 
 /// Makes the rows of `source` figures named `<key>/<row id>`, in place of any source registered under `key`.

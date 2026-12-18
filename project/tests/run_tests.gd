@@ -1,8 +1,10 @@
 ## Headless checks of the staged addon. Exit code 0 when every check passes, 1 otherwise.
 ## Run: godot --headless --path project --script res://tests/run_tests.gd [-- --expect-stale] [-- --redline-off]
+## [-- --diagnose-off]
 ## With --expect-stale, the library must report itself stale (CI runs it after corrupting the
 ## recorded hashes, to prove the check can fail). With --redline-off, Redline must be switched off (CI runs it with an
-## override.cfg that turns its module off, to prove a switched-off module does nothing).
+## override.cfg that turns its module off, to prove a switched-off module does nothing). With --diagnose-off, the same
+## for Diagnose.
 ##
 ## Each check_*.gd file under res://tests/ is a group: a RefCounted with a run(checks, tree) method,
 ## which may await frames. The groups load only once the library is, since they name its classes.
@@ -18,6 +20,8 @@ const GROUPS := [
 	"res://tests/check_host.gd",
 	"res://tests/check_source.gd",
 	"res://tests/check_redline.gd",
+	"res://tests/check_bound_by.gd",
+	"res://tests/check_diagnose.gd",
 ]
 
 const Checks := preload("res://tests/checks.gd")
