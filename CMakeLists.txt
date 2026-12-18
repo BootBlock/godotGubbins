@@ -15,9 +15,12 @@ option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)"
 
 add_subdirectory(extern/godot-cpp SYSTEM)
 
+# The worker readings, the cost scopes' rings and the intern table's lock are the standard library's threads.
+find_package(Threads REQUIRED)
+
 # The core's logic that needs no engine (rings, statistics, the frame split and its totals, the "Bound by" verdict,
 # probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets,
-# adapter kinds, hardware classes and the redactor): one static
+# adapter kinds, hardware classes, the redactor and the worker reading): one static
 # library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
@@ -53,8 +56,10 @@ add_library(
     src/core/logic/self_time.h
     src/core/logic/value_format.cpp
     src/core/logic/value_format.h
+    src/core/logic/worker_reading.h
 )
 target_include_directories(gubbins_logic PUBLIC src)
+target_link_libraries(gubbins_logic PUBLIC Threads::Threads)
 godot_native_cxx(gubbins_logic LIBRARY)
 godot_native_warnings(gubbins_logic)
 
@@ -125,8 +130,6 @@ add_library(
     src/modules/capture/logic/thread_scopes.h
 )
 target_include_directories(gubbins_capture_logic PUBLIC src)
-# Each thread's ring and the intern table's lock are the standard library's threads.
-find_package(Threads REQUIRED)
 target_link_libraries(gubbins_capture_logic PUBLIC gubbins_logic Threads::Threads)
 godot_native_cxx(gubbins_capture_logic LIBRARY)
 godot_native_warnings(gubbins_capture_logic)

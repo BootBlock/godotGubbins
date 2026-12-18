@@ -41,6 +41,7 @@ add_executable(
     test_thread_scopes.cpp
     test_trigger_language.cpp
     test_value_format.cpp
+    test_worker_reading.cpp
 )
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
