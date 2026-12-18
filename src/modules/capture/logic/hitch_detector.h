@@ -4,15 +4,16 @@
 
 #include "core/logic/frame_split.h"
 #include "core/logic/rolling_stats.h"
+#include "modules/capture/capture_settings.h"
 
 namespace gubbins::capture {
 
 /// What makes a frame a hitch: its frame time past both `factor` times the rolling median frame time and the median
-/// plus `min_ms` (the Project Settings `gubbins/capture/hitch_factor`, 2.5, and `gubbins/capture/hitch_min_ms`, 8, by
-/// default), so a frame twice a slow median is not a hitch and a jump of a few milliseconds on a fast one is not either.
+/// plus `min_ms` (the Project Settings `gubbins/capture/hitch_factor` and `gubbins/capture/hitch_min_ms`, their defaults
+/// here), so a frame twice a slow median is not a hitch and a jump of a few milliseconds on a fast one is not either.
 struct HitchThresholds {
-	double factor = 2.5;
-	double min_ms = 8.0;
+	double factor = DEFAULT_HITCH_FACTOR;
+	double min_ms = DEFAULT_HITCH_MIN_MS;
 
 	bool operator==(const HitchThresholds &other) const = default;
 };

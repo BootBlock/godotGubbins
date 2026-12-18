@@ -98,7 +98,8 @@ private:
 	/// The settings as the Project Settings hold them now.
 	static capture::HitchSettings read_settings();
 	/// Announces each hitch recorded since the last time, after the frame that recorded it: never inside the
-	/// sampler's own telling of a frame.
+	/// sampler's own telling of a frame. It makes the `GubbinsHitch` each announcement hands out, and the log's spare
+	/// records for the hitches its listeners keep (`capture::HitchLog::prepare_spares`).
 	void announce_recorded();
 	void schedule_announcement();
 	/// Holds the recording, the sampler and the counters, its log made afresh where the settings changed.
@@ -129,6 +130,9 @@ private:
 	std::vector<godot::String> scenes_;
 	/// The frames the boards mark, listed again as a hitch is recorded or the hitches are forgotten, in room made once.
 	std::vector<std::int64_t> frames_;
+	/// The hitches an announcement hands out, gathered before the first signal (nothing else touches it while they are
+	/// emitted), in room kept from one announcement to the next.
+	std::vector<godot::Ref<GubbinsHitch>> announcing_hitches_;
 	/// The serial of the last hitch announced.
 	std::uint64_t announced_ = 0;
 	bool announcing_ = false;

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -24,6 +27,19 @@ inline void declare_setting(const godot::String &name, const godot::Variant &ini
 	info["hint"] = hint;
 	info["hint_string"] = hint_string;
 	settings->add_property_info(info);
+}
+
+/// The Project Setting `name` the suite reads, as a `T` (a bool, an integer or a float), or `fallback` where the project
+/// has none.
+template <typename T>
+T read_setting(const godot::String &name, T fallback) {
+	return static_cast<T>(godot::ProjectSettings::get_singleton()->get_setting(name, fallback));
+}
+
+/// The Project Setting `name` read as a count: `fallback` where the project has none, and 0 for a value below zero.
+inline std::size_t read_count_setting(const godot::String &name, int64_t fallback) {
+	const auto value = read_setting<int64_t>(name, fallback);
+	return static_cast<std::size_t>(value > 0 ? value : 0);
 }
 
 } // namespace gubbins

@@ -2,12 +2,12 @@
 
 #include <algorithm>
 
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/gubbins_modules.h"
+#include "core/project_setting.h"
 #include "core/text.h"
 #include "modules/capture/capture_settings.h"
 
@@ -16,10 +16,6 @@ namespace gubbins {
 namespace {
 
 const char *const SIGNAL_STOPPED = "stopped";
-
-int64_t setting_or(const char *name, int64_t fallback) {
-	return static_cast<int64_t>(godot::ProjectSettings::get_singleton()->get_setting(name, fallback));
-}
 
 GubbinsCapture::StopReason reason_of(capture::CaptureEnd ended) {
 	switch (ended) {
@@ -69,8 +65,8 @@ void GubbinsCapture::_bind_methods() {
 }
 
 GubbinsCapture::GubbinsCapture() :
-		max_frames_(setting_or(CAPTURE_MAX_FRAMES_SETTING, DEFAULT_CAPTURE_MAX_FRAMES)),
-		max_spans_(setting_or(CAPTURE_MAX_SPANS_SETTING, DEFAULT_CAPTURE_MAX_SPANS)) {}
+		max_frames_(read_setting(CAPTURE_MAX_FRAMES_SETTING, DEFAULT_CAPTURE_MAX_FRAMES)),
+		max_spans_(read_setting(CAPTURE_MAX_SPANS_SETTING, DEFAULT_CAPTURE_MAX_SPANS)) {}
 
 GubbinsCapture::~GubbinsCapture() {
 	release_holds();

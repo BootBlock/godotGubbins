@@ -3,7 +3,6 @@
 #include <limits>
 
 #include <godot_cpp/classes/node.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -12,6 +11,7 @@
 #include "core/gubbins_host.h"
 #include "core/gubbins_modules.h"
 #include "core/gubbins_probes.h"
+#include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/capture/capture_settings.h"
@@ -23,15 +23,6 @@ namespace {
 const char *const SIGNAL_HITCH_RECORDED = "hitch_recorded";
 /// The places a marker's tooltip writes a hitch's times with.
 constexpr int TOOLTIP_PLACES = 1;
-
-godot::Variant setting(const char *name, const godot::Variant &fallback) {
-	return godot::ProjectSettings::get_singleton()->get_setting(name, fallback);
-}
-
-std::size_t count_setting(const char *name, int64_t fallback) {
-	const auto value = static_cast<int64_t>(setting(name, fallback));
-	return static_cast<std::size_t>(value > 0 ? value : 0);
-}
 
 /// The `res://` path of the scene the game shows now, or empty.
 godot::String current_scene_path() {
@@ -80,12 +71,12 @@ GubbinsHitchRecorder::~GubbinsHitchRecorder() {
 
 capture::HitchSettings GubbinsHitchRecorder::read_settings() {
 	capture::HitchSettings settings;
-	settings.thresholds.factor = static_cast<double>(setting(HITCH_FACTOR_SETTING, DEFAULT_HITCH_FACTOR));
-	settings.thresholds.min_ms = static_cast<double>(setting(HITCH_MIN_MS_SETTING, DEFAULT_HITCH_MIN_MS));
-	settings.pre_roll = count_setting(HITCH_PRE_ROLL_SETTING, DEFAULT_HITCH_PRE_ROLL);
-	settings.post_roll = count_setting(HITCH_POST_ROLL_SETTING, DEFAULT_HITCH_POST_ROLL);
-	settings.max_spans = count_setting(HITCH_MAX_SPANS_SETTING, DEFAULT_HITCH_MAX_SPANS);
-	settings.keep = count_setting(HITCH_KEEP_SETTING, DEFAULT_HITCH_KEEP);
+	settings.thresholds.factor = read_setting(HITCH_FACTOR_SETTING, DEFAULT_HITCH_FACTOR);
+	settings.thresholds.min_ms = read_setting(HITCH_MIN_MS_SETTING, DEFAULT_HITCH_MIN_MS);
+	settings.pre_roll = read_count_setting(HITCH_PRE_ROLL_SETTING, DEFAULT_HITCH_PRE_ROLL);
+	settings.post_roll = read_count_setting(HITCH_POST_ROLL_SETTING, DEFAULT_HITCH_POST_ROLL);
+	settings.max_spans = read_count_setting(HITCH_MAX_SPANS_SETTING, DEFAULT_HITCH_MAX_SPANS);
+	settings.keep = read_count_setting(HITCH_KEEP_SETTING, DEFAULT_HITCH_KEEP);
 	settings.counters = CaptureCounters::IDS.size();
 	return settings;
 }
@@ -96,7 +87,7 @@ bool GubbinsHitchRecorder::is_warmed_up() const {
 
 bool GubbinsHitchRecorder::acquire() {
 	if (!GubbinsModules::is_active(CAPTURE_MODULE) || capture::ScopeRecorder::get() == nullptr ||
-			!static_cast<bool>(setting(HITCHES_SETTING, DEFAULT_HITCHES))) {
+			!read_setting(HITCHES_SETTING, DEFAULT_HITCHES)) {
 		return false;
 	}
 	if (holders_.acquire() == logic::ProbeChange::TURNED_ON) {
@@ -177,18 +168,22 @@ void GubbinsHitchRecorder::announce_recorded() {
 	if (log_ == nullptr) {
 		return;
 	}
-	// The state first, then the signals, so a listener that reads or clears the hitches finds them whole.
-	std::vector<godot::Ref<GubbinsHitch>> recorded;
+	// The state first, then the signals, so a listener that reads or clears the hitches finds them whole. The room is
+	// made once for the hitches kept (again only where the settings keep more).
+	announcing_hitches_.reserve(log_->count());
 	for (std::size_t index = 0; index < log_->count(); ++index) {
 		if (log_->at(index).summary.serial > announced_) {
-			recorded.push_back(hitch_at(index));
+			announcing_hitches_.push_back(hitch_at(index));
 		}
 	}
 	announced_ = log_->recorded();
 	list_frames();
-	for (const godot::Ref<GubbinsHitch> &hitch : recorded) {
+	for (const godot::Ref<GubbinsHitch> &hitch : announcing_hitches_) {
 		emit_signal(SIGNAL_HITCH_RECORDED, hitch);
 	}
+	announcing_hitches_.clear();
+	// Once the listeners have had them: a spare only for each hitch one of them kept.
+	log_->prepare_spares();
 }
 
 godot::Ref<GubbinsHitch> GubbinsHitchRecorder::hitch_at(std::size_t index) const {
@@ -232,6 +227,7 @@ godot::TypedArray<GubbinsHitch> GubbinsHitchRecorder::get_hitches() {
 		for (std::size_t index = 0; index < log_->count(); ++index) {
 			hitches.push_back(hitch_at(index));
 		}
+		log_->prepare_spares();
 	}
 	return hitches;
 }

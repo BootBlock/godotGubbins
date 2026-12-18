@@ -31,6 +31,8 @@ public:
 
 	/// The sampler's count of frames timed at its peak frame.
 	int64_t get_frame() const { return hitch_.summary.frame_number; }
+	/// The sampler's count of frames timed at its run's first frame: the frame it was first judged a hitch in.
+	int64_t get_first_frame() const { return hitch_.summary.first_frame_number; }
 	/// Its peak frame's start, in seconds from the engine's start (`Time.get_ticks_usec`).
 	double get_time_s() const;
 	double get_frame_ms() const;

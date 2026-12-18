@@ -99,9 +99,14 @@ HitchLog::HitchLog(const HitchSettings &settings) :
 			CaptureRecord(settings_.pre_roll + 1, pre_roll_spans(settings_), settings_.counters) } {
 	staged_.reserve(pre_roll_spans(settings_));
 	slots_.resize(settings_.keep);
+	spares_.reserve(settings_.keep);
 	for (Hitch &slot : slots_) {
-		slot.record = std::make_shared<CaptureRecord>(hitch_frames(settings_), settings_.max_spans, settings_.counters);
+		slot.record = make_record();
 	}
+}
+
+std::shared_ptr<CaptureRecord> HitchLog::make_record() const {
+	return std::make_shared<CaptureRecord>(hitch_frames(settings_), settings_.max_spans, settings_.counters);
 }
 
 void HitchLog::add_span(const ScopeSpan &span, std::uint8_t thread) {
@@ -185,8 +190,13 @@ void HitchLog::open(const ScopeTotals &totals, std::int64_t frame_number, std::u
 	}
 	if (slot.record.use_count() == 1) {
 		slot.record->restart();
+	} else if (!spares_.empty()) {
+		// A holder keeps the slot's record: it takes the spare made for it off the frame.
+		slot.record = std::move(spares_.back());
+		spares_.pop_back();
+		slot.record->restart();
 	} else {
-		slot.record = std::make_shared<CaptureRecord>(hitch_frames(settings_), settings_.max_spans, settings_.counters);
+		slot.record = make_record();
 	}
 	slot.summary = HitchSummary{};
 
@@ -225,6 +235,7 @@ void HitchLog::open(const ScopeTotals &totals, std::int64_t frame_number, std::u
 	HitchSummary &summary = slot.summary;
 	summary.serial = ++serial_;
 	summary.first = static_cast<std::uint32_t>(record.frames().size() - 1);
+	summary.first_frame_number = frame_number;
 	summary.run_frames = 1;
 	summary.median_frame_ms = detector_.judged_frame_ms();
 	summary.median_work_ms = detector_.judged_work_ms();
@@ -288,6 +299,15 @@ bool HitchLog::restart() {
 void HitchLog::clear() {
 	count_ = 0;
 	recent_.clear();
+}
+
+void HitchLog::prepare_spares() {
+	const auto held = static_cast<std::size_t>(std::count_if(
+			slots_.begin(), slots_.end(), [](const Hitch &slot) { return slot.record.use_count() > 1; }));
+	while (spares_.size() < held) {
+		spares_.push_back(make_record());
+	}
+	spares_.resize(std::min(spares_.size(), held));
 }
 
 const Hitch &HitchLog::at(std::size_t index) const {

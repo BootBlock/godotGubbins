@@ -2,8 +2,10 @@
 // setting, or one that loses the frames before the half it fills now; a pre-roll whose spans pass half a hitch's room
 // (no room left for the hitch itself); a hitch frame missing from its own record, or its peak, run or medians wrong; a
 // run of hitch frames split into several hitches; a post-roll longer or shorter than its setting, or one that a new
-// hitch does not end; a hitch opened again by the frames after it; the oldest hitch not the one replaced, or a hitch
-// handed out overwritten by a later one; a restart that loses the open hitch; the top scopes out of order; the
+// hitch does not end; a hitch opened again by the frames after it; a run's first frame misnumbered, so a post-roll cut
+// by the next hitch is not where that hitch begins; the oldest hitch not the one replaced, or a hitch handed out
+// overwritten by a later one; a slot whose record is held making a record in the frame although a spare was prepared,
+// or spares kept past the records held; a restart that loses the open hitch; the top scopes out of order; the
 // counters that changed not listed, or listed out of the order asked; and the largest part misjudged.
 #include <doctest/doctest.h>
 
@@ -172,6 +174,7 @@ TEST_CASE("consecutive hitch frames are one hitch, its peak the longest") {
 	CHECK(summary.first == 4);
 	CHECK(summary.peak == 5);
 	CHECK(summary.frame_number == peak_number);
+	CHECK(summary.first_frame_number == peak_number - 1);
 	CHECK(summary.top_scopes[0].id == 3);
 	CHECK(summary.post_roll_frames == 3);
 	CHECK(log.at(0).record->frames().size() == 4 + 3 + 3);
@@ -184,6 +187,7 @@ TEST_CASE("a spike in a post-roll ends it and opens the next hitch") {
 	feed.frame(SPIKE_MS);
 	feed.frame(NORMAL_MS);
 	const HitchLog::Closed next = feed.frame(SPIKE_MS);
+	const std::int64_t next_number = feed.number();
 	CHECK(next.recorded);
 	CHECK(next.opened);
 	CHECK(log.is_open());
@@ -193,6 +197,10 @@ TEST_CASE("a spike in a post-roll ends it and opens the next hitch") {
 	CHECK(log.at(0).record->frames().size() == 4 + 1 + 2);
 	feed.normal(3);
 	REQUIRE(log.count() == 2);
+	// The cut post-roll's last frame is the next hitch's first, by number.
+	const auto &first = log.at(0).summary;
+	CHECK(first.first_frame_number + first.run_frames + first.post_roll_frames - 1 == next_number);
+	CHECK(log.at(1).summary.first_frame_number == next_number);
 	// The next hitch's pre-roll holds the frames before it, the first hitch's among them.
 	CHECK(log.at(1).summary.first == 4);
 	CHECK(log.at(1).record->frames()[2].parts.frame_ms == SPIKE_MS);
@@ -275,6 +283,35 @@ TEST_CASE("the oldest hitch is replaced, and one handed out is never overwritten
 	CHECK(handed_out->frames().size() == first_frames);
 	CHECK(handed_out->frames()[0].marks.start_usec == first_start);
 	CHECK(log.recorded() == 3);
+}
+
+TEST_CASE("a slot whose record is held takes a spare prepared off the frame") {
+	HitchLog log(small_settings());
+	Feeder feed(log);
+	feed.warm_up();
+	for (int hitch = 0; hitch < 2; ++hitch) {
+		feed.frame(SPIKE_MS);
+		feed.normal(10);
+	}
+	REQUIRE(log.count() == 2);
+	log.prepare_spares();
+	CHECK(log.spares() == 0); // nothing handed out holds a record
+	std::shared_ptr<CaptureRecord> held = log.at(0).record;
+	log.prepare_spares();
+	REQUIRE(log.spares() == 1);
+	feed.frame(SPIKE_MS); // opens in the held hitch's slot
+	CHECK(log.spares() == 0); // the slot took the spare
+	feed.normal(3);
+	REQUIRE(log.count() == 2);
+	CHECK(log.at(1).record != held);
+	CHECK(log.at(1).record->frames().size() == 4 + 1 + 3);
+	// The holder lets go: the spare made for it is let go too.
+	held = log.at(1).record;
+	log.prepare_spares();
+	CHECK(log.spares() == 1);
+	held.reset();
+	log.prepare_spares();
+	CHECK(log.spares() == 0);
 }
 
 TEST_CASE("a restart records the open hitch as it is and warms up afresh") {

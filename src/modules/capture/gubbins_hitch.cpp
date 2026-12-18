@@ -18,6 +18,7 @@ void GubbinsHitch::_bind_methods() {
 	using godot::ClassDB;
 	using godot::D_METHOD;
 	ClassDB::bind_method(D_METHOD("get_frame"), &GubbinsHitch::get_frame);
+	ClassDB::bind_method(D_METHOD("get_first_frame"), &GubbinsHitch::get_first_frame);
 	ClassDB::bind_method(D_METHOD("get_time_s"), &GubbinsHitch::get_time_s);
 	ClassDB::bind_method(D_METHOD("get_frame_ms"), &GubbinsHitch::get_frame_ms);
 	ClassDB::bind_method(D_METHOD("get_work_ms"), &GubbinsHitch::get_work_ms);
@@ -108,6 +109,7 @@ godot::Array GubbinsHitch::get_counter_changes() const {
 godot::Dictionary GubbinsHitch::describe(const std::vector<std::string> &scope_names) const {
 	godot::Dictionary described;
 	described["frame"] = get_frame();
+	described["first_frame"] = get_first_frame();
 	described["time_s"] = get_time_s();
 	described["frame_ms"] = get_frame_ms();
 	described["work_ms"] = get_work_ms();

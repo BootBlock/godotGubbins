@@ -2,9 +2,11 @@
 // full window (a spike at the recording's start taken against a median of a few frames); a frame judged by the factor
 // alone (a slow game's frame twice its median flagged as a few milliseconds' jump), or by the floor alone (a fast
 // game's frame of ten times a tiny median passed over while it stays under the floor), or against a median that
-// already holds the frame itself; and a restart that keeps the old frames' median.
+// already holds the frame itself (pinned on a window the frame would tip); and a restart that keeps the old frames'
+// median.
 #include <doctest/doctest.h>
 
+#include "core/logic/run_stats.h"
 #include "modules/capture/logic/hitch_detector.h"
 
 using gubbins::capture::HitchDetector;
@@ -65,6 +67,22 @@ TEST_CASE("a frame is judged against the median of the frames before it") {
 	CHECK(detector.judge(frame_of(30.0)));
 	CHECK(detector.judged_frame_ms() == doctest::Approx(10.0).epsilon(0.005));
 	CHECK_FALSE(detector.judge(frame_of(10.0)));
+}
+
+TEST_CASE("a frame that would tip the median is judged against the median without it") {
+	// The window balanced on the median's rank: the frames up to it short, those past it long, the oldest short. A
+	// frame added before it is judged pushes the oldest short frame out and a long one in, so the median read would be a
+	// long frame's.
+	constexpr double SHORT_MS = 4.0;
+	constexpr double LONG_MS = 10.0;
+	const std::size_t rank = gubbins::logic::RunStats::rank_of(HitchDetector::WINDOW_FRAMES, 0.5);
+	HitchDetector detector{ HitchThresholds{} };
+	feed(detector, SHORT_MS, rank + 1);
+	feed(detector, LONG_MS, HitchDetector::WINDOW_FRAMES - (rank + 1));
+	REQUIRE(detector.warmed_up());
+	// 19 ms: past 2.5 times and 8 ms over the short median, under 2.5 times the long one.
+	CHECK(detector.judge(frame_of(19.0)));
+	CHECK(detector.judged_frame_ms() == doctest::Approx(SHORT_MS).epsilon(0.02));
 }
 
 TEST_CASE("the median follows a slower pace, so frames at the new pace are not hitches") {

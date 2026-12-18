@@ -9,6 +9,7 @@
 
 #include "core/logic/fixed_ring.h"
 #include "core/logic/frame_split.h"
+#include "modules/capture/capture_settings.h"
 #include "modules/capture/logic/capture_record.h"
 #include "modules/capture/logic/hitch_detector.h"
 #include "modules/capture/logic/scope_span.h"
@@ -16,17 +17,18 @@
 
 namespace gubbins::capture {
 
-/// What the hitch log keeps, from the Project Settings `gubbins/capture/hitch_*` (their defaults here).
+/// What the hitch log keeps, from the Project Settings `gubbins/capture/hitch_*` (their defaults are
+/// `capture_settings.h`'s).
 struct HitchSettings {
 	HitchThresholds thresholds;
 	/// The frames kept before a hitch.
-	std::size_t pre_roll = 120;
+	std::size_t pre_roll = static_cast<std::size_t>(DEFAULT_HITCH_PRE_ROLL);
 	/// The frames kept after a hitch's run ends (at least one).
-	std::size_t post_roll = 30;
+	std::size_t post_roll = static_cast<std::size_t>(DEFAULT_HITCH_POST_ROLL);
 	/// The scope spans one hitch keeps: at most half of them for its pre-roll, the rest for its run and post-roll.
-	std::size_t max_spans = 8'192;
+	std::size_t max_spans = static_cast<std::size_t>(DEFAULT_HITCH_MAX_SPANS);
 	/// The hitches kept, the oldest replaced.
-	std::size_t keep = 16;
+	std::size_t keep = static_cast<std::size_t>(DEFAULT_HITCH_KEEP);
 	/// The counters each frame keeps.
 	std::size_t counters = 0;
 
@@ -55,8 +57,10 @@ struct HitchSummary {
 
 	/// Its number among the hitches the log has recorded, from 1.
 	std::uint64_t serial = 0;
-	/// The frame number its caller gave for its peak frame (the sampler's count of frames timed).
+	/// The frame number its caller gave for its peak frame (the sampler's count of frames timed), and for its run's
+	/// first frame.
 	std::int64_t frame_number = 0;
+	std::int64_t first_frame_number = 0;
 	/// The index in its record of its run's first frame (so the frames of the pre-roll before it) and of its peak, the
 	/// run's longest frame.
 	std::uint32_t first = 0;
@@ -105,7 +109,8 @@ std::vector<CounterChange> counter_changes(const Hitch &hitch, std::span<const s
 /// hitch, its run, up to `MAX_RUN_FRAMES`; the first frame that is not a hitch starts its post-roll, and the hitch is
 /// recorded once `post_roll` frames have passed, when its record is full, or when a hitch frame in its post-roll opens
 /// the next hitch. Every slot's storage is made as the log is and reused, unless a hitch handed out still holds its
-/// record (it is then left to its holder and the slot takes a new one).
+/// record: it is then left to its holder and the slot takes a spare, made off the frame by `prepare_spares` when the
+/// hitch was handed out, so no frame makes a record (one is made in the frame only where no spare was prepared).
 class HitchLog {
 public:
 	/// The longest run a hitch's record has room for; a longer one fills it, and the hitch is recorded there.
@@ -139,6 +144,11 @@ public:
 	bool restart();
 	/// Forgets every hitch kept; one still open goes on.
 	void clear();
+	/// Makes one spare record for each slot whose record a hitch handed out still holds, and lets go of the spares past
+	/// those: called off the frame, after hitches are handed out, so a hitch that opens in such a slot takes a spare.
+	void prepare_spares();
+	/// The spare records ready.
+	std::size_t spares() const { return spares_.size(); }
 
 	bool warmed_up() const { return detector_.warmed_up(); }
 	/// Whether a hitch is open (in its run or post-roll).
@@ -162,6 +172,8 @@ private:
 	std::uint32_t keep_pre_roll(
 			const logic::FrameParts &parts, const logic::FrameMarks &marks, std::span<const double> counters);
 	void open(const ScopeTotals &totals, std::int64_t frame_number, std::uint32_t dropped);
+	/// A hitch's record, sized from the settings.
+	std::shared_ptr<CaptureRecord> make_record() const;
 	void record_open();
 	/// Makes the frame just added to the open record its peak: its index, number and top scopes.
 	void take_peak(const ScopeTotals &totals, std::int64_t frame_number);
@@ -177,6 +189,8 @@ private:
 	std::uint32_t staged_dropped_ = 0;
 
 	std::vector<Hitch> slots_;
+	/// Records ready for a slot whose own a holder keeps, in room made once.
+	std::vector<std::shared_ptr<CaptureRecord>> spares_;
 	/// The slot the next hitch opens in (the open hitch's while one is open), and the hitches recorded in the slots
 	/// before it.
 	std::size_t next_ = 0;
