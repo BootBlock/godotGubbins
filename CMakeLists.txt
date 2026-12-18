@@ -205,6 +205,8 @@ gubbins_module(
     DEPENDS core diagnose
     LIBRARIES gubbins_guide_logic
     SOURCES
+        src/modules/guide/guidance_text.cpp
+        src/modules/guide/guidance_text.h
         src/modules/guide/guide_module.cpp
         src/modules/guide/guide_settings.cpp
         src/modules/guide/guide_settings.h

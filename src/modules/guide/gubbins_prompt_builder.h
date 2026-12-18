@@ -71,6 +71,10 @@ public:
 	/// finding or template.
 	godot::Ref<GubbinsPrompt> build(const godot::Ref<GubbinsEvidence> &evidence);
 
+	/// What a prompt's cut notice calls the placeholder `name` it cut (an English source string, such as "documentation
+	/// links" for `links`), or `name` itself for one with no label.
+	static godot::String cut_label(const godot::String &name);
+
 	void set_prompt_template(const godot::Ref<GubbinsPromptTemplate> &prompt_template) {
 		prompt_template_ = prompt_template;
 	}

@@ -1,0 +1,48 @@
+#include "modules/guide/guidance_text.h"
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/variant/string_name.hpp>
+
+#include "core/gubbins_host.h"
+
+namespace gubbins {
+
+godot::String guidance_list(const GubbinsHost &host, const godot::PackedStringArray &items, bool numbered) {
+	if (items.is_empty()) {
+		return host.translate("None given.");
+	}
+	godot::String out;
+	for (int64_t index = 0; index < items.size(); ++index) {
+		out += (numbered ? godot::String::num_int64(index + 1) + ". " : godot::String("- ")) +
+				host.translate(godot::StringName(items[index])) + "\n";
+	}
+	return out;
+}
+
+godot::String guidance_fixes(const GubbinsHost &host, const godot::TypedArray<GubbinsGuidanceFix> &fixes) {
+	godot::String out;
+	for (int64_t index = 0; index < fixes.size(); ++index) {
+		const godot::Ref<GubbinsGuidanceFix> fix = fixes[index];
+		if (fix.is_valid()) {
+			out += godot::String::num_int64(index + 1) + ". " + host.translate(godot::StringName(fix->get_action())) +
+					" " + host.translate("Trade-off:") + " " + host.translate(godot::StringName(fix->get_trade_off())) +
+					"\n";
+		}
+	}
+	return out.is_empty() ? host.translate("None given.") : out;
+}
+
+godot::String guidance_verify(const GubbinsHost &host, const godot::String &verify, bool markdown) {
+	const godot::String clause = verify.strip_edges();
+	if (clause.is_empty()) {
+		return host.translate("The fix is done when the finding is no longer raised.");
+	}
+	const godot::String intro = host.translate("Once the finding resolves, the suite marks it verified when this has "
+											   "held for its sustain window (its own `for`, else the rule's):");
+	if (markdown) {
+		return intro + godot::String("\n\n```\n") + clause + godot::String("\n```\n");
+	}
+	return intro + godot::String("\n") + clause;
+}
+
+} // namespace gubbins

@@ -22,6 +22,7 @@
 #include "core/text.h"
 #include "modules/diagnose/live_metrics.h"
 #include "modules/diagnose/logic/rule_engine.h"
+#include "modules/guide/guidance_text.h"
 #include "modules/guide/guide_settings.h"
 
 namespace gubbins {
@@ -57,14 +58,7 @@ public:
 		if (!figure.has_value() || figure->kind != FigureKind::VALUE) {
 			return godot::String::num(number, 3);
 		}
-		return formatted(number, figure->unit, figure->precision);
-	}
-
-	static godot::String formatted(double number, logic::ValueUnit unit, int precision) {
-		std::array<char, logic::MAX_FORMATTED> text{};
-		const std::size_t length =
-				logic::format(logic::quantise(number, unit, precision), unit, precision, text.data(), text.size());
-		return godot::String::utf8(text.data(), static_cast<int64_t>(length));
+		return value_text(number, figure->unit, figure->precision);
 	}
 
 	/// How the diagnosis read the metric `id` over its window (the live metrics' own map).
@@ -84,27 +78,14 @@ public:
 				break;
 		}
 		if (figure->source == FigureSource::SAMPLER) {
-			return tr("over the last") + " " + formatted(static_cast<double>(GubbinsSampler::WINDOW_FRAMES),
-														  logic::ValueUnit::COUNT, 0) +
-					" " + tr("frames, at the window's end");
+			return tr("over the last") + " " +
+					value_text(static_cast<double>(GubbinsSampler::WINDOW_FRAMES), logic::ValueUnit::COUNT, 0) + " " +
+					tr("frames, at the window's end");
 		}
 		if (figure->source == FigureSource::BUDGET) {
 			return tr("the game's budget");
 		}
 		return tr("at the window's end");
-	}
-
-	/// A bulleted (or, when `numbered`, a numbered) list of `items`, each translated; "None given." for none.
-	godot::String list(const godot::PackedStringArray &items, bool numbered) const {
-		if (items.is_empty()) {
-			return tr("None given.");
-		}
-		godot::String out;
-		for (int64_t index = 0; index < items.size(); ++index) {
-			out += (numbered ? godot::String::num_int64(index + 1) + ". " : godot::String("- ")) + tr(items[index]) +
-					"\n";
-		}
-		return out;
 	}
 
 private:
@@ -157,6 +138,7 @@ void GubbinsPromptBuilder::_bind_methods() {
 	using godot::PropertyInfo;
 	using godot::Variant;
 	ClassDB::bind_method(D_METHOD("build", "evidence"), &GubbinsPromptBuilder::build);
+	ClassDB::bind_static_method("GubbinsPromptBuilder", D_METHOD("cut_label", "name"), &GubbinsPromptBuilder::cut_label);
 	ClassDB::bind_method(D_METHOD("set_prompt_template", "prompt_template"), &GubbinsPromptBuilder::set_prompt_template);
 	ClassDB::bind_method(D_METHOD("get_prompt_template"), &GubbinsPromptBuilder::get_prompt_template);
 	ClassDB::bind_method(D_METHOD("set_guidebook", "guidebook"), &GubbinsPromptBuilder::set_guidebook);
@@ -176,6 +158,10 @@ void GubbinsPromptBuilder::_bind_methods() {
 						 godot::PROPERTY_USAGE_NONE),
 			"set_redactor", "get_redactor");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_characters"), "set_max_characters", "get_max_characters");
+}
+
+godot::String GubbinsPromptBuilder::cut_label(const godot::String &name) {
+	return string_of(label_of(utf8_of(name)));
 }
 
 godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEvidence> &evidence) {
@@ -218,7 +204,7 @@ godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEv
 	guide::PromptWording wording;
 	wording.cut_block = utf8_of(writer.tr("_Cut to fit the prompt's size cap._"));
 	wording.cut_notice = utf8_of("> **" + writer.tr("Cut to fit the size cap of") + " " +
-			BlockWriter::formatted(static_cast<double>(cap), logic::ValueUnit::COUNT, 0) + " " + writer.tr("characters") +
+			value_text(static_cast<double>(cap), logic::ValueUnit::COUNT, 0) + " " + writer.tr("characters") +
 			":** ");
 	wording.truncated = utf8_of(writer.tr("_The prompt was cut short here to fit its size cap._"));
 
@@ -254,7 +240,7 @@ std::vector<guide::PromptBlock> GubbinsPromptBuilder::blocks_of(const GubbinsEvi
 	} else if (cost <= 0.0) {
 		add("cost", writer.tr("none in frame time"));
 	} else {
-		add("cost", BlockWriter::formatted(cost, logic::ValueUnit::MILLISECONDS, 2) + " " +
+		add("cost", value_text(cost, logic::ValueUnit::MILLISECONDS, 2) + " " +
 						writer.tr("a frame over its budget"));
 	}
 
@@ -297,23 +283,13 @@ std::vector<guide::PromptBlock> GubbinsPromptBuilder::blocks_of(const GubbinsEvi
 		for (const char *name : { "meaning", "causes", "first_checks", "fixes", "links" }) {
 			add(name, none);
 		}
-		add("verify", writer.tr("The fix is done when the finding is no longer raised."));
+		add("verify", guidance_verify(host, godot::String(), true));
 		return blocks;
 	}
 	add("meaning", writer.tr(guidance->get_meaning()));
-	add("causes", writer.list(guidance->get_causes(), false));
-	add("first_checks", writer.list(guidance->get_first_checks(), true));
-
-	const godot::TypedArray<GubbinsGuidanceFix> fixes = guidance->get_fixes();
-	godot::String fix_list;
-	for (int64_t index = 0; index < fixes.size(); ++index) {
-		const godot::Ref<GubbinsGuidanceFix> fix = fixes[index];
-		if (fix.is_valid()) {
-			fix_list += godot::String::num_int64(index + 1) + ". " + writer.tr(fix->get_action()) + " " +
-					writer.tr("Trade-off:") + " " + writer.tr(fix->get_trade_off()) + "\n";
-		}
-	}
-	add("fixes", fix_list.is_empty() ? writer.tr("None given.") : fix_list);
+	add("causes", guidance_list(host, guidance->get_causes(), false));
+	add("first_checks", guidance_list(host, guidance->get_first_checks(), true));
+	add("fixes", guidance_fixes(host, guidance->get_fixes()));
 
 	const godot::TypedArray<GubbinsGuidanceLink> links = guidance->get_links();
 	godot::String link_list;
@@ -325,12 +301,7 @@ std::vector<guide::PromptBlock> GubbinsPromptBuilder::blocks_of(const GubbinsEvi
 	}
 	add("links", link_list.is_empty() ? writer.tr("None given.") : link_list);
 
-	const godot::String verify = guidance->get_verify().strip_edges();
-	add("verify", verify.is_empty() ?
-					writer.tr("The fix is done when the finding is no longer raised.") :
-					writer.tr("Once the finding resolves, the suite marks it verified when this has held for its "
-							  "sustain window (its own `for`, else the rule's):") +
-							"\n\n```\n" + verify + "\n```\n");
+	add("verify", guidance_verify(host, guidance->get_verify(), true));
 	return blocks;
 }
 

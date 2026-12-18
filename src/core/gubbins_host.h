@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/gdvirtual.gen.inc>
@@ -9,6 +11,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 
+#include "core/default_palette.h"
 #include "core/gubbins_budget.h"
 #include "core/gubbins_palette.h"
 
@@ -45,6 +48,10 @@ public:
 	/// The colour of `role` (such as `good`, `warning`, `bad`, `text`). Default: the host's `palette`, then the suite's
 	/// default palette.
 	godot::Color colour(const godot::StringName &role) const;
+
+	/// Native: the colour of each role of the suite's default palette (`colour` of each), by `PaletteRole`, as a view
+	/// reads them once a build or a host change.
+	std::array<godot::Color, ROLE_MAX> role_colours() const;
 
 	/// Shows `text` as a tooltip beside `rect` (in the viewport's coordinates) and returns true, or returns false to let
 	/// the suite use Godot's own tooltip. Default: false.

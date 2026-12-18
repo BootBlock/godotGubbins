@@ -1,6 +1,7 @@
 #include "core/gubbins_host.h"
 
 #include <cmath>
+#include <cstddef>
 #include <limits>
 
 #include <godot_cpp/classes/display_server.hpp>
@@ -11,6 +12,7 @@
 
 #include "core/changed_signal.h"
 #include "core/load_resource.h"
+#include "core/text.h"
 
 namespace gubbins {
 
@@ -62,6 +64,14 @@ godot::Color GubbinsHost::colour(const godot::StringName &role) const {
 		return result;
 	}
 	return palette_.is_valid() ? palette_->get_colour(role) : GubbinsPalette::default_colour(role);
+}
+
+std::array<godot::Color, ROLE_MAX> GubbinsHost::role_colours() const {
+	std::array<godot::Color, ROLE_MAX> colours{};
+	for (std::size_t role = 0; role < ROLE_MAX; ++role) {
+		colours[role] = colour(string_of(DEFAULT_PALETTE[role].role));
+	}
+	return colours;
 }
 
 bool GubbinsHost::show_tooltip(const godot::String &text, const godot::Rect2 &rect) const {

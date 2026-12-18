@@ -194,9 +194,7 @@ void GubbinsBoard::draw_background(const godot::Vector2 &size, bool shown) {
 void GubbinsBoard::read_host() {
 	// A board builds only while it works, so it listens to the host it reads.
 	rebind_changed(host_, GubbinsHost::get_installed(), callable_mp(this, &GubbinsBoard::on_host_changed), active_);
-	for (std::size_t role = 0; role < ROLE_MAX; ++role) {
-		colours_[role] = host_->colour(string_of(DEFAULT_PALETTE[role].role));
-	}
+	colours_ = host_->role_colours();
 	draw::GraphColours graph_colours;
 	graph_colours.series = { colours_[ROLE_GRAPH_LINE], colours_[ROLE_GRAPH_LINE_2], colours_[ROLE_GRAPH_LINE_3] };
 	graph_colours.fill = colours_[ROLE_GRAPH_FILL];
