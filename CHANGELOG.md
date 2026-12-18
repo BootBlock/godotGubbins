@@ -19,5 +19,14 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   catalogue (`GubbinsFigures`) lists every figure. Each board times itself, and the panel shows
   that cost. What Redline costs a game is not yet measured for this version
   ([docs/redline.md](docs/redline.md)).
+- Diagnose (experimental): "Bound by" (`GubbinsBoundBy`, and the `bound_by` row on Redline's
+  Overview), which judges over 2.5 seconds what holds the frame rate back and can name a host's own
+  figure spent inside a part of the frame (`GubbinsRowSpec.frame_part`); the rules engine
+  (`GubbinsDiagnosis`, `GubbinsRule`, `GubbinsFinding`, `GubbinsScriptedMetrics`) with its trigger
+  language compiled once at load, sustain windows, ranking by cost, rule packs
+  (`gubbins/rules/packs`) and overrides by id (`gubbins/rules/overrides`). The figure catalogue
+  gains the engine's physics and frame-cap settings, budgets (`budget.<figure>`), "Bound by" causes
+  and the project's custom monitors; the host gains `_frame_cap_name`. What Diagnose costs a game
+  is not yet measured for this version ([docs/diagnose.md](docs/diagnose.md)).
 - The bench scene's options for Redline's conditions, tabs, captures, UI scale, fonts and palettes,
   and `tools/redline_ab.py`, the A/B that measures what Redline costs a game.

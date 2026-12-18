@@ -4,8 +4,8 @@ A native optimisation suite for Godot 4.8: it measures your game, says what limi
 tells you what to check first and how to fix it, and can hand the finding to a coding agent as a
 ready-made prompt.
 
-> **Status: early development.** The first module, Redline, is built and experimental: its API
-> may change before 1.0. The other modules are still to come.
+> **Status: early development.** Redline and Diagnose are built and experimental: their APIs may
+> change before 1.0. The other modules are still to come.
 
 ## What it does
 
@@ -14,12 +14,17 @@ ready-made prompt.
   time with spikes against your budget, 1 % and 0.1 % lows, engine counters, memory, and its own
   cost shown.
   See [docs/redline.md](docs/redline.md).
+- **Diagnose** (built, experimental), a "Bound by" verdict (the frame cap, GPU, CPU rendering, game
+  logic, physics, memory, waiting, or a cause of your own) and a rules engine: rules are text
+  resources whose triggers, in a small language over the game's figures, are compiled once and
+  evaluated once a second; findings are raised and resolved over sustain windows and ranked by what
+  they cost. Projects add rule packs and override shipped rules by id. The core rule pack is still
+  to come. See [docs/diagnose.md](docs/diagnose.md).
 
 ## What it will do
 
-- **Diagnosis.** A "Bound by" verdict (GPU, CPU rendering, game logic, physics, memory, waiting)
-  and rules that recognise common problems, each with guidance: what it means, what to check
-  first, the fixes and their trade-offs, and how to verify the fix.
+- **Guidance.** For each finding: what it means, what to check first, the fixes and their
+  trade-offs, and how to verify the fix; and the core rule pack of common problems.
 - **Prompts for an agent.** Every finding can be copied as a self-contained prompt for a coding
   agent, built from the measured evidence, previewed before it is copied, with paths and names
   redacted.
