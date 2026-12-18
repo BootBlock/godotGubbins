@@ -21,6 +21,16 @@ static func frame_connections(tree: SceneTree) -> Array[int]:
 			RenderingServer.frame_post_draw.get_connections().size()]
 
 
+## `count` as the suite writes a count: whole, with thousands separators ("1,200").
+static func count_text(count: int) -> String:
+	var digits := str(absi(count))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.right(3) + out
+		digits = digits.left(digits.length() - 3)
+	return ("-" if count < 0 else "") + digits + out
+
+
 func fail(message: String) -> void:
 	failures.append("%s: %s" % [group, message] if not group.is_empty() else message)
 

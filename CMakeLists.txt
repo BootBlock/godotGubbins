@@ -205,6 +205,7 @@ gubbins_module(
     DEPENDS core diagnose
     LIBRARIES gubbins_guide_logic
     SOURCES
+        src/modules/guide/clipboard.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h
         src/modules/guide/guide_module.cpp
@@ -214,12 +215,16 @@ gubbins_module(
         src/modules/guide/gubbins_evidence.h
         src/modules/guide/gubbins_evidence_writer.cpp
         src/modules/guide/gubbins_evidence_writer.h
+        src/modules/guide/gubbins_findings_view.cpp
+        src/modules/guide/gubbins_findings_view.h
         src/modules/guide/gubbins_guidance.cpp
         src/modules/guide/gubbins_guidance.h
         src/modules/guide/gubbins_guidebook.cpp
         src/modules/guide/gubbins_guidebook.h
         src/modules/guide/gubbins_prompt_builder.cpp
         src/modules/guide/gubbins_prompt_builder.h
+        src/modules/guide/gubbins_prompt_preview.cpp
+        src/modules/guide/gubbins_prompt_preview.h
         src/modules/guide/gubbins_prompt_template.cpp
         src/modules/guide/gubbins_prompt_template.h
 )

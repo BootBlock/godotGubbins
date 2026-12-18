@@ -8,9 +8,11 @@
 #include "modules/guide/guide_settings.h"
 #include "modules/guide/gubbins_evidence.h"
 #include "modules/guide/gubbins_evidence_writer.h"
+#include "modules/guide/gubbins_findings_view.h"
 #include "modules/guide/gubbins_guidance.h"
 #include "modules/guide/gubbins_guidebook.h"
 #include "modules/guide/gubbins_prompt_builder.h"
+#include "modules/guide/gubbins_prompt_preview.h"
 #include "modules/guide/gubbins_prompt_template.h"
 
 namespace {
@@ -27,6 +29,8 @@ void register_guide_classes() {
 	GDREGISTER_CLASS(gubbins::GubbinsPrompt);
 	GDREGISTER_CLASS(gubbins::GubbinsPromptBuilder);
 	GDREGISTER_CLASS(gubbins::GubbinsEvidenceWriter);
+	GDREGISTER_CLASS(gubbins::GubbinsPromptPreview);
+	GDREGISTER_CLASS(gubbins::GubbinsFindingsView);
 	gubbins::declare_guide_settings();
 }
 
@@ -42,7 +46,7 @@ void unload_guide() {
 
 } // namespace
 
-/// Guide: guidance for each rule, "Copy prompt for an agent" and evidence bundles.
+/// Guide: guidance for each rule, the findings view, "Copy prompt for an agent" with its preview, and evidence bundles.
 const gubbins::ModuleDefinition gubbins_module_guide{
 	{ gubbins::GUIDE_MODULE, GUIDE_NEEDS, true },
 	&register_guide_classes,

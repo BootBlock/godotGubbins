@@ -28,6 +28,7 @@ const GROUPS := [
 	"res://tests/check_diagnose_scenes.gd",
 	"res://tests/check_guide.gd",
 	"res://tests/check_prompts.gd",
+	"res://tests/check_findings_view.gd",
 ]
 
 const Checks := preload("res://tests/checks.gd")
