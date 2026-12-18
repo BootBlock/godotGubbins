@@ -1,0 +1,12 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "MEM-LEAK-001"
+version = 1
+title = &"Orphan nodes, resources or objects keep rising: a leak"
+area = &"memory"
+trigger = "slope(orphan_nodes, 5s) > 0.5 or slope(resources, 5s) > 0.5 or slope(objects, 5s) > 10 for 20s"
+severity = 2
+cost = "0"
+evidence = PackedStringArray("orphan_nodes", "resources", "objects", "nodes")
+guidance_id = &"guide.memory.leaks"

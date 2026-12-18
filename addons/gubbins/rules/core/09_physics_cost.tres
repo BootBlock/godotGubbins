@@ -1,0 +1,11 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "PHYS-COST-001"
+version = 1
+title = &"Physics takes longer than its budget"
+area = &"physics"
+trigger = "physics.mean > budget.physics_ms for 3s"
+cost = "max(0, physics.mean - budget.physics_ms)"
+evidence = PackedStringArray("physics.mean", "budget.physics_ms", "physics_ticks", "max_physics_steps", "physics_3d_active", "physics_3d_pairs", "physics_3d_islands", "physics_2d_active", "physics_2d_pairs")
+guidance_id = &"guide.physics.cost"

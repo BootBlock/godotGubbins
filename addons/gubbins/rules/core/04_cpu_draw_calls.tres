@@ -1,0 +1,11 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "CPU-DRAWCALLS-001"
+version = 1
+title = &"Too many draw calls for the CPU's share of rendering"
+area = &"cpu"
+trigger = "draw_calls > budget.draw_calls and draw.mean > budget.draw_ms and bound_by.gpu == 0 for 3s"
+cost = "max(0, draw.mean - budget.draw_ms)"
+evidence = PackedStringArray("draw_calls", "objects_drawn", "primitives", "draw.mean", "budget.draw_calls")
+guidance_id = &"guide.cpu.draw_calls"

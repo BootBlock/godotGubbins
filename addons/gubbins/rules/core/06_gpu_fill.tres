@@ -1,0 +1,11 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "GPU-FILL-001"
+version = 1
+title = &"The GPU spends its time on pixels: overdraw, transparency or costly shading"
+area = &"gpu"
+trigger = "gpu > budget.gpu_ms and primitives < budget.primitives / 4 and draw_calls < budget.draw_calls / 4 and sdfgi == 0 and volumetric_fog == 0 and ssil == 0 and voxel_gi == 0 for 3s"
+cost = "max(0, gpu - budget.gpu_ms)"
+evidence = PackedStringArray("gpu", "render_pixels", "draw_calls", "primitives")
+guidance_id = &"guide.gpu.overdraw"

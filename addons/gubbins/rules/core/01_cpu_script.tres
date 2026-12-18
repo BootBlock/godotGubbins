@@ -1,0 +1,11 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "CPU-SCRIPT-001"
+version = 1
+title = &"Scripts and nodes take longer than their budget"
+area = &"cpu"
+trigger = "process.mean > budget.process_ms for 3s"
+cost = "max(0, process.mean - budget.process_ms)"
+evidence = PackedStringArray("process.mean", "process.p99", "budget.process_ms", "nodes_processing")
+guidance_id = &"guide.cpu.script"

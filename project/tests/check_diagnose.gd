@@ -4,14 +4,16 @@
 ## not resolve, captures the wrong evidence, ranks by anything but its cost, or fires on an unmeasured metric; a
 ## faulty rule that loads, or whose fault is not reported with its id, field and column; an override in the Project
 ## Settings that does not apply; a pack folder that is not read, or a file in it that is not a rule passing in
-## silence; a reload that drops a standing finding of a rule it no longer loads without resolving it, or raises again
-## one whose rule it keeps; and the live metrics, which must raise a rule on the frame's own mean and on the "Bound by"
-## verdict.
+## silence; the core pack, which must load first; a reload that drops a standing finding of a rule it no longer
+## loads without resolving it, or raises again one whose rule it keeps; and the live metrics, which must raise a rule on
+## the frame's own mean and on the "Bound by" verdict.
 ## Run with `-- --diagnose-off` (and `gubbins/modules/diagnose/enabled=false` in override.cfg) to check the
 ## switched-off module instead: then a diagnosis must do nothing at all.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
+const CoreRules := preload("res://tests/check_core_rules.gd")
+const Proofs := preload("res://diagnose/proofs.gd")
 const PACK := "res://tests/rules"
 const PACKS_SETTING := "gubbins/rules/packs"
 const OVERRIDES_SETTING := "gubbins/rules/overrides"
@@ -162,15 +164,25 @@ func _check_pack(checks: Checks) -> void:
 	ProjectSettings.set_setting(PACKS_SETTING, PackedStringArray([PACK, "res://tests/no_such_pack"]))
 	var diagnosis := GubbinsDiagnosis.new()
 	var metrics := GubbinsScriptedMetrics.new()
-	metrics.values = {"frame.mean": 20.0, "budget.frame_ms": 16.67}
+	var values := CoreRules.CLEAN.duplicate()
+	values.merge({"frame.mean": 20.0, "budget.frame_ms": 16.67}, true)
+	metrics.values = values
 	diagnosis.metrics = metrics
-	checks.expect_eq(diagnosis.get_rule_ids(), PackedStringArray(["TEST-PACK-001", "TEST-PACK-002"]),
-			"a project pack's rules load in the order of their files")
+	var ids := diagnosis.get_rule_ids()
+	var core := ids.slice(0, ids.size() - 2)
+	core.append_array(diagnosis.get_skipped_ids())
+	core.sort()
+	var expected_core := Proofs.rule_ids(false)
+	expected_core.sort()
+	checks.expect_eq(core, expected_core, "the core pack loads first, each rule loaded or left out where it applies")
+	checks.expect_eq(ids.slice(ids.size() - 2), PackedStringArray(["TEST-PACK-001", "TEST-PACK-002"]),
+			"a project pack's rules load after it, in the order of their files")
 	var problems := diagnosis.get_problems()
 	checks.expect(problems.has("res://tests/rules/not_a_rule.tres: pack: the file is not a GubbinsRule"),
 			"a file in a pack that is not a rule is reported (%s)" % problems)
 	checks.expect(problems.has("res://tests/no_such_pack: pack: the pack folder does not exist"),
 			"a pack folder that does not exist is reported")
+	checks.expect_eq(problems.size(), 2, "the core pack loads with no fault (%s)" % problems)
 	diagnosis.evaluate(SECOND)
 	checks.expect_eq(diagnosis.get_findings().size(), 1, "a pack's rule fires on its trigger")
 	ProjectSettings.set_setting(PACKS_SETTING, before)

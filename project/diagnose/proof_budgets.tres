@@ -1,0 +1,24 @@
+[gd_resource type="GubbinsBudget" format=3]
+
+[resource]
+tiers = {
+&"default": {
+&"buffer_memory_bytes": 536870912,
+&"draw_calls": 2000,
+&"draw_ms": 2.0,
+&"fps": 60.0,
+&"frame_ms": 16.67,
+&"gpu_ms": 4.0,
+&"nodes_processing": 1000,
+&"objects_drawn": 3000,
+&"orphan_nodes": 100,
+&"physics_ms": 2.0,
+&"primitives": 2000000,
+&"process_ms": 2.0,
+&"render_cpu_ms": 2.0,
+&"texture_memory_bytes": 1610612736,
+&"video_memory_bytes": 2147483648,
+&"work_ms": 6.0
+}
+}
+warning_share = 0.85

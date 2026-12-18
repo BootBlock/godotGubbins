@@ -1,0 +1,11 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "GPU-SHADOW-001"
+version = 1
+title = &"Shadows take much of the GPU's time"
+area = &"gpu"
+trigger = "gpu > budget.gpu_ms and shadow_primitives >= visible_primitives for 3s"
+cost = "max(0, gpu - budget.gpu_ms) * shadow_primitives / max(1, shadow_primitives + visible_primitives)"
+evidence = PackedStringArray("gpu", "shadow_lights", "shadow_draw_calls", "shadow_primitives", "visible_primitives")
+guidance_id = &"guide.gpu.shadows"
