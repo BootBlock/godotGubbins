@@ -13,7 +13,8 @@ namespace gubbins {
 /// The figures the suite can show, by id: the parts of a frame and their statistics (`frame.mean`, `work.low_1`), the
 /// engine's counters (`draw_calls`, `video_memory`) and settings (`physics_interpolation`), the machine's memory, the
 /// host's budgets (`budget.frame_ms`), the graphs (`graph.frame`), the headings (`heading.timing`), the figures a
-/// running module adds (Diagnose's "Bound by" verdict, `bound_by`, and its causes, `bound_by.gpu`), the rows of every
+/// running module adds (Diagnose's "Bound by" verdict, `bound_by`, and its causes, `bound_by.gpu`; Capture's cost scopes,
+/// `scope.<name>` and `scope.<name>.calls`), the rows of every
 /// source a game registers (`<key>/<row id>`) and the project's custom monitors (by name). A layout, a pin or a rule
 /// names a figure by its id.
 class GubbinsFigures : public godot::Object {

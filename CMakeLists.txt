@@ -90,15 +90,47 @@ target_link_libraries(gubbins_guide_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_guide_logic LIBRARY)
 godot_native_warnings(gubbins_guide_logic)
 
+# The capture module's logic that needs no engine (the cost scopes' intern table, each thread's stack and ring, a
+# frame's totals and the figures' windows, a capture's record, and its CSV, JSON and Chrome trace text): a static
+# library of its own, over the core's (rolling statistics, the frame split), linked into the extension when the module
+# is built and always into the native tests.
+add_library(
+    gubbins_capture_logic STATIC
+    src/modules/capture/logic/capture_csv.cpp
+    src/modules/capture/logic/capture_csv.h
+    src/modules/capture/logic/capture_json.cpp
+    src/modules/capture/logic/capture_json.h
+    src/modules/capture/logic/capture_names.h
+    src/modules/capture/logic/capture_record.cpp
+    src/modules/capture/logic/capture_record.h
+    src/modules/capture/logic/capture_trace.cpp
+    src/modules/capture/logic/capture_trace.h
+    src/modules/capture/logic/export_text.cpp
+    src/modules/capture/logic/export_text.h
+    src/modules/capture/logic/scope_names.h
+    src/modules/capture/logic/scope_span.h
+    src/modules/capture/logic/scope_totals.cpp
+    src/modules/capture/logic/scope_totals.h
+    src/modules/capture/logic/span_ring.h
+    src/modules/capture/logic/thread_scopes.cpp
+    src/modules/capture/logic/thread_scopes.h
+)
+target_include_directories(gubbins_capture_logic PUBLIC src)
+# Each thread's ring and the intern table's lock are the standard library's threads.
+find_package(Threads REQUIRED)
+target_link_libraries(gubbins_capture_logic PUBLIC gubbins_logic Threads::Threads)
+godot_native_cxx(gubbins_capture_logic LIBRARY)
+godot_native_warnings(gubbins_capture_logic)
+
 # Every module is compiled into this one library.
 add_library(gubbins SHARED)
 godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addons/gubbins/bin")
 
 target_sources(gubbins PRIVATE src/register_types.cpp src/register_types.h)
-target_include_directories(gubbins PRIVATE src)
-target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}")
+target_include_directories(gubbins PRIVATE src addons/gubbins/include)
+# GUBBINS_LIBRARY: the shipped native scope helper (addons/gubbins/include) calls the recording directly from inside.
+target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}" GUBBINS_LIBRARY)
 # The machine memory reader runs on a thread of the library's own.
-find_package(Threads REQUIRED)
 target_link_libraries(gubbins PRIVATE gubbins_logic Threads::Threads)
 
 gubbins_module(
@@ -234,6 +266,28 @@ gubbins_module(
         src/modules/guide/gubbins_prompt_preview.h
         src/modules/guide/gubbins_prompt_template.cpp
         src/modules/guide/gubbins_prompt_template.h
+)
+gubbins_module(
+    capture
+    DEPENDS core
+    LIBRARIES gubbins_capture_logic
+    SOURCES
+        addons/gubbins/include/gubbins_scope.hpp
+        src/modules/capture/capture_module.cpp
+        src/modules/capture/capture_settings.cpp
+        src/modules/capture/capture_settings.h
+        src/modules/capture/gubbins_capture.cpp
+        src/modules/capture/gubbins_capture.h
+        src/modules/capture/gubbins_capture_writer.cpp
+        src/modules/capture/gubbins_capture_writer.h
+        src/modules/capture/gubbins_scope.cpp
+        src/modules/capture/gubbins_scope.h
+        src/modules/capture/scope_calls.h
+        src/modules/capture/scope_figures.cpp
+        src/modules/capture/scope_figures.h
+        src/modules/capture/scope_helper_check.cpp
+        src/modules/capture/scope_recorder.cpp
+        src/modules/capture/scope_recorder.h
 )
 gubbins_write_module_list()
 
