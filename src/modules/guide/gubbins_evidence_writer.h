@@ -55,15 +55,21 @@ public:
 private:
 	struct Job;
 
+	/// What `collect` is given to announce every job; a job's own serial is never it.
+	static constexpr uint64_t EVERY_JOB = 0;
+
 	static void write_job(void *job);
-	/// Announces the writer's finished jobs on the main thread; a writer let go meanwhile is passed over.
-	static void finish(uint64_t writer_id);
-	/// Announces each finished job (each job when `all`, waiting for it).
-	void collect(bool all);
+	/// Announces the job `serial` once its worker posts it, on the main thread; a writer let go meanwhile, or a job
+	/// `wait` announced already, is passed over.
+	static void finish(uint64_t writer_id, uint64_t serial);
+	/// Waits for the job `serial` (each job for `EVERY_JOB`) and announces it.
+	void collect(uint64_t serial);
 
 	godot::Ref<GubbinsRedactor> redactor_;
 	godot::Ref<GubbinsRedactor> game_redactor_;
 	std::vector<std::unique_ptr<Job>> jobs_;
+	/// The serial of the last job started, from 1.
+	uint64_t last_serial_ = EVERY_JOB;
 };
 
 } // namespace gubbins

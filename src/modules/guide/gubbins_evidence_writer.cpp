@@ -76,6 +76,8 @@ godot::Error write_text(const godot::String &path, const std::string &text) {
 struct GubbinsEvidenceWriter::Job {
 	int64_t task = -1;
 	uint64_t writer_id = 0;
+	/// The writer's own number for it, which its `finish` names (the pool's task id is not known to the worker).
+	uint64_t serial = 0;
 	godot::String file_name;
 	godot::String folder;
 	godot::String json_path;
@@ -127,6 +129,7 @@ godot::String GubbinsEvidenceWriter::write(const godot::Ref<GubbinsEvidence> &ev
 
 	auto job = std::make_unique<Job>();
 	job->writer_id = get_instance_id();
+	job->serial = ++last_serial_;
 	godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
 	job->folder = settings->globalize_path(FOLDER);
 	const godot::String stem = file_safe(evidence->get_finding()->get_rule_id()) + "-" + file_time();
@@ -197,28 +200,31 @@ void GubbinsEvidenceWriter::write_job(void *data) {
 		error = write_text(job.csv_path, job.redactor.redact(csv).text);
 	}
 	job.error = error;
-	callable_mp_static(&GubbinsEvidenceWriter::finish).bind(job.writer_id).call_deferred();
+	// The job's last act: its `finish` names it, so it is announced however soon the main thread runs it, even before
+	// the pool marks this task complete.
+	callable_mp_static(&GubbinsEvidenceWriter::finish).bind(job.writer_id, job.serial).call_deferred();
 }
 
-void GubbinsEvidenceWriter::finish(uint64_t writer_id) {
+void GubbinsEvidenceWriter::finish(uint64_t writer_id, uint64_t serial) {
 	if (GubbinsEvidenceWriter *writer =
 					godot::Object::cast_to<GubbinsEvidenceWriter>(godot::ObjectDB::get_instance(writer_id))) {
-		writer->collect(false);
+		writer->collect(serial);
 	}
 }
 
 void GubbinsEvidenceWriter::wait() {
-	collect(true);
+	collect(EVERY_JOB);
 }
 
-void GubbinsEvidenceWriter::collect(bool all) {
+void GubbinsEvidenceWriter::collect(uint64_t serial) {
 	godot::WorkerThreadPool *pool = godot::WorkerThreadPool::get_singleton();
 	std::vector<std::pair<godot::String, godot::Error>> finished;
 	for (auto job = jobs_.begin(); job != jobs_.end();) {
-		if (!all && !pool->is_task_completed((*job)->task)) {
+		if (serial != EVERY_JOB && (*job)->serial != serial) {
 			++job;
 			continue;
 		}
+		// A job named by its `finish` is at its last statement: this wait is the moment it takes to return.
 		pool->wait_for_task_completion((*job)->task);
 		finished.emplace_back((*job)->file_name, (*job)->error);
 		job = jobs_.erase(job);

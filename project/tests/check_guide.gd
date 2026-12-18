@@ -21,6 +21,8 @@ const PACK := "res://tests/guidance"
 const PACKS_SETTING := "gubbins/guidance/packs"
 const MAX_SETTING := "gubbins/prompt/max_characters"
 const SECOND := 1_000_000
+## The most frames a bundle written on the worker threads is given to be announced: a span to watch, not a timing.
+const ANNOUNCE_FRAMES := 600
 const DOCS := "https://docs.godotengine.org/en/stable/"
 ## Each setting the module declares and its default.
 var _settings := {
@@ -50,7 +52,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_check_redactor(checks)
 	_check_prompt(checks)
 	_check_template(checks)
-	_check_evidence(checks)
+	await _check_evidence(checks, tree)
 
 
 ## A rule of `id` that fires on `trigger` and names the guidance `guidance_id`.
@@ -364,7 +366,7 @@ func _check_template(checks: Checks) -> void:
 	]), "a template's faults are reported by line and column")
 
 
-func _check_evidence(checks: Checks) -> void:
+func _check_evidence(checks: Checks, tree: SceneTree) -> void:
 	var rules := {}
 	for rule in _core_rules():
 		rules[rule.id] = rule
@@ -401,7 +403,17 @@ func _check_evidence(checks: Checks) -> void:
 	var csv := FileAccess.get_file_as_string(folder.path_join(first.get_basename() + ".csv"))
 	checks.expect(csv.begins_with("frame,frame_ms,physics_ms,process_ms,draw_ms,work_ms\n"),
 			"the frame history is written beside it as CSV")
-	for name in [first, second]:
+
+	# Not waited for, a bundle is announced on the main thread once its worker is done: its own finish names it.
+	var third := writer.write(evidence)
+	for _frame in ANNOUNCE_FRAMES:
+		if not writer.is_writing():
+			break
+		await tree.process_frame
+	checks.expect(not writer.is_writing() and written.size() == 3 and written[2] == [third, OK],
+			"a bundle not waited for is announced once written (%s)" % [written])
+	writer.wait()
+	for name in [first, second, third]:
 		DirAccess.remove_absolute(folder.path_join(name))
 		DirAccess.remove_absolute(folder.path_join(name.get_basename() + ".csv"))
 
