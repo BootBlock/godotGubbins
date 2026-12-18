@@ -15,15 +15,18 @@ option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)"
 
 add_subdirectory(extern/godot-cpp SYSTEM)
 
-# The core's logic that needs no engine (rings, statistics, the frame split, probe counts, the module registry, bands,
-# value text, graph scales, rate clocks, self time and quad slots): one static library, linked into the extension and
-# into the native tests, so both run the same code.
+# The core's logic that needs no engine (rings, statistics, the frame split and its totals, the "Bound by" verdict,
+# probe counts, the module registry, bands, value text, graph scales, rate clocks, self time and quad slots): one static
+# library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
     src/core/logic/bands.h
+    src/core/logic/bound_by.cpp
+    src/core/logic/bound_by.h
     src/core/logic/fixed_ring.h
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
+    src/core/logic/frame_totals.h
     src/core/logic/graph_scale.cpp
     src/core/logic/graph_scale.h
     src/core/logic/memory_reading.h
@@ -46,6 +49,25 @@ add_library(
 target_include_directories(gubbins_logic PUBLIC src)
 godot_native_cxx(gubbins_logic LIBRARY)
 godot_native_warnings(gubbins_logic)
+
+# The diagnose module's logic that needs no engine (the trigger language's compiler and evaluator, sustain windows, rule
+# filters and the rules engine): a static library of its own, linked into the native tests.
+add_library(
+    gubbins_diagnose_logic STATIC
+    src/modules/diagnose/logic/rule_engine.cpp
+    src/modules/diagnose/logic/rule_engine.h
+    src/modules/diagnose/logic/rule_filter.cpp
+    src/modules/diagnose/logic/rule_filter.h
+    src/modules/diagnose/logic/sustain.h
+    src/modules/diagnose/logic/trigger_compiler.cpp
+    src/modules/diagnose/logic/trigger_compiler.h
+    src/modules/diagnose/logic/trigger_evaluator.cpp
+    src/modules/diagnose/logic/trigger_evaluator.h
+    src/modules/diagnose/logic/trigger_program.h
+)
+target_include_directories(gubbins_diagnose_logic PUBLIC src)
+godot_native_cxx(gubbins_diagnose_logic LIBRARY)
+godot_native_warnings(gubbins_diagnose_logic)
 
 # Every module is compiled into this one library.
 add_library(gubbins SHARED)

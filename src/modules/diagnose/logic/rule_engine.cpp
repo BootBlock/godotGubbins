@@ -1,0 +1,215 @@
+#include "modules/diagnose/logic/rule_engine.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+
+#include "modules/diagnose/logic/trigger_compiler.h"
+
+namespace gubbins::diagnose {
+
+namespace {
+
+constexpr std::array<std::string_view, 3> SEVERITY_NAMES{ "info", "warning", "critical" };
+
+constexpr double UNMEASURED = std::numeric_limits<double>::quiet_NaN();
+
+/// The last override of `id` in `overrides`, or null.
+const RuleOverride *override_of(const RuleOverrides &overrides, const std::string &id) {
+	const RuleOverride *found = nullptr;
+	for (const auto &[named, value] : overrides) {
+		if (named == id) {
+			found = &value;
+		}
+	}
+	return found;
+}
+
+} // namespace
+
+std::string_view severity_name(Severity severity) {
+	return SEVERITY_NAMES[static_cast<std::size_t>(severity)];
+}
+
+std::optional<Severity> severity_named(std::string_view name) {
+	for (std::size_t index = 0; index < SEVERITY_NAMES.size(); ++index) {
+		if (SEVERITY_NAMES[index] == name) {
+			return static_cast<Severity>(index);
+		}
+	}
+	return std::nullopt;
+}
+
+std::optional<RuleOverride> RuleOverride::parse(std::string_view text) {
+	RuleOverride parsed;
+	if (text == "off" || text == "on") {
+		parsed.enabled = text == "on";
+		return parsed;
+	}
+	if (const std::optional<Severity> severity = severity_named(text)) {
+		parsed.enabled = true;
+		parsed.severity = severity;
+		return parsed;
+	}
+	return std::nullopt;
+}
+
+std::string LoadProblem::message() const {
+	std::string text = rule_id.empty() ? std::string("(a rule with no id)") : rule_id;
+	text += ": " + field;
+	if (column > 0) {
+		text += ", column " + std::to_string(column);
+	}
+	return text + ": " + reason;
+}
+
+void RuleEngine::load(std::span<const RuleSpec> specs, const RuleOverrides &overrides,
+		const Environment &environment, MetricResolver &metrics, std::int64_t interval_usec) {
+	rules_.clear();
+	problems_.clear();
+	skipped_.clear();
+	for (const auto &[id, value] : overrides) {
+		if (std::none_of(specs.begin(), specs.end(), [&id](const RuleSpec &spec) { return spec.id == id; })) {
+			problems_.push_back(LoadProblem{ id, "override", 0, "the override names no rule" });
+		}
+	}
+	for (const RuleSpec &spec : specs) {
+		if (spec.id.empty()) {
+			problems_.push_back(LoadProblem{ spec.id, "id", 0, "a rule needs an id" });
+			continue;
+		}
+		// A later spec of the same id replaces the earlier, whether or not it loads.
+		const std::optional<std::size_t> earlier = find(spec.id);
+		if (earlier.has_value()) {
+			rules_.erase(rules_.begin() + static_cast<std::ptrdiff_t>(*earlier));
+		}
+		std::erase(skipped_, spec.id);
+		const RuleOverride *override_found = override_of(overrides, spec.id);
+		const bool enabled = override_found != nullptr && override_found->enabled.has_value() ?
+				*override_found->enabled :
+				spec.enabled;
+		if (const std::optional<std::string> problem = targets_problem(spec.targets)) {
+			problems_.push_back(LoadProblem{ spec.id, "targets", 0, *problem });
+			continue;
+		}
+		if (!enabled || !applies(spec.targets, environment)) {
+			skipped_.push_back(spec.id);
+			continue;
+		}
+		CompiledRule rule;
+		rule.id = spec.id;
+		rule.severity = override_found != nullptr && override_found->severity.has_value() ? *override_found->severity :
+																							spec.severity;
+		CompileError error;
+		if (!compile(spec.trigger, ExpressionKind::TRIGGER, metrics, rule.trigger, error)) {
+			problems_.push_back(LoadProblem{ spec.id, "trigger", error.column, error.reason });
+			continue;
+		}
+		if (!spec.cost.empty() && !compile(spec.cost, ExpressionKind::VALUE, metrics, rule.cost, error)) {
+			problems_.push_back(LoadProblem{ spec.id, "cost", error.column, error.reason });
+			continue;
+		}
+		bool evidence_known = true;
+		for (const std::string &evidence : spec.evidence) {
+			const std::optional<std::uint32_t> slot = metrics.resolve(evidence);
+			if (!slot.has_value()) {
+				problems_.push_back(LoadProblem{ spec.id, "evidence", 0, "unknown metric '" + evidence + "'" });
+				evidence_known = false;
+				break;
+			}
+			rule.evidence_slots.push_back(*slot);
+		}
+		if (!evidence_known) {
+			continue;
+		}
+		rule.evidence_values.assign(rule.evidence_slots.size(), UNMEASURED);
+		rule.trigger_state = ProgramState(rule.trigger, interval_usec);
+		rule.cost_state = ProgramState(rule.cost, interval_usec);
+		rule.cost_ms = UNMEASURED;
+		if (earlier.has_value()) {
+			rules_.insert(rules_.begin() + static_cast<std::ptrdiff_t>(*earlier), std::move(rule));
+		} else {
+			rules_.push_back(std::move(rule));
+		}
+	}
+	events_.clear();
+	events_.reserve(rules_.size());
+	ranked_.clear();
+	ranked_.reserve(rules_.size());
+}
+
+std::optional<std::size_t> RuleEngine::find(std::string_view id) const {
+	for (std::size_t index = 0; index < rules_.size(); ++index) {
+		if (rules_[index].id == id) {
+			return index;
+		}
+	}
+	return std::nullopt;
+}
+
+std::span<const RuleEvent> RuleEngine::evaluate(std::span<const double> metrics, std::int64_t window_start_usec,
+		std::int64_t now_usec) {
+	events_.clear();
+	for (std::size_t index = 0; index < rules_.size(); ++index) {
+		CompiledRule &rule = rules_[index];
+		rule.held = holds(diagnose::evaluate(rule.trigger, rule.trigger_state, metrics, now_usec));
+		rule.cost_ms = rule.cost.ops.empty() ? UNMEASURED :
+											  diagnose::evaluate(rule.cost, rule.cost_state, metrics, now_usec);
+		const FindingChange change =
+				rule.sustain.update(rule.held, window_start_usec, now_usec, rule.trigger.sustain_usec);
+		if (change == FindingChange::RAISED) {
+			for (std::size_t slot = 0; slot < rule.evidence_slots.size(); ++slot) {
+				const std::uint32_t at = rule.evidence_slots[slot];
+				rule.evidence_values[slot] = at < metrics.size() ? metrics[at] : UNMEASURED;
+			}
+		}
+		if (change != FindingChange::NONE) {
+			events_.push_back(RuleEvent{ index, change });
+		}
+	}
+	rank();
+	return events_;
+}
+
+void RuleEngine::rank() {
+	ranked_.clear();
+	for (std::size_t index = 0; index < rules_.size(); ++index) {
+		if (rules_[index].sustain.raised()) {
+			ranked_.push_back(index);
+		}
+	}
+	// std::sort allocates nothing; the index breaks every tie, so the order is total and the same on every platform.
+	std::sort(ranked_.begin(), ranked_.end(), [this](std::size_t left, std::size_t right) {
+		const double left_cost = rules_[left].cost_ms;
+		const double right_cost = rules_[right].cost_ms;
+		const bool left_known = !std::isnan(left_cost);
+		const bool right_known = !std::isnan(right_cost);
+		if (left_known != right_known) {
+			return left_known;
+		}
+		if (left_known && left_cost != right_cost) {
+			return left_cost > right_cost;
+		}
+		return left < right;
+	});
+}
+
+void RuleEngine::carry_from(const RuleEngine &earlier) {
+	for (CompiledRule &rule : rules_) {
+		const std::optional<std::size_t> index = earlier.find(rule.id);
+		if (!index.has_value()) {
+			continue;
+		}
+		const CompiledRule &before = earlier.rule(*index);
+		rule.sustain = before.sustain;
+		rule.held = before.held;
+		rule.cost_ms = before.cost_ms;
+		if (before.evidence_values.size() == rule.evidence_values.size()) {
+			rule.evidence_values = before.evidence_values;
+		}
+	}
+	rank();
+}
+
+} // namespace gubbins::diagnose

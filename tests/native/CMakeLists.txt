@@ -1,4 +1,4 @@
-# The native unit tests: the core's engine-free logic, run by CTest (`ctest --test-dir <build folder>`).
+# The native unit tests: the engine-free logic of the core and the modules, run by CTest (`ctest --test-dir <build folder>`).
 if(NOT EXISTS "${PROJECT_SOURCE_DIR}/extern/doctest/doctest/doctest.h")
     message(FATAL_ERROR
         "godotGubbins: the native tests need the doctest submodule; run `git submodule update --init`, "
@@ -8,7 +8,9 @@ endif()
 add_executable(
     gubbins_native_tests
     main.cpp
+    scripted_metrics.h
     test_bands.cpp
+    test_bound_by.cpp
     test_fixed_ring.cpp
     test_frame_split.cpp
     test_graph_scale.cpp
@@ -20,12 +22,14 @@ add_executable(
     test_rate_clock.cpp
     test_refresh_spread.cpp
     test_rolling_stats.cpp
+    test_rule_engine.cpp
     test_run_stats.cpp
     test_self_time.cpp
+    test_trigger_language.cpp
     test_value_format.cpp
 )
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
-target_link_libraries(gubbins_native_tests PRIVATE gubbins_logic)
+target_link_libraries(gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic)
 # doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
 # printing needs.
 target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
