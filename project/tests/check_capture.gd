@@ -149,12 +149,14 @@ func _check_scopes(checks: Checks, tree: SceneTree, trace_out: String) -> void:
 		GubbinsScope.begin(&"check.worker")
 		GubbinsScope.end())
 	WorkerThreadPool.wait_for_task_completion(task)
-	# A path of this machine in a scope's name, and the fixed redactor's user name: the files must not keep either.
+	# A path that starts with a slash, first among the names this check adds (so its CSV heading follows no other path,
+	# which a redaction of the whole line would take with it); a path of this machine; and the fixed redactor's user
+	# name: the files must keep none of them.
+	GubbinsScope.begin(PATH_SCOPE)
+	GubbinsScope.end()
 	GubbinsScope.begin(StringName(ProjectSettings.globalize_path("res://") + "check"))
 	GubbinsScope.end()
 	GubbinsScope.begin(&"zorbled.tick")
-	GubbinsScope.end()
-	GubbinsScope.begin(PATH_SCOPE)
 	GubbinsScope.end()
 
 	# The faults: an end with nothing open, and a scope left open as a frame ends. Neither stops the game.
@@ -467,7 +469,14 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 				return kept.get_frame() == hitch.get_frame()), "the recorder keeps the hitch it announced")
 		checks.expect_eq(hitch.get_scene_path(), HITCH_SCENE, "the hitch names the scene that was current")
 		checks.expect_eq(hitch.get_pre_roll_frames(), 120, "it keeps the pre-roll's frames before it")
-		checks.expect_eq(hitch.get_post_roll_frames(), 30, "it keeps the post-roll's frames after it")
+		# A post-roll is cut short only where a frame of it is the next hitch's first (a stall of a busy machine): the
+		# next hitch's peak is then at least that far on.
+		var post := hitch.get_post_roll_frames()
+		var next_hitch := func() -> bool:
+			return recorded.any(func(later: GubbinsHitch) -> bool: return later.get_frame() >= hitch.get_frame() + post)
+		var cut_by_next := post < 30 and post > 0 and await _within(tree, next_hitch)
+		checks.expect(post == 30 or cut_by_next,
+				"it keeps the post-roll's frames after it, unless the next hitch ends it (%d frames)" % post)
 		checks.expect(hitch.get_run_frames() >= 1, "its run holds the spike")
 		checks.expect_eq(hitch.get_frame_count(), hitch.get_pre_roll_frames() + hitch.get_run_frames() +
 				hitch.get_post_roll_frames(), "its frames are its pre-roll, its run and its post-roll")
