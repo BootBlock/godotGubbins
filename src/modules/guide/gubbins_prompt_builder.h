@@ -19,10 +19,11 @@ namespace gubbins {
 
 class GubbinsHost;
 
-/// A prompt built for an agent, as the preview shows it: its exact text, its length in characters, an estimate of its
-/// tokens (characters / 4, rounded up: `guide::token_estimate`), what was redacted (each kind's name to its count, 0
-/// included), the placeholders cut to fit the cap (in the order cut), and whether it was still over the cap with every
-/// cuttable block cut and was cut short at a line.
+/// A prompt built for an agent, as the preview shows it: its exact text, its length in characters, the size cap it was
+/// built to, an estimate of its tokens (characters / 4, rounded up: `guide::token_estimate`), what was redacted (each
+/// kind's name to its count, 0 included), the placeholders cut to fit the cap (in the order cut) and their labels as
+/// its cut notice writes them (in the host's language), and whether it was still over the cap with every cuttable
+/// block cut and was cut short between blocks.
 class GubbinsPrompt : public godot::RefCounted {
 	GDCLASS(GubbinsPrompt, godot::RefCounted)
 
@@ -32,20 +33,24 @@ protected:
 public:
 	godot::String get_text() const { return text_; }
 	int64_t get_character_count() const { return characters_; }
+	int64_t get_max_characters() const { return max_characters_; }
 	int64_t get_token_estimate() const { return tokens_; }
 	godot::Dictionary get_redactions() const { return redactions_; }
 	godot::PackedStringArray get_cut() const { return cut_; }
+	godot::PackedStringArray get_cut_labels() const { return cut_labels_; }
 	bool is_truncated() const { return truncated_; }
 
-	/// Native: the prompt `built` made.
-	static godot::Ref<GubbinsPrompt> of(const guide::BuiltPrompt &built);
+	/// Native: the prompt `built` made to the cap `max_characters`.
+	static godot::Ref<GubbinsPrompt> of(const guide::BuiltPrompt &built, int64_t max_characters);
 
 private:
 	godot::String text_;
 	int64_t characters_ = 0;
+	int64_t max_characters_ = 0;
 	int64_t tokens_ = 0;
 	godot::Dictionary redactions_;
 	godot::PackedStringArray cut_;
+	godot::PackedStringArray cut_labels_;
 	bool truncated_ = false;
 };
 
@@ -71,10 +76,6 @@ public:
 	/// finding or template.
 	godot::Ref<GubbinsPrompt> build(const godot::Ref<GubbinsEvidence> &evidence);
 
-	/// What a prompt's cut notice calls the placeholder `name` it cut (an English source string, such as "documentation
-	/// links" for `links`), or `name` itself for one with no label.
-	static godot::String cut_label(const godot::String &name);
-
 	void set_prompt_template(const godot::Ref<GubbinsPromptTemplate> &prompt_template) {
 		prompt_template_ = prompt_template;
 	}
@@ -83,7 +84,8 @@ public:
 	godot::Ref<GubbinsGuidebook> get_guidebook() const { return guidebook_; }
 	void set_redactor(const godot::Ref<GubbinsRedactor> &redactor) { redactor_ = redactor; }
 	godot::Ref<GubbinsRedactor> get_redactor() const { return redactor_; }
-	/// The size cap in characters; 0 reads the Project Setting.
+	/// The size cap in characters; 0 reads the Project Setting. The cap a prompt was built to is its own
+	/// (`GubbinsPrompt.get_max_characters`).
 	void set_max_characters(int64_t characters) { max_characters_ = characters; }
 	int64_t get_max_characters() const { return max_characters_; }
 

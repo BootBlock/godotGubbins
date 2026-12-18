@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -45,6 +46,9 @@ struct PartEntry {
 	std::string_view tooltip;
 	std::string_view budget;
 };
+
+/// The decimal places a part of the frame is written with, in milliseconds.
+constexpr std::int32_t PART_PRECISION = 2;
 
 constexpr std::array<PartEntry, 5> PARTS{ {
 		{ "frame", GubbinsSampler::PART_FRAME, "Frame",
@@ -348,7 +352,7 @@ std::optional<Figure> resolve_sampled(std::string_view id, const GubbinsHost &ho
 			figure.part = part.part;
 			figure.statistic = statistic.statistic;
 			figure.unit = ValueUnit::MILLISECONDS;
-			figure.precision = 2;
+			figure.precision = PART_PRECISION;
 			figure.interval_usec = FRAME_INTERVAL_USEC;
 			figure.budget = godot::StringName(string_of(part.budget));
 			figure.label = translated(host, part.label) + " " + translated(host, statistic.label);
@@ -393,6 +397,39 @@ std::optional<Figure> resolve_source_row(std::string_view id, const GubbinsHost 
 	return std::nullopt;
 }
 
+/// How a budget is written: as the figure it budgets is (the one whose `budget` names it: a part of the frame, a
+/// named figure or a registered source's row), so a count's budget is a count, "1,000"; a budget no figure names by
+/// its name's suffix, `_ms` in milliseconds and `_bytes` in bytes, else as a bare number.
+std::pair<ValueUnit, std::int32_t> budget_format(std::string_view budget) {
+	for (const PartEntry &part : PARTS) {
+		if (part.budget == budget) {
+			return { ValueUnit::MILLISECONDS, PART_PRECISION };
+		}
+	}
+	for (const ValueEntry &entry : VALUES) {
+		if (entry.budget == budget) {
+			return { entry.unit, entry.precision };
+		}
+	}
+	const godot::StringName name(string_of(budget));
+	for (const RegisteredSource &registered : sources()) {
+		const godot::TypedArray<GubbinsRowSpec> rows = registered.source->get_rows();
+		for (int64_t index = 0; index < rows.size(); ++index) {
+			const godot::Ref<GubbinsRowSpec> spec = rows[index];
+			if (spec.is_valid() && spec->get_budget_figure() == name) {
+				return { static_cast<ValueUnit>(spec->get_unit()), spec->get_precision() };
+			}
+		}
+	}
+	if (budget.ends_with("_ms")) {
+		return { ValueUnit::MILLISECONDS, PART_PRECISION };
+	}
+	if (budget.ends_with("_bytes")) {
+		return { ValueUnit::BYTES, 1 };
+	}
+	return { ValueUnit::NONE, 2 };
+}
+
 std::optional<Figure> resolve_budget(std::string_view id, const GubbinsHost &host) {
 	if (!id.starts_with(BUDGET_PREFIX) || id.size() == BUDGET_PREFIX.size()) {
 		return std::nullopt;
@@ -401,10 +438,7 @@ std::optional<Figure> resolve_budget(std::string_view id, const GubbinsHost &hos
 	Figure figure;
 	figure.source = FigureSource::BUDGET;
 	figure.constant = host.budget(godot::StringName(string_of(budget)), host.tier_name());
-	figure.unit = budget.ends_with("_ms") ? ValueUnit::MILLISECONDS :
-			budget.ends_with("_bytes")   ? ValueUnit::BYTES :
-										   ValueUnit::NONE;
-	figure.precision = 2;
+	std::tie(figure.unit, figure.precision) = budget_format(budget);
 	figure.interval_usec = COUNT_INTERVAL_USEC;
 	figure.label = translated(host, "Budget") + ": " + string_of(budget);
 	figure.tooltip = translated(host, "The host's budget of this figure at the graphics tier in force.");

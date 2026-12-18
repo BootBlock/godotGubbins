@@ -61,6 +61,61 @@ std::size_t offset_of_character(std::string_view text, std::size_t count) {
 	return text.size();
 }
 
+/// Whether `line` starts a Markdown list item: `-`, `*` or `+`, or a number and `.` or `)`, then a space.
+bool is_list_item(std::string_view line) {
+	if (line.size() >= 2 && (line[0] == '-' || line[0] == '*' || line[0] == '+') && line[1] == ' ') {
+		return true;
+	}
+	std::size_t at = 0;
+	while (at < line.size() && line[at] >= '0' && line[at] <= '9') {
+		++at;
+	}
+	return at > 0 && at + 1 < line.size() && (line[at] == '.' || line[at] == ')') && line[at + 1] == ' ';
+}
+
+/// Whether `line` opens or closes a fenced code block.
+bool is_fence(std::string_view line) {
+	return line.starts_with("```") || line.starts_with("~~~");
+}
+
+/// The byte offset, at most `limit`, of the start of the last Markdown block of the tidied `text` that starts there,
+/// or 0 for none. A block starts at a line after a blank line, outside a fenced code block, unless that line is a list
+/// item or indented and goes on with the list or the indented block before it. A table holds no blank line, so it is
+/// one block, as a tight list is.
+std::size_t last_block_start(std::string_view text, std::size_t limit) {
+	std::size_t found = 0;
+	bool in_fence = false;
+	bool in_list = false;
+	bool last_indented = false;
+	bool after_blank = false;
+	for (std::size_t start = 0; start < text.size() && start <= limit;) {
+		std::size_t end = text.find('\n', start);
+		if (end == std::string_view::npos) {
+			end = text.size();
+		}
+		const std::string_view line = text.substr(start, end - start);
+		if (line.empty()) {
+			after_blank = true;
+		} else if (in_fence) {
+			in_fence = !is_fence(line);
+			after_blank = false;
+		} else {
+			const bool item = is_list_item(line);
+			const bool indented = line[0] == ' ' || line[0] == '\t';
+			if (after_blank && !((item || indented) && (in_list || last_indented))) {
+				found = start;
+				in_list = false;
+			}
+			in_list = in_list || item;
+			last_indented = indented;
+			in_fence = is_fence(line);
+			after_blank = false;
+		}
+		start = end + 1;
+	}
+	return found;
+}
+
 } // namespace
 
 bool is_placeholder(std::string_view name) {
@@ -182,20 +237,21 @@ BuiltPrompt build_prompt(const ParsedTemplate &parsed, std::span<const PromptBlo
 		}
 		cut[chosen] = true;
 		built.cut.push_back(blocks[chosen].name);
+		built.cut_labels.push_back(blocks[chosen].label);
 		labels += (labels.empty() ? "" : ", ") + blocks[chosen].label;
 	}
 
 	built.redactions = redaction.counts;
 	built.text = std::move(redaction.text);
 	if (character_count(built.text) > max_characters) {
-		// Cut short at a line, with room left for the words that say so and their line break.
+		// Cut short where a block starts, with room left for the words that say so and their line break, which stand
+		// as a block of their own; a cap too small for even those holds as much of them as fits.
 		const std::size_t ending = character_count(wording.truncated) + 1;
 		if (ending > max_characters) {
+			built.text = wording.truncated;
 			built.text.resize(offset_of_character(built.text, max_characters));
 		} else {
-			const std::size_t limit = offset_of_character(built.text, max_characters - ending);
-			const std::size_t line = limit == 0 ? std::string::npos : built.text.rfind('\n', limit - 1);
-			built.text.resize(line == std::string::npos ? limit : line + 1);
+			built.text.resize(last_block_start(built.text, offset_of_character(built.text, max_characters - ending)));
 			built.text += wording.truncated;
 			built.text += '\n';
 		}

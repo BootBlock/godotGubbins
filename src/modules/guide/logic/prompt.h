@@ -60,7 +60,7 @@ struct PromptBlock {
 
 /// The words the builder writes of its own, in the player's language: what stands in a cut block's place, the start
 /// of the notice that lists the cut blocks (their labels follow, joined by commas, then a full stop), and what ends a
-/// prompt cut short at a line.
+/// prompt cut short.
 struct PromptWording {
 	std::string cut_block;
 	std::string cut_notice;
@@ -68,13 +68,14 @@ struct PromptWording {
 };
 
 /// A prompt built: its text, its length in characters (Unicode code points), an estimate of its tokens, the blocks
-/// cut to fit the cap (by name, in the order cut), the redactions made, and whether even with every cuttable block
-/// cut it was over the cap and was cut short at a line.
+/// cut to fit the cap (by name, in the order cut) and their labels as its cut notice writes them, the redactions made,
+/// and whether even with every cuttable block cut it was over the cap and was cut short where a block starts.
 struct BuiltPrompt {
 	std::string text;
 	std::size_t characters = 0;
 	std::size_t tokens = 0;
 	std::vector<std::string> cut;
+	std::vector<std::string> cut_labels;
 	logic::RedactionCounts redactions{};
 	bool truncated = false;
 };
@@ -87,13 +88,16 @@ std::size_t character_count(std::string_view text);
 /// for the preview, not a count any one model gives.
 std::size_t token_estimate(std::size_t characters);
 
-/// Fills `parsed` with `blocks` (a placeholder with no block, or an empty one, is empty; `cut_notice` is the builder's),
-/// collapses any run of blank lines to one, and redacts the whole text with `redactor`. Then, while the redacted text is
-/// over `max_characters`, it cuts the next block of `cut_order` that has content (each placeholder named there is cut
-/// whole, so a table or a list is never cut part-way) and builds again: the cut block's place says
+/// Fills `parsed` with `blocks` (a placeholder with no block, or an empty one, is empty; `cut_notice` is the
+/// builder's), collapses any run of blank lines to one, and redacts the whole text with `redactor`. Then, while the
+/// redacted text is over `max_characters`, it cuts the next block of `cut_order` that has content (each placeholder
+/// named there is cut whole, so a table or a list is never cut part-way) and builds again: the cut block's place says
 /// `wording.cut_block`, and `cut_notice` lists every cut block's label. A prompt still over the cap once every block of
-/// `cut_order` is cut is cut short at the last line break that leaves room for `wording.truncated`, which ends it.
-/// Its redaction counts are those of the whole text before such a cut.
+/// `cut_order` is cut is cut short where the last Markdown block that leaves room for `wording.truncated` starts (a
+/// line after a blank line, outside a fenced code block, that goes on with no list or indented block before it), so a
+/// table, a list or a code block is kept whole or left out, never cut part-way; `wording.truncated` ends it, as a block
+/// of its own (cut to the cap where even it does not fit). Its redaction counts are those of the whole text before such
+/// a cut.
 BuiltPrompt build_prompt(const ParsedTemplate &parsed, std::span<const PromptBlock> blocks,
 		std::span<const std::string> cut_order, std::size_t max_characters, const logic::Redactor &redactor,
 		const PromptWording &wording);

@@ -16,7 +16,7 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 | `objects_drawn` | 300 | at the window's end |
 | `primitives` | 100,000 | at the window's end |
 | `draw.mean` | 6.00 ms | mean of every frame in the 1 s window |
-| `budget.draw_calls` | 2000.00 | the game's budget |
+| `budget.draw_calls` | 2,000 | the game's budget |
 
 ## Where the game ran
 

@@ -5,7 +5,8 @@
 ## its diagnosis, listens to it, processes frames or refreshes); a view shown again that misses what was raised while
 ## it was hidden; guidance shown that is not the selected finding's (its meaning, its links, its verify clause), or a
 ## rule with no guidance shown as if it had one; a preview whose copied text is not the text it shows, whose size,
-## token or redaction counts or cut are not the builder's, or that is skipped while `gubbins/prompt/preview` is on;
+## token or redaction counts or cut are not the builder's, whose cap is not the one the prompt was built to, or that
+## is skipped while `gubbins/prompt/preview` is on;
 ## a copy with the preview off that does not happen at once or does not say so; an evidence export whose file the
 ## prompt does not then name; and, with Guide off, a view that makes or holds anything.
 ## Run with `-- --guide-off` or `-- --diagnose-off` (and the module switched off in override.cfg) to check the
@@ -272,14 +273,21 @@ func _check_preview(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(whole.get_redactions()["user_name"] == 1 and preview.get_redaction_text() == "Redacted: user names 1.",
 			"the redactions shown are the builder's counts (%s)" % preview.get_redaction_text())
 	checks.expect_eq(preview.get_cut_text(), "Nothing was cut.", "a whole prompt says nothing was cut")
-	builder.max_characters = whole.get_character_count() - 1
+	var cap := whole.get_character_count() - 1
+	builder.max_characters = cap
 	var small := builder.build(evidence)
+	# The builder's cap moves on: the preview shows the cap the prompt was built to, the prompt's own.
+	builder.max_characters = 0
 	preview.open(evidence, small)
-	var labels := PackedStringArray()
-	for name in small.get_cut():
-		labels.append(GubbinsPromptBuilder.cut_label(name))
-	checks.expect(not labels.is_empty() and preview.get_cut_text() == "Cut to fit the size cap: %s." % ", ".join(labels),
-			"the cut shown is the builder's, by its labels (%s)" % preview.get_cut_text())
+	checks.expect_eq(small.get_max_characters(), cap, "a prompt carries the cap it was built to")
+	checks.expect(preview.get_size_text().contains("characters of a cap of %s," % Checks.count_text(cap)),
+			"the cap shown is the prompt's own (%s)" % preview.get_size_text())
+	var labels := small.get_cut_labels()
+	checks.expect(not labels.is_empty() and labels.size() == small.get_cut().size() and
+			small.get_text().contains(":** %s." % ", ".join(labels)),
+			"the prompt's cut notice lists its cut labels (%s)" % labels)
+	checks.expect_eq(preview.get_cut_text(), "Cut to fit the size cap: %s." % ", ".join(labels),
+			"the cut shown is the builder's, by the labels its notice writes")
 	preview.hide()
 	view.free()
 

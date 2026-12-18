@@ -6,7 +6,6 @@
 #include <utility>
 
 #include <godot_cpp/classes/h_box_container.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/text_server.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -192,12 +191,8 @@ void GubbinsPromptPreview::show_prompt() {
 	text_->set_caret_line(0);
 	text_->set_v_scroll(0.0);
 
-	const int64_t cap = builder_.is_valid() && builder_->get_max_characters() > 0 ?
-			builder_->get_max_characters() :
-			static_cast<int64_t>(godot::ProjectSettings::get_singleton()->get_setting(PROMPT_MAX_CHARACTERS_SETTING,
-					DEFAULT_PROMPT_MAX_CHARACTERS));
 	size_->set_text(count_text(prompt_->get_character_count()) + " " + host.translate("characters of a cap of") + " " +
-			count_text(cap) + ", " + host.translate("about") + " " + count_text(prompt_->get_token_estimate()) + " " +
+			count_text(prompt_->get_max_characters()) + ", " + host.translate("about") + " " + count_text(prompt_->get_token_estimate()) + " " +
 			host.translate("tokens (characters / 4)."));
 
 	const godot::Dictionary counts = prompt_->get_redactions();
@@ -212,16 +207,13 @@ void GubbinsPromptPreview::show_prompt() {
 	redactions_->set_text(redacted.is_empty() ? host.translate("Nothing was redacted.") :
 												host.translate("Redacted:") + " " + redacted + ".");
 
-	const godot::PackedStringArray cut = prompt_->get_cut();
-	godot::String cut_text;
-	for (const godot::String &name : cut) {
-		cut_text += (cut_text.is_empty() ? godot::String() : godot::String(", ")) +
-				host.translate(GubbinsPromptBuilder::cut_label(name));
-	}
-	godot::String summary = cut_text.is_empty() ? host.translate("Nothing was cut.") :
-												  host.translate("Cut to fit the size cap:") + " " + cut_text + ".";
+	// The labels as the prompt's own cut notice writes them, translated once, by the builder.
+	const godot::PackedStringArray cut = prompt_->get_cut_labels();
+	godot::String summary = cut.is_empty() ?
+			host.translate("Nothing was cut.") :
+			host.translate("Cut to fit the size cap:") + " " + godot::String(", ").join(cut) + ".";
 	if (prompt_->is_truncated()) {
-		summary += " " + host.translate("Still over the cap, it was cut short at a line.");
+		summary += " " + host.translate("Still over the cap, it was cut short between blocks.");
 	}
 	cut_->set_text(summary);
 }

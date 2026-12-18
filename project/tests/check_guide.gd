@@ -34,6 +34,14 @@ var _settings := {
 const KINDS := ["project_path", "user_path", "outside_path", "user_name", "host_name", "email", "ip_address", "token"]
 
 
+## A host that translates the label of the documentation links and keeps every other key.
+class LabelHost extends GubbinsHost:
+	const LINKS := "liens de documentation"
+
+	func _translate(key: StringName) -> String:
+		return LINKS if key == &"documentation links" else String(key)
+
+
 func run(checks: Checks, tree: SceneTree) -> void:
 	var args := OS.get_cmdline_user_args()
 	for setting: String in _settings:
@@ -351,6 +359,15 @@ func _check_prompt(checks: Checks) -> void:
 	builder.max_characters = 0
 	checks.expect_eq(builder.build(evidence).get_text(), small.get_text(), "the cap is the Project Setting's")
 	ProjectSettings.set_setting(MAX_SETTING, before)
+	# The labels the cut notice writes pass the host's translate, as every other text of the builder's does.
+	var host_before := GubbinsHost.get_installed()
+	GubbinsHost.install(LabelHost.new())
+	builder.max_characters = 3000
+	var translated := builder.build(evidence)
+	GubbinsHost.install(host_before)
+	checks.expect(translated.get_cut_labels()[0] == LabelHost.LINKS and
+			translated.get_text().contains(":** %s" % LabelHost.LINKS),
+			"the cut notice's labels are translated (%s)" % translated.get_cut_labels())
 
 
 func _check_template(checks: Checks) -> void:

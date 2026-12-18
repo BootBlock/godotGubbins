@@ -20,6 +20,7 @@
 #include "core/gubbins_sampler.h"
 #include "core/logic/value_format.h"
 #include "core/text.h"
+#include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/live_metrics.h"
 #include "modules/diagnose/logic/rule_engine.h"
 #include "modules/guide/guidance_text.h"
@@ -69,17 +70,17 @@ public:
 		}
 		switch (LiveMetrics::reading_of(*figure)) {
 			case LiveMetrics::Reading::FRAME_MEAN:
-				return tr("mean of every frame in the 1 s window");
+				return tr("mean of every frame in the") + " " + count(WINDOW_SECONDS) + " s " + tr("window");
 			case LiveMetrics::Reading::FRAMES_PER_SECOND:
 				return tr("from the window's mean frame");
 			case LiveMetrics::Reading::SAMPLED_MEAN:
-				return tr("sampled 4 times a second, meaned over the window");
+				return tr("sampled") + " " + count(SAMPLES_A_SECOND) + " " +
+						tr("times a second, meaned over the window");
 			case LiveMetrics::Reading::AT_END:
 				break;
 		}
 		if (figure->source == FigureSource::SAMPLER) {
-			return tr("over the last") + " " +
-					value_text(static_cast<double>(GubbinsSampler::WINDOW_FRAMES), logic::ValueUnit::COUNT, 0) + " " +
+			return tr("over the last") + " " + count(GubbinsSampler::WINDOW_FRAMES) + " " +
 					tr("frames, at the window's end");
 		}
 		if (figure->source == FigureSource::BUDGET) {
@@ -89,6 +90,17 @@ public:
 	}
 
 private:
+	/// The diagnosis's window in seconds, and how often a sampled metric is read in it (the live metrics' rate).
+	static constexpr int64_t USEC_A_SECOND = 1'000'000;
+	static_assert(GubbinsDiagnosis::INTERVAL_USEC % USEC_A_SECOND == 0, "the window is written in whole seconds");
+	static_assert(USEC_A_SECOND % FRAME_INTERVAL_USEC == 0, "the sampling rate is written as whole times a second");
+	static constexpr int64_t WINDOW_SECONDS = GubbinsDiagnosis::INTERVAL_USEC / USEC_A_SECOND;
+	static constexpr int64_t SAMPLES_A_SECOND = USEC_A_SECOND / FRAME_INTERVAL_USEC;
+
+	static godot::String count(int64_t value) {
+		return value_text(static_cast<double>(value), logic::ValueUnit::COUNT, 0);
+	}
+
 	const GubbinsHost &host_;
 };
 
@@ -112,21 +124,27 @@ void GubbinsPrompt::_bind_methods() {
 	using godot::D_METHOD;
 	ClassDB::bind_method(D_METHOD("get_text"), &GubbinsPrompt::get_text);
 	ClassDB::bind_method(D_METHOD("get_character_count"), &GubbinsPrompt::get_character_count);
+	ClassDB::bind_method(D_METHOD("get_max_characters"), &GubbinsPrompt::get_max_characters);
 	ClassDB::bind_method(D_METHOD("get_token_estimate"), &GubbinsPrompt::get_token_estimate);
 	ClassDB::bind_method(D_METHOD("get_redactions"), &GubbinsPrompt::get_redactions);
 	ClassDB::bind_method(D_METHOD("get_cut"), &GubbinsPrompt::get_cut);
+	ClassDB::bind_method(D_METHOD("get_cut_labels"), &GubbinsPrompt::get_cut_labels);
 	ClassDB::bind_method(D_METHOD("is_truncated"), &GubbinsPrompt::is_truncated);
 }
 
-godot::Ref<GubbinsPrompt> GubbinsPrompt::of(const guide::BuiltPrompt &built) {
+godot::Ref<GubbinsPrompt> GubbinsPrompt::of(const guide::BuiltPrompt &built, int64_t max_characters) {
 	godot::Ref<GubbinsPrompt> prompt;
 	prompt.instantiate();
 	prompt->text_ = string_of(built.text);
 	prompt->characters_ = static_cast<int64_t>(built.characters);
+	prompt->max_characters_ = max_characters;
 	prompt->tokens_ = static_cast<int64_t>(built.tokens);
 	prompt->redactions_ = GubbinsRedactor::counts_of(built.redactions);
 	for (const std::string &name : built.cut) {
 		prompt->cut_.push_back(string_of(name));
+	}
+	for (const std::string &label : built.cut_labels) {
+		prompt->cut_labels_.push_back(string_of(label));
 	}
 	prompt->truncated_ = built.truncated;
 	return prompt;
@@ -138,7 +156,6 @@ void GubbinsPromptBuilder::_bind_methods() {
 	using godot::PropertyInfo;
 	using godot::Variant;
 	ClassDB::bind_method(D_METHOD("build", "evidence"), &GubbinsPromptBuilder::build);
-	ClassDB::bind_static_method("GubbinsPromptBuilder", D_METHOD("cut_label", "name"), &GubbinsPromptBuilder::cut_label);
 	ClassDB::bind_method(D_METHOD("set_prompt_template", "prompt_template"), &GubbinsPromptBuilder::set_prompt_template);
 	ClassDB::bind_method(D_METHOD("get_prompt_template"), &GubbinsPromptBuilder::get_prompt_template);
 	ClassDB::bind_method(D_METHOD("set_guidebook", "guidebook"), &GubbinsPromptBuilder::set_guidebook);
@@ -158,10 +175,6 @@ void GubbinsPromptBuilder::_bind_methods() {
 						 godot::PROPERTY_USAGE_NONE),
 			"set_redactor", "get_redactor");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_characters"), "set_max_characters", "get_max_characters");
-}
-
-godot::String GubbinsPromptBuilder::cut_label(const godot::String &name) {
-	return string_of(label_of(utf8_of(name)));
 }
 
 godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEvidence> &evidence) {
@@ -197,9 +210,11 @@ godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEv
 			godot::Ref<GubbinsGuidance>();
 
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	const int64_t cap = max_characters_ > 0 ? max_characters_ :
-											  static_cast<int64_t>(godot::ProjectSettings::get_singleton()->get_setting(
-													  PROMPT_MAX_CHARACTERS_SETTING, DEFAULT_PROMPT_MAX_CHARACTERS));
+	const int64_t cap = std::max<int64_t>(max_characters_ > 0 ?
+					max_characters_ :
+					static_cast<int64_t>(godot::ProjectSettings::get_singleton()->get_setting(
+							PROMPT_MAX_CHARACTERS_SETTING, DEFAULT_PROMPT_MAX_CHARACTERS)),
+			1);
 	const BlockWriter writer(*host.ptr());
 	guide::PromptWording wording;
 	wording.cut_block = utf8_of(writer.tr("_Cut to fit the prompt's size cap._"));
@@ -210,8 +225,8 @@ godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEv
 
 	const std::vector<guide::PromptBlock> blocks = blocks_of(**evidence, guidance, *host.ptr());
 	const guide::BuiltPrompt built = guide::build_prompt(used->parsed(), blocks, used->cut_names(),
-			static_cast<std::size_t>(std::max<int64_t>(cap, 1)), redactor->rules(), wording);
-	return GubbinsPrompt::of(built);
+			static_cast<std::size_t>(cap), redactor->rules(), wording);
+	return GubbinsPrompt::of(built, cap);
 }
 
 std::vector<guide::PromptBlock> GubbinsPromptBuilder::blocks_of(const GubbinsEvidence &evidence,
@@ -220,8 +235,10 @@ std::vector<guide::PromptBlock> GubbinsPromptBuilder::blocks_of(const GubbinsEvi
 	const GubbinsFinding &finding = **evidence.get_finding();
 	const godot::Ref<GubbinsRule> rule = finding.get_rule();
 	std::vector<guide::PromptBlock> blocks;
-	const auto add = [&blocks](std::string_view name, const godot::String &text) {
-		blocks.push_back(guide::PromptBlock{ std::string(name), std::string(label_of(name)), utf8_of(text) });
+	// A block's label, which only a cut notice writes, passes the host's `translate` here, the one place it is written.
+	const auto add = [&blocks, &writer](std::string_view name, const godot::String &text) {
+		blocks.push_back(guide::PromptBlock{ std::string(name), utf8_of(writer.tr(string_of(label_of(name)))),
+				utf8_of(text) });
 	};
 
 	add("rule_id", finding.get_rule_id());

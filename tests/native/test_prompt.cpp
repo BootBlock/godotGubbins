@@ -2,9 +2,9 @@
 // unfilled or filled with another's block; an unknown placeholder, an empty one or a `{{` with no `}}` that passes in
 // silence, or whose fault names the wrong line or column; an empty block that leaves a run of blank lines; a prompt
 // over its cap; a cut that takes part of a table, or blocks out of the template's order, or a block that was not
-// needed; a cut that the prompt does not name; redaction that runs on the blocks alone rather than the whole text, or
-// whose counts are lost; a length counted in bytes rather than characters; and a token estimate that is not
-// characters / 4 rounded up.
+// needed; a last-resort cut that lands inside a table, a list or a code block; a cut that the prompt does not name;
+// redaction that runs on the blocks alone rather than the whole text, or whose counts are lost; a length counted in
+// bytes rather than characters; and a token estimate that is not characters / 4 rounded up.
 #include <doctest/doctest.h>
 
 #include <string>
@@ -130,6 +130,38 @@ TEST_CASE("a prompt still over its cap with everything cuttable cut is cut short
 	CHECK(built.truncated);
 	CHECK(built.characters <= 120);
 	CHECK(built.text.ends_with("\n(cut short)\n"));
+}
+
+TEST_CASE("a prompt cut short is cut where a block starts, never inside a table, a list or a code block") {
+	const std::vector<PromptBlock> filled = blocks();
+	const ParsedTemplate measured = parsed(TEMPLATE);
+	// Nothing cuttable: the cap falls in the middle of the table, which is kept whole or left out.
+	const std::string whole = build_prompt(measured, filled, {}, 100'000, Redactor(), wording()).text;
+	const std::size_t table_start = whole.find("| Row");
+	REQUIRE(table_start != std::string::npos);
+	const std::size_t ending = character_count("(cut short)") + 1;
+	const std::size_t mid_table = table_start + table(20).size() / 2 + ending;
+	const BuiltPrompt cut_table = build_prompt(measured, filled, {}, mid_table, Redactor(), wording());
+	CHECK(cut_table.truncated);
+	CHECK(cut_table.characters <= mid_table);
+	CHECK(cut_table.text == whole.substr(0, table_start) + "(cut short)\n");
+
+	// A loose list (its items apart by blank lines) and a fenced code block with a blank line in it.
+	const std::vector<PromptBlock> loose{ PromptBlock{ "causes", "likely causes", "- one\n\n- two\n\n- three\n" } };
+	const ParsedTemplate listed =
+			parsed("Intro.\n\n{{causes}}\n\n```\ncode one\n\ncode two\n```\n\nEnd, after the code block.\n");
+	const std::string all = build_prompt(listed, loose, {}, 100'000, Redactor(), wording()).text;
+	const auto cap_at = [&all, ending](std::string_view marker) { return all.find(marker) + ending; };
+	CHECK(build_prompt(listed, loose, {}, cap_at("- three"), Redactor(), wording()).text == "Intro.\n\n(cut short)\n");
+	CHECK(build_prompt(listed, loose, {}, cap_at("code two"), Redactor(), wording()).text ==
+			"Intro.\n\n- one\n\n- two\n\n- three\n\n(cut short)\n");
+	CHECK(build_prompt(listed, loose, {}, cap_at("End,"), Redactor(), wording()).text ==
+			all.substr(0, all.find("End,")) + "(cut short)\n");
+
+	// A cap too small for even the words that say so holds as much of them as fits.
+	const BuiltPrompt tiny = build_prompt(listed, loose, {}, 5, Redactor(), wording());
+	CHECK(tiny.truncated);
+	CHECK(tiny.text == "(cut ");
 }
 
 TEST_CASE("the redactor runs on the whole filled text, and its counts are the prompt's") {

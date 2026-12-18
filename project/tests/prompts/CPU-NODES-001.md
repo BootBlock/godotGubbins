@@ -14,7 +14,7 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 |---|---|---|
 | `nodes_processing` | 1,500 | at the window's end |
 | `nodes_physics_processing` | 0 | at the window's end |
-| `budget.nodes_processing` | 1000.00 | the game's budget |
+| `budget.nodes_processing` | 1,000 | the game's budget |
 | `process.mean` | 1.00 ms | mean of every frame in the 1 s window |
 
 ## Where the game ran

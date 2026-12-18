@@ -171,9 +171,10 @@ template's `cut_order` that has content (the shipped order: links, likely causes
 first checks, scene and node paths, measurements), whole, so a table or a list is never cut
 part-way: its place says "_Cut to fit the prompt's size cap._", and `cut_notice` lists every block
 cut. A prompt still over its cap once every listed block is cut (a template of its own, or a cap far
-below the default) is cut short at the last line break that fits and ends with a line that says so
-(`GubbinsPrompt.is_truncated()`); a placeholder not in `cut_order` is never cut. The core rules'
-prompts fit the default cap whole.
+below the default) is cut short where its last Markdown block that fits starts (a line after a blank
+line, never inside a table, a list or a fenced code block, so each is kept whole or left out) and
+ends with a line of its own that says so (`GubbinsPrompt.is_truncated()`); a placeholder not in
+`cut_order` is never cut. The core rules' prompts fit the default cap whole.
 
 **The token estimate** is the characters divided by four, rounded up: English prose and Markdown
 come to about four characters a token in the common tokenisers. It is an estimate for the preview,
@@ -237,7 +238,7 @@ no control at all. Shown again, it reads the diagnosis's findings once (`get_fin
 - its size in characters against the cap, and the approximate token count;
 - what was redacted, each kind with its count ("Redacted: user names 1."), or that nothing was;
 - what was cut to fit the cap, by the names the prompt's cut notice uses, and whether it was still
-  cut short at a line;
+  cut short between blocks;
 - **Export the evidence bundle**: it writes the bundle on the engine's worker threads (never
   blocking a frame) and, once it is written, builds the prompt again, which then names the bundle's
   file; if the writing fails, the dialog says why and the prompt stays as it was.
