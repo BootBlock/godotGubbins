@@ -670,7 +670,7 @@ bool Figure::needs_render_time() const {
 					(source == FigureSource::FAMILY && family != nullptr && family->needs().render_time));
 }
 
-const FigureFeed *FigureContext::feed_of(const FigureFamily *family) const {
+FigureFeed *feed_of(std::span<const std::unique_ptr<FigureFeed>> feeds, const FigureFamily *family) {
 	for (const std::unique_ptr<FigureFeed> &feed : feeds) {
 		if (&feed->family() == family) {
 			return feed.get();
@@ -727,7 +727,7 @@ double read_figure(const Figure &figure, const FigureContext &context) {
 			return figure.row >= 0 && figure.row < values.size() ? values[figure.row] : NOT_READ;
 		}
 		case FigureSource::FAMILY: {
-			const FigureFeed *feed = context.feed_of(figure.family);
+			const FigureFeed *feed = feed_of(context.feeds, figure.family);
 			return feed != nullptr ? feed->value(figure) : NOT_READ;
 		}
 		case FigureSource::ENGINE_FACT:

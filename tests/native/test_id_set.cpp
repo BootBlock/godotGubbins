@@ -9,19 +9,19 @@
 
 using gubbins::logic::IdSet;
 
-TEST_CASE("an id is new once, and found after") {
+TEST_CASE("an id is new once, and another id is new") {
 	IdSet set;
 	CHECK(set.insert(42));
 	CHECK_FALSE(set.insert(42));
-	CHECK(set.contains(42));
-	CHECK_FALSE(set.contains(43));
 	CHECK(set.size() == 1);
+	CHECK(set.insert(43));
+	CHECK(set.size() == 2);
 }
 
 TEST_CASE("the empty id is never added") {
 	IdSet set;
 	CHECK_FALSE(set.insert(0));
-	CHECK_FALSE(set.contains(0));
+	CHECK_FALSE(set.insert(0));
 	CHECK(set.size() == 0);
 }
 
@@ -35,10 +35,10 @@ TEST_CASE("every id survives the table growing, each still new once") {
 	CHECK(set.size() == COUNT);
 	CHECK(set.capacity() >= COUNT);
 	for (std::uint64_t index = 1; index <= COUNT; ++index) {
-		REQUIRE(set.contains((index << 24) | index));
 		REQUIRE_FALSE(set.insert((index << 24) | index));
 	}
-	CHECK_FALSE(set.contains((COUNT + 1) << 24 | (COUNT + 1)));
+	CHECK(set.size() == COUNT);
+	CHECK(set.insert((COUNT + 1) << 24 | (COUNT + 1)));
 }
 
 TEST_CASE("a clear empties the set and keeps its table") {
@@ -50,12 +50,10 @@ TEST_CASE("a clear empties the set and keeps its table") {
 	set.clear();
 	CHECK(set.size() == 0);
 	CHECK(set.capacity() == capacity);
-	for (std::uint64_t id = 1; id <= 300; ++id) {
-		REQUIRE_FALSE(set.contains(id));
-	}
-	// A second walk of the same size reuses the table.
+	// A second walk of the same size finds each id new again, and reuses the table.
 	for (std::uint64_t id = 1; id <= 300; ++id) {
 		REQUIRE(set.insert(id));
 	}
+	CHECK(set.size() == 300);
 	CHECK(set.capacity() == capacity);
 }

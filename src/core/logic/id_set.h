@@ -28,22 +28,6 @@ public:
 		return true;
 	}
 
-	/// Whether `id` is in the set.
-	bool contains(std::uint64_t id) const {
-		if (id == EMPTY || slots_.empty()) {
-			return false;
-		}
-		const std::size_t mask = slots_.size() - 1;
-		for (std::size_t index = slot_of(id, mask);; index = (index + 1) & mask) {
-			if (slots_[index] == id) {
-				return true;
-			}
-			if (slots_[index] == EMPTY) {
-				return false;
-			}
-		}
-	}
-
 	/// Empties the set, keeping its table.
 	void clear() {
 		if (size_ > 0) {
@@ -53,7 +37,8 @@ public:
 	}
 
 	std::size_t size() const { return size_; }
-	/// The ids its table holds before it next grows.
+	/// The ids its table holds before it next grows: the observable of the reuse contract (`clear` keeps the table),
+	/// which no answer of `insert` or `size` can show.
 	std::size_t capacity() const { return slots_.size() / 2; }
 
 private:

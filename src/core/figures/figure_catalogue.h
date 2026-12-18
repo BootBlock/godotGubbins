@@ -139,10 +139,10 @@ struct FigureContext {
 	godot::RID viewport;
 	const GubbinsCensus *census = nullptr;
 	std::span<const std::unique_ptr<FigureFeed>> feeds;
-
-	/// The reader's feed of `family`, or null where it holds none.
-	const FigureFeed *feed_of(const FigureFamily *family) const;
 };
+
+/// The feed of `family` among a reader's `feeds`, or null where it holds none.
+FigureFeed *feed_of(std::span<const std::unique_ptr<FigureFeed>> feeds, const FigureFamily *family);
 
 /// The rates figures are read at: frame figures four times a second, counts twice, the machine's memory once, and the
 /// census's walks of the tree every two seconds.
