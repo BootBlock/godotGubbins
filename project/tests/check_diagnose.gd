@@ -4,7 +4,9 @@
 ## not resolve, captures the wrong evidence, ranks by anything but its cost, or fires on an unmeasured metric; a
 ## faulty rule that loads, or whose fault is not reported with its id, field and column; an override in the Project
 ## Settings that does not apply; a pack folder that is not read, or a file in it that is not a rule passing in
-## silence; and the live metrics, which must raise a rule on the frame's own mean and on the "Bound by" verdict.
+## silence; a reload that drops a standing finding of a rule it no longer loads without resolving it, or raises again
+## one whose rule it keeps; and the live metrics, which must raise a rule on the frame's own mean and on the "Bound by"
+## verdict.
 ## Run with `-- --diagnose-off` (and `gubbins/modules/diagnose/enabled=false` in override.cfg) to check the
 ## switched-off module instead: then a diagnosis must do nothing at all.
 extends RefCounted
@@ -47,6 +49,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_check_faults(checks)
 	_check_overrides(checks)
 	_check_pack(checks)
+	_check_reload_resolves(checks)
 	await _check_zero_while_unheld(checks, tree)
 	await _check_live(checks, tree)
 
@@ -171,6 +174,32 @@ func _check_pack(checks: Checks) -> void:
 	diagnosis.evaluate(SECOND)
 	checks.expect_eq(diagnosis.get_findings().size(), 1, "a pack's rule fires on its trigger")
 	ProjectSettings.set_setting(PACKS_SETTING, before)
+
+
+func _check_reload_resolves(checks: Checks) -> void:
+	var kept := _rule("TEST-KEPT-001", "1")
+	var rules: Array[GubbinsRule] = [kept, _rule("TEST-GONE-001", "1"), _rule("TEST-OFF-001", "1")]
+	var diagnosis := _diagnosis_of(rules, {})
+	var raised: Array[GubbinsFinding] = []
+	var resolved: Array[GubbinsFinding] = []
+	diagnosis.finding_raised.connect(func(finding: GubbinsFinding) -> void: raised.append(finding))
+	diagnosis.finding_resolved.connect(func(finding: GubbinsFinding) -> void: resolved.append(finding))
+	diagnosis.evaluate(SECOND)
+	checks.expect_eq(raised.size(), 3, "three findings stand")
+	var off := _rule("TEST-OFF-001", "1")
+	off.enabled = false
+	diagnosis.rules = [kept, off] as Array[GubbinsRule]
+	diagnosis.reload()
+	var resolved_ids := resolved.map(func(finding: GubbinsFinding) -> String: return finding.get_rule_id())
+	checks.expect_eq(resolved_ids, ["TEST-GONE-001", "TEST-OFF-001"],
+			"a reload resolves the findings of the rules it removed or turned off")
+	checks.expect(resolved.all(func(finding: GubbinsFinding) -> bool:
+			return finding.is_resolved() and finding.get_resolved_usec() == SECOND),
+			"each is resolved at the end of the last evaluation")
+	checks.expect(diagnosis.get_findings().size() == 1 and diagnosis.get_findings()[0] == raised[0],
+			"the finding of a rule it kept stands on")
+	diagnosis.evaluate(2 * SECOND)
+	checks.expect(raised.size() == 3 and resolved.size() == 2, "a kept finding is neither raised nor resolved again")
 
 
 func _check_zero_while_unheld(checks: Checks, tree: SceneTree) -> void:

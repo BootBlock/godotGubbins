@@ -1,5 +1,6 @@
 #include "modules/diagnose/gubbins_diagnosis.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <utility>
@@ -201,6 +202,14 @@ void GubbinsDiagnosis::reload() {
 			findings[index] = findings_[*before];
 		}
 	}
+	// A standing finding whose rule is gone (removed, turned off, or no longer applying) is resolved, never dropped:
+	// a listener that showed it raised is told it no longer stands.
+	std::vector<godot::Ref<GubbinsFinding>> dropped;
+	for (const godot::Ref<GubbinsFinding> &before : findings_) {
+		if (before.is_valid() && std::find(findings.begin(), findings.end(), before) == findings.end()) {
+			dropped.push_back(before);
+		}
+	}
 	engine_ = std::move(loaded);
 	loaded_rules_ = std::move(resources);
 	findings_ = std::move(findings);
@@ -211,6 +220,12 @@ void GubbinsDiagnosis::reload() {
 	}
 	if (held) {
 		metrics.hold(true);
+	}
+	// At the last evaluation's end: the diagnosis's own clock, a test's or the game's.
+	const int64_t resolved_at = window_start_usec_ >= 0 ? window_start_usec_ : now_usec();
+	for (const godot::Ref<GubbinsFinding> &finding : dropped) {
+		finding->resolve(resolved_at);
+		emit_signal(SIGNAL_RESOLVED, finding);
 	}
 }
 

@@ -35,11 +35,13 @@ public:
 	std::optional<std::uint32_t> resolve(std::string_view id) override;
 	void clear_slots() override { slots_.clear(); }
 	std::size_t slot_count() const override { return slots_.size(); }
-	void hold(bool /*held*/) override {}
-	void tick(std::int64_t /*now_usec*/) override {}
 	void read(std::span<double> values, std::int64_t now_usec) override;
 
 private:
+	// Scripted values need nothing held and no sampling between windows: these are the feed's, never the class's own.
+	void hold(bool /*held*/) override {}
+	void tick(std::int64_t /*now_usec*/) override {}
+
 	godot::Dictionary values_;
 	/// The id of each slot, as a key of `values_`.
 	std::vector<godot::String> slots_;

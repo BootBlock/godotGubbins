@@ -55,7 +55,9 @@ public:
 	bool is_held() const { return holders_.on(); }
 
 	/// Loads and compiles the rules again now (it loads them itself before its first evaluation, and again when the
-	/// sources registered, its host, or its own `rules` or `metrics` change).
+	/// sources registered, its host, or its own `rules` or `metrics` change). A standing finding of a rule that is still
+	/// loaded stands on; one whose rule is gone or now left out is resolved (`finding_resolved`), at the end of the last
+	/// evaluation.
 	void reload();
 	/// Evaluates every rule over the window from the last evaluation to `now_usec` (a `Time.get_ticks_usec` reading,
 	/// or a test's own time), raising and resolving findings. Does nothing while the module is off.
