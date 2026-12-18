@@ -78,3 +78,14 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   evidence writer's background writing and the hardware classes move into the core, its behaviour
   unchanged. What Capture costs a game is not yet measured for this version
   ([docs/capture.md](docs/capture.md)).
+- Capture's hitch recorder (experimental): `GubbinsHitchRecorder`, held by Redline's panel and
+  overlay while they are open (`gubbins/capture/hitches`, on by default) and doing nothing otherwise,
+  judges each frame against the rolling median of the 120 before it (`gubbins/capture/hitch_factor`
+  and `hitch_min_ms`), keeps each hitch (`GubbinsHitch`) with its pre-roll, run and post-roll
+  (`hitch_pre_roll`, `hitch_post_roll`, `hitch_max_spans`), its peak frame's largest part and
+  costliest scopes, the counters that changed over it and the current scene, keeps the last
+  `hitch_keep` in storage made once, and emits `hitch_recorded`; `GubbinsCaptureWriter.write_hitch`
+  exports one as a capture is. The figure `hitches` (on the full layout's Frames tab) counts the last
+  minute's, and Redline's graphs mark each hitch, its tooltip naming its largest part and top scope.
+  Every export now redacts each scope's name as a text of its own, so a path in one is taken out of
+  the CSV's headings too. What the hitch recorder costs a game is not yet measured for this version.

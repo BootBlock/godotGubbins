@@ -50,8 +50,13 @@ the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id,
   `frame.mean`, `frame.p99`, `frame.low_1` (the 1 % low) or `work.worst`;
 - a graph (`graph.frame`, `graph.work`, `graph.parts`) or a heading (`heading.timing`);
 - a figure another module adds while it runs, such as Diagnose's "Bound by" verdict (`bound_by`, the
-  second row of the shipped Overview, after its timing heading; see [diagnose.md](diagnose.md));
+  second row of the shipped Overview, after its timing heading; see [diagnose.md](diagnose.md)), or
+  Capture's hitches in the last minute (`hitches`, on the shipped Frames tab);
 - a row of your own source, `<key>/<row>` (see below).
+
+While Capture runs, an open panel or overlay holds its hitch recorder (unless
+`gubbins/capture/hitches` is off) and marks each hitch on its graphs, its tooltip in the panel naming
+the hitch's largest part and costliest scope (see [capture.md](capture.md#the-hitch-recorder)).
 
 Redline needs only the core. Where the module that adds a figure is switched off or not built, a
 layout or a pin that names it leaves its row out quietly (`GubbinsFigures.get_missing_module(id)`

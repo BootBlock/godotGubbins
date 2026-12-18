@@ -4,8 +4,8 @@ A native optimisation suite for Godot 4.8: it measures your game, says what limi
 tells you what to check first and how to fix it, and can hand the finding to a coding agent as a
 ready-made prompt.
 
-> **Status: early development.** Redline, Diagnose and Guide are built and experimental, and so is
-> Capture's first half (cost scopes, captures and their export): their APIs may change before 1.0.
+> **Status: early development.** Redline, Diagnose, Guide and Capture are built and experimental:
+> their APIs may change before 1.0.
 > The other modules are still to come.
 
 ## What it does
@@ -33,17 +33,18 @@ ready-made prompt.
   the findings view, a themeable control that lists the findings with their guidance and does
   nothing while hidden. A broken sample scene shows it all on a real fault. Projects add guidance
   packs and prompt templates. See [docs/guide.md](docs/guide.md).
-- **Capture** (partly built, experimental), cost scopes for your own code from GDScript, C# and C++
+- **Capture** (built, experimental), cost scopes for your own code from GDScript, C# and C++
   (`GubbinsScope.begin`/`end`, and a header-only helper for other GDExtensions) that cost one branch
   until something records them, shown on Redline and read by Diagnose's rules as `scope.<name>`;
-  captures of every frame's parts, counters and scope spans on every thread; and their export as
-  CSV with PresentMon-style columns, JSON, and a Chrome trace that opens in Perfetto. See
+  captures of every frame's parts, counters and scope spans on every thread; a hitch recorder that,
+  while Redline is open, keeps the frames before and after each spike with their scopes, counters,
+  pipeline compiles and scene, and marks it on Redline's graphs; and their export as CSV with
+  PresentMon-style columns, JSON, and a Chrome trace that opens in Perfetto. See
   [docs/capture.md](docs/capture.md).
 
 ## What it will do
 
 - **The rest of the core rule pack.**
-- **Capture's hitch recorder.** The frames before and after a spike, with their scopes and counters.
 - **GDExtension advisor.** From measured evidence, whether moving a script to native code would
   pay off (and when a cheaper GDScript fix comes first), with a step-by-step rewrite prompt.
 

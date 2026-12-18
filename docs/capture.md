@@ -11,8 +11,8 @@ Stability: **experimental** (its API may change before 1.0).
 With the Project Setting `gubbins/modules/capture/enabled` off (or `GUBBINS_MODULE_CAPTURE=OFF` at
 build time) it does nothing at all: no scope records, no capture starts, no file is written, and no
 scope figure resolves (a layout or a rule that names one leaves it out quietly,
-`GubbinsFigures.get_missing_module`). On, it still does nothing until something holds the recording:
-a scope then costs one branch.
+`GubbinsFigures.get_missing_module`), and no board holds the hitch recorder. On, it still does
+nothing until something holds the recording: a scope then costs one branch.
 
 ## Cost scopes
 
@@ -35,7 +35,8 @@ they began. A name is a `StringName`: write it as a literal (`&"ai.think"`) or k
 constant, so nothing is made a call.
 
 **Recording.** A scope records only while something holds the recording: a capture that records, a
-board or a diagnosis that reads a scope figure, or (in a later version) the hitch recorder. While
+board or a diagnosis that reads a scope figure, or the hitch recorder (so while a Redline panel or
+overlay is open). While
 nothing holds it, `begin` and `end` test one switch and return. The first holder starts the recording
 as the next frame ends, so the first frame recorded is whole; the last holder to let go stops it at
 once. `GubbinsScope.is_recording()` says whether it records now.
@@ -85,20 +86,23 @@ version, it warns once and every scope does nothing. `GubbinsScope.is_native_hel
 whether the helper finds the two methods on the running engine. Inside godotGubbins, the same
 `gubbins::Scope` calls the recording directly.
 
-## Scope figures
+## Scope and hitch figures
 
-The capture module adds a family to the figure catalogue:
+The capture module adds two families to the figure catalogue:
 
 | Figure | What it is |
 |---|---|
 | `scope.<name>` | The scope's time a frame, in milliseconds, every thread together: the mean of the last 1,200 frames recorded. |
 | `scope.<name>.calls` | Its calls a frame, the mean of the same frames. |
+| `hitches` | The hitches the hitch recorder recorded in the last 60 seconds. |
 
 A Redline layout or pin names one as it names any figure, and a Diagnose trigger reads one
-(`scope.ai.think > 2ms for 3s`). Reading one holds the recording, so a board that shows a scope or a
+(`scope.ai.think > 2ms for 3s`, `hitches > 3`). Reading one holds the recording, so a board that shows a scope or a
 diagnosis whose rules read one turns scopes on while it is held, and the last to let go turns them
 off. A figure reads nothing (unmeasured) before a frame is recorded. A name that ends `.calls` reads
-as the calls of the name before it.
+as the calls of the name before it. Reading `hitches` holds nothing: it reads unmeasured while no
+panel or overlay holds the hitch recorder, so a rule never turns the recorder on. The shipped full
+layout shows it on its Frames tab.
 
 ## The capture
 
@@ -137,11 +141,74 @@ at once. `get_frame_count()`, `get_span_count()`, `get_scope_names()`, `get_scop
 recording is reference-counted, as a probe is) and keeps its own frames, so stopping one never stops
 the other. A capture that starts while the recording is already on keeps the next frame that closes.
 
+## The hitch recorder
+
+The hitch recorder catches the frames around a spike as they happen, so a hitch can be studied
+after it has passed. It runs only while held, and Redline's panel and overlay hold the game's one
+(`GubbinsHitchRecorder.get_shared()`) while they are open, where the Project Setting
+`gubbins/capture/hitches` is on (the default): with both closed, the setting off or Capture off, it
+holds nothing and does nothing. While held it holds the cost scopes' recording, the sampler and the
+counters' probes, as a capture does.
+
+```gdscript
+var recorder := GubbinsHitchRecorder.get_shared()
+recorder.hitch_recorded.connect(func(hitch: GubbinsHitch) -> void:
+	print(hitch.get_frame_ms(), " ms in ", hitch.get_scene_path(), ": ", hitch.get_top_scopes())
+	GubbinsCaptureWriter.new().write_hitch(hitch))
+```
+
+**Detection.** A frame is a hitch when its frame time (from one process mark to the next) is more
+than both `gubbins/capture/hitch_factor` times the median frame time (2.5 by default) and the median
+plus `gubbins/capture/hitch_min_ms` (8 ms), so neither a slow game's frame at twice its median nor a
+fast game's jump of a few milliseconds is one. The median is the rolling median of the 120 frames
+before the frame judged (two seconds at 60 frames a second), within one histogram bin (0.05 ms below
+100 ms) of the exact figure, and a hitch frame joins it as any frame does. No frame is judged until
+those 120 frames are recorded (the warm-up, `is_warmed_up()`), each time the recorder is held
+afresh. A run of consecutive hitch frames is one hitch; its peak is the run's longest frame.
+
+**Context.** Every frame recorded goes into a pre-roll sized once: the newest
+`gubbins/capture/hitch_pre_roll` frames (120), each with what a capture keeps (its parts, the 13
+counters and its scope spans). A hitch keeps, as one capture record, the pre-roll's frames before it,
+its run (up to 60 frames) and the `gubbins/capture/hitch_post_roll` frames after it (30), and is
+recorded (`hitch_recorded(hitch)`, after the frame that ends it) once its post-roll has passed. A
+hitch frame in a post-roll ends it there and opens the next hitch. Of
+`gubbins/capture/hitch_max_spans` spans a hitch keeps (8,192), at most half go to its pre-roll (the
+newest frames whose spans fit; older ones are left out), and the rest to its run and post-roll; a
+frame's spans past the pre-roll's half are dropped (the frame kept), and a frame whose spans pass the
+hitch's room ends the hitch before it (`get_dropped_spans()` counts what was dropped). The recorder
+keeps the last `gubbins/capture/hitch_keep` hitches (16), the oldest replaced; their storage is made
+at the first hold and reused, unless a `GubbinsHitch` your code still holds keeps a hitch's frames
+(the slot then takes new storage). `get_hitches()` lists them, oldest first, and `clear()` forgets
+them; they stay readable after the boards close. Changing a hitch setting takes effect at the next
+hold, and forgets the hitches kept.
+
+**What a hitch says** (`GubbinsHitch`, and `to_dictionary()`):
+
+| Getter | What it is |
+|---|---|
+| `get_frame()` | The sampler's count of frames timed at its peak frame. |
+| `get_time_s()` | Its peak frame's start, in seconds from the engine's start. |
+| `get_frame_ms()`, `get_work_ms()` | Its peak frame's time and work. |
+| `get_median_frame_ms()`, `get_median_work_ms()` | The medians its first frame was judged against. |
+| `get_largest_part()` | Its peak frame's largest part: `physics`, `process`, `draw`, or `wait` (the frame past its work). |
+| `get_top_scopes()` | Its peak frame's five costliest scopes: `name`, `ms` (every thread together) and `calls`. |
+| `get_counter_changes()` | The counters that changed over it (from the frame before its run to its run's last frame), the pipeline compiles first: `id`, `before`, `after`. |
+| `get_scene_path()` | The `res://` path of the scene that was current as it began. |
+| `get_pre_roll_frames()`, `get_run_frames()`, `get_post_roll_frames()`, `get_frame_count()` | Its frames. |
+| `get_dropped_spans()` | Spans of its run and post-roll not kept. |
+
+**On Redline.** Each board's graphs mark every hitch kept at its peak frame, with a line in the
+palette's `bad` colour behind the series. The marks are a row of the graph's own samples, written as
+the graph draws at its rate, so they cost no draw call and no work between draws. In the panel, the
+tooltip over a marker names the hitch's frame time against the median, its largest part and its
+costliest scope.
+
 ## The export
 
 `GubbinsCaptureWriter.write(capture, formats)` writes a stopped capture (one that records still is
 refused) to `user://gubbins/captures/capture-<yyyymmdd>-<hhmmss>` (UTC; `-2`, `-3` and so on where an
-export of that name exists) in any of `FORMAT_CSV`, `FORMAT_JSON` and `FORMAT_TRACE` (`FORMAT_ALL` by
+export of that name exists), and `write_hitch(hitch, formats)` a hitch's frames to
+`hitch-<yyyymmdd>-<hhmmss>` there, its summary in the export's summary as `hitch`, in any of `FORMAT_CSV`, `FORMAT_JSON` and `FORMAT_TRACE` (`FORMAT_ALL` by
 default), and answers that name without its extension. The snapshot is taken on the calling thread
 (the capture's record is shared, never copied, and a later `start` records into a record of its own);
 the text, the redaction and the writing run on the engine's `WorkerThreadPool`, so no frame waits on
@@ -207,10 +274,10 @@ are drawn on a thread of their own, so a scope that spans a frame's end never br
 Every file is redacted as a prompt is, by the writer's `redactor` (null: the game's own,
 `GubbinsRedactor.for_this_game()`, made once): absolute paths, the user's and the machine's names,
 email and IP addresses and token-like strings are taken out of the finished text (see
-[guide.md](guide.md#the-redactor)). A scope's name is the only text a game puts in an export. A path
-in a scope's name after `Scope:` in the CSV's heading is not seen as one on Linux and macOS (the
-redactor takes a path that starts with a slash only after a space, a bracket or a quote); keep paths
-out of scope names. Screenshots and save data are never written.
+[guide.md](guide.md#the-redactor)). A scope's name is the only text a game puts in an export (with a
+hitch's scene path, a `res://` path): each is redacted once as a text of its own when the names are
+taken for the export, so every format, the summary and the CSV's `Scope:` headings write it redacted.
+Screenshots and save data are never written.
 
 ## The proofs
 
@@ -218,14 +285,22 @@ out of scope names. Screenshots and save data are never written.
   frame's totals on fed times, the figures' windows, the capture's full stop, the CSV's columns, and
   the trace's events, their order and their fields (`tests/native/test_scope_names.cpp`,
   `test_thread_scopes.cpp`, `test_scope_totals.cpp`, `test_capture_record.cpp`,
-  `test_capture_export.cpp`).
+  `test_capture_export.cpp`); the hitch detection on fed frames (the warm-up, the factor and the
+  floor, the median of the frames before), and the hitch log's pre-roll and post-roll bounds, runs as
+  one hitch, recovery, the slots' replacement, the top scopes and the counters that changed
+  (`test_hitch_detector.cpp`, `test_hitch_log.cpp`).
 - The trace check's own tests (`tools/tests/test_trace_check.py`); CI runs the check on the trace the
   sample project's checks write.
 - The checks (`project/tests/check_capture.gd`): the bindings and settings, the native helper's
   hashes on the running engine, scopes on the main thread and on a worker thread reaching a capture
   with their threads, nesting, the faults, the capture's full stops and what it lets go of, a rule on
   a scope figure turning the recording on and raising, and the three files written, parsed back and
-  redacted; and, run with Capture switched off, that nothing records, holds or writes.
+  redacted (a scope's name that is an absolute path among them); the hitch recorder held only while a
+  panel or overlay is open and its setting is on; a planted spike (one frame of `OS.delay_msec(150)`
+  inside a named scope, after the warm-up, headless) caught with its scope as the top scope, its
+  scene, its pre-roll and post-roll, marked on the panel's graph with a tooltip naming it, and
+  exported (CI runs the trace check on its trace too); and, run with Capture switched off, that
+  nothing records, holds or writes.
 
 ## Its cost
 
@@ -234,4 +309,7 @@ costs one branch (and, from native code outside godotGubbins, the two calls into
 reach it). While recording, a scope reads the engine's clock twice and writes one span into its
 thread's ring, with no lock and no allocation after its thread's first scope; the main thread drains
 the rings once a frame. A capture reads its counters once a frame and allocates nothing after it
-starts. An export runs on a worker thread.
+starts. The hitch recorder, while a panel or overlay is open, records the scopes as a capture does,
+reads the counters and judges each frame against the medians (two histogram reads), and allocates
+nothing in a frame after its first hold; a hitch recorded costs a deferred call and its copy of the
+pre-roll. An export runs on a worker thread.
