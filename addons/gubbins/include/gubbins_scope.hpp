@@ -21,8 +21,6 @@
 /// through godot-cpp's ClassDB method binds, and called with no `Variant`. Where godotGubbins is not loaded, or was
 /// built without its capture module, a warning is printed once and every scope does nothing. While nothing records
 /// them, a scope costs the two calls into the engine and one branch in each.
-///
-/// Inside godotGubbins (built with `GUBBINS_LIBRARY`), the same `Scope` calls the recording directly.
 
 #include <gdextension_interface.h>
 
@@ -30,14 +28,9 @@
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 
-#if defined(GUBBINS_LIBRARY)
-#include "modules/capture/scope_calls.h"
-#endif
-
 namespace gubbins {
 
-/// `GubbinsScope.begin` and `GubbinsScope.end` as the engine binds them, resolved once: what a native caller outside
-/// godotGubbins calls.
+/// `GubbinsScope.begin` and `GubbinsScope.end` as the engine binds them, resolved once: what a `Scope` calls.
 class ScopeMethods {
 public:
 	/// The hashes of the two methods' signatures (`begin(name: StringName) -> void`, `end() -> void`), by which the
@@ -86,12 +79,6 @@ private:
 	GDExtensionMethodBindPtr end_ = nullptr;
 };
 
-#if defined(GUBBINS_LIBRARY)
-inline namespace scope_inside {
-#else
-inline namespace scope_outside {
-#endif
-
 /// A cost scope that lasts as long as it does: begun as it is made, ended as it goes. Scopes nest, on any thread; one
 /// thread's scopes end in the reverse order they began.
 class Scope {
@@ -102,24 +89,10 @@ public:
 	Scope &operator=(const Scope &) = delete;
 
 	/// Opens the scope `name` on the calling thread, for a block a `Scope` cannot span.
-	static void begin(const godot::StringName &name) {
-#if defined(GUBBINS_LIBRARY)
-		capture::begin_scope(name);
-#else
-		ScopeMethods::get().begin(name);
-#endif
-	}
+	static void begin(const godot::StringName &name) { ScopeMethods::get().begin(name); }
 
 	/// Closes the innermost scope open on the calling thread.
-	static void end() {
-#if defined(GUBBINS_LIBRARY)
-		capture::end_scope();
-#else
-		ScopeMethods::get().end();
-#endif
-	}
+	static void end() { ScopeMethods::get().end(); }
 };
-
-} // namespace scope_inside or scope_outside
 
 } // namespace gubbins

@@ -137,8 +137,7 @@ godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addo
 
 target_sources(gubbins PRIVATE src/register_types.cpp src/register_types.h)
 target_include_directories(gubbins PRIVATE src addons/gubbins/include)
-# GUBBINS_LIBRARY: the shipped native scope helper (addons/gubbins/include) calls the recording directly from inside.
-target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}" GUBBINS_LIBRARY)
+target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}")
 # The machine memory reader runs on a thread of the library's own.
 target_link_libraries(gubbins PRIVATE gubbins_logic Threads::Threads)
 
