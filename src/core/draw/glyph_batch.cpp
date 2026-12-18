@@ -136,7 +136,7 @@ void GlyphBatch::flush() {
 			continue;
 		}
 		if (slots.grew()) {
-			server->multimesh_allocate_data(drawn.multimesh, static_cast<int64_t>(slots.slots()),
+			server->multimesh_allocate_data(drawn.multimesh, static_cast<std::int32_t>(slots.slots()),
 					godot::RenderingServer::MULTIMESH_TRANSFORM_2D, true, true);
 		}
 		if (slots.grew() || slots.bounds_grew()) {

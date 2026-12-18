@@ -163,7 +163,7 @@ bool TextCell::place_line() {
 	for (int64_t index = 0; index < glyphs.size(); ++index) {
 		const godot::Dictionary glyph = glyphs[index];
 		const godot::RID font = glyph["font_rid"];
-		const auto flags = static_cast<int64_t>(glyph["flags"]);
+		const auto flags = static_cast<std::uint64_t>(glyph["flags"]);
 		const auto repeat = static_cast<int64_t>(glyph["repeat"]);
 		const auto advance = static_cast<float>(glyph["advance"]);
 		const godot::Vector2 offset = glyph["offset"];
