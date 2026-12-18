@@ -12,8 +12,11 @@ struct ModuleDefinition {
 	/// Registers the module's classes. Every compiled module's classes are registered, whether it runs or not, so a
 	/// scene that names one still loads; a module that does not run does nothing with them.
 	void (*register_classes)();
-	/// Lets the module's shared state go (null for none).
+	/// Lets the module's shared state go (null for none). Called for every compiled module, whether it ran or not.
 	void (*unload)();
+	/// Starts what the module adds to the core while it runs (its family of figures, say), once the library has decided
+	/// which modules run; never called for a module that does not run (null for none).
+	void (*start)() = nullptr;
 };
 
 } // namespace gubbins

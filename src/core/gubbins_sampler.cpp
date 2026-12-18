@@ -2,14 +2,14 @@
 
 #include <vector>
 
-#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
+
+#include "core/running_tree.h"
 
 namespace gubbins {
 
@@ -23,22 +23,6 @@ const char *const SIGNAL_FRAME_TIMED = "frame_timed";
 
 int64_t now_usec() {
 	return static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
-}
-
-/// The figure of `part` in `frame`.
-double value_of(const logic::FrameParts &frame, int part) {
-	switch (part) {
-		case GubbinsSampler::PART_FRAME:
-			return frame.frame_ms;
-		case GubbinsSampler::PART_PHYSICS:
-			return frame.physics_ms;
-		case GubbinsSampler::PART_PROCESS:
-			return frame.process_ms;
-		case GubbinsSampler::PART_DRAW:
-			return frame.draw_ms;
-		default:
-			return frame.work_ms;
-	}
 }
 
 } // namespace
@@ -77,13 +61,30 @@ void GubbinsSampler::_bind_methods() {
 
 GubbinsSampler::GubbinsSampler() = default;
 
+double GubbinsSampler::part_of(const logic::FrameParts &frame, Part part) {
+	switch (part) {
+		case PART_FRAME:
+			return frame.frame_ms;
+		case PART_PHYSICS:
+			return frame.physics_ms;
+		case PART_PROCESS:
+			return frame.process_ms;
+		case PART_DRAW:
+			return frame.draw_ms;
+		case PART_WORK:
+		case PART_MAX:
+			break;
+	}
+	return frame.work_ms;
+}
+
 GubbinsSampler::~GubbinsSampler() {
 	stop();
 }
 
 void GubbinsSampler::start() {
 	stop();
-	godot::SceneTree *tree = godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
+	godot::SceneTree *tree = running_tree();
 	ERR_FAIL_NULL_MSG(tree, "GubbinsSampler: there is no running SceneTree to time.");
 	tree->connect(SIGNAL_PHYSICS, callable_mp(this, &GubbinsSampler::on_physics));
 	tree->connect(SIGNAL_PROCESS, callable_mp(this, &GubbinsSampler::on_process));
@@ -136,12 +137,12 @@ void GubbinsSampler::mark(Mark kind, int64_t usec) {
 
 void GubbinsSampler::record(const logic::FrameParts &frame) {
 	for (std::size_t index = 0; index < parts_.size(); ++index) {
-		const float value = static_cast<float>(value_of(frame, static_cast<int>(index)));
+		const float value = static_cast<float>(part_of(frame, static_cast<Part>(index)));
 		parts_[index].history.push(value);
 		parts_[index].rolling.push(value);
 	}
 	for (const AttachedRun &attached : runs_) {
-		attached.run->run().add(static_cast<float>(value_of(frame, attached.part)));
+		attached.run->run().add(static_cast<float>(part_of(frame, attached.part)));
 	}
 	totals_.add(frame);
 	++frames_timed_;
@@ -149,7 +150,7 @@ void GubbinsSampler::record(const logic::FrameParts &frame) {
 
 double GubbinsSampler::get_last(Part part) const {
 	ERR_FAIL_INDEX_V(static_cast<int>(part), PART_MAX, 0.0);
-	return value_of(split_.last(), part);
+	return part_of(split_.last(), part);
 }
 
 double GubbinsSampler::get_mean(Part part) const {

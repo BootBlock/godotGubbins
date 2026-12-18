@@ -1,7 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include <godot_cpp/classes/ref.hpp>
@@ -17,7 +20,8 @@
 
 namespace gubbins {
 
-class BoundByFeed;
+class FigureFamily;
+class FigureFeed;
 class GubbinsHost;
 
 /// What a figure id names: a value a row shows, a graph, a heading over a block of rows, or a text a row shows (a
@@ -57,7 +61,7 @@ enum class FigureSource : std::uint8_t {
 	MACHINE_IN_USE, ///< The machine's physical memory in use (`GubbinsMachineMemory`, read on a worker).
 	MACHINE_AVAILABLE, ///< The memory a new allocation can take without growing the swap.
 	SOURCE_ROW, ///< A row of a registered `GubbinsSource`.
-	BOUND_BY, ///< The "Bound by" verdict (`BoundByFeed`): its text, or 1 where its cause is `fact` (else 0).
+	FAMILY, ///< A figure of a family a module adds (`FigureFamily`), read from its reader's feed of the family.
 	ENGINE_FACT, ///< A setting of the engine in force (`EngineFact`).
 	CUSTOM_MONITOR, ///< A monitor the project added (`Performance.add_custom_monitor`), by its name.
 	BUDGET, ///< The host's budget of a figure at the tier in force, read when the figure is resolved.
@@ -87,8 +91,8 @@ struct Figure {
 	FigureSource source = FigureSource::MONITOR;
 	GubbinsSampler::Part part = GubbinsSampler::PART_FRAME;
 	Statistic statistic = Statistic::MEAN;
-	/// An engine monitor (`Performance.Monitor`), an `EngineFact`, a "Bound by" cause (`logic::BoundCause`), a census
-	/// count (`GubbinsCensus::Count`), or a render info's pass and kind (`render_info_key`).
+	/// An engine monitor (`Performance.Monitor`), an `EngineFact`, a census count (`GubbinsCensus::Count`), a render
+	/// info's pass and kind (`render_info_key`), or what a family's figure is among its members (the family's own).
 	std::int32_t monitor = 0;
 	/// A custom monitor's name.
 	godot::StringName name;
@@ -117,29 +121,27 @@ struct Figure {
 	godot::Ref<GubbinsSource> source_object;
 	std::int32_t row = -1;
 
+	/// A family's figure: its family, which a module registered.
+	const FigureFamily *family = nullptr;
+
 	/// Whether reading it needs the sampler held.
-	bool needs_sampler() const {
-		return kind == FigureKind::GRAPH || source == FigureSource::SAMPLER ||
-				source == FigureSource::FRAMES_PER_SECOND || source == FigureSource::BOUND_BY;
-	}
+	bool needs_sampler() const;
 	/// Whether reading it needs the viewport's render-time probe held.
-	bool needs_render_time() const {
-		return kind != FigureKind::GRAPH && (source == FigureSource::RENDER_GPU || source == FigureSource::RENDER_CPU ||
-													source == FigureSource::BOUND_BY);
-	}
-	/// Whether reading it needs a "Bound by" verdict fed (`FigureContext::bound_by`).
-	bool needs_bound_by() const { return source == FigureSource::BOUND_BY; }
+	bool needs_render_time() const;
 	/// Whether reading it needs the census of the scene tree held (`FigureContext::census`).
 	bool needs_census() const { return source == FigureSource::CENSUS; }
 };
 
-/// What a read needs: the sampler, when held, the viewport whose render time is measured, the "Bound by" verdict its
-/// reader feeds, when one does, and the census, when held.
+/// What a read needs, as its reader holds it (`FigureHold`): the sampler, the viewport whose render time is measured
+/// and the census, each when held, and the reader's feed of each family its figures belong to.
 struct FigureContext {
 	const GubbinsSampler *sampler = nullptr;
 	godot::RID viewport;
-	const BoundByFeed *bound_by = nullptr;
 	const GubbinsCensus *census = nullptr;
+	std::span<const std::unique_ptr<FigureFeed>> feeds;
+
+	/// The reader's feed of `family`, or null where it holds none.
+	const FigureFeed *feed_of(const FigureFamily *family) const;
 };
 
 /// The rates figures are read at: frame figures four times a second, counts twice, the machine's memory once, and the
@@ -152,31 +154,57 @@ inline constexpr std::int64_t WALK_INTERVAL_USEC = GubbinsCensus::WALK_INTERVAL_
 /// The main window's viewport: the view the render figures and the environment's settings are read from.
 godot::RID main_viewport();
 
-/// The figure `id` names, its text translated by `host`, or nothing for an id no one knows. A built-in id is a part
-/// and a statistic (`frame.mean`, `work.p99`, `draw.low_1`), a named figure (`fps`, `gpu`, `draw_calls`,
-/// `video_memory`), an engine setting (`physics_interpolation`, `physics_ticks`), the "Bound by" verdict (`bound_by`, a
-/// text) or one of its causes (`bound_by.gpu`, 1 while it is the verdict), a budget (`budget.frame_ms`, the host's at
-/// the tier in force), a graph (`graph.frame`, `graph.parts`) or a heading (`heading.timing`); a registered source's
-/// row is `<source key>/<row id>`, and a project's custom monitor is its name (`game/enemies`).
+/// A family of figures a module of the library adds while it runs (`FigureFamily`): the id at its root and the module.
+struct ModuleFigureFamily {
+	std::string_view root;
+	std::string_view module;
+};
+
+/// The families the library's modules add, known to the catalogue whether or not their module is built or runs, so
+/// an id of one whose module does not run is told apart from an id no one knows (`figure_missing_module`). A module
+/// registers its family only under a root reserved for it here.
+inline constexpr std::array<ModuleFigureFamily, 1> MODULE_FIGURE_FAMILIES{ {
+		{ "bound_by", "diagnose" },
+} };
+
+/// Whether `id` is at the root `root`: the root itself, or `<root>.<member>`.
+bool in_family(std::string_view id, std::string_view root);
+
+/// The figure `id` names, its text translated by `host`, or nothing for an id no one knows (or whose module does not
+/// run). A built-in id is a part and a statistic (`frame.mean`, `work.p99`, `draw.low_1`), a named figure (`fps`,
+/// `gpu`, `draw_calls`, `video_memory`), an engine setting (`physics_interpolation`, `physics_ticks`), a budget
+/// (`budget.frame_ms`, the host's at the tier in force), a graph (`graph.frame`, `graph.parts`) or a heading
+/// (`heading.timing`); a module's family adds its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its
+/// causes, `bound_by.gpu`); a registered source's row is `<source key>/<row id>`, and a project's custom monitor is its
+/// name (`game/enemies`).
 std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host);
 
-/// The value of `figure` now, or NAN when it cannot be read (its source is not held, or not read yet).
+/// The module that adds the figure `id` while it runs, where that module is not running (switched off, or not built):
+/// a reader leaves such a figure out quietly. Empty for an id that names a figure now, and for one no one knows.
+std::string_view figure_missing_module(std::string_view id);
+
+/// The value of `figure` now, or NAN when it cannot be read (its source is not held, or not read yet). The GPU's and
+/// the render CPU's times read NAN until the view's measurement has a reading (the engine gives 0 before).
 double read_figure(const Figure &figure, const FigureContext &context);
 
-/// The id of each "Bound by" cause (`none`, `capped`, `gpu`, ...), in the order of `logic::BoundCause`.
-std::string_view bound_by_cause_id(std::int32_t cause);
-
-/// Every figure id there is: the built-in ones (with each "Bound by" cause, and no budget), then each registered
+/// Every figure id there is: the built-in ones (and no budget), then each registered family's, then each registered
 /// source's rows, then the project's custom monitors.
 godot::PackedStringArray figure_ids();
+
+/// Adds `family` to the catalogue as the module `module` starts; it must be the family `MODULE_FIGURE_FAMILIES`
+/// reserves for that module. It stays registered until `unregister_figure_family`, so it outlives every reader.
+void register_figure_family(std::string_view module, const FigureFamily &family);
+/// Takes `family` out of the catalogue (nothing where it is not in it); its module calls it as the library unloads.
+void unregister_figure_family(const FigureFamily &family);
 
 /// Makes the rows of `source` figures named `<key>/<row id>`, in place of any source registered under `key`.
 void register_figure_source(const godot::StringName &key, const godot::Ref<GubbinsSource> &source);
 void unregister_figure_source(const godot::StringName &key);
 /// The source registered under `key`, or null.
 godot::Ref<GubbinsSource> figure_source(const godot::StringName &key);
-/// A number that moves whenever a source is registered or unregistered, so a view rebuilds its layout only then.
-std::int64_t figure_sources_revision();
+/// A number that moves whenever the catalogue changes (a source or a module's family registered or unregistered), so a
+/// reader rebuilds only then.
+std::int64_t figure_catalogue_revision();
 /// Lets every registered source go; the library calls it as it unloads.
 void clear_figure_sources();
 

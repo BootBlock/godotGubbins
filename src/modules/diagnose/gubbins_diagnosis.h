@@ -12,6 +12,7 @@
 #include "core/gubbins_host.h"
 #include "core/gubbins_probes.h"
 #include "core/logic/probe_counts.h"
+#include "core/logic/rate_clock.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
 #include "modules/diagnose/gubbins_scripted_metrics.h"
@@ -55,9 +56,9 @@ public:
 	bool is_held() const { return holders_.on(); }
 
 	/// Loads and compiles the rules again now (it loads them itself before its first evaluation, and again when the
-	/// sources registered, its host, or its own `rules` or `metrics` change). A standing finding of a rule that is still
-	/// loaded stands on; one whose rule is gone or now left out is resolved (`finding_resolved`), at the end of the last
-	/// evaluation.
+	/// figure catalogue (its sources and families), its host, or its own `rules` or `metrics` change). A standing
+	/// finding of a rule that is still loaded stands on; one whose rule is gone or now left out is resolved
+	/// (`finding_resolved`), at the end of the last evaluation.
 	void reload();
 	/// Evaluates every rule over the window from the last evaluation to `now_usec` (a `Time.get_ticks_usec` reading,
 	/// or a test's own time), raising and resolving findings. Does nothing while the module is off.
@@ -106,8 +107,9 @@ private:
 	logic::ProbeCount holders_;
 	godot::ObjectID tree_id_;
 	int64_t window_start_usec_ = -1;
-	int64_t next_due_usec_ = 0;
-	int64_t sources_revision_ = -1;
+	/// When an evaluation is due while held: once a diagnose window, primed as it starts.
+	logic::RateClock schedule_{ INTERVAL_USEC };
+	int64_t catalogue_revision_ = -1;
 	bool loaded_ = false;
 	bool stale_ = true;
 };

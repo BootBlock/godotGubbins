@@ -5,7 +5,6 @@
 #include <limits>
 #include <utility>
 
-#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -16,6 +15,7 @@
 #include "core/changed_signal.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_modules.h"
+#include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/rule_packs.h"
 
@@ -107,14 +107,15 @@ void GubbinsDiagnosis::start() {
 	ensure_loaded();
 	feed().hold(true);
 	listen_to_changed(host_, callable_mp(this, &GubbinsDiagnosis::on_host_changed), true);
-	godot::SceneTree *tree = godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
-	if (tree != nullptr) {
+	if (godot::SceneTree *tree = running_tree()) {
 		tree->connect(SIGNAL_PROCESS, callable_mp(this, &GubbinsDiagnosis::on_frame));
 		tree_id_ = godot::ObjectID(tree->get_instance_id());
 	}
 	const int64_t now = now_usec();
 	window_start_usec_ = now;
-	next_due_usec_ = now + INTERVAL_USEC;
+	// Primed at the start, so the first evaluation is due a whole window later.
+	schedule_.reset();
+	schedule_.due(now);
 }
 
 void GubbinsDiagnosis::stop() {
@@ -134,9 +135,7 @@ void GubbinsDiagnosis::on_frame() {
 	const int64_t now = now_usec();
 	ensure_loaded();
 	feed().tick(now);
-	if (now >= next_due_usec_) {
-		// Kept to the schedule, unless a pause left it a whole window behind.
-		next_due_usec_ = now - next_due_usec_ >= INTERVAL_USEC ? now + INTERVAL_USEC : next_due_usec_ + INTERVAL_USEC;
+	if (schedule_.due(now)) {
 		evaluate(now);
 	}
 }
@@ -145,7 +144,7 @@ void GubbinsDiagnosis::ensure_loaded() {
 	if (!GubbinsModules::is_active(MODULE)) {
 		return;
 	}
-	if (!loaded_ || stale_ || sources_revision_ != figure_sources_revision()) {
+	if (!loaded_ || stale_ || catalogue_revision_ != figure_catalogue_revision()) {
 		reload();
 	}
 }
@@ -153,7 +152,7 @@ void GubbinsDiagnosis::ensure_loaded() {
 void GubbinsDiagnosis::reload() {
 	loaded_ = true;
 	stale_ = false;
-	sources_revision_ = figure_sources_revision();
+	catalogue_revision_ = figure_catalogue_revision();
 	const bool held = holders_.on();
 	// The host whose budgets, labels and changes the rules read, listened to only while held.
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();

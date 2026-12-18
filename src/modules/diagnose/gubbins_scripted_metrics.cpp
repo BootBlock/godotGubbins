@@ -1,25 +1,11 @@
 #include "modules/diagnose/gubbins_scripted_metrics.h"
 
-#include <limits>
-
 #include <godot_cpp/core/class_db.hpp>
 
 #include "core/text.h"
+#include "core/variant_number.h"
 
 namespace gubbins {
-
-namespace {
-
-constexpr double NOT_MEASURED = std::numeric_limits<double>::quiet_NaN();
-
-double number_of(const godot::Variant &value) {
-	const godot::Variant::Type type = value.get_type();
-	return type == godot::Variant::INT || type == godot::Variant::FLOAT || type == godot::Variant::BOOL ?
-			static_cast<double>(value) :
-			NOT_MEASURED;
-}
-
-} // namespace
 
 void GubbinsScriptedMetrics::_bind_methods() {
 	using godot::ClassDB;
@@ -44,7 +30,7 @@ void GubbinsScriptedMetrics::set_values(const godot::Dictionary &values) {
 }
 
 double GubbinsScriptedMetrics::get_value(const godot::String &id) const {
-	return number_of(values_.get(id, godot::Variant()));
+	return number_or_nan(values_.get(id, godot::Variant()));
 }
 
 std::optional<std::uint32_t> GubbinsScriptedMetrics::resolve(std::string_view id) {

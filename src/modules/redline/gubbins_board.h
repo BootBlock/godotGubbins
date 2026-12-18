@@ -18,8 +18,8 @@
 #include "core/draw/glyph_batch.h"
 #include "core/draw/graph_strip.h"
 #include "core/draw/text_cell.h"
-#include "core/figures/bound_by_feed.h"
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_hold.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_probes.h"
 #include "core/logic/bands.h"
@@ -79,7 +79,7 @@ public:
 
 	/// The probes it holds the sampler and the render time through: the game's shared set unless a test gives its own.
 	void set_probes(const godot::Ref<GubbinsProbes> &probes);
-	godot::Ref<GubbinsProbes> get_probes() const { return probes_; }
+	godot::Ref<GubbinsProbes> get_probes() const { return hold_.probes(); }
 
 	/// The figures pinned to the overlay: the game's shared set (`GubbinsPins.get_shared`) unless one is given.
 	void set_pins(const godot::Ref<GubbinsPins> &pins);
@@ -96,6 +96,8 @@ protected:
 		godot::String id;
 		/// The figure, or nothing for an id no one knows (shown as such).
 		std::optional<Figure> figure;
+		/// The feed of its family, for a family's figure (the board's `FigureHold` owns it), else null.
+		FigureFeed *feed = nullptr;
 		draw::TextCell label;
 		draw::TextCell value;
 		draw::GraphStrip graph;
@@ -110,7 +112,8 @@ protected:
 		FigureKind kind() const { return figure.has_value() ? figure->kind : FigureKind::VALUE; }
 	};
 
-	/// Shows the figures `ids`, in order; built at once when the board is active, else when it next is.
+	/// Shows the figures `ids`, in order; built at once when the board is active, else when it next is. An id whose
+	/// module does not run (`figure_missing_module`) is left out quietly; an id no one knows is shown as such.
 	void set_items(const godot::PackedStringArray &ids);
 	const godot::PackedStringArray &items() const { return items_; }
 
@@ -179,36 +182,27 @@ private:
 		logic::RateClock clock{ 0 };
 		std::vector<std::uint32_t> rows;
 		std::vector<godot::Ref<GubbinsSource>> sources;
+		/// The feeds a due of the group samples: those of its rows' families.
+		std::vector<FigureFeed *> feeds;
 		logic::RefreshSpread spread;
 		std::size_t cursor = 0;
-		/// Whether a due of the group samples the board's "Bound by" feed (it holds a row that reads it).
-		bool feeds_bound_by = false;
 	};
 	/// Refreshes the next `count` rows in view of `group`, from its cursor on.
 	void refresh_next(RateGroup &group, std::size_t count, const FigureContext &reading);
 
 	void update_activity(bool leaving = false);
-	void show_sources(bool shown);
 	void build();
 	void read_host();
-	void hold_probes();
-	void let_go_of_probes();
-	/// Holds the shared sampler when `held`, or lets it go; `probes_` must be set.
-	void hold_sampler(bool held);
-	/// Holds the shared census of the tree when `held`, or lets it go; `probes_` must be set.
-	void hold_census(bool held);
-	/// Holds the render-time probe on `viewport` (none when it is not valid), letting go of any other; `probes_` must
-	/// be set.
-	void hold_render_time(const godot::RID &viewport);
+	/// Holds what the rows read (`FigureHold`), the render time measured on the board's own viewport.
+	void hold_figures();
 	void on_host_changed();
 	void relay_pins_changed();
 	void refresh_value(Row &row, const FigureContext &context);
-	/// Shows a text row's text (the "Bound by" verdict), right-aligned in its row.
+	/// Shows a text row's text (a family's verdict, such as "Bound by"), right-aligned in its row.
 	void refresh_text(Row &row);
 	/// The colour of a value in `band`, or that of `fallback` in none.
 	const godot::Color &band_colour(logic::Band band, PaletteRole fallback) const;
 	void refresh_graph(Row &row);
-	FigureContext context() const;
 	/// Sends the text written since the last flush.
 	void flush_text();
 
@@ -224,13 +218,9 @@ private:
 	mutable godot::Ref<GubbinsPins> pins_;
 	/// Under every other item the board makes.
 	draw::CanvasItem background_;
-	godot::Ref<GubbinsProbes> probes_;
-	godot::Ref<GubbinsSampler> sampler_;
-	godot::Ref<GubbinsCensus> census_;
-	godot::RID render_time_viewport_;
-	/// The "Bound by" verdict the board feeds, while a row reads it.
-	std::optional<BoundByFeed> bound_by_;
-	std::int64_t sources_revision_ = -1;
+	/// What its rows read, held while it works.
+	FigureHold hold_;
+	std::int64_t catalogue_revision_ = -1;
 
 	draw::TextStyle style_;
 	std::array<godot::Color, ROLE_MAX> colours_{};

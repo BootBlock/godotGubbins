@@ -92,6 +92,11 @@ void GubbinsModules::load() {
 	registry()->resolve([settings](std::string_view name) {
 		return static_cast<bool>(settings->get_setting(setting_of(name), true));
 	});
+	for (const ModuleDefinition *definition : DEFINITIONS) {
+		if (definition->start != nullptr && registry()->active(definition->info.name)) {
+			definition->start();
+		}
+	}
 }
 
 void GubbinsModules::unload() {

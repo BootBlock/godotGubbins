@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <vector>
+
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/resource.hpp>
@@ -122,6 +125,15 @@ private:
 	logic::ProbeCount shown_holders_;
 	bool declared_ = false;
 };
+
+/// Adds `source` to `sources` unless it is null or already there: how every reader keeps the sources it shows and
+/// polls, each once however many of its figures read it.
+inline void add_source_once(
+		std::vector<godot::Ref<GubbinsSource>> &sources, const godot::Ref<GubbinsSource> &source) {
+	if (source.is_valid() && std::find(sources.begin(), sources.end(), source) == sources.end()) {
+		sources.push_back(source);
+	}
+}
 
 } // namespace gubbins
 

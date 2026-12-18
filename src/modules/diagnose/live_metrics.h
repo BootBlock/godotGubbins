@@ -7,10 +7,9 @@
 #include <vector>
 
 #include <godot_cpp/classes/ref.hpp>
-#include <godot_cpp/variant/rid.hpp>
 
-#include "core/figures/bound_by_feed.h"
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_hold.h"
 #include "core/gubbins_probes.h"
 #include "core/logic/frame_totals.h"
 #include "core/logic/rate_clock.h"
@@ -30,13 +29,14 @@ class GubbinsHost;
 /// times a second and meaned, an unmeasured sample counted apart. Any other figure (a percentile, a count, memory, a
 /// setting, a monitor) is read at the window's end.
 ///
-/// It holds the sampler, the render-time probe, the census of the tree, the sources it reads and the "Bound by" verdict
-/// only while its diagnosis is held, and only those its rules need.
+/// It holds what its figures need (`FigureHold`: the sampler, the main view's render-time probe, the census of the
+/// tree, the sources it reads and the feed of each module family, such as "Bound by") only while its diagnosis is
+/// held.
 class LiveMetrics : public MetricFeed {
 public:
 	/// The probes it holds through, and the host whose budgets and labels the figures read (`set_probes`, `set_host`
 	/// before the rules compile).
-	void set_probes(const godot::Ref<GubbinsProbes> &probes) { probes_ = probes; }
+	void set_probes(const godot::Ref<GubbinsProbes> &probes) { hold_.set_probes(probes); }
 	void set_host(const godot::Ref<GubbinsHost> &host) { host_ = host; }
 
 	std::optional<std::uint32_t> resolve(std::string_view id) override;
@@ -45,8 +45,6 @@ public:
 	void hold(bool held) override;
 	void tick(std::int64_t now_usec) override;
 	void read(std::span<double> values, std::int64_t now_usec) override;
-
-	bool is_holding() const { return holding_; }
 
 private:
 	/// How a slot is read over a window.
@@ -65,20 +63,13 @@ private:
 		std::int64_t samples = 0;
 	};
 
-	FigureContext context() const;
 	void start_window();
 
-	godot::Ref<GubbinsProbes> probes_;
 	godot::Ref<GubbinsHost> host_;
+	FigureHold hold_;
 	std::vector<Slot> slots_;
-	std::vector<godot::Ref<GubbinsSource>> sources_;
-	std::optional<BoundByFeed> bound_by_;
-	godot::Ref<GubbinsSampler> sampler_;
-	godot::Ref<GubbinsCensus> census_;
-	godot::RID viewport_;
 	logic::FrameTotals mark_;
 	logic::RateClock sample_clock_{ FRAME_INTERVAL_USEC };
-	bool holding_ = false;
 };
 
 } // namespace gubbins

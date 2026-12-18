@@ -33,6 +33,8 @@ void GubbinsFigures::_bind_methods() {
 	using godot::D_METHOD;
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("get_ids"), &GubbinsFigures::get_ids);
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("has", "id"), &GubbinsFigures::has);
+	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("get_missing_module", "id"),
+			&GubbinsFigures::get_missing_module);
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("describe", "id"), &GubbinsFigures::describe);
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("register_source", "key", "source"),
 			&GubbinsFigures::register_source);
@@ -46,6 +48,10 @@ godot::PackedStringArray GubbinsFigures::get_ids() {
 
 bool GubbinsFigures::has(const godot::String &id) {
 	return resolve_figure(utf8_of(id), *GubbinsHost::get_installed().ptr()).has_value();
+}
+
+godot::String GubbinsFigures::get_missing_module(const godot::String &id) {
+	return string_of(figure_missing_module(utf8_of(id)));
 }
 
 godot::Dictionary GubbinsFigures::describe(const godot::String &id) {

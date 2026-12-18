@@ -3,7 +3,10 @@
 
 #include <godot_cpp/core/class_db.hpp>
 
+#include "core/figures/figure_catalogue.h"
 #include "core/module_definition.h"
+#include "modules/diagnose/bound_by_feed.h"
+#include "modules/diagnose/gubbins_bound_by.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
@@ -15,6 +18,7 @@ namespace {
 constexpr std::array<std::string_view, 1> DIAGNOSE_NEEDS{ "core" };
 
 void register_diagnose_classes() {
+	GDREGISTER_CLASS(gubbins::GubbinsBoundBy);
 	GDREGISTER_CLASS(gubbins::GubbinsRule);
 	GDREGISTER_CLASS(gubbins::GubbinsFinding);
 	GDREGISTER_CLASS(gubbins::GubbinsScriptedMetrics);
@@ -22,11 +26,21 @@ void register_diagnose_classes() {
 	gubbins::declare_rule_settings();
 }
 
+/// Adds the "Bound by" figures to the catalogue, so a board shows them and a rule reads them.
+void start_diagnose() {
+	gubbins::register_figure_family(gubbins::GubbinsDiagnosis::MODULE, gubbins::bound_by_family());
+}
+
+void unload_diagnose() {
+	gubbins::unregister_figure_family(gubbins::bound_by_family());
+}
+
 } // namespace
 
-/// Diagnose: the rules engine and its findings.
+/// Diagnose: the "Bound by" verdict, the rules engine and its findings.
 const gubbins::ModuleDefinition gubbins_module_diagnose{
-	{ "diagnose", DIAGNOSE_NEEDS, true },
+	{ gubbins::GubbinsDiagnosis::MODULE, DIAGNOSE_NEEDS, true },
 	&register_diagnose_classes,
-	nullptr,
+	&unload_diagnose,
+	&start_diagnose,
 };

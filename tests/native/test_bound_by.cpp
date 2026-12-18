@@ -1,7 +1,9 @@
 // Pins BoundBy, the judgement behind "Bound by": each of its rules from fed timings, the order they are tried in, its
-// 2.5 second window, and the host rows spent inside a part of the frame. Every case of the GDScript judgement it ports
-// is here with the same figures, so the two agree exactly; the host's memory pressure arrives as its shortfalls. The
-// regression each case catches is named on it.
+// 2.5 second window, and the host rows spent inside a part of the frame. Each judgement case of the GDScript judgement
+// it ports is here with the same figures, so the two judge alike; the host's memory pressure arrives as its
+// shortfalls. The cases of its text (how each verdict is written, from the same figures) are not here: they need the
+// engine's strings, so project/tests/check_bound_by.gd holds them, through GubbinsBoundBy. The regression each case
+// catches is named on it.
 #include <doctest/doctest.h>
 
 #include <array>

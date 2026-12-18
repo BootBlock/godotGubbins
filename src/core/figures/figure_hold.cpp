@@ -1,0 +1,131 @@
+#include "core/figures/figure_hold.h"
+
+#include <algorithm>
+
+#include <godot_cpp/core/error_macros.hpp>
+
+namespace gubbins {
+
+namespace {
+
+bool holds(const std::vector<godot::Ref<GubbinsSource>> &sources, const godot::Ref<GubbinsSource> &source) {
+	return std::find(sources.begin(), sources.end(), source) != sources.end();
+}
+
+} // namespace
+
+FigureHold::~FigureHold() {
+	release();
+}
+
+void FigureHold::set_probes(const godot::Ref<GubbinsProbes> &probes) {
+	ERR_FAIL_COND_MSG(holding_, "godotGubbins: a reader's probes change only while it holds nothing.");
+	probes_ = probes;
+}
+
+void FigureHold::begin() {
+	sources_.clear();
+	feeds_.clear();
+	needs_sampler_ = false;
+	needs_render_time_ = false;
+	needs_census_ = false;
+}
+
+FigureFeed *FigureHold::need(const Figure &figure, const GubbinsHost &host) {
+	needs_sampler_ = needs_sampler_ || figure.needs_sampler();
+	needs_render_time_ = needs_render_time_ || figure.needs_render_time();
+	needs_census_ = needs_census_ || figure.needs_census();
+	add_source_once(sources_, figure.source_object);
+	if (figure.family == nullptr) {
+		return nullptr;
+	}
+	for (const std::unique_ptr<FigureFeed> &feed : feeds_) {
+		if (&feed->family() == figure.family) {
+			return feed.get();
+		}
+	}
+	feeds_.push_back(figure.family->make_feed(host));
+	for (const godot::Ref<GubbinsSource> &source : feeds_.back()->sources()) {
+		add_source_once(sources_, source);
+	}
+	return feeds_.back().get();
+}
+
+void FigureHold::hold(const godot::RID &viewport) {
+	if (probes_.is_null()) {
+		probes_ = GubbinsProbes::get_shared();
+	}
+	const bool starting = !holding_;
+	holding_ = true;
+	hold_sampler(needs_sampler_);
+	hold_census(needs_census_);
+	hold_render_time(needs_render_time_ ? viewport : godot::RID());
+	// The new sources are shown before the old are hidden, so a source read before and after is never hidden between.
+	for (const godot::Ref<GubbinsSource> &source : sources_) {
+		if (!holds(shown_, source)) {
+			source->acquire_shown();
+		}
+	}
+	for (const godot::Ref<GubbinsSource> &source : shown_) {
+		if (!holds(sources_, source)) {
+			source->release_shown();
+		}
+	}
+	shown_ = sources_;
+	if (starting) {
+		for (const std::unique_ptr<FigureFeed> &feed : feeds_) {
+			feed->restart();
+		}
+	}
+}
+
+void FigureHold::release() {
+	if (!holding_) {
+		return;
+	}
+	holding_ = false;
+	for (const godot::Ref<GubbinsSource> &source : shown_) {
+		source->release_shown();
+	}
+	shown_.clear();
+	hold_render_time(godot::RID());
+	hold_census(false);
+	hold_sampler(false);
+}
+
+FigureContext FigureHold::context() const {
+	return FigureContext{ sampler_.ptr(), render_time_viewport_, census_.ptr(), feeds_ };
+}
+
+void FigureHold::hold_sampler(bool held) {
+	if (held && sampler_.is_null()) {
+		sampler_ = probes_->acquire_sampler();
+	} else if (!held && sampler_.is_valid()) {
+		sampler_.unref();
+		probes_->release_sampler();
+	}
+}
+
+void FigureHold::hold_census(bool held) {
+	if (held && census_.is_null()) {
+		census_ = probes_->acquire_census();
+	} else if (!held && census_.is_valid()) {
+		census_.unref();
+		probes_->release_census();
+	}
+}
+
+void FigureHold::hold_render_time(const godot::RID &viewport) {
+	if (viewport == render_time_viewport_) {
+		return;
+	}
+	if (render_time_viewport_.is_valid()) {
+		probes_->release_render_time(render_time_viewport_);
+	}
+	render_time_viewport_ = viewport;
+	if (render_time_viewport_.is_valid()) {
+		probes_->acquire_render_time(render_time_viewport_);
+	}
+}
+
+} // namespace gubbins

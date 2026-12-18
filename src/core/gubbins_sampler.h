@@ -84,6 +84,10 @@ public:
 	/// Forgets every frame timed so far; the sampler goes on.
 	void clear();
 
+	/// The figure of `part` in `frame` (a frame's parts, or their means over a span): the one map from a part to its
+	/// figure, which the sampler and every reader of its totals share.
+	static double part_of(const logic::FrameParts &frame, Part part);
+
 	/// Native readers, without a call through the binding.
 	const logic::RollingStats &rolling(Part part) const { return figures(part).rolling; }
 	const logic::FixedRing &history(Part part) const { return figures(part).history; }

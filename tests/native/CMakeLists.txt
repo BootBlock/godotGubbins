@@ -9,6 +9,7 @@ add_executable(
     gubbins_native_tests
     main.cpp
     scripted_metrics.h
+    test_adapter_kind.cpp
     test_bands.cpp
     test_bound_by.cpp
     test_fixed_ring.cpp

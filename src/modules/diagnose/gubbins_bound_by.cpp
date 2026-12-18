@@ -1,4 +1,4 @@
-#include "core/gubbins_bound_by.h"
+#include "modules/diagnose/gubbins_bound_by.h"
 
 #include <cstddef>
 #include <span>
@@ -7,8 +7,8 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 
-#include "core/figures/bound_by_feed.h"
 #include "core/gubbins_host.h"
+#include "modules/diagnose/bound_by_feed.h"
 
 namespace gubbins {
 

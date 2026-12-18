@@ -86,12 +86,8 @@ GubbinsBoard::GubbinsBoard() {
 	own_text_.create(get_canvas_item());
 }
 
-GubbinsBoard::~GubbinsBoard() {
-	if (active_) {
-		show_sources(false);
-		let_go_of_probes();
-	}
-}
+// Its `FigureHold` lets go of whatever it still holds.
+GubbinsBoard::~GubbinsBoard() = default;
 
 void GubbinsBoard::_notification(int p_what) {
 	switch (p_what) {
@@ -131,40 +127,23 @@ void GubbinsBoard::update_activity(bool leaving) {
 	}
 	active_ = should;
 	if (active_) {
-		if (dirty_ || !built_ || sources_revision_ != figure_sources_revision() ||
+		if (dirty_ || !built_ || catalogue_revision_ != figure_catalogue_revision() ||
 				host_ != GubbinsHost::get_installed()) {
 			build();
 		}
-		hold_probes();
-		show_sources(true);
+		// Restarts each feed, so a span the board was hidden for never counts towards a verdict.
+		hold_figures();
 		for (RateGroup &group : groups_) {
 			group.clock.reset();
-		}
-		// A span the board was hidden for never counts towards a verdict.
-		if (bound_by_.has_value()) {
-			bound_by_->restart();
 		}
 		set_process(true);
 	} else {
 		set_process(false);
-		show_sources(false);
-		let_go_of_probes();
+		hold_.release();
 	}
 	listen_to_changed(host_, callable_mp(this, &GubbinsBoard::on_host_changed), active_);
 	listen_to_changed(get_pins(), callable_mp(this, &GubbinsBoard::relay_pins_changed), active_);
 	on_active_changed(active_);
-}
-
-void GubbinsBoard::show_sources(bool shown) {
-	for (RateGroup &group : groups_) {
-		for (const godot::Ref<GubbinsSource> &source : group.sources) {
-			if (shown) {
-				source->acquire_shown();
-			} else {
-				source->release_shown();
-			}
-		}
-	}
 }
 
 void GubbinsBoard::set_items(const godot::PackedStringArray &ids) {
@@ -177,10 +156,8 @@ void GubbinsBoard::rebuild() {
 		dirty_ = true;
 		return;
 	}
-	show_sources(false);
 	build();
-	hold_probes();
-	show_sources(true);
+	hold_figures();
 }
 
 void GubbinsBoard::on_host_changed() {
@@ -240,7 +217,7 @@ void GubbinsBoard::read_host() {
 void GubbinsBoard::build() {
 	rows_.clear();
 	groups_.clear();
-	bound_by_.reset();
+	hold_.begin();
 	widest_text_ = 0.0f;
 	read_host();
 	const godot::StringName tier = host_->tier_name();
@@ -253,7 +230,12 @@ void GubbinsBoard::build() {
 	for (int64_t index = 0; index < items_.size(); ++index) {
 		Row row;
 		row.id = items_[index];
-		row.figure = resolve_figure(utf8_of(row.id), *host_.ptr());
+		const std::string id = utf8_of(row.id);
+		row.figure = resolve_figure(id, *host_.ptr());
+		if (!row.figure.has_value() && !figure_missing_module(id).empty()) {
+			// A figure of a module that does not run: left out, as the module is.
+			continue;
+		}
 		row.budget = std::numeric_limits<double>::quiet_NaN();
 		row.label.create(rows_text_);
 		godot::Color label_colour = colours_[ROLE_TEXT_MUTED];
@@ -270,6 +252,7 @@ void GubbinsBoard::build() {
 				if (!row.figure->budget.is_empty()) {
 					row.budget = host_->budget(row.figure->budget, tier);
 				}
+				row.feed = hold_.need(*row.figure, *host_.ptr());
 			}
 			if (row.figure->kind == FigureKind::GRAPH) {
 				++graphs;
@@ -305,25 +288,18 @@ void GubbinsBoard::build() {
 			group = groups_.end() - 1;
 		}
 		group->rows.push_back(static_cast<std::uint32_t>(index));
-		const auto add_source = [&group](const godot::Ref<GubbinsSource> &source) {
-			if (source.is_valid() && std::find(group->sources.begin(), group->sources.end(), source) == group->sources.end()) {
-				group->sources.push_back(source);
-			}
-		};
-		add_source(row.figure->source_object);
-		if (row.figure->needs_bound_by()) {
-			if (!bound_by_.has_value()) {
-				bound_by_.emplace();
-				bound_by_->build(*host_.ptr());
-			}
-			// The host rows the verdict reads are polled with the rows that show it.
-			group->feeds_bound_by = true;
-			for (const godot::Ref<GubbinsSource> &source : bound_by_->sources()) {
-				add_source(source);
+		add_source_once(group->sources, row.figure->source_object);
+		const bool new_feed = row.feed != nullptr &&
+				std::find(group->feeds.begin(), group->feeds.end(), row.feed) == group->feeds.end();
+		if (new_feed) {
+			// The sources a feed reads are polled with the rows that show it, just before it samples.
+			group->feeds.push_back(row.feed);
+			for (const godot::Ref<GubbinsSource> &source : row.feed->sources()) {
+				add_source_once(group->sources, source);
 			}
 		}
 	}
-	sources_revision_ = figure_sources_revision();
+	catalogue_revision_ = figure_catalogue_revision();
 	built_ = true;
 	dirty_ = false;
 	on_built();
@@ -348,23 +324,9 @@ int64_t GubbinsBoard::get_draw_item_count() const {
 	return count + own_draw_item_count();
 }
 
-void GubbinsBoard::hold_probes() {
-	bool needs_sampler = false;
-	bool needs_render_time = false;
-	bool needs_census = false;
-	for (const Row &row : rows_) {
-		if (row.figure.has_value()) {
-			needs_sampler = needs_sampler || row.figure->needs_sampler();
-			needs_render_time = needs_render_time || row.figure->needs_render_time();
-			needs_census = needs_census || row.figure->needs_census();
-		}
-	}
-	if (probes_.is_null()) {
-		probes_ = GubbinsProbes::get_shared();
-	}
-	hold_sampler(needs_sampler);
-	hold_census(needs_census);
-	hold_render_time(needs_render_time && get_viewport() != nullptr ? get_viewport()->get_viewport_rid() : godot::RID());
+void GubbinsBoard::hold_figures() {
+	const godot::Viewport *viewport = get_viewport();
+	hold_.hold(viewport != nullptr ? viewport->get_viewport_rid() : godot::RID());
 }
 
 void GubbinsBoard::resize_to(const godot::Vector2 &size) {
@@ -376,66 +338,21 @@ void GubbinsBoard::resize_to(const godot::Vector2 &size) {
 	resizing_self_ = false;
 }
 
-void GubbinsBoard::let_go_of_probes() {
-	if (probes_.is_null()) {
-		return;
-	}
-	hold_sampler(false);
-	hold_census(false);
-	hold_render_time(godot::RID());
-}
-
-void GubbinsBoard::hold_sampler(bool held) {
-	if (held && sampler_.is_null()) {
-		sampler_ = probes_->acquire_sampler();
-	} else if (!held && sampler_.is_valid()) {
-		sampler_.unref();
-		probes_->release_sampler();
-	}
-}
-
-void GubbinsBoard::hold_census(bool held) {
-	if (held && census_.is_null()) {
-		census_ = probes_->acquire_census();
-	} else if (!held && census_.is_valid()) {
-		census_.unref();
-		probes_->release_census();
-	}
-}
-
-void GubbinsBoard::hold_render_time(const godot::RID &viewport) {
-	if (viewport == render_time_viewport_) {
-		return;
-	}
-	if (render_time_viewport_.is_valid()) {
-		probes_->release_render_time(render_time_viewport_);
-	}
-	render_time_viewport_ = viewport;
-	if (render_time_viewport_.is_valid()) {
-		probes_->acquire_render_time(render_time_viewport_);
-	}
-}
-
-FigureContext GubbinsBoard::context() const {
-	return FigureContext{ sampler_.ptr(), render_time_viewport_, bound_by_.has_value() ? &*bound_by_ : nullptr,
-		census_.ptr() };
-}
-
 void GubbinsBoard::_process(double p_delta) {
 	godot::Time *time = godot::Time::get_singleton();
 	const int64_t start = static_cast<int64_t>(time->get_ticks_usec());
-	if (sources_revision_ != figure_sources_revision()) {
+	if (catalogue_revision_ != figure_catalogue_revision()) {
 		rebuild();
 	}
 	const auto frame_usec = static_cast<int64_t>(p_delta * 1'000'000.0);
-	const FigureContext reading = context();
+	const FigureContext reading = hold_.context();
 	for (RateGroup &group : groups_) {
 		if (group.clock.due(start)) {
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
 				source->poll(start);
 			}
-			if (group.feeds_bound_by) {
-				bound_by_->sample(start, reading, *host_.ptr());
+			for (FigureFeed *feed : group.feeds) {
+				feed->sample(start, reading, *host_.ptr());
 			}
 			const auto in_view = static_cast<std::size_t>(std::count_if(group.rows.begin(), group.rows.end(),
 					[this](std::uint32_t index) { return rows_[index].in_view; }));
@@ -478,7 +395,7 @@ void GubbinsBoard::refresh(Row &row) {
 	if (row.figure->kind == FigureKind::GRAPH) {
 		refresh_graph(row);
 	} else {
-		refresh_value(row, context());
+		refresh_value(row, hold_.context());
 	}
 }
 
@@ -497,14 +414,16 @@ const godot::Color &GubbinsBoard::band_colour(logic::Band band, PaletteRole fall
 }
 
 void GubbinsBoard::refresh_text(Row &row) {
-	if (!bound_by_.has_value()) {
+	if (row.feed == nullptr) {
 		return;
 	}
-	// Coloured by the judged window's mean frame against the frame's budget, as the verdict is about the frame.
-	const godot::Color &shown = bound_by_->judged() ?
-			band_colour(logic::band_of(bound_by_->frame_ms(), row.budget, warning_share_, true), ROLE_TEXT) :
+	// Coloured by the value the feed bands its text by against the row's budget ("Bound by": the judged window's mean
+	// frame against the frame's budget), muted while it has none.
+	const double banded = row.feed->text_band_value(*row.figure);
+	const godot::Color &shown = banded == banded ?
+			band_colour(logic::band_of(banded, row.budget, warning_share_, true), ROLE_TEXT) :
 			colours_[ROLE_TEXT_MUTED];
-	if (row.value.show_text(bound_by_->text(), shown, style_)) {
+	if (row.value.show_text(row.feed->text(*row.figure), shown, style_)) {
 		++text_writes_;
 	}
 	row.value.move_to(row.rect.position + godot::Vector2(std::max(0.0f, row.rect.size.x - row.value.width()), 0.0f));
@@ -533,7 +452,8 @@ void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {
 }
 
 void GubbinsBoard::refresh_graph(Row &row) {
-	if (sampler_.is_null()) {
+	const GubbinsSampler *sampler = hold_.sampler();
+	if (sampler == nullptr) {
 		return;
 	}
 	const Figure &figure = *row.figure;
@@ -541,7 +461,7 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	frame.stacked = figure.style == GraphStyle::STACKED;
 	for (std::uint32_t part = 0; part < GubbinsSampler::PART_MAX && frame.series_count < frame.series.size(); ++part) {
 		if ((figure.series & (1u << part)) != 0) {
-			frame.series[frame.series_count++] = &sampler_->history(static_cast<GubbinsSampler::Part>(part));
+			frame.series[frame.series_count++] = &sampler->history(static_cast<GubbinsSampler::Part>(part));
 		}
 	}
 	float peak = 0.0f;
@@ -605,7 +525,7 @@ void GubbinsBoard::set_ui_scale(float scale) {
 
 void GubbinsBoard::set_probes(const godot::Ref<GubbinsProbes> &probes) {
 	ERR_FAIL_COND_MSG(active_, "GubbinsBoard: set the probes while the board is hidden.");
-	probes_ = probes;
+	hold_.set_probes(probes);
 }
 
 } // namespace gubbins

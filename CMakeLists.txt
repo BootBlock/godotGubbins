@@ -16,10 +16,12 @@ option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)"
 add_subdirectory(extern/godot-cpp SYSTEM)
 
 # The core's logic that needs no engine (rings, statistics, the frame split and its totals, the "Bound by" verdict,
-# probe counts, the module registry, bands, value text, graph scales, rate clocks, self time and quad slots): one static
+# probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets and
+# adapter kinds): one static
 # library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
+    src/core/logic/adapter_kind.h
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
@@ -99,12 +101,11 @@ gubbins_module(
         src/core/draw/shared_state.h
         src/core/draw/text_cell.cpp
         src/core/draw/text_cell.h
-        src/core/figures/bound_by_feed.cpp
-        src/core/figures/bound_by_feed.h
         src/core/figures/figure_catalogue.cpp
         src/core/figures/figure_catalogue.h
-        src/core/gubbins_bound_by.cpp
-        src/core/gubbins_bound_by.h
+        src/core/figures/figure_family.h
+        src/core/figures/figure_hold.cpp
+        src/core/figures/figure_hold.h
         src/core/gubbins_budget.cpp
         src/core/gubbins_budget.h
         src/core/gubbins_census.cpp
@@ -134,6 +135,7 @@ gubbins_module(
         src/core/project_setting.h
         src/core/running_tree.h
         src/core/text.h
+        src/core/variant_number.h
 )
 gubbins_module(
     redline
@@ -156,7 +158,11 @@ gubbins_module(
     DEPENDS core
     LIBRARIES gubbins_diagnose_logic
     SOURCES
+        src/modules/diagnose/bound_by_feed.cpp
+        src/modules/diagnose/bound_by_feed.h
         src/modules/diagnose/diagnose_module.cpp
+        src/modules/diagnose/gubbins_bound_by.cpp
+        src/modules/diagnose/gubbins_bound_by.h
         src/modules/diagnose/gubbins_diagnosis.cpp
         src/modules/diagnose/gubbins_diagnosis.h
         src/modules/diagnose/gubbins_finding.cpp

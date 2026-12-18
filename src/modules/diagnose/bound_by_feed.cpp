@@ -1,18 +1,18 @@
-#include "core/figures/bound_by_feed.h"
+#include "modules/diagnose/bound_by_feed.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
-#include <optional>
 
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
-#include "core/figures/figure_catalogue.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_machine_memory.h"
 #include "core/gubbins_sampler.h"
 #include "core/text.h"
+#include "modules/diagnose/gubbins_diagnosis.h"
 
 namespace gubbins {
 
@@ -24,6 +24,16 @@ constexpr double GIB = 1024.0 * 1024.0 * 1024.0;
 
 /// The budget figure the frame is judged against.
 const char *const FRAME_BUDGET = "frame_ms";
+
+/// The ids of the causes, in the order of `logic::BoundCause`.
+constexpr std::array<std::string_view, 10> CAUSES{ "none", "capped", "gpu", "memory", "video_memory", "physics",
+	"process", "draw", "waiting", "host" };
+static_assert(CAUSES.size() == static_cast<std::size_t>(logic::BoundCause::HOST) + 1);
+// The catalogue reserves the family's root for Diagnose, so a layout that names "Bound by" loads without it.
+static_assert(std::any_of(MODULE_FIGURE_FAMILIES.begin(), MODULE_FIGURE_FAMILIES.end(),
+		[](const ModuleFigureFamily &reserved) {
+			return reserved.root == BoundByFamily::ROOT && reserved.module == GubbinsDiagnosis::MODULE;
+		}));
 
 static_assert(static_cast<int>(logic::FramePart::NONE) == GubbinsRowSpec::FRAME_PART_NONE);
 static_assert(static_cast<int>(logic::FramePart::PHYSICS) == GubbinsRowSpec::FRAME_PART_PHYSICS);
@@ -102,9 +112,54 @@ godot::String describe_bound_by(const logic::BoundBy &bound, logic::BoundCause c
 	return host.translate("Measuring");
 }
 
-void BoundByFeed::build(const GubbinsHost &host) {
-	host_rows_.clear();
-	sources_.clear();
+std::optional<Figure> BoundByFamily::resolve(std::string_view id, const GubbinsHost &host) const {
+	Figure figure;
+	figure.source = FigureSource::FAMILY;
+	figure.family = this;
+	figure.interval_usec = FRAME_INTERVAL_USEC;
+	if (id == ROOT) {
+		figure.kind = FigureKind::TEXT;
+		figure.budget = godot::StringName(FRAME_BUDGET);
+		figure.label = host.translate("Bound by");
+		figure.tooltip = host.translate(
+				"What holds the frame rate back, judged every 2.5 seconds from the frame's parts: the frame cap or "
+				"vertical sync, the GPU, memory, physics, the game's logic, the CPU's half of rendering, or a wait "
+				"outside the game.");
+		return figure;
+	}
+	if (!in_family(id, ROOT)) {
+		return std::nullopt;
+	}
+	const std::string_view cause = id.substr(ROOT.size() + 1);
+	for (std::size_t index = 0; index < CAUSES.size(); ++index) {
+		if (CAUSES[index] == cause) {
+			figure.monitor = static_cast<std::int32_t>(index);
+			figure.label = host.translate("Bound by") + ": " + string_of(cause);
+			figure.tooltip = host.translate("1 while the last \"Bound by\" verdict names this cause, else 0.");
+			return figure;
+		}
+	}
+	return std::nullopt;
+}
+
+void BoundByFamily::list_ids(godot::PackedStringArray &ids) const {
+	const godot::String root = string_of(ROOT);
+	ids.push_back(root);
+	for (const std::string_view cause : CAUSES) {
+		ids.push_back(root + godot::String(".") + string_of(cause));
+	}
+}
+
+std::unique_ptr<FigureFeed> BoundByFamily::make_feed(const GubbinsHost &host) const {
+	return std::make_unique<BoundByFeed>(*this, host);
+}
+
+const BoundByFamily &bound_by_family() {
+	static const BoundByFamily family;
+	return family;
+}
+
+BoundByFeed::BoundByFeed(const BoundByFamily &family, const GubbinsHost &host) : FigureFeed(family) {
 	std::vector<logic::FramePart> parts;
 	// Once a build (a holder's build, or a source registered), so the ids' strings cost nothing a frame.
 	const godot::PackedStringArray ids = figure_ids();
@@ -119,9 +174,7 @@ void BoundByFeed::build(const GubbinsHost &host) {
 		}
 		host_rows_.push_back(HostRow{ figure->source_object, figure->row, figure->label });
 		parts.push_back(static_cast<logic::FramePart>(spec->get_frame_part()));
-		if (std::find(sources_.begin(), sources_.end(), figure->source_object) == sources_.end()) {
-			sources_.push_back(figure->source_object);
-		}
+		add_source_once(sources_, figure->source_object);
 	}
 	bound_.set_host_parts(parts);
 	host_values_.assign(host_rows_.size(), NOT_MEASURED);
@@ -138,9 +191,9 @@ void BoundByFeed::restart() {
 	text_ = measuring_;
 }
 
-bool BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, const GubbinsHost &host) {
+void BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, const GubbinsHost &host) {
 	if (context.sampler == nullptr) {
-		return false;
+		return;
 	}
 	const logic::FrameTotals &totals = context.sampler->totals();
 	logic::FrameParts means;
@@ -148,21 +201,20 @@ bool BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, co
 	mark_ = totals;
 	marked_ = true;
 	if (!timed) {
-		return false;
+		return;
 	}
 	Figure gpu;
 	gpu.source = FigureSource::RENDER_GPU;
+	// NAN while the view's measurement has no reading: no GPU reading, as the judgement counts it.
 	const double gpu_ms = read_figure(gpu, context);
 	for (std::size_t index = 0; index < host_rows_.size(); ++index) {
 		const godot::PackedFloat64Array &values = host_rows_[index].source->values();
 		const std::int32_t row = host_rows_[index].row;
 		host_values_[index] = row < values.size() ? values[row] : NOT_MEASURED;
 	}
-	// A view not measured yet reads 0: no GPU reading, as the judgement counts it.
-	bound_.add(now_usec, means.frame_ms, means.physics_ms, means.process_ms, means.draw_ms,
-			gpu_ms > 0.0 ? gpu_ms : NOT_MEASURED, host_values_);
+	bound_.add(now_usec, means.frame_ms, means.physics_ms, means.process_ms, means.draw_ms, gpu_ms, host_values_);
 	if (!bound_.is_due(now_usec)) {
-		return false;
+		return;
 	}
 	const godot::Dictionary pressure = host.memory_pressure();
 	logic::BoundByLimits limits;
@@ -177,7 +229,21 @@ bool BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, co
 	frame_ms_ = bound_.frame_ms();
 	judged_ = true;
 	bound_.restart();
-	return true;
+}
+
+double BoundByFeed::value(const Figure &figure) const {
+	if (figure.kind == FigureKind::TEXT || !judged_) {
+		return NOT_MEASURED;
+	}
+	return static_cast<std::int32_t>(cause_) == figure.monitor ? 1.0 : 0.0;
+}
+
+const godot::String &BoundByFeed::text(const Figure & /*figure*/) const {
+	return text_;
+}
+
+double BoundByFeed::text_band_value(const Figure & /*figure*/) const {
+	return judged_ ? frame_ms_ : NOT_MEASURED;
 }
 
 } // namespace gubbins

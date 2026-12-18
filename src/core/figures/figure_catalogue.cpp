@@ -1,5 +1,6 @@
 #include "core/figures/figure_catalogue.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -14,15 +15,18 @@
 #include <godot_cpp/classes/performance.hpp>
 #include <godot_cpp/classes/rendering_device.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/classes/world3d.hpp>
+#include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
-#include "core/figures/bound_by_feed.h"
+#include "core/figures/figure_family.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_machine_memory.h"
+#include "core/logic/adapter_kind.h"
+#include "core/running_tree.h"
 #include "core/text.h"
+#include "core/variant_number.h"
 
 namespace gubbins {
 
@@ -244,14 +248,7 @@ constexpr std::array<ValueEntry, 51> VALUES{ {
 				"The pixels the main view renders its 3D at: its size, scaled by its 3D resolution scale."),
 } };
 
-/// The ids of the "Bound by" causes, in the order of `logic::BoundCause`.
-constexpr std::array<std::string_view, 10> BOUND_BY_CAUSES{ "none", "capped", "gpu", "memory", "video_memory",
-	"physics", "process", "draw", "waiting", "host" };
-static_assert(BOUND_BY_CAUSES.size() == static_cast<std::size_t>(logic::BoundCause::HOST) + 1);
-
-/// The "Bound by" verdict's id, and the prefix of its causes' and of the budgets' ids.
-constexpr std::string_view BOUND_BY_ID = "bound_by";
-constexpr std::string_view BOUND_BY_PREFIX = "bound_by.";
+/// The prefix of the budgets' ids.
 constexpr std::string_view BUDGET_PREFIX = "budget.";
 
 /// A graph: its id, its series, how it draws them and the budget it draws as a line.
@@ -306,9 +303,25 @@ std::vector<RegisteredSource> &sources() {
 	return held;
 }
 
-std::int64_t &sources_revision() {
+/// The families the running modules registered.
+std::vector<const FigureFamily *> &families() {
+	static std::vector<const FigureFamily *> held;
+	return held;
+}
+
+std::int64_t &catalogue_revision() {
 	static std::int64_t revision = 0;
 	return revision;
+}
+
+/// The registered family whose root `id` is at, or null.
+const FigureFamily *family_of(std::string_view id) {
+	for (const FigureFamily *family : families()) {
+		if (in_family(id, family->root())) {
+			return family;
+		}
+	}
+	return nullptr;
 }
 
 godot::String translated(const GubbinsHost &host, std::string_view text) {
@@ -380,35 +393,6 @@ std::optional<Figure> resolve_source_row(std::string_view id, const GubbinsHost 
 	return std::nullopt;
 }
 
-std::optional<Figure> resolve_bound_by(std::string_view id, const GubbinsHost &host) {
-	Figure figure;
-	figure.source = FigureSource::BOUND_BY;
-	figure.interval_usec = FRAME_INTERVAL_USEC;
-	if (id == BOUND_BY_ID) {
-		figure.kind = FigureKind::TEXT;
-		figure.budget = godot::StringName("frame_ms");
-		figure.label = translated(host, "Bound by");
-		figure.tooltip = translated(host,
-				"What holds the frame rate back, judged every 2.5 seconds from the frame's parts: the frame cap or vertical "
-				"sync, the GPU, memory, physics, the game's logic, the CPU's half of rendering, or a wait outside the "
-				"game.");
-		return figure;
-	}
-	if (!id.starts_with(BOUND_BY_PREFIX)) {
-		return std::nullopt;
-	}
-	const std::string_view cause = id.substr(BOUND_BY_PREFIX.size());
-	for (std::size_t index = 0; index < BOUND_BY_CAUSES.size(); ++index) {
-		if (BOUND_BY_CAUSES[index] == cause) {
-			figure.monitor = static_cast<std::int32_t>(index);
-			figure.label = translated(host, "Bound by") + ": " + string_of(cause);
-			figure.tooltip = translated(host, "1 while the last \"Bound by\" verdict names this cause, else 0.");
-			return figure;
-		}
-	}
-	return std::nullopt;
-}
-
 std::optional<Figure> resolve_budget(std::string_view id, const GubbinsHost &host) {
 	if (!id.starts_with(BUDGET_PREFIX) || id.size() == BUDGET_PREFIX.size()) {
 		return std::nullopt;
@@ -462,8 +446,7 @@ std::optional<Figure> resolve_custom_monitor(std::string_view id) {
 }
 
 const godot::Window *main_window() {
-	const godot::SceneTree *tree =
-			godot::Object::cast_to<godot::SceneTree>(godot::Engine::get_singleton()->get_main_loop());
+	const godot::SceneTree *tree = running_tree();
 	return tree != nullptr ? tree->get_root() : nullptr;
 }
 
@@ -502,18 +485,12 @@ double read_environment_fact(EngineFact fact) {
 	}
 }
 
-double read_gpu_integrated() {
-	switch (RenderingServer::get_singleton()->get_video_adapter_type()) {
-		case godot::RenderingDevice::DEVICE_TYPE_INTEGRATED_GPU:
-			return 1.0;
-		case godot::RenderingDevice::DEVICE_TYPE_DISCRETE_GPU:
-		case godot::RenderingDevice::DEVICE_TYPE_VIRTUAL_GPU:
-		case godot::RenderingDevice::DEVICE_TYPE_CPU:
-			return 0.0;
-		default:
-			return NOT_READ;
-	}
-}
+using godot::RenderingDevice;
+static_assert(static_cast<int>(logic::AdapterKind::OTHER) == RenderingDevice::DEVICE_TYPE_OTHER);
+static_assert(static_cast<int>(logic::AdapterKind::INTEGRATED_GPU) == RenderingDevice::DEVICE_TYPE_INTEGRATED_GPU);
+static_assert(static_cast<int>(logic::AdapterKind::DISCRETE_GPU) == RenderingDevice::DEVICE_TYPE_DISCRETE_GPU);
+static_assert(static_cast<int>(logic::AdapterKind::VIRTUAL_GPU) == RenderingDevice::DEVICE_TYPE_VIRTUAL_GPU);
+static_assert(static_cast<int>(logic::AdapterKind::CPU) == RenderingDevice::DEVICE_TYPE_CPU);
 
 double read_render_pixels() {
 	const godot::Window *window = main_window();
@@ -540,7 +517,7 @@ double read_fact(EngineFact fact) {
 	godot::Engine *engine = godot::Engine::get_singleton();
 	switch (fact) {
 		case EngineFact::PHYSICS_INTERPOLATION: {
-			const godot::SceneTree *tree = godot::Object::cast_to<godot::SceneTree>(engine->get_main_loop());
+			const godot::SceneTree *tree = running_tree();
 			return tree != nullptr ? (tree->is_physics_interpolation_enabled() ? 1.0 : 0.0) : NOT_READ;
 		}
 		case EngineFact::PHYSICS_TICKS:
@@ -561,7 +538,8 @@ double read_fact(EngineFact fact) {
 		case EngineFact::SSIL:
 			return read_environment_fact(fact);
 		case EngineFact::GPU_INTEGRATED:
-			return read_gpu_integrated();
+			return logic::integrated_gpu_figure(
+					static_cast<std::int32_t>(RenderingServer::get_singleton()->get_video_adapter_type()));
 		case EngineFact::RENDER_PIXELS:
 			return read_render_pixels();
 	}
@@ -596,6 +574,12 @@ double read_sampled(const Figure &figure, const GubbinsSampler &sampler) {
 
 double known_or_not_read(int64_t bytes) {
 	return bytes == GubbinsMachineMemory::UNKNOWN ? NOT_READ : static_cast<double>(bytes);
+}
+
+/// A view's measured render time, in milliseconds: the engine reads 0 until the view's measurement has a reading, so 0
+/// is unmeasured, never a time.
+double measured_or_not_read(double ms) {
+	return ms > 0.0 ? ms : NOT_READ;
 }
 
 } // namespace
@@ -651,8 +635,8 @@ std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &hos
 			return figure;
 		}
 	}
-	if (std::optional<Figure> bound_by = resolve_bound_by(id, host)) {
-		return bound_by;
+	if (const FigureFamily *family = family_of(id)) {
+		return family->resolve(id, host);
 	}
 	if (std::optional<Figure> budget = resolve_budget(id, host)) {
 		return budget;
@@ -671,10 +655,40 @@ godot::RID main_viewport() {
 	return window != nullptr ? window->get_viewport_rid() : godot::RID();
 }
 
-std::string_view bound_by_cause_id(std::int32_t cause) {
-	return cause >= 0 && static_cast<std::size_t>(cause) < BOUND_BY_CAUSES.size() ?
-			BOUND_BY_CAUSES[static_cast<std::size_t>(cause)] :
-			std::string_view();
+bool in_family(std::string_view id, std::string_view root) {
+	return id.starts_with(root) && (id.size() == root.size() || id[root.size()] == '.');
+}
+
+bool Figure::needs_sampler() const {
+	return kind == FigureKind::GRAPH || source == FigureSource::SAMPLER || source == FigureSource::FRAMES_PER_SECOND ||
+			(source == FigureSource::FAMILY && family != nullptr && family->needs().sampler);
+}
+
+bool Figure::needs_render_time() const {
+	return kind != FigureKind::GRAPH &&
+			(source == FigureSource::RENDER_GPU || source == FigureSource::RENDER_CPU ||
+					(source == FigureSource::FAMILY && family != nullptr && family->needs().render_time));
+}
+
+const FigureFeed *FigureContext::feed_of(const FigureFamily *family) const {
+	for (const std::unique_ptr<FigureFeed> &feed : feeds) {
+		if (&feed->family() == family) {
+			return feed.get();
+		}
+	}
+	return nullptr;
+}
+
+std::string_view figure_missing_module(std::string_view id) {
+	if (family_of(id) != nullptr) {
+		return {};
+	}
+	for (const ModuleFigureFamily &reserved : MODULE_FIGURE_FAMILIES) {
+		if (in_family(id, reserved.root)) {
+			return reserved.module;
+		}
+	}
+	return {};
 }
 
 double read_figure(const Figure &figure, const FigureContext &context) {
@@ -690,11 +704,13 @@ double read_figure(const Figure &figure, const FigureContext &context) {
 		}
 		case FigureSource::RENDER_GPU:
 			return context.viewport.is_valid() ?
-					godot::RenderingServer::get_singleton()->viewport_get_measured_render_time_gpu(context.viewport) :
+					measured_or_not_read(RenderingServer::get_singleton()->viewport_get_measured_render_time_gpu(
+							context.viewport)) :
 					NOT_READ;
 		case FigureSource::RENDER_CPU:
 			return context.viewport.is_valid() ?
-					godot::RenderingServer::get_singleton()->viewport_get_measured_render_time_cpu(context.viewport) :
+					measured_or_not_read(RenderingServer::get_singleton()->viewport_get_measured_render_time_cpu(
+							context.viewport)) :
 					NOT_READ;
 		case FigureSource::MONITOR:
 			return Performance::get_singleton()->get_monitor(static_cast<Performance::Monitor>(figure.monitor)) *
@@ -710,21 +726,14 @@ double read_figure(const Figure &figure, const FigureContext &context) {
 			const godot::PackedFloat64Array &values = figure.source_object->values();
 			return figure.row >= 0 && figure.row < values.size() ? values[figure.row] : NOT_READ;
 		}
-		case FigureSource::BOUND_BY:
-			// The text has no value; a cause is 1 while it is the verdict.
-			if (figure.kind == FigureKind::TEXT || context.bound_by == nullptr || !context.bound_by->judged()) {
-				return NOT_READ;
-			}
-			return static_cast<std::int32_t>(context.bound_by->cause()) == figure.monitor ? 1.0 : 0.0;
+		case FigureSource::FAMILY: {
+			const FigureFeed *feed = context.feed_of(figure.family);
+			return feed != nullptr ? feed->value(figure) : NOT_READ;
+		}
 		case FigureSource::ENGINE_FACT:
 			return read_fact(static_cast<EngineFact>(figure.monitor));
-		case FigureSource::CUSTOM_MONITOR: {
-			const godot::Variant value = Performance::get_singleton()->get_custom_monitor(figure.name);
-			const godot::Variant::Type type = value.get_type();
-			return type == godot::Variant::INT || type == godot::Variant::FLOAT || type == godot::Variant::BOOL ?
-					static_cast<double>(value) * figure.scale :
-					NOT_READ;
-		}
+		case FigureSource::CUSTOM_MONITOR:
+			return number_or_nan(Performance::get_singleton()->get_custom_monitor(figure.name)) * figure.scale;
 		case FigureSource::BUDGET:
 			return figure.constant;
 		case FigureSource::CENSUS:
@@ -753,9 +762,8 @@ godot::PackedStringArray figure_ids() {
 	for (const GraphEntry &entry : GRAPHS) {
 		ids.push_back(string_of(entry.id));
 	}
-	ids.push_back(string_of(BOUND_BY_ID));
-	for (const std::string_view cause : BOUND_BY_CAUSES) {
-		ids.push_back(string_of(BOUND_BY_PREFIX) + string_of(cause));
+	for (const FigureFamily *family : families()) {
+		family->list_ids(ids);
 	}
 	for (const RegisteredSource &registered : sources()) {
 		const godot::TypedArray<GubbinsRowSpec> rows = registered.source->get_rows();
@@ -778,7 +786,7 @@ void register_figure_source(const godot::StringName &key, const godot::Ref<Gubbi
 	if (source.is_valid()) {
 		sources().push_back({ key, source });
 	}
-	++sources_revision();
+	++catalogue_revision();
 }
 
 void unregister_figure_source(const godot::StringName &key) {
@@ -786,7 +794,7 @@ void unregister_figure_source(const godot::StringName &key) {
 	for (auto it = held.begin(); it != held.end(); ++it) {
 		if (it->key == key) {
 			held.erase(it);
-			++sources_revision();
+			++catalogue_revision();
 			return;
 		}
 	}
@@ -801,14 +809,36 @@ godot::Ref<GubbinsSource> figure_source(const godot::StringName &key) {
 	return godot::Ref<GubbinsSource>();
 }
 
-std::int64_t figure_sources_revision() {
-	return sources_revision();
+std::int64_t figure_catalogue_revision() {
+	return catalogue_revision();
 }
 
 void clear_figure_sources() {
 	sources().clear();
 	sources().shrink_to_fit();
-	++sources_revision();
+	++catalogue_revision();
+}
+
+void register_figure_family(std::string_view module, const FigureFamily &family) {
+	const bool reserved = std::any_of(MODULE_FIGURE_FAMILIES.begin(), MODULE_FIGURE_FAMILIES.end(),
+			[&](const ModuleFigureFamily &entry) { return entry.root == family.root() && entry.module == module; });
+	ERR_FAIL_COND_MSG(!reserved,
+			"godotGubbins: a module registered a family of figures whose root is not reserved for it "
+			"(MODULE_FIGURE_FAMILIES).");
+	std::vector<const FigureFamily *> &held = families();
+	if (std::find(held.begin(), held.end(), &family) == held.end()) {
+		held.push_back(&family);
+		++catalogue_revision();
+	}
+}
+
+void unregister_figure_family(const FigureFamily &family) {
+	std::vector<const FigureFamily *> &held = families();
+	const auto found = std::find(held.begin(), held.end(), &family);
+	if (found != held.end()) {
+		held.erase(found);
+		++catalogue_revision();
+	}
 }
 
 } // namespace gubbins
