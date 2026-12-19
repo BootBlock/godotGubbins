@@ -1,9 +1,10 @@
 # Contributing to godotGubbins
 
-Thank you for wanting to help. godotGubbins takes **issues, not code**: every change is written by
-its maintainer. Keeping one author keeps the design consistent and the licence simple, and it means
-nobody's work is left waiting in a review queue. Pull requests are closed automatically with a
-pointer back here, so please do not spend time on one.
+I appreciate that you want to contribute. Please contribute by opening an issue on the
+[issue tracker](https://github.com/BootBlock/godotGubbins/issues/new/choose) with your bug report,
+feature request or other idea, rather than by submitting code: the project iterates at a very high
+speed, so code submissions cannot be taken. Pull requests are closed automatically with a pointer
+back here, so please do not spend time on one.
 
 Your ideas, reports and evidence are what shape the suite, so an issue is the most useful thing
 you can send.
