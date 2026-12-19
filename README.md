@@ -1,8 +1,8 @@
 # godotGubbins
 
-A native optimisation suite for Godot 4.8. It measures your game while it runs, says what holds
-the frame rate back and why, tells you what to check first and how to fix it, and hands the
-finding to a coding agent as a ready-made prompt, with the evidence to back it.
+A native optimisation suite for Godot 4.8. It measures your game while it runs, shows what limits
+the frame rate and why, tells you what to check first and how to fix it, and hands the finding to a
+coding agent as a ready-made prompt, with the evidence to back it.
 
 <!-- Screenshot: Redline's panel, the findings view and the overlay over the sample project's broken scene, in the default theme (docs/images/redline-and-findings.png). -->
 
@@ -27,9 +27,9 @@ finding to a coding agent as a ready-made prompt, with the evidence to back it.
 
 ## What it does
 
-The suite is one GDExtension library written in C++, in modules you can switch off at build time
-or with a Project Setting (`gubbins/modules/<name>/enabled`). Everything it shows is drawn
-natively, and a hidden board, view or recorder does no work at all.
+The suite is one GDExtension library written in C++, in modules you can switch off at build time or
+with a Project Setting (`gubbins/modules/<name>/enabled`). Everything it shows is drawn natively,
+and a hidden board, view or recorder does no work at all.
 
 | Module | What it gives you | Page |
 |---|---|---|
@@ -46,15 +46,18 @@ packs, and overrides a shipped rule by its id.
 
 ## Finding a performance problem with it
 
-**1. See what holds the frame back.** With Diagnose on, Redline's Overview shows a "Bound by"
-verdict, judged over 2.5 seconds so it holds still long enough to read: held by the frame cap or
-VSync, the GPU, CPU rendering, game logic, physics, memory or video memory, waiting on something
-outside the game, or a cause of your own (a host figure spent inside a part of the frame, such as
-"Streaming: 6.0 of 20.0 ms").
+### 1. See what limits the frame rate
 
-**2. Let the rules name the problem.** Each rule is a text resource with a trigger in a small
-language over the game's figures, such as `nodes_processing > budget.nodes_processing for 3s`.
-Triggers are compiled once and evaluated once a second. The core pack covers:
+With Diagnose on, Redline's Overview shows a "Bound by" verdict, judged over 2.5 seconds so it holds
+still long enough to read: held by the frame cap or VSync, the GPU, CPU rendering, game logic,
+physics, memory or video memory, waiting on something outside the game, or a cause of your own (a
+host figure spent inside a part of the frame, such as "Streaming: 6.0 of 20.0 ms").
+
+### 2. Let the rules find the problem
+
+Each rule is a text resource with a trigger in a small language over the game's figures, such as
+`nodes_processing > budget.nodes_processing for 3s`. Triggers are compiled once and evaluated once a
+second. The core pack covers:
 
 - a script-heavy frame;
 - too many nodes processing every frame;
@@ -70,48 +73,55 @@ Triggers are compiled once and evaluated once a second. The core pack covers:
 Each finding states what it costs a frame against your budget, and the findings view lists the
 costliest first.
 
-**3. Read what to do about it.** Select a finding to see what it means, its likely causes, what to
-check first, the fixes with their trade-offs, links to Godot's own documentation, and how the fix
-is verified. A finding is marked **verified** once its fix has held for the rule's verify window,
-so you know the fix worked, not only that the warning went away.
+### 3. Read what to do about it
+
+Select a finding to see what it means, its likely causes, what to check first, the fixes with their
+trade-offs, links to Godot's own documentation, and how the fix is verified. After a fix, the
+finding resolves, and it is marked **verified** once the problem has stayed away for the rule's
+verify window.
 
 <!-- Screenshot: a finding's guidance in the findings view, in the default theme (docs/images/guidance.png). -->
 
-**4. Catch the hitch as it happens.** While Redline is open, the hitch recorder keeps the frames
-before and after each spike, with their cost scopes, counters, pipeline compiles and scene, and
-marks the spike on Redline's graphs. The tooltip over a mark names the frame time against the
-median, the largest part of the frame and the costliest scope.
+### 4. Catch hitches as they happen
 
-**5. Time your own code.** Wrap a system in a cost scope (`GubbinsScope.begin(&"ai")` and `end()`,
-from GDScript, C# or C++; a header-only helper serves other GDExtensions). Past the engine's call
-into it, a scope costs one branch until something records it. Its time and calls a frame appear on
-Redline, and rules can read them as `scope.<name>`.
+While Redline is open, the hitch recorder keeps the frames before and after each spike, with their
+cost scopes, counters, pipeline compiles and scene, and marks the spike on Redline's graphs. The
+tooltip over a mark shows the frame time against the median, the largest part of the frame and the
+costliest scope.
 
-**6. Take it to your usual tools.** Export a capture or a hitch as CSV with PresentMon-style
-columns, as JSON, or as a Chrome trace that opens in [Perfetto](https://ui.perfetto.dev/): the frames
-and their parts on one track, and each thread's scope spans and the counters beside them.
+### 5. Time your own code
+
+Wrap a system in a cost scope (`GubbinsScope.begin(&"ai")` and `end()`, from GDScript, C# or C++;
+other GDExtensions can use a header-only helper). While nothing is recording, a scope costs one
+branch beyond the engine's call into it. Its time and calls a frame appear on Redline, and rules can
+read them as `scope.<name>`.
+
+### 6. Open it in other tools
+
+Export a capture or a hitch as CSV with PresentMon-style columns, as JSON, or as a Chrome trace that
+opens in [Perfetto](https://ui.perfetto.dev/): the frames and their parts on one track, and each
+thread's scope spans and the counters beside them.
 
 ## Working with a coding agent
 
 Every finding has **Copy prompt for an agent**. The prompt is plain Markdown, written for no one
-agent in particular, so it works in any coding agent or chat. It states the task, what was
-measured and how, where the game ran (as hardware classes, never a model or a machine's name), the
-scene and node, the rule and its guidance, how to verify the fix and re-measure it with the suite,
-the constraints (keep the project's public API, measure before and after) and the definition of
-done.
+agent in particular, so it works in any coding agent or chat. It states the task, what was measured
+and how, where the game ran (as hardware classes, never a model or a machine's name), the scene and
+node, the rule and its guidance, how to verify the fix and re-measure it with the suite, the
+constraints (keep the project's public API, measure before and after) and the definition of done.
 
-- **Preview first.** The prompt opens in a preview before anything reaches the clipboard. The
-  preview shows the exact text, its size against the cap and an approximate token count, what was
-  redacted and what was cut to fit.
-- **A size cap.** A prompt is at most 12,000 characters by default
-  (`gubbins/prompt/max_characters`). Over the cap, whole blocks are cut in a set order, never part
-  of a table or a list. The core rules' prompts fit the default cap whole.
-- **Redaction.** Absolute paths, user names, host names, addresses and secrets are replaced before
-  the text is shown, in the prompt and in the evidence bundle alike.
-- **An evidence bundle.** From the preview, export the finding's evidence as JSON with the last 600
-  frames beside it as CSV. The files are written on worker threads, so no frame waits on the disk,
-  and the prompt then names the bundle for you to attach.
-- **Your own templates.** The prompt comes from a template resource, so a project can write its own.
+- The prompt opens in a preview before anything reaches the clipboard. The preview shows the exact
+  text, its size against the cap and an approximate token count, what was redacted and what was cut
+  to fit.
+- A prompt is at most 12,000 characters by default (`gubbins/prompt/max_characters`). Over the cap,
+  whole blocks are cut in a set order, so a table or a list is kept whole or left out. The core
+  rules' prompts fit the default cap whole.
+- Absolute paths, user names, host names, addresses and secrets are replaced before the text is
+  shown, in the prompt and in the evidence bundle alike.
+- From the preview, you can export the finding's evidence as JSON with the last 600 frames beside it
+  as CSV. The files are written on worker threads, so no frame waits on the disk, and the prompt
+  then gives the bundle's file name so you can attach it.
+- The prompt is built from a template resource, and a project can supply its own.
 
 <!-- Screenshot: the prompt preview, ready to copy, in the default theme (docs/images/prompt-preview.png). -->
 
@@ -127,8 +137,8 @@ print(prompt.get_character_count(), " characters, about ", prompt.get_token_esti
 
 These are prompts exactly as the suite builds them, taken from the golden files its tests check
 against (`project/tests/prompts/`). Those tests feed each rule fixed figures, so the numbers below
-are test figures, not a real game's. Where a prompt is trimmed here, a line in square brackets says
-what was left out.
+are test figures and do not come from a game. Where a prompt is trimmed here, a line in square
+brackets says what was left out.
 
 <details>
 <summary><b>CPU-NODES-001</b>: too many nodes process every frame (the whole prompt)</summary>
@@ -304,8 +314,8 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 There is no packaged release yet, so build the library first (below). Then:
 
 1. Copy `addons/gubbins/` (the folder the build and `tools/package.py` produce, with its `bin/`
-   libraries) into your project's `addons/`. Godot loads a GDExtension by itself: there is no
-   plugin to enable.
+   libraries) into your project's `addons/`. Godot loads a GDExtension by itself: there is no plugin
+   to enable.
 2. Show the panel and the overlay over your game:
 
    ```gdscript
@@ -333,27 +343,26 @@ There is no packaged release yet, so build the library first (below). Then:
    ships no hotkeys yet. A hidden board or view stops all of its work.
 
 The sample project in `project/` shows it all: its main scene (`project/demo/demo.tscn`) puts the
-panel and the findings view over a broken scene with one real, fixable fault, and
-`project/diagnose/` holds one scene for each core rule.
+panel and the findings view over a broken scene with one fixable fault, and `project/diagnose/`
+holds one scene for each core rule.
 
-**Building.** CMake and Ninja over godot-cpp, with a C++20 compiler (MSVC on Windows, GCC or
-Clang on Linux) and Python. See [docs/building.md](docs/building.md).
+**Building.** CMake and Ninja over godot-cpp, with a C++20 compiler (MSVC on Windows, GCC or Clang
+on Linux) and Python. See [docs/building.md](docs/building.md).
 
 ## What is planned
 
 These are not built yet. Each links to its issue, or to the roadmap it belongs to.
 
-- **The rest of the counters module:** process and machine counters through the operating
-  system (CPU, memory, video memory, GPU load), in release builds too, on Windows and Linux. Coming
-  next.
+- **The rest of the counters module:** process and machine counters through the operating system
+  (CPU, memory, video memory, GPU load), in release builds too, on Windows and Linux. Coming next.
 - **A two-way host seam** ([#1](https://github.com/BootBlock/godotGubbins/issues/1)): signals from
   the suite when it is shown, hidden or records, and when a finding is raised, resolved or verified;
   and markers and hints from the game (loading, streaming, a set piece), stored in captures, hitch
   records and the trace, so a spike is read against what caused it.
 - **A rewrite advisor** ([#2](https://github.com/BootBlock/godotGubbins/issues/2)): from measured
   evidence, picks the most suitable change for a hot path, in order: do less work first (cadence,
-  visibility, cached results), then a cheaper script fix, then a compute, vertex or fragment
-  shader, and only then C++ through a GDExtension, with a step-by-step prompt for an agent.
+  visibility, cached results), then a cheaper script fix, then a compute, vertex or fragment shader,
+  and only then C++ through a GDExtension, with a step-by-step prompt for an agent.
 - **Find diagnostics left on in normal play**
   ([#3](https://github.com/BootBlock/godotGubbins/issues/3)): a rule that finds prints, log writes,
   debug overlays and per-frame hooks that run while their output is off, and advises putting each
@@ -362,10 +371,10 @@ These are not built yet. Each links to its issue, or to the roadmap it belongs t
   ([#4](https://github.com/BootBlock/godotGubbins/issues/4)): save a named baseline, measure the
   change the same way, and get a report of the gain against the run-to-run noise, as a Markdown
   table to paste and as JSON. Every agent prompt will ask for it.
-- **Later:** hotkeys; a benchmark runner with a headless
-  CI gate (thresholds and an exit code); an editor dock and a remote mode for a game running on
-  another device; GPU time for each render pass; frame pacing; a network strip; a bridge to Tracy
-  and Perfetto for engines built with a profiler; and a diff of two captures.
+- **Later:** hotkeys; a benchmark runner with a headless CI gate (thresholds and an exit code); an
+  editor dock and a remote mode for a game running on another device; GPU time for each render pass;
+  frame pacing; a network strip; a bridge to Tracy and Perfetto for engines built with a profiler;
+  and a diff of two captures.
 
 ## Platforms
 
@@ -387,9 +396,9 @@ Godot 4.8. Windows x86_64 and Linux x86_64. Other platforms may follow later.
 ## Known issues
 
 - Godot 4.8's headless import (`godot --headless --import`) crashes as it exits when it finds a
-  GDExtension for the first time; the editor does not. Its import work is complete, and the next
-  run is unaffected. To avoid it in CI, open the project in the editor once, or list the extension
-  in `.godot/extension_list.cfg` (one line: `res://addons/gubbins/gubbins.gdextension`) before the
+  GDExtension for the first time; the editor does not. Its import work is complete, and the next run
+  is unaffected. To avoid it in CI, open the project in the editor once, or list the extension in
+  `.godot/extension_list.cfg` (one line: `res://addons/gubbins/gubbins.gdextension`) before the
   first headless import.
 
 ## Feedback

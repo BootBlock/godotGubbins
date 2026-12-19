@@ -15,7 +15,7 @@ Pick the form that fits:
 
 - **Bug report**: something in godotGubbins does not work as it should.
 - **Feature request**: something the suite could do to help with your game. Describe the problem
-  you have first; that matters more than a proposed solution.
+  you have first; a clear problem helps more than a proposed solution.
 - **Performance problem**: a figure, verdict or piece of advice that looks wrong, or a problem in
   your game the suite did not catch.
 
