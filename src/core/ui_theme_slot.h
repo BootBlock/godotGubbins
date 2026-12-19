@@ -1,0 +1,36 @@
+#pragma once
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/theme.hpp>
+
+#include "core/gubbins_host.h"
+
+namespace gubbins {
+
+/// The theme one of the suite's own roots (a view, a board, a dialog) wears: the host's `suite_theme`, set on that root
+/// alone, so the game's own UI is never restyled. A theme the game set on the root itself is the game's choice and is
+/// never replaced. Applied when the root reads its host (shown, or the host changed), never in a frame.
+class UiThemeSlot {
+public:
+	/// Gives `root` (a `Control` or a `Window`) the theme `host` names now, unless the game set one of its own on it.
+	/// Answers whether the root's theme changed.
+	template <typename Root>
+	bool apply(Root &root, const GubbinsHost &host) {
+		const godot::Ref<godot::Theme> current = root.get_theme();
+		if (current.is_valid() && current != applied_) {
+			return false;
+		}
+		applied_ = host.suite_theme();
+		if (applied_ == current) {
+			return false;
+		}
+		root.set_theme(applied_);
+		return true;
+	}
+
+private:
+	/// The theme this slot last set, so it tells it from one the game set.
+	godot::Ref<godot::Theme> applied_;
+};
+
+} // namespace gubbins

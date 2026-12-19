@@ -16,6 +16,7 @@
 #include <godot_cpp/variant/vector2i.hpp>
 
 #include "core/gubbins_modules.h"
+#include "core/gubbins_ui_theme.h"
 #include "core/logic/redactor.h"
 #include "core/text.h"
 #include "modules/guide/clipboard.h"
@@ -109,6 +110,7 @@ void GubbinsPromptPreview::ensure_built() {
 	cut_->set_name("Cut");
 	for (godot::Label *line : { size_, redactions_, cut_ }) {
 		line->set_autowrap_mode(godot::TextServer::AUTOWRAP_WORD_SMART);
+		line->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
 		content->add_child(line);
 	}
 	text_ = memnew(godot::TextEdit);
@@ -160,6 +162,7 @@ void GubbinsPromptPreview::open(const godot::Ref<GubbinsEvidence> &evidence, con
 	exporting_ = godot::String();
 	export_->set_disabled(false);
 	host_ = GubbinsHost::get_installed();
+	theme_.apply(*this, *host_.ptr());
 	colours_ = host_->role_colours();
 	retext();
 	set_export_status(godot::String(), ROLE_TEXT_MUTED);
@@ -177,7 +180,7 @@ void GubbinsPromptPreview::retext() {
 	get_cancel_button()->set_text(host_->translate("Close"));
 	export_->set_text(host_->translate("Export the evidence bundle"));
 	for (godot::Label *line : { size_, redactions_, cut_ }) {
-		line->add_theme_color_override("font_color", colours_[ROLE_TEXT]);
+		line->add_theme_color_override("font_color", colours_[ROLE_TEXT_MUTED]);
 	}
 	export_status_->add_theme_color_override("font_color", colours_[export_role_]);
 	if (prompt_.is_valid()) {

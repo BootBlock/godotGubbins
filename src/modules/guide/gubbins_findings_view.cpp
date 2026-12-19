@@ -15,6 +15,7 @@
 
 #include "core/changed_signal.h"
 #include "core/gubbins_modules.h"
+#include "core/gubbins_ui_theme.h"
 #include "core/logic/value_format.h"
 #include "core/project_setting.h"
 #include "core/text.h"
@@ -33,12 +34,17 @@ const char *const SIGNAL_COPIED = "prompt_copied";
 const char *const SIGNALS_OF_A_FINDING[] = { "finding_raised", "finding_resolved", "finding_verified" };
 const char *const SIGNAL_COSTS = "costs_changed";
 
+/// What joins the parts of a metadata line.
+const char *const META_SEPARATOR = "  \u00b7  ";
+
 /// The view's spacing, in pixels.
 constexpr float PADDING = 8.0f;
 /// The least height of the list and of the guidance, so neither closes up in a short view.
 constexpr float PANE_MIN_HEIGHT = 96.0f;
 /// The precision a cost is shown with.
 constexpr int COST_PRECISION = 2;
+/// The precision a value of evidence that is not whole is shown with.
+constexpr int EVIDENCE_PRECISION = 3;
 
 /// Each section of the guidance shown: its heading, in `Detail::headings` order.
 enum Section : std::uint8_t { SECTION_MEANING, SECTION_CAUSES, SECTION_CHECKS, SECTION_FIXES, SECTION_VERIFY };
@@ -85,6 +91,18 @@ PaletteRole severity_role(GubbinsRule::Severity severity) {
 			break;
 	}
 	return ROLE_TEXT_MUTED;
+}
+
+/// A value of a finding's evidence as the detail shows it: a number as the panel writes one, anything else as text.
+godot::String evidence_text(const godot::Variant &value) {
+	switch (value.get_type()) {
+		case godot::Variant::INT:
+			return value_text(static_cast<double>(static_cast<int64_t>(value)), logic::ValueUnit::COUNT, 0);
+		case godot::Variant::FLOAT:
+			return value_text(static_cast<double>(value), logic::ValueUnit::NONE, EVIDENCE_PRECISION);
+		default:
+			return value.stringify();
+	}
 }
 
 void colour_button(godot::Button &button, const godot::Color &text, const godot::Color &chosen) {
@@ -157,8 +175,11 @@ void GubbinsFindingsView::_notification(int p_what) {
 			break;
 		case NOTIFICATION_THEME_CHANGED:
 		case NOTIFICATION_TRANSLATION_CHANGED:
-			// While it starts (its controls made, its host not yet read), `start` rewords it itself.
-			if (active_ && host_.is_valid()) {
+			// While it starts (its controls made, its host not yet read), `start` rewords it itself; while it gives
+			// itself the host's theme, the giver rewords it once, after.
+			if (theming_self_) {
+				reword_due_ = true;
+			} else if (active_ && host_.is_valid()) {
 				reword();
 			} else {
 				reword_due_ = true;
@@ -193,8 +214,11 @@ void GubbinsFindingsView::start() {
 	}
 	// The host it reads, listened to only while shown; a host changed while hidden is read now.
 	if (rebind_changed(host_, GubbinsHost::get_installed(), callable_mp(this, &GubbinsFindingsView::on_host_changed),
-				true) ||
-			reword_due_) {
+				true)) {
+		reword_due_ = true;
+	}
+	apply_theme();
+	if (reword_due_) {
 		reword();
 	}
 	godot::Ref<GubbinsDiagnosis> diagnosis = diagnosis_;
@@ -278,8 +302,9 @@ void GubbinsFindingsView::build() {
 	detail_.title = new_text("Title");
 	detail_.title->set_theme_type_variation("HeaderMedium");
 	detail_.body->add_child(detail_.title);
-	detail_.verdict = new_text("Verdict");
-	detail_.body->add_child(detail_.verdict);
+	detail_.meta = new_text("Meta");
+	detail_.meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
+	detail_.body->add_child(detail_.meta);
 	static_assert(SECTION_HEADINGS.size() == SECTIONS);
 	for (std::size_t section = 0; section < SECTION_HEADINGS.size(); ++section) {
 		if (section == SECTION_VERIFY) {
@@ -289,6 +314,15 @@ void GubbinsFindingsView::build() {
 			detail_.body->add_child(detail_.links_heading);
 			detail_.links = new_column("Links");
 			detail_.body->add_child(detail_.links);
+		}
+		if (section == SECTION_FIXES) {
+			// What the rule saw comes before what to do about it.
+			detail_.evidence_heading = new_label("EvidenceHeading");
+			detail_.evidence_heading->set_theme_type_variation("HeaderSmall");
+			detail_.body->add_child(detail_.evidence_heading);
+			detail_.evidence = new_text("Evidence");
+			detail_.evidence->set_theme_type_variation(GubbinsUiTheme::TYPE_NUMBER);
+			detail_.body->add_child(detail_.evidence);
 		}
 		const godot::String number = godot::String::num_int64(static_cast<int64_t>(section));
 		godot::Label *heading = new_label("Heading" + number);
@@ -300,15 +334,27 @@ void GubbinsFindingsView::build() {
 	}
 }
 
+bool GubbinsFindingsView::apply_theme() {
+	theming_self_ = true;
+	const bool changed = theme_.apply(*this, *host_.ptr());
+	theming_self_ = false;
+	return changed;
+}
+
 GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	const int64_t index = static_cast<int64_t>(rows_.size());
 	Row &row = rows_.emplace_back();
-	row.box = new_column(godot::String("Row") + godot::String::num_int64(index));
+	row.box = memnew(godot::PanelContainer);
+	row.box->set_name(godot::String("Row") + godot::String::num_int64(index));
+	row.box->set_theme_type_variation(GubbinsUiTheme::TYPE_ROW);
 	list_->add_child(row.box);
+	godot::VBoxContainer *body = new_column("Body");
+	row.box->add_child(body);
 	godot::HBoxContainer *line = memnew(godot::HBoxContainer);
 	line->set_name("Line");
-	row.box->add_child(line);
+	body->add_child(line);
 	row.severity = new_label("Severity");
+	row.severity->set_v_size_flags(SIZE_SHRINK_CENTER);
 	line->add_child(row.severity);
 	row.select = memnew(godot::Button);
 	row.select->set_name("Select");
@@ -325,8 +371,10 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	line->add_child(row.select);
 	row.cost = new_label("Cost");
 	row.cost->set_horizontal_alignment(godot::HORIZONTAL_ALIGNMENT_RIGHT);
+	row.cost->set_theme_type_variation(GubbinsUiTheme::TYPE_NUMBER);
 	line->add_child(row.cost);
 	row.state = new_label("State");
+	row.state->set_v_size_flags(SIZE_SHRINK_CENTER);
 	line->add_child(row.state);
 	row.copy = memnew(godot::Button);
 	row.copy->set_name("Copy");
@@ -335,8 +383,9 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 			callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, static_cast<int64_t>(HOVER_COPY)));
 	row.copy->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_unhover));
 	line->add_child(row.copy);
-	row.verdict = new_text("Verdict");
-	row.box->add_child(row.verdict);
+	row.meta = new_text("Meta");
+	row.meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
+	body->add_child(row.meta);
 	return row;
 }
 
@@ -347,7 +396,7 @@ void GubbinsFindingsView::reword() {
 	const GubbinsHost &host = *host_.ptr();
 	empty_->set_text(host.translate("No findings: no rule has been raised."));
 	detail_.hint->set_text(host.translate("Select a finding to see what it means and how to fix it."));
-	for (godot::Label *muted : { empty_, detail_.hint, detail_.verdict }) {
+	for (godot::Label *muted : { empty_, detail_.hint, detail_.meta }) {
 		muted->add_theme_color_override("font_color", colours_[ROLE_TEXT_MUTED]);
 	}
 	detail_.title->add_theme_color_override("font_color", colours_[ROLE_TEXT]);
@@ -357,7 +406,11 @@ void GubbinsFindingsView::reword() {
 		detail_.texts[section]->add_theme_color_override("font_color", colours_[ROLE_TEXT]);
 	}
 	detail_.links_heading->set_text(host.translate("Documentation"));
-	detail_.links_heading->add_theme_color_override("font_color", colours_[ROLE_ACCENT]);
+	detail_.evidence_heading->set_text(host.translate("Evidence when raised"));
+	for (godot::Label *heading : { detail_.links_heading, detail_.evidence_heading }) {
+		heading->add_theme_color_override("font_color", colours_[ROLE_ACCENT]);
+	}
+	detail_.evidence->add_theme_color_override("font_color", colours_[ROLE_TEXT]);
 	status_->add_theme_color_override("font_color", colours_[status_role_]);
 	queue_redraw();
 	if (active_) {
@@ -455,14 +508,13 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		const godot::Ref<GubbinsRule> rule = finding->get_rule();
 		row.severity->set_text(host.translate(
 				string_of(diagnose::severity_name(static_cast<diagnose::Severity>(finding->get_severity())))));
-		row.severity->add_theme_color_override("font_color", colours_[severity_role(finding->get_severity())]);
+		const PaletteRole severity = severity_role(finding->get_severity());
+		row.severity->set_theme_type_variation(GubbinsUiTheme::badge_type(severity));
+		row.severity->add_theme_color_override("font_color", colours_[severity]);
 		row.select->set_text(rule.is_valid() ? host.translate(rule->get_title()) : finding->get_rule_id());
 		colour_button(*row.select, colours_[ROLE_TEXT], colours_[ROLE_ACCENT]);
 		row.copy->set_text(host.translate("Copy prompt for an agent"));
-		const godot::String verdict = finding->get_verdict();
-		row.verdict->set_text(verdict.is_empty() ? godot::String() : host.translate("Bound by:") + " " + verdict);
-		row.verdict->set_visible(!verdict.is_empty());
-		row.verdict->add_theme_color_override("font_color", colours_[ROLE_TEXT_MUTED]);
+		row.meta->add_theme_color_override("font_color", colours_[ROLE_TEXT_MUTED]);
 		row.cost->add_theme_color_override("font_color", colours_[ROLE_TEXT]);
 	}
 	if (!same_finding || row.shown_cost != cost_key) {
@@ -470,14 +522,46 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 	}
 	if (!same_finding || row.shown_state != state) {
 		static constexpr std::array<const char *, 3> STATE_NAMES{ "standing", "resolved", "verified" };
-		static constexpr std::array<PaletteRole, 3> STATE_ROLES{ ROLE_TEXT, ROLE_TEXT_MUTED, ROLE_GOOD };
+		static constexpr std::array<PaletteRole, 3> STATE_ROLES{ ROLE_ACCENT, ROLE_TEXT_MUTED, ROLE_GOOD };
 		row.state->set_text(host.translate(STATE_NAMES[state]));
+		row.state->set_theme_type_variation(GubbinsUiTheme::badge_type(STATE_ROLES[state]));
 		row.state->add_theme_color_override("font_color", colours_[STATE_ROLES[state]]);
+		// The moments it shows change with its state.
+		row.meta->set_text(meta_text(**finding));
 	}
 	row.shown = finding;
 	row.shown_state = state;
 	row.shown_cost = cost_key;
 	row.shown_wording = wording_;
+}
+
+godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) const {
+	const GubbinsHost &host = *host_.ptr();
+	godot::PackedStringArray parts;
+	parts.push_back(finding.get_rule_id());
+	const godot::Ref<GubbinsRule> rule = finding.get_rule();
+	if (rule.is_valid() && !rule->get_area().is_empty()) {
+		parts.push_back(host.translate(rule->get_area()));
+	}
+	parts.push_back(host.translate_filled("raised at {time}", { { "time", clock_text(finding.get_raised_usec()) } }));
+	if (finding.is_resolved()) {
+		parts.push_back(
+				host.translate_filled("resolved at {time}", { { "time", clock_text(finding.get_resolved_usec()) } }));
+	}
+	if (finding.is_verified()) {
+		parts.push_back(
+				host.translate_filled("verified at {time}", { { "time", clock_text(finding.get_verified_usec()) } }));
+	}
+	const int64_t evidence = finding.get_evidence().size();
+	if (evidence > 0) {
+		parts.push_back(host.translate_filled(evidence == 1 ? "{count} evidence value" : "{count} evidence values",
+				{ { "count", value_text(static_cast<double>(evidence), logic::ValueUnit::COUNT, 0) } }));
+	}
+	const godot::String verdict = finding.get_verdict();
+	if (!verdict.is_empty()) {
+		parts.push_back(host.translate("Bound by:") + " " + verdict);
+	}
+	return godot::String(META_SEPARATOR).join(parts);
 }
 
 void GubbinsFindingsView::show_detail() {
@@ -500,9 +584,17 @@ void GubbinsFindingsView::show_detail() {
 
 	detail_.title->set_text(known ? host.translate(godot::StringName(guidance->get_title())) :
 									(rule.is_valid() ? host.translate(rule->get_title()) : finding->get_rule_id()));
-	const godot::String verdict = finding->get_verdict();
-	detail_.verdict->set_text(finding->get_rule_id() +
-			(verdict.is_empty() ? godot::String() : " - " + host.translate("Bound by:") + " " + verdict));
+	detail_.meta->set_text(meta_text(**finding));
+	const godot::Dictionary evidence = finding->get_evidence();
+	const godot::Array metrics = evidence.keys();
+	godot::PackedStringArray lines;
+	for (int64_t index = 0; index < metrics.size(); ++index) {
+		lines.push_back(godot::String(metrics[index]) + "  " + evidence_text(evidence[metrics[index]]));
+	}
+	lines.sort();
+	detail_.evidence->set_text(godot::String("\n").join(lines));
+	detail_.evidence_heading->set_visible(!lines.is_empty());
+	detail_.evidence->set_visible(!lines.is_empty());
 
 	detail_.texts[SECTION_MEANING]->set_text(known ? host.translate(godot::StringName(guidance->get_meaning())) :
 													 host.translate("No guidance is installed for this rule."));
@@ -616,6 +708,7 @@ void GubbinsFindingsView::on_costs_changed() {
 }
 
 void GubbinsFindingsView::on_host_changed() {
+	apply_theme();
 	reword();
 }
 

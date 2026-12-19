@@ -118,7 +118,7 @@ static func _ids(view: GubbinsFindingsView) -> PackedStringArray:
 
 
 static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Control:
-	return view.get_node("%s/Row%d/Line/%s" % [ROWS, row, part]) as Control
+	return view.get_node("%s/Row%d/Body/Line/%s" % [ROWS, row, part]) as Control
 
 
 func _check_rows(checks: Checks, tree: SceneTree) -> void:

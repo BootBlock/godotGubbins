@@ -28,6 +28,7 @@
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "core/logic/self_time.h"
+#include "core/ui_theme_slot.h"
 #include "modules/redline/gubbins_pins.h"
 
 namespace gubbins {
@@ -258,6 +259,10 @@ private:
 	bool built_ = false;
 	// Set while `resize_to` resizes the board, so its own resize does not lay it out a second time.
 	bool resizing_self_ = false;
+	// The suite's theme it wears, unless the game gave it one.
+	UiThemeSlot theme_;
+	// Set while it gives itself the host's theme, so the theme change that makes does not build it a second time.
+	bool theming_self_ = false;
 	// Set when a text row grew past the column, so the board lays out again at the end of the frame.
 	bool relayout_ = false;
 	bool dirty_ = true;

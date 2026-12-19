@@ -105,6 +105,11 @@ void GubbinsBoard::_notification(int p_what) {
 			update_activity(true);
 			break;
 		case NOTIFICATION_THEME_CHANGED:
+			// A theme it gives itself while it reads a changed host is built once, by the reader.
+			if (!theming_self_) {
+				rebuild();
+			}
+			break;
 		case NOTIFICATION_TRANSLATION_CHANGED:
 			rebuild();
 			break;
@@ -124,8 +129,9 @@ void GubbinsBoard::update_activity(bool leaving) {
 		return;
 	}
 	if (should) {
-		// Still inactive here, so the items it sets only mark the board for the build below.
+		// Still inactive here, so the items it sets and the theme it takes only mark the board for the build below.
 		on_activating();
+		theme_.apply(*this, *GubbinsHost::get_installed().ptr());
 	}
 	active_ = should;
 	if (active_) {
@@ -174,6 +180,9 @@ void GubbinsBoard::rebuild() {
 }
 
 void GubbinsBoard::on_host_changed() {
+	theming_self_ = true;
+	theme_.apply(*this, *GubbinsHost::get_installed().ptr());
+	theming_self_ = false;
 	rebuild();
 }
 

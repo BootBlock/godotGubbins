@@ -14,6 +14,7 @@ add_executable(
     test_bound_by.cpp
     test_capture_export.cpp
     test_capture_record.cpp
+    test_clock_format.cpp
     test_fixed_ring.cpp
     test_frame_split.cpp
     test_graph_scale.cpp

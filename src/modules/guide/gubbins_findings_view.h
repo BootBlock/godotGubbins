@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/link_button.hpp>
+#include <godot_cpp/classes/panel_container.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <godot_cpp/variant/color.hpp>
@@ -19,6 +20,7 @@
 #include "core/default_palette.h"
 #include "core/gubbins_host.h"
 #include "core/host_tooltip.h"
+#include "core/ui_theme_slot.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/guide/gubbins_guidance.h"
@@ -31,15 +33,18 @@ class GubbinsPromptPreview;
 
 /// The findings of a `GubbinsDiagnosis` and their guidance: a native `Control` a game puts in a window, scene or theme
 /// of its own, as it does `GubbinsPanelView`. Each finding is a row: its severity, its rule's title, what it costs a
-/// frame, the "Bound by" verdict as it was raised, and its state (standing, resolved or verified), with **Copy prompt
-/// for an agent**. Standing findings come first, then resolved ones, then verified ones; within each, the costliest
-/// first (one with no cost last). One row a rule: a finding raised again takes its rule's row. Selecting a row shows
-/// its guidance below the list: what it means, the likely causes, what to check first, the fixes with their
-/// trade-offs, the documentation (links that open in the system's browser) and how the fix is verified.
+/// frame and its state (standing, resolved or verified), with **Copy prompt for an agent**, over a line of its
+/// metadata: its rule and area, when it was raised, resolved and verified, how many values of evidence it captured, and
+/// the "Bound by" verdict as it was raised. Standing findings come first, then resolved ones, then verified ones;
+/// within each, the costliest first (one with no cost last). One row a rule: a finding raised again takes its rule's
+/// row. Selecting a row shows its guidance below the list: what it means, the likely causes, what to check first, the
+/// fixes with their trade-offs, the evidence captured when it was raised, the documentation (links that open in the
+/// system's browser) and how the fix is verified.
 ///
 /// It is built of standard controls (buttons, labels, scroll containers), so it is clickable, scrollable, reachable
-/// by keyboard and styled by the theme; the colours it sets are the host's palette roles, its tooltips go through the
-/// host's `show_tooltip` (Godot's own where the host shows none), and every text passes the host's `translate`.
+/// by keyboard and styled by the theme the host picks (`GubbinsHost.suite_theme`); the colours it sets are the host's
+/// palette roles, its tooltips go through the host's `show_tooltip` (Godot's own where the host shows none), and every
+/// text passes the host's `translate`.
 ///
 /// **The diagnosis.** A game that runs a diagnosis of its own gives it (`diagnosis`); without one, the view makes its
 /// own (the project's rule packs, live figures) the first time it is shown and keeps it. Either way the view holds it
@@ -111,13 +116,14 @@ private:
 
 	/// One row of the pool and what it shows now, so a row is written only when that changes.
 	struct Row {
-		godot::VBoxContainer *box = nullptr;
+		godot::PanelContainer *box = nullptr;
 		godot::Label *severity = nullptr;
 		godot::Button *select = nullptr;
 		godot::Label *cost = nullptr;
 		godot::Label *state = nullptr;
 		godot::Button *copy = nullptr;
-		godot::Label *verdict = nullptr;
+		/// The finding's metadata: its rule, area, moments, evidence and verdict.
+		godot::Label *meta = nullptr;
 		godot::Ref<GubbinsFinding> shown;
 		State shown_state = STATE_NONE;
 		int64_t shown_cost = 0;
@@ -132,7 +138,11 @@ private:
 		godot::Label *hint = nullptr;
 		godot::VBoxContainer *body = nullptr;
 		godot::Label *title = nullptr;
-		godot::Label *verdict = nullptr;
+		/// The selected finding's metadata, as its row shows it.
+		godot::Label *meta = nullptr;
+		/// The evidence captured when it was raised: its heading and one line a metric.
+		godot::Label *evidence_heading = nullptr;
+		godot::Label *evidence = nullptr;
 		/// Each section's heading and text, in `SECTIONS` order.
 		std::array<godot::Label *, SECTIONS> headings{};
 		std::array<godot::Label *, SECTIONS> texts{};
@@ -160,6 +170,11 @@ private:
 	/// Orders the list and brings the rows and the detail up to date.
 	void refresh();
 	void write_row(Row &row, const godot::Ref<GubbinsFinding> &finding);
+	/// The metadata line of `finding`: its rule and area, when it was raised, resolved and verified, how many values
+	/// of evidence it captured, and its "Bound by" verdict.
+	godot::String meta_text(const GubbinsFinding &finding) const;
+	/// Gives the suite's theme to the view (unless the game gave it one); answers whether its theme changed.
+	bool apply_theme();
 	void show_detail();
 	/// The guidebook in force: its own, else the shared one.
 	godot::Ref<GubbinsGuidebook> guidebook() const;
@@ -200,6 +215,7 @@ private:
 	/// The finding whose prompt the preview shows.
 	godot::Ref<GubbinsFinding> previewed_;
 	HostTooltip tooltip_;
+	UiThemeSlot theme_;
 
 	/// Changes whenever the texts must be written again (the host, its language or the theme changed).
 	uint64_t wording_ = 1;
@@ -209,6 +225,8 @@ private:
 	bool active_ = false;
 	bool holding_ = false;
 	bool show_background_ = true;
+	/// Set while it gives itself the host's theme, so the theme change that makes rewords once, after.
+	bool theming_self_ = false;
 	/// Set until its texts are first written, and when the host, language or theme changed while hidden, so it rewords
 	/// when next shown.
 	bool reword_due_ = true;

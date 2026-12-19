@@ -25,6 +25,8 @@ add_library(
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
+    src/core/logic/clock_format.cpp
+    src/core/logic/clock_format.h
     src/core/logic/fixed_ring.h
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
@@ -191,6 +193,8 @@ gubbins_module(
         src/core/gubbins_sampler.h
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
+        src/core/gubbins_ui_theme.cpp
+        src/core/gubbins_ui_theme.h
         src/core/hitch_marks.cpp
         src/core/hitch_marks.h
         src/core/host_tooltip.h
@@ -205,6 +209,7 @@ gubbins_module(
         src/core/run_environment.h
         src/core/running_tree.h
         src/core/text.h
+        src/core/ui_theme_slot.h
         src/core/variant_number.h
 )
 gubbins_module(

@@ -89,3 +89,10 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   minute's, and Redline's graphs mark each hitch, its tooltip naming its largest part and top scope.
   Every export now redacts each scope's name as a text of its own, so a path in one is taken out of
   the CSV's headings too. What the hitch recorder costs a game is not yet measured for this version.
+- A default UI theme (`addons/gubbins/themes/ui_default.tres`) for the suite's own controls, worn
+  only when the game gives none: compact, with Inter and JetBrains Mono (both SIL OFL 1.1),
+  tabular figures, 1 px borders and status badges, and painted from the palette in force
+  (`GubbinsUiTheme.paint`). The host picks it: `_suite_theme`, then `ui_theme`, then the game's
+  own theme with `use_project_theme`, then the shipped one. A finding's row shows its severity and
+  state as badges and a metadata line (rule, area, when it was raised, resolved and verified, its
+  evidence count and verdict); its guidance lists the evidence captured when it was raised.

@@ -13,6 +13,7 @@
 
 #include "core/default_palette.h"
 #include "core/gubbins_host.h"
+#include "core/ui_theme_slot.h"
 #include "modules/guide/gubbins_evidence.h"
 #include "modules/guide/gubbins_evidence_writer.h"
 #include "modules/guide/gubbins_prompt_builder.h"
@@ -81,6 +82,7 @@ private:
 	godot::Ref<GubbinsEvidence> evidence_;
 	godot::Ref<GubbinsPrompt> prompt_;
 	godot::Ref<GubbinsHost> host_;
+	UiThemeSlot theme_;
 	std::array<godot::Color, ROLE_MAX> colours_{};
 	godot::Ref<godot::SystemFont> monospace_;
 	/// The file name of the bundle being written, or empty.

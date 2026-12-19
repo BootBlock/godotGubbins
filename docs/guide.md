@@ -225,7 +225,7 @@ first time it is shown, and keeps it. Either way the view holds it (`acquire`) o
 shown, as a board holds what it shows, so a hidden view keeps no diagnosis working.
 
 **Built from standard controls.** The view is buttons, labels and scroll containers, so it is
-clickable, scrollable, reachable by keyboard and styled by the game's theme. The colours it sets
+clickable, scrollable, reachable by keyboard and themed ([theme](theme.md)). The colours it sets
 itself are the host's palette roles (`text`, `text_muted`, `accent`, `background`, and `good`,
 `warning` and `bad` for states and severities; `show_background` off leaves the background to the
 window); its tooltips go through the host's `show_tooltip` (Godot's own where the host shows none);

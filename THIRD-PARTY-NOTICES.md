@@ -1,7 +1,7 @@
 # Third-party notices
 
 godotGubbins is MIT licensed (see `LICENSE`). Its released libraries contain the following
-third-party code.
+third-party code, and its addon ships the following third-party fonts.
 
 ## godot-cpp
 
@@ -31,3 +31,22 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Inter
+
+The typeface of the suite's default UI theme, shipped as `addons/gubbins/fonts/InterVariable.woff2`
+(version 4.1). Source: https://github.com/rsms/inter
+
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter). Licensed under the
+SIL Open Font License, Version 1.1; the licence's full text is shipped beside the font as
+`addons/gubbins/fonts/Inter-OFL.txt`.
+
+## JetBrains Mono
+
+The monospace typeface of the suite's default UI theme, shipped as
+`addons/gubbins/fonts/JetBrainsMono-Regular.woff2` (version 2.304).
+Source: https://github.com/JetBrains/JetBrainsMono
+
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono).
+Licensed under the SIL Open Font License, Version 1.1; the licence's full text is shipped beside the
+font as `addons/gubbins/fonts/JetBrainsMono-OFL.txt`.
