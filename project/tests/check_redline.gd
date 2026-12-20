@@ -6,9 +6,13 @@
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
 ## row again instead of its glyph batch; a board whose glyph layers pile up as it is restyled (text that keeps a layer
-## of an old font size drawn); a font the batch cannot draw (MSDF) that leaves its rows undrawn; and a panel whose
-## minimum width leaves out its footer, so the footer's label runs into its costs; and a graph that moves only when it
-## is drawn (by every sample since its last draw at once), or whose lag grows by the frames it was hidden.
+## of an old font size drawn); a font the batch cannot draw (MSDF) that leaves its rows undrawn; a panel whose
+## minimum width leaves out its footer, so the footer's label runs into its costs; a graph that moves only when it
+## is drawn (by every sample since its last draw at once), or whose lag grows by the frames it was hidden; a value
+## within its budget drawn in a colour of its own (every value green), or one past it not in the bad colour; a board
+## that does not ease in as it is shown, keeps a tween running when idle or hidden, or eases a toggle hit twice; and a
+## tab change whose indicator jumps (or slides from anywhere but the tab it leaves), that keeps moving once it landed,
+## that eases a change straight after another, or whose indicator slides under reduced motion.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -44,6 +48,22 @@ const FOOTER_COST := "88.888 ms"
 const SCROLL_FPS := 60
 const SCROLL_FRAMES := 60
 const SCROLL_HIDDEN_FRAMES := 240
+## Far longer than any eased change takes: the most a check waits for a board to come to rest.
+const SETTLE_SECONDS := 2.0
+## Longer than a board's retrigger window (150 ms), so the next change eases again.
+const RETRIGGER_SECONDS := 0.25
+## Long enough for a frame figure (read four times a second) to be read and shown.
+const READ_SECONDS := 0.75
+## The frames a board must stay still for once it came to rest.
+const IDLE_FRAMES := 30
+
+
+## A host whose frame budgets are all `budget` milliseconds.
+class BudgetHost extends GubbinsHost:
+	var budget := 1.0
+
+	func _budget(_figure: StringName, _tier: StringName) -> float:
+		return budget
 
 
 ## A host that translates the footer's label to `LONG_FOOTER` and keeps every other key.
@@ -121,6 +141,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_msdf_fallback(checks, tree)
 	await _check_footer_fits(checks, tree)
 	await _check_graph_scroll(checks, tree)
+	await _check_value_colours(checks, tree)
+	await _check_open_motion(checks, tree)
+	await _check_tab_motion(checks, tree)
 
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
@@ -151,6 +174,34 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 		"private": private_now - private_bytes,
 		"private_read": private_bytes >= 0 and private_now >= 0,
 	}
+
+
+## Waits until none of `boards` eases a change, for at most `SETTLE_SECONDS`.
+static func _settle(boards: Array, tree: SceneTree) -> void:
+	var started := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - started < SETTLE_SECONDS * 1_000_000.0:
+		var moving := false
+		for board: GubbinsBoard in boards:
+			moving = moving or board.is_moving()
+		if not moving:
+			return
+		await tree.process_frame
+
+
+## Waits at least `seconds`, a frame at a time.
+static func _wait_seconds(tree: SceneTree, seconds: float) -> void:
+	var started := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - started < seconds * 1_000_000.0:
+		await tree.process_frame
+
+
+## Whether `board` eases nothing over the next `IDLE_FRAMES` frames.
+static func _stays_still(board: GubbinsBoard, tree: SceneTree) -> bool:
+	var still := true
+	for frame in IDLE_FRAMES:
+		await tree.process_frame
+		still = still and not board.is_moving()
+	return still
 
 
 ## The process's private bytes now, or -1 where Counters does not run (or cannot read them here).
@@ -239,6 +290,8 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 	var control: Dictionary = await _watch(tree, STILL_FRAMES)
 	var boards := _show_boards(tree, &"still", source)
 	await Checks.frames(tree, WARM_UP_FRAMES)
+	# Their open's tweens end (and the engine frees their steps) before the window opens.
+	await _settle(boards, tree)
 	var writes := _writes_of(boards)
 	var samples := source.samples
 	var started := Time.get_ticks_usec()
@@ -437,10 +490,12 @@ func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
 	var source := WideSource.new()
 	GubbinsFigures.register_source(&"msdf", source)
 	var overlay := _overlay_of(_wide_ids(&"msdf", 4))
-	# The engine's own font, as MSDF: a copy, so every other board keeps the plain one.
+	# The engine's own font, as MSDF: a copy, so every other board keeps the plain one; for the labels, the headings
+	# and the figures alike.
 	var font: FontFile = ThemeDB.fallback_font.duplicate()
 	font.multichannel_signed_distance_field = true
-	overlay.add_theme_font_override(&"font", font)
+	for role: StringName in [&"font", &"heading_font", &"figure_font"]:
+		overlay.add_theme_font_override(role, font)
 	tree.root.add_child(overlay)
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	var writes := overlay.get_text_writes()
@@ -538,3 +593,92 @@ func _check_graph_scroll(checks: Checks, tree: SceneTree) -> void:
 			+ "lag by the frames it was hidden (%d before, %d after)" % [lag, shown_lag])
 	panel.free()
 	Engine.max_fps = max_fps
+
+
+## A value within its budget is drawn in the text colour, as plain news, not in a colour of its own; past its budget,
+## in the bad colour. The budget is the host's, so a host that changes it recolours the value.
+func _check_value_colours(checks: Checks, tree: SceneTree) -> void:
+	var host := BudgetHost.new()
+	host.budget = 1.0e-6
+	GubbinsHost.install(host)
+	var overlay := _overlay_of(PackedStringArray(["frame.mean"]))
+	tree.root.add_child(overlay)
+	await _wait_seconds(tree, READ_SECONDS)
+	checks.expect_eq(overlay.get_value_colour(0), host.colour(&"bad"), "a frame past its budget is drawn in the bad "
+			+ "colour")
+	host.budget = 1.0e9
+	host.notify_changed()
+	await _wait_seconds(tree, READ_SECONDS)
+	checks.expect_eq(overlay.get_value_colour(0), host.colour(&"text"), "a frame well within its budget is drawn in "
+			+ "the text colour, not the good colour")
+	overlay.free()
+	GubbinsHost.install(null)
+
+
+## A board eases in as it is shown and then moves no more; hidden, it stops every tween at once (a hidden board does no
+## work); shown again a moment after it was hidden (a toggle hit twice), it appears with no motion.
+func _check_open_motion(checks: Checks, tree: SceneTree) -> void:
+	var overlay := _overlay_of(PackedStringArray(["fps"]))
+	tree.root.add_child(overlay)
+	checks.expect(overlay.is_moving(), "an overlay eases in as it is shown")
+	await _settle([overlay], tree)
+	checks.expect(await _stays_still(overlay, tree), "an overlay that has eased in runs no tween while idle")
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	overlay.visible = false
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	overlay.visible = true
+	checks.expect(overlay.is_moving(), "an overlay shown again eases in again")
+	overlay.visible = false
+	checks.expect(not overlay.is_moving(), "an overlay hidden while it eases in stops every tween at once")
+	overlay.visible = true
+	checks.expect(not overlay.is_moving(), "an overlay shown again a moment after it was hidden appears at once")
+	overlay.free()
+
+
+## A tab change slides the indicator from the tab it leaves to the new one and fades the new rows in, then the panel
+## moves no more; a change straight after another lands at once; with reduced motion the indicator jumps.
+func _check_tab_motion(checks: Checks, tree: SceneTree) -> void:
+	var source := TestSource.new()
+	GubbinsFigures.register_source(&"tabs", source)
+	var tabs: Array[GubbinsLayoutTab] = []
+	for title: StringName in [&"First tab", &"Second tab"]:
+		var tab := GubbinsLayoutTab.new()
+		tab.title_key = title
+		tab.items = PackedStringArray(["tabs/first", "tabs/second"])
+		tabs.append(tab)
+	var layout := GubbinsLayout.new()
+	layout.tabs = tabs
+	var panel := GubbinsPanelView.new()
+	panel.layout = layout
+	panel.size = Vector2(420, 320)
+	tree.root.add_child(panel)
+	await _settle([panel], tree)
+	var first := panel.get_indicator_rect()
+	checks.expect(first.size.x > 0.0, "the selected tab has its indicator")
+
+	panel.current_tab = 1
+	checks.expect(panel.is_moving(), "a tab change eases")
+	checks.expect(panel.get_indicator_rect().is_equal_approx(first), "the indicator starts from the tab it leaves")
+	await _settle([panel], tree)
+	var second := panel.get_indicator_rect()
+	checks.expect(second.position.x > first.position.x, "the indicator ends under the new tab")
+	checks.expect(await _stays_still(panel, tree), "a panel whose tab change has landed runs no tween")
+	checks.expect(panel.get_indicator_rect().is_equal_approx(second), "a landed indicator stays under its tab")
+
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	panel.current_tab = 0
+	panel.current_tab = 1
+	checks.expect(panel.get_indicator_rect().is_equal_approx(second), "a tab change straight after another lands at "
+			+ "once")
+
+	await _settle([panel], tree)
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	var reduced := GubbinsHost.new()
+	reduced.motion = GubbinsHost.MOTION_REDUCED
+	GubbinsHost.install(reduced)
+	panel.current_tab = 0
+	checks.expect(panel.get_indicator_rect().is_equal_approx(first), "with reduced motion the indicator jumps to its "
+			+ "tab")
+	GubbinsHost.install(null)
+	panel.free()
+	GubbinsFigures.unregister_source(&"tabs")

@@ -9,7 +9,11 @@
 ## text it shows, whose size, token or redaction counts or cut are not the builder's, whose cap is not the one the
 ## prompt was built to, or that is skipped while `gubbins/prompt/preview` is on; a copy with the preview off that does
 ## not happen at once or does not say so; an evidence export whose file the prompt does not then name; and, with Guide
-## off, a view that makes or holds anything.
+## off, a view that makes or holds anything. On its look and motion: a cost whose unit is not apart from its figure; a
+## metadata part that can break inside ("raised at 0:05.1"); typed hyphens in place of bullets, or numbers that do not
+## hang apart from their text; a list that keeps an empty area below its rows; a hover, a selection or a new row that
+## does not ease (a tween that never starts or never ends), that eases with reduced motion, or that leaves a tween
+## running; a selection repeated within 150 ms that still eases; and a hidden view that leaves a change part way.
 ## Run with `-- --guide-off` or `-- --diagnose-off` (and the module switched off in override.cfg) to check the
 ## switched-off view instead.
 extends RefCounted
@@ -23,6 +27,9 @@ const EVIDENCE_FOLDER := "user://gubbins/evidence"
 const CLEAN := {"gpu": 5.0, "budget.gpu_ms": 10.0, "process.mean": 2.0, "budget.process_ms": 4.0,
 		"physics.mean": 1.0, "budget.physics_ms": 3.0}
 const ROWS := "Content/Split/List/Rows"
+const NBSP := "\u00a0"
+## Longer than any eased change of the views (`motion.h`: 250 ms at most), so a change has ended after it.
+const PAST_MOTION := 0.4
 
 ## The scripted diagnosis's own clock, ahead of the real one so its windows never run backwards.
 var _now := 0
@@ -40,6 +47,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_preview(checks, tree)
 	await _check_preview_off(checks, tree)
 	await _check_export(checks, tree)
+	await _check_layout(checks, tree)
+	await _check_motion(checks, tree)
 
 
 static func _rule(id: String, trigger: String, cost: String, guidance_id: StringName) -> GubbinsRule:
@@ -118,9 +127,17 @@ static func _ids(view: GubbinsFindingsView) -> PackedStringArray:
 	return ids
 
 
+## A part of the row at `row`: its `Select` button, its `Hover` and `Selected` layers, or a part of one of its lines.
 static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Control:
-	var line := "Footer" if part == "Copy" else "Line"
-	return view.get_node("%s/Row%d/Body/%s/%s" % [ROWS, row, line, part]) as Control
+	var box := "%s/Row%d/Box/" % [ROWS, row]
+	match part:
+		"Select", "Hover", "Selected":
+			return view.get_node(box + part) as Control
+		"Cost", "Unit":
+			return view.get_node(box + "Pad/Body/Line/Figure/" + part) as Control
+		"Severity", "Title":
+			return view.get_node(box + "Pad/Body/Line/" + part) as Control
+	return view.get_node(box + "Pad/Body/Footer/" + part) as Control
 
 
 func _check_rows(checks: Checks, tree: SceneTree) -> void:
@@ -133,20 +150,22 @@ func _check_rows(checks: Checks, tree: SceneTree) -> void:
 	_evaluate(diagnosis, {"gpu": 15.0, "process.mean": 5.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-GPU-001", "TEST-SCRIPT-001"]),
 			"raised findings are listed costliest first")
-	checks.expect_eq((_row_part(view, 0, "Select") as Button).text, "Title of TEST-GPU-001", "a row shows its title")
-	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "5.00 ms", "a row shows its cost")
+	checks.expect_eq((_row_part(view, 0, "Title") as Label).text, "Title of TEST-GPU-001", "a row shows its title")
+	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "5.00", "a row shows its cost's figure")
+	checks.expect_eq((_row_part(view, 0, "Unit") as Label).text, "ms", "and its unit apart, so the figures align")
 	checks.expect_eq((_row_part(view, 0, "State") as Label).text, "standing", "a raised finding stands")
 	var first_row := _row_part(view, 0, "Select").get_instance_id()
 
 	_evaluate(diagnosis, {"process.mean": 14.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-GPU-001"]),
 			"a change of cost re-ranks the rows")
-	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "10.00 ms", "a row's cost follows the diagnosis")
+	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "10.00", "a row's cost follows the diagnosis")
 
 	_evaluate(diagnosis, {"physics.mean": 9.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-GPU-001", "TEST-PHYS-001"]),
 			"a finding with no cost ranks last")
-	checks.expect_eq((_row_part(view, 2, "Cost") as Label).text, "---", "a finding with no cost shows none")
+	checks.expect(((_row_part(view, 2, "Cost") as Label).text == "---" and
+			not _row_part(view, 2, "Unit").visible), "a finding with no cost shows none, and no unit")
 
 	_evaluate(diagnosis, {"gpu": 5.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-PHYS-001", "TEST-GPU-001"]),
@@ -211,22 +230,31 @@ func _check_guidance(checks: Checks, tree: SceneTree) -> void:
 			"https://docs.godotengine.org/en/stable/test.gpu.html", "its link opens its address")
 	checks.expect(view.get_node(body + "Text4").text.ends_with("gpu <= budget.gpu_ms * 0.9 for 2s"),
 			"its verify clause is shown")
-	checks.expect(view.get_node(body + "Text3").text.contains("Fix test.gpu. Trade-off: It costs a little."),
-			"its fixes are shown with their trade-offs")
+	checks.expect_eq((view.get_node(body + "Text3/Item0/Text") as Label).text,
+			"Fix test.gpu. Trade-off: It costs a little.", "its fixes are shown with their trade-offs")
+	checks.expect_eq((view.get_node(body + "Text3/Item0/Mark") as Label).text, "1.",
+			"a fix's number hangs apart from its text")
+	checks.expect_eq((view.get_node(body + "Text1/Item0/Mark") as Label).text, "\u2022",
+			"a cause is marked with a bullet, not a typed hyphen")
+	checks.expect_eq((view.get_node(body + "Text1/Item0/Text") as Label).text, "A cause of test.gpu.",
+			"and its text is the cause alone")
 	checks.expect((_row_part(view, 0, "Select") as Button).button_pressed and
 			not (_row_part(view, 1, "Select") as Button).button_pressed, "the selected row is shown pressed")
 
 	var gpu: GubbinsFinding = view.get_selected_finding()
-	var meta := view.get_node(body + "Meta") as Label
+	var meta := view.get_node(body + "Head/Meta") as Label
 	checks.expect(meta.text.begins_with("TEST-GPU-001  ·  "),
 			"the metadata line parts its facts with a middle dot (%s)" % meta.text)
-	checks.expect(not meta.text.contains("resolved at"), "a standing finding's detail names no time it was resolved")
+	checks.expect(meta.text.contains("raised" + NBSP + "at" + NBSP) and not meta.text.contains("raised at"),
+			"a metadata part never breaks inside: its spaces do not break (%s)" % meta.text)
+	checks.expect(not meta.text.contains("resolved" + NBSP + "at"),
+			"a standing finding's detail names no time it was resolved")
 	_evaluate(diagnosis, {"gpu": 5.0})
-	checks.expect(gpu.is_resolved() and meta.text.contains("resolved at"),
+	checks.expect(gpu.is_resolved() and meta.text.contains("resolved" + NBSP + "at"),
 			"the selected finding's detail says when it was resolved (%s)" % meta.text)
 	for window in 3:
 		_evaluate(diagnosis)
-	checks.expect(gpu.is_verified() and meta.text.contains("verified at"),
+	checks.expect(gpu.is_verified() and meta.text.contains("verified" + NBSP + "at"),
 			"the selected finding's detail says when it was verified (%s)" % meta.text)
 
 	# The physics finding still stands, so it is now listed first.
@@ -372,3 +400,99 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(view.get_refresh_count(), 0, "a view refreshes nothing while Guide is off")
 	view.free()
 
+
+
+## The list takes its rows' height and the guidance the rest, so no empty area sits between them.
+func _check_layout(checks: Checks, tree: SceneTree) -> void:
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	await Checks.frames(tree, 3)
+	var split := view.get_node("Content/Split") as SplitContainer
+	var pane := view.get_node("Content/Split/List") as Control
+	var rows := view.get_node(ROWS) as Control
+	var guidance := view.get_node("Content/Split/Guidance") as Control
+	checks.expect(pane.size.y <= rows.get_combined_minimum_size().y + 1.0,
+			"a short list is as tall as its rows (%s for %s)" % [pane.size.y, rows.get_combined_minimum_size().y])
+	checks.expect(guidance.size.y >= split.size.y - pane.size.y - 32.0,
+			"and the guidance takes the rest (%s of %s)" % [guidance.size.y, split.size.y])
+	var many := diagnosis.rules.duplicate()
+	for index in 40:
+		many.append(_rule("TEST-MANY-%03d" % index, "gpu > 1", "gpu - 1", &""))
+	diagnosis.rules = many
+	_evaluate(diagnosis)
+	await Checks.frames(tree, 3)
+	checks.expect(pane.size.y <= split.size.y * 0.5 + 1.0 and guidance.size.y >= split.size.y * 0.4,
+			"a long list scrolls within half the view, and leaves the guidance the rest (%s, %s of %s)" %
+			[pane.size.y, guidance.size.y, split.size.y])
+	view.free()
+
+
+## How many tweens of the tree still run (a killed or finished one stays listed until the next frame drops it).
+static func _running_tweens(tree: SceneTree) -> int:
+	var count := 0
+	for tween: Tween in tree.get_processed_tweens():
+		if tween.is_valid() and tween.is_running():
+			count += 1
+	return count
+
+
+func _check_motion(checks: Checks, tree: SceneTree) -> void:
+	var host := GubbinsHost.get_installed()
+	var before: int = host.motion
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	await Checks.frames(tree, 2)
+
+	host.motion = GubbinsHost.MOTION_FULL
+	var box := _row_part(view, 0, "Select").get_parent() as Control
+	var hover := _row_part(view, 0, "Hover")
+	box.mouse_entered.emit()
+	checks.expect(hover.modulate.a < 1.0 and _running_tweens(tree) > 0,
+			"a hover eases in on a tween (%s)" % hover.modulate.a)
+	await tree.create_timer(PAST_MOTION).timeout
+	checks.expect(is_equal_approx(hover.modulate.a, 1.0), "and ends shown (%s)" % hover.modulate.a)
+	checks.expect(_running_tweens(tree) == 0, "and leaves no tween running once it ends")
+
+	host.motion = GubbinsHost.MOTION_REDUCED
+	box.mouse_exited.emit()
+	checks.expect(is_equal_approx(hover.modulate.a, 0.0) and _running_tweens(tree) == 0,
+			"with reduced motion a hover goes at once (%s)" % hover.modulate.a)
+
+	host.motion = GubbinsHost.MOTION_FULL
+	# A new finding's row opens: from no height to its own, while the rows below make room.
+	_evaluate(diagnosis, {"process.mean": 9.0})
+	var opened := -1
+	for index in view.get_shown_findings().size():
+		if view.get_shown_findings()[index].get_rule_id() == "TEST-SCRIPT-001":
+			opened = index
+	var slot := view.get_node("%s/Row%d" % [ROWS, opened]) as Control
+	var full := (slot.get_node("Box") as Control).get_combined_minimum_size().y
+	checks.expect(slot.custom_minimum_size.y < full and slot.modulate.a < 1.0,
+			"a new finding's row eases open (%s of %s)" % [slot.custom_minimum_size.y, full])
+	await tree.create_timer(PAST_MOTION).timeout
+	full = (slot.get_node("Box") as Control).get_combined_minimum_size().y
+	checks.expect(is_equal_approx(slot.custom_minimum_size.y, full) and is_equal_approx(slot.modulate.a, 1.0),
+			"and ends at its full height (%s of %s)" % [slot.custom_minimum_size.y, full])
+
+	# A selection eases in; one that follows within 150 ms (a key held down) changes at once.
+	(_row_part(view, 0, "Select") as Button).pressed.emit()
+	var first := _row_part(view, 0, "Selected")
+	checks.expect(first.modulate.a < 1.0, "a selection eases in (%s)" % first.modulate.a)
+	(_row_part(view, 1, "Select") as Button).pressed.emit()
+	var second := _row_part(view, 1, "Selected")
+	checks.expect(is_equal_approx(second.modulate.a, 1.0) and is_equal_approx(first.modulate.a, 0.0),
+			"a selection repeated within 150 ms changes at once (%s, %s)" % [second.modulate.a, first.modulate.a])
+
+	# Hidden part way through a change, the view shows it at its end and runs nothing.
+	await tree.create_timer(PAST_MOTION).timeout
+	box.mouse_entered.emit()
+	view.hide()
+	checks.expect(is_equal_approx(hover.modulate.a, 0.0) and _running_tweens(tree) == 0,
+			"a hidden view ends its motion at once and runs no tween (%s)" % hover.modulate.a)
+	view.show()
+	host.motion = before
+	view.free()

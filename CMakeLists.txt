@@ -189,6 +189,7 @@ gubbins_module(
         src/core/draw/glyph_batch.h
         src/core/draw/glyph_set.cpp
         src/core/draw/glyph_set.h
+        src/core/draw/graph_guides.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
         src/core/draw/shared_state.h
@@ -213,6 +214,8 @@ gubbins_module(
         src/core/gubbins_machine_memory.h
         src/core/gubbins_modules.cpp
         src/core/gubbins_modules.h
+        src/core/motion.cpp
+        src/core/motion.h
         src/core/gubbins_palette.cpp
         src/core/gubbins_palette.h
         src/core/gubbins_probes.cpp
@@ -292,6 +295,8 @@ gubbins_module(
     LIBRARIES gubbins_guide_logic
     SOURCES
         src/modules/guide/clipboard.h
+        src/modules/guide/eased_layer.cpp
+        src/modules/guide/eased_layer.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h
         src/modules/guide/guide_module.cpp

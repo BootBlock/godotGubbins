@@ -281,9 +281,6 @@ constexpr std::array<GraphEntry, 3> GRAPHS{ {
 				"Each frame's physics, process and draw, stacked, newest on the right, against the work budget." },
 } };
 
-/// The height of a graph, in the view's units before its scale.
-constexpr float GRAPH_HEIGHT = 72.0f;
-
 /// A heading: its id, its text, and the root of the module's family whose block it heads (empty for the core's): a
 /// module's heading is a figure only while its family is registered, so a layout leaves it out with its block.
 struct HeadingEntry {
@@ -675,7 +672,6 @@ std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &hos
 		figure.interval_usec = FRAME_INTERVAL_USEC;
 		figure.series = entry.series;
 		figure.style = entry.style;
-		figure.height = GRAPH_HEIGHT;
 		figure.budget = godot::StringName(string_of(entry.budget));
 		figure.label = translated(host, entry.label);
 		figure.tooltip = translated(host, entry.tooltip);

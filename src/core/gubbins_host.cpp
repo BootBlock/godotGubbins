@@ -48,6 +48,9 @@ void GubbinsHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ui_theme"), &GubbinsHost::get_ui_theme);
 	ClassDB::bind_method(D_METHOD("set_use_project_theme", "use"), &GubbinsHost::set_use_project_theme);
 	ClassDB::bind_method(D_METHOD("get_use_project_theme"), &GubbinsHost::get_use_project_theme);
+	ClassDB::bind_method(D_METHOD("set_motion", "motion"), &GubbinsHost::set_motion);
+	ClassDB::bind_method(D_METHOD("get_motion"), &GubbinsHost::get_motion);
+	ClassDB::bind_method(D_METHOD("is_motion_reduced"), &GubbinsHost::is_motion_reduced);
 	ClassDB::bind_method(D_METHOD("band_of", "figure", "value", "higher_is_worse"), &GubbinsHost::band_of);
 	ClassDB::bind_method(D_METHOD("set_palette", "palette"), &GubbinsHost::set_palette);
 	ClassDB::bind_method(D_METHOD("get_palette"), &GubbinsHost::get_palette);
@@ -67,6 +70,11 @@ void GubbinsHost::_bind_methods() {
 			"set_ui_theme", "get_ui_theme");
 	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::BOOL, "use_project_theme"), "set_use_project_theme",
 			"get_use_project_theme");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::INT, "motion", godot::PROPERTY_HINT_ENUM, "System,Full,Reduced"),
+			"set_motion", "get_motion");
+	BIND_ENUM_CONSTANT(MOTION_SYSTEM);
+	BIND_ENUM_CONSTANT(MOTION_FULL);
+	BIND_ENUM_CONSTANT(MOTION_REDUCED);
 	ADD_SIGNAL(godot::MethodInfo("changed"));
 }
 
@@ -121,6 +129,22 @@ void GubbinsHost::set_use_project_theme(bool use) {
 		use_project_theme_ = use;
 		notify_changed();
 	}
+}
+
+void GubbinsHost::set_motion(Motion motion) {
+	if (motion != motion_) {
+		motion_ = motion;
+		notify_changed();
+	}
+}
+
+bool GubbinsHost::is_motion_reduced() const {
+	if (motion_ != MOTION_SYSTEM) {
+		return motion_ == MOTION_REDUCED;
+	}
+	// 1 when the system asks for less animation; 0 when it does not, -1 where it cannot say (full motion then).
+	const godot::DisplayServer *server = godot::DisplayServer::get_singleton();
+	return server != nullptr && server->accessibility_should_reduce_animation() == 1;
 }
 
 bool GubbinsHost::show_tooltip(const godot::String &text, const godot::Rect2 &rect) const {

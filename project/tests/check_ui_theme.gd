@@ -9,7 +9,12 @@
 ## control around it, that keeps an old theme after the host changed, that does not take the host's again when the
 ## game clears its own, or that takes a copy of the shipped theme (saved in a scene, or duplicated) for the game's;
 ## and a preview that hides a theme the game set on its view, that loses the host's when the game set none, or that
-## does not follow a host changed while it is open.
+## does not follow a host changed while it is open. On the look: a `lift` that darkens a raised surface on either a
+## light or a dark palette; a variant that does not apply to its kind of palette, or a bad variant `faults` misses; a
+## high-contrast palette whose rows are told apart by tone rather than an edge; a badge whose text falls below 4.5:1
+## on its own fill in any shipped palette; a type scale or font that drifts from the brief (a figure without tabular
+## digits, a weight of 700 or more, a size below 11 px, ligatures in the prompt); and a theme item the boards read that
+## is missing.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -32,6 +37,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		return
 	_check_bindings(checks, template)
 	_check_palettes(checks, template)
+	_check_recipes(checks)
+	_check_look(checks, template)
+	_check_type(checks, template)
 	_check_order(checks)
 	await _check_views(checks, tree)
 
@@ -230,7 +238,7 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 	await view.get_tree().process_frame
 	var size_label := preview.find_child("Size", true, false) as Label
 	checks.expect(preview.theme == host.suite_theme() and size_label.get_theme_font_size(&"font_size") ==
-			host.suite_theme().get_font_size(&"font_size", &"GubbinsMeta"),
+			host.suite_theme().get_font_size(&"font_size", &"Label"),
 			"an open preview and its controls take the host's theme again when the game clears its own")
 	host.palette = load(PALETTES[0])
 	checks.expect(preview.theme == host.suite_theme(), "an open preview follows a changed host")
@@ -243,3 +251,137 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 	view.copy_prompt(findings[0])
 	checks.expect(preview.theme == own, "a theme the game set on the preview itself is kept")
 	preview.hide()
+
+
+## A host painting from the palette at `path` (empty: the default palette).
+static func _host_of(path: String) -> GubbinsHost:
+	var host := GubbinsHost.new()
+	if not path.is_empty():
+		host.palette = load(path)
+	return host
+
+
+static func _luminance(colour: Color) -> float:
+	return colour.srgb_to_linear().get_luminance()
+
+
+## The WCAG contrast of `first` and `second`.
+static func _contrast(first: Color, second: Color) -> float:
+	var a := _luminance(first)
+	var b := _luminance(second)
+	return (maxf(a, b) + 0.05) / (minf(a, b) + 0.05)
+
+
+## `top` laid over the opaque `under` by its alpha.
+static func _over(top: Color, under: Color) -> Color:
+	var mixed := under.lerp(top, top.a)
+	mixed.a = 1.0
+	return mixed
+
+
+## The `lift` recipe key and the palette variants, on a theme of their own.
+func _check_recipes(checks: Checks) -> void:
+	var theme := Theme.new()
+	for name in [&"base", &"raised", &"varied"]:
+		theme.set_stylebox(&"panel", name, StyleBoxFlat.new())
+	theme.set_meta(&"gubbins_roles", {
+		"base/styles/panel:bg_color": {"role": &"background", "alpha": 1.0},
+		"raised/styles/panel:bg_color": {"role": &"background", "lift": 0.5, "alpha": 1.0},
+		"varied/styles/panel:bg_color": {"role": &"background", "alpha": 0.5, "light": {"alpha": 0.25},
+				"high_contrast": {"role": &"text", "alpha": 0.75}},
+	})
+	checks.expect_eq(GubbinsUiTheme.faults(theme), PackedStringArray(), "a theme with lift and variants paints")
+	for path: String in ["", PALETTES[1]]:
+		var host := _host_of(path)
+		var painted := GubbinsUiTheme.paint(theme, host)
+		var base: Color = painted.get_stylebox(&"panel", &"base").bg_color
+		var raised: Color = painted.get_stylebox(&"panel", &"raised").bg_color
+		checks.expect(_luminance(raised) > _luminance(base),
+				"lift makes a raised surface lighter than its base on the %s palette (%s over %s)" %
+				["light" if GubbinsUiTheme.is_light(host) else "dark", raised, base])
+	var expected := {"": [0.5, false], PALETTES[1]: [0.25, false], PALETTES[0]: [0.75, true]}
+	for path: String in expected:
+		var host := _host_of(path)
+		var varied: Color = GubbinsUiTheme.paint(theme, host).get_stylebox(&"panel", &"varied").bg_color
+		checks.expect(is_equal_approx(varied.a, expected[path][0]) and
+				(varied.is_equal_approx(Color(host.colour(&"text"), 0.75)) == expected[path][1]),
+				"the variant for its kind of palette applies (%s: %s)" % [path.get_file(), varied])
+	checks.expect(GubbinsUiTheme.is_high_contrast(_host_of(PALETTES[0])) and
+			not GubbinsUiTheme.is_high_contrast(_host_of("")) and not GubbinsUiTheme.is_high_contrast(
+			_host_of(PALETTES[1])), "only the high-contrast palette is taken for one")
+	var broken := Theme.new()
+	broken.set_stylebox(&"panel", &"base", StyleBoxFlat.new())
+	for recipe: Dictionary in [{"role": &"background", "mix": &"text", "amount": 0.5, "lift": 0.5},
+			{"role": &"background", "light": {"lift": 0.5}}, {"role": &"background", "light": {"shade": 0.5}},
+			{"role": &"background", "high_contrast": {"alpha": 2.0}}]:
+		broken.set_meta(&"gubbins_roles", {"base/styles/panel:bg_color": recipe})
+		checks.expect_eq(GubbinsUiTheme.faults(broken).size(), 1, "a bad recipe is a fault: %s" % recipe)
+
+
+## The shipped theme's surfaces, edges and badges in each shipped palette.
+func _check_look(checks: Checks, template: Theme) -> void:
+	for path: String in ["", PALETTES[1], PALETTES[0]]:
+		var host := _host_of(path)
+		var painted := GubbinsUiTheme.paint(template, host)
+		var name := path.get_file() if not path.is_empty() else "default palette"
+		var frame: StyleBoxFlat = painted.get_stylebox(&"panel", &"GubbinsFindingsView")
+		var row: StyleBoxFlat = painted.get_stylebox(&"panel", &"GubbinsRow")
+		var surface := _over(frame.bg_color, Color.BLACK if not GubbinsUiTheme.is_light(host) else Color.WHITE)
+		if GubbinsUiTheme.is_high_contrast(host):
+			checks.expect(row.bg_color.a == 0.0 and row.border_color.a >= 0.4,
+					"on %s a row has an edge, not a tone (%s, %s)" % [name, row.bg_color, row.border_color])
+		else:
+			checks.expect(_luminance(_over(row.bg_color, surface)) > _luminance(surface),
+					"on %s a row is raised: lighter than its frame" % name)
+		for badge in [&"GubbinsBadgeBad", &"GubbinsBadgeWarning", &"GubbinsBadgeGood", &"GubbinsBadgeMuted"]:
+			var fill := _over(painted.get_stylebox(&"normal", badge).bg_color, surface)
+			var text := painted.get_color(&"font_color", badge)
+			checks.expect(_contrast(text, fill) >= 4.5, "on %s the %s text reaches 4.5:1 on its fill (%.2f)" %
+					[name, badge, _contrast(text, fill)])
+
+
+## The type scale, the fonts and the items the boards read.
+func _check_type(checks: Checks, template: Theme) -> void:
+	const WGHT := 2003265652
+	const OPSZ := 1869640570
+	const TNUM := 1953396077
+	const CALT := 1667329140
+	for type in template.get_font_size_type_list():
+		for name in template.get_font_size_list(type):
+			checks.expect(template.get_font_size(name, type) >= 11, "%s's %s is 11 px or more" % [type, name])
+	for type in template.get_font_type_list():
+		for name in template.get_font_list(type):
+			var face := template.get_font(name, type) as FontVariation
+			if face == null or not face.variation_opentype.has(WGHT):
+				continue
+			checks.expect(face.variation_opentype[WGHT] < 700 and face.variation_opentype.has(OPSZ),
+					"%s's %s is under 700 and sets its optical size" % [type, name])
+	for figure in [["GubbinsNumber", &"font"], ["GubbinsMeta", &"font"], ["GubbinsBoard", &"figure_font"]]:
+		var face := template.get_font(figure[1], figure[0]) as FontVariation
+		checks.expect(face != null and face.opentype_features.get(TNUM, 0) == 1,
+				"%s's %s has tabular figures" % figure)
+	var mono := template.get_font(&"font", &"GubbinsPromptText") as FontVariation
+	checks.expect(mono != null and mono.opentype_features.get(CALT, 1) == 0 and
+			template.get_font_size(&"font_size", &"GubbinsPromptText") == 12,
+			"the prompt is JetBrains Mono at 12 px with its ligatures off")
+	var board_items := {
+		"GubbinsBoard": {"fonts": ["font", "heading_font", "figure_font"],
+				"font_sizes": {"font_size": 13, "small_font_size": 11, "heading_font_size": 12},
+				"constants": {"row_pitch": 24, "graph_height": 48, "section_gap": 24}},
+		"GubbinsPanelView": {"fonts": ["tab_font"], "constants": {"tab_height": 32}},
+		"GubbinsOverlay": {"constants": {"row_pitch": 20, "graph_height": 36, "section_gap": 16}},
+	}
+	for type: String in board_items:
+		var wanted: Dictionary = board_items[type]
+		for name: String in wanted.get("fonts", []):
+			checks.expect(template.has_font(name, type), "the theme gives %s its %s" % [type, name])
+		var sizes: Dictionary = wanted.get("font_sizes", {})
+		for name: String in sizes:
+			checks.expect(template.has_font_size(name, type) and template.get_font_size(name, type) == sizes[name],
+					"the theme gives %s its %s of %d" % [type, name, sizes[name]])
+		var constants: Dictionary = wanted.get("constants", {})
+		for name: String in constants:
+			checks.expect(template.has_constant(name, type) and template.get_constant(name, type) ==
+					constants[name], "the theme gives %s its %s of %d" % [type, name, constants[name]])
+	for type in ["GubbinsFindingsView", "GubbinsPanelView", "GubbinsOverlay"]:
+		checks.expect(template.has_stylebox(&"panel", type), "the theme gives %s its frame" % type)

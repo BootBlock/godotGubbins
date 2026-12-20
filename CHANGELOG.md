@@ -108,3 +108,10 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   own theme with `use_project_theme`, then the shipped one. A finding's row shows its severity and
   state as badges and a metadata line (rule, area, when it was raised, resolved and verified, its
   evidence count and verdict); its guidance lists the evidence captured when it was raised.
+  - The theme follows a type scale of Inter weights and optical sizes, a 4 px spacing grid and
+    surfaces told apart by tone (with edges on the high-contrast palette), and keeps `accent` for
+    interaction. Recipes take a `lift` key and `light` and `high_contrast` variants. Hovers,
+    selections, badge changes, new finding rows and the prompt preview's opening ease out, and
+    `GubbinsHost.motion` (System, Full or Reduced) sets how much they move. The findings view
+    hangs real bullets in its guidance, keeps each metadata fact on one line and fits its list to
+    its rows; the prompt preview groups its facts on a card. The icons are from Lucide (ISC).

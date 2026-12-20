@@ -7,30 +7,44 @@
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/transform2d.hpp>
 
 #include "core/changed_signal.h"
 #include "core/load_resource.h"
+#include "core/motion.h"
 
 namespace gubbins {
 
 namespace {
 
-// The panel's spacing, in the board's units before its scale.
-constexpr float ROW_GAP = 3.0f;
-constexpr float TAB_GAP = 16.0f;
-/// The space between two lines of tab titles, when they wrap.
+// The panel's spacing, in the board's units before its scale, where the theme does not set it.
+/// A tab's height, and the space between two lines of tab titles when they wrap.
+constexpr float TAB_HEIGHT = 32.0f;
 constexpr float TAB_LINE_GAP = 4.0f;
-constexpr float HEADING_SPACE = 6.0f;
-constexpr float MARKER_RADIUS = 2.5f;
+/// The inset of a title in its tab, each side, where the theme's tab hover style gives none.
+constexpr float TAB_INSET = 12.0f;
+/// The hover's fill, inset from the top and the bottom of its tab, clear of the indicator.
+constexpr float HOVER_INSET = 4.0f;
+/// The indicator's thickness.
+constexpr float INDICATOR_HEIGHT = 2.0f;
+/// The space from the tab bar's separator to the first row, and from the last row to the footer's separator.
+constexpr float BODY_GAP = 12.0f;
+constexpr float FOOTER_ABOVE = 8.0f;
+/// The space from the footer's separator to its line.
+constexpr float FOOTER_BELOW = 8.0f;
+/// How far the new tab's rows rise as they fade in.
+constexpr float CONTENT_RISE = 4.0f;
 constexpr float SCROLL_LINES = 3.0f;
 constexpr float MINIMUM_WIDTH = 240.0f;
 constexpr float MINIMUM_HEIGHT = 160.0f;
 /// How far left of the worst cost the footer's mean cost ends, in value widths.
 constexpr float FOOTER_MEAN_SHIFT = 0.75f;
+
+godot::Rect2 lerp_rect(const godot::Rect2 &from, const godot::Rect2 &to, float weight) {
+	return godot::Rect2(from.position.lerp(to.position, weight), from.size.lerp(to.size, weight));
+}
 
 } // namespace
 
@@ -46,6 +60,7 @@ void GubbinsPanelView::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_tab_count"), &GubbinsPanelView::get_tab_count);
 	ClassDB::bind_method(D_METHOD("set_show_background", "show"), &GubbinsPanelView::set_show_background);
 	ClassDB::bind_method(D_METHOD("get_show_background"), &GubbinsPanelView::get_show_background);
+	ClassDB::bind_method(D_METHOD("get_indicator_rect"), &GubbinsPanelView::get_indicator_rect);
 
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "layout", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsLayout"),
 			"set_layout", "get_layout");
@@ -56,16 +71,21 @@ void GubbinsPanelView::_bind_methods() {
 
 GubbinsPanelView::GubbinsPanelView() {
 	set_clip_contents(true);
-	const godot::RID own = get_canvas_item();
-	tab_bar_.create(own);
-	body_.create(own);
-	markers_.create(body_.rid());
-	footer_label_.create(own_text());
-	footer_mean_.create(own_text());
-	footer_worst_.create(own_text());
+	const godot::RID &content = content_item();
+	// The hover's fill under the background's children, so under the titles whatever their draw order.
+	tab_hover_.create(background_item());
+	tab_bar_.create(content);
+	indicator_.create(content);
+	body_.create(content);
+	footer_.create(content);
+	footer_text_.create(footer_.rid());
+	tab_titles_.reserve(8);
+	footer_label_.create(footer_text_);
+	footer_mean_.create(footer_text_);
+	footer_worst_.create(footer_text_);
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_set_clip(body_.rid(), true);
-	server->canvas_item_set_draw_index(markers_.rid(), DRAW_MARKERS);
+	step_hover(0.0);
 }
 
 void GubbinsPanelView::_notification(int p_what) {
@@ -73,6 +93,7 @@ void GubbinsPanelView::_notification(int p_what) {
 		tooltip_.hide();
 		hovered_row_ = -1;
 		hovered_mark_ = -1;
+		hover_tab(-1);
 	}
 }
 
@@ -86,9 +107,19 @@ void GubbinsPanelView::set_current_tab(int32_t tab) {
 	if (tab == current_tab_) {
 		return;
 	}
+	const godot::Rect2 from = get_indicator_rect();
+	// A change on the heels of the last (a title clicked again and again) lands at once.
+	const bool eased = is_active() && !retriggered(last_tab_usec_);
 	current_tab_ = std::max(0, tab);
 	scroll_ = 0.0f;
+	easing_tab_ = eased;
 	show_tab();
+	easing_tab_ = false;
+	if (eased) {
+		play_tab_change(from);
+	} else {
+		settle_tab_change();
+	}
 }
 
 int32_t GubbinsPanelView::get_tab_count() const {
@@ -114,6 +145,7 @@ void GubbinsPanelView::on_active_changed(bool active) {
 		footer_clock_.reset();
 	} else {
 		tooltip_.hide();
+		hovered_tab_ = -1;
 	}
 }
 
@@ -137,8 +169,26 @@ void GubbinsPanelView::show_tab() {
 	set_items(items);
 }
 
+void GubbinsPanelView::read_own_theme() {
+	tab_style_.set(font_or("tab_font", label_style().font), label_style().size);
+	tab_height_ = std::max(constant_or("tab_height", TAB_HEIGHT), tab_style_.line_height());
+	// The tab bar looks like every other tab bar of the theme: its hover is the theme's, and so is its title's inset.
+	hover_box_ = get_theme_stylebox("tab_hovered", "TabBar");
+	const float inset = hover_box_.is_valid() ? hover_box_->get_content_margin(godot::SIDE_LEFT) : -1.0f;
+	tab_inset_ = scaled(inset >= 0.0f ? inset : TAB_INSET);
+	separator_box_ = get_theme_stylebox("separator", "HSeparator");
+	// The indicator is the accent's, with round ends.
+	if (indicator_box_.is_null()) {
+		indicator_box_.instantiate();
+	}
+	indicator_box_->set_bg_color(colour(ROLE_ACCENT));
+	indicator_box_->set_corner_radius_all(std::max(1, static_cast<int32_t>(std::lround(scaled(INDICATOR_HEIGHT) * 0.5f))));
+	indicator_box_->set_anti_aliased(true);
+	indicator_restyled_ = true;
+}
+
 void GubbinsPanelView::on_built() {
-	// The tab titles, shaped once a build.
+	// The tab titles, shaped again only when their text or style changed.
 	const int32_t tabs = get_tab_count();
 	tab_titles_.resize(static_cast<std::size_t>(tabs));
 	for (int32_t index = 0; index < tabs; ++index) {
@@ -148,107 +198,300 @@ void GubbinsPanelView::on_built() {
 		}
 		const godot::Ref<GubbinsLayoutTab> tab = shown_layout_->get_tabs()[index];
 		const godot::String text = tab.is_valid() ? host()->translate(tab->get_title_key()) : godot::String("?");
-		if (title.show_text(text, colour(index == current_tab_ ? ROLE_ACCENT : ROLE_TEXT_MUTED), text_style())) {
+		if (title.show_text(text, title_colour(index), tab_style_)) {
 			count_text_write();
 		}
 	}
+	if (hovered_tab_ >= tabs) {
+		hovered_tab_ = -1;
+	}
 	if (footer_label_.show_text(host()->translate("Panel cost, mean and worst"), colour(ROLE_TEXT_MUTED),
-				text_style())) {
+				label_style())) {
 		count_text_write();
 	}
 	update_minimum_size();
 }
 
-float GubbinsPanelView::tab_line_height() const {
-	// A title and its underline, which sits a pixel below the text and is two high.
-	return line_height() + scaled(3.0f);
+const godot::Color &GubbinsPanelView::title_colour(int32_t tab) const {
+	return colour(tab == current_tab_ || tab == hovered_tab_ ? ROLE_TEXT : ROLE_TEXT_MUTED);
+}
+
+float GubbinsPanelView::rule() const {
+	return std::max(1.0f, std::round(scaled(1.0f)));
 }
 
 float GubbinsPanelView::body_top() const {
 	const float lines = static_cast<float>(std::max(tab_lines_, 1));
-	return padding() + lines * tab_line_height() + (lines - 1.0f) * scaled(TAB_LINE_GAP) +
-			padding() * 0.75f - scaled(3.0f);
+	return padding() + lines * tab_height_ + (lines - 1.0f) * scaled(TAB_LINE_GAP) + rule() + scaled(BODY_GAP);
 }
 
-float GubbinsPanelView::body_height() const {
-	const float footer = line_height() + padding() * 1.5f;
-	return std::max(0.0f, get_size().y - body_top() - footer);
+float GubbinsPanelView::footer_height() const {
+	return rule() + scaled(FOOTER_BELOW) + row_pitch();
 }
 
 void GubbinsPanelView::place_rows() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	const godot::Vector2 size = get_size();
-	draw_background(size, show_background_);
 	place_tabs();
 
 	const float padding = this->padding();
-	const float gap = scaled(ROW_GAP);
 	const float top = body_top();
-	const float height = body_height();
-	server->canvas_item_set_transform(body_.rid(), godot::Transform2D(0.0f, godot::Vector2(0.0f, top)));
-	server->canvas_item_set_custom_rect(body_.rid(), true, godot::Rect2(0.0f, 0.0f, size.x, height));
-
-	// Measure the content first, so the scroll is clamped before any row is placed.
+	// Measure the content first, so the body's height and the scroll are known before any row is placed.
 	float content = 0.0f;
+	bool first = true;
 	for (const Row &row : rows()) {
-		const bool heading = row.kind() == FigureKind::HEADING;
-		content += (heading && content > 0.0f ? scaled(HEADING_SPACE) : 0.0f) + row_height(row) + gap;
+		content += space_above(row, first) + row_height(row);
+		first = false;
 	}
 	content_height_ = content;
-	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, content_height_ - height));
+	const float room = std::max(0.0f, size.y - padding - footer_height() - scaled(FOOTER_ABOVE) - top);
+	body_height_ = std::min(content, room);
+	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, content_height_ - body_height_));
+	server->canvas_item_set_transform(body_.rid(), godot::Transform2D(0.0f, godot::Vector2(0.0f, top + content_offset_)));
+	server->canvas_item_set_custom_rect(body_.rid(), true, godot::Rect2(0.0f, 0.0f, size.x, body_height_));
 
 	float y = -scroll_;
+	first = true;
 	for (Row &row : rows()) {
-		const bool heading = row.kind() == FigureKind::HEADING;
-		if (heading && y > -scroll_) {
-			y += scaled(HEADING_SPACE);
-		}
+		y += space_above(row, first);
+		first = false;
 		row.rect = godot::Rect2(padding, y, std::max(0.0f, size.x - padding * 2.0f), row_height(row));
-		place_row(row, row.rect.get_end().y > 0.0f && row.rect.position.y < height);
-		y += row.rect.size.y + gap;
+		place_row(row, row.rect.get_end().y > 0.0f && row.rect.position.y < body_height_);
+		y += row.rect.size.y;
 	}
-	draw_markers();
 	place_footer();
+	// The frame ends under the footer, which follows the rows.
+	move_frame(std::min(size.y, top + body_height_ + scaled(FOOTER_ABOVE) + footer_height() + padding));
+}
+
+void GubbinsPanelView::move_frame(float bottom) {
+	frame_target_ = bottom;
+	const bool grows = bottom > frame_bottom_;
+	const godot::Ref<godot::Tween> tween = easing_tab_ && frame_bottom_ > 0.0f && bottom != frame_bottom_ ?
+			motion::start(*this, frame_motion_, grows ? motion::Kind::ROW_EXPAND : motion::Kind::ROW_COLLAPSE,
+					motion::Channel::MOVE) :
+			godot::Ref<godot::Tween>();
+	if (tween.is_null()) {
+		motion::stop(frame_motion_);
+		step_frame(bottom);
+		return;
+	}
+	tween->tween_method(callable_mp(this, &GubbinsPanelView::step_frame), frame_bottom_, bottom,
+			motion::seconds(grows ? motion::Kind::ROW_EXPAND : motion::Kind::ROW_COLLAPSE, motion::Channel::MOVE));
+}
+
+void GubbinsPanelView::step_frame(double bottom) {
+	frame_bottom_ = static_cast<float>(bottom);
+	draw_background(godot::Vector2(get_size().x, frame_bottom_), show_background_);
+	footer_.move_to(godot::Vector2(0.0f, frame_bottom_ - padding() - footer_height()));
 }
 
 void GubbinsPanelView::place_tabs() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_clear(tab_bar_.rid());
 	const float padding = this->padding();
-	const float right = get_size().x - padding;
-	const float line_step = tab_line_height() + scaled(TAB_LINE_GAP);
-	// Titles that do not fit the width wrap to a line of their own, so every tab stays in sight at any scale.
+	const float right = get_size().x - padding + tab_inset_;
+	const float line_step = tab_height_ + scaled(TAB_LINE_GAP);
+	const float title_top = std::floor((tab_height_ - tab_style_.line_height()) * 0.5f);
+	// The first title lines up with the rows' labels; titles that do not fit the width wrap to a line of their own, so
+	// every tab stays in sight at any scale.
 	tab_rects_.resize(tab_titles_.size());
 	tab_lines_ = tab_titles_.empty() ? 0 : 1;
 	float x = padding;
 	float y = padding;
 	for (std::size_t index = 0; index < tab_titles_.size(); ++index) {
 		draw::TextCell &title = tab_titles_[index];
-		if (x > padding && x + title.width() > right) {
+		const float cell = title.width() + tab_inset_ * 2.0f;
+		if (x > padding && x - tab_inset_ + cell > right) {
 			x = padding;
 			y += line_step;
 			++tab_lines_;
 		}
-		tab_rects_[index] = godot::Rect2(x, y, title.width(), tab_line_height());
-		title.move_to(godot::Vector2(x, y));
-		if (static_cast<int32_t>(index) == current_tab_) {
-			server->canvas_item_add_rect(tab_bar_.rid(),
-					godot::Rect2(x, y + line_height() + scaled(1.0f), title.width(), scaled(2.0f)), colour(ROLE_ACCENT));
-		}
-		x += title.width() + scaled(TAB_GAP);
+		tab_rects_[index] = godot::Rect2(x - tab_inset_, y, cell, tab_height_);
+		title.move_to(godot::Vector2(x, y + title_top));
+		x += cell;
 	}
+	// The separator under the bar, across the content.
+	const godot::Rect2 separator(padding, y + tab_height_, std::max(0.0f, get_size().x - padding * 2.0f), rule());
+	if (separator_box_.is_valid()) {
+		separator_box_->draw(tab_bar_.rid(), separator);
+	} else {
+		godot::Color line = colour(ROLE_TEXT);
+		line.a *= 0.06f;
+		server->canvas_item_add_rect(tab_bar_.rid(), separator, line);
+	}
+	draw_indicator();
+	draw_hover();
+}
+
+godot::Rect2 GubbinsPanelView::indicator_under(int32_t tab) const {
+	if (tab < 0 || tab >= static_cast<int32_t>(tab_rects_.size())) {
+		return godot::Rect2();
+	}
+	const godot::Rect2 &cell = tab_rects_[static_cast<std::size_t>(tab)];
+	const float height = scaled(INDICATOR_HEIGHT);
+	return godot::Rect2(cell.position.x + tab_inset_, cell.get_end().y - height,
+			std::max(0.0f, cell.size.x - tab_inset_ * 2.0f), height);
+}
+
+void GubbinsPanelView::draw_indicator() {
+	const godot::Rect2 target = indicator_under(current_tab_);
+	if (indicator_restyled_ || target.size != indicator_to_.size) {
+		indicator_restyled_ = false;
+		// Recorded at the width it ends at, so it is exactly that once it lands; a slide scales it on the way.
+		godot::RenderingServer::get_singleton()->canvas_item_clear(indicator_.rid());
+		if (indicator_box_.is_valid() && target.size.x > 0.0f) {
+			indicator_box_->draw(indicator_.rid(), godot::Rect2(godot::Vector2(), target.size));
+		}
+	}
+	indicator_to_ = target;
+	step_indicator(indicator_progress_);
+}
+
+godot::Rect2 GubbinsPanelView::get_indicator_rect() const {
+	return lerp_rect(indicator_from_, indicator_to_, indicator_progress_);
+}
+
+void GubbinsPanelView::step_indicator(double progress) {
+	indicator_progress_ = static_cast<float>(progress);
+	const godot::Rect2 shown = get_indicator_rect();
+	const float stretch = indicator_to_.size.x > 0.0f ? shown.size.x / indicator_to_.size.x : 1.0f;
+	godot::RenderingServer::get_singleton()->canvas_item_set_transform(indicator_.rid(),
+			godot::Transform2D(godot::Vector2(stretch, 0.0f), godot::Vector2(0.0f, 1.0f), shown.position));
+}
+
+void GubbinsPanelView::play_tab_change(const godot::Rect2 &from) {
+	const godot::Ref<godot::Tween> slide =
+			motion::start(*this, indicator_motion_, motion::Kind::TAB_INDICATOR, motion::Channel::MOVE);
+	if (slide.is_valid() && from.size.x > 0.0f) {
+		indicator_from_ = from;
+		step_indicator(0.0);
+		slide->tween_method(callable_mp(this, &GubbinsPanelView::step_indicator), 0.0, 1.0,
+				motion::seconds(motion::Kind::TAB_INDICATOR, motion::Channel::MOVE));
+	} else {
+		motion::stop(indicator_motion_);
+		step_indicator(1.0);
+	}
+	const godot::Ref<godot::Tween> fade =
+			motion::start(*this, content_fade_, motion::Kind::TAB_CONTENT, motion::Channel::FADE);
+	if (fade.is_valid()) {
+		step_content_fade(0.0);
+		fade->tween_method(callable_mp(this, &GubbinsPanelView::step_content_fade), 0.0, 1.0,
+				motion::seconds(motion::Kind::TAB_CONTENT, motion::Channel::FADE));
+	}
+	const godot::Ref<godot::Tween> rise =
+			motion::start(*this, content_slide_, motion::Kind::TAB_CONTENT, motion::Channel::MOVE);
+	if (rise.is_valid()) {
+		const double from_offset = scaled(CONTENT_RISE);
+		step_content_slide(from_offset);
+		rise->tween_method(callable_mp(this, &GubbinsPanelView::step_content_slide), from_offset, 0.0,
+				motion::seconds(motion::Kind::TAB_CONTENT, motion::Channel::MOVE));
+	}
+}
+
+void GubbinsPanelView::settle_tab_change() {
+	// Each runs to its end through its own step; the steps after them hold where no tween ran.
+	motion::finish(indicator_motion_);
+	motion::finish(content_fade_);
+	motion::finish(content_slide_);
+	motion::finish(frame_motion_);
+	step_indicator(1.0);
+	step_content_fade(1.0);
+	step_content_slide(0.0);
+	if (frame_bottom_ != frame_target_) {
+		step_frame(frame_target_);
+	}
+}
+
+void GubbinsPanelView::step_content_fade(double alpha) {
+	godot::RenderingServer::get_singleton()->canvas_item_set_modulate(body_.rid(),
+			godot::Color(1.0f, 1.0f, 1.0f, static_cast<float>(alpha)));
+}
+
+void GubbinsPanelView::step_content_slide(double offset) {
+	content_offset_ = static_cast<float>(offset);
+	godot::RenderingServer::get_singleton()->canvas_item_set_transform(body_.rid(),
+			godot::Transform2D(0.0f, godot::Vector2(0.0f, body_top() + content_offset_)));
+}
+
+void GubbinsPanelView::hover_tab(int32_t tab) {
+	if (tab == hovered_tab_) {
+		return;
+	}
+	const int32_t was = hovered_tab_;
+	hovered_tab_ = tab;
+	for (const int32_t changed : { was, tab }) {
+		if (changed >= 0 && changed < static_cast<int32_t>(tab_titles_.size())) {
+			tab_titles_[static_cast<std::size_t>(changed)].set_colour(title_colour(changed));
+		}
+	}
+	draw_hover();
+	const double to = tab >= 0 ? 1.0 : 0.0;
+	const motion::Kind kind = tab >= 0 ? motion::Kind::HOVER_IN : motion::Kind::HOVER_OUT;
+	const godot::Ref<godot::Tween> fade = motion::start(*this, hover_motion_, kind, motion::Channel::FADE);
+	if (fade.is_valid()) {
+		fade->tween_method(callable_mp(this, &GubbinsPanelView::step_hover), hover_alpha_, to,
+				motion::seconds(kind, motion::Channel::FADE));
+	} else {
+		step_hover(to);
+	}
+}
+
+void GubbinsPanelView::draw_hover() {
+	// The hover fading out stays where it was; a new one is recorded under its tab.
+	if (hovered_tab_ < 0 || hovered_tab_ >= static_cast<int32_t>(tab_rects_.size())) {
+		return;
+	}
+	godot::RenderingServer::get_singleton()->canvas_item_clear(tab_hover_.rid());
+	if (hover_box_.is_valid()) {
+		const godot::Rect2 &cell = tab_rects_[static_cast<std::size_t>(hovered_tab_)];
+		const float inset = scaled(HOVER_INSET);
+		hover_box_->draw(tab_hover_.rid(), godot::Rect2(cell.position.x, cell.position.y + inset, cell.size.x,
+												   std::max(0.0f, cell.size.y - inset * 2.0f)));
+	}
+}
+
+void GubbinsPanelView::step_hover(double alpha) {
+	hover_alpha_ = static_cast<float>(alpha);
+	godot::RenderingServer::get_singleton()->canvas_item_set_modulate(tab_hover_.rid(),
+			godot::Color(1.0f, 1.0f, 1.0f, hover_alpha_));
+}
+
+void GubbinsPanelView::settle_motion() {
+	settle_tab_change();
+	motion::finish(hover_motion_);
+	if (hovered_tab_ >= 0 && hovered_tab_ < static_cast<int32_t>(tab_titles_.size())) {
+		const int32_t was = hovered_tab_;
+		hovered_tab_ = -1;
+		tab_titles_[static_cast<std::size_t>(was)].set_colour(title_colour(was));
+	}
+	hovered_tab_ = -1;
+	step_hover(0.0);
+	GubbinsBoard::settle_motion();
+}
+
+bool GubbinsPanelView::own_motion_running() const {
+	return running(indicator_motion_) || running(content_fade_) || running(content_slide_) || running(frame_motion_) ||
+			running(hover_motion_);
 }
 
 void GubbinsPanelView::place_footer() {
 	const float padding = this->padding();
-	const godot::Vector2 size = get_size();
-	const float y = size.y - padding - line_height();
-	footer_label_.move_to(godot::Vector2(padding, y));
-	footer_worst_.move_to(godot::Vector2(padding, y));
-	footer_mean_.move_to(godot::Vector2(padding, y));
+	// The footer's item sits at its separator; its line under that.
+	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
+	server->canvas_item_clear(footer_.rid());
+	const godot::Rect2 separator(padding, 0.0f, std::max(0.0f, get_size().x - padding * 2.0f), rule());
+	if (separator_box_.is_valid()) {
+		separator_box_->draw(footer_.rid(), separator);
+	}
+	const float line = rule() + scaled(FOOTER_BELOW);
+	footer_label_.move_to(godot::Vector2(padding, line + text_inset(label_style())));
+	footer_worst_.move_to(godot::Vector2(padding, line + text_inset(figure_style())));
+	footer_mean_.move_to(godot::Vector2(padding, line + text_inset(figure_style())));
 	// A placement shows the whole footer at once: it redraws everything anyway.
 	write_footer(FOOTER_WORST);
 	write_footer(FOOTER_MEAN);
+	footer_text_.flush();
 }
 
 void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
@@ -259,42 +502,26 @@ void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
 		write_footer(footer_cursor_);
 		footer_cursor_ = static_cast<FooterCell>((footer_cursor_ + 1) % FOOTER_CELLS);
 	}
+	footer_text_.flush();
 }
 
 void GubbinsPanelView::write_footer(FooterCell cell) {
 	const float right = get_size().x - padding() * 2.0f;
+	// A quiet line: the costs in the muted colour, their units too.
 	const godot::Color &shown = colour(ROLE_TEXT_MUTED);
 	const bool wrote = cell == FOOTER_WORST
 			? footer_worst_.show_value(static_cast<double>(get_self_time_worst_usec()) / 1000.0,
-					  logic::ValueUnit::MILLISECONDS, 3, shown, text_style(), right)
+					  logic::ValueUnit::MILLISECONDS, 3, shown, shown, figure_style(), right)
 			: footer_mean_.show_value(get_self_time_mean_usec() / 1000.0, logic::ValueUnit::MILLISECONDS, 3, shown,
-					  text_style(), right - value_width() * FOOTER_MEAN_SHIFT);
+					  shown, figure_style(), right - value_width() * FOOTER_MEAN_SHIFT);
 	if (wrote) {
 		count_text_write();
 	}
 }
 
-void GubbinsPanelView::draw_markers() {
-	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	server->canvas_item_clear(markers_.rid());
-	const godot::Ref<GubbinsPins> pins = get_pins();
-	const float radius = scaled(MARKER_RADIUS);
-	for (const Row &row : rows()) {
-		if (row.in_view && pins->has(row.id)) {
-			server->canvas_item_add_circle(markers_.rid(),
-					godot::Vector2(row.rect.position.x * 0.5f, row.rect.position.y + line_height() * 0.5f), radius,
-					colour(ROLE_ACCENT));
-		}
-	}
-}
-
-void GubbinsPanelView::on_pins_changed() {
-	draw_markers();
-}
-
 int64_t GubbinsPanelView::row_at(const godot::Vector2 &position) const {
 	const godot::Vector2 in_body = position - godot::Vector2(0.0f, body_top());
-	if (in_body.y < 0.0f || in_body.y >= body_height()) {
+	if (in_body.y < 0.0f || in_body.y >= body_height_) {
 		return -1;
 	}
 	const std::vector<Row> &shown = rows();
@@ -314,6 +541,13 @@ int32_t GubbinsPanelView::tab_at(const godot::Vector2 &position) const {
 		}
 	}
 	return -1;
+}
+
+bool GubbinsPanelView::_has_point(const godot::Vector2 &p_point) const {
+	// Under its frame, the panel draws nothing and takes no click.
+	const godot::Vector2 size = get_size();
+	const float bottom = frame_bottom_ > 0.0f ? std::min(frame_bottom_, size.y) : size.y;
+	return p_point.x >= 0.0f && p_point.y >= 0.0f && p_point.x < size.x && p_point.y < bottom;
 }
 
 void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) {
@@ -344,7 +578,7 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 			}
 			case godot::MOUSE_BUTTON_WHEEL_UP:
 			case godot::MOUSE_BUTTON_WHEEL_DOWN: {
-				const float step = line_height() * SCROLL_LINES;
+				const float step = row_pitch() * SCROLL_LINES;
 				scroll_ += button->get_button_index() == godot::MOUSE_BUTTON_WHEEL_UP ? -step : step;
 				lay_out();
 				accept_event();
@@ -359,6 +593,7 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 	if (motion.is_null()) {
 		return;
 	}
+	hover_tab(tab_at(motion->get_position()));
 	int64_t row = -1;
 	int64_t mark = -1;
 	const godot::String text = tooltip_at(motion->get_position(), row, mark);
@@ -392,7 +627,14 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64
 			return marked;
 		}
 	}
-	return hovered.figure.has_value() ? hovered.figure->tooltip : godot::String();
+	if (!hovered.figure.has_value()) {
+		return godot::String();
+	}
+	// The dot after a pinned row's label says what it means here.
+	if (hovered.kind() != FigureKind::HEADING && get_pins()->has(hovered.id)) {
+		return hovered.figure->tooltip + "\n\n" + host()->translate("Pinned to the overlay. Right-click to unpin it.");
+	}
+	return hovered.figure->tooltip;
 }
 
 godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position) const {
@@ -405,8 +647,9 @@ godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position
 }
 
 int64_t GubbinsPanelView::own_draw_item_count() const {
-	// The tab bar, the body and the markers, and any title or footer text its batch cannot draw.
-	int64_t count = 3;
+	// The tab bar, the hover, the indicator, the body and the footer, the footer's glyph layers, and any title or
+	// footer text its batch cannot draw.
+	auto count = static_cast<int64_t>(5 + footer_text_.item_count());
 	for (const draw::TextCell &title : tab_titles_) {
 		count += title.owns_item() ? 1 : 0;
 	}

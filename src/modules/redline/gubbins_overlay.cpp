@@ -12,11 +12,8 @@ namespace gubbins {
 
 namespace {
 
-// The overlay's spacing, in the board's units before its scale.
-constexpr float ROW_GAP = 2.0f;
-constexpr float COLUMN_GAP = 12.0f;
-/// A pinned graph's height, as a share of the panel's.
-constexpr float GRAPH_SHARE = 0.6f;
+/// The space between the labels and the values, in the board's units before its scale.
+constexpr float COLUMN_GAP = 16.0f;
 
 } // namespace
 
@@ -58,6 +55,10 @@ void GubbinsOverlay::set_margin(float margin) {
 	if (is_active()) {
 		lay_out();
 	}
+}
+
+float GubbinsOverlay::open_from() const {
+	return corner_ == CORNER_TOP_LEFT || corner_ == CORNER_BOTTOM_LEFT ? -1.0f : 1.0f;
 }
 
 void GubbinsOverlay::on_pins_changed() {
@@ -108,16 +109,18 @@ godot::Rect2 GubbinsOverlay::safe_area() const {
 
 void GubbinsOverlay::place_rows() {
 	const float padding = this->padding();
-	const float gap = scaled(ROW_GAP);
 	const float width = widest_label() + scaled(COLUMN_GAP) + column_width();
 	float y = padding;
+	bool first = true;
 	for (Row &row : rows()) {
-		const float height = row_height(row, GRAPH_SHARE);
+		y += space_above(row, first);
+		first = false;
+		const float height = row_height(row);
 		row.rect = godot::Rect2(padding, y, width, height);
 		place_row(row, true);
-		y += height + gap;
+		y += height;
 	}
-	const godot::Vector2 size(width + padding * 2.0f, rows().empty() ? 0.0f : y - gap + padding);
+	const godot::Vector2 size(width + padding * 2.0f, rows().empty() ? 0.0f : y + padding);
 	draw_background(size, !rows().empty());
 	const godot::Rect2 area = safe_area().grow(-scaled(margin_));
 	const bool right = corner_ == CORNER_TOP_RIGHT || corner_ == CORNER_BOTTOM_RIGHT;

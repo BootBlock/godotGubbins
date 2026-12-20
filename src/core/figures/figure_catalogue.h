@@ -114,8 +114,6 @@ struct Figure {
 	/// A graph's series, one bit a `GubbinsSampler::Part`, and how it draws them.
 	std::uint32_t series = 0;
 	GraphStyle style = GraphStyle::LINE;
-	/// A graph's height, in the view's units before its scale.
-	float height = 0.0f;
 
 	/// A source row's source and its index among the source's rows.
 	godot::Ref<GubbinsSource> source_object;

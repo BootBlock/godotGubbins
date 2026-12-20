@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <initializer_list>
 #include <utility>
 
@@ -126,6 +127,18 @@ public:
 	void set_use_project_theme(bool use);
 	bool get_use_project_theme() const { return use_project_theme_; }
 
+	/// How the suite's views move: MOTION_SYSTEM follows the system's reduce-animation setting (full motion where the
+	/// system does not say), MOTION_FULL always eases, MOTION_REDUCED drops movement and keeps only short fades.
+	enum Motion : std::int32_t {
+		MOTION_SYSTEM,
+		MOTION_FULL,
+		MOTION_REDUCED,
+	};
+	void set_motion(Motion motion);
+	Motion get_motion() const { return motion_; }
+	/// Whether the suite's views drop movement now: `motion`, with MOTION_SYSTEM read from the system's setting.
+	bool is_motion_reduced() const;
+
 	/// The budgets the default `_budget` reads, and whose warning share bands every figure.
 	void set_budgets(const godot::Ref<GubbinsBudget> &budgets);
 	godot::Ref<GubbinsBudget> get_budgets() const;
@@ -154,9 +167,12 @@ private:
 	mutable bool budgets_loaded_ = false;
 	godot::Ref<godot::Theme> ui_theme_;
 	bool use_project_theme_ = false;
+	Motion motion_ = MOTION_SYSTEM;
 	// Mutable: painted at the first ask, from a const reader, and dropped when the host changes.
 	mutable godot::Ref<godot::Theme> default_ui_theme_;
 	mutable bool default_ui_theme_painted_ = false;
 };
 
 } // namespace gubbins
+
+VARIANT_ENUM_CAST(gubbins::GubbinsHost::Motion);

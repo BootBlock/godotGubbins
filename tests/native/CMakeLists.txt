@@ -20,6 +20,7 @@ add_executable(
     test_fixed_ring.cpp
     test_frame_split.cpp
     test_gpu_engine_instances.cpp
+    test_graph_guides.cpp
     test_graph_scale.cpp
     test_hardware_class.cpp
     test_hitch_detector.cpp

@@ -9,6 +9,7 @@
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 
 #include "core/draw/shared_state.h"
 
@@ -16,11 +17,12 @@ namespace gubbins::draw {
 
 namespace {
 
-/// The graphs' one shader: each fragment reads the samples its column spans in its graph's layer (the largest of them,
-/// so a spike narrower than a pixel still shows), and draws the series as lines over a filled area, or stacked, with
-/// the budget line, the grid, and a marker under them where a sample its column spans is marked. Samples are a texture
-/// array of a layer a graph, a row a series and a last row of marks, NaN a gap. A graph's own values are instance
-/// parameters, so every graph shares the material.
+/// The graphs' one shader. Each fragment reads the samples its pixel column spans in its graph's layer (a texture array
+/// of a layer a graph, a row a series and a last row of marks, NaN a gap) and draws, from the bottom up: a band behind
+/// a marked sample, the grid lines, the area under the first series (fading from the fill colour at the line to nothing
+/// at the base) or the stacked bands of the slowest frame in the column, the dashed budget line, each series as a line
+/// from the column's least to its most sample (joined to the column before, never smoothed), and a dot at the newest
+/// value. A graph's own values are instance parameters, so every graph of a view shares the material.
 constexpr const char *GRAPH_SHADER = R"(shader_type canvas_item;
 render_mode unshaded;
 
@@ -29,8 +31,8 @@ instance uniform int sample_layer = 0;
 instance uniform int series_count = 1;
 instance uniform bool stacked = false;
 instance uniform float top = 1.0;
-instance uniform float budget = -1.0;
-instance uniform float grid_step = 0.0;
+instance uniform float budget = 0.0;
+instance uniform vec3 grid = vec3(0.0);
 instance uniform vec2 size_px = vec2(1.0);
 instance uniform int lag = 0;
 instance uniform int scroll = 0;
@@ -38,22 +40,45 @@ uniform vec4 series_colours[3] : source_color;
 uniform vec4 fill_colour : source_color;
 uniform vec4 budget_colour : source_color;
 uniform vec4 grid_colour : source_color;
-uniform vec4 background_colour : source_color;
 uniform vec4 marker_colour : source_color;
+uniform float px_scale = 1.0;
 
-const float LINE_PX = 1.5;
 const int MARK_ROW = 3;
+const int MOST_PER_COLUMN = 32;
+const float LINE_PX = 1.5;
+const float DOT_RADIUS_PX = 3.0;
+const float DASH_PX = 4.0;
+const float DASH_GAP_PX = 3.0;
+const float STACK_ALPHA = 0.55;
 
-// The largest sample of series s over columns [first, last], or -1 when every one is a gap (no sample is negative).
-float span_peak(int s, int first, int last) {
-	float peak = -1.0;
-	for (int column = first; column <= last; column++) {
-		float value = texelFetch(samples, ivec3(column, s, sample_layer), 0).r;
-		if (!isnan(value)) {
-			peak = max(peak, value);
-		}
+// `above` laid over `under`, neither premultiplied.
+vec4 over(vec4 under, vec4 above) {
+	float alpha = above.a + under.a * (1.0 - above.a);
+	if (alpha <= 0.0) {
+		return vec4(0.0);
 	}
-	return peak;
+	return vec4((above.rgb * above.a + under.rgb * under.a * (1.0 - above.a)) / alpha, alpha);
+}
+
+float sample_at(int column, int row) {
+	return texelFetch(samples, ivec3(column, row, sample_layer), 0).r;
+}
+
+// Whether the pixel row centred on `y` lies on a rule `thick` pixels thick at the height `at`, snapped to whole pixels
+// so a rule is always crisp.
+bool on_rule(float y, float at, float thick) {
+	float from = floor(at);
+	return y >= from && y < from + thick;
+}
+
+// Whether the pixel row centred on `y` lies on the grid line at `value` (0 for none).
+bool on_grid(float y, float value, float px_per_unit, float thick) {
+	return value > 0.0 && value < top && on_rule(y, value * px_per_unit, thick);
+}
+
+// How much of the pixel row centred on `y` the span from `low` to `high` covers, from 0 to 1: the line's anti-aliasing.
+float coverage(float y, float low, float high) {
+	return clamp(min(y + 0.5, high) - max(y - 0.5, low), 0.0, 1.0);
 }
 
 void fragment() {
@@ -62,55 +87,112 @@ void fragment() {
 	int width = textureSize(samples, 0).x;
 	int shown = max(width - lag, 1);
 	int shift = clamp(scroll, 0, lag);
-	float per_px = float(shown) / size_px.x;
-	int first = clamp(int(floor(UV.x * float(shown))) + shift, 0, width - 1);
-	int last = clamp(int(ceil((UV.x * size_px.x + 1.0) * per_px)) - 1 + shift, first, min(first + 7, width - 1));
-	float height_px = (1.0 - UV.y) * size_px.y;
+	float per_px = float(shown) / max(size_px.x, 1.0);
+	float x_px = UV.x * size_px.x;
+	float column = floor(x_px);
+	int first = clamp(int(floor(column * per_px)) + shift, 0, width - 1);
+	int last = clamp(int(floor((column + 1.0) * per_px)) - 1 + shift, first, min(first + MOST_PER_COLUMN - 1, width - 1));
+	float y_px = (1.0 - UV.y) * size_px.y;
 	float px_per_unit = size_px.y / max(top, 1e-6);
-	vec4 colour = background_colour;
-	for (int column = first; column <= last; column++) {
-		if (texelFetch(samples, ivec3(column, MARK_ROW, sample_layer), 0).r > 0.5) {
-			colour = mix(colour, vec4(marker_colour.rgb, 1.0), marker_colour.a);
+	float thick = max(1.0, round(px_scale));
+
+	vec4 colour = vec4(0.0);
+	for (int c = first; c <= last; c++) {
+		if (sample_at(c, MARK_ROW) > 0.5) {
+			colour = marker_colour;
 			break;
 		}
 	}
-	if (grid_step > 0.0) {
-		float from_line = mod(height_px, grid_step * px_per_unit);
-		if (from_line < 1.0 && height_px > 1.0) {
-			colour = grid_colour;
-		}
+	if (on_grid(y_px, grid.x, px_per_unit, thick) || on_grid(y_px, grid.y, px_per_unit, thick) ||
+			on_grid(y_px, grid.z, px_per_unit, thick)) {
+		colour = over(colour, grid_colour);
 	}
+
+	vec4 lines = vec4(0.0);
 	if (stacked) {
-		float base = 0.0;
-		for (int s = 0; s < series_count; s++) {
-			float value = span_peak(s, first, last);
-			if (value < 0.0) {
-				break;
+		// The slowest frame of the column: the sample whose parts sum highest, drawn part on part.
+		int pick = -1;
+		float most = -1.0;
+		for (int c = first; c <= last; c++) {
+			float sum = -1.0;
+			for (int s = 0; s < series_count; s++) {
+				float value = sample_at(c, s);
+				if (!isnan(value)) {
+					sum = max(sum, 0.0) + value;
+				}
 			}
-			float upper = base + value;
-			if (height_px >= base * px_per_unit && height_px < upper * px_per_unit) {
-				colour = series_colours[s];
+			if (sum > most) {
+				most = sum;
+				pick = c;
 			}
-			base = upper;
+		}
+		if (pick >= 0) {
+			float base = 0.0;
+			for (int s = 0; s < series_count; s++) {
+				float value = sample_at(pick, s);
+				if (isnan(value) || value <= 0.0) {
+					continue;
+				}
+				// A pixel's gap above the band below, and a solid edge on top of each translucent band.
+				float low = base * px_per_unit + (base > 0.0 ? thick : 0.0);
+				float high = (base + value) * px_per_unit;
+				base += value;
+				if (y_px >= low && y_px < high) {
+					vec4 band = series_colours[s];
+					if (y_px < high - thick) {
+						band.a *= STACK_ALPHA;
+					}
+					colour = over(colour, band);
+				}
+			}
 		}
 	} else {
+		float half_line = LINE_PX * px_scale * 0.5;
 		for (int s = 0; s < series_count; s++) {
-			float value = span_peak(s, first, last);
-			if (value < 0.0) {
+			float low = 1e30;
+			float high = -1.0;
+			for (int c = first; c <= last; c++) {
+				float value = sample_at(c, s);
+				if (!isnan(value)) {
+					low = min(low, value);
+					high = max(high, value);
+				}
+			}
+			if (high < 0.0) {
 				continue;
 			}
-			float before = span_peak(s, max(first - 1, 0), max(first - 1, 0));
-			float low = (before < 0.0 ? value : min(value, before)) * px_per_unit - LINE_PX * 0.5;
-			float high = (before < 0.0 ? value : max(value, before)) * px_per_unit + LINE_PX * 0.5;
-			if (height_px >= low && height_px <= high) {
-				colour = series_colours[s];
-			} else if (s == 0 && height_px < low) {
-				colour = mix(colour, vec4(fill_colour.rgb, 1.0), fill_colour.a);
+			if (first > 0) {
+				float before = sample_at(first - 1, s);
+				if (!isnan(before)) {
+					low = min(low, before);
+					high = max(high, before);
+				}
+			}
+			float low_px = low * px_per_unit;
+			if (s == 0 && y_px < low_px) {
+				colour = over(colour, vec4(fill_colour.rgb, fill_colour.a * clamp(y_px / max(low_px, 1.0), 0.0, 1.0)));
+			}
+			float covered = coverage(y_px, low_px - half_line, high * px_per_unit + half_line);
+			if (covered > 0.0) {
+				lines = over(lines, vec4(series_colours[s].rgb, series_colours[s].a * covered));
 			}
 		}
 	}
-	if (budget > 0.0 && abs(height_px - budget * px_per_unit) <= LINE_PX * 0.5) {
-		colour = budget_colour;
+
+	if (budget > 0.0 && budget <= top && on_rule(y_px, min(budget * px_per_unit, size_px.y - thick), thick) &&
+			mod(column, (DASH_PX + DASH_GAP_PX) * px_scale) < DASH_PX * px_scale) {
+		colour = over(colour, budget_colour);
+	}
+	colour = over(colour, lines);
+
+	if (!stacked && series_count > 0) {
+		float newest = sample_at(clamp(shown - 1 + shift, 0, width - 1), 0);
+		if (!isnan(newest)) {
+			float radius = DOT_RADIUS_PX * px_scale;
+			vec2 centre = vec2(size_px.x - radius - 0.5, clamp(newest * px_per_unit, radius, size_px.y - radius));
+			float on_dot = clamp(radius - length(vec2(x_px, y_px) - centre) + 0.5, 0.0, 1.0);
+			colour = over(colour, vec4(series_colours[0].rgb, series_colours[0].a * on_dot));
+		}
 	}
 	COLOR = colour;
 }
@@ -126,7 +208,7 @@ struct GraphShader {
 	godot::StringName stacked{ "stacked" };
 	godot::StringName top{ "top" };
 	godot::StringName budget{ "budget" };
-	godot::StringName grid_step{ "grid_step" };
+	godot::StringName grid{ "grid" };
 	godot::StringName size_px{ "size_px" };
 	godot::StringName lag{ "lag" };
 	godot::StringName scroll{ "scroll" };
@@ -134,8 +216,8 @@ struct GraphShader {
 	godot::StringName fill_colour{ "fill_colour" };
 	godot::StringName budget_colour{ "budget_colour" };
 	godot::StringName grid_colour{ "grid_colour" };
-	godot::StringName background_colour{ "background_colour" };
 	godot::StringName marker_colour{ "marker_colour" };
+	godot::StringName px_scale{ "px_scale" };
 
 	GraphShader() {
 		godot::RenderingServer *server = godot::RenderingServer::get_singleton();
@@ -153,8 +235,9 @@ SharedState<GraphShader> &graph_shader() {
 }
 
 constexpr float NOT_A_SAMPLE = std::numeric_limits<float>::quiet_NaN();
-static_assert(GraphColours::MAX_SERIES == 3 && GraphMaterial::MARK_ROW == 3,
+static_assert(GraphLook::MAX_SERIES == 3 && GraphMaterial::MARK_ROW == 3,
 		"the shader's series_colours and MARK_ROW match the layer's rows");
+static_assert(GraphGuides::MAX_GRID == 3, "the shader's grid parameter holds three lines");
 
 } // namespace
 
@@ -174,7 +257,7 @@ void GraphMaterial::set_layers(std::size_t count) {
 	if (count > 0 && !material_.is_valid()) {
 		material_ = server->material_create();
 		server->material_set_shader(material_, graph_shader().acquire().shader);
-		send_colours();
+		send_look();
 	}
 	if (count == layers_.size()) {
 		return;
@@ -198,32 +281,32 @@ void GraphMaterial::set_layers(std::size_t count) {
 	server->material_set_param(material_, graph_shader().get().samples, texture_);
 }
 
-void GraphMaterial::set_colours(const GraphColours &colours) {
-	if (colours_sent_ && colours == colours_) {
+void GraphMaterial::set_look(const GraphLook &look) {
+	if (look_sent_ && look == look_) {
 		return;
 	}
-	colours_ = colours;
-	colours_sent_ = false;
-	send_colours();
+	look_ = look;
+	look_sent_ = false;
+	send_look();
 }
 
-void GraphMaterial::send_colours() {
-	if (!material_.is_valid() || colours_sent_) {
+void GraphMaterial::send_look() {
+	if (!material_.is_valid() || look_sent_) {
 		return;
 	}
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	const GraphShader &names = graph_shader().get();
 	godot::PackedColorArray series;
-	for (const godot::Color &colour : colours_.series) {
+	for (const godot::Color &colour : look_.series) {
 		series.push_back(colour);
 	}
 	server->material_set_param(material_, names.series_colours, series);
-	server->material_set_param(material_, names.fill_colour, colours_.fill);
-	server->material_set_param(material_, names.budget_colour, colours_.budget);
-	server->material_set_param(material_, names.grid_colour, colours_.grid);
-	server->material_set_param(material_, names.background_colour, colours_.background);
-	server->material_set_param(material_, names.marker_colour, colours_.marker);
-	colours_sent_ = true;
+	server->material_set_param(material_, names.fill_colour, look_.fill);
+	server->material_set_param(material_, names.budget_colour, look_.budget);
+	server->material_set_param(material_, names.grid_colour, look_.grid);
+	server->material_set_param(material_, names.marker_colour, look_.marker);
+	server->material_set_param(material_, names.px_scale, look_.scale);
+	look_sent_ = true;
 }
 
 void GraphMaterial::upload(std::uint32_t layer) {
@@ -235,7 +318,12 @@ void GraphStrip::create(const godot::RID &parent, std::int32_t draw_index, Graph
 	item_.create(parent);
 	material_ = &material;
 	layer_ = layer;
-	shown_ = ShownParams{};
+	shown_series_count_ = -1;
+	shown_stacked_ = -1;
+	shown_size_ = godot::Vector2(-1.0f, -1.0f);
+	shown_top_ = -1.0f;
+	guides_sent_ = false;
+	drawn_ = false;
 	drawn_newest_ = 0;
 	lag_ = 0;
 	scroll_ = 0;
@@ -244,6 +332,32 @@ void GraphStrip::create(const godot::RID &parent, std::int32_t draw_index, Graph
 	server->canvas_item_set_material(item_.rid(), material.rid());
 	server->canvas_item_set_instance_shader_parameter(item_.rid(), graph_shader().get().sample_layer,
 			static_cast<int64_t>(layer));
+}
+
+void GraphStrip::set_top(float top) {
+	if (!item_.exists() || top == shown_top_) {
+		return;
+	}
+	shown_top_ = top;
+	godot::RenderingServer::get_singleton()->canvas_item_set_instance_shader_parameter(item_.rid(),
+			graph_shader().get().top, top);
+}
+
+void GraphStrip::set_guides(const GraphGuides &guides) {
+	if (!item_.exists() || (guides_sent_ && guides == shown_guides_)) {
+		return;
+	}
+	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
+	const GraphShader &names = graph_shader().get();
+	if (!guides_sent_ || guides.grid != shown_guides_.grid) {
+		server->canvas_item_set_instance_shader_parameter(item_.rid(), names.grid,
+				godot::Vector3(guides.grid[0], guides.grid[1], guides.grid[2]));
+	}
+	if (!guides_sent_ || guides.budget != shown_guides_.budget) {
+		server->canvas_item_set_instance_shader_parameter(item_.rid(), names.budget, guides.budget);
+	}
+	shown_guides_ = guides;
+	guides_sent_ = true;
 }
 
 void GraphStrip::draw(const GraphFrame &frame) {
@@ -276,29 +390,23 @@ void GraphStrip::draw(const GraphFrame &frame) {
 	const GraphShader &names = graph_shader().get();
 	const godot::RID &item = item_.rid();
 	const auto series_count = static_cast<int64_t>(frame.series_count);
-	const float budget = std::isnan(frame.budget) ? -1.0f : frame.budget;
-	if (!shown_.set || shown_.series_count != series_count) {
+	if (shown_series_count_ != series_count) {
 		server->canvas_item_set_instance_shader_parameter(item, names.series_count, series_count);
+		shown_series_count_ = series_count;
 	}
-	if (!shown_.set || shown_.stacked != frame.stacked) {
+	const auto stacked = static_cast<std::int8_t>(frame.stacked ? 1 : 0);
+	if (shown_stacked_ != stacked) {
 		server->canvas_item_set_instance_shader_parameter(item, names.stacked, frame.stacked);
+		shown_stacked_ = stacked;
 	}
-	if (!shown_.set || shown_.top != frame.top) {
-		server->canvas_item_set_instance_shader_parameter(item, names.top, frame.top);
-	}
-	if (!shown_.set || shown_.budget != budget) {
-		server->canvas_item_set_instance_shader_parameter(item, names.budget, budget);
-	}
-	if (!shown_.set || shown_.grid_step != frame.grid_step) {
-		server->canvas_item_set_instance_shader_parameter(item, names.grid_step, frame.grid_step);
-	}
-	if (!shown_.set || shown_.size != size_) {
+	if (shown_size_ != size_) {
 		server->canvas_item_set_instance_shader_parameter(item, names.size_px, size_);
 		// An untextured rect, so every graph batches with the others; it is recorded again only for a new size.
 		server->canvas_item_clear(item);
 		server->canvas_item_add_rect(item, godot::Rect2(godot::Vector2(), size_), godot::Color(1.0f, 1.0f, 1.0f, 1.0f));
+		shown_size_ = size_;
 	}
-	shown_ = ShownParams{ series_count, frame.stacked, frame.top, budget, frame.grid_step, size_, true };
+	drawn_ = true;
 	// The lag grows to the most samples seen between two draws, plus a quarter for a draw a little late, so the graph
 	// always has samples to scroll into; at most a quarter of what it holds.
 	const std::int64_t between = drawn_newest_ > 0 ? frame.newest - drawn_newest_ : 0;
@@ -313,7 +421,7 @@ void GraphStrip::draw(const GraphFrame &frame) {
 }
 
 void GraphStrip::scroll_to(std::int64_t newest) {
-	if (!item_.exists() || !shown_.set) {
+	if (!item_.exists() || !drawn_) {
 		return;
 	}
 	const auto scroll = static_cast<std::int32_t>(std::clamp<std::int64_t>(newest - drawn_newest_, 0, lag_));
