@@ -89,6 +89,18 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   minute's, and Redline's graphs mark each hitch, its tooltip naming its largest part and top scope.
   Every export now redacts each scope's name as a text of its own, so a path in one is taken out of
   the CSV's headings too. What the hitch recorder costs a game is not yet measured for this version.
+- Counters (experimental): `GubbinsCounters` and the figures `counter.<id>` (the process's and the
+  machine's processor use, the process's private and resident memory, the GPU's load and the video
+  memory used, budgeted and in total), read once a second on a worker thread and only while held,
+  each unavailable one with a fixed reason; the machine memory reader and it share one worker
+  reading. On Windows from the kernel, PDH and DXGI (both loaded from the system folder at the first
+  read that needs one); on Linux from `/proc` and the graphics device's `/sys` files (amdgpu's load
+  and video memory) and the process's DRM clients. `GubbinsCounters.read_process` reads another
+  process's processor time and I/O operations, and `private_bytes_now` the process's private bytes
+  for an allocation check. The shipped full layout's Memory tab shows them under their own heading
+  (`heading.counters`, left out with the module), and the sample project's still check now also
+  fails a board whose private bytes grow. What Counters costs a game is not yet measured for this
+  version ([docs/counters.md](docs/counters.md)).
 - A default UI theme (`addons/gubbins/themes/ui_default.tres`) for the suite's own controls, worn
   only when the game gives none: compact, with Inter and JetBrains Mono (both SIL OFL 1.1),
   tabular figures, 1 px borders and status badges, and painted from the palette in force

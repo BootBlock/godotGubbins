@@ -1,6 +1,7 @@
 #include "core/figures/figure_hold.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include <godot_cpp/core/error_macros.hpp>
 
@@ -25,6 +26,12 @@ void FigureHold::set_probes(const godot::Ref<GubbinsProbes> &probes) {
 
 void FigureHold::begin() {
 	sources_.clear();
+	if (holding_) {
+		// Held until their successors are: a feed let go here would drop its family's holds to none and forget what it
+		// measured, though the same figures are declared again.
+		retiring_.insert(
+				retiring_.end(), std::make_move_iterator(feeds_.begin()), std::make_move_iterator(feeds_.end()));
+	}
 	feeds_.clear();
 	needs_sampler_ = false;
 	needs_render_time_ = false;
@@ -39,14 +46,16 @@ FigureFeed *FigureHold::need(const Figure &figure, const GubbinsHost &host) {
 	if (figure.family == nullptr) {
 		return nullptr;
 	}
-	if (FigureFeed *feed = feed_of(feeds_, figure.family)) {
-		return feed;
+	FigureFeed *feed = feed_of(feeds_, figure.family);
+	if (feed == nullptr) {
+		feeds_.push_back(figure.family->make_feed(host));
+		feed = feeds_.back().get();
+		for (const godot::Ref<GubbinsSource> &source : feed->sources()) {
+			add_source_once(sources_, source);
+		}
 	}
-	feeds_.push_back(figure.family->make_feed(host));
-	for (const godot::Ref<GubbinsSource> &source : feeds_.back()->sources()) {
-		add_source_once(sources_, source);
-	}
-	return feeds_.back().get();
+	feed->declare(figure);
+	return feed;
 }
 
 void FigureHold::hold(const godot::RID &viewport) {
@@ -76,6 +85,7 @@ void FigureHold::hold(const godot::RID &viewport) {
 			feed->restart();
 		}
 	}
+	drop_retiring();
 }
 
 void FigureHold::release() {
@@ -86,6 +96,7 @@ void FigureHold::release() {
 	for (const std::unique_ptr<FigureFeed> &feed : feeds_) {
 		feed->set_held(false);
 	}
+	drop_retiring();
 	for (const godot::Ref<GubbinsSource> &source : shown_) {
 		source->release_shown();
 	}
@@ -93,6 +104,13 @@ void FigureHold::release() {
 	hold_render_time(godot::RID());
 	hold_census(false);
 	hold_sampler(false);
+}
+
+void FigureHold::drop_retiring() {
+	for (const std::unique_ptr<FigureFeed> &feed : retiring_) {
+		feed->set_held(false);
+	}
+	retiring_.clear();
 }
 
 FigureContext FigureHold::context() const {

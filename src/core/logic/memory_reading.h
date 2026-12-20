@@ -31,24 +31,4 @@ struct MemoryReading {
 	}
 };
 
-/// When the next read is due: at most one in flight, and none until the reading in force has aged past the interval.
-class ReadSchedule {
-public:
-	explicit constexpr ReadSchedule(std::int64_t interval_usec) : interval_usec_(interval_usec) {}
-
-	/// Whether a read should start at `now_usec`, given the reading in force was taken at `taken_at_usec` (below zero
-	/// for none).
-	bool due(std::int64_t now_usec, std::int64_t taken_at_usec) const {
-		return !in_flight_ && (taken_at_usec < 0 || now_usec - taken_at_usec >= interval_usec_);
-	}
-
-	void started() { in_flight_ = true; }
-	void finished() { in_flight_ = false; }
-	bool in_flight() const { return in_flight_; }
-
-private:
-	std::int64_t interval_usec_;
-	bool in_flight_ = false;
-};
-
 } // namespace gubbins::logic

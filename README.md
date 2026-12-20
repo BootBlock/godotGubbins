@@ -4,7 +4,7 @@ A native optimisation suite for Godot 4.8: it measures your game, says what limi
 tells you what to check first and how to fix it, and can hand the finding to a coding agent as a
 ready-made prompt.
 
-> **Status: early development.** Redline, Diagnose, Guide and Capture are built and experimental:
+> **Status: early development.** Redline, Diagnose, Guide, Capture and Counters are built and experimental:
 > their APIs may change before 1.0.
 > The other modules are still to come.
 
@@ -41,6 +41,11 @@ ready-made prompt.
   pipeline compiles and scene, and marks it on Redline's graphs; and their export as CSV with
   PresentMon-style columns, JSON, and a Chrome trace that opens in Perfetto. See
   [docs/capture.md](docs/capture.md).
+- **Counters** (built, experimental), what the engine does not measure, read once a second on a
+  worker thread and only while shown or read by a rule: the game's processor use and private and
+  resident memory, the whole machine's processor use, the GPU's load, and the video memory used,
+  budgeted and in total, on Windows (PDH, DXGI) and Linux (`/proc`, `/sys`); a figure the platform
+  cannot give says why rather than guessing. See [docs/counters.md](docs/counters.md).
 
 ## What it will do
 

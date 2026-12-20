@@ -14,7 +14,7 @@ items = PackedStringArray("heading.rendering", "draw_calls", "primitives", "obje
 
 [sub_resource type="GubbinsLayoutTab" id="memory"]
 title_key = &"Memory"
-items = PackedStringArray("heading.memory", "static_memory", "video_memory", "texture_memory", "buffer_memory", "streaming_texture_memory", "heading.objects", "objects", "resources", "nodes", "orphan_nodes", "heading.machine", "machine_in_use", "machine_available")
+items = PackedStringArray("heading.memory", "static_memory", "video_memory", "texture_memory", "buffer_memory", "streaming_texture_memory", "heading.objects", "objects", "resources", "nodes", "orphan_nodes", "heading.machine", "machine_in_use", "machine_available", "heading.counters", "counter.process_cpu", "counter.machine_cpu", "counter.process_private", "counter.process_resident", "counter.gpu_load", "counter.video_memory_used", "counter.video_memory_budget", "counter.video_memory_total")
 
 [sub_resource type="GubbinsLayoutTab" id="world"]
 title_key = &"World"
