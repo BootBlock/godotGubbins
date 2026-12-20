@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "modules/counters/logic/gpu_engines.h"
+#include "modules/counters/logic/only_match.h"
 
 using gubbins::counters::AdapterLuid;
 using gubbins::counters::CounterId;
