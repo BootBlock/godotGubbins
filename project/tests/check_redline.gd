@@ -118,9 +118,10 @@ func run(checks: Checks, tree: SceneTree) -> void:
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
 ## it lasted, the first frame (from 1) at which the object count moved (0 when it held), and the change of the object
-## count, of the engine's static memory and of the process's private bytes (Counters', `-1` where it does not run). The baseline is taken inside this coroutine, after its first wait: a
-## waiting coroutine is itself an object (its GDScriptFunctionState), so a baseline taken by its caller before the call
-## would count it.
+## count, of the engine's static memory and of the process's private bytes (Counters'; a change that can be below
+## zero, so whether both ends were read is its own flag, `private_read`, false where Counters does not run). The
+## baseline is taken inside this coroutine, after its first wait: a waiting coroutine is itself an object (its
+## GDScriptFunctionState), so a baseline taken by its caller before the call would count it.
 func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	await tree.process_frame
 	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
@@ -134,12 +135,14 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 		frames += 1
 		if moved_at == 0 and Performance.get_monitor(Performance.OBJECT_COUNT) != objects:
 			moved_at = frames
+	var private_now := _private_bytes()
 	return {
 		"frames": frames,
 		"moved_at": moved_at,
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT) - objects,
 		"memory": OS.get_static_memory_usage() - memory,
-		"private": _private_bytes() - private_bytes if private_bytes >= 0 else -1,
+		"private": private_now - private_bytes,
+		"private_read": private_bytes >= 0 and private_now >= 0,
 	}
 
 
@@ -249,7 +252,7 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 	if OS.is_debug_build():
 		checks.expect_eq(watched.memory, control.memory, "values that hold still allocate nothing beyond the control")
 	# The native allocations the engine's memory does not count; left out quietly where Counters does not run.
-	if watched.private >= 0 and control.private >= 0:
+	if watched.private_read and control.private_read:
 		checks.expect(watched.private <= control.private + PRIVATE_PAGE_BYTES, "values that hold still grow the "
 				+ "process's private bytes no more than the control (%d, control %d)" % [watched.private, control.private])
 	_hide_boards(boards, &"still")
