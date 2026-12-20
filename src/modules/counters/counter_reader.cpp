@@ -1,7 +1,6 @@
 #include "modules/counters/counter_reader.h"
 
 #include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/variant/char_string.hpp>
 #include <godot_cpp/variant/string.hpp>
 
@@ -10,10 +9,6 @@
 namespace gubbins::counters {
 
 namespace {
-
-std::int64_t ticks_usec() {
-	return static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
-}
 
 /// `text` into `wide`, its room kept.
 void assign_wide(std::wstring &wide, const godot::String &text) {
@@ -72,7 +67,7 @@ void CounterReader::refresh(std::int64_t now_usec) {
 	}
 	request_.adapter_name = request_adapter_.name;
 	request_.adapter_vendor = request_adapter_.vendor;
-	worker_.ask();
+	worker_.ask(now_usec);
 }
 
 void CounterReader::shut_down() {
@@ -88,7 +83,6 @@ void CounterReader::read(CounterReading &reading) {
 	reading.forget(ALL_COUNTERS & ~request_.mask);
 	platform_.read(request_, reading);
 	discard_.apply(request_.mask, reading);
-	reading.taken_at_usec = ticks_usec();
 }
 
 } // namespace gubbins::counters

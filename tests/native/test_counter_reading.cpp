@@ -134,7 +134,6 @@ struct FailingRead {
 		reading.fail(CounterId::GPU_LOAD, CounterReason::NO_ADAPTER_MATCH);
 		reading.fail(CounterId::MACHINE_CPU, CounterReason::CALL_FAILED, -2'147'481'648);
 		reading.set(CounterId::PROCESS_RESIDENT, 4'096.0);
-		reading.taken_at_usec = 1;
 	}
 };
 
@@ -142,7 +141,7 @@ struct FailingRead {
 
 TEST_CASE("reasons and statuses survive the handover from the worker") {
 	gubbins::logic::WorkerReading<CounterReading, FailingRead> reader(1'000'000, FailingRead{});
-	REQUIRE(reader.ask());
+	REQUIRE(reader.ask(0));
 	reader.wait_finished();
 	REQUIRE(reader.claim());
 	const CounterReading &reading = reader.in_force();
@@ -151,5 +150,4 @@ TEST_CASE("reasons and statuses survive the handover from the worker") {
 	CHECK(reading[CounterId::MACHINE_CPU].status == -2'147'481'648);
 	CHECK(reading[CounterId::PROCESS_RESIDENT].value == doctest::Approx(4'096.0));
 	CHECK(reading[CounterId::PROCESS_CPU].reason == CounterReason::NOT_READ_YET); // never read
-	CHECK(reading.taken_at_usec == 1);
 }

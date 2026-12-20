@@ -10,9 +10,9 @@
 namespace gubbins::counters {
 
 /// The one reader of the machine's and the process's counters: a worker thread of its own (`logic::WorkerReading`)
-/// reads the platform at most once a second, and only the counters some reader holds, so nothing is read, and no
-/// thread started, while no counter figure is held. The main thread's: a feed holds its counters while its reader
-/// holds it, and its sample claims the finished reading and asks for the next; it never waits for a read.
+/// reads the platform once a second (`logic::ReadSchedule`), and only the counters some reader holds, so nothing is
+/// read, and no thread started, while no counter figure is held. The main thread's: a feed holds its counters while its
+/// reader holds it, and its sample claims the finished reading and asks for the next; it never waits for a read.
 ///
 /// A counter whose hold begins reads not read yet until a reading of it arrives, and a rate's first reading after
 /// that is never shown (`RateDiscard`); a counter let go by its last holder reads not read yet.

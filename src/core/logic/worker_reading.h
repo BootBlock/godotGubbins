@@ -7,23 +7,50 @@
 
 namespace gubbins::logic {
 
-/// When the next read is due: at most one in flight, and none until the reading in force has aged past the interval.
+/// When the next read is due: at most one in flight, and one an interval on a schedule kept to the asks, measured from
+/// when each read was asked for (never from when it finished, which comes later by the read's own time). An ask up to
+/// an eighth of an interval either side of the schedule keeps it, so an asker that samples once an interval (a board
+/// at the reading's rate), whose frames land a little either side, gets a read at each sample rather than at every
+/// other, and its jitter never makes the schedule drift. An ask outside that (a pause, nothing asked for a while, or a
+/// caller that asks before it is due) starts the schedule afresh from then. So reads come once an interval while asked
+/// for, and never less than three quarters of one apart.
 class ReadSchedule {
 public:
-	explicit constexpr ReadSchedule(std::int64_t interval_usec) : interval_usec_(interval_usec) {}
+	explicit constexpr ReadSchedule(std::int64_t interval_usec) :
+			interval_usec_(interval_usec > 0 ? interval_usec : 0), slack_usec_(interval_usec_ / SLACK_PARTS) {}
 
-	/// Whether a read should start at `now_usec`, given the reading in force was taken at `taken_at_usec` (below zero
-	/// for none).
-	bool due(std::int64_t now_usec, std::int64_t taken_at_usec) const {
-		return !in_flight_ && (taken_at_usec < 0 || now_usec - taken_at_usec >= interval_usec_);
+	/// Whether a read should start at `now_usec`: none in flight, and none asked yet or the schedule's next read
+	/// within the slack.
+	bool due(std::int64_t now_usec) const {
+		return !in_flight_ && (!asked_ || now_usec >= next_usec_ - slack_usec_);
 	}
 
-	void started() { in_flight_ = true; }
+	/// A read was asked for at `now_usec`: one is in flight, and the next is due an interval after the schedule's
+	/// (kept where the ask was within its slack) or after the ask.
+	void started(std::int64_t now_usec) {
+		const bool on_schedule = asked_ && now_usec >= next_usec_ - slack_usec_ && now_usec <= next_usec_ + slack_usec_;
+		next_usec_ = (on_schedule ? next_usec_ : now_usec) + interval_usec_;
+		asked_ = true;
+		in_flight_ = true;
+	}
 	void finished() { in_flight_ = false; }
 	bool in_flight() const { return in_flight_; }
+	/// Forgets every ask: the next is due at once.
+	void reset() {
+		in_flight_ = false;
+		asked_ = false;
+		next_usec_ = 0;
+	}
 
 private:
+	/// The slack either side of the schedule, as a part of the interval.
+	static constexpr std::int64_t SLACK_PARTS = 8;
+
 	std::int64_t interval_usec_;
+	std::int64_t slack_usec_;
+	/// When the next read is due on the schedule, once one was asked for.
+	std::int64_t next_usec_ = 0;
+	bool asked_ = false;
 	bool in_flight_ = false;
 };
 
@@ -33,12 +60,12 @@ private:
 ///
 /// The asker owns the reading in force; the worker writes the next into a slot of its own and publishes it by a done
 /// flag (release), which the asker claims (acquire), so neither ever waits on a lock. At most one read is in flight:
-/// an ask while one is coalesces into it. A read is due once the reading in force aged past the interval (its
-/// `taken_at_usec`, set by the read, below zero for none). The worker is started by the first ask and parked between
-/// asks (an atomic wait, no timer); `stop` joins it after any read in flight.
+/// an ask while one is coalesces into it. A read is due once an interval on the schedule of the asks
+/// (`ReadSchedule`). The worker is started by the first ask and parked between asks (an atomic wait, no timer); `stop`
+/// joins it after any read in flight.
 ///
-/// `Reading` is copyable and has `std::int64_t taken_at_usec`; a claim copies the worker's slot over the reading in
-/// force, so a reading whose members keep their room keeps it. `ReadFn` is called on the worker as `read(Reading &)`
+/// `Reading` is copyable; a claim copies the worker's slot over the reading in force, so a reading whose members keep
+/// their room keeps it. `ReadFn` is called on the worker as `read(Reading &)`
 /// and fills the slot, which keeps what the last read left in it (its buffers' room).
 ///
 /// Everything but the read itself is the asker's: one thread asks, claims and stops. What the asker writes before an
@@ -64,16 +91,16 @@ public:
 		return true;
 	}
 
-	/// Whether a read is due at `now_usec`: none in flight, and the reading in force aged past the interval.
-	bool due(std::int64_t now_usec) const { return schedule_.due(now_usec, in_force_.taken_at_usec); }
+	/// Whether a read is due at `now_usec`: none in flight, and the schedule's next read come (`ReadSchedule`).
+	bool due(std::int64_t now_usec) const { return schedule_.due(now_usec); }
 
-	/// Asks the worker for a read, starting it at the first ask; false, and nothing asked, while one is in flight (the
-	/// ask coalesces into it).
-	bool ask() {
+	/// Asks the worker for a read at `now_usec`, starting it at the first ask; false, and nothing asked, while one is
+	/// in flight (the ask coalesces into it).
+	bool ask(std::int64_t now_usec) {
 		if (schedule_.in_flight()) {
 			return false;
 		}
-		schedule_.started();
+		schedule_.started(now_usec);
 		if (!worker_.joinable()) {
 			stopping_.store(false, std::memory_order_relaxed);
 			worker_ = std::thread(&WorkerReading::run, this);
@@ -88,7 +115,7 @@ public:
 	bool refresh(std::int64_t now_usec) {
 		const bool claimed = claim();
 		if (due(now_usec)) {
-			ask();
+			ask(now_usec);
 		}
 		return claimed;
 	}
@@ -121,7 +148,7 @@ public:
 			worker_.join();
 		}
 		asked_.store(false, std::memory_order_relaxed);
-		schedule_.finished();
+		schedule_.reset();
 		in_force_ = Reading{};
 		from_worker_ = Reading{};
 		done_.store(false, std::memory_order_relaxed);

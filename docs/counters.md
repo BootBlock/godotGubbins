@@ -38,13 +38,14 @@ adapter's name and vendor are compared and never shown, exported or stored.
 ## The reader
 
 One reader serves every board and rule. It starts its worker thread at the first read of a held
-counter and reads only the counters held, at most once a second; while nothing holds a counter it
-reads nothing and costs nothing. The main thread never waits for a read: a board's sample claims the
-finished reading and asks for the next. A counter whose hold begins reads nothing until its first
-reading arrives, and a rate's first reading after its hold begins (whose span began before it) is
-dropped, so a rate shows one to two seconds after it is first held. A system library (Windows) or a
-file (Linux) is opened at the first read that needs it and kept open between reads; the worker's
-buffers keep their size.
+counter and reads only the counters held, once a second, a second after the last read was asked for
+(never after it finished, so a board that samples once a second gets a reading at each sample);
+while nothing holds a counter it reads nothing and costs nothing. The main thread never waits for a
+read: a board's sample claims the finished reading and asks for the next. A counter whose hold
+begins reads nothing until its first reading arrives, and a rate's first reading after its hold
+begins (whose span began before it) is dropped, so a rate shows one to two seconds after it is first
+held. A system library (Windows) or a file (Linux) is opened at the first read that needs it and
+kept open between reads; the worker's buffers keep their size.
 
 `GubbinsCounters` answers for a counter from any script: `get_ids()`, `get_value(id)` (NAN where it
 has no value), `is_available(id)`, `get_reason(id)` (the reason's text, translated) and

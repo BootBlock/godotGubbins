@@ -83,8 +83,6 @@ struct CounterValue {
 /// One reading of every counter: each a value, or NAN with why it has none.
 struct CounterReading {
 	std::array<CounterValue, COUNTER_COUNT> values{};
-	/// When it was taken (`Time.get_ticks_usec`), or below zero for none.
-	std::int64_t taken_at_usec = -1;
 
 	const CounterValue &operator[](CounterId id) const { return values[index_of(id)]; }
 

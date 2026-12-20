@@ -11,9 +11,11 @@ namespace gubbins {
 /// headroom, page file included, so it can pass the physical memory; never a measure of the RAM in use).
 ///
 /// `OS.get_memory_info` asks the platform on each call (measured on Windows at 0.15 to 0.43 ms a call on the main
-/// thread), so a read runs on a reader thread of the library's own, at most once a second, started by the first ask
-/// after the reading in force aged past that. An ask takes the last finished reading: it never waits for a read in flight, only
-/// claims one the worker has already finished. A reading is so at most about one interval of its readers old. Until
+/// thread), so a read runs on a reader thread of the library's own, once a second while it is asked for: an ask
+/// starts one where a second has passed since the last was asked for (`logic::ReadSchedule`, which keeps an asker that
+/// reads once a second to a read each time). An ask takes the last finished reading: it never waits for a read in
+/// flight, only claims one the worker has already finished. A reading is so at most about one interval of its readers
+/// old. Until
 /// the first read has finished every figure is `UNKNOWN`. A worker thread that needs the physical memory once calls
 /// `physical_now`, which pays the platform's call where it is.
 class GubbinsMachineMemory : public godot::Object {
@@ -25,7 +27,7 @@ protected:
 public:
 	/// A figure not read yet, or that the platform does not give.
 	static constexpr int64_t UNKNOWN = -1;
-	/// The least time between two reads, in microseconds.
+	/// The interval between two reads, in microseconds (`logic::ReadSchedule`).
 	static constexpr int64_t READ_INTERVAL_USEC = 1'000'000;
 
 	/// The machine's physical memory in bytes, or `UNKNOWN` before the first reading. The main thread.
