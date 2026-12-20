@@ -156,12 +156,13 @@ constexpr long MORE_DATA = 1;
 /// A PDH array call as Microsoft documents it: a size of 0 is answered with the size needed; a short buffer that is
 /// not empty with a size that is wrong (here half the room given); a buffer with room is filled. The instances can
 /// grow between calls: by `growth` bytes after the first call that asks the size, or after each where they keep
-/// growing.
+/// growing; or fall to `needed_after_short` bytes (where not 0) once a short buffer was given.
 struct FakeArray {
 	std::uint32_t needed = 0;
 	std::uint32_t growth = 0;
 	bool keeps_growing = false;
 	int buffer_calls = 0;
+	std::uint32_t needed_after_short = 0;
 
 	long operator()(std::uint32_t &bytes, std::uint64_t *buffer) {
 		if (bytes == 0 && buffer == nullptr) {
@@ -175,6 +176,9 @@ struct FakeArray {
 		++buffer_calls;
 		if (bytes < needed) {
 			bytes /= 2;
+			if (needed_after_short != 0) {
+				needed = needed_after_short;
+			}
 			return MORE_DATA;
 		}
 		bytes = needed;
@@ -205,6 +209,11 @@ TEST_CASE("an array buffer never shrinks, and a size that keeps growing gives up
 	FakeArray small{ 16, 0, false, 0 };
 	CHECK(read_growing_array(items, MORE_DATA, 3, small) == FILLED);
 	CHECK(items.size() == 64);
+	// The instances fall below the room between the short call and the size's: the room is kept for the next reading.
+	std::vector<std::uint64_t> kept(8);
+	FakeArray fell{ 100, 0, false, 0, 40 };
+	CHECK(read_growing_array(kept, MORE_DATA, 3, fell) == FILLED);
+	CHECK(kept.size() == 8);
 	std::vector<std::uint64_t> chased;
 	FakeArray runaway{ 8, 4'096, true, 0 };
 	CHECK(read_growing_array(chased, MORE_DATA, 3, runaway) == MORE_DATA);
