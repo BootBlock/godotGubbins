@@ -177,6 +177,8 @@ private:
 	bool apply_theme();
 	/// Lets a theme the game gave the view reach its preview, which takes the host's otherwise.
 	void share_theme();
+	/// Gives the view the host's theme again once a theme change has reached its children.
+	void retheme();
 	void show_detail();
 	/// Writes the metadata line of the finding the detail shows.
 	void write_detail_meta();
@@ -233,6 +235,8 @@ private:
 	bool show_background_ = true;
 	/// Set while it gives itself the host's theme, so the theme change that makes rewords once, after.
 	bool theming_self_ = false;
+	/// Set while a `retheme` waits for the end of the frame's theme change.
+	bool retheme_due_ = false;
 	/// Set until its texts are first written, and when the host, language or theme changed while hidden, so it rewords
 	/// when next shown.
 	bool reword_due_ = true;

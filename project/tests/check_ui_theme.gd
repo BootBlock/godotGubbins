@@ -158,8 +158,15 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(view.theme == chosen, "a theme the game set on a %s is kept" % view.get_class())
 	for view in views:
 		view.theme = null
+	await tree.process_frame
+	for view in views:
 		checks.expect(view.theme == host.suite_theme(),
 				"a shown %s takes the host's theme again when the game clears its own" % view.get_class())
+		if view.get_child_count(true) > 0:
+			var child := view.get_child(0, true) as Control
+			checks.expect(child.get_theme_font_size(&"font_size", &"Label") ==
+					host.suite_theme().get_font_size(&"font_size", &"Label"),
+					"and the controls inside a %s take it too" % view.get_class())
 	# A copy of the shipped theme (a scene saved with it, a duplicated view) is still the suite's, not the game's.
 	var copies: Array[Control] = []
 	for view in views:
@@ -175,7 +182,7 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(copy.theme == host.suite_theme(),
 				"a %s that wears a copy of the shipped theme follows the host" % copy.get_class())
 	if not views.is_empty() and views[0] is GubbinsFindingsView:
-		_check_preview_theme(checks, views[0], host)
+		await _check_preview_theme(checks, views[0], host)
 	game.queue_free()
 	GubbinsHost.install(previous)
 	await tree.process_frame
@@ -208,7 +215,17 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 			preview.get_ok_button().get_theme_font_size(&"font_size") == game_size,
 			"a theme the game set on a findings view reaches its preview")
 	view.theme = null
+	await view.get_tree().process_frame
 	checks.expect(preview.theme == host.suite_theme(), "an open preview takes the host's theme when the game's goes")
+	var game_label := Theme.new()
+	game_label.set_font_size(&"font_size", &"Label", game_size)
+	preview.theme = game_label
+	preview.theme = null
+	await view.get_tree().process_frame
+	var size_label := preview.find_child("Size", true, false) as Label
+	checks.expect(preview.theme == host.suite_theme() and size_label.get_theme_font_size(&"font_size") ==
+			host.suite_theme().get_font_size(&"font_size", &"Label"),
+			"an open preview and its controls take the host's theme again when the game clears its own")
 	host.palette = load(PALETTES[0])
 	checks.expect(preview.theme == host.suite_theme(), "an open preview follows a changed host")
 	view.theme = Theme.new()

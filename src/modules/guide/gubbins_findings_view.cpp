@@ -174,9 +174,11 @@ void GubbinsFindingsView::_notification(int p_what) {
 			update_activity(true);
 			break;
 		case NOTIFICATION_THEME_CHANGED:
-			// A theme the game set and then cleared gives way to the host's again.
-			if (!theming_self_ && active_ && host_.is_valid()) {
-				apply_theme();
+			// A theme the game set and then cleared gives way to the host's again, after the engine has finished
+			// handing the cleared theme down to the children (a theme set now would be undone for them).
+			if (!theming_self_ && active_ && host_.is_valid() && !retheme_due_) {
+				retheme_due_ = true;
+				callable_mp(this, &GubbinsFindingsView::retheme).call_deferred();
 			}
 			share_theme();
 			[[fallthrough]];
@@ -345,6 +347,14 @@ bool GubbinsFindingsView::apply_theme() {
 	const bool changed = theme_.apply(*this, *host_.ptr());
 	theming_self_ = false;
 	return changed;
+}
+
+void GubbinsFindingsView::retheme() {
+	retheme_due_ = false;
+	if (active_ && apply_theme()) {
+		share_theme();
+		reword();
+	}
 }
 
 void GubbinsFindingsView::share_theme() {

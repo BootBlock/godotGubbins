@@ -76,6 +76,8 @@ private:
 	void apply_theme();
 	/// Follows the host's colours and theme while the dialog is open.
 	void on_host_changed();
+	/// Takes the host's theme again once a theme change has reached its children.
+	void retheme();
 	/// Writes every text of its own, in the host's language, and its colours.
 	void retext();
 	void show_prompt();
@@ -94,6 +96,8 @@ private:
 	bool theme_inherited_ = false;
 	/// Set while it gives itself a theme, so the theme change that makes is not taken for the game's.
 	bool theming_self_ = false;
+	/// Set while a `retheme` waits for the end of the frame's theme change.
+	bool retheme_due_ = false;
 	std::array<godot::Color, ROLE_MAX> colours_{};
 	godot::Ref<godot::SystemFont> monospace_;
 	/// The file name of the bundle being written, or empty.

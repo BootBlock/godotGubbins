@@ -57,7 +57,8 @@ to the host's again) and when the host emits `changed` (a game calls `notify_cha
 colours change; setting `palette`, `ui_theme` or `use_project_theme` emits it). An open prompt
 preview follows the host too. In the editor the suite gives its controls no theme, so a scene
 saved there holds none of it; a copy of the shipped theme (from an older scene, or a duplicated
-control) is still known as the suite's. Nothing is done in a frame: a hidden control does nothing, and the shipped theme is
+control) is still known as the suite's. A game that builds a theme of its own from a copy of the
+shipped one removes its `gubbins_shipped` metadata, so that the suite takes it as the game's. Nothing is done in a frame: a hidden control does nothing, and the shipped theme is
 painted once a host change and shared by every control.
 
 ```gdscript
