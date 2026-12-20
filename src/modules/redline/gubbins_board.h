@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/style_box.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
@@ -78,6 +79,9 @@ public:
 	/// A diagnostic: the canvas items it draws with now (its background, its glyph batches' layers, an item for each
 	/// piece of text a batch cannot draw, one a graph, and a subclass's own). Text that batches adds none.
 	int64_t get_draw_item_count() const;
+	/// A diagnostic: for each graph in view, how many of its newest samples it holds back and how far it has scrolled
+	/// into them since its last draw, as pairs (lag, scroll).
+	godot::PackedInt32Array get_graph_scrolls() const;
 
 	/// The size of its text and spacing, as a share of the theme's.
 	void set_ui_scale(float scale);
@@ -139,6 +143,8 @@ protected:
 	/// The space between its edge and what it draws, at its UI scale: the left content margin of its type's `panel`
 	/// style box in the theme (one margin for every side), else `default_padding`.
 	float padding() const { return scaled(padding_); }
+	/// Scrolls each graph in view on by the samples taken since it was drawn (one instance parameter a graph).
+	void scroll_graphs();
 	/// Just before the board starts working: a subclass sets its items (`set_items`), so the first build is the only one.
 	virtual void on_activating() {}
 	/// After the rows are built: a subclass makes its own items.
@@ -248,6 +254,8 @@ private:
 	/// The marks of the graph being drawn, by how far before its newest sample each lies.
 	std::vector<std::uint32_t> mark_ago_;
 	std::int64_t catalogue_revision_ = -1;
+	/// The rows that are graphs, which scroll each frame.
+	std::vector<std::uint32_t> graph_rows_;
 
 	draw::TextStyle style_;
 	std::array<godot::Color, ROLE_MAX> colours_{};

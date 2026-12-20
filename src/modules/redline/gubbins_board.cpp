@@ -60,6 +60,7 @@ void GubbinsBoard::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_text_writes"), &GubbinsBoard::get_text_writes);
 	ClassDB::bind_method(D_METHOD("get_row_count"), &GubbinsBoard::get_row_count);
 	ClassDB::bind_method(D_METHOD("get_draw_item_count"), &GubbinsBoard::get_draw_item_count);
+	ClassDB::bind_method(D_METHOD("get_graph_scrolls"), &GubbinsBoard::get_graph_scrolls);
 	ClassDB::bind_method(D_METHOD("set_ui_scale", "scale"), &GubbinsBoard::set_ui_scale);
 	ClassDB::bind_method(D_METHOD("get_ui_scale"), &GubbinsBoard::get_ui_scale);
 	ClassDB::bind_method(D_METHOD("set_probes", "probes"), &GubbinsBoard::set_probes);
@@ -149,6 +150,9 @@ void GubbinsBoard::update_activity(bool leaving) {
 		hold_figures();
 		for (RateGroup &group : groups_) {
 			group.clock.reset();
+		}
+		for (const std::uint32_t index : graph_rows_) {
+			rows_[index].graph.restart();
 		}
 		set_process(true);
 	} else {
@@ -303,9 +307,11 @@ void GubbinsBoard::build() {
 	// A layer of samples a graph, the array made again only when the count changed.
 	graphs_.set_layers(graphs);
 	std::uint32_t layer = 0;
-	for (Row &row : rows_) {
-		if (row.kind() == FigureKind::GRAPH) {
-			row.graph.create(parent, DRAW_GRAPHS, graphs_, layer++);
+	graph_rows_.clear();
+	for (std::size_t index = 0; index < rows_.size(); ++index) {
+		if (rows_[index].kind() == FigureKind::GRAPH) {
+			rows_[index].graph.create(parent, DRAW_GRAPHS, graphs_, layer++);
+			graph_rows_.push_back(static_cast<std::uint32_t>(index));
 		}
 	}
 	for (std::size_t index = 0; index < rows_.size(); ++index) {
@@ -359,6 +365,18 @@ int64_t GubbinsBoard::get_draw_item_count() const {
 	return count + own_draw_item_count();
 }
 
+godot::PackedInt32Array GubbinsBoard::get_graph_scrolls() const {
+	godot::PackedInt32Array scrolls;
+	for (const std::uint32_t index : graph_rows_) {
+		const Row &row = rows_[index];
+		if (row.in_view) {
+			scrolls.push_back(row.graph.lag());
+			scrolls.push_back(row.graph.scroll());
+		}
+	}
+	return scrolls;
+}
+
 void GubbinsBoard::hold_figures() {
 	const godot::Viewport *viewport = get_viewport();
 	hold_.hold(viewport != nullptr ? viewport->get_viewport_rid() : godot::RID());
@@ -395,6 +413,7 @@ void GubbinsBoard::_process(double p_delta) {
 		}
 		refresh_next(group, group.spread.take(start, frame_usec), reading);
 	}
+	scroll_graphs();
 	on_worked(start, frame_usec);
 	if (relayout_) {
 		relayout_ = false;
@@ -513,6 +532,7 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	frame.budget = static_cast<float>(row.budget);
 	mark_hitches(row, *sampler, frame.series_count > 0 ? frame.series[0]->count() : 0);
 	frame.marks = mark_ago_;
+	frame.newest = sampler->totals().frames;
 	row.graph.draw(frame);
 	if (row.value.show_value(frame.top, logic::ValueUnit::MILLISECONDS, 0, colours_[ROLE_TEXT_MUTED], style_,
 				row.rect.size.x)) {
@@ -541,6 +561,20 @@ void GubbinsBoard::mark_hitches(Row &row, const GubbinsSampler &sampler, std::si
 	}
 }
 
+void GubbinsBoard::scroll_graphs() {
+	const GubbinsSampler *sampler = hold_.sampler();
+	if (sampler == nullptr) {
+		return;
+	}
+	const std::int64_t newest = sampler->totals().frames;
+	for (const std::uint32_t index : graph_rows_) {
+		Row &row = rows_[index];
+		if (row.in_view) {
+			row.graph.scroll_to(newest);
+		}
+	}
+}
+
 std::int64_t GubbinsBoard::mark_at(const Row &row, const godot::Vector2 &position) const {
 	constexpr float REACH_PX = 3.0f;
 	constexpr auto SAMPLES = static_cast<float>(draw::GraphMaterial::SAMPLES);
@@ -550,9 +584,10 @@ std::int64_t GubbinsBoard::mark_at(const Row &row, const godot::Vector2 &positio
 			position.y < row.rect.position.y + line_height_ || position.y >= row.rect.get_end().y) {
 		return -1;
 	}
-	// The sample under the point, as the shader lays them out: the newest at the right edge.
-	const float ago = SAMPLES - 1.0f - std::floor(local_x / width * SAMPLES);
-	const float reach = std::max(1.0f, std::ceil(scaled(REACH_PX) * SAMPLES / width));
+	// The sample under the point, as the shader lays them out: `lag` held back, scrolled `scroll` into them.
+	const auto shown = std::max(1.0f, SAMPLES - static_cast<float>(row.graph.lag()));
+	const float ago = SAMPLES - 1.0f - (std::floor(local_x / width * shown) + static_cast<float>(row.graph.scroll()));
+	const float reach = std::max(1.0f, std::ceil(scaled(REACH_PX) * shown / width));
 	std::int64_t nearest = -1;
 	float nearest_by = reach + 1.0f;
 	for (const std::int64_t frame : row.marks) {

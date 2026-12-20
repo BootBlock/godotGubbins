@@ -7,7 +7,8 @@
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
 ## row again instead of its glyph batch; a board whose glyph layers pile up as it is restyled (text that keeps a layer
 ## of an old font size drawn); a font the batch cannot draw (MSDF) that leaves its rows undrawn; and a panel whose
-## minimum width leaves out its footer, so the footer's label runs into its costs.
+## minimum width leaves out its footer, so the footer's label runs into its costs; and a graph that moves only when it
+## is drawn (by every sample since its last draw at once), or whose lag grows by the frames it was hidden.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -38,6 +39,11 @@ const FOOTER_KEY := &"Panel cost, mean and worst"
 const LONG_FOOTER := "The panel's own cost a frame, its mean and its worst over the last ten seconds"
 ## A footer cost as wide as a slow frame's: the footer shows each cost in milliseconds to three places.
 const FOOTER_COST := "88.888 ms"
+## The frame rate the graph scroll check runs at, so a graph's draws are some frames apart; the frames it watches the
+## scroll over; and the frames it hides the panel for, more than any lag a graph may hold (a quarter of its samples).
+const SCROLL_FPS := 60
+const SCROLL_FRAMES := 60
+const SCROLL_HIDDEN_FRAMES := 240
 
 
 ## A host that translates the footer's label to `LONG_FOOTER` and keeps every other key.
@@ -114,6 +120,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_restyle(checks, tree)
 	await _check_msdf_fallback(checks, tree)
 	await _check_footer_fits(checks, tree)
+	await _check_graph_scroll(checks, tree)
 
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
@@ -498,3 +505,36 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	panel.free()
 	overlay.free()
 	GubbinsFigures.unregister_source(&"off")
+
+
+## A shown panel's graphs scroll between their draws: each holds some of its newest samples back and moves into them a
+## frame at a time, not by every sample since its last draw at once. A panel hidden and shown again starts its graphs
+## afresh, so the frames it was hidden do not grow their lag.
+func _check_graph_scroll(checks: Checks, tree: SceneTree) -> void:
+	var max_fps := Engine.max_fps
+	Engine.max_fps = SCROLL_FPS
+	var panel := GubbinsPanelView.new()
+	panel.size = Vector2(420, 1200)
+	tree.root.add_child(panel)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var scrolls := panel.get_graph_scrolls()
+	checks.expect(scrolls.size() >= 2, "the shown Overview shows a graph")
+	var seen := {}
+	for frame in SCROLL_FRAMES:
+		await tree.process_frame
+		scrolls = panel.get_graph_scrolls()
+		if scrolls.size() >= 2:
+			seen[scrolls[1]] = true
+	var lag := scrolls[0] if scrolls.size() >= 2 else 0
+	checks.expect(lag > 0, "a shown graph holds samples back to scroll into (lag %d)" % lag)
+	checks.expect(seen.size() >= 3, "a shown graph scrolls between its draws (%d scroll steps seen)" % seen.size())
+	panel.visible = false
+	await Checks.frames(tree, SCROLL_HIDDEN_FRAMES)
+	panel.visible = true
+	await Checks.frames(tree, SCROLL_FRAMES)
+	scrolls = panel.get_graph_scrolls()
+	var shown_lag := scrolls[0] if scrolls.size() >= 2 else -1
+	checks.expect(shown_lag >= 0 and shown_lag < SCROLL_HIDDEN_FRAMES / 2, "a graph shown again does not grow its "
+			+ "lag by the frames it was hidden (%d before, %d after)" % [lag, shown_lag])
+	panel.free()
+	Engine.max_fps = max_fps

@@ -46,6 +46,9 @@ struct GraphFrame {
 	/// The samples marked, each by how many samples before the newest it is (0 the newest); one past what the graph
 	/// holds is not drawn.
 	std::span<const std::uint32_t> marks;
+	/// How many samples the series had taken when these were read (the sampler's frame count), so the graph can
+	/// scroll on by one each frame until it is drawn again.
+	std::int64_t newest = 0;
 };
 
 /// The one material every graph of a view draws with, so the engine draws them in one batch: the samples of every
@@ -102,11 +105,26 @@ public:
 	void set_size(const godot::Vector2 &size) { size_ = size; }
 	const godot::Vector2 &size() const { return size_; }
 	void move_to(const godot::Vector2 &position) { item_.move_to(position); }
-	void set_visible(bool visible) { item_.set_visible(visible); }
+	void set_visible(bool visible) {
+		if (visible && !visible_) {
+			restart();
+		}
+		visible_ = visible;
+		item_.set_visible(visible);
+	}
+	/// Forgets when it was last drawn, so the samples taken while it was hidden or idle do not grow its lag.
+	void restart() { drawn_newest_ = 0; }
 	bool exists() const { return item_.exists(); }
 
 	/// Draws `frame`.
 	void draw(const GraphFrame &frame);
+	/// Scrolls the graph on to `newest` samples taken, one sample a frame between draws, by an instance parameter of
+	/// its item alone: nothing is uploaded or recorded again. The graph shows its samples `lag` behind the newest, so
+	/// it has samples to scroll into until its next draw; a draw that comes later than that holds it at the newest.
+	void scroll_to(std::int64_t newest);
+	/// How many of the newest samples it holds back, and how far it has scrolled into them since its last draw.
+	std::int32_t lag() const { return lag_; }
+	std::int32_t scroll() const { return scroll_; }
 
 private:
 	CanvasItem item_;
@@ -124,6 +142,12 @@ private:
 		bool set = false;
 	};
 	ShownParams shown_{};
+	/// The samples taken when it was last drawn; its lag (grown to the most samples seen between two draws, plus a
+	/// quarter); and its scroll, each as last sent.
+	std::int64_t drawn_newest_ = 0;
+	std::int32_t lag_ = 0;
+	std::int32_t scroll_ = 0;
+	bool visible_ = true;
 };
 
 } // namespace gubbins::draw

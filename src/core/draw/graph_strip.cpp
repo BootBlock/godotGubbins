@@ -32,6 +32,8 @@ instance uniform float top = 1.0;
 instance uniform float budget = -1.0;
 instance uniform float grid_step = 0.0;
 instance uniform vec2 size_px = vec2(1.0);
+instance uniform int lag = 0;
+instance uniform int scroll = 0;
 uniform vec4 series_colours[3] : source_color;
 uniform vec4 fill_colour : source_color;
 uniform vec4 budget_colour : source_color;
@@ -55,10 +57,14 @@ float span_peak(int s, int first, int last) {
 }
 
 void fragment() {
+	// The graph shows `width - lag` samples, `scroll` of the held-back newest ones in: one more each frame between
+	// two draws, so it moves on smoothly rather than by every sample since the last draw at once.
 	int width = textureSize(samples, 0).x;
-	float per_px = float(width) / size_px.x;
-	int first = clamp(int(floor(UV.x * float(width))), 0, width - 1);
-	int last = clamp(int(ceil((UV.x * size_px.x + 1.0) * per_px)) - 1, first, min(first + 7, width - 1));
+	int shown = max(width - lag, 1);
+	int shift = clamp(scroll, 0, lag);
+	float per_px = float(shown) / size_px.x;
+	int first = clamp(int(floor(UV.x * float(shown))) + shift, 0, width - 1);
+	int last = clamp(int(ceil((UV.x * size_px.x + 1.0) * per_px)) - 1 + shift, first, min(first + 7, width - 1));
 	float height_px = (1.0 - UV.y) * size_px.y;
 	float px_per_unit = size_px.y / max(top, 1e-6);
 	vec4 colour = background_colour;
@@ -122,6 +128,8 @@ struct GraphShader {
 	godot::StringName budget{ "budget" };
 	godot::StringName grid_step{ "grid_step" };
 	godot::StringName size_px{ "size_px" };
+	godot::StringName lag{ "lag" };
+	godot::StringName scroll{ "scroll" };
 	godot::StringName series_colours{ "series_colours" };
 	godot::StringName fill_colour{ "fill_colour" };
 	godot::StringName budget_colour{ "budget_colour" };
@@ -228,6 +236,9 @@ void GraphStrip::create(const godot::RID &parent, std::int32_t draw_index, Graph
 	material_ = &material;
 	layer_ = layer;
 	shown_ = ShownParams{};
+	drawn_newest_ = 0;
+	lag_ = 0;
+	scroll_ = 0;
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_set_draw_index(item_.rid(), draw_index);
 	server->canvas_item_set_material(item_.rid(), material.rid());
@@ -288,6 +299,30 @@ void GraphStrip::draw(const GraphFrame &frame) {
 		server->canvas_item_add_rect(item, godot::Rect2(godot::Vector2(), size_), godot::Color(1.0f, 1.0f, 1.0f, 1.0f));
 	}
 	shown_ = ShownParams{ series_count, frame.stacked, frame.top, budget, frame.grid_step, size_, true };
+	// The lag grows to the most samples seen between two draws, plus a quarter for a draw a little late, so the graph
+	// always has samples to scroll into; at most a quarter of what it holds.
+	const std::int64_t between = drawn_newest_ > 0 ? frame.newest - drawn_newest_ : 0;
+	drawn_newest_ = frame.newest;
+	constexpr std::int64_t MOST_LAG = GraphMaterial::SAMPLES / 4;
+	if (between > lag_) {
+		lag_ = static_cast<std::int32_t>(std::min(between + between / 4 + 1, MOST_LAG));
+		server->canvas_item_set_instance_shader_parameter(item, names.lag, static_cast<int64_t>(lag_));
+	}
+	scroll_ = -1;
+	scroll_to(frame.newest);
+}
+
+void GraphStrip::scroll_to(std::int64_t newest) {
+	if (!item_.exists() || !shown_.set) {
+		return;
+	}
+	const auto scroll = static_cast<std::int32_t>(std::clamp<std::int64_t>(newest - drawn_newest_, 0, lag_));
+	if (scroll == scroll_) {
+		return;
+	}
+	scroll_ = scroll;
+	godot::RenderingServer::get_singleton()->canvas_item_set_instance_shader_parameter(item_.rid(),
+			graph_shader().get().scroll, static_cast<int64_t>(scroll_));
 }
 
 } // namespace gubbins::draw
