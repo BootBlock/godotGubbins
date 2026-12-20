@@ -29,11 +29,13 @@ The machine's RAM is the core's (`machine_in_use`, `machine_available`), not rep
 shipped full layout shows every counter under the heading `heading.counters` at the foot of its
 Memory tab; a board reads them only while that tab is shown.
 
-The adapter is the one the engine renders with. On Windows it is found among DXGI's by its name
-(`RenderingServer.get_video_adapter_name()`); on Linux the graphics device
-(`/sys/class/drm/card<n>/device`) is the lowest-numbered of the engine's adapter's vendor
-(`get_video_adapter_vendor()`), or, where none is, the lowest-numbered that has a counter's file. The
-adapter's name and vendor are compared and never shown, exported or stored.
+The adapter is the one the engine renders with, and never a guess. On Windows it is the one adapter
+of DXGI's with the engine's adapter's name (`RenderingServer.get_video_adapter_name()`); on Linux the
+graphics device (`/sys/class/drm/card<n>/device`) is the one card of the engine's adapter's vendor
+(`get_video_adapter_vendor()`). Where none matches, or more than one does (two cards of one model on
+Windows; an integrated and a discrete GPU of one vendor on Linux, or a software renderer, whose
+vendor is no card's), the adapter's counters have no value and say why. The adapter's name and
+vendor are compared and never shown, exported or stored.
 
 ## The reader
 
@@ -67,10 +69,10 @@ A reason's text never names a path, a device or the adapter.
 | `REASON_INTERFACE_MISSING` | The library lacks a function or an interface the read needs. |
 | `REASON_COUNTER_MISSING` | The system has no such performance counter. |
 | `REASON_CALL_FAILED` | A call of the platform failed; its status is kept. |
-| `REASON_NO_ADAPTER_MATCH` | No adapter of DXGI's has the engine's adapter's name (never a guess). |
+| `REASON_NO_ADAPTER_MATCH` | No adapter of DXGI's, or more than one, has the engine's adapter's name (never a guess). |
 | `REASON_NO_RENDERING_ADAPTER` | The engine renders with no adapter (it runs headless). |
 | `REASON_DRIVER_GIVES_NONE` | The driver gives no such figure (a Linux driver other than amdgpu has no `gpu_busy_percent`; a driver whose `fdinfo` gives no video memory). |
-| `REASON_NO_DRM_DEVICE` | No graphics device of the kernel's is the engine's. |
+| `REASON_NO_DRM_DEVICE` | No graphics device of the kernel's, or more than one, is of the engine's adapter's vendor, or that vendor is no card's (a software renderer); never a guess. |
 | `REASON_FILE_UNREADABLE` | A file of the system's that holds it could not be read; its errno is kept. |
 | `REASON_PARSE_FAILED` | A file of the system's was not in the form expected. |
 | `REASON_NOT_ON_PLATFORM` | The platform has no such measure (Linux's video memory budget). |
@@ -89,14 +91,16 @@ window's and one page.
 
 ## The proofs
 
-- The readings and their reasons through the worker's handover, the holds counted per counter, the
-  rates' first reading dropped, the processor shares (zero time, a counter run backwards, the
-  logical processors, the clamp), Windows' GPU Engine instances (parsed, summed per engine, the
-  busiest taken, another adapter's ignored; a load read after a failed read is the new read's; the
-  instances' buffer grown only to the size PDH gives when asked with no buffer), and the texts of
-  Linux's files: a process's name with spaces and `)`, a missing `smaps_rollup` field, a text a
-  full buffer cut short, a DRM client open through two files, the vendors' names
-  (`tests/native/test_counter_reading.cpp`, `test_worker_reading.cpp`, `test_cpu_share.cpp`,
+- The readings and their reasons through the worker's handover, the reads' schedule (a read at each
+  sample of a board that samples once a second), the holds counted per counter, the rates' first
+  reading dropped, the processor shares (zero time, a counter run backwards, the logical processors,
+  the clamp), Windows' GPU Engine instances (parsed, summed per engine, the busiest taken, another
+  adapter's ignored; a load read after a failed read is the new read's; the instances' buffer grown
+  only to the size PDH gives when asked with no buffer), the engine's adapter chosen only where it
+  alone has the engine's name, and the texts of Linux's files: a process's name with spaces and `)`,
+  a missing `smaps_rollup` field, a text a full buffer cut short, a DRM client open through two
+  files, the vendors' names, the graphics device chosen only where it alone is of the engine's
+  vendor (`tests/native/test_counter_reading.cpp`, `test_worker_reading.cpp`, `test_cpu_share.cpp`,
   `test_gpu_engine_instances.cpp`, `test_proc_text.cpp`).
 - The checks (`project/tests/check_counters.gd`), on Windows and on Linux in CI: the bindings and
   every counter listed; nothing read and no worker started while nothing is held; held through a

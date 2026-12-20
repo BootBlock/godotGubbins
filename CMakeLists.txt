@@ -145,6 +145,7 @@ add_library(
     src/modules/counters/logic/cpu_share.h
     src/modules/counters/logic/gpu_engines.cpp
     src/modules/counters/logic/gpu_engines.h
+    src/modules/counters/logic/only_match.h
     src/modules/counters/logic/proc_text.cpp
     src/modules/counters/logic/proc_text.h
 )

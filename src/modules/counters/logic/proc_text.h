@@ -6,6 +6,8 @@
 #include <string_view>
 #include <vector>
 
+#include "modules/counters/logic/only_match.h"
+
 namespace gubbins::counters {
 
 /// The texts Linux's `/proc` and `/sys` files hold, read without the engine or the platform: the Linux reader reads
@@ -97,6 +99,31 @@ private:
 /// "AMD", "NVIDIA", "Intel", or OpenGL's "NVIDIA Corporation", "Intel Open Source Technology Center"), by a word of it,
 /// or nothing for a name it does not know (a software renderer's).
 std::optional<std::uint32_t> pci_vendor_of(std::wstring_view vendor);
+
+/// The kernel's graphics device the engine renders with, chosen as the cards are walked (`/sys/class/drm/card<n>`):
+/// the one card whose PCI vendor is the engine's adapter's. None where the engine's vendor is not known (a software
+/// renderer's), where no card is of it, or where more than one is (an integrated and a discrete GPU of one vendor): a
+/// device's files name no adapter the engine's name could be matched with, so a choice among several would be a guess.
+class DrmCardChoice {
+public:
+	/// A choice for the engine's adapter vendor `engine_vendor` (`RenderingServer.get_video_adapter_vendor`).
+	explicit DrmCardChoice(std::wstring_view engine_vendor) : wanted_(pci_vendor_of(engine_vendor)) {}
+
+	/// Whether the engine's vendor is one a card can be of: where not, no walk can choose one.
+	bool knows_vendor() const { return wanted_.has_value(); }
+	/// Offers the card `card`, whose device's `vendor` file holds `vendor` (nothing where it could not be read).
+	void offer(long card, std::optional<std::int64_t> vendor) {
+		if (wanted_.has_value() && vendor.has_value() && *vendor == static_cast<std::int64_t>(*wanted_)) {
+			match_.match(card);
+		}
+	}
+	/// The chosen card's number, or nothing.
+	std::optional<long> chosen() const { return match_.chosen(); }
+
+private:
+	std::optional<std::uint32_t> wanted_;
+	OnlyMatch<long> match_;
+};
 
 /// The last part of a path (`../../../0000:03:00.0` gives `0000:03:00.0`), a view into it.
 std::string_view path_leaf(std::string_view path);

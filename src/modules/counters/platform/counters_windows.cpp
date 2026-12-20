@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,7 @@
 
 #include "modules/counters/logic/cpu_share.h"
 #include "modules/counters/logic/gpu_engines.h"
+#include "modules/counters/logic/only_match.h"
 
 namespace gubbins::counters {
 
@@ -296,8 +298,9 @@ private:
 	std::vector<PDH_FMT_COUNTERVALUE_ITEM_W> items_;
 };
 
-/// The graphics adapter the engine renders with, found among DXGI's by its name: its video memory interface, its
-/// LUID (which the engines' instances name) and its dedicated memory.
+/// The graphics adapter the engine renders with, found among DXGI's by its name: the one adapter of that name, never a
+/// guess between two (`OnlyMatch`; two cards of one model have the same name, and the engine names no other mark of
+/// its adapter). Its video memory interface, its LUID (which the engines' instances name) and its dedicated memory.
 class DxgiAdapter {
 public:
 	/// Finds the adapter the engine names `name` at the first call for that name; false (with why in `outcome`)
@@ -312,25 +315,32 @@ public:
 		if (factory_ == nullptr && !open_factory()) {
 			return false;
 		}
+		OnlyMatch<UINT> match;
 		ComPtr<IDXGIAdapter1> candidate;
 		for (UINT index = 0; SUCCEEDED(factory_->EnumAdapters1(index, candidate.ReleaseAndGetAddressOf())); ++index) {
 			DXGI_ADAPTER_DESC1 description{};
-			if (FAILED(candidate->GetDesc1(&description)) || !same_adapter_name(description.Description, name)) {
-				continue;
+			if (SUCCEEDED(candidate->GetDesc1(&description)) && same_adapter_name(description.Description, name)) {
+				match.match(index);
 			}
-			const HRESULT result = candidate.As(&adapter_);
-			if (FAILED(result)) {
-				outcome.fail(CounterReason::INTERFACE_MISSING, static_cast<std::int64_t>(result));
-				return false;
-			}
-			luid_ = AdapterLuid{ static_cast<std::uint32_t>(description.AdapterLuid.HighPart),
-				description.AdapterLuid.LowPart };
-			dedicated_ = static_cast<std::int64_t>(description.DedicatedVideoMemory);
-			outcome.succeed();
-			return true;
 		}
-		outcome.fail(CounterReason::NO_ADAPTER_MATCH, 0);
-		return false;
+		const std::optional<UINT> chosen = match.chosen();
+		DXGI_ADAPTER_DESC1 description{};
+		// The adapters can change between the walk and here: the chosen one is taken again, and still the engine's.
+		if (!chosen.has_value() || FAILED(factory_->EnumAdapters1(*chosen, candidate.ReleaseAndGetAddressOf())) ||
+				FAILED(candidate->GetDesc1(&description)) || !same_adapter_name(description.Description, name)) {
+			outcome.fail(CounterReason::NO_ADAPTER_MATCH, 0);
+			return false;
+		}
+		const HRESULT result = candidate.As(&adapter_);
+		if (FAILED(result)) {
+			outcome.fail(CounterReason::INTERFACE_MISSING, static_cast<std::int64_t>(result));
+			return false;
+		}
+		luid_ = AdapterLuid{ static_cast<std::uint32_t>(description.AdapterLuid.HighPart),
+			description.AdapterLuid.LowPart };
+		dedicated_ = static_cast<std::int64_t>(description.DedicatedVideoMemory);
+		outcome.succeed();
+		return true;
 	}
 
 	/// The adapter's local video memory in use by this process and its budget, into `reading` where `mask` asks.

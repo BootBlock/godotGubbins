@@ -4,8 +4,9 @@
 // field of another unit taken as KiB; a missing smaps_rollup field read as 0 rather than unknown; the machine's total
 // counting the guests twice, or a /proc/stat with too few fields, or a per-processor line, read as the machine's; a
 // sysfs number misread in hexadecimal or without its line; one DRM client open through two files counted twice, or a
-// client of another device counted, or no client's video memory read as 0; DRM sizes in KiB or MiB not scaled; and
-// the engine's vendor's name matched to the wrong PCI vendor, or a name of none matched to one.
+// client of another device counted, or no client's video memory read as 0; DRM sizes in KiB or MiB not scaled; the
+// engine's vendor's name matched to the wrong PCI vendor, or a name of none matched to one; and a graphics device
+// guessed: another vendor's card, any card for a vendor not known, or one of two cards of the engine's vendor.
 #include <doctest/doctest.h>
 
 #include <cstddef>
@@ -18,6 +19,7 @@
 #include "modules/counters/logic/proc_text.h"
 
 using gubbins::counters::drm_memory_bytes;
+using gubbins::counters::DrmCardChoice;
 using gubbins::counters::DrmClient;
 using gubbins::counters::DrmVramSum;
 using gubbins::counters::find_keyed_number;
@@ -244,4 +246,30 @@ TEST_CASE("a path's leaf is its last part") {
 	CHECK(path_leaf("0000:03:00.0") == OURS);
 	CHECK(path_leaf("/sys/devices/pci0000:00/0000:03:00.0/") == OURS);
 	CHECK(path_leaf("").empty());
+}
+
+TEST_CASE("the engine's device is the one card of its vendor") {
+	DrmCardChoice amd(L"AMD");
+	REQUIRE(amd.knows_vendor());
+	amd.offer(0, 0x10DE); // an NVIDIA card first
+	amd.offer(1, 0x1002);
+	amd.offer(2, std::nullopt); // a device whose vendor could not be read (simpledrm)
+	CHECK(amd.chosen() == 1L);
+}
+
+TEST_CASE("two cards of the engine's vendor, or none, choose no device") {
+	DrmCardChoice apu_and_discrete(L"AMD");
+	apu_and_discrete.offer(0, 0x1002); // the integrated GPU
+	apu_and_discrete.offer(1, 0x1002); // the discrete GPU the game may render with
+	CHECK_FALSE(apu_and_discrete.chosen().has_value());
+	DrmCardChoice intel(L"Intel");
+	intel.offer(0, 0x1002);
+	CHECK_FALSE(intel.chosen().has_value()); // never the lowest card with a counter's file
+}
+
+TEST_CASE("a vendor not known (a software renderer's) chooses no device") {
+	DrmCardChoice software(L"Mesa");
+	CHECK_FALSE(software.knows_vendor());
+	software.offer(0, 0x1002);
+	CHECK_FALSE(software.chosen().has_value());
 }

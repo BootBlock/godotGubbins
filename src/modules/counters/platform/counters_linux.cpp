@@ -16,7 +16,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -169,9 +168,9 @@ std::optional<long> card_number(const char *name) {
 	return number;
 }
 
-/// The kernel's graphics device the engine renders with (`/sys/class/drm/card<n>/device`): the lowest-numbered card
-/// of the engine's adapter's vendor, or where none is, the lowest-numbered with a counter's file. Its folder and the
-/// files read every second are kept open; its PCI address names its clients in `fdinfo`.
+/// The kernel's graphics device the engine renders with (`/sys/class/drm/card<n>/device`): the one card of the engine's
+/// adapter's vendor (`DrmCardChoice`), never a guess among several. Its folder and the files read every second are
+/// kept open; its PCI address names its clients in `fdinfo`.
 class DrmDevice {
 public:
 	DrmDevice() = default;
@@ -188,54 +187,40 @@ public:
 		forget();
 		tried_ = true;
 		found_for_.assign(vendor);
+		reason = CounterReason::NO_DRM_DEVICE;
+		status = 0;
+		DrmCardChoice choice(vendor);
+		if (!choice.knows_vendor()) {
+			return false;
+		}
 		DIR *cards = opendir(DRM_CLASS);
 		if (cards == nullptr) {
-			reason = CounterReason::NO_DRM_DEVICE;
 			status = errno_now();
 			return false;
 		}
-		const std::optional<std::uint32_t> wanted = pci_vendor_of(vendor);
-		Candidate of_vendor;
-		Candidate with_file;
+		// Room for any entry's name (at most 255 characters) and the folder after it.
+		std::array<char, sizeof(dirent::d_name) + 8> path{};
 		while (const dirent *entry = readdir(cards)) {
 			const std::optional<long> number = card_number(entry->d_name);
-			// A card numbered past the vendor's found is never chosen.
-			if (!number.has_value() || of_vendor.better_than(*number)) {
+			if (!number.has_value()) {
 				continue;
 			}
-			// Room for any entry's name (at most 255 characters) and the folder after it.
-			std::array<char, sizeof(dirent::d_name) + 8> path{};
 			std::snprintf(path.data(), path.size(), "%s/device", entry->d_name);
 			const int device = openat(dirfd(cards), path.data(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 			if (device < 0) {
 				continue;
 			}
 			const FileText vendor_text = read_once(device, "vendor", buffer);
-			const std::optional<std::int64_t> card_vendor =
-					vendor_text.read() ? parse_sysfs_number(vendor_text.text) : std::nullopt;
-			const bool matches = wanted.has_value() && card_vendor.has_value() &&
-					*card_vendor == static_cast<std::int64_t>(*wanted);
-			const bool has_file = faccessat(device, GPU_BUSY_FILE, R_OK, 0) == 0 ||
-					faccessat(device, VRAM_TOTAL_FILE, R_OK, 0) == 0;
-			Candidate *slot = matches ? &of_vendor : (has_file ? &with_file : nullptr);
-			if (slot == nullptr || slot->better_than(*number)) {
-				close(device);
-				continue;
-			}
-			slot->take(*number, device, dirfd(cards), path.data());
+			close(device);
+			choice.offer(*number, vendor_text.read() ? parse_sysfs_number(vendor_text.text) : std::nullopt);
+		}
+		const std::optional<long> chosen = choice.chosen();
+		if (chosen.has_value()) {
+			std::snprintf(path.data(), path.size(), "card%ld/device", *chosen);
+			open_device(dirfd(cards), path.data());
 		}
 		closedir(cards);
-		Candidate &chosen = of_vendor.folder >= 0 ? of_vendor : with_file;
-		if (chosen.folder < 0) {
-			reason = CounterReason::NO_DRM_DEVICE;
-			status = 0;
-			return false;
-		}
-		std::swap(folder_, chosen.folder);
-		pdev_ = chosen.pdev;
-		reason = CounterReason::AVAILABLE;
-		status = 0;
-		return true;
+		return folder_ >= 0;
 	}
 
 	/// The device's counters of `mask` into `reading`: its busiest engine and its video memory, and the video memory
@@ -273,37 +258,19 @@ public:
 	std::int64_t status = 0;
 
 private:
-	/// A card found while the devices are walked: its number, its device's folder open, and its PCI address.
-	struct Candidate {
-		long number = -1;
-		int folder = -1;
-		std::string pdev;
-
-		Candidate() = default;
-		~Candidate() {
-			if (folder >= 0) {
-				close(folder);
-			}
+	/// Opens the chosen card's device folder, its link `path` under the folder `cards`, and reads its PCI address.
+	void open_device(int cards, const char *path) {
+		folder_ = openat(cards, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+		if (folder_ < 0) {
+			status = errno_now();
+			return;
 		}
-		Candidate(const Candidate &) = delete;
-		Candidate &operator=(const Candidate &) = delete;
-
-		/// Whether this is a card numbered below `other`.
-		bool better_than(long other) const { return folder >= 0 && number < other; }
-
-		/// Takes the card `card` whose device's folder is open as `device` (its link `path` under the folder `cards`).
-		void take(long card, int device, int cards, const char *path) {
-			if (folder >= 0) {
-				close(folder);
-			}
-			number = card;
-			folder = device;
-			std::array<char, 256> link{};
-			const ssize_t length = readlinkat(cards, path, link.data(), link.size() - 1);
-			pdev.assign(length > 0 ? path_leaf(std::string_view(link.data(), static_cast<std::size_t>(length))) :
-									 std::string_view());
-		}
-	};
+		std::array<char, 256> link{};
+		const ssize_t length = readlinkat(cards, path, link.data(), link.size() - 1);
+		pdev_.assign(length > 0 ? path_leaf(std::string_view(link.data(), static_cast<std::size_t>(length))) :
+								  std::string_view());
+		reason = CounterReason::AVAILABLE;
+	}
 
 	/// The one-number file `name` of the device into `reading`'s `id`, a percent clamped to 0 to 100.
 	void read_number(KeptFile &file, const char *name, CounterId id, TextBuffer &buffer, CounterReading &reading) {

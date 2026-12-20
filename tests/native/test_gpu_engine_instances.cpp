@@ -4,14 +4,16 @@
 // engines counted; a malformed name counted as an engine; no instance of the adapter read as 0 % rather than unknown;
 // a load past 100 % unclamped; the engine's adapter matched by a different name, or any adapter matched by an empty
 // one; a GPU load that keeps an earlier read's failure after a read that succeeded (the slot the worker reads into
-// keeps its last reasons); and an array buffer grown to the size PDH answers for a short buffer, which is unreliable,
-// or shrunk.
+// keeps its last reasons); an array buffer grown to the size PDH answers for a short buffer, which is unreliable, or
+// shrunk; and the engine's adapter guessed where two adapters have its name.
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "modules/counters/logic/gpu_engines.h"
@@ -24,6 +26,7 @@ using gubbins::counters::EngineArrayRead;
 using gubbins::counters::EngineArrayStatus;
 using gubbins::counters::GpuEngineInstance;
 using gubbins::counters::GpuEngineLoad;
+using gubbins::counters::OnlyMatch;
 using gubbins::counters::parse_gpu_engine_instance;
 using gubbins::counters::put_gpu_load;
 using gubbins::counters::read_growing_array;
@@ -205,4 +208,33 @@ TEST_CASE("an array buffer never shrinks, and a size that keeps growing gives up
 	FakeArray runaway{ 8, 4'096, true, 0 };
 	CHECK(read_growing_array(chased, MORE_DATA, 3, runaway) == MORE_DATA);
 	CHECK(runaway.buffer_calls == 2); // the first call had no buffer
+}
+
+namespace {
+
+/// The index of the one adapter of `adapters` the engine names `engine`, as DXGI's are walked, or nothing.
+std::optional<std::size_t> adapter_named(std::initializer_list<std::wstring_view> adapters, std::wstring_view engine) {
+	OnlyMatch<std::size_t> match;
+	std::size_t index = 0;
+	for (const std::wstring_view adapter : adapters) {
+		if (same_adapter_name(adapter, engine)) {
+			match.match(index);
+		}
+		++index;
+	}
+	return match.chosen();
+}
+
+} // namespace
+
+TEST_CASE("the engine's adapter is the one of its name, and none where two share it") {
+	CHECK(adapter_named({ L"Intel(R) UHD Graphics 770", L"NVIDIA GeForce RTX 4070", L"Microsoft Basic Render Driver" },
+				  L"NVIDIA GeForce RTX 4070") == std::size_t{ 1 });
+	// Two cards of one model: the engine's name cannot tell which it renders with.
+	CHECK_FALSE(adapter_named({ L"NVIDIA GeForce RTX 4070", L"NVIDIA GeForce RTX 4070" }, L"NVIDIA GeForce RTX 4070")
+						.has_value());
+	CHECK_FALSE(adapter_named({ L"AMD Radeon RX 7800 XT" }, L"NVIDIA GeForce RTX 4070").has_value());
+	OnlyMatch<int> none;
+	CHECK(none.matches() == 0);
+	CHECK_FALSE(none.chosen().has_value());
 }
