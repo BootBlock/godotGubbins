@@ -22,7 +22,8 @@ class GubbinsHost;
 ///
 /// A reader declares its figures (`begin`, then `need` for each) and then `hold`s: what they need is taken, and what
 /// they no longer need is let go, so a reader that declares again while it holds keeps what it still needs (the
-/// sampler's history, a source left shown). `release` lets everything go.
+/// sampler's history, a source left shown, a family's measurement: the old feeds stay held until the new are).
+/// `release` lets everything go.
 class FigureHold {
 public:
 	FigureHold() = default;
@@ -35,17 +36,19 @@ public:
 	void set_probes(const godot::Ref<GubbinsProbes> &probes);
 	const godot::Ref<GubbinsProbes> &probes() const { return probes_; }
 
-	/// Starts declaring the figures afresh: forgets what the last ones needed and drops their feeds. What it holds
-	/// stays held until the next `hold` or `release`.
+	/// Starts declaring the figures afresh: forgets what the last ones needed and puts their feeds aside. What it holds
+	/// stays held until the next `hold` or `release`, its feeds with it, so a feed's own holds (the counters it reads,
+	/// the cost scopes' recording) never drop to none between two declarations.
 	void begin();
 	/// Declares `figure`: what reading it needs, its source and, for a family's figure, its family's feed (made on its
 	/// family's first figure, built through `host`, and told of the figure), which it answers (null for any other
-	/// figure). A feed lives until the next `begin`.
+	/// figure). A feed is read until the next `begin`, and lives until the `hold` or `release` after it.
 	FigureFeed *need(const Figure &figure, const GubbinsHost &host);
 
 	/// Holds what the declared figures need, the render time measured on `viewport` (none where it is not valid), and
-	/// lets go of what they no longer need. Each feed is told it is held (`FigureFeed::set_held`); a reader that did not
-	/// hold restarts each feed, so a span it was not held for never counts.
+	/// lets go of what they no longer need. Each feed is told it is held (`FigureFeed::set_held`) before the feeds
+	/// put aside by `begin` are let go and dropped; a reader that did not hold restarts each feed, so a span it was not
+	/// held for never counts.
 	void hold(const godot::RID &viewport);
 	/// Lets go of everything it holds, each feed told first.
 	void release();
@@ -64,6 +67,8 @@ private:
 	void hold_sampler(bool held);
 	void hold_census(bool held);
 	void hold_render_time(const godot::RID &viewport);
+	/// Lets go of the feeds put aside and drops them.
+	void drop_retiring();
 
 	godot::Ref<GubbinsProbes> probes_;
 	godot::Ref<GubbinsSampler> sampler_;
@@ -73,6 +78,9 @@ private:
 	/// The sources it holds shown: those of the last `hold`.
 	std::vector<godot::Ref<GubbinsSource>> shown_;
 	std::vector<std::unique_ptr<FigureFeed>> feeds_;
+	/// The feeds a `begin` put aside while they were held: held until the next `hold` holds their successors, or the
+	/// next `release`.
+	std::vector<std::unique_ptr<FigureFeed>> retiring_;
 	bool needs_sampler_ = false;
 	bool needs_render_time_ = false;
 	bool needs_census_ = false;

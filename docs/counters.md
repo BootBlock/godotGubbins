@@ -102,10 +102,11 @@ window's and one page.
   every counter listed; nothing read and no worker started while nothing is held; held through a
   panel, the process's processor use and memory read above 0 within five seconds, the machine's read
   or explained, and the adapter's counters headless each with its reason; the resident memory within
-  a tenth of the operating system's own tool's (`tasklist` on Windows, `ps -o rss=` on Linux); no
-  read once the last holder lets go; a process's processor time read, and an unreadable one
-  explained; no reason that names the adapter or a system path; and, run with Counters switched off
-  (CI's counters-off run), that nothing is read, no worker starts and every counter says why.
+  a tenth of the operating system's own tool's (`tasklist` on Windows, `ps -o rss=` on Linux); the
+  process's counters still read the moment their panel rebuilds; no read once the last holder lets
+  go; a process's processor time read, and an unreadable one explained; no reason that names the
+  adapter or a system path; and, run with Counters switched off (CI's counters-off run), that
+  nothing is read, no worker starts and every counter says why.
 - Not yet proven: the processor, GPU and video memory figures against the operating system's own
   tools (Task Manager or `typeperf` on Windows, `top` and `radeontop` on Linux) on a real GPU, which
   needs a windowed run on that hardware.

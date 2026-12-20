@@ -1,12 +1,13 @@
 ## Counters: the machine's and the process's counters. The regressions each check catches: the class, a method or a
 ## counter's id not registered, or a counter missing from the figure catalogue; the worker started, or a read made,
-## while no counter is held; a held counter that never gets a value (the process's processor time, private and
-## resident memory) or reads 0; the machine's processor use neither read nor explained; a GPU or video memory figure
-## that reads a number, or no reason, on a run with no rendering adapter (on Linux, a budget of video memory read at
-## all); reads that go on after the last holder let go, or a value shown after it; a resident memory that differs from
-## the operating system's own tool (tasklist, ps) by more than a tenth; another process's processor time unread, or an unreadable one with no reason; a reason that names the
-## graphics adapter or a system path; and the switched-off module, which must read nothing, start no worker and say
-## why for every counter.
+## while no counter is held; a held counter that never gets a value (the process's processor time, private and resident
+## memory) or reads 0; the machine's processor use neither read nor explained; a GPU or video memory figure that reads a
+## number, or no reason, on a run with no rendering adapter (on Linux, a budget of video memory read at all); a held
+## counter that goes blank while its board rebuilds (its feed let go before the new one held it); reads that go on after
+## the last holder let go, or a value shown after it; a resident memory that differs from the operating system's own
+## tool (tasklist, ps) by more than a tenth; another process's processor time unread, or an unreadable one with no
+## reason; a reason that names the graphics adapter or a system path; and the switched-off module, which must read
+## nothing, start no worker and say why for every counter.
 ## Run with `-- --counters-off` (and `gubbins/modules/counters/enabled=false` in override.cfg) to check the
 ## switched-off module instead.
 extends RefCounted
@@ -100,6 +101,7 @@ func _check_held(checks: Checks, tree: SceneTree) -> void:
 	_check_reason_texts(checks)
 	if supported:
 		_check_resident(checks)
+		_check_rebuild(checks, panel)
 
 	Capture._free_board(panel)
 	started = Time.get_ticks_msec()
@@ -112,6 +114,20 @@ func _check_held(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(GubbinsCounters.get_read_count(), count, "nothing is read once the last holder lets go")
 	for id: String in IDS:
 		checks.expect(is_nan(GubbinsCounters.get_value(id)), "%s shows no value once let go" % id)
+
+
+## A board that rebuilds while it shows the counters (a new scale, theme, language or source) keeps them read: the
+## old feed holds them until the new one does, so none goes blank and no rate waits for a new span.
+func _check_rebuild(checks: Checks, panel: GubbinsBoard) -> void:
+	var read: Array[String] = []
+	for id: String in PROCESS_IDS:
+		if GubbinsCounters.is_available(id):
+			read.append(id)
+	checks.expect(not read.is_empty(), "a counter is read before its board rebuilds")
+	panel.set_ui_scale(panel.get_ui_scale())
+	for id: String in read:
+		checks.expect(GubbinsCounters.is_available(id), "%s keeps its value as its board rebuilds (%s)" % [id,
+				GubbinsCounters.get_reason(id)])
 
 
 ## The reasons `id`, an adapter's counter, may give on a run with no rendering adapter: Linux has no budget of video
