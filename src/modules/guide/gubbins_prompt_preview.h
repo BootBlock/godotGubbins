@@ -74,6 +74,8 @@ private:
 	void ensure_built();
 	/// Takes the host's theme, or leaves it to its parent's.
 	void apply_theme();
+	/// Follows the host's colours and theme while the dialog is open.
+	void on_host_changed();
 	/// Writes every text of its own, in the host's language, and its colours.
 	void retext();
 	void show_prompt();
@@ -90,6 +92,8 @@ private:
 	godot::Ref<GubbinsHost> host_;
 	UiThemeSlot theme_;
 	bool theme_inherited_ = false;
+	/// Set while it gives itself a theme, so the theme change that makes is not taken for the game's.
+	bool theming_self_ = false;
 	std::array<godot::Color, ROLE_MAX> colours_{};
 	godot::Ref<godot::SystemFont> monospace_;
 	/// The file name of the bundle being written, or empty.

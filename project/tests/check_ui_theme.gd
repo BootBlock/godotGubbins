@@ -6,8 +6,10 @@
 ## colours changed, or painted again when nothing changed; and an override order other than the host's
 ## `_suite_theme`, then its `ui_theme`, then the game's own theme when it opts in, then the shipped one. On the views:
 ## a view that does not wear the host's theme, that replaces a theme the game set on it, that restyles the game's own
-## control around it, or that keeps an old theme after the host changed; and a
-## preview that hides a theme the game set on its view, or that loses the host's when the game set none.
+## control around it, that keeps an old theme after the host changed, that does not take the host's again when the
+## game clears its own, or that takes a copy of the shipped theme (saved in a scene, or duplicated) for the game's;
+## and a preview that hides a theme the game set on its view, that loses the host's when the game set none, or that
+## does not follow a host changed while it is open.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -154,6 +156,24 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 	host.palette = load(PALETTES[0])
 	for view in views:
 		checks.expect(view.theme == chosen, "a theme the game set on a %s is kept" % view.get_class())
+	for view in views:
+		view.theme = null
+		checks.expect(view.theme == host.suite_theme(),
+				"a shown %s takes the host's theme again when the game clears its own" % view.get_class())
+	# A copy of the shipped theme (a scene saved with it, a duplicated view) is still the suite's, not the game's.
+	var copies: Array[Control] = []
+	for view in views:
+		var copy: Control = view.duplicate()
+		var saved: Control = view.duplicate()
+		saved.theme = host.suite_theme().duplicate()
+		copies.append_array([copy, saved])
+	for copy in copies:
+		game.add_child(copy)
+	await Checks.frames(tree, 2)
+	host.palette = load(PALETTES[1])
+	for copy in copies:
+		checks.expect(copy.theme == host.suite_theme(),
+				"a %s that wears a copy of the shipped theme follows the host" % copy.get_class())
 	if not views.is_empty() and views[0] is GubbinsFindingsView:
 		_check_preview_theme(checks, views[0], host)
 	game.queue_free()
@@ -179,7 +199,9 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 	if findings.is_empty():
 		return
 	var game_size := 37
-	view.theme.set_font_size(&"font_size", &"Button", game_size)
+	var game_theme := Theme.new()
+	game_theme.set_font_size(&"font_size", &"Button", game_size)
+	view.theme = game_theme
 	view.copy_prompt(findings[0])
 	var preview := view.get_preview()
 	checks.expect(preview.visible and preview.theme == null and
@@ -187,6 +209,8 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 			"a theme the game set on a findings view reaches its preview")
 	view.theme = null
 	checks.expect(preview.theme == host.suite_theme(), "an open preview takes the host's theme when the game's goes")
+	host.palette = load(PALETTES[0])
+	checks.expect(preview.theme == host.suite_theme(), "an open preview follows a changed host")
 	view.theme = Theme.new()
 	checks.expect(preview.theme == null, "an open preview leaves its theme to one the game then sets on its view")
 	var own := Theme.new()

@@ -35,7 +35,7 @@ const char *const SIGNALS_OF_A_FINDING[] = { "finding_raised", "finding_resolved
 const char *const SIGNAL_COSTS = "costs_changed";
 
 /// What joins the parts of a metadata line.
-const char *const META_SEPARATOR = "  \u00b7  ";
+const char32_t *const META_SEPARATOR = U"  \u00b7  ";
 
 /// The view's spacing, in pixels.
 constexpr float PADDING = 8.0f;
@@ -174,6 +174,10 @@ void GubbinsFindingsView::_notification(int p_what) {
 			update_activity(true);
 			break;
 		case NOTIFICATION_THEME_CHANGED:
+			// A theme the game set and then cleared gives way to the host's again.
+			if (!theming_self_ && active_ && host_.is_valid()) {
+				apply_theme();
+			}
 			share_theme();
 			[[fallthrough]];
 		case NOTIFICATION_TRANSLATION_CHANGED:
@@ -345,7 +349,7 @@ bool GubbinsFindingsView::apply_theme() {
 
 void GubbinsFindingsView::share_theme() {
 	if (preview_ != nullptr) {
-		preview_->set_theme_inherited(theme_.overridden(*this));
+		preview_->set_theme_inherited(theme_.overridden(*this, *GubbinsHost::get_installed().ptr()));
 	}
 }
 
@@ -390,10 +394,15 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.copy->connect("mouse_entered",
 			callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, static_cast<int64_t>(HOVER_COPY)));
 	row.copy->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_unhover));
-	line->add_child(row.copy);
+	row.copy->set_v_size_flags(SIZE_SHRINK_CENTER);
 	row.meta = new_text("Meta");
 	row.meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
-	body->add_child(row.meta);
+	// The title line keeps its width for the title; the metadata wraps beside the Copy button below it.
+	godot::HBoxContainer *footer = memnew(godot::HBoxContainer);
+	footer->set_name("Footer");
+	body->add_child(footer);
+	footer->add_child(row.meta);
+	footer->add_child(row.copy);
 	return row;
 }
 

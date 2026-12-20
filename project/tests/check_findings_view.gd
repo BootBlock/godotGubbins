@@ -4,11 +4,12 @@
 ## second row; a pool that makes new rows for findings it already had rows for; a view that works while hidden (holds
 ## its diagnosis, listens to it, processes frames or refreshes); a view shown again that misses what was raised while
 ## it was hidden; guidance shown that is not the selected finding's (its meaning, its links, its verify clause), a
-## detail that does not say when the selected finding was resolved or verified, or a rule with no guidance shown as if
-## it had one; a preview whose copied text is not the text it shows, whose size, token or redaction counts or cut are
-## not the builder's, whose cap is not the one the prompt was built to, or that is skipped while
-## `gubbins/prompt/preview` is on; a copy with the preview off that does not happen at once or does not say so; an
-## evidence export whose file the prompt does not then name; and, with Guide off, a view that makes or holds anything.
+## metadata line whose separator is not a middle dot, a detail that does not say when the selected finding was
+## resolved or verified, or a rule with no guidance shown as if it had one; a preview whose copied text is not the
+## text it shows, whose size, token or redaction counts or cut are not the builder's, whose cap is not the one the
+## prompt was built to, or that is skipped while `gubbins/prompt/preview` is on; a copy with the preview off that does
+## not happen at once or does not say so; an evidence export whose file the prompt does not then name; and, with Guide
+## off, a view that makes or holds anything.
 ## Run with `-- --guide-off` or `-- --diagnose-off` (and the module switched off in override.cfg) to check the
 ## switched-off view instead.
 extends RefCounted
@@ -118,7 +119,8 @@ static func _ids(view: GubbinsFindingsView) -> PackedStringArray:
 
 
 static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Control:
-	return view.get_node("%s/Row%d/Body/Line/%s" % [ROWS, row, part]) as Control
+	var line := "Footer" if part == "Copy" else "Line"
+	return view.get_node("%s/Row%d/Body/%s/%s" % [ROWS, row, line, part]) as Control
 
 
 func _check_rows(checks: Checks, tree: SceneTree) -> void:
@@ -216,6 +218,8 @@ func _check_guidance(checks: Checks, tree: SceneTree) -> void:
 
 	var gpu: GubbinsFinding = view.get_selected_finding()
 	var meta := view.get_node(body + "Meta") as Label
+	checks.expect(meta.text.begins_with("TEST-GPU-001  ·  "),
+			"the metadata line parts its facts with a middle dot (%s)" % meta.text)
 	checks.expect(not meta.text.contains("resolved at"), "a standing finding's detail names no time it was resolved")
 	_evaluate(diagnosis, {"gpu": 5.0})
 	checks.expect(gpu.is_resolved() and meta.text.contains("resolved at"),

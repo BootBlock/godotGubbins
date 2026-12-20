@@ -15,6 +15,7 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 
+#include "core/changed_signal.h"
 #include "core/gubbins_modules.h"
 #include "core/gubbins_ui_theme.h"
 #include "core/logic/redactor.h"
@@ -84,7 +85,18 @@ void GubbinsPromptPreview::_notification(int p_what) {
 	}
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED:
+			// A theme the game set and then cleared gives way to the host's again.
+			if (!theming_self_ && host_.is_valid() && is_visible()) {
+				apply_theme();
+			}
 			apply_text_font();
+			break;
+		case NOTIFICATION_VISIBILITY_CHANGED:
+			// It listens to its host only while it is open.
+			listen_to_changed(host_, callable_mp(this, &GubbinsPromptPreview::on_host_changed), is_visible());
+			break;
+		case NOTIFICATION_EXIT_TREE:
+			listen_to_changed(host_, callable_mp(this, &GubbinsPromptPreview::on_host_changed), false);
 			break;
 		case NOTIFICATION_TRANSLATION_CHANGED:
 			retext();
@@ -147,11 +159,19 @@ void GubbinsPromptPreview::set_theme_inherited(bool inherited) {
 }
 
 void GubbinsPromptPreview::apply_theme() {
+	theming_self_ = true;
 	if (theme_inherited_) {
 		theme_.withdraw(*this);
 	} else {
 		theme_.apply(*this, *host_.ptr());
 	}
+	theming_self_ = false;
+}
+
+void GubbinsPromptPreview::on_host_changed() {
+	apply_theme();
+	colours_ = host_->role_colours();
+	retext();
 }
 
 void GubbinsPromptPreview::apply_text_font() {
@@ -179,7 +199,8 @@ void GubbinsPromptPreview::open(const godot::Ref<GubbinsEvidence> &evidence, con
 	// A bundle still being written for an earlier finding is no longer this dialog's business.
 	exporting_ = godot::String();
 	export_->set_disabled(false);
-	host_ = GubbinsHost::get_installed();
+	rebind_changed(host_, GubbinsHost::get_installed(), callable_mp(this, &GubbinsPromptPreview::on_host_changed),
+			is_visible());
 	apply_theme();
 	colours_ = host_->role_colours();
 	retext();

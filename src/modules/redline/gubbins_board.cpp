@@ -105,8 +105,14 @@ void GubbinsBoard::_notification(int p_what) {
 			update_activity(true);
 			break;
 		case NOTIFICATION_THEME_CHANGED:
-			// A theme it gives itself while it reads a changed host is built once, by the reader.
+			// A theme it gives itself while it reads a changed host is built once, by the reader. A theme the game set
+			// and then cleared gives way to the host's again.
 			if (!theming_self_) {
+				if (active_) {
+					theming_self_ = true;
+					theme_.apply(*this, *GubbinsHost::get_installed().ptr());
+					theming_self_ = false;
+				}
 				rebuild();
 			}
 			break;

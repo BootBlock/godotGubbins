@@ -52,9 +52,12 @@ The theme goes on the suite's control alone, so nothing of the game's own UI is 
 the game set on one of the suite's controls itself is the game's choice and is never replaced. One
 set on a findings view reaches its prompt preview too.
 
-A control asks when it is shown and when the host emits `changed` (a game calls
-`notify_changed` when its colours change; setting `palette`, `ui_theme` or `use_project_theme`
-emits it). Nothing is done in a frame: a hidden control does nothing, and the shipped theme is
+A control asks when it is shown, when its own theme changes (a theme the game clears gives way
+to the host's again) and when the host emits `changed` (a game calls `notify_changed` when its
+colours change; setting `palette`, `ui_theme` or `use_project_theme` emits it). An open prompt
+preview follows the host too. In the editor the suite gives its controls no theme, so a scene
+saved there holds none of it; a copy of the shipped theme (from an older scene, or a duplicated
+control) is still known as the suite's. Nothing is done in a frame: a hidden control does nothing, and the shipped theme is
 painted once a host change and shared by every control.
 
 ```gdscript

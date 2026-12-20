@@ -102,6 +102,9 @@ godot::Ref<godot::Theme> GubbinsHost::get_default_ui_theme() const {
 		default_ui_theme_painted_ = true;
 		default_ui_theme_ = GubbinsUiTheme::paint(load_if_exists<godot::Theme>(GubbinsUiTheme::DEFAULT_PATH),
 				godot::Ref<GubbinsHost>(const_cast<GubbinsHost *>(this)));
+		if (default_ui_theme_.is_valid()) {
+			default_ui_theme_->set_meta(GubbinsUiTheme::SHIPPED_META, true);
+		}
 	}
 	return default_ui_theme_;
 }

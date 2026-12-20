@@ -32,6 +32,9 @@ public:
 	static constexpr const char *DEFAULT_PATH = "res://addons/gubbins/themes/ui_default.tres";
 	/// The metadata of a theme that binds its colours to palette roles.
 	static constexpr const char *ROLES_META = "gubbins_roles";
+	/// The metadata that marks the shipped theme a host painted, so a copy of it (saved in a scene, or taken by
+	/// `Node.duplicate`) is still known as the suite's and never taken for a theme the game chose.
+	static constexpr const char *SHIPPED_META = "gubbins_shipped";
 
 	/// The type variations the suite's controls take, which the shipped theme styles. A theme without one leaves that
 	/// control to its base type (a `Label` or a `PanelContainer`), so a game's theme need not know them.
