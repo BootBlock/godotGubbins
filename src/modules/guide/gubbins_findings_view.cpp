@@ -39,6 +39,8 @@ const char32_t *const META_SEPARATOR = U"  \u00b7  ";
 
 /// The view's spacing, in pixels.
 constexpr float PADDING = 8.0f;
+/// The theme type whose `panel` style box draws the view's background and sets the space inside its edge.
+constexpr const char *TYPE_NAME = "GubbinsFindingsView";
 /// The least height of the list and of the guidance, so neither closes up in a short view.
 constexpr float PANE_MIN_HEIGHT = 96.0f;
 /// The precision a cost is shown with.
@@ -195,7 +197,11 @@ void GubbinsFindingsView::_notification(int p_what) {
 			break;
 		case NOTIFICATION_DRAW:
 			if (show_background_ && content_ != nullptr) {
-				draw_rect(godot::Rect2(godot::Vector2(), get_size()), colours_[ROLE_BACKGROUND]);
+				if (frame_.is_valid()) {
+					draw_style_box(frame_, godot::Rect2(godot::Vector2(), get_size()));
+				} else {
+					draw_rect(godot::Rect2(godot::Vector2(), get_size()), colours_[ROLE_BACKGROUND]);
+				}
 			}
 			break;
 		default:
@@ -273,12 +279,7 @@ void GubbinsFindingsView::build() {
 
 	content_ = new_column("Content");
 	content_->set_anchors_preset(PRESET_FULL_RECT);
-	for (const godot::Side side : { godot::SIDE_LEFT, godot::SIDE_TOP }) {
-		content_->set_offset(side, PADDING);
-	}
-	for (const godot::Side side : { godot::SIDE_RIGHT, godot::SIDE_BOTTOM }) {
-		content_->set_offset(side, -PADDING);
-	}
+	place_content();
 	content_->connect("minimum_size_changed", callable_mp(this, &GubbinsFindingsView::on_content_resized));
 	add_child(content_, false, INTERNAL_MODE_FRONT);
 
@@ -416,8 +417,22 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	return row;
 }
 
+void GubbinsFindingsView::place_content() {
+	frame_ = has_theme_stylebox("panel", TYPE_NAME) ? get_theme_stylebox("panel", TYPE_NAME) :
+													 godot::Ref<godot::StyleBox>();
+	for (const godot::Side side : { godot::SIDE_LEFT, godot::SIDE_TOP, godot::SIDE_RIGHT, godot::SIDE_BOTTOM }) {
+		margins_[side] = frame_.is_valid() ? frame_->get_content_margin(side) : PADDING;
+	}
+	content_->set_offset(godot::SIDE_LEFT, margins_[godot::SIDE_LEFT]);
+	content_->set_offset(godot::SIDE_TOP, margins_[godot::SIDE_TOP]);
+	content_->set_offset(godot::SIDE_RIGHT, -margins_[godot::SIDE_RIGHT]);
+	content_->set_offset(godot::SIDE_BOTTOM, -margins_[godot::SIDE_BOTTOM]);
+	update_minimum_size();
+}
+
 void GubbinsFindingsView::reword() {
 	reword_due_ = false;
+	place_content();
 	colours_ = host_->role_colours();
 	++wording_;
 	const GubbinsHost &host = *host_.ptr();
@@ -855,7 +870,9 @@ void GubbinsFindingsView::on_content_resized() {
 }
 
 godot::Vector2 GubbinsFindingsView::_get_minimum_size() const {
-	return content_ != nullptr ? content_->get_combined_minimum_size() + godot::Vector2(PADDING, PADDING) * 2.0f :
+	return content_ != nullptr ? content_->get_combined_minimum_size() +
+					godot::Vector2(margins_[godot::SIDE_LEFT] + margins_[godot::SIDE_RIGHT],
+							margins_[godot::SIDE_TOP] + margins_[godot::SIDE_BOTTOM]) :
 								 godot::Vector2();
 }
 

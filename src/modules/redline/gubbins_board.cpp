@@ -214,7 +214,12 @@ godot::Ref<GubbinsPins> GubbinsBoard::get_pins() const {
 void GubbinsBoard::draw_background(const godot::Vector2 &size, bool shown) {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_clear(background_.rid());
-	if (shown) {
+	if (!shown) {
+		return;
+	}
+	if (frame_.is_valid()) {
+		frame_->draw(background_.rid(), godot::Rect2(godot::Vector2(), size));
+	} else {
 		server->canvas_item_add_rect(background_.rid(), godot::Rect2(godot::Vector2(), size), colour(ROLE_BACKGROUND));
 	}
 }
@@ -236,6 +241,9 @@ void GubbinsBoard::read_host() {
 	style_.set(get_theme_font("font"),
 			std::max(1, static_cast<int32_t>(
 								std::lround(static_cast<float>(get_theme_font_size("font_size")) * ui_scale_))));
+	const godot::StringName type = get_class();
+	frame_ = has_theme_stylebox("panel", type) ? get_theme_stylebox("panel", type) : godot::Ref<godot::StyleBox>();
+	padding_ = frame_.is_valid() ? frame_->get_content_margin(godot::SIDE_LEFT) : default_padding();
 	line_height_ = style_.font.is_valid() ? static_cast<float>(style_.font->get_height(style_.size)) : 0.0f;
 	// Measured the way the values are drawn, so the column fits them exactly.
 	value_width_ = style_.value_width(WIDEST_VALUE);

@@ -125,6 +125,11 @@ them leaves the control to its base type, so a game's theme need not know them.
 | `GubbinsBadgeBad`, `GubbinsBadgeWarning`, `GubbinsBadgeGood`, `GubbinsBadgeAccent`, `GubbinsBadgeMuted` | `Label` | a status badge in that role's colour |
 | `GubbinsPromptText` | `TextEdit` | the prompt preview's text, in JetBrains Mono |
 
+Each of the suite's own roots draws its background with the `panel` style box of its own type,
+`GubbinsFindingsView`, `GubbinsPanelView` or `GubbinsOverlay`, and keeps its content inside that
+box's content margins (a board takes the left margin for all four sides). A theme without the box
+gives a flat background in the palette's `background` and a small fixed space.
+
 The boards draw their text with the theme's `GubbinsBoard` font and size (tabular figures at
 13 px in the shipped theme).
 

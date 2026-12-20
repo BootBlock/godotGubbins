@@ -143,6 +143,12 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(view.theme != null and view.theme == host.suite_theme(),
 				"a shown %s wears the host's theme" % view.get_class())
 	checks.expect(game.theme == game_theme, "the game's own control keeps its theme")
+	for view in views:
+		if view is GubbinsFindingsView:
+			var frame: StyleBox = host.suite_theme().get_stylebox(&"panel", &"GubbinsFindingsView")
+			var content := view.get_child(0, true) as Control
+			checks.expect(content.position == Vector2(frame.get_margin(SIDE_LEFT), frame.get_margin(SIDE_TOP)),
+					"a findings view keeps its content inside its theme frame's margins (%s)" % content.position)
 	host.palette = load(PALETTES[1])
 	for view in views:
 		checks.expect(view.theme == host.suite_theme(), "a %s takes the theme of a changed host" % view.get_class())
@@ -224,7 +230,7 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 	await view.get_tree().process_frame
 	var size_label := preview.find_child("Size", true, false) as Label
 	checks.expect(preview.theme == host.suite_theme() and size_label.get_theme_font_size(&"font_size") ==
-			host.suite_theme().get_font_size(&"font_size", &"Label"),
+			host.suite_theme().get_font_size(&"font_size", &"GubbinsMeta"),
 			"an open preview and its controls take the host's theme again when the game clears its own")
 	host.palette = load(PALETTES[0])
 	checks.expect(preview.theme == host.suite_theme(), "an open preview follows a changed host")

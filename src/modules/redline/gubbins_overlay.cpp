@@ -13,7 +13,6 @@ namespace gubbins {
 namespace {
 
 // The overlay's spacing, in the board's units before its scale.
-constexpr float PADDING = 6.0f;
 constexpr float ROW_GAP = 2.0f;
 constexpr float COLUMN_GAP = 12.0f;
 /// A pinned graph's height, as a share of the panel's.
@@ -108,7 +107,7 @@ godot::Rect2 GubbinsOverlay::safe_area() const {
 }
 
 void GubbinsOverlay::place_rows() {
-	const float padding = scaled(PADDING);
+	const float padding = this->padding();
 	const float gap = scaled(ROW_GAP);
 	const float width = widest_label() + scaled(COLUMN_GAP) + column_width();
 	float y = padding;

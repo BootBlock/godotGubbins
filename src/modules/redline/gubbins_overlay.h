@@ -34,6 +34,7 @@ public:
 
 protected:
 	void place_rows() override;
+	float default_padding() const override { return 6.0f; }
 	void on_activating() override;
 	void on_active_changed(bool active) override;
 	void on_pins_changed() override;

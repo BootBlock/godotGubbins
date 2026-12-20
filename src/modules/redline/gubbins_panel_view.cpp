@@ -20,7 +20,6 @@ namespace gubbins {
 namespace {
 
 // The panel's spacing, in the board's units before its scale.
-constexpr float PADDING = 8.0f;
 constexpr float ROW_GAP = 3.0f;
 constexpr float TAB_GAP = 16.0f;
 /// The space between two lines of tab titles, when they wrap.
@@ -167,12 +166,12 @@ float GubbinsPanelView::tab_line_height() const {
 
 float GubbinsPanelView::body_top() const {
 	const float lines = static_cast<float>(std::max(tab_lines_, 1));
-	return scaled(PADDING) + lines * tab_line_height() + (lines - 1.0f) * scaled(TAB_LINE_GAP) +
-			scaled(PADDING) * 0.75f - scaled(3.0f);
+	return padding() + lines * tab_line_height() + (lines - 1.0f) * scaled(TAB_LINE_GAP) +
+			padding() * 0.75f - scaled(3.0f);
 }
 
 float GubbinsPanelView::body_height() const {
-	const float footer = line_height() + scaled(PADDING) * 1.5f;
+	const float footer = line_height() + padding() * 1.5f;
 	return std::max(0.0f, get_size().y - body_top() - footer);
 }
 
@@ -182,7 +181,7 @@ void GubbinsPanelView::place_rows() {
 	draw_background(size, show_background_);
 	place_tabs();
 
-	const float padding = scaled(PADDING);
+	const float padding = this->padding();
 	const float gap = scaled(ROW_GAP);
 	const float top = body_top();
 	const float height = body_height();
@@ -215,7 +214,7 @@ void GubbinsPanelView::place_rows() {
 void GubbinsPanelView::place_tabs() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_clear(tab_bar_.rid());
-	const float padding = scaled(PADDING);
+	const float padding = this->padding();
 	const float right = get_size().x - padding;
 	const float line_step = tab_line_height() + scaled(TAB_LINE_GAP);
 	// Titles that do not fit the width wrap to a line of their own, so every tab stays in sight at any scale.
@@ -241,7 +240,7 @@ void GubbinsPanelView::place_tabs() {
 }
 
 void GubbinsPanelView::place_footer() {
-	const float padding = scaled(PADDING);
+	const float padding = this->padding();
 	const godot::Vector2 size = get_size();
 	const float y = size.y - padding - line_height();
 	footer_label_.move_to(godot::Vector2(padding, y));
@@ -263,7 +262,7 @@ void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
 }
 
 void GubbinsPanelView::write_footer(FooterCell cell) {
-	const float right = get_size().x - scaled(PADDING) * 2.0f;
+	const float right = get_size().x - padding() * 2.0f;
 	const godot::Color &shown = colour(ROLE_TEXT_MUTED);
 	const bool wrote = cell == FOOTER_WORST
 			? footer_worst_.show_value(static_cast<double>(get_self_time_worst_usec()) / 1000.0,
@@ -418,7 +417,7 @@ int64_t GubbinsPanelView::own_draw_item_count() const {
 }
 
 godot::Vector2 GubbinsPanelView::_get_minimum_size() const {
-	const float padding = scaled(PADDING);
+	const float padding = this->padding();
 	// A row: its label and its value, a padding apart, inside the side paddings.
 	const float rows = padding * 3.0f + widest_label() + column_width();
 	// The footer: its label and its two values, a padding apart; the values end two paddings from the right edge.

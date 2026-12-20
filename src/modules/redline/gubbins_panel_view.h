@@ -55,6 +55,7 @@ public:
 protected:
 	godot::RID rows_parent() const override { return body_.rid(); }
 	void place_rows() override;
+	float default_padding() const override { return 8.0f; }
 	void on_activating() override;
 	void on_built() override;
 	void on_worked(int64_t now_usec, int64_t frame_usec) override;

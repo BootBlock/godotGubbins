@@ -9,6 +9,7 @@
 
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/style_box.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
@@ -133,6 +134,11 @@ protected:
 	void lay_out();
 	/// The canvas items a subclass draws with of its own, for `get_draw_item_count`.
 	virtual int64_t own_draw_item_count() const { return 0; }
+	/// The space inside its edge when the theme gives its type no `panel` style box.
+	virtual float default_padding() const = 0;
+	/// The space between its edge and what it draws, at its UI scale: the left content margin of its type's `panel`
+	/// style box in the theme (one margin for every side), else `default_padding`.
+	float padding() const { return scaled(padding_); }
 	/// Just before the board starts working: a subclass sets its items (`set_items`), so the first build is the only one.
 	virtual void on_activating() {}
 	/// After the rows are built: a subclass makes its own items.
@@ -248,6 +254,9 @@ private:
 	double warning_share_ = GubbinsBudget::DEFAULT_WARNING_SHARE;
 	float ui_scale_ = 1.0f;
 	float line_height_ = 0.0f;
+	/// Its type's `panel` style box in the theme, which draws its background (null: a flat background).
+	godot::Ref<godot::StyleBox> frame_;
+	float padding_ = 0.0f;
 	float value_width_ = 0.0f;
 	float widest_text_ = 0.0f;
 

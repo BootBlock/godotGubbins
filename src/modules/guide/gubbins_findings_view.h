@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/link_button.hpp>
+#include <godot_cpp/classes/style_box.hpp>
 #include <godot_cpp/classes/panel_container.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
@@ -175,6 +176,8 @@ private:
 	godot::String meta_text(const GubbinsFinding &finding) const;
 	/// Gives the suite's theme to the view (unless the game gave it one); answers whether its theme changed.
 	bool apply_theme();
+	/// Reads its theme's `panel` style box and places its content inside that box's content margins.
+	void place_content();
 	/// Lets a theme the game gave the view reach its preview, which takes the host's otherwise.
 	void share_theme();
 	/// Gives the view the host's theme again once a theme change has reached its children.
@@ -235,6 +238,9 @@ private:
 	bool show_background_ = true;
 	/// Set while it gives itself the host's theme, so the theme change that makes rewords once, after.
 	bool theming_self_ = false;
+	/// The theme's `panel` style box for the view (null: a flat background), and its content margins by side.
+	godot::Ref<godot::StyleBox> frame_;
+	std::array<float, 4> margins_{};
 	/// Set while a `retheme` waits for the end of the frame's theme change.
 	bool retheme_due_ = false;
 	/// Set until its texts are first written, and when the host, language or theme changed while hidden, so it rewords
