@@ -3,12 +3,12 @@
 ## are not ordered standing, resolved, verified and costliest first (no cost last); a rule raised again that takes a
 ## second row; a pool that makes new rows for findings it already had rows for; a view that works while hidden (holds
 ## its diagnosis, listens to it, processes frames or refreshes); a view shown again that misses what was raised while
-## it was hidden; guidance shown that is not the selected finding's (its meaning, its links, its verify clause), or a
-## rule with no guidance shown as if it had one; a preview whose copied text is not the text it shows, whose size,
-## token or redaction counts or cut are not the builder's, whose cap is not the one the prompt was built to, or that
-## is skipped while `gubbins/prompt/preview` is on;
-## a copy with the preview off that does not happen at once or does not say so; an evidence export whose file the
-## prompt does not then name; and, with Guide off, a view that makes or holds anything.
+## it was hidden; guidance shown that is not the selected finding's (its meaning, its links, its verify clause), a
+## detail that does not say when the selected finding was resolved or verified, or a rule with no guidance shown as if
+## it had one; a preview whose copied text is not the text it shows, whose size, token or redaction counts or cut are
+## not the builder's, whose cap is not the one the prompt was built to, or that is skipped while
+## `gubbins/prompt/preview` is on; a copy with the preview off that does not happen at once or does not say so; an
+## evidence export whose file the prompt does not then name; and, with Guide off, a view that makes or holds anything.
 ## Run with `-- --guide-off` or `-- --diagnose-off` (and the module switched off in override.cfg) to check the
 ## switched-off view instead.
 extends RefCounted
@@ -214,7 +214,19 @@ func _check_guidance(checks: Checks, tree: SceneTree) -> void:
 	checks.expect((_row_part(view, 0, "Select") as Button).button_pressed and
 			not (_row_part(view, 1, "Select") as Button).button_pressed, "the selected row is shown pressed")
 
-	(_row_part(view, 1, "Select") as Button).pressed.emit()
+	var gpu: GubbinsFinding = view.get_selected_finding()
+	var meta := view.get_node(body + "Meta") as Label
+	checks.expect(not meta.text.contains("resolved at"), "a standing finding's detail names no time it was resolved")
+	_evaluate(diagnosis, {"gpu": 5.0})
+	checks.expect(gpu.is_resolved() and meta.text.contains("resolved at"),
+			"the selected finding's detail says when it was resolved (%s)" % meta.text)
+	for window in 3:
+		_evaluate(diagnosis)
+	checks.expect(gpu.is_verified() and meta.text.contains("verified at"),
+			"the selected finding's detail says when it was verified (%s)" % meta.text)
+
+	# The physics finding still stands, so it is now listed first.
+	(_row_part(view, 0, "Select") as Button).pressed.emit()
 	checks.expect(view.get_shown_guidance() == null and view.get_selected_finding().get_rule_id() == "TEST-PHYS-001",
 			"a rule whose guidance is unknown shows none")
 	checks.expect_eq(view.get_node(body + "Text0").text, "No guidance is installed for this rule.",

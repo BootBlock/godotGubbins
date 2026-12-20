@@ -136,6 +136,24 @@ void GubbinsPromptPreview::ensure_built() {
 	apply_text_font();
 }
 
+void GubbinsPromptPreview::set_theme_inherited(bool inherited) {
+	if (inherited == theme_inherited_) {
+		return;
+	}
+	theme_inherited_ = inherited;
+	if (host_.is_valid()) {
+		apply_theme();
+	}
+}
+
+void GubbinsPromptPreview::apply_theme() {
+	if (theme_inherited_) {
+		theme_.withdraw(*this);
+	} else {
+		theme_.apply(*this, *host_.ptr());
+	}
+}
+
 void GubbinsPromptPreview::apply_text_font() {
 	// A theme that styles the prompt's text keeps its font; otherwise the text is monospace, as code is.
 	if (text_->has_theme_font("font", TEXT_VARIATION)) {
@@ -162,7 +180,7 @@ void GubbinsPromptPreview::open(const godot::Ref<GubbinsEvidence> &evidence, con
 	exporting_ = godot::String();
 	export_->set_disabled(false);
 	host_ = GubbinsHost::get_installed();
-	theme_.apply(*this, *host_.ptr());
+	apply_theme();
 	colours_ = host_->role_colours();
 	retext();
 	set_export_status(godot::String(), ROLE_TEXT_MUTED);

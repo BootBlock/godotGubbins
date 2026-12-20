@@ -49,7 +49,8 @@ Each of the suite's own controls (`GubbinsFindingsView`, `GubbinsPromptPreview`,
 4. the shipped theme (`get_default_ui_theme()`), painted from the host's colours.
 
 The theme goes on the suite's control alone, so nothing of the game's own UI is restyled. A theme
-the game set on one of the suite's controls itself is the game's choice and is never replaced.
+the game set on one of the suite's controls itself is the game's choice and is never replaced. One
+set on a findings view reaches its prompt preview too.
 
 A control asks when it is shown and when the host emits `changed` (a game calls
 `notify_changed` when its colours change; setting `palette`, `ui_theme` or `use_project_theme`

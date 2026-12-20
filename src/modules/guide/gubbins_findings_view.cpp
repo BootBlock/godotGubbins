@@ -174,6 +174,8 @@ void GubbinsFindingsView::_notification(int p_what) {
 			update_activity(true);
 			break;
 		case NOTIFICATION_THEME_CHANGED:
+			share_theme();
+			[[fallthrough]];
 		case NOTIFICATION_TRANSLATION_CHANGED:
 			// While it starts (its controls made, its host not yet read), `start` rewords it itself; while it gives
 			// itself the host's theme, the giver rewords it once, after.
@@ -341,6 +343,12 @@ bool GubbinsFindingsView::apply_theme() {
 	return changed;
 }
 
+void GubbinsFindingsView::share_theme() {
+	if (preview_ != nullptr) {
+		preview_->set_theme_inherited(theme_.overridden(*this));
+	}
+}
+
 GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	const int64_t index = static_cast<int64_t>(rows_.size());
 	Row &row = rows_.emplace_back();
@@ -492,6 +500,9 @@ void GubbinsFindingsView::refresh() {
 	empty_->set_visible(listed_.empty());
 	if (get_selected_finding() != detail_finding_) {
 		show_detail();
+	} else if (detail_finding_.is_valid() && state_of(**detail_finding_) != detail_state_) {
+		// Of what the detail shows, only the metadata line changes with the finding's state.
+		write_detail_meta();
 	}
 }
 
@@ -564,6 +575,11 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 	return godot::String(META_SEPARATOR).join(parts);
 }
 
+void GubbinsFindingsView::write_detail_meta() {
+	detail_state_ = state_of(**detail_finding_);
+	detail_.meta->set_text(meta_text(**detail_finding_));
+}
+
 void GubbinsFindingsView::show_detail() {
 	const godot::Ref<GubbinsFinding> finding = get_selected_finding();
 	detail_finding_ = finding;
@@ -584,7 +600,7 @@ void GubbinsFindingsView::show_detail() {
 
 	detail_.title->set_text(known ? host.translate(godot::StringName(guidance->get_title())) :
 									(rule.is_valid() ? host.translate(rule->get_title()) : finding->get_rule_id()));
-	detail_.meta->set_text(meta_text(**finding));
+	write_detail_meta();
 	const godot::Dictionary evidence = finding->get_evidence();
 	const godot::Array metrics = evidence.keys();
 	godot::PackedStringArray lines;
@@ -776,6 +792,7 @@ GubbinsPromptPreview *GubbinsFindingsView::get_preview() {
 		preview_->set_builder(builder_);
 		preview_->connect("copied", callable_mp(this, &GubbinsFindingsView::on_copied));
 		add_child(preview_, false, INTERNAL_MODE_BACK);
+		share_theme();
 	}
 	return preview_;
 }

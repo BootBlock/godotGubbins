@@ -175,7 +175,11 @@ private:
 	godot::String meta_text(const GubbinsFinding &finding) const;
 	/// Gives the suite's theme to the view (unless the game gave it one); answers whether its theme changed.
 	bool apply_theme();
+	/// Lets a theme the game gave the view reach its preview, which takes the host's otherwise.
+	void share_theme();
 	void show_detail();
+	/// Writes the metadata line of the finding the detail shows.
+	void write_detail_meta();
 	/// The guidebook in force: its own, else the shared one.
 	godot::Ref<GubbinsGuidebook> guidebook() const;
 	void set_status(const godot::String &text, PaletteRole role);
@@ -204,6 +208,8 @@ private:
 	godot::Ref<godot::ButtonGroup> select_group_;
 	godot::String selected_rule_;
 	godot::Ref<GubbinsFinding> detail_finding_;
+	/// The state `detail_finding_` had when its metadata line was written.
+	State detail_state_ = STATE_STANDING;
 	godot::Ref<GubbinsGuidance> shown_guidance_;
 
 	godot::VBoxContainer *content_ = nullptr;

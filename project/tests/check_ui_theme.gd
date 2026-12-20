@@ -6,7 +6,8 @@
 ## colours changed, or painted again when nothing changed; and an override order other than the host's
 ## `_suite_theme`, then its `ui_theme`, then the game's own theme when it opts in, then the shipped one. On the views:
 ## a view that does not wear the host's theme, that replaces a theme the game set on it, that restyles the game's own
-## control around it, or that keeps an old theme after the host changed.
+## control around it, or that keeps an old theme after the host changed; and a
+## preview that hides a theme the game set on its view, or that loses the host's when the game set none.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -153,6 +154,45 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 	host.palette = load(PALETTES[0])
 	for view in views:
 		checks.expect(view.theme == chosen, "a theme the game set on a %s is kept" % view.get_class())
+	if not views.is_empty() and views[0] is GubbinsFindingsView:
+		_check_preview_theme(checks, views[0], host)
 	game.queue_free()
 	GubbinsHost.install(previous)
 	await tree.process_frame
+
+
+## The preview of `view`, opened by its Copy while the view wears a theme of the game's and while it does not.
+func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: GubbinsHost) -> void:
+	var metrics := GubbinsScriptedMetrics.new()
+	metrics.values = {"gpu": 15.0}
+	var rule := GubbinsRule.new()
+	rule.id = "TEST-THEME-001"
+	rule.title = &"Title"
+	rule.trigger = "gpu > 10"
+	var diagnosis := GubbinsDiagnosis.new()
+	diagnosis.metrics = metrics
+	diagnosis.rules = [rule] as Array[GubbinsRule]
+	view.diagnosis = diagnosis
+	diagnosis.evaluate(Time.get_ticks_usec() + 1_000_000)
+	var findings := view.get_shown_findings()
+	checks.expect_eq(findings.size(), 1, "the view lists the finding whose prompt is previewed")
+	if findings.is_empty():
+		return
+	var game_size := 37
+	view.theme.set_font_size(&"font_size", &"Button", game_size)
+	view.copy_prompt(findings[0])
+	var preview := view.get_preview()
+	checks.expect(preview.visible and preview.theme == null and
+			preview.get_ok_button().get_theme_font_size(&"font_size") == game_size,
+			"a theme the game set on a findings view reaches its preview")
+	view.theme = null
+	checks.expect(preview.theme == host.suite_theme(), "an open preview takes the host's theme when the game's goes")
+	view.theme = Theme.new()
+	checks.expect(preview.theme == null, "an open preview leaves its theme to one the game then sets on its view")
+	var own := Theme.new()
+	preview.theme = own
+	view.theme = null
+	preview.hide()
+	view.copy_prompt(findings[0])
+	checks.expect(preview.theme == own, "a theme the game set on the preview itself is kept")
+	preview.hide()

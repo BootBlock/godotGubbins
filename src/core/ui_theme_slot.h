@@ -17,7 +17,7 @@ public:
 	template <typename Root>
 	bool apply(Root &root, const GubbinsHost &host) {
 		const godot::Ref<godot::Theme> current = root.get_theme();
-		if (current.is_valid() && current != applied_) {
+		if (overridden(root)) {
 			return false;
 		}
 		applied_ = host.suite_theme();
@@ -26,6 +26,23 @@ public:
 		}
 		root.set_theme(applied_);
 		return true;
+	}
+
+	/// Whether `root` wears a theme the game set on it rather than one this slot gave it.
+	template <typename Root>
+	bool overridden(const Root &root) const {
+		const godot::Ref<godot::Theme> current = root.get_theme();
+		return current.is_valid() && current != applied_;
+	}
+
+	/// Takes back the theme this slot gave `root`, so `root` inherits its parent's. A theme the game set stays.
+	template <typename Root>
+	void withdraw(Root &root) {
+		const bool worn = applied_.is_valid() && root.get_theme() == applied_;
+		applied_.unref();
+		if (worn) {
+			root.set_theme(applied_);
+		}
 	}
 
 private:
