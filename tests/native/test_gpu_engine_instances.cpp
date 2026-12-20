@@ -2,19 +2,31 @@
 // catches: an instance's name misread (its LUID's parts swapped, a decimal LUID, a field past 32 bits accepted); the
 // processes using one engine not summed, or engines summed together rather than the busiest taken; another adapter's
 // engines counted; a malformed name counted as an engine; no instance of the adapter read as 0 % rather than unknown;
-// a load past 100 % unclamped; and the engine's adapter matched by a different name, or any adapter matched by an
-// empty one.
+// a load past 100 % unclamped; the engine's adapter matched by a different name, or any adapter matched by an empty
+// one; a GPU load that keeps an earlier read's failure after a read that succeeded (the slot the worker reads into
+// keeps its last reasons); and an array buffer grown to the size PDH answers for a short buffer, which is unreliable,
+// or shrunk.
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstdint>
+#include <initializer_list>
 #include <optional>
+#include <vector>
 
 #include "modules/counters/logic/gpu_engines.h"
 
 using gubbins::counters::AdapterLuid;
+using gubbins::counters::CounterId;
+using gubbins::counters::CounterReading;
+using gubbins::counters::CounterReason;
+using gubbins::counters::EngineArrayRead;
+using gubbins::counters::EngineArrayStatus;
 using gubbins::counters::GpuEngineInstance;
 using gubbins::counters::GpuEngineLoad;
 using gubbins::counters::parse_gpu_engine_instance;
+using gubbins::counters::put_gpu_load;
+using gubbins::counters::read_growing_array;
 using gubbins::counters::same_adapter_name;
 
 namespace {
@@ -96,4 +108,101 @@ TEST_CASE("the engine's adapter is matched by its whole name, trimmed") {
 	CHECK_FALSE(same_adapter_name(L"Microsoft Basic Render Driver", L"NVIDIA GeForce RTX 4070"));
 	CHECK_FALSE(same_adapter_name(L"", L""));
 	CHECK_FALSE(same_adapter_name(L"Microsoft Basic Render Driver", L"   "));
+}
+
+TEST_CASE("a GPU load read after a failed one is the new read's, never the old failure") {
+	GpuEngineLoad load;
+	load.begin(OURS);
+	load.add(L"pid_1_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 42.0);
+	for (const CounterReason earlier : { CounterReason::CALL_FAILED, CounterReason::DRIVER_GIVES_NONE }) {
+		CounterReading reading;
+		reading.fail(CounterId::GPU_LOAD, earlier, 5);
+		put_gpu_load(EngineArrayRead{}, load, reading);
+		CHECK(reading[CounterId::GPU_LOAD].available());
+		CHECK(reading[CounterId::GPU_LOAD].value == doctest::Approx(42.0));
+	}
+}
+
+TEST_CASE("a GPU load read that gave no value says why from that read alone") {
+	GpuEngineLoad load;
+	load.begin(OURS);
+	load.add(L"pid_1_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 42.0);
+	CounterReading reading;
+	reading.set(CounterId::GPU_LOAD, 10.0);
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::CALL_FAILED, -7, true }, load, reading);
+	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::CALL_FAILED);
+	CHECK(reading[CounterId::GPU_LOAD].status == -7);
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::NO_DATA, 0, true }, load, reading);
+	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::DRIVER_GIVES_NONE);
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::NO_SPAN_YET, 0, true }, load, reading);
+	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::NOT_READ_YET);
+	GpuEngineLoad none;
+	none.begin(THEIRS);
+	put_gpu_load(EngineArrayRead{}, none, reading);
+	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::DRIVER_GIVES_NONE); // no instance of the adapter
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::READ, 0, false }, none, reading);
+	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::NOT_READ_YET); // one had no value yet
+}
+
+namespace {
+
+constexpr long FILLED = 0;
+constexpr long MORE_DATA = 1;
+
+/// A PDH array call as Microsoft documents it: a size of 0 is answered with the size needed; a short buffer that is
+/// not empty with a size that is wrong (here half the room given); a buffer with room is filled. The instances can
+/// grow between calls: by `growth` bytes after the first call that asks the size, or after each where they keep
+/// growing.
+struct FakeArray {
+	std::uint32_t needed = 0;
+	std::uint32_t growth = 0;
+	bool keeps_growing = false;
+	int buffer_calls = 0;
+
+	long operator()(std::uint32_t &bytes, std::uint64_t *buffer) {
+		if (bytes == 0 && buffer == nullptr) {
+			bytes = needed;
+			needed += growth;
+			if (!keeps_growing) {
+				growth = 0;
+			}
+			return MORE_DATA;
+		}
+		++buffer_calls;
+		if (bytes < needed) {
+			bytes /= 2;
+			return MORE_DATA;
+		}
+		bytes = needed;
+		return FILLED;
+	}
+};
+
+} // namespace
+
+TEST_CASE("an array buffer grows to the size asked with no buffer, never to a short buffer's answer") {
+	std::vector<std::uint64_t> items(4); // 32 bytes: short
+	FakeArray call{ 200, 0, false, 0 };
+	CHECK(read_growing_array(items, MORE_DATA, 3, call) == FILLED);
+	CHECK(items.size() * sizeof(std::uint64_t) >= 200);
+	CHECK(call.buffer_calls == 2);
+}
+
+TEST_CASE("an empty array buffer is sized by its first call, and grown again where the instances grew") {
+	std::vector<std::uint64_t> items;
+	FakeArray call{ 100, 64, false, 0 };
+	// The first call, with no buffer, answers 100; the instances then grow to 164, so the next asks again.
+	CHECK(read_growing_array(items, MORE_DATA, 3, call) == FILLED);
+	CHECK(items.size() * sizeof(std::uint64_t) >= 164);
+}
+
+TEST_CASE("an array buffer never shrinks, and a size that keeps growing gives up after the attempts") {
+	std::vector<std::uint64_t> items(64);
+	FakeArray small{ 16, 0, false, 0 };
+	CHECK(read_growing_array(items, MORE_DATA, 3, small) == FILLED);
+	CHECK(items.size() == 64);
+	std::vector<std::uint64_t> chased;
+	FakeArray runaway{ 8, 4'096, true, 0 };
+	CHECK(read_growing_array(chased, MORE_DATA, 3, runaway) == MORE_DATA);
+	CHECK(runaway.buffer_calls == 2); // the first call had no buffer
 }

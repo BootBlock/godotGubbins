@@ -43,6 +43,10 @@ constexpr const wchar_t *GPU_ENGINE_PATH = L"\\GPU Engine(*)\\Utilization Percen
 /// Windows' time counters' units a second (100 ns).
 constexpr std::int64_t TICKS_PER_SECOND = 10'000'000;
 
+/// The calls of the engines' array with a buffer in one read: the instances can grow between the call that sizes the
+/// buffer and the next, so a third covers that.
+constexpr int ARRAY_ATTEMPTS = 3;
+
 /// What opening something gave: nothing tried yet, open, or why it could not be.
 struct Outcome {
 	bool tried = false;
@@ -220,43 +224,49 @@ public:
 		}
 	}
 
-	/// Adds every instance of the wildcard `counter` to `load`, into `reading`'s `id` where it fails: the instances
-	/// are read into a buffer that keeps its room. True where every instance read had a value.
-	bool read_instances(const Counter &counter, GpuEngineLoad &load, CounterId id, CounterReading &reading) {
-		PDH_STATUS status = ERROR_SUCCESS;
+	/// Adds every instance of the wildcard `counter` to `load`: how the read went. The instances are read into a
+	/// buffer that keeps its room and only grows.
+	EngineArrayRead read_instances(const Counter &counter, GpuEngineLoad &load) {
 		DWORD count = 0;
-		// The instances can grow between the call that sizes the buffer and the next: a third call covers that.
-		for (int attempt = 0; attempt < 3; ++attempt) {
-			auto bytes = static_cast<DWORD>(items_.size() * sizeof(PDH_FMT_COUNTERVALUE_ITEM_W));
-			status = array_(counter.handle, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &bytes, &count,
-					items_.empty() ? nullptr : items_.data());
-			if (status != static_cast<PDH_STATUS>(PDH_MORE_DATA)) {
-				break;
-			}
-			// The items and the names after them, in whole items, so the buffer is aligned for them.
-			items_.resize((bytes + sizeof(PDH_FMT_COUNTERVALUE_ITEM_W) - 1) / sizeof(PDH_FMT_COUNTERVALUE_ITEM_W));
-		}
-		if (status == static_cast<PDH_STATUS>(PDH_INVALID_DATA) || status == static_cast<PDH_STATUS>(PDH_NO_DATA)) {
-			reading.fail(id, status == static_cast<PDH_STATUS>(PDH_NO_DATA) ? CounterReason::DRIVER_GIVES_NONE :
-																			   CounterReason::NOT_READ_YET);
-			return false;
-		}
+		const PDH_STATUS status = read_growing_array(items_, static_cast<PDH_STATUS>(PDH_MORE_DATA), ARRAY_ATTEMPTS,
+				[&](std::uint32_t &bytes, PDH_FMT_COUNTERVALUE_ITEM_W *buffer) {
+					DWORD size = bytes;
+					const PDH_STATUS result =
+							array_(counter.handle, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, buffer);
+					bytes = static_cast<std::uint32_t>(size);
+					return result;
+				});
 		if (status != ERROR_SUCCESS) {
-			reading.fail(id, CounterReason::CALL_FAILED, static_cast<std::int64_t>(status));
-			return false;
+			return array_failure(status);
 		}
-		bool every_valid = true;
-		for (DWORD index = 0; index < count; ++index) {
+		EngineArrayRead read;
+		// The items fill the front of the buffer, their names after them.
+		const std::size_t items = std::min<std::size_t>(count, items_.size());
+		for (std::size_t index = 0; index < items; ++index) {
 			const PDH_FMT_COUNTERVALUE_ITEM_W &item = items_[index];
 			if (item.FmtValue.CStatus != static_cast<DWORD>(PDH_CSTATUS_VALID_DATA) &&
 					item.FmtValue.CStatus != static_cast<DWORD>(PDH_CSTATUS_NEW_DATA)) {
-				every_valid = false;
+				read.every_valid = false;
 				continue;
 			}
 			load.add(item.szName != nullptr ? std::wstring_view(item.szName) : std::wstring_view(),
 					item.FmtValue.doubleValue);
 		}
-		return every_valid;
+		return read;
+	}
+
+	/// The read of the instances a PDH call's failure `status` gives (a collection's or the array's).
+	static EngineArrayRead array_failure(PDH_STATUS status) {
+		EngineArrayRead read;
+		read.platform_status = static_cast<std::int64_t>(status);
+		if (status == static_cast<PDH_STATUS>(PDH_INVALID_DATA)) {
+			read.status = EngineArrayStatus::NO_SPAN_YET;
+		} else if (status == static_cast<PDH_STATUS>(PDH_NO_DATA)) {
+			read.status = EngineArrayStatus::NO_DATA;
+		} else {
+			read.status = EngineArrayStatus::CALL_FAILED;
+		}
+		return read;
 	}
 
 	void close() {
@@ -482,10 +492,7 @@ struct CounterPlatform::State {
 				reading.fail(CounterId::MACHINE_CPU, CounterReason::CALL_FAILED, static_cast<std::int64_t>(status));
 			}
 			if (gpu) {
-				reading.fail(CounterId::GPU_LOAD,
-						status == static_cast<PDH_STATUS>(PDH_NO_DATA) ? CounterReason::DRIVER_GIVES_NONE :
-																	   CounterReason::CALL_FAILED,
-						static_cast<std::int64_t>(status));
+				put_gpu_load(PdhQuery::array_failure(status), engine_load, reading);
 			}
 			return;
 		}
@@ -494,18 +501,7 @@ struct CounterPlatform::State {
 		}
 		if (gpu) {
 			engine_load.begin(adapter.luid());
-			const bool every_valid = pdh.read_instances(gpu_engines, engine_load, CounterId::GPU_LOAD, reading);
-			if (reading[CounterId::GPU_LOAD].reason == CounterReason::CALL_FAILED ||
-					reading[CounterId::GPU_LOAD].reason == CounterReason::DRIVER_GIVES_NONE) {
-				return;
-			}
-			const double busiest = engine_load.busiest();
-			if (!std::isnan(busiest)) {
-				reading.set(CounterId::GPU_LOAD, busiest);
-			} else {
-				reading.fail(CounterId::GPU_LOAD,
-						every_valid ? CounterReason::DRIVER_GIVES_NONE : CounterReason::NOT_READ_YET);
-			}
+			put_gpu_load(pdh.read_instances(gpu_engines, engine_load), engine_load, reading);
 		}
 	}
 

@@ -91,11 +91,12 @@ window's and one page.
 - The readings and their reasons through the worker's handover, the holds counted per counter, the
   rates' first reading dropped, the processor shares (zero time, a counter run backwards, the
   logical processors, the clamp), Windows' GPU Engine instances (parsed, summed per engine, the
-  busiest taken, another adapter's ignored), and the texts of Linux's files: a process's name with
-  spaces and `)`, a missing `smaps_rollup` field, a text a full buffer cut short, a DRM client open
-  through two files, the vendors' names (`tests/native/test_counter_reading.cpp`,
-  `test_worker_reading.cpp`, `test_cpu_share.cpp`, `test_gpu_engine_instances.cpp`,
-  `test_proc_text.cpp`).
+  busiest taken, another adapter's ignored; a load read after a failed read is the new read's; the
+  instances' buffer grown only to the size PDH gives when asked with no buffer), and the texts of
+  Linux's files: a process's name with spaces and `)`, a missing `smaps_rollup` field, a text a
+  full buffer cut short, a DRM client open through two files, the vendors' names
+  (`tests/native/test_counter_reading.cpp`, `test_worker_reading.cpp`, `test_cpu_share.cpp`,
+  `test_gpu_engine_instances.cpp`, `test_proc_text.cpp`).
 - The checks (`project/tests/check_counters.gd`), on Windows and on Linux in CI: the bindings and
   every counter listed; nothing read and no worker started while nothing is held; held through a
   panel, the process's processor use and memory read above 0 within five seconds, the machine's read

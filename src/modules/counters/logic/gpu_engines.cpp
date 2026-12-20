@@ -136,4 +136,28 @@ double GpuEngineLoad::busiest() const {
 	return std::min(most, 100.0);
 }
 
+void put_gpu_load(const EngineArrayRead &read, const GpuEngineLoad &load, CounterReading &reading) {
+	switch (read.status) {
+		case EngineArrayStatus::NO_SPAN_YET:
+			reading.fail(CounterId::GPU_LOAD, CounterReason::NOT_READ_YET);
+			return;
+		case EngineArrayStatus::NO_DATA:
+			reading.fail(CounterId::GPU_LOAD, CounterReason::DRIVER_GIVES_NONE, read.platform_status);
+			return;
+		case EngineArrayStatus::CALL_FAILED:
+			reading.fail(CounterId::GPU_LOAD, CounterReason::CALL_FAILED, read.platform_status);
+			return;
+		case EngineArrayStatus::READ:
+			break;
+	}
+	const double busiest = load.busiest();
+	if (!std::isnan(busiest)) {
+		reading.set(CounterId::GPU_LOAD, busiest);
+	} else {
+		// No instance of the adapter: a driver that gives none, unless an instance had no value yet.
+		reading.fail(CounterId::GPU_LOAD,
+				read.every_valid ? CounterReason::DRIVER_GIVES_NONE : CounterReason::NOT_READ_YET);
+	}
+}
+
 } // namespace gubbins::counters

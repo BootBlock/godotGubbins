@@ -1,10 +1,14 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
+
+#include "modules/counters/logic/counter_reading.h"
 
 namespace gubbins::counters {
 
@@ -63,5 +67,57 @@ private:
 	std::size_t matched_ = 0;
 	std::size_t malformed_ = 0;
 };
+
+/// What one read of every `GPU Engine` instance gave (the query's collection, then `PdhGetFormattedCounterArray`).
+enum class EngineArrayStatus : std::uint8_t {
+	READ, ///< The instances were read.
+	NO_SPAN_YET, ///< The counter has been collected once only, so its rate has no span yet.
+	NO_DATA, ///< The system gives no instance of it (no driver gives the counter).
+	CALL_FAILED, ///< A call failed (its status kept).
+};
+
+/// One read of every `GPU Engine` instance: how it went, the platform's status where a call failed (0 for none), and
+/// whether every instance read had a value (one new since the last collection has none yet).
+struct EngineArrayRead {
+	EngineArrayStatus status = EngineArrayStatus::READ;
+	std::int64_t platform_status = 0;
+	bool every_valid = true;
+};
+
+/// The GPU load of one read of the instances, into `reading`: the busiest engine of `load` (the adapter's instances
+/// that read added), or why there is none. Decided by this read alone, never by what an earlier read left in
+/// `reading`, so a read that failed once never keeps the counter failed.
+void put_gpu_load(const EngineArrayRead &read, const GpuEngineLoad &load, CounterReading &reading);
+
+/// Fills `items`, a buffer that keeps its room and only grows, through `call(bytes, buffer)`: a platform call that
+/// fills `buffer` (`bytes` bytes of room; null for none) or answers `more_data` with the bytes it needs in `bytes`, as
+/// PDH's array calls do. Where the room is short, the size is asked again with no buffer and a size of 0, since PDH's
+/// answer to a short buffer that is not empty cannot be relied on; the buffer grows to it in whole items (an item's
+/// alignment kept for what the call writes after the items), and the call is made again. What it reads can grow
+/// between two calls, so it calls at most `attempts` times with a buffer. The last call's status.
+template <typename Item, typename Status, typename Call>
+Status read_growing_array(std::vector<Item> &items, Status more_data, int attempts, Call &&call) {
+	Status status = more_data;
+	for (int attempt = 0; attempt < attempts; ++attempt) {
+		const std::size_t room = items.size() * sizeof(Item);
+		auto bytes = static_cast<std::uint32_t>(std::min<std::size_t>(room, std::numeric_limits<std::uint32_t>::max()));
+		status = call(bytes, items.empty() ? nullptr : items.data());
+		if (status != more_data) {
+			return status;
+		}
+		if (room != 0) {
+			bytes = 0;
+			status = call(bytes, static_cast<Item *>(nullptr));
+			if (status != more_data) {
+				return status;
+			}
+		}
+		const std::size_t needed = (static_cast<std::size_t>(bytes) + sizeof(Item) - 1) / sizeof(Item);
+		if (needed > items.size()) {
+			items.resize(needed);
+		}
+	}
+	return status;
+}
 
 } // namespace gubbins::counters
