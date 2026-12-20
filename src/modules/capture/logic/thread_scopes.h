@@ -40,10 +40,18 @@ public:
 	/// The recording it last started.
 	std::uint32_t generation() const { return generation_; }
 
-	/// Opens the scope `id` at `usec`; on its own thread.
-	void begin(ScopeId id, std::int64_t usec);
+	/// Opens the scope `id` at `usec`, working for the object `subject` (its instance id; 0 for none); on its own
+	/// thread.
+	void begin(ScopeId id, std::int64_t usec, std::uint64_t subject = 0);
+	/// Notes that the innermost open scope works on `elements` elements (the last count given stands); nothing where no
+	/// scope of the recording is open, or the innermost is one past the stack's depth. On its own thread.
+	void set_elements(std::uint32_t elements);
 	/// Closes the innermost open scope at `usec` and queues its span; on its own thread.
-	void end(std::int64_t usec);
+	void end(std::int64_t usec) { finish(usec, 0, 0); }
+	/// Closes the innermost open scope at `usec` as `end` does, its span noting the hash of the result it ended with.
+	void end_with(std::int64_t usec, std::uint32_t result_hash) {
+		finish(usec, result_hash, span_notes::HAS_RESULT);
+	}
 
 	/// How many scopes are open, and the one open at `level` (0 the outermost); on its own thread.
 	std::size_t depth() const { return depth_; }
@@ -65,9 +73,15 @@ private:
 		counter.store(counter.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
 	}
 
+	/// Closes the innermost open scope at `usec`, its span carrying `notes` (and `result_hash` where they say so).
+	void finish(std::int64_t usec, std::uint32_t result_hash, std::uint8_t notes);
+
 	struct Open {
 		std::int64_t start_usec = 0;
+		std::uint64_t subject = 0;
+		std::uint32_t elements = 0;
 		ScopeId id = 0;
+		bool has_elements = false;
 	};
 	std::array<Open, MAX_DEPTH> stack_{};
 	std::size_t depth_ = 0;

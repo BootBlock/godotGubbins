@@ -10,42 +10,62 @@ constexpr double NOT_MEASURED = std::numeric_limits<double>::quiet_NaN();
 
 } // namespace
 
-void ScopeTotals::add(const ScopeSpan &span) {
+void ScopeTotals::add(const ScopeSpan &span, const SpanNotes &notes) {
 	if (calls_[span.id] == 0) {
 		touched_[touched_count_++] = span.id;
 	}
 	++calls_[span.id];
-	if (!span.nested_in_self) {
+	if (!span.nested_in_self()) {
 		ms_[span.id] += span.ms();
 	}
+	notes_[span.id].add(span, notes);
 }
 
 void ScopeTotals::clear() {
 	for (std::size_t index = 0; index < touched_count_; ++index) {
 		ms_[touched_[index]] = 0.0;
 		calls_[touched_[index]] = 0;
+		notes_[touched_[index]] = NoteCounts{};
 	}
 	touched_count_ = 0;
 }
 
-void ScopeWindows::watch(ScopeId id) {
+void ScopeWindows::watch(ScopeId id, bool with_notes) {
 	if (windows_[id] == nullptr) {
 		windows_[id] = std::make_unique<Window>(frames_);
 		watched_.push_back(id);
+	}
+	if (with_notes && windows_[id]->notes == nullptr) {
+		windows_[id]->notes = std::make_unique<Notes>(frames_);
+	}
+}
+
+void ScopeWindows::add_call(const ScopeSpan &span) {
+	if (span.has_elements() && notes_watched(span.id)) {
+		windows_[span.id]->notes->fit.add(span.elements, span.ms());
 	}
 }
 
 void ScopeWindows::push(const ScopeTotals &frame) {
 	for (const ScopeId id : watched_) {
-		windows_[id]->ms.push(static_cast<float>(frame.ms(id)));
-		windows_[id]->calls.push(static_cast<float>(frame.calls(id)));
+		Window &window = *windows_[id];
+		window.ms.push(static_cast<float>(frame.ms(id)));
+		window.calls.push(static_cast<float>(frame.calls(id)));
+		if (window.notes != nullptr) {
+			window.notes->window.push(frame.notes(id));
+		}
 	}
 }
 
 void ScopeWindows::clear() {
 	for (const ScopeId id : watched_) {
-		windows_[id]->ms.clear();
-		windows_[id]->calls.clear();
+		Window &window = *windows_[id];
+		window.ms.clear();
+		window.calls.clear();
+		if (window.notes != nullptr) {
+			window.notes->window.clear();
+			window.notes->fit.clear();
+		}
 	}
 }
 
@@ -59,6 +79,22 @@ double ScopeWindows::mean_ms(ScopeId id) const {
 
 double ScopeWindows::mean_calls(ScopeId id) const {
 	return frames(id) > 0 ? windows_[id]->calls.mean() : NOT_MEASURED;
+}
+
+double ScopeWindows::unseen_percent(ScopeId id) const {
+	return notes_watched(id) ? windows_[id]->notes->window.unseen_percent() : NOT_MEASURED;
+}
+
+double ScopeWindows::unchanged_percent(ScopeId id) const {
+	return notes_watched(id) ? windows_[id]->notes->window.unchanged_percent() : NOT_MEASURED;
+}
+
+double ScopeWindows::mean_elements(ScopeId id) const {
+	return notes_watched(id) ? windows_[id]->notes->window.mean_elements() : NOT_MEASURED;
+}
+
+double ScopeWindows::scaling(ScopeId id) const {
+	return notes_watched(id) ? windows_[id]->notes->fit.slope() : NOT_MEASURED;
 }
 
 } // namespace gubbins::capture
