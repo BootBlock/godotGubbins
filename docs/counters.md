@@ -16,7 +16,7 @@ with it), no worker starts, nothing is read, and every counter's reason says the
 
 | Figure | What it is | Windows | Linux |
 |---|---|---|---|
-| `counter.process_cpu` | The game's processor time as a share of the whole machine's (every logical processor), over the last second, in percent. | `GetProcessTimes` | `/proc/self/stat` (user and system time) |
+| `counter.process_cpu` | The game's processor time as a share of the whole machine's (every logical processor), over the last second, in percent. | `GetProcessTimes` | The process's processor clock (`CLOCK_PROCESS_CPUTIME_ID`) |
 | `counter.machine_cpu` | The whole machine's processor use, by every process, over the last second, in percent. | PDH `\Processor Information(_Total)\% Processor Utility` | `/proc/stat` (the total less the idle and the I/O wait) |
 | `counter.process_private` | The memory the game's process holds for itself alone, in bytes. | Private bytes (commit charge) | `smaps_rollup`'s private pages, clean and dirty: resident pages, a different measure from Windows' |
 | `counter.process_resident` | The game's process's memory now in physical RAM, in bytes. | Working set | `VmRSS` |

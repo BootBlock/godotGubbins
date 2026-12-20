@@ -1,8 +1,9 @@
-// The Linux reader of the counters: the process's times and memory, and the machine's processor use, from `/proc`;
-// the GPU's load and the video memory from the kernel's graphics device of the engine's adapter (`/sys/class/drm`,
-// as amdgpu gives them) and from the process's DRM clients (`/proc/self/fdinfo`). Each file is read into a buffer of
-// a fixed size, the files read every second kept open and read again from their start, and every text parsed by the
-// engine-free `proc_text`. A file that cannot be read is a reason a counter has no value, never an error.
+// The Linux reader of the counters: the process's processor time from its own clock; its memory, and the machine's
+// processor use, from `/proc`; the GPU's load and the video memory from the kernel's graphics device of the engine's
+// adapter (`/sys/class/drm`, as amdgpu gives them) and from the process's DRM clients (`/proc/self/fdinfo`). Each file
+// is read into a buffer of a fixed size, the files read every second kept open and read again from their start, and
+// every text parsed by the engine-free `proc_text`. A file that cannot be read is a reason a counter has no value,
+// never an error.
 #include "modules/counters/platform/counters_platform.h"
 
 #include <array>
@@ -138,10 +139,12 @@ std::optional<std::int64_t> private_bytes_of(std::string_view smaps_rollup) {
 	return *clean + *dirty;
 }
 
-/// The monotonic clock in microseconds, for the span a process's processor time is shared over.
-std::int64_t wall_usec() {
+/// The time of the clock `id` in microseconds, or nothing, with errno set, where it cannot be read.
+std::optional<std::int64_t> clock_usec(clockid_t id) {
 	timespec now{};
-	clock_gettime(CLOCK_MONOTONIC, &now);
+	if (clock_gettime(id, &now) != 0) {
+		return std::nullopt;
+	}
 	return static_cast<std::int64_t>(now.tv_sec) * USEC_PER_SECOND + static_cast<std::int64_t>(now.tv_nsec) / 1000;
 }
 
@@ -367,11 +370,9 @@ private:
 } // namespace
 
 struct CounterPlatform::State {
-	std::int64_t ticks_per_second = clock_ticks_per_second();
 	std::int64_t cores = static_cast<std::int64_t>(sysconf(_SC_NPROCESSORS_ONLN));
 	ProcessShare process_span;
 	MachineShare machine_span;
-	KeptFile process_stat;
 	KeptFile process_status;
 	KeptFile process_smaps;
 	KeptFile machine_stat;
@@ -379,19 +380,16 @@ struct CounterPlatform::State {
 	/// The one buffer every file is read into, one after another.
 	TextBuffer buffer{};
 
+	/// From the process's own clock: `/proc/self/stat` gives the same time in whole clock ticks (10 ms), in which a
+	/// process that did little over a second reads as none.
 	void read_process_cpu(CounterReading &reading) {
-		const FileText text = process_stat.read(AT_FDCWD, "/proc/self/stat", buffer);
-		if (!text.read()) {
-			fail_unread(CounterId::PROCESS_CPU, text, false, reading);
+		const std::optional<std::int64_t> cpu = clock_usec(CLOCK_PROCESS_CPUTIME_ID);
+		const std::optional<std::int64_t> wall = cpu.has_value() ? clock_usec(CLOCK_MONOTONIC) : std::nullopt;
+		if (!wall.has_value()) {
+			reading.fail(CounterId::PROCESS_CPU, CounterReason::CALL_FAILED, errno_now());
 			return;
 		}
-		const std::optional<ProcessTicks> ticks = parse_process_ticks(text.text);
-		if (!ticks.has_value()) {
-			reading.fail(CounterId::PROCESS_CPU, CounterReason::PARSE_FAILED);
-			return;
-		}
-		const double share =
-				process_span.next(ticks->total() * USEC_PER_SECOND / ticks_per_second, wall_usec(), cores);
+		const double share = process_span.next(*cpu, *wall, cores);
 		if (!std::isnan(share)) {
 			reading.set(CounterId::PROCESS_CPU, share);
 		} else {
@@ -451,7 +449,6 @@ struct CounterPlatform::State {
 	}
 
 	void close() {
-		process_stat.forget();
 		process_status.forget();
 		process_smaps.forget();
 		machine_stat.forget();
