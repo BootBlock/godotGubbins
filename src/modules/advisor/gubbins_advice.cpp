@@ -79,7 +79,7 @@ godot::String GubbinsAdvice::get_script_path() const {
 
 godot::String GubbinsAdvice::get_place() const {
 	const godot::String name = string_of(content_.hot_path);
-	if (content_.script_path.empty()) {
+	if (!has_place()) {
 		return name;
 	}
 	return GubbinsHost::get_installed()->translate_filled("{name} ({path}, lines {first} to {last})",

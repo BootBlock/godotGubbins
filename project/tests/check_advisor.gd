@@ -109,6 +109,8 @@ func _check_rules(checks: Checks) -> void:
 	checks.expect(advice.get_target() == GubbinsRewriteRule.TARGET_GPU_VERTEX and
 			advice.get_strength() == GubbinsAdvice.STRENGTH_MAYBE and advice.get_why() == "It takes 2.00 ms.",
 			"the advice is by its own rules, with their figures filled in (%s)" % advice.get_why())
+	checks.expect(advice.get_first_line() == 0 and advice.get_last_line() == 0 and advice.get_place() == "a.path",
+			"a hot path whose source is not known is given no lines (%s)" % advice.get_place())
 
 
 func _check_static_read(checks: Checks) -> void:

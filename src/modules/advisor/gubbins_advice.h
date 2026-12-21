@@ -78,8 +78,8 @@ public:
 	/// Its cost scope's name, and where it is in the source (an empty path and 0 where that is not known).
 	godot::String get_hot_path() const;
 	godot::String get_script_path() const;
-	int64_t get_first_line() const { return static_cast<int64_t>(content_.lines.first); }
-	int64_t get_last_line() const { return static_cast<int64_t>(content_.lines.last); }
+	int64_t get_first_line() const { return has_place() ? static_cast<int64_t>(content_.lines.first) : 0; }
+	int64_t get_last_line() const { return has_place() ? static_cast<int64_t>(content_.lines.last) : 0; }
 	/// The hot path in one line: its name, its script and its lines.
 	godot::String get_place() const;
 
@@ -115,6 +115,9 @@ public:
 	godot::Dictionary to_dictionary() const;
 
 private:
+	/// Whether its place in the source is known.
+	bool has_place() const { return !content_.script_path.empty(); }
+
 	Content content_;
 };
 
