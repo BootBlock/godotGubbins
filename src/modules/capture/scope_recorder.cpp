@@ -11,6 +11,7 @@
 
 #include "core/gubbins_probes.h"
 #include "core/text.h"
+#include "modules/capture/name_key.h"
 #include "modules/capture/scope_calls.h"
 
 namespace gubbins::capture {
@@ -28,12 +29,6 @@ int64_t now_usec() {
 FrameStep step_now() {
 	const godot::Engine *engine = godot::Engine::get_singleton();
 	return FrameStep{ engine->get_physics_frames(), engine->is_in_physics_frame() };
-}
-
-/// The engine's own data behind `name`: one for each text, the same on every thread, so it keys the intern table with
-/// no string compared (null for the empty name).
-const void *key_of(const godot::StringName &name) {
-	return *reinterpret_cast<const void *const *>(name._native_ptr());
 }
 
 /// The calling thread's place in the recording and its stack and ring, given back as the thread ends.

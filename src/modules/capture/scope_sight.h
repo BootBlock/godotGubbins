@@ -7,6 +7,7 @@
 #include <godot_cpp/variant/plane.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+#include "modules/capture/canvas_look.h"
 #include "modules/capture/logic/frame_table.h"
 #include "modules/capture/logic/scope_notes.h"
 
@@ -23,17 +24,17 @@ namespace gubbins::capture {
 /// once a frame however many calls it had. On the main thread only, as it reads the scene tree. Its table is sized once
 /// and reused, so a frame allocates nothing; a frame of more than `MAX_SUBJECTS` objects judges no more (`overflowed`).
 ///
-/// Unseen is: freed (its id is looked up, never a pointer kept), a node out of the tree, or a node hidden there; a
-/// `Node3D` with nothing it or its descendants draw inside the frustum of its viewport's camera and within its
-/// visibility range (one that draws nothing at all is judged by its origin); a `Control` whose rectangle is outside the
-/// visible rectangle of its viewport, and any other `CanvasItem` whose origin is. Not judged (`Sight::UNKNOWN`) are an
-/// object that is no node, a node of neither kind, a `Node3D` whose viewport has no camera, and one with more
-/// descendants than are looked at (`MAX_LOOKED`), none of the first of them seen.
+/// Unseen is: freed (its id is looked up, never a pointer kept), a node out of the tree, a node hidden there, or a
+/// `Node3D` or a `CanvasItem` with nothing it or its descendants draw in view: in 3D, inside the frustum of its
+/// viewport's camera and within its visibility range; in 2D, inside the visible rectangle of its viewport
+/// (`CanvasLook`). One that draws nothing at all is judged by its origin. Not judged (`Sight::UNKNOWN`), with nothing of
+/// it seen, are an object that is no node, a node of neither kind, one that draws in 3D in a viewport with no camera, one
+/// that draws in 2D where its bounds cannot be told, and one with more descendants than are looked at (`MAX_LOOKED`).
 class ScopeSight {
 public:
 	/// The most objects one frame judges.
 	static constexpr std::size_t MAX_SUBJECTS = 8192;
-	/// The most nodes (itself and its descendants, nearest first) looked at to judge one `Node3D`.
+	/// The most nodes (itself and its descendants, nearest first) looked at to judge one.
 	static constexpr std::size_t MAX_LOOKED = 64;
 
 	/// Whether the object of the instance id `subject` (never 0) has been freed: its id is looked up, never touched.
@@ -57,13 +58,19 @@ private:
 	};
 
 	Sight judge(std::uint64_t subject);
-	Sight judge_3d(godot::Node3D &node);
-	static Sight judge_2d(const godot::CanvasItem &item);
+	/// Judges `node`, visible in the tree and either `node_3d` or `item` (the other null), by what it and its descendants
+	/// draw.
+	Sight judge_shown(godot::Node &node, const godot::Node3D *node_3d, const godot::CanvasItem *item);
+	/// Judges `node`, given as to `judge_shown`, by its origin alone.
+	Sight judge_origin(const godot::Node &node, const godot::Node3D *node_3d, const godot::CanvasItem *item);
+	/// What `visual` draws itself.
+	Look look_at(const godot::VisualInstance3D &visual);
 	/// The view of `node`'s viewport, worked out once a viewport a frame; null where it has no camera.
 	const View *view_of(const godot::Node &node);
 	static bool draws_in(const godot::VisualInstance3D &visual, const View &view);
 
 	FrameTable<Sight> sights_{ MAX_SUBJECTS };
+	CanvasLook canvas_;
 	/// The viewports met this frame; one past the last place is worked out again in it.
 	std::array<View, 4> views_{};
 	std::size_t view_count_ = 0;

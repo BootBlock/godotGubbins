@@ -7,7 +7,8 @@
 ## or does not say why; a capture that leaves the sampler, a probe or a frame signal behind; a scope figure that does
 ## not turn the recording on while read, off once let go, or that a rule cannot read; a call that notes an object,
 ## elements or a result with nothing holding the recording and yet records or faults; a note figure that takes a freed,
-## hidden, unparented or out-of-view object for a seen one (or a seen one for unseen), judges what no view can, misses an
+## hidden, unparented or out-of-view object for a seen one (or a seen one for unseen), judges what no view can or a
+## 2D object by its origin where what it draws is elsewhere, misses an
 ## unchanged result (that of a scope that skips frames among them) or takes a new one for it, or gives a scaling from
 ## one size; notes past their room not reported; the three files not written,
 ## not parseable, missing a column or a required trace field, out of `ts` order, or unredacted (a scope's name that is
@@ -404,6 +405,22 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		"carrier": _placed(stage, Node3D.new(), Vector3(0, 0, 5)),
 		"control": Control.new(),
 		"control_off": Control.new(),
+		# In view though its origin is not, and the other way round.
+		"sprite_edge": _sprite(Vector2(-100, 20)),
+		"sprite_off": _sprite(Vector2(-900, 20)),
+		"mob": Node2D.new(),
+		"mob_off": Node2D.new(),
+		"empty": Node2D.new(),
+		"empty_off": Node2D.new(),
+		"line": Line2D.new(),
+		"line_off": Line2D.new(),
+		"board": _placed(stage, Node3D.new(), Vector3(0, 0, 5)),
+		# Out of view as far as its place says, with something to draw that its place does not.
+		"drawn": Node2D.new(),
+		"scripted": _drawn_by_script(),
+		"clipped": Control.new(),
+		"tiles": TileMapLayer.new(),
+		"repeated": _sprite(Vector2(-900, -900)),
 	}
 	subjects["hidden"].visible = false
 	_placed(subjects["carrier"], _box(100.0), Vector3(0, 0, -10))
@@ -411,9 +428,31 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		stage.add_child(subjects[name])
 		subjects[name].size = Vector2(50, 50)
 	subjects["control_off"].position = Vector2(-500, -500)
+	for name: String in ["sprite_edge", "sprite_off", "mob", "mob_off", "empty", "empty_off", "line", "line_off",
+			"drawn", "scripted", "clipped", "tiles"]:
+		stage.add_child(subjects[name])
+	for name: String in ["mob", "mob_off", "empty_off", "line", "line_off", "drawn", "scripted", "clipped", "tiles"]:
+		subjects[name].position = Vector2(-900, -900)
+	subjects["mob"].add_child(_sprite(Vector2(920, 920)))
+	subjects["mob_off"].add_child(_sprite(Vector2(-50, 0)))
+	subjects["line"].points = PackedVector2Array([Vector2.ZERO, Vector2(1000, 1000)])
+	subjects["line_off"].points = PackedVector2Array([Vector2.ZERO, Vector2(50, 50)])
+	var panel := Control.new()
+	panel.size = Vector2(50, 50)
+	subjects["board"].add_child(panel)
+	for name: String in ["drawn", "clipped"]:
+		subjects[name].draw.connect(func() -> void: pass)
+	subjects["clipped"].clip_contents = true
+	var strip := Parallax2D.new()
+	strip.repeat_size = Vector2(1000, 0)
+	stage.add_child(strip)
+	strip.add_child(subjects["repeated"])
 	var expected := {
 		"freed": 100.0, "off_tree": 100.0, "no_node": NAN, "plain": NAN, "ahead": 0.0, "behind": 100.0, "hidden": 100.0,
 		"near": 0.0, "far": 100.0, "carrier": 0.0, "control": 0.0, "control_off": 100.0,
+		"sprite_edge": 0.0, "sprite_off": 100.0, "mob": 0.0, "mob_off": 100.0, "empty": 0.0, "empty_off": 100.0,
+		"line": 0.0, "line_off": 100.0, "board": 0.0, "drawn": NAN, "scripted": NAN, "clipped": 100.0, "tiles": NAN,
+		"repeated": NAN,
 	}
 
 	var ids := PackedStringArray()
@@ -502,6 +541,26 @@ static func _box(range_end: float) -> MeshInstance3D:
 	box.mesh = BoxMesh.new()
 	box.visibility_range_end = range_end
 	return box
+
+
+## A sprite 400 pixels a side centred on `place`.
+static func _sprite(place: Vector2) -> Sprite2D:
+	var texture := PlaceholderTexture2D.new()
+	texture.size = Vector2(400, 400)
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.position = place
+	return sprite
+
+
+## A node whose script draws.
+static func _drawn_by_script() -> Node2D:
+	var script := GDScript.new()
+	script.source_code = "extends Node2D\n\n\nfunc _draw() -> void:\n\tpass\n"
+	script.reload()
+	var node := Node2D.new()
+	node.set_script(script)
+	return node
 
 
 ## An overlay of `ids` pinned, of its own pins.

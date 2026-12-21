@@ -355,6 +355,8 @@ gubbins_module(
     LIBRARIES gubbins_capture_logic
     SOURCES
         addons/gubbins/include/gubbins_scope.hpp
+        src/modules/capture/canvas_look.cpp
+        src/modules/capture/canvas_look.h
         src/modules/capture/capture_counters.cpp
         src/modules/capture/capture_counters.h
         src/modules/capture/capture_module.cpp
@@ -372,6 +374,7 @@ gubbins_module(
         src/modules/capture/gubbins_scope.h
         src/modules/capture/hitch_figures.cpp
         src/modules/capture/hitch_figures.h
+        src/modules/capture/name_key.h
         src/modules/capture/scope_calls.h
         src/modules/capture/scope_figures.cpp
         src/modules/capture/scope_figures.h

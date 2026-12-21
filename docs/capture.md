@@ -157,12 +157,27 @@ turns the recorder on. The shipped full layout shows it on its Frames tab.
 - a `Node3D` with nothing in view of its viewport's camera: every visual of it and its descendants is
   outside the camera's frustum or past its `visibility_range_end`. A `Node3D` that draws nothing is
   judged by its origin;
-- a `Control` whose rectangle is outside its viewport's visible rectangle, or another `CanvasItem`
-  whose origin is outside it.
+- a `CanvasItem` with nothing in view: all that it and its descendants draw is outside its viewport's
+  visible rectangle. A `Control` is judged by its rectangle, a sprite by its frame, a polygon or a
+  line by its points, a mesh by its box, and a `GPUParticles2D` by its `visibility_rect`. A
+  `CanvasItem` that draws nothing is judged by its origin.
 
 Some objects are not judged, and their calls count in neither part of the percent: an object that is
 not a node, a node that is neither a `Node3D` nor a `CanvasItem`, a `Node3D` in a viewport with no
-camera, and a `Node3D` with more than 63 descendants when none of the first 64 nodes is in view.
+camera, and a node with more than 63 descendants when none of the first 64 nodes is in view.
+
+Some 2D items do not say where they draw. An object with one of these is not judged, unless another
+part of it is in view:
+
+- an item that draws by hand (`_draw`, or a function connected to its `draw` signal) and whose known
+  rectangle is out of view, unless it is a `Control` with `clip_contents` on;
+- a tile map, a `CPUParticles2D`, a 2D light or occluder, a `CanvasGroup`, a `TouchScreenButton`, or a
+  class of an extension;
+- a `Polygon2D` that is inverted or has a skeleton, a `Line2D` with a width curve, and either one with
+  more than 1,024 points;
+- an item in a `Parallax2D` or a `ParallaxLayer` that repeats, or in a `Control` with a visual-only
+  offset transform.
+
 Only the camera of the object's own viewport is asked: an object another viewport also draws can
 read as unseen.
 

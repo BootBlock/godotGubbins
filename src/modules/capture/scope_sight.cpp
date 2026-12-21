@@ -4,7 +4,6 @@
 
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/canvas_item.hpp>
-#include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/geometry_instance3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/node3d.hpp>
@@ -67,71 +66,85 @@ Sight ScopeSight::judge(std::uint64_t subject) {
 		return Sight::UNSEEN;
 	}
 	if (godot::Node3D *node_3d = godot::Object::cast_to<godot::Node3D>(node)) {
-		return judge_3d(*node_3d);
+		return node_3d->is_visible_in_tree() ? judge_shown(*node, node_3d, nullptr) : Sight::UNSEEN;
 	}
 	if (const godot::CanvasItem *item = godot::Object::cast_to<godot::CanvasItem>(node)) {
-		return judge_2d(*item);
+		return item->is_visible_in_tree() ? judge_shown(*node, nullptr, item) : Sight::UNSEEN;
 	}
 	return Sight::UNKNOWN;
 }
 
-Sight ScopeSight::judge_3d(godot::Node3D &node) {
-	if (!node.is_visible_in_tree()) {
-		return Sight::UNSEEN;
-	}
-	const View *view = view_of(node);
-	if (view == nullptr) {
-		return Sight::UNKNOWN;
-	}
+Sight ScopeSight::judge_shown(godot::Node &node, const godot::Node3D *node_3d, const godot::CanvasItem *item) {
 	// The node and its descendants, nearest first, until one drawn is in view.
 	std::array<godot::Node *, MAX_LOOKED> nodes{};
 	nodes[0] = &node;
 	std::size_t count = 1;
+	bool told = true;
 	bool draws = false;
-	bool cut_short = false;
+	bool draws_2d = false;
 	for (std::size_t at = 0; at < count; ++at) {
-		if (const godot::VisualInstance3D *visual = godot::Object::cast_to<godot::VisualInstance3D>(nodes[at])) {
-			draws = true;
-			if (visual->is_visible_in_tree() && draws_in(*visual, *view)) {
-				return Sight::SEEN;
-			}
+		godot::Node &looked = *nodes[at];
+		godot::CanvasItem *canvas_item = nullptr;
+		Look look = Look::NOTHING;
+		if (const godot::VisualInstance3D *visual = godot::Object::cast_to<godot::VisualInstance3D>(&looked)) {
+			look = look_at(*visual);
+		} else if ((canvas_item = godot::Object::cast_to<godot::CanvasItem>(&looked)) != nullptr) {
+			look = canvas_.at(*canvas_item);
 		}
-		if (godot::Object::cast_to<godot::Viewport>(nodes[at]) != nullptr) {
+		if (look == Look::SEEN) {
+			return Sight::SEEN;
+		}
+		told = told && look != Look::UNTOLD;
+		draws = draws || look != Look::NOTHING;
+		draws_2d = draws_2d || (canvas_item != nullptr && look != Look::NOTHING);
+		if (godot::Object::cast_to<godot::Viewport>(&looked) != nullptr) {
 			continue; // What it holds is drawn in a view of its own.
 		}
-		const std::int32_t children = nodes[at]->get_child_count();
+		const std::int32_t children = looked.get_child_count(true);
 		for (std::int32_t child = 0; child < children; ++child) {
 			if (count == nodes.size()) {
-				cut_short = true;
+				told = false;
 				break;
 			}
-			nodes[count++] = nodes[at]->get_child(child);
+			nodes[count++] = looked.get_child(child, true);
 		}
 	}
-	if (cut_short) {
+	if (!told) {
 		return Sight::UNKNOWN;
 	}
-	if (draws) {
-		return Sight::UNSEEN;
+	if (!draws) {
+		return judge_origin(node, node_3d, item);
 	}
-	const godot::Vector3 origin = node.get_global_transform().origin;
-	return std::any_of(view->planes.begin(), view->planes.end(),
-				   [&origin](const godot::Plane &plane) { return plane.is_point_over(origin); }) ?
-			Sight::UNSEEN :
-			Sight::SEEN;
+	return draws_2d && canvas_.drawn_elsewhere(node) ? Sight::UNKNOWN : Sight::UNSEEN;
 }
 
-Sight ScopeSight::judge_2d(const godot::CanvasItem &item) {
-	if (!item.is_visible_in_tree()) {
-		return Sight::UNSEEN;
+Sight ScopeSight::judge_origin(const godot::Node &node, const godot::Node3D *node_3d, const godot::CanvasItem *item) {
+	if (node_3d != nullptr) {
+		const View *view = view_of(node);
+		if (view == nullptr) {
+			return Sight::UNKNOWN;
+		}
+		const godot::Vector3 origin = node_3d->get_global_transform().origin;
+		return std::any_of(view->planes.begin(), view->planes.end(),
+					   [&origin](const godot::Plane &plane) { return plane.is_point_over(origin); }) ?
+				Sight::UNSEEN :
+				Sight::SEEN;
 	}
-	const godot::Rect2 view = item.get_viewport_rect();
-	const godot::Transform2D place = item.get_global_transform_with_canvas();
-	const godot::Control *control = godot::Object::cast_to<godot::Control>(&item);
-	const bool seen = control != nullptr ?
-			view.intersects(place.xform(godot::Rect2(godot::Vector2(), control->get_size())), true) :
-			view.has_point(place.get_origin());
-	return seen ? Sight::SEEN : Sight::UNSEEN;
+	if (item->get_viewport_rect().has_point(item->get_global_transform_with_canvas().get_origin())) {
+		return Sight::SEEN;
+	}
+	return canvas_.drawn_elsewhere(node) ? Sight::UNKNOWN : Sight::UNSEEN;
+}
+
+Look ScopeSight::look_at(const godot::VisualInstance3D &visual) {
+	if (!visual.is_visible_in_tree()) {
+		return Look::OUT;
+	}
+	const View *view = view_of(visual);
+	if (view == nullptr) {
+		return Look::UNTOLD;
+	}
+	return draws_in(visual, *view) ? Look::SEEN : Look::OUT;
 }
 
 const ScopeSight::View *ScopeSight::view_of(const godot::Node &node) {
