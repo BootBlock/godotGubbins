@@ -19,14 +19,14 @@
 ///
 /// A scope may say what it works on, for the figures `scope.<name>.unseen`, `.unchanged`, `.elements` and `.scaling`:
 ///
-///     gubbins::Scope scope(THINK, this);            // the object it works for
-///     scope.elements(neighbours.size());            // how many elements it works on
-///     scope.result(static_cast<int64_t>(chosen));   // a hash of what it came to
+///     gubbins::Scope scope(THINK, this); // the object it works for
+///     scope.elements(static_cast<int64_t>(neighbours.size())); // how many elements it works on
+///     scope.result(static_cast<int64_t>(chosen)); // a hash of what it came to
 ///
 /// The bound static methods of `GubbinsScope` it calls (`begin`, `begin_for`, `elements`, `end`, `end_with_hash`) are
-/// resolved once, on the first scope, through godot-cpp's ClassDB method binds, and called with no `Variant`. Where godotGubbins is not loaded, or was
-/// built without its capture module, a warning is printed once and every scope does nothing. While nothing records
-/// them, a scope costs its calls into the engine and one branch in each.
+/// resolved once, on the first scope, through godot-cpp's ClassDB method binds, and called with no `Variant`. Where
+/// godotGubbins is not loaded, or was built without its capture module, a warning is printed once and every scope does
+/// nothing. While nothing records them, a scope costs its calls into the engine and one branch in each.
 
 #include <cstdint>
 

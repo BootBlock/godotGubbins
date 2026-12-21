@@ -26,8 +26,8 @@ namespace gubbins {
 /// something holds the recording (a capture, a board or rule that reads a scope figure); otherwise, past the engine's
 /// call of the bound method, it costs one branch.
 /// A name is a `StringName`, interned once. Faults never stop the game: an end with no scope open, a scope still open
-/// on the main thread as a frame ends, too many names, scopes, threads or notes are counted (`get_faults`) and reported once.
-/// Native code outside godotGubbins calls the same methods through `addons/gubbins/include/gubbins_scope.hpp`.
+/// on the main thread as a frame ends, too many names, scopes, threads or notes are counted (`get_faults`) and reported
+/// once. Native code outside godotGubbins calls the same methods through `addons/gubbins/include/gubbins_scope.hpp`.
 class GubbinsScope : public godot::Object {
 	GDCLASS(GubbinsScope, godot::Object)
 

@@ -375,10 +375,10 @@ Screenshots and save data are never written.
 - The checks (`project/tests/check_capture.gd`): the bindings and settings, the native helper's
   hashes on the running engine, scopes on the main thread and on a worker thread reaching a capture
   with their threads, nesting, the faults, the capture's full stops and what it lets go of, the note
-  calls with nothing holding the recording changing no name and no fault, a rule on
-  a scope figure turning the recording on and raising, the note figures of objects freed, hidden, out
-  of the tree, in view and out of it, and the three files written, parsed back and
-  redacted (a scope's name that is an absolute path among them); the hitch recorder held only while a
+  calls with nothing holding the recording changing no name and no fault, a rule on a scope figure
+  turning the recording on and raising, the note figures of objects freed, hidden, out of the tree,
+  in view and out of it, a frame's notes past their room, and the three files written, parsed back
+  and redacted (a scope's name that is an absolute path among them); the hitch recorder held only while a
   panel or overlay is open and its setting is on; a planted spike (one frame of `OS.delay_msec(150)`
   inside a named scope, after the warm-up, headless) caught with its scope as the top scope, its
   scene, its pre-roll and post-roll (one cut short only where the next hitch's first frame is its

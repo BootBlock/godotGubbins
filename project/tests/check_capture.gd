@@ -457,7 +457,8 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		checks.expect_eq(evidence[prefix + "work.elements"], 10.0, "a scope's elements read as the mean a call")
 		checks.expect(is_nan(evidence[prefix + "work.scaling"]), "one size of work tells no scaling")
 		checks.expect(is_nan(evidence[prefix + "work.unseen"]), "calls for no object are neither seen nor unseen")
-		checks.expect_eq(evidence[prefix + "changing.unchanged"], 0.0, "a result that changes each frame is never unchanged")
+		checks.expect_eq(evidence[prefix + "changing.unchanged"], 0.0,
+				"a result that changes each frame is never unchanged")
 		for name: String in expected:
 			var share: float = evidence[prefix + name + ".unseen"]
 			checks.expect(is_nan(share) if is_nan(expected[name]) else share == expected[name],
@@ -469,7 +470,8 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		GubbinsScope.begin(&"check.note.work")
 		GubbinsScope.end_with(subject)
 	await Checks.frames(tree, 2)
-	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), true, "a frame's notes past their room are a fault")
+	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), true,
+			"a frame's notes past their room are a fault")
 	diagnosis.release()
 	checks.expect(not GubbinsScope.is_recording(), "letting the note figures go turns the recording off")
 	off_tree.free()
