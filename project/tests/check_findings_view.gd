@@ -8,7 +8,11 @@
 ## token or redaction counts or cut are not the builder's, whose cap is not the one the prompt was built to, or that
 ## is skipped while `gubbins/prompt/preview` is on;
 ## a copy with the preview off that does not happen at once or does not say so; an evidence export whose file the
-## prompt does not then name; and, with Guide off, a view that makes or holds anything.
+## prompt does not then name; rewrite advice (from a scripted source) whose action shows before it is ready or stays
+## after it is not, whose detail is another finding's, out of order or left stale, that is asked for again when nothing
+## changed, or that is never asked for again after it changed while the view was hidden; a rewrite prompt that is built
+## by another builder, or whose copied text is not the text shown; a source watched while the view is hidden, or not let
+## go of; and, with Guide off, a view that makes or holds anything.
 ## Run with `-- --guide-off` or `-- --diagnose-off` (and the module switched off in override.cfg) to check the
 ## switched-off view instead.
 extends RefCounted
@@ -39,6 +43,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_preview(checks, tree)
 	await _check_preview_off(checks, tree)
 	await _check_export(checks, tree)
+	_check_rewrite_advice(checks, tree)
+	await _check_rewrite_prompt(checks, tree)
+	_check_no_rewrite_source(checks, tree)
 
 
 static func _rule(id: String, trigger: String, cost: String, guidance_id: StringName) -> GubbinsRule:
@@ -339,6 +346,169 @@ func _check_export(checks: Checks, tree: SceneTree) -> void:
 	DirAccess.remove_absolute(EVIDENCE_FOLDER.path_join(file.get_basename() + ".csv"))
 	preview.hide()
 	view.free()
+
+
+const REWRITE := "Content/Split/Guidance/Detail/Body/Rewrite"
+
+
+## The advice a module gives once it has measured a hot path.
+static func _ready_advice() -> Dictionary:
+	return {
+		"recommended": "A compute shader.",
+		"strength": "strong",
+		"hot_path": "swarm.step",
+		"gain": "Not yet measured.",
+		"steps": PackedStringArray(["Skip what is out of view.", "Work out the angle from the time."]),
+		"why_not": PackedStringArray(["C++: it ranks after the GPU."]),
+		"sources": PackedStringArray(["The scope swarm.step.", "The script's source."]),
+	}
+
+
+## A list of the rewrite advice as the detail shows it, or empty while it is hidden.
+static func _advice_list(view: GubbinsFindingsView, list: int) -> String:
+	var text := view.get_node("%s/Text%d" % [REWRITE, list]) as Label
+	return text.text if text.visible and (view.get_node("%s/Heading%d" % [REWRITE, list]) as Label).visible else ""
+
+
+func _check_rewrite_advice(checks: Checks, tree: SceneTree) -> void:
+	var source := GubbinsScriptedRewriteSource.new()
+	source.install()
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	checks.expect_eq(source.get_watch_count(diagnosis), 1, "a shown view has its diagnosis watched for advice")
+	_evaluate(diagnosis, {"gpu": 15.0, "process.mean": 5.0})
+	var gpu: GubbinsFinding = view.get_shown_findings()[0]
+	var script: GubbinsFinding = view.get_shown_findings()[1]
+	var gpu_action := _row_part(view, 0, "Rewrite") as Button
+	var script_action := _row_part(view, 1, "Rewrite") as Button
+	var box := view.get_node(REWRITE) as Control
+	var summary := view.get_node(REWRITE + "/Summary") as Label
+	view.select_finding(gpu)
+	checks.expect(not gpu_action.visible and not box.visible, "a finding with no advice shows none")
+
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_GATHERING)
+	checks.expect(not gpu_action.visible and box.visible and not summary.text.is_empty() and
+			_advice_list(view, 0).is_empty(), "advice still being gathered says so and offers no prompt")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_UNKNOWN, {"reason": "No scope is around it."})
+	checks.expect(not gpu_action.visible and box.visible and summary.text == "No scope is around it.",
+			"advice that cannot be given says why (%s)" % summary.text)
+
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	checks.expect(gpu_action.visible and not script_action.visible,
+			"Copy rewrite prompt is on the row whose advice is ready, and on no other")
+	checks.expect_eq(summary.text, "Recommended: A compute shader.\nStrength: strong\nHot path: swarm.step\n" +
+			"Expected gain: Not yet measured.", "the detail starts with what is recommended")
+	checks.expect_eq(_advice_list(view, 0), "1. Skip what is out of view.\n2. Work out the angle from the time.\n",
+			"then the steps before it, in their order")
+	checks.expect_eq(_advice_list(view, 1), "- C++: it ranks after the GPU.\n", "then why the others were not chosen")
+	checks.expect_eq(_advice_list(view, 2), "- The scope swarm.step.\n- The script's source.\n",
+			"then what it rests on")
+	view.select_finding(script)
+	checks.expect(not box.visible, "another finding does not show it")
+	view.select_finding(gpu)
+	checks.expect(box.visible and summary.text.contains("swarm.step"), "selected again, the finding shows its advice")
+
+	# Only news of the advice has it asked for again, not a new cost.
+	var asked := source.get_ask_count()
+	_evaluate(diagnosis, {"gpu": 16.0, "process.mean": 5.5})
+	checks.expect_eq(source.get_ask_count(), asked, "a change of cost does not ask for the advice again")
+	checks.expect(gpu_action.visible, "and the action stays")
+
+	view.hide()
+	checks.expect(source.get_watch_count(diagnosis) == 0 and source.advice_changed.get_connections().is_empty(),
+			"a hidden view has nothing watched and listens to no advice")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_NONE)
+	source.set_advice(script, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	view.show()
+	checks.expect(source.get_watch_count(diagnosis) == 1 and not gpu_action.visible and script_action.visible and
+			not box.visible, "a view shown again shows the advice that changed while it was hidden")
+	source.set_advice(script, GubbinsScriptedRewriteSource.STATE_NONE)
+	checks.expect(not script_action.visible, "advice withdrawn takes its action away")
+	view.free()
+	checks.expect_eq(source.get_watch_count(diagnosis), 0, "a view let go lets go of its watch")
+	source.uninstall()
+
+
+func _check_rewrite_prompt(checks: Checks, tree: SceneTree) -> void:
+	ProjectSettings.set_setting(PREVIEW_SETTING, true)
+	var source := GubbinsScriptedRewriteSource.new()
+	source.install()
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	var finding: GubbinsFinding = view.get_shown_findings()[0]
+	var copied: Array = []
+	var others: Array = []
+	view.rewrite_prompt_copied.connect(func(of: GubbinsFinding, text: String, to_clipboard: bool,
+			previewed: bool) -> void: copied.append([of, text, to_clipboard, previewed]))
+	view.prompt_copied.connect(func(_of: GubbinsFinding, text: String, _to_clipboard: bool,
+			_previewed: bool) -> void: others.append(text))
+	view.copy_rewrite_prompt(finding)
+	checks.expect(not view.get_preview().visible and not view.get_status().is_empty(),
+			"with nothing prepared, no prompt is shown and the view says so")
+
+	# The source's builder is a finding's here: a view takes whatever builder it is given, so its text marks it.
+	var template := GubbinsPromptTemplate.new()
+	template.text = "Rewrite for {{rule_id}}.\n\n{{evidence_file}}"
+	var builder := GubbinsPromptBuilder.new()
+	builder.prompt_template = template
+	builder.redactor = CheckGuide.fixed_redactor()
+	source.set_prepared(finding, CheckGuide.fixed_evidence(finding), builder)
+	source.set_advice(finding, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	(_row_part(view, 0, "Rewrite") as Button).pressed.emit()
+	var preview := view.get_preview()
+	checks.expect(preview.visible and copied.is_empty(), "Copy rewrite prompt opens the preview and copies nothing yet")
+	checks.expect_eq(preview.get_shown_text().strip_edges(), "Rewrite for TEST-GPU-001.",
+			"the preview shows the prompt of the source's builder")
+	preview.get_export_button().pressed.emit()
+	for frame in 600:
+		if not preview.is_exporting():
+			break
+		await tree.process_frame
+	var file: String = preview.get_evidence().evidence_file
+	checks.expect(not preview.is_exporting() and preview.get_shown_text().begins_with("Rewrite for TEST-GPU-001.") and
+			not file.is_empty() and preview.get_shown_text().contains(file),
+			"once a bundle is written, the same builder names it (%s)" % file)
+	preview.get_ok_button().pressed.emit()
+	checks.expect(copied.size() == 1 and copied[0][0] == finding and copied[0][1] == preview.get_shown_text() and
+			copied[0][3], "the rewrite prompt copied is exactly the text shown")
+	checks.expect(others.is_empty(), "a rewrite prompt is not announced as a finding's")
+	DirAccess.remove_absolute(EVIDENCE_FOLDER.path_join(file))
+	DirAccess.remove_absolute(EVIDENCE_FOLDER.path_join(file.get_basename() + ".csv"))
+
+	(_row_part(view, 0, "Copy") as Button).pressed.emit()
+	checks.expect(preview.visible and not preview.get_shown_text().begins_with("Rewrite for"),
+			"the finding's own prompt still comes from the view's builder")
+	preview.get_ok_button().pressed.emit()
+	checks.expect(others.size() == 1 and copied.size() == 1, "and is announced as one")
+
+	ProjectSettings.set_setting(PREVIEW_SETTING, false)
+	(_row_part(view, 0, "Rewrite") as Button).pressed.emit()
+	ProjectSettings.set_setting(PREVIEW_SETTING, true)
+	checks.expect(copied.size() == 2 and not copied[1][3] and copied[1][1].begins_with("Rewrite for"),
+			"with the preview off, the rewrite prompt is copied at once")
+	view.free()
+	source.uninstall()
+
+
+## A source that does not serve (its module is off) is not asked or watched, and no advice shows.
+func _check_no_rewrite_source(checks: Checks, tree: SceneTree) -> void:
+	var source := GubbinsScriptedRewriteSource.new()
+	source.serving = false
+	source.install()
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	view.select_finding(view.get_shown_findings()[0])
+	checks.expect(source.get_watch_count(diagnosis) == 0 and source.get_ask_count() == 0,
+			"a source that does not serve is asked nothing")
+	checks.expect(not _row_part(view, 0, "Rewrite").visible and not view.get_node(REWRITE).visible,
+			"and the view shows no advice")
+	view.free()
+	source.uninstall()
 
 
 ## With Guide off (or Diagnose, which it needs), a view in the tree and shown makes nothing and holds nothing.

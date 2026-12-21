@@ -341,6 +341,8 @@ gubbins_module(
         src/modules/guide/gubbins_prompt_template.h
         src/modules/guide/gubbins_rewrite_source.cpp
         src/modules/guide/gubbins_rewrite_source.h
+        src/modules/guide/gubbins_scripted_rewrite_source.cpp
+        src/modules/guide/gubbins_scripted_rewrite_source.h
         src/modules/guide/prompt_blocks.cpp
         src/modules/guide/prompt_blocks.h
 )

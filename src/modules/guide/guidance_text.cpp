@@ -7,16 +7,23 @@
 
 namespace gubbins {
 
+godot::String worded_list(const godot::PackedStringArray &items, bool numbered) {
+	godot::String out;
+	for (int64_t index = 0; index < items.size(); ++index) {
+		out += (numbered ? godot::String::num_int64(index + 1) + ". " : godot::String("- ")) + items[index] + "\n";
+	}
+	return out;
+}
+
 godot::String guidance_list(const GubbinsHost &host, const godot::PackedStringArray &items, bool numbered) {
 	if (items.is_empty()) {
 		return host.translate("None given.");
 	}
-	godot::String out;
-	for (int64_t index = 0; index < items.size(); ++index) {
-		out += (numbered ? godot::String::num_int64(index + 1) + ". " : godot::String("- ")) +
-				host.translate(godot::StringName(items[index])) + "\n";
+	godot::PackedStringArray worded;
+	for (const godot::String &item : items) {
+		worded.push_back(host.translate(godot::StringName(item)));
 	}
-	return out;
+	return worded_list(worded, numbered);
 }
 
 godot::String guidance_fixes(const GubbinsHost &host, const godot::TypedArray<GubbinsGuidanceFix> &fixes) {
