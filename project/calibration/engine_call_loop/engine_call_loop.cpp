@@ -22,9 +22,11 @@ double CalibrationEngineCallLoop::run(
 	const int64_t count = nodes.size();
 	double total = 0.0;
 	for (int64_t index = 0; index < count; ++index) {
+		// The typed array holds a Node3D or null, never another class, so a cast checked at run time (an engine call an
+		// element) would only repeat its work.
 		godot::Object *object = nodes[index];
-		godot::Node3D *node = godot::Object::cast_to<godot::Node3D>(object);
-		ERR_FAIL_NULL_V_MSG(node, total, "CalibrationEngineCallLoop.run: an entry of the nodes is not a Node3D.");
+		ERR_FAIL_NULL_V_MSG(object, total, "CalibrationEngineCallLoop.run: an entry of the nodes is null.");
+		godot::Node3D *node = static_cast<godot::Node3D *>(object);
 		// GDScript's float is a double and a vector's component a real_t: convert where GDScript does, so the two
 		// versions round alike.
 		const double place = static_cast<double>(index);
