@@ -4,7 +4,9 @@
 ## change to what a prompt says or how it is laid out (the template, the builder's blocks, the guidance, the number
 ## formats, the redactor) that was not meant, and reviewed as a change of the golden file; a prompt of a core rule
 ## that is cut, cut short or over the default cap; and a redaction of the suite's own text (the golden evidence holds
-## nothing personal, so any redaction is over-redaction).
+## nothing personal, so any redaction is over-redaction). Of the shipped rewrite templates: one missing, of the wrong
+## kind or with a placeholder that does not exist; one that leaves out a part of the advice; one whose own words the
+## redactor would take; and one so long that the evidence no longer fits the default cap.
 ## Run with `-- --update-golden` to write the golden files afresh, then review their diff.
 extends RefCounted
 
@@ -14,6 +16,16 @@ const CheckGuide := preload("res://tests/check_guide.gd")
 const Proofs := preload("res://diagnose/proofs.gd")
 const GOLDEN := "res://tests/prompts"
 const SECOND := 1_000_000
+const REWRITE_TEMPLATES := "res://addons/gubbins/prompts/rewrite"
+## The rewrite advice's targets, each with its template.
+const TARGETS: PackedStringArray = ["do_less_work", "script_fix", "gpu_compute", "gpu_vertex", "gpu_fragment",
+		"native_cpp"]
+## What every rewrite's prompt states.
+const REWRITE_PLACEHOLDERS: PackedStringArray = ["hot_path", "source_lines", "recommended", "strength", "confidence",
+		"steps", "why_not", "gain", "target_costs", "signals", "static_read", "sources", "public_api", "rule_id",
+		"verify", "cut_notice"]
+## The most a rewrite template may write of its own: the rest of the default cap is the evidence's.
+const REWRITE_TEXT_MAX := 7000
 
 ## The "Bound by" verdict each rule's finding is raised under.
 const VERDICTS := {
@@ -34,6 +46,7 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--guide-off") or args.has("--diagnose-off"):
 		return
+	_check_rewrite_templates(checks)
 	var update := args.has("--update-golden")
 	var rules := {}
 	for rule in CheckGuide._core_rules():
@@ -74,6 +87,27 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 		checks.expect(not golden.is_empty(), "%s has its golden prompt, %s" % [id, path])
 		checks.expect(prompt.get_text() == golden, "%s's prompt equals its golden file (first difference at %d)" %
 				[id, _first_difference(prompt.get_text(), golden)])
+
+
+func _check_rewrite_templates(checks: Checks) -> void:
+	var redactor := CheckGuide.fixed_redactor()
+	for target in TARGETS:
+		var path := REWRITE_TEMPLATES.path_join(target + ".tres")
+		var template: GubbinsPromptTemplate = null
+		if ResourceLoader.exists(path):
+			template = load(path) as GubbinsPromptTemplate
+		if template == null:
+			checks.fail("%s has no template" % target)
+			continue
+		checks.expect(template.kind == GubbinsPromptTemplate.KIND_REWRITE and template.get_problems().is_empty(),
+				"%s's template is a rewrite's with no fault (%s)" % [target, template.get_problems()])
+		var own := template.text
+		for placeholder in REWRITE_PLACEHOLDERS:
+			checks.expect(own.contains("{{%s}}" % placeholder), "%s's template states %s" % [target, placeholder])
+			own = own.replace("{{%s}}" % placeholder, "")
+		checks.expect(own.length() <= REWRITE_TEXT_MAX, "%s's template leaves room for the evidence (%d characters)" %
+				[target, own.length()])
+		checks.expect(redactor.redact(own) == own, "the redactor takes nothing of %s's own words" % target)
 
 
 ## The finding of `rule` raised on its case's cause, under `verdict`, or null.

@@ -1,0 +1,120 @@
+[gd_resource type="GubbinsPromptTemplate" format=3]
+
+[resource]
+kind = 1
+text = "# Move a hot path of this Godot project to a vertex shader
+
+{{cut_notice}}
+
+## Task
+
+godotGubbins, a performance suite that runs inside this Godot project, raised the finding **{{rule_id}}** ({{severity}}, area {{area}}): {{rule_title}}. It then measured the hot path behind it and advises this rewrite. Move the motion that only the drawing needs to a vertex shader, keep how it looks, and show by measurement what it gained.
+
+- Hot path: {{hot_path}}
+- Advice: {{recommended}}
+- Strength: {{strength}}
+- Confidence: {{confidence}}
+- Expected gain: {{gain}}
+
+The advice rests on measurements and on a reading of the script. If the code shows that the advice is wrong, stop, say why, and change nothing.
+
+## The hot path
+
+{{source_lines}}
+
+## The evidence
+
+Bound by: {{verdict}}. Cost of the finding: {{cost}}.
+
+{{signals}}
+
+{{static_read}}
+
+{{measurements}}
+
+{{environment}}
+
+{{scene}}
+
+{{evidence_file}}
+
+Where the evidence comes from:
+
+{{sources}}
+
+## Why not another rewrite
+
+{{why_not}}
+
+## What this rewrite costs
+
+{{target_costs}}
+
+## 1. Measure first
+
+Do this before you change any code.
+
+1. Run the scene above with godotGubbins' Capture and Diagnose modules on (the Project Settings `gubbins/modules/capture/enabled` and `gubbins/modules/diagnose/enabled`).
+2. Record a capture of the hot path at work: `GubbinsCapture.start()`, the same actions for the same time, `stop()`, then `GubbinsCaptureWriter.write(capture)`.
+3. Write down the time and the calls a frame of the hot path's scope. Keep the capture: the last step repeats it.
+
+If the hot path is in no `GubbinsScope`, put one around it first, and keep it in the new code under the same name.
+
+## 2. Do less work first
+
+Do these steps in this order, before the rewrite. Measure again after each one. If the finding is gone, stop there and report it: the rewrite is then not needed. If no step is listed, go on.
+
+{{steps}}
+
+## 3. Write the vertex shader
+
+First check that only the drawing uses the motion. Stop if physics, a ray cast, a sound or other code reads the moved positions: a vertex shader gives nothing back.
+
+- **A function of time.** The shader keeps no state from frame to frame. Write the motion as a function of the time, the element's place and its own constants. Where the script steps the motion, work out the closed form first.
+- **Data layout.** Put what differs between elements in the `MultiMesh` instance colour or custom data (four values each, read as `COLOR` and `INSTANCE_CUSTOM`), or in instance uniforms for a few separate meshes. List which value is in which component. Write it once, when an element is made or changes, not each frame.
+- **Time.** `TIME` runs on while the game is paused, and starts again at the project's rollover time. Where that matters, pass the game's own time in one uniform, set once a frame.
+- **What replaces the loop.** Remove the writes of each instance's transform each frame. Keep each instance's resting transform. Many separate nodes with one mesh become one `MultiMeshInstance3D`.
+- **Bounds.** The engine culls by the bounds of the resting mesh. Set a custom AABB that covers the whole motion, or the elements vanish at the edge of the view.
+- **Shadows and normals.** The shadow pass runs the vertex shader too. Turn the normals with the vertices.
+- **Synchronisation.** There is none to write: the renderer reads the instance data when it draws, and nothing is read back.
+
+Documentation: [Animating thousands of objects](https://docs.godotengine.org/en/stable/tutorials/performance/vertex_animation/animating_thousands_of_fish.html), [Spatial shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/spatial_shader.html).
+
+## 4. Keep the public API
+
+Code, scenes and saved data outside this script rely on it. Keep every name, type, default value, signal and exported property:
+
+{{public_api}}
+
+The script stays the owner of the hot path: other code calls it as before. Only what it does inside moves.
+
+## 5. Keep a way back
+
+Vertex shaders run in every renderer, so no fallback for the renderer is needed. Keep the script's own loop until the new version is accepted. Choose between the two in one place, so that one changed line goes back to it.
+
+## 6. Check that it looks the same
+
+- Write the shader's formula once more as a GDScript function in the test. Compare it with the script's own motion for the same elements at fixed times, within a tolerance that you state.
+- Draw both versions at the same fixed times from the same camera, and compare the pictures by eye. Look at the edge of the view, the shadows and the moment that the game is paused.
+
+## 7. Measure again
+
+Repeat the capture of step 1: the same scene, actions, settings, machine and kind of build. Report the scope's time and calls a frame before and after, side by side.
+
+{{verify}}
+
+## Constraints
+
+- State no gain that you did not measure.
+- Change only this hot path and what calls it. Report anything else you notice rather than changing it.
+- Do not read the moved positions back from the GPU.
+
+## Definition of done
+
+- The vertex shader moves the elements, and no script writes their transforms each frame.
+- The formula's test passes, and its tolerance is stated.
+- Nothing vanishes at the edge of the view.
+- The numbers before and after are reported, taken the same way.
+- {{rule_id}} is no longer raised, or is marked verified. If it still is, say what the remaining cost is.
+"
+cut_order = PackedStringArray("sources", "why_not", "target_costs", "environment", "measurements", "static_read", "signals", "scene", "source_lines", "public_api")

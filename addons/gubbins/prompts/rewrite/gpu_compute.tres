@@ -1,0 +1,121 @@
+[gd_resource type="GubbinsPromptTemplate" format=3]
+
+[resource]
+kind = 1
+text = "# Move a hot path of this Godot project to a compute shader
+
+{{cut_notice}}
+
+## Task
+
+godotGubbins, a performance suite that runs inside this Godot project, raised the finding **{{rule_id}}** ({{severity}}, area {{area}}): {{rule_title}}. It then measured the hot path behind it and advises this rewrite. Move the work for each element to a compute shader, keep the script's behaviour, and show by measurement what it gained.
+
+- Hot path: {{hot_path}}
+- Advice: {{recommended}}
+- Strength: {{strength}}
+- Confidence: {{confidence}}
+- Expected gain: {{gain}}
+
+The advice rests on measurements and on a reading of the script. If the code shows that the advice is wrong, stop, say why, and change nothing.
+
+## The hot path
+
+{{source_lines}}
+
+## The evidence
+
+Bound by: {{verdict}}. Cost of the finding: {{cost}}.
+
+{{signals}}
+
+{{static_read}}
+
+{{measurements}}
+
+{{environment}}
+
+{{scene}}
+
+{{evidence_file}}
+
+Where the evidence comes from:
+
+{{sources}}
+
+## Why not another rewrite
+
+{{why_not}}
+
+## What this rewrite costs
+
+{{target_costs}}
+
+## 1. Measure first
+
+Do this before you change any code.
+
+1. Run the scene above with godotGubbins' Capture and Diagnose modules on (the Project Settings `gubbins/modules/capture/enabled` and `gubbins/modules/diagnose/enabled`).
+2. Record a capture of the hot path at work: `GubbinsCapture.start()`, the same actions for the same time, `stop()`, then `GubbinsCaptureWriter.write(capture)`.
+3. Write down the time and the calls a frame of the hot path's scope. Keep the capture: the last step repeats it.
+
+If the hot path is in no `GubbinsScope`, put one around it first, and keep it in the new code under the same name.
+
+## 2. Do less work first
+
+Do these steps in this order, before the rewrite. Measure again after each one. If the finding is gone, stop there and report it: the rewrite is then not needed. If no step is listed, go on.
+
+{{steps}}
+
+## 3. Write the compute shader
+
+First list what the loop reads, what it writes, and who reads each result. Stop if the game needs a result on the CPU in the same frame: that read-back stalls the frame.
+
+- **Buffer layout.** Give each element's state a `std430` storage buffer. Lay it out by the `std430` rules: a `vec3` takes the space of a `vec4`, so use `vec4` or separate floats. Write the layout as a comment in the script and in the shader. GDScript floats are 64-bit and shader floats are 32-bit.
+- **Parameters.** Pass the frame's values (the time step, the element count) as push constants. Pad them to a multiple of 16 bytes, and keep them within 128 bytes.
+- **Dispatch.** Use a local size of 64. Dispatch the element count divided by 64, rounded up, and return early in the shader for an index past the count. Make the shader, the pipeline, the buffers and the uniform sets once, not each frame.
+- **Where the result goes.** Where the result is only drawn, keep it on the GPU: write into the `MultiMesh` buffer that `RenderingServer.multimesh_get_buffer_rd_rid()` gives, in the layout its documentation states. Then set the multimesh's custom AABB, because the engine cannot see where the shader puts the instances.
+- **Synchronisation.** Use the main device (`RenderingServer.get_rendering_device()`), or its buffers cannot be shared with the renderer. Use it only on the render thread (`RenderingServer.call_on_render_thread()`). Do not call `submit()` or `sync()` on it: they are for a local device. Where one dispatch reads what the one before wrote, put them in one compute list with `compute_list_add_barrier()` between them, or in two lists.
+- **Read-back.** Plan for none. Where the game needs a small result, read it with `buffer_get_data_async()`, use it some frames later, and say how late it may be. Never call `buffer_get_data()` in a frame.
+- **Lifetime.** Free every RID on the device when the node leaves the tree, in the reverse of the order that you made them.
+
+Documentation: [Using compute shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/compute_shaders.html), [RenderingDevice](https://docs.godotengine.org/en/stable/classes/class_renderingdevice.html).
+
+## 4. Keep the public API
+
+Code, scenes and saved data outside this script rely on it. Keep every name, type, default value, signal and exported property:
+
+{{public_api}}
+
+The script stays the owner of the hot path: other code calls it as before. Only what it does inside moves.
+
+## 5. Keep a way back
+
+Keep the script's own loop. Use it where `RenderingServer.get_rendering_device()` gives null (the Compatibility renderer, and a headless run) and where the shader does not compile. Choose between the two in one place, so that one changed line goes back to the script.
+
+## 6. Check that it behaves the same
+
+- Give the script's loop and the shader the same start state and the same fixed time steps. Read the shader's buffer back in the test, and compare every element within a tolerance for 32-bit floats that you state.
+- Test an element count that is not a multiple of 64, one element, and no element.
+- The test needs a window and a GPU. Where there is no device it must say that it was skipped, not that it passed.
+
+## 7. Measure again
+
+Repeat the capture of step 1: the same scene, actions, settings, machine and kind of build. Report the scope's time and calls a frame before and after, side by side.
+
+{{verify}}
+
+## Constraints
+
+- State no gain that you did not measure.
+- Change only this hot path and what calls it. Report anything else you notice rather than changing it.
+- Do not add a read-back to make a test or a caller easier.
+
+## Definition of done
+
+- The shader version is in use, with the fallback in place.
+- The parity test passes on a GPU, and its tolerance is stated.
+- No frame waits for a read-back.
+- The numbers before and after are reported, taken the same way.
+- {{rule_id}} is no longer raised, or is marked verified. If it still is, say what the remaining cost is.
+"
+cut_order = PackedStringArray("sources", "why_not", "target_costs", "environment", "measurements", "static_read", "signals", "scene", "source_lines", "public_api")
