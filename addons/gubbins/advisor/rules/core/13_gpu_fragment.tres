@@ -33,5 +33,5 @@ when = "static.pixel_loop > 0"
 confidence = "0.9 - 0.25 * min(1, static.public_results) - 0.25 * min(1, static.unread_calls)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5"), SubResource("blocker_6")])
 not_held_reason = "It does not work on the pixels of a picture."
-why = "It reads or writes a picture one pixel at a time, at {static.pixel_loop} places in its loops, and nothing found in this script reads the picture elsewhere. Check that no other script reads it."
+why = "It reads or writes a picture one pixel at a time, at {static.pixel_loop} places in its loops. It works on {hot.elements_a_frame} elements a frame. Nothing found in this script reads the picture elsewhere. Check that no other script reads it."
 guidance_id = &"guide.advisor.gpu_fragment"

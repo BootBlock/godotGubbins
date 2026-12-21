@@ -390,10 +390,18 @@ TEST_CASE("a path whose calls are its elements is judged by its calls") {
 	CHECK(std::isnan(a_frame({ { "hot.calls", 1 } }, &picture)));
 	const Marks unread = StaticRead::of("func f(ant):\n\tant.think()\n").marks({ 1, 2 });
 	CHECK(std::isnan(a_frame({ { "hot.calls", 1 } }, &unread)));
-	// So a loop over each pixel that notes no elements is not ruled out as one element.
+	// So a loop over each pixel that notes no elements is neither ruled out as one element nor advised for its size: the
+	// advice names the figure to note.
 	const Verdict pixels =
 			rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &picture), context_of());
-	CHECK(target_of(rules, pixels) == "gpu_fragment");
+	CHECK(target_of(rules, pixels) != "gpu_fragment");
+	CHECK(lost_reason(rules, pixels, Target::GPU_FRAGMENT) == "Not judged: a figure that it needs is not measured.");
+	const Marks blades = scene("gpu_vertex", "grass.sway").marks;
+	REQUIRE(blades[Mark::LOOPS] > 0);
+	const Verdict grass =
+			rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &blades), context_of());
+	CHECK(target_of(rules, grass) != "gpu_vertex");
+	CHECK(lost_reason(rules, grass, Target::GPU_VERTEX) == "Not judged: a figure that it needs is not measured.");
 }
 
 TEST_CASE("no text that advises states a figure that nothing measured") {
@@ -414,7 +422,10 @@ TEST_CASE("no text that advises states a figure that nothing measured") {
 				values[missing] = std::numeric_limits<double>::quiet_NaN();
 			}
 			const Verdict verdict = rules.judge(values, context_of());
-			CHECK(verdict.why.english().find("not measured") == std::string::npos);
+			// Where nothing is advised, the text names what to measure.
+			if (verdict.recommended.has_value()) {
+				CHECK(verdict.why.english().find("not measured") == std::string::npos);
+			}
 			for (const AdvisedStep &step : verdict.steps) {
 				CHECK(step.why.english().find("not measured") == std::string::npos);
 			}

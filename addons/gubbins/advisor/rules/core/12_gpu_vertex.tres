@@ -33,6 +33,6 @@ when = "static.time_stepped > 0 and (static.instance_writes > 0 or static.node_p
 confidence = "0.6 + 0.25 * min(1, static.instance_writes) - 0.16 * min(1, static.public_results) - 0.16 * min(1, static.unread_calls)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5"), SubResource("blocker_6")])
 not_held_reason = "It does not move drawn elements by the time alone."
-why = "It moves drawn elements by the time, and nothing found in this script reads their places back. Check that no other script reads them."
+why = "It moves drawn elements by the time, {hot.elements_a_frame} a frame, and nothing found in this script reads their places back. Check that no other script reads them."
 gain_shape = "per_element_motion"
 guidance_id = &"guide.advisor.gpu_vertex"

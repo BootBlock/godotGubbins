@@ -10,7 +10,6 @@ namespace {
 
 // The names are plain pointers, since tables of this size as views are past what some compilers work out in advance.
 
-constexpr std::uint16_t NO_BASE = 0xFFFF;
 /// What stands for a class in `Member::type` where a member gives no object of one (tools/make_engine_api.py).
 constexpr std::uint16_t A_VALUE = 0xFFFE;
 constexpr std::uint16_t ANYTHING = 0xFFFD;
@@ -25,7 +24,7 @@ struct Member {
 
 struct Class {
 	const char *name;
-	/// The place of the class it extends, or `NO_BASE`.
+	/// The place of the class it extends, or one past every class where it extends none.
 	std::uint16_t base;
 	std::uint16_t first_method;
 	std::uint16_t methods;

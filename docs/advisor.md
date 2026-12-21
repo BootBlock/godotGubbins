@@ -26,7 +26,8 @@ it says so.
 
    A scope with only `begin` and `end` also works. The notes tell the advisor more: whether the work
    is for objects out of view, whether its result changes, and how its time grows (see
-   [Cost scopes](capture.md#cost-scopes)).
+   [Cost scopes](capture.md#cost-scopes)). Note the elements of a scope that loops over them: the
+   advisor advises no shader where it does not know how many there are.
 2. Run the game with a [findings view](guide.md#the-findings-view) shown.
 3. When a processor or physics finding stands, the view says that its hot paths are being measured.
    The advice follows.
