@@ -16,4 +16,7 @@ To open one, run `godot --path project res://advisor/<name>/<name>.tscn`.
 | `native_cpp` | `foragers.live` | 2,000 small objects, each with a state, many branches and a random number generator. The game reads their total on the same frame. | C++ in a GDExtension. The GPU does not fit, because the script needs the result at once. |
 | `engine_bound` | `bodies.sync` | 256 bodies. The loop only calls the physics server and the rendering server. | Not worth a rewrite: the calls stay in any language. |
 
+The advice in the table is for the Forward+ and Mobile renderers. The Compatibility renderer has no compute shaders, so
+`gpu_compute` gets C++ there.
+
 The scenes make no claim about time. No figure for the gain of any change is measured here.

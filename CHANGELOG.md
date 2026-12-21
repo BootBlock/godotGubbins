@@ -110,6 +110,9 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   weighs doing less work, a script fix, a compute, vertex or fragment shader, and C++, from the
   game's cost scopes and a reading of the GDScript source (`GubbinsAdvisor`, `GubbinsAdvice`,
   `GubbinsStaticRead`). Its rules are data (`GubbinsRewriteRule`, packs in `gubbins/advisor/packs`).
+  A rule names the renderers that its change can run with (`renderers`, `renderer_reason`). The hot path
+  is the scope with the most time of its own on the main thread. A call of another script's code is
+  named as not read, never counted as the engine's.
   It states the steps to do first, why the other targets were not chosen and its sources, and says
   that a gain is not yet measured while `GubbinsCalibration` holds no ratio: it ships empty. The
   editor's script profiler is not a source, because a plugin cannot read it in Godot 4.8. The sample

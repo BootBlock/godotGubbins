@@ -11,8 +11,8 @@
 ## prompt does not then name; rewrite advice (from a scripted source) whose action shows before it is ready or stays
 ## after it is not, whose detail is another finding's, out of order or left stale, that is asked for again when nothing
 ## changed, or that is never asked for again after it changed while the view was hidden; a rewrite prompt that is built
-## by another builder, or whose copied text is not the text shown; a source watched while the view is hidden, or not let
-## go of; and, with Guide off, a view that makes or holds anything.
+## by another builder or from another guidebook, or whose copied text is not the text shown; a source watched while the
+## view is hidden, or not let go of; and, with Guide off, a view that makes or holds anything.
 ## Run with `-- --guide-off` or `-- --diagnose-off` (and the module switched off in override.cfg) to check the
 ## switched-off view instead.
 extends RefCounted
@@ -489,11 +489,14 @@ func _check_rewrite_prompt(checks: Checks, tree: SceneTree) -> void:
 	preview.get_ok_button().pressed.emit()
 	checks.expect(others.size() == 1 and copied.size() == 1, "and is announced as one")
 
+	template.text = "Rewrite for {{rule_id}}.\n\n{{meaning}}"
 	ProjectSettings.set_setting(PREVIEW_SETTING, false)
 	(_row_part(view, 0, "Rewrite") as Button).pressed.emit()
 	ProjectSettings.set_setting(PREVIEW_SETTING, true)
 	checks.expect(copied.size() == 2 and not copied[1][3] and copied[1][1].begins_with("Rewrite for"),
 			"with the preview off, the rewrite prompt is copied at once")
+	checks.expect(copied[1][1].contains(String(guidebook.get_guidance(&"test.gpu").meaning)),
+			"the rewrite prompt takes its guidance from the view's own guidebook (%s)" % copied[1][1])
 	view.free()
 	source.uninstall()
 

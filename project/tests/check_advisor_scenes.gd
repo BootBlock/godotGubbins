@@ -1,9 +1,9 @@
-## The advisor on the sample project's advisor scenes, headless: each scene runs under a live diagnosis that reads its cost
-## scope, and its calls, elements, unseen and unchanged shares are measured. Its time and what depends on it (its share of
-## the process step, its scaling) are fed fixed, so that no assertion rests on how fast a machine is. The advice, with the
-## marks of the scene's own script, must name the target and the steps that the scene is there to show. The regressions
-## it catches: a scene that no longer shows its kind of hot path; a scope figure measured wrongly on a real scene; and a
-## core rule that gives a real hot path the wrong change.
+## The advisor on the sample project's advisor scenes, headless: each scene runs under a live diagnosis that reads its
+## cost scope, and its calls, elements, unseen and unchanged shares are measured. Its time and what depends on it (its
+## share of the process step, its scaling) are fed fixed, so that no assertion rests on how fast a machine is. The
+## advice, with the marks of the scene's own script, must name the target and the steps that the scene is there to show.
+## The regressions it catches: a scene that no longer shows its kind of hot path; a scope figure measured wrongly on a
+## real scene; and a core rule that gives a real hot path the wrong change.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -38,6 +38,9 @@ static func _cases() -> Array[Dictionary]:
 func run(checks: Checks, tree: SceneTree) -> void:
 	if not GubbinsModules.is_enabled("advisor") or not GubbinsModules.is_enabled("capture"):
 		return
+	var advisor := GubbinsAdvisor.new()
+	# A headless run draws with no renderer.
+	advisor.renderer = "forward_plus"
 	var max_fps_before := Engine.max_fps
 	Engine.max_fps = FRAME_RATE
 	for case: Dictionary in _cases():
@@ -47,7 +50,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		if figures.is_empty():
 			continue
 		figures.merge(FED)
-		var advice := GubbinsAdvisor.get_shared().advise_figures(case["scope"], figures, load(path + ".gd"))
+		var advice := advisor.advise_figures(case["scope"], figures, load(path + ".gd"))
 		checks.expect_eq(advice.get_target(), case["target"], "%s: the advice is for its kind of hot path (%s; %s)" %
 				[case["scene"], advice.get_recommended(), figures])
 		checks.expect_eq(advice.get_step_names(), PackedStringArray(case["steps"]), "%s: the steps to take first (%s)" %

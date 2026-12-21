@@ -109,8 +109,8 @@ static func _check_golden(checks: Checks, id: String, prompt: GubbinsPrompt, pat
 			[id, _first_difference(prompt.get_text(), golden)])
 
 
-## Each target's rewrite prompt, from its own shipped template: the finding raised on a script's cost, the advice on fixed
-## figures and the scene's own script, and that script's source and public API.
+## Each target's rewrite prompt, from its own shipped template: the finding raised on a script's cost, the advice on
+## fixed figures and the scene's own script, and that script's source and public API.
 static func _check_rewrite_prompts(checks: Checks, rule: GubbinsRule, update: bool) -> void:
 	var values := CoreRules.CLEAN.duplicate()
 	values["process.mean"] = 6.0
@@ -118,10 +118,13 @@ static func _check_rewrite_prompts(checks: Checks, rule: GubbinsRule, update: bo
 	var builder := GubbinsRewritePromptBuilder.new()
 	builder.redactor = CheckGuide.fixed_redactor()
 	builder.max_characters = 12000
+	var advisor := GubbinsAdvisor.new()
+	# The renderer of the fixed evidence, whatever a headless run draws with.
+	advisor.renderer = "forward_plus"
 	for target: String in HOT_PATHS:
 		var figures: Dictionary = HOT_PATHS[target][1].merged(HOT_COST)
 		var script: GDScript = load("res://advisor/%s/%s.gd" % [target, target])
-		var advice := GubbinsAdvisor.get_shared().advise_figures(HOT_PATHS[target][0], figures, script)
+		var advice := advisor.advise_figures(HOT_PATHS[target][0], figures, script)
 		if advice == null or not advice.has_rewrite():
 			checks.fail("%s has no advice for its golden prompt" % target)
 			continue

@@ -1,12 +1,14 @@
-## The advisor: its classes and settings, the static read, the calibration, the advice on figures, the rewrite prompt and
-## the work for a watched finding. The regressions each check catches: a class or a Project Setting not registered, or a
-## setting with the wrong default; a shipped rewrite rule that does not load; a script with no source read as an empty one;
-## a gain with a number no calibration gave, or a calibration entry with a fault taken in silence; an advice that hides
-## that the script profiler is not one of its sources; a path of engine calls given a rewrite, or a prompt; a rewrite
-## prompt over its cap, unredacted, or built from other evidence; a public API that misses a member or names a private one;
-## a finding of another area worked for; an advisor that never answers, that answers for a scope that did not run, that
-## goes on holding a figure or a frame signal once it has answered, or that measures again what stands; and the
-## switched-off module, which must install and do nothing.
+## The advisor: its classes and settings, the static read, the calibration, the advice on figures, the rewrite prompt
+## and the work for a watched finding. The regressions each check catches: a class or a Project Setting not registered,
+## or a setting with the wrong default; a shipped rewrite rule that does not load; a script with no source read as an
+## empty one; a gain with a number no calibration gave, or a calibration entry with a fault taken in silence; an advice
+## that hides that the script profiler is not one of its sources; a path of engine calls given a rewrite, or a prompt; a
+## rewrite prompt over its cap, unredacted, or built from other evidence; a public API that misses a member or names a
+## private one; a finding of another area worked for; an advisor that never answers, that answers for a scope that did
+## not run, that goes on holding a figure or a frame signal once it has answered, or that measures again what stands; a
+## path of another script's code given up as the engine's; a compute shader advised for a renderer that cannot run one;
+## a scope around another, or a worker's, taken for the hot path; lines counted in the file but cut from the running
+## script; and the switched-off module, which must install and do nothing.
 ## Run with `-- --advisor-off` (and `gubbins/modules/advisor/enabled=false` in override.cfg) to check the switched-off
 ## module instead; with `-- --diagnose-off` or `-- --guide-off` the advisor is off too (it needs both).
 extends RefCounted
@@ -22,6 +24,11 @@ const SECOND := 1_000_000
 ## The most time the advisor is given to answer: a span to watch, not a timing (it measures for five seconds).
 const ANSWER_USEC := 60 * SECOND
 const FRAME_RATE := 60
+## The renderer the advice is asked for: a headless run draws with none.
+const RENDERER := "forward_plus"
+## How long the planted scopes of `Nest` sleep, on the main thread and on a worker.
+const INNER_USEC := 2000
+const WORKER_USEC := 6000
 ## Each setting the module declares and its default.
 var _settings := {
 	"gubbins/advisor/areas": PackedStringArray(["cpu", "physics"]),
@@ -31,6 +38,44 @@ var _settings := {
 	"gubbins/advisor/maybe_confidence": 0.4,
 	"gubbins/advisor/templates": {},
 }
+
+
+## Marks a frame's draw as the engine does, once every other node has processed: a headless run draws nothing, so
+## nothing else tells the sampler where the process step ends.
+class Draw extends Node:
+	func _init() -> void:
+		process_priority = 1000
+
+	func _process(_delta: float) -> void:
+		RenderingServer.frame_pre_draw.emit()
+		RenderingServer.frame_post_draw.emit()
+
+
+## A scope that is all another scope's time, and one that takes longer on a worker.
+class Nest extends Node:
+	var _task := -1
+
+	func _process(_delta: float) -> void:
+		_wait()
+		_task = WorkerThreadPool.add_task(_work)
+		GubbinsScope.begin(&"check.advisor_outer")
+		GubbinsScope.begin(&"check.advisor_inner")
+		OS.delay_usec(INNER_USEC)
+		GubbinsScope.end()
+		GubbinsScope.end()
+
+	func _exit_tree() -> void:
+		_wait()
+
+	func _wait() -> void:
+		if _task >= 0:
+			WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+	func _work() -> void:
+		GubbinsScope.begin(&"check.advisor_worker")
+		OS.delay_usec(WORKER_USEC)
+		GubbinsScope.end()
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
@@ -43,16 +88,21 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(GubbinsModules.is_enabled("advisor"), "the advisor runs by default")
 	for setting: String in _settings:
 		checks.expect_eq(ProjectSettings.get_setting(setting), _settings[setting], "%s defaults as documented" % setting)
+	GubbinsAdvisor.get_shared().renderer = RENDERER
 	_check_rules(checks)
 	_check_static_read(checks)
 	_check_calibration(checks)
 	_check_figures(checks)
+	_check_unread(checks)
+	_check_renderer(checks)
 	_check_api(checks)
 	_check_prompt(checks)
 	if args.has("--capture-off"):
 		_check_without_capture(checks)
 	else:
 		await _check_work(checks, tree)
+		await _check_ranking(checks, tree)
+	GubbinsAdvisor.get_shared().renderer = ""
 
 
 ## A diagnosis over scripted metrics whose one rule, of the area `area`, has raised its finding.
@@ -141,6 +191,7 @@ func _check_calibration(checks: Checks) -> void:
 	checks.expect(calibration.get_problems().size() == 1 and calibration.get_problems()[0].begins_with("entry 1: "),
 			"an entry with a fault is reported by its place (%s)" % calibration.get_problems())
 	var advisor := GubbinsAdvisor.new()
+	advisor.renderer = RENDERER
 	advisor.calibration = calibration
 	var figures := {"hot.ms": 6.0, "hot.calls": 1.0, "hot.elements": 65536.0}
 	var advice := advisor.advise_figures(&"particles.step", figures, load(COMPUTE_SCRIPT))
@@ -172,6 +223,39 @@ func _check_figures(checks: Checks) -> void:
 		checks.expect(Array(each.get_sources()).any(func(line: String) -> bool:
 				return line.contains("script profiler is not reachable from an editor plugin in Godot 4.8")),
 				"an advice says that the script profiler is no source of it (%s)" % each.get_sources())
+
+
+## A loop that calls another script's slow method: no engine call, and nothing that this script can say of its time.
+func _check_unread(checks: Checks) -> void:
+	var script := GDScript.new()
+	script.source_code = "extends RefCounted\n\nvar _enemies: Array[Object] = []\n\n\n" + \
+			"func _process(delta: float) -> void:\n" + \
+			"\tGubbinsScope.begin(&\"enemies.think\")\n\tfor enemy: Object in _enemies:\n\t\tenemy.think(delta)\n" + \
+			"\tGubbinsScope.end()\n"
+	var figures := {"hot.ms": 6.0, "hot.calls": 1.0, "hot.elements": 200.0, "budget.process_ms": 4.0}
+	var advice := GubbinsAdvisor.get_shared().advise_figures(&"enemies.think", figures, script)
+	checks.expect(not advice.has_rewrite() and advice.get_strength() == GubbinsAdvice.STRENGTH_NOT_KNOWN,
+			"a path of another script's code is not known, never not worth it (%s)" % advice.get_strength_text())
+	checks.expect(advice.get_why().contains("enemy.think (line 9)") and advice.get_why().contains("Put a cost scope"),
+			"it says which call was not read, and to put a scope there (%s)" % advice.get_why())
+	var marks := advice.get_figures()
+	checks.expect(marks["static.unread_calls"] == 1.0 and marks["static.engine_call_share"] == 0.0,
+			"the call is counted as unread, and as no engine call (%s)" % marks)
+	checks.expect(Array(advice.get_sources()).any(func(line: String) -> bool: return line.begins_with("Not read: ")),
+			"its sources say so too (%s)" % advice.get_sources())
+
+
+## A renderer with no RenderingDevice cannot run a compute shader.
+func _check_renderer(checks: Checks) -> void:
+	var advisor := GubbinsAdvisor.new()
+	advisor.renderer = "gl_compatibility"
+	var figures := {"hot.ms": 6.0, "hot.calls": 1.0, "hot.elements": 65536.0, "budget.process_ms": 4.0}
+	var advice := advisor.advise_figures(&"particles.step", figures, load(COMPUTE_SCRIPT))
+	checks.expect(advice.has_rewrite() and advice.get_target() != GubbinsRewriteRule.TARGET_GPU_COMPUTE,
+			"no compute shader is advised for the Compatibility renderer (%s)" % advice.get_recommended())
+	checks.expect(Array(advice.get_why_not()).any(func(line: String) -> bool:
+			return line.begins_with("Compute shader: ") and line.contains("RenderingDevice")),
+			"and the advice says why (%s)" % advice.get_why_not())
 
 
 func _check_api(checks: Checks) -> void:
@@ -222,9 +306,11 @@ func _check_prompt(checks: Checks) -> void:
 	checks.expect(not text.contains("zorbled") and text.contains("# written by <user>") and
 			prompt.get_redactions()["user_name"] == 1, "it is redacted, its source lines too")
 	checks.expect(prompt.get_cut().is_empty(), "nothing is cut under the default cap")
-	builder.max_characters = 2500
+	# One character less than the whole prompt, however long its texts are.
+	var cap := prompt.get_character_count() - 1
+	builder.max_characters = cap
 	var small := builder.build(evidence)
-	checks.expect(small.get_character_count() <= 2500 and not small.get_cut().is_empty() and
+	checks.expect(small.get_character_count() <= cap and not small.get_cut().is_empty() and
 			small.get_cut()[0] == "sources", "it keeps to its cap, cut in the template's order (%s)" % small.get_cut())
 
 	checks.expect(builder.build(Guide.fixed_evidence(diagnosis.get_findings()[0])) == null,
@@ -266,6 +352,15 @@ func _check_work(checks: Checks, tree: SceneTree) -> void:
 	Engine.max_fps = FRAME_RATE
 	var scene: Node = load(HOT_SCENE).instantiate()
 	tree.root.add_child(scene)
+	var draw: Node = null
+	if DisplayServer.get_name() == "headless":
+		draw = Draw.new()
+		tree.root.add_child(draw)
+	# A script in use whose file is another text: a line was added above everything since it was loaded.
+	var script: GDScript = load(HOT_SCRIPT)
+	var file_source := FileAccess.get_file_as_string(HOT_SCRIPT)
+	var used_source := script.source_code
+	script.source_code = "# One more line.\n" + used_source
 	var diagnosis := _raised(&"cpu")
 	var finding: GubbinsFinding = diagnosis.get_findings()[0]
 	advisor.watch(diagnosis)
@@ -277,6 +372,7 @@ func _check_work(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(advisor.get_state(finding), GubbinsAdvisor.STATE_READY, "the advice is ready (%s)" %
 			advisor.get_reason(finding))
 	checks.expect(changed.size() == 2, "the watcher is told of the answer, once")
+	script.source_code = used_source
 	var advice := advisor.advise(finding)
 	if advice != null:
 		checks.expect(advice.get_hot_path() == String(HOT_SCOPE) and advice.get_script_path() == HOT_SCRIPT,
@@ -286,8 +382,13 @@ func _check_work(checks: Checks, tree: SceneTree) -> void:
 				"its figures are measured (%s)" % figures)
 		var evidence: GubbinsRewriteEvidence = advisor.gather_evidence(finding)
 		checks.expect(evidence != null and evidence.advice == advice and
-				evidence.source_lines.contains("GubbinsScope.begin_for(&\"props.turn\", prop)"),
-				"the evidence of its prompt holds the path's own source")
+				evidence.source_lines.strip_edges().begins_with("GubbinsScope.begin_for(&\"props.turn\", prop)"),
+				"the evidence of its prompt holds the path's own source, from its first line (%s)" % evidence.source_lines)
+		var in_file: int = GubbinsStaticRead.read_text(file_source).get_scopes()[0]["first_line"]
+		checks.expect_eq(advice.get_first_line(), in_file + 1, "its lines are the running script's, not the file's")
+		checks.expect(Array(advice.get_sources()).any(func(line: String) -> bool:
+				return line.contains("differs from its file")), "and it says that the two differ (%s)" %
+				advice.get_sources())
 	checks.expect(not GubbinsScope.is_recording(), "once it has answered it holds no scope's recording")
 	checks.expect_eq(GubbinsProbes.get_shared().is_sampler_on(), sampler_before, "nor the sampler")
 
@@ -312,9 +413,34 @@ func _check_work(checks: Checks, tree: SceneTree) -> void:
 
 	tree.root.remove_child(scene)
 	scene.free()
+	if draw != null:
+		draw.free()
 	Engine.max_fps = max_fps_before
 	await Checks.frames(tree, 2)
 	checks.expect_eq(Checks.frame_connections(tree), connections, "it leaves no frame signal connected")
+
+
+## The hot path is the scope that takes the main thread's time itself: neither the one around it, whose time is all its,
+## nor a worker's, which takes longer.
+func _check_ranking(checks: Checks, tree: SceneTree) -> void:
+	var advisor := GubbinsAdvisor.new()
+	var max_fps_before := Engine.max_fps
+	Engine.max_fps = FRAME_RATE
+	var nest := Nest.new()
+	tree.root.add_child(nest)
+	var diagnosis := _raised(&"cpu")
+	advisor.watch(diagnosis)
+	var started := Time.get_ticks_usec()
+	while advisor.is_working() and Time.get_ticks_usec() - started < ANSWER_USEC:
+		await tree.process_frame
+	var advice := advisor.advise(diagnosis.get_findings()[0])
+	checks.expect(advice != null and advice.get_hot_path() == "check.advisor_inner",
+			"the hot path is the scope whose own time on the main thread is the most (%s)" %
+			(advice.get_place() if advice != null else advisor.get_reason(diagnosis.get_findings()[0])))
+	advisor.unwatch(diagnosis)
+	nest.free()
+	Engine.max_fps = max_fps_before
+	await Checks.frames(tree, 2)
 
 
 ## With the advisor off (or Guide or Diagnose, which it needs), nothing of it works: no shared advisor, no advice, no
