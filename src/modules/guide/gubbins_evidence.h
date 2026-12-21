@@ -60,6 +60,10 @@ public:
 	/// that holds more adds it here, so its bundle holds it too.
 	virtual godot::Dictionary to_dictionary() const;
 
+protected:
+	/// Fills it with `finding` and the running game's facts, as `gather` does: a subclass's own gathering starts here.
+	void gather_facts(const godot::Ref<GubbinsFinding> &finding);
+
 private:
 	godot::Ref<GubbinsFinding> finding_;
 	godot::String engine_;

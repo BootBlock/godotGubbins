@@ -132,6 +132,10 @@ struct ScriptFunction {
 	bool per_frame_root = false;
 	/// Whether it is a root, or a root calls it, directly or through other functions of the script.
 	bool per_frame = false;
+	/// Whether such a root is `_physics_process`, so that it runs in the physics step; and whether one is any other, so
+	/// that it runs outside it. Both may be.
+	bool in_physics_step = false;
+	bool in_process_step = false;
 };
 
 /// A loop of a function.

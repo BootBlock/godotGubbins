@@ -33,6 +33,9 @@ public:
 		GATHERING, ///< It is measuring the hot paths.
 		READY, ///< The advice stands: `prepare` answers.
 		UNKNOWN, ///< It cannot advise: `Advice::reason` says why.
+		/// The advice stands, and is that no change is worth making: its texts are there to show, but there is nothing to
+		/// write a prompt for, so `prepare` answers nothing.
+		NOT_WORTH_IT,
 	};
 
 	/// The advice on one finding as a view shows it, every text in the host's language.

@@ -22,7 +22,9 @@ constexpr std::array<std::string_view, MARK_COUNT> MARK_NAMES{ "static.untyped_i
 	"static.instance_writes", "static.cpu_reads_result", "static.allocations_in_loop", "static.node_per_element" };
 static_assert(!MARK_NAMES.back().empty());
 
-constexpr std::array<std::string_view, 4> PER_FRAME_ROOTS{ "_process", "_physics_process", "_draw", "_input" };
+/// The root the engine calls in the physics step.
+constexpr std::string_view PHYSICS_ROOT = "_physics_process";
+constexpr std::array<std::string_view, 4> PER_FRAME_ROOTS{ "_process", PHYSICS_ROOT, "_draw", "_input" };
 
 constexpr std::array<std::string_view, 7> LOOKUPS{ "get_node", "get_node_or_null", "find_child", "find_children",
 	"find_parent", "get_nodes_in_group", "get_first_node_in_group" };
@@ -1130,15 +1132,26 @@ private:
 	}
 
 	void find_per_frame() {
+		reach_from_roots(true, &ScriptFunction::in_physics_step);
+		reach_from_roots(false, &ScriptFunction::in_process_step);
+		for (ScriptFunction &function : out_.functions_) {
+			function.per_frame = function.in_physics_step || function.in_process_step;
+		}
+	}
+
+	/// Sets `runs` on each root of the physics step (or, not `physics`, on each other root) and on all that it calls.
+	void reach_from_roots(bool physics, bool ScriptFunction::*runs) {
 		std::vector<StaticRead::Reached> reached(out_.functions_.size(), StaticRead::Reached::NO);
-		for (const ScriptFunction &function : out_.functions_) {
-			if (function.per_frame_root) {
+		for (ScriptFunction &function : out_.functions_) {
+			if (function.per_frame_root && (function.name == PHYSICS_ROOT) == physics) {
+				function.*runs = true;
 				out_.follow(function.lines, false, reached);
 			}
 		}
 		for (std::size_t index = 0; index < reached.size(); ++index) {
-			ScriptFunction &function = out_.functions_[index];
-			function.per_frame = function.per_frame_root || reached[index] != StaticRead::Reached::NO;
+			if (reached[index] != StaticRead::Reached::NO) {
+				out_.functions_[index].*runs = true;
+			}
 		}
 	}
 

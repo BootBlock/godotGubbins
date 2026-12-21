@@ -6,6 +6,7 @@
 // sample project no longer showing the marks that its verdict needs.
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <set>
@@ -98,6 +99,29 @@ TEST_CASE("functions have their lines, their class and whether they run every fr
 	CHECK(read.function_at(11) == 3);
 	CHECK(read.function_at(12) == NOT_FOUND);
 	CHECK(read.function_at(1) == NOT_FOUND);
+}
+
+TEST_CASE("a function says which step of the frame runs it, and one that both call says both") {
+	const StaticRead read = StaticRead::of("func _process(delta):\n"
+										   "\tone()\n"
+										   "\tshared()\n"
+										   "func _physics_process(delta):\n"
+										   "\tshared()\n"
+										   "func one():\n"
+										   "\tpass\n"
+										   "func shared():\n"
+										   "\tpass\n"
+										   "func never():\n"
+										   "\tpass\n");
+	REQUIRE(read.functions().size() == 5);
+	const std::array<bool, 5> process{ true, false, true, true, false };
+	const std::array<bool, 5> physics{ false, true, false, true, false };
+	for (std::size_t index = 0; index < 5; ++index) {
+		CAPTURE(index);
+		CHECK(read.functions()[index].in_process_step == process[index]);
+		CHECK(read.functions()[index].in_physics_step == physics[index]);
+		CHECK(read.functions()[index].per_frame == (process[index] || physics[index]));
+	}
 }
 
 TEST_CASE("loops have their lines, their depth and what they run over") {
