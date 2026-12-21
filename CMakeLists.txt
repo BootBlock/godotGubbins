@@ -98,7 +98,7 @@ godot_native_warnings(gubbins_guide_logic)
 
 # The capture module's logic that needs no engine (the cost scopes' intern table, the threads' places, each thread's
 # stack and ring, a
-# frame's totals and the figures' windows, a capture's record, its CSV, JSON and Chrome trace text, and the hitch
+# frame's totals and the figures' windows, what a scope's calls noted, a capture's record, its CSV, JSON and Chrome trace text, and the hitch
 # recorder's detection and log): a static
 # library of its own, over the core's (rolling statistics, the frame split), linked into the extension when the module
 # is built and always into the native tests.
@@ -115,11 +115,16 @@ add_library(
     src/modules/capture/logic/capture_trace.h
     src/modules/capture/logic/export_text.cpp
     src/modules/capture/logic/export_text.h
+    src/modules/capture/logic/frame_table.h
     src/modules/capture/logic/hitch_detector.cpp
     src/modules/capture/logic/hitch_detector.h
     src/modules/capture/logic/hitch_log.cpp
     src/modules/capture/logic/hitch_log.h
+    src/modules/capture/logic/scaling_fit.cpp
+    src/modules/capture/logic/scaling_fit.h
     src/modules/capture/logic/scope_names.h
+    src/modules/capture/logic/scope_notes.cpp
+    src/modules/capture/logic/scope_notes.h
     src/modules/capture/logic/scope_span.h
     src/modules/capture/logic/scope_totals.cpp
     src/modules/capture/logic/scope_totals.h
@@ -338,6 +343,8 @@ gubbins_module(
         src/modules/capture/scope_helper_check.cpp
         src/modules/capture/scope_recorder.cpp
         src/modules/capture/scope_recorder.h
+        src/modules/capture/scope_sight.cpp
+        src/modules/capture/scope_sight.h
 )
 gubbins_module(
     counters

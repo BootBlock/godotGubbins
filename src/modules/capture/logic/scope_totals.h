@@ -15,7 +15,8 @@
 namespace gubbins::capture {
 
 /// One frame's cost scopes, every thread's together: each name's time (a scope nested in one of its own name adds its
-/// call, not its time again), calls and notes (what the drain worked out of its calls' objects, results and elements).
+/// call, not its time again), calls and notes (what the drain worked out of its calls' objects and results, for a name
+/// whose notes are watched, and their elements).
 /// Sized once; a clear touches only the names the frame had.
 class ScopeTotals {
 public:

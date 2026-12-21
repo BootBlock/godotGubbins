@@ -18,10 +18,12 @@
 #include "core/logic/listener_list.h"
 #include "core/logic/probe_counts.h"
 #include "modules/capture/logic/scope_names.h"
+#include "modules/capture/logic/scope_notes.h"
 #include "modules/capture/logic/scope_span.h"
 #include "modules/capture/logic/scope_totals.h"
 #include "modules/capture/logic/thread_places.h"
 #include "modules/capture/logic/thread_scopes.h"
+#include "modules/capture/scope_sight.h"
 
 namespace gubbins::capture {
 
@@ -51,6 +53,10 @@ protected:
 /// end, so no frame is recorded in part; the last stops it at once and lets the sampler go. While it records, the main
 /// thread drains every thread's ring once a frame, as the sampler closes the frame (never a clock of its own), into the
 /// frame's totals, the scope figures' windows and each sink.
+///
+/// What a call noted (its object, its result) is worked out in that drain, and only for a name whose note figures are
+/// watched (`ScopeWindows::notes_watched`): whether its object was seen (`ScopeSight`) and whether its result changed
+/// (`ChangeNotes`). Their tables are made once, at the first hold.
 ///
 /// Each thread is given a place, and its stack and ring with it, the first time it begins a scope while recording, up to
 /// `MAX_THREADS` threads at once; the main thread's is always the first. A thread that ends gives its place back, and a
@@ -104,15 +110,19 @@ public:
 	ScopeWindows &windows() { return windows_; }
 
 	/// The faults counted since the module started, every thread's together: `unmatched_ends`, `too_deep`,
-	/// `dropped_spans`, `threads_refused` (the times a thread found every place taken), `names_overflowed` (a bool) and
-	/// `left_open` (the names left open as a frame ended on the main thread).
+	/// `dropped_spans`, `threads_refused` (the times a thread found every place taken), `names_overflowed` (a bool),
+	/// `notes_overflowed` (a bool: a frame noted more objects or results than it has room for) and `left_open` (the names
+	/// left open as a frame ended on the main thread).
 	godot::Dictionary faults() const;
 	/// Spans dropped by full rings so far, every thread's together.
 	std::uint64_t dropped_spans() const;
 
-	/// A begin and an end past the switch, on any thread.
-	void begin(const godot::StringName &name);
+	/// The calls of a scope past the switch, on any thread: its begin for the object of the instance id `subject` (0 for
+	/// none), its count of elements, its end, and its end at `usec` with the hash of its result.
+	void begin(const godot::StringName &name, std::uint64_t subject);
+	void elements(std::int64_t count);
 	void end();
+	void end_with(std::int64_t usec, std::uint32_t result_hash);
 
 	void frame_timed(const logic::FrameParts &frame, const logic::FrameMarks &marks) override;
 
@@ -122,9 +132,14 @@ public:
 private:
 	/// The calling thread's stack and ring, made on its first scope (null while it has no place).
 	ThreadScopes *thread_scopes();
+	/// The calling thread's stack and ring for an end, started on the recording now if it was on another; null where it
+	/// has no place.
+	ThreadScopes *ending_scopes();
 	/// The id a key stands for, interning `name` where it is new.
 	ScopeId intern(const godot::StringName &name, const void *key);
 	void drain();
+	/// What the drain works out for `span`, of a name whose notes are watched.
+	SpanNotes notes_of(const ScopeSpan &span);
 	void report_faults();
 	void report_left_open();
 
@@ -145,8 +160,16 @@ private:
 	bool starting_ = false;
 	godot::Ref<GubbinsSampler> sampler_;
 
+	/// What the drain works the notes out in: the results of the frame before, and the objects judged this frame.
+	struct Notes {
+		ChangeNotes changes;
+		ScopeSight sight;
+	};
+
 	ScopeTotals totals_;
 	ScopeWindows windows_;
+	/// Made at the first hold, then kept.
+	std::unique_ptr<Notes> notes_;
 	logic::ListenerList<ScopeSink> sinks_{ 8 };
 
 	// What has been reported, so each kind is reported once.
@@ -154,6 +177,8 @@ private:
 	std::vector<std::string> left_open_;
 	std::atomic<bool> reported_overflow_{ false };
 	std::atomic<bool> reported_empty_{ false };
+	/// Whether a frame ran out of room for its notes, which is reported as it is set.
+	std::atomic<bool> notes_overflowed_{ false };
 	bool reported_unmatched_ = false;
 	bool reported_too_deep_ = false;
 	bool reported_dropped_ = false;

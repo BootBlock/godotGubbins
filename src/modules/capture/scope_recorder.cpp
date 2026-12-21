@@ -1,5 +1,8 @@
 #include "modules/capture/scope_recorder.h"
 
+#include <algorithm>
+#include <limits>
+
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -47,15 +50,36 @@ thread_local ThreadPlace this_thread;
 
 } // namespace
 
-void begin_recorded(const godot::StringName &name) {
+void begin_recorded(const godot::StringName &name, const godot::Object *subject) {
 	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
-		recorder->begin(name);
+		recorder->begin(name, subject != nullptr ? subject->get_instance_id() : 0);
+	}
+}
+
+void elements_recorded(std::int64_t count) {
+	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
+		recorder->elements(count);
 	}
 }
 
 void end_recorded() {
 	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
 		recorder->end();
+	}
+}
+
+void end_with_recorded(const godot::Variant &result) {
+	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
+		const std::int64_t ended = now_usec(); // Before the hash, which is no part of the scope.
+		recorder->end_with(ended, result.hash());
+	}
+}
+
+void end_with_hash_recorded(std::int64_t result_hash) {
+	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
+		// Every bit counts, so a hash of 64 bits loses none of its difference where its low half is the same.
+		const auto bits = static_cast<std::uint64_t>(result_hash);
+		recorder->end_with(now_usec(), static_cast<std::uint32_t>((bits ^ (bits >> 32U)) & 0xFFFFFFFFU));
 	}
 }
 
@@ -89,6 +113,9 @@ ScopeRecorder::~ScopeRecorder() {
 
 void ScopeRecorder::acquire() {
 	if (holders_.acquire() == logic::ProbeChange::TURNED_ON) {
+		if (notes_ == nullptr) {
+			notes_ = std::make_unique<Notes>();
+		}
 		sampler_ = GubbinsProbes::get_shared()->acquire_sampler();
 		sampler_->add_frame_listener(this);
 		starting_ = true;
@@ -109,6 +136,8 @@ void ScopeRecorder::release() {
 	GubbinsProbes::get_shared()->release_sampler();
 	windows_.clear();
 	totals_.clear();
+	notes_->changes.clear();
+	notes_->sight.next_frame();
 }
 
 void ScopeRecorder::add_sink(ScopeSink *sink) {
@@ -215,7 +244,7 @@ void ScopeRecorder::release_thread(ThreadScopes &scopes, ThreadPlaces::Standing 
 	places_.give_back(standing);
 }
 
-void ScopeRecorder::begin(const godot::StringName &name) {
+void ScopeRecorder::begin(const godot::StringName &name, std::uint64_t subject) {
 	ThreadScopes *scopes = thread_scopes();
 	if (scopes == nullptr) {
 		return;
@@ -225,21 +254,42 @@ void ScopeRecorder::begin(const godot::StringName &name) {
 		scopes->restart(generation);
 	}
 	const ScopeId id = id_of(name);
-	scopes->begin(id, now_usec());
+	scopes->begin(id, now_usec(), subject);
 }
 
-void ScopeRecorder::end() {
+void ScopeRecorder::elements(std::int64_t count) {
+	ThreadScopes *scopes = this_thread.scopes;
+	if (scopes == nullptr || scopes->generation() != generation_.load(std::memory_order_acquire)) {
+		return; // No scope of this recording is open on the thread.
+	}
+	scopes->set_elements(static_cast<std::uint32_t>(
+			std::clamp<std::int64_t>(count, 0, std::numeric_limits<std::uint32_t>::max())));
+}
+
+ThreadScopes *ScopeRecorder::ending_scopes() {
 	// A thread with no place (never the main thread while recording) began no scope of the recording: its end closes
 	// one begun before, and is passed over.
 	ThreadScopes *scopes = this_thread.scopes;
 	if (scopes == nullptr) {
-		return;
+		return nullptr;
 	}
 	const std::uint32_t generation = generation_.load(std::memory_order_acquire);
 	if (scopes->generation() != generation) {
 		scopes->restart(generation);
 	}
-	scopes->end(now_usec());
+	return scopes;
+}
+
+void ScopeRecorder::end() {
+	if (ThreadScopes *scopes = ending_scopes()) {
+		scopes->end(now_usec());
+	}
+}
+
+void ScopeRecorder::end_with(std::int64_t usec, std::uint32_t result_hash) {
+	if (ThreadScopes *scopes = ending_scopes()) {
+		scopes->end_with(usec, result_hash);
+	}
 }
 
 void ScopeRecorder::frame_timed(const logic::FrameParts &frame, const logic::FrameMarks &marks) {
@@ -265,6 +315,19 @@ void ScopeRecorder::frame_timed(const logic::FrameParts &frame, const logic::Fra
 	windows_.push(totals_);
 	sinks_.tell([&](ScopeSink &sink) { sink.scope_frame(frame, marks, totals_); });
 	totals_.clear();
+	notes_->changes.next_frame();
+	notes_->sight.next_frame();
+}
+
+SpanNotes ScopeRecorder::notes_of(const ScopeSpan &span) {
+	SpanNotes notes;
+	if (span.subject != 0) {
+		notes.sight = notes_->sight.of(span.subject);
+	}
+	if (span.has_result()) {
+		notes.change = notes_->changes.note(span.id, span.subject, span.result_hash);
+	}
+	return notes;
 }
 
 void ScopeRecorder::drain() {
@@ -279,7 +342,12 @@ void ScopeRecorder::drain() {
 			if (span.generation != generation) {
 				return;
 			}
-			totals_.add(span);
+			if (windows_.notes_watched(span.id)) {
+				totals_.add(span, notes_of(span));
+				windows_.add_call(span);
+			} else {
+				totals_.add(span);
+			}
 			sinks_.tell([&](ScopeSink &sink) { sink.scope_span(span, thread); });
 		});
 	}
@@ -315,6 +383,12 @@ void ScopeRecorder::report_faults() {
 		WARN_PRINT(godot::vformat("GubbinsScope: more than %d threads record scopes at once; the scopes of the "
 								  "threads past them are not recorded.",
 				static_cast<int64_t>(MAX_THREADS)));
+	}
+	if ((notes_->changes.overflowed() || notes_->sight.overflowed()) &&
+			!notes_overflowed_.exchange(true, std::memory_order_relaxed)) {
+		WARN_PRINT(godot::vformat("GubbinsScope: scopes noted more than %d objects or more than %d results in one frame; "
+								  "the rest of that frame's are not noted.",
+				static_cast<int64_t>(ScopeSight::MAX_SUBJECTS), static_cast<int64_t>(ChangeNotes::MAX_KEYS)));
 	}
 }
 
@@ -366,6 +440,7 @@ godot::Dictionary ScopeRecorder::faults() const {
 	faults["dropped_spans"] = static_cast<int64_t>(dropped_spans());
 	faults["threads_refused"] = static_cast<int64_t>(places_.refusals());
 	faults["names_overflowed"] = table_.overflowed();
+	faults["notes_overflowed"] = notes_overflowed_.load(std::memory_order_relaxed);
 	faults["left_open"] = open;
 	return faults;
 }

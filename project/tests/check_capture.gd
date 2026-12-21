@@ -5,7 +5,11 @@
 ## capture, or reaching it with the wrong thread; nesting lost; an end with no scope open, or a scope left open as a
 ## frame ends, that crashes or goes uncounted; a capture that does not stop itself when its frames or spans are full,
 ## or does not say why; a capture that leaves the sampler, a probe or a frame signal behind; a scope figure that does
-## not turn the recording on while read, off once let go, or that a rule cannot read; the three files not written,
+## not turn the recording on while read, off once let go, or that a rule cannot read; a call that notes an object,
+## elements or a result with nothing holding the recording and yet records or faults; a note figure that takes a freed,
+## hidden, unparented or out-of-view object for a seen one (or a seen one for unseen), judges what no view can, misses an
+## unchanged result or takes a new one for it, or gives a scaling from one size; a frame's notes past their room not
+## reported; the three files not written,
 ## not parseable, missing a column or a required trace field, out of `ts` order, or unredacted (a scope's name that is
 ## an absolute path left in the CSV's heading among them); the hitch recorder held while no panel or overlay is open,
 ## while its setting is off or its module is, or not let go when they close; a planted spike not caught, or caught
@@ -62,6 +66,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_unheld(checks, tree)
 	await _check_scopes(checks, tree, _arg(args, "--trace-out="))
 	await _check_full(checks, tree)
+	await _check_unheld_notes(checks, tree)
 	if GubbinsModules.is_enabled("redline"):
 		await _check_hitch_holds(checks, tree)
 		await _check_planted_hitch(checks, tree, _arg(args, "--hitch-trace-out="))
@@ -69,6 +74,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		await _check_hitches_without_boards(checks, tree)
 	if GubbinsModules.is_enabled("diagnose"):
 		await _check_figures(checks, tree)
+		await _check_notes(checks, tree)
 
 
 ## The value of the argument `<prefix><value>` (`--trace-out=`), or empty.
@@ -97,10 +103,11 @@ func _check_bindings(checks: Checks) -> void:
 		checks.expect(ClassDB.class_exists(name), "%s is registered" % name)
 	checks.expect(ClassDB.class_has_method("GubbinsCaptureWriter", "write_hitch"), "a hitch can be exported")
 	checks.expect(GubbinsFigures.has("hitches"), "the hitches figure is in the catalogue")
-	for method in ["begin", "end", "is_recording", "get_names", "get_faults", "is_native_helper_bound"]:
+	for method in ["begin", "begin_for", "elements", "end", "end_with", "end_with_hash", "is_recording", "get_names",
+			"get_faults", "is_native_helper_bound"]:
 		checks.expect(ClassDB.class_has_method("GubbinsScope", method), "GubbinsScope.%s is bound" % method)
 	checks.expect(GubbinsScope.is_native_helper_bound(),
-			"the native helper finds GubbinsScope.begin and end by its hashes on this engine")
+			"the native helper finds the methods of GubbinsScope it calls by its hashes on this engine")
 	var capture := GubbinsCapture.new()
 	checks.expect_eq(capture.max_frames, 3600, "a capture's most frames start at the setting")
 	checks.expect_eq(capture.max_spans, 262144, "a capture's most spans start at the setting")
@@ -318,6 +325,25 @@ func _check_full(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not GubbinsScope.is_recording(), "a capture that stopped itself lets the recording go")
 
 
+## With nothing holding the recording, the calls that note something record nothing, intern nothing and fault nothing. It
+## runs after a recording, so the main thread has its place in it, where an end that did not test the switch would count
+## as one with no scope open.
+func _check_unheld_notes(checks: Checks, tree: SceneTree) -> void:
+	checks.expect(not GubbinsScope.is_recording(), "nothing holds the recording before the unheld notes")
+	var names := GubbinsScope.get_names()
+	var faults := GubbinsScope.get_faults()
+	var subject := Node.new()
+	GubbinsScope.begin_for(&"check.unheld_notes", subject)
+	GubbinsScope.elements(10)
+	GubbinsScope.end_with("a result")
+	GubbinsScope.begin_for(&"check.unheld_notes", null)
+	GubbinsScope.end_with_hash(7)
+	subject.free()
+	await Checks.frames(tree, 2)
+	checks.expect_eq(GubbinsScope.get_names(), names, "an unheld scope that notes something interns nothing")
+	checks.expect_eq(GubbinsScope.get_faults(), faults, "an unheld end with a result is no fault")
+
+
 ## A rule reading a scope figure holds the recording while it is held, and raises on it.
 func _check_figures(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(GubbinsFigures.has("scope.check.figure"), "a scope figure resolves by its name")
@@ -349,6 +375,121 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(raised, "a rule on a scope's calls raises while the scope runs")
 	diagnosis.release()
 	checks.expect(not GubbinsScope.is_recording(), "letting the last holder go turns the recording off")
+
+
+## The note figures over a small fed case, read as a rule's evidence: each object is worked for once a frame by a scope
+## of its own, and each reads as seen (0), unseen (100) or not judged (NAN).
+func _check_notes(checks: Checks, tree: SceneTree) -> void:
+	var prefix := "scope.check.note."
+	checks.expect_eq(int(GubbinsFigures.describe(prefix + "work.unseen").get("unit", -1)), GubbinsRowSpec.UNIT_PERCENT,
+			"a scope's unseen calls are in percent")
+	checks.expect(GubbinsFigures.get_ids().has(prefix + "work.scaling"), "the catalogue lists the note figures")
+
+	var stage := Node.new()
+	tree.root.add_child(stage)
+	var camera := Camera3D.new()
+	stage.add_child(camera)
+	camera.make_current()
+	var off_tree := Node3D.new()
+	var subjects := {
+		"off_tree": off_tree,
+		"no_node": RefCounted.new(),
+		"plain": stage,
+		"ahead": _placed(stage, Node3D.new(), Vector3(0, 0, -5)),
+		"behind": _placed(stage, Node3D.new(), Vector3(0, 0, 5)),
+		"hidden": _placed(stage, Node3D.new(), Vector3(0, 0, -5)),
+		"near": _placed(stage, _box(100.0), Vector3(0, 0, -20)),
+		"far": _placed(stage, _box(10.0), Vector3(0, 0, -20)),
+		# Behind the camera itself, with what it draws in view: a first-person player and its weapon.
+		"carrier": _placed(stage, Node3D.new(), Vector3(0, 0, 5)),
+		"control": Control.new(),
+		"control_off": Control.new(),
+	}
+	subjects["hidden"].visible = false
+	_placed(subjects["carrier"], _box(100.0), Vector3(0, 0, -10))
+	for name: String in ["control", "control_off"]:
+		stage.add_child(subjects[name])
+		subjects[name].size = Vector2(50, 50)
+	subjects["control_off"].position = Vector2(-500, -500)
+	var expected := {
+		"freed": 100.0, "off_tree": 100.0, "no_node": NAN, "plain": NAN, "ahead": 0.0, "behind": 100.0, "hidden": 100.0,
+		"near": 0.0, "far": 100.0, "carrier": 0.0, "control": 0.0, "control_off": 100.0,
+	}
+
+	var ids := PackedStringArray()
+	for figure: String in ["unseen", "unchanged", "elements", "scaling"]:
+		ids.append(prefix + "work." + figure)
+	ids.append(prefix + "changing.unchanged")
+	for name: String in expected:
+		ids.append(prefix + name + ".unseen")
+	var rule := GubbinsRule.new()
+	rule.id = "TEST-SCOPE-002"
+	rule.title = &"TEST-SCOPE-002"
+	rule.trigger = "scope.check.note.work.unchanged > 50"
+	rule.evidence = ids
+	var rules: Array[GubbinsRule] = [rule]
+	var diagnosis := GubbinsDiagnosis.new()
+	diagnosis.rules = rules
+	diagnosis.reload()
+	checks.expect(diagnosis.get_problems().is_empty(), "a rule reads the note figures (%s)" % diagnosis.get_problems())
+	diagnosis.acquire()
+	checks.expect(await _within(tree, _recording), "holding a note figure turns the recording on")
+	var frame := 0
+	while diagnosis.get_findings().is_empty() and frame < WAIT_FRAMES * 10:
+		GubbinsScope.begin(&"check.note.work")
+		GubbinsScope.elements(10)
+		GubbinsScope.end_with([1, "the same", 2.5])
+		GubbinsScope.begin(&"check.note.changing")
+		GubbinsScope.end_with(frame)
+		for name: String in subjects:
+			GubbinsScope.begin_for(StringName("check.note." + name), subjects[name])
+			GubbinsScope.end()
+		var freed := Node.new()
+		GubbinsScope.begin_for(&"check.note.freed", freed)
+		GubbinsScope.end()
+		freed.free()
+		frame += 1
+		await tree.process_frame
+	var findings := diagnosis.get_findings()
+	checks.expect(not findings.is_empty(), "a rule on a scope's unchanged results raises while they stay the same")
+	if not findings.is_empty():
+		var evidence: Dictionary = findings[0].get_evidence()
+		checks.expect_eq(evidence[prefix + "work.elements"], 10.0, "a scope's elements read as the mean a call")
+		checks.expect(is_nan(evidence[prefix + "work.scaling"]), "one size of work tells no scaling")
+		checks.expect(is_nan(evidence[prefix + "work.unseen"]), "calls for no object are neither seen nor unseen")
+		checks.expect_eq(evidence[prefix + "changing.unchanged"], 0.0, "a result that changes each frame is never unchanged")
+		for name: String in expected:
+			var share: float = evidence[prefix + name + ".unseen"]
+			checks.expect(is_nan(share) if is_nan(expected[name]) else share == expected[name],
+					"the object %s is judged (unseen %s, expected %s)" % [name, share, expected[name]])
+	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), false, "a frame's notes fit")
+
+	# One frame of more results than it has room to note: the fault is counted and the game goes on.
+	for subject in 8193:
+		GubbinsScope.begin(&"check.note.work")
+		GubbinsScope.end_with(subject)
+	await Checks.frames(tree, 2)
+	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), true, "a frame's notes past their room are a fault")
+	diagnosis.release()
+	checks.expect(not GubbinsScope.is_recording(), "letting the note figures go turns the recording off")
+	off_tree.free()
+	tree.root.remove_child(stage)
+	stage.free()
+
+
+## `node`, made a child of `parent` at `place`.
+static func _placed(parent: Node, node: Node3D, place: Vector3) -> Node3D:
+	node.position = place
+	parent.add_child(node)
+	return node
+
+
+## A box one metre a side, drawn up to `range_end` metres away.
+static func _box(range_end: float) -> MeshInstance3D:
+	var box := MeshInstance3D.new()
+	box.mesh = BoxMesh.new()
+	box.visibility_range_end = range_end
+	return box
 
 
 ## An overlay of `ids` pinned, of its own pins.
@@ -555,6 +696,9 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not capture.is_recording(), "it records nothing")
 	GubbinsScope.begin(&"check.off")
 	GubbinsScope.end()
+	GubbinsScope.begin_for(&"check.off", capture)
+	GubbinsScope.elements(1)
+	GubbinsScope.end_with(1)
 	await Checks.frames(tree, 3)
 	checks.expect(not GubbinsScope.is_recording(), "scopes never record while Capture is off")
 	checks.expect(GubbinsScope.get_names().is_empty(), "no name is interned")

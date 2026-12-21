@@ -38,6 +38,7 @@ add_executable(
     test_rolling_stats.cpp
     test_rule_engine.cpp
     test_scope_names.cpp
+    test_scope_notes.cpp
     test_scope_totals.cpp
     test_run_stats.cpp
     test_self_time.cpp
