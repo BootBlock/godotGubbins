@@ -30,6 +30,10 @@ constexpr std::array<godot::Projection::Planes, 6> FRUSTUM{ godot::Projection::P
 
 } // namespace
 
+bool ScopeSight::is_freed(std::uint64_t subject) {
+	return godot::gdextension_interface::object_get_instance_from_id(subject) == nullptr;
+}
+
 void ScopeSight::next_frame() {
 	sights_.clear();
 	view_count_ = 0;
@@ -48,7 +52,7 @@ Sight ScopeSight::of(std::uint64_t subject) {
 }
 
 Sight ScopeSight::judge(std::uint64_t subject) {
-	if (godot::gdextension_interface::object_get_instance_from_id(subject) == nullptr) {
+	if (is_freed(subject)) {
 		return Sight::UNSEEN;
 	}
 	if (godot::ObjectID(subject).is_ref_counted()) {

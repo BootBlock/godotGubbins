@@ -8,8 +8,8 @@
 ## not turn the recording on while read, off once let go, or that a rule cannot read; a call that notes an object,
 ## elements or a result with nothing holding the recording and yet records or faults; a note figure that takes a freed,
 ## hidden, unparented or out-of-view object for a seen one (or a seen one for unseen), judges what no view can, misses an
-## unchanged result or takes a new one for it, or gives a scaling from one size; a frame's notes past their room not
-## reported; the three files not written,
+## unchanged result (that of a scope that skips frames among them) or takes a new one for it, or gives a scaling from
+## one size; notes past their room not reported; the three files not written,
 ## not parseable, missing a column or a required trace field, out of `ts` order, or unredacted (a scope's name that is
 ## an absolute path left in the CSV's heading among them); the hitch recorder held while no panel or overlay is open,
 ## while its setting is off or its module is, or not let go when they close; a planted spike not caught, or caught
@@ -420,12 +420,14 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 	for figure: String in ["unseen", "unchanged", "elements", "scaling"]:
 		ids.append(prefix + "work." + figure)
 	ids.append(prefix + "changing.unchanged")
+	ids.append(prefix + "cadence.unchanged")
 	for name: String in expected:
 		ids.append(prefix + name + ".unseen")
 	var rule := GubbinsRule.new()
 	rule.id = "TEST-SCOPE-002"
 	rule.title = &"TEST-SCOPE-002"
-	rule.trigger = "scope.check.note.work.unchanged > 50"
+	# A scope that runs every third frame: its results are compared with its own last, not with the frame before's.
+	rule.trigger = "scope.check.note.cadence.unchanged > 50"
 	rule.evidence = ids
 	var rules: Array[GubbinsRule] = [rule]
 	var diagnosis := GubbinsDiagnosis.new()
@@ -441,6 +443,9 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		GubbinsScope.end_with([1, "the same", 2.5])
 		GubbinsScope.begin(&"check.note.changing")
 		GubbinsScope.end_with(frame)
+		if frame % 3 == 0:
+			GubbinsScope.begin(&"check.note.cadence")
+			GubbinsScope.end_with("still the same")
 		for name: String in subjects:
 			GubbinsScope.begin_for(StringName("check.note." + name), subjects[name])
 			GubbinsScope.end()
@@ -451,9 +456,12 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		frame += 1
 		await tree.process_frame
 	var findings := diagnosis.get_findings()
-	checks.expect(not findings.is_empty(), "a rule on a scope's unchanged results raises while they stay the same")
+	checks.expect(not findings.is_empty(),
+			"a rule on the unchanged results of a scope that runs now and then raises while they stay the same")
 	if not findings.is_empty():
 		var evidence: Dictionary = findings[0].get_evidence()
+		checks.expect(evidence[prefix + "work.unchanged"] > 50.0, "a scope that runs each frame reads unchanged too (%s)" %
+				evidence[prefix + "work.unchanged"])
 		checks.expect_eq(evidence[prefix + "work.elements"], 10.0, "a scope's elements read as the mean a call")
 		checks.expect(is_nan(evidence[prefix + "work.scaling"]), "one size of work tells no scaling")
 		checks.expect(is_nan(evidence[prefix + "work.unseen"]), "calls for no object are neither seen nor unseen")
@@ -465,13 +473,15 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 					"the object %s is judged (unseen %s, expected %s)" % [name, share, expected[name]])
 	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), false, "a frame's notes fit")
 
-	# One frame of more results than it has room to note: the fault is counted and the game goes on.
-	for subject in 8193:
-		GubbinsScope.begin(&"check.note.work")
-		GubbinsScope.end_with(subject)
+	# More results than there is room to keep, over two frames: the fault is counted and the game goes on.
+	for scope: StringName in [&"check.note.work", &"check.note.changing"]:
+		for result in 8193:
+			GubbinsScope.begin(scope)
+			GubbinsScope.end_with(result)
+		await tree.process_frame
 	await Checks.frames(tree, 2)
 	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), true,
-			"a frame's notes past their room are a fault")
+			"notes past their room are a fault")
 	diagnosis.release()
 	checks.expect(not GubbinsScope.is_recording(), "letting the note figures go turns the recording off")
 	off_tree.free()

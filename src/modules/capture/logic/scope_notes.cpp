@@ -8,9 +8,6 @@ namespace {
 
 constexpr double NOT_MEASURED = std::numeric_limits<double>::quiet_NaN();
 
-/// What a key's second part says: the name, and whether the first part is an object or an ordinal.
-constexpr std::uint32_t BY_OBJECT = 1U << 16U;
-
 double share_percent(std::uint64_t part, std::uint64_t whole) {
 	return whole > 0 ? static_cast<double>(part) * 100.0 / static_cast<double>(whole) : NOT_MEASURED;
 }
@@ -56,30 +53,33 @@ NoteCounts &NoteCounts::operator-=(const NoteCounts &other) {
 	return *this;
 }
 
-ChangeNotes::ChangeNotes() : tables_{ FrameTable<std::uint32_t>(MAX_KEYS), FrameTable<std::uint32_t>(MAX_KEYS) } {}
-
-void ChangeNotes::next_frame() {
-	now_ = 1 - now_;
-	tables_[now_].clear();
-	ordinals_.fill(0);
-}
-
 void ChangeNotes::clear() {
-	tables_[0].clear();
-	tables_[1].clear();
+	results_.clear();
 	ordinals_.fill(0);
+	added_ = 0;
 }
 
-Change ChangeNotes::note(ScopeId id, std::uint64_t subject, std::uint32_t result_hash) {
-	const FrameKey key = subject != 0 ? FrameKey{ subject, BY_OBJECT | id } : FrameKey{ ordinals_[id]++, id };
-	const FrameTable<std::uint32_t>::Inserted now = tables_[now_].insert(key);
-	if (now.value == nullptr) {
+void ChangeNotes::forget(ScopeId id) {
+	const std::uint32_t name = id;
+	results_.erase_if(
+			[name](const FrameKey &key, const NotedResult & /*result*/) { return (key.second & NAME_BITS) == name; });
+	ordinals_[id] = 0;
+}
+
+Change ChangeNotes::note(ScopeId id, std::uint64_t subject, std::uint32_t result_hash, bool in_physics) {
+	const FrameKey key = subject != 0 ? FrameKey{ subject, BY_OBJECT | id } :
+										FrameKey{ ordinals_[id]++, in_physics ? OF_PHYSICS | id : id };
+	const FrameTable<NotedResult>::Inserted kept = results_.insert(key);
+	if (kept.value == nullptr) {
 		overflowed_ = true;
 		return Change::NOT_NOTED;
 	}
-	*now.value = result_hash;
-	const std::uint32_t *before = tables_[1 - now_].find(key);
-	return before != nullptr && *before == result_hash ? Change::UNCHANGED : Change::CHANGED;
+	const bool unchanged = !kept.added && kept.value->hash == result_hash;
+	if (kept.added) {
+		++added_;
+	}
+	*kept.value = NotedResult{ result_hash, frame_ };
+	return unchanged ? Change::UNCHANGED : Change::CHANGED;
 }
 
 void NoteWindow::push(const NoteCounts &frame) {

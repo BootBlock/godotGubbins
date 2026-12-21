@@ -19,10 +19,11 @@ struct FrameKey {
 	bool operator==(const FrameKey &other) const = default;
 };
 
-/// A table of one frame's keys and a value each, sized once: open addressing with linear probing over a power-of-two
-/// table at most half full, so a lookup is short however full it is. A clear forgets every key at once (a slot is in
-/// use only while it holds the table's stamp), so a frame's table is emptied in O(1) and never allocates after it is
-/// made. A key past its most keys is refused, never stored.
+/// A table of keys and a value each, sized once: open addressing with linear probing over a power-of-two table at most
+/// half full, so a lookup is short however full it is. A clear forgets every key at once (a slot is in use only while it
+/// holds the table's stamp), so a table of one frame's keys is emptied in O(1); one kept across frames is swept of the
+/// keys no longer wanted a few slots at a time (`sweep`). It never allocates after it is made. A key past its most keys
+/// is refused, never stored.
 template <typename Value>
 class FrameTable {
 public:
@@ -32,7 +33,7 @@ public:
 		bool added = false;
 	};
 
-	/// A table of at most `keys` keys (at least one) until its next clear.
+	/// A table of at most `keys` keys (at least one) at once.
 	explicit FrameTable(std::size_t keys) :
 			slots_(std::bit_ceil(std::max<std::size_t>(keys, 1) * 2)), keys_(std::max<std::size_t>(keys, 1)) {}
 
@@ -84,8 +85,36 @@ public:
 		}
 	}
 
+	/// Looks at the next `count` slots (each once a call at most), going on from where the last sweep ended, and drops the
+	/// keys there that `gone(const FrameKey &, const Value &)` answers true for. A key dropped counts as a slot looked
+	/// at, so the work of a sweep is bounded by `count`.
+	template <typename Gone>
+	void sweep(std::size_t count, Gone &&gone) {
+		for (std::size_t left = std::min(count, slots_.size()); left > 0; --left) {
+			const Slot &slot = slots_[hand_];
+			if (slot.stamp == stamp_ && gone(slot.key, slot.value)) {
+				erase_at(hand_); // The key after it may move here: this slot is looked at again.
+			} else {
+				hand_ = (hand_ + 1) & (slots_.size() - 1);
+			}
+		}
+	}
+
+	/// Drops every key that `gone(const FrameKey &, const Value &)` answers true for, in time to the whole table.
+	template <typename Gone>
+	void erase_if(Gone &&gone) {
+		for (std::size_t index = 0; index < slots_.size() && size_ > 0;) {
+			const Slot &slot = slots_[index];
+			if (slot.stamp == stamp_ && gone(slot.key, slot.value)) {
+				erase_at(index);
+			} else {
+				++index;
+			}
+		}
+	}
+
 	std::size_t size() const { return size_; }
-	/// The most keys it holds between two clears.
+	/// The most keys it holds at once.
 	std::size_t capacity() const { return keys_; }
 
 private:
@@ -99,9 +128,24 @@ private:
 		return static_cast<std::size_t>(logic::mixed_bits(key.first ^ logic::mixed_bits(key.second))) & mask;
 	}
 
+	/// Frees the slot at `hole`, moving back into it each later key of its run that a lookup could no longer reach.
+	void erase_at(std::size_t hole) {
+		const std::size_t mask = slots_.size() - 1;
+		for (std::size_t next = (hole + 1) & mask; slots_[next].stamp == stamp_; next = (next + 1) & mask) {
+			if (((next - slot_of(slots_[next].key, mask)) & mask) >= ((next - hole) & mask)) {
+				slots_[hole] = slots_[next];
+				hole = next;
+			}
+		}
+		slots_[hole].stamp = 0;
+		--size_;
+	}
+
 	std::vector<Slot> slots_;
 	std::size_t keys_;
 	std::size_t size_ = 0;
+	/// The slot the next sweep starts at.
+	std::size_t hand_ = 0;
 	/// The stamp of the slots in use; 0 is never one, so a slot never used is free.
 	std::uint32_t stamp_ = 1;
 };

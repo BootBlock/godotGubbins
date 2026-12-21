@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <limits>
 
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -21,6 +22,12 @@ std::atomic<ScopeRecorder *> running_recorder{ nullptr };
 
 int64_t now_usec() {
 	return static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+}
+
+/// The step of the frame the main thread is in.
+FrameStep step_now() {
+	const godot::Engine *engine = godot::Engine::get_singleton();
+	return FrameStep{ engine->get_physics_frames(), engine->is_in_physics_frame() };
 }
 
 /// The engine's own data behind `name`: one for each text, the same on every thread, so it keys the intern table with
@@ -288,7 +295,9 @@ void ScopeRecorder::end() {
 
 void ScopeRecorder::end_with(std::int64_t usec, std::uint32_t result_hash) {
 	if (ThreadScopes *scopes = ending_scopes()) {
-		scopes->end_with(usec, result_hash);
+		// Only the main thread runs in the frame's steps: a worker's calls are told apart by their order in the frame.
+		const bool main = this_thread.standing.place == 0;
+		scopes->end_with(usec, result_hash, main ? step_now() : FrameStep{});
 	}
 }
 
@@ -315,7 +324,7 @@ void ScopeRecorder::frame_timed(const logic::FrameParts &frame, const logic::Fra
 	windows_.push(totals_);
 	sinks_.tell([&](ScopeSink &sink) { sink.scope_frame(frame, marks, totals_); });
 	totals_.clear();
-	notes_->changes.next_frame();
+	notes_->changes.next_frame([](std::uint64_t subject) { return ScopeSight::is_freed(subject); });
 	notes_->sight.next_frame();
 }
 
@@ -325,7 +334,7 @@ SpanNotes ScopeRecorder::notes_of(const ScopeSpan &span) {
 		notes.sight = notes_->sight.of(span.subject);
 	}
 	if (span.has_result()) {
-		notes.change = notes_->changes.note(span.id, span.subject, span.result_hash);
+		notes.change = notes_->changes.note(span.id, span.subject, span.result_hash, span.in_physics());
 	}
 	return notes;
 }
@@ -341,6 +350,9 @@ void ScopeRecorder::drain() {
 		scopes->drain([&](const ScopeSpan &span) {
 			if (span.generation != generation) {
 				return;
+			}
+			if (span.starts_step()) {
+				notes_->changes.next_step();
 			}
 			if (windows_.notes_watched(span.id)) {
 				totals_.add(span, notes_of(span));
@@ -386,8 +398,8 @@ void ScopeRecorder::report_faults() {
 	}
 	if ((notes_->changes.overflowed() || notes_->sight.overflowed()) &&
 			!notes_overflowed_.exchange(true, std::memory_order_relaxed)) {
-		WARN_PRINT(godot::vformat("GubbinsScope: scopes noted more than %d objects or more than %d results in one frame; "
-								  "the rest of that frame's are not noted.",
+		WARN_PRINT(godot::vformat("GubbinsScope: scopes worked for more than %d objects in one frame, or had more than "
+								  "%d results to compare; the rest are not noted.",
 				static_cast<int64_t>(ScopeSight::MAX_SUBJECTS), static_cast<int64_t>(ChangeNotes::MAX_KEYS)));
 	}
 }

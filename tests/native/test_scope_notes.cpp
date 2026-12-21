@@ -1,16 +1,21 @@
 // Pins what a scope's calls noted (their objects, results and elements) from the thread's stack to the note figures, on
 // fed times (no clock). The regressions each catches: a frame's table that finds a key of the frame before, loses one it
-// holds, or takes more than its room; a result compared with another object's, another scope's or another call's of the
-// frame before, or with one two frames old; a frame past its room for results that is not reported, or notes past it; a
+// holds, or takes more than its room; a sweep that loses a key still wanted, or never comes to one that is not; a result
+// compared with another object's, another scope's or another call's, or only with the frame before's (so work in a
+// physics step slower than the frames, or on a cadence, never reads unchanged); two physics steps of one frame told apart
+// by nothing; the results of freed objects, of ordinals no longer reached or of names no longer read that are kept for
+// ever; a result with no room that is not reported, or is noted all the same; a
 // share taken over every call rather than the calls judged or noted, one that drifts as the window rolls, or one that
 // reads 0 with nothing noted; a mean that counts calls that gave no elements; a scaling given under 32 calls or under
 // twice the elements, or of the wrong slope; elements that land on another scope of the stack, or a result noted on a
 // plain end; and notes kept for a name no note figure watches.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <vector>
 
 #include "modules/capture/logic/frame_table.h"
@@ -22,6 +27,7 @@
 using gubbins::capture::Change;
 using gubbins::capture::ChangeNotes;
 using gubbins::capture::FrameKey;
+using gubbins::capture::FrameStep;
 using gubbins::capture::FrameTable;
 using gubbins::capture::NoteCounts;
 using gubbins::capture::NoteWindow;
@@ -34,6 +40,9 @@ using gubbins::capture::SpanNotes;
 using gubbins::capture::ThreadScopes;
 
 namespace {
+
+/// No object has been freed.
+constexpr auto none_gone = [](std::uint64_t /*subject*/) { return false; };
 
 /// The slope of `calls` calls whose elements cycle through `sizes` values from 10, each doubling the last, and whose
 /// time is 0.01 ms times the elements to the power `power`.
@@ -70,45 +79,158 @@ TEST_CASE("a frame table holds each key once until its clear, and no more than i
 	CHECK(*fresh.value == 0); // nothing of the frame before is left in the slot
 }
 
-TEST_CASE("a result is compared with its own object's of the frame before, whatever order the calls come in") {
+TEST_CASE("a table swept while it is used keeps every key it is not told to drop") {
+	// Against a plain map, over a table small enough that its runs of keys collide and wrap round its end.
+	FrameTable<std::uint32_t> table(16);
+	std::map<std::uint64_t, std::uint32_t> kept;
+	std::uint32_t random = 1;
+	bool agrees = true;
+	for (std::uint32_t round = 0; round < 4000; ++round) {
+		random = random * 1664525U + 1013904223U;
+		const std::uint64_t first = (random >> 16U) % 40U;
+		const FrameTable<std::uint32_t>::Inserted found = table.insert(FrameKey{ first, 0 });
+		if (found.value != nullptr) {
+			agrees = agrees && found.added == !kept.contains(first);
+			*found.value = round;
+			kept[first] = round;
+		} else {
+			agrees = agrees && kept.size() == 16 && !kept.contains(first);
+		}
+		// Drop the keys of one remainder, a few slots at a time, and at times all of them at once.
+		const std::uint64_t dropped = (random >> 8U) % 5U;
+		const auto gone = [&](const FrameKey &key, std::uint32_t value) {
+			agrees = agrees && kept.contains(key.first) && kept[key.first] == value;
+			if (key.first % 5U != dropped) {
+				return false;
+			}
+			kept.erase(key.first);
+			return true;
+		};
+		if (round % 7 == 0) {
+			table.erase_if(gone);
+			agrees = agrees && std::none_of(kept.begin(), kept.end(),
+									   [&](const auto &entry) { return entry.first % 5U == dropped; });
+		} else {
+			table.sweep(3, gone);
+		}
+		agrees = agrees && table.size() == kept.size();
+		for (std::uint64_t key = 0; key < 40; ++key) {
+			const std::uint32_t *value = table.find(FrameKey{ key, 0 });
+			agrees = agrees && (value != nullptr) == kept.contains(key) && (value == nullptr || *value == kept[key]);
+		}
+	}
+	CHECK(agrees);
+}
+
+TEST_CASE("a result is compared with its own object's last, whatever order the calls come in") {
 	ChangeNotes notes;
 	CHECK(notes.note(1, 100, 0xAAAA) == Change::CHANGED); // nothing before it
 	CHECK(notes.note(1, 200, 0xBBBB) == Change::CHANGED);
-	notes.next_frame();
+	notes.next_frame(none_gone);
 	// The two objects' calls in the other order, each with the result it had: a key without the object would compare
 	// each with the other's.
 	CHECK(notes.note(1, 200, 0xBBBB) == Change::UNCHANGED);
 	CHECK(notes.note(1, 100, 0xAAAA) == Change::UNCHANGED);
-	notes.next_frame();
+	notes.next_frame(none_gone);
 	CHECK(notes.note(1, 100, 0xBBBB) == Change::CHANGED); // the other object's result is no match
 	CHECK(notes.note(2, 200, 0xBBBB) == Change::CHANGED); // nor is another scope's
 }
 
-TEST_CASE("a call with no object is compared with the same call of the frame before, by its ordinal") {
+TEST_CASE("a call with no object is compared with the same call last time, by its ordinal") {
 	ChangeNotes notes;
 	notes.note(3, 0, 1);
 	notes.note(4, 0, 9); // another scope's call moves no ordinal of this one
 	notes.note(3, 0, 2);
-	notes.next_frame();
+	notes.next_frame(none_gone);
 	CHECK(notes.note(3, 0, 1) == Change::UNCHANGED);
 	CHECK(notes.note(3, 0, 3) == Change::CHANGED);
-	CHECK(notes.note(3, 0, 2) == Change::CHANGED); // the frame before had no third call
-	notes.next_frame();
+	CHECK(notes.note(3, 0, 2) == Change::CHANGED); // there was no third call
+	notes.next_frame(none_gone);
 	CHECK(notes.note(3, 1, 3) == Change::CHANGED); // the object of id 1 is not the second call
 }
 
-TEST_CASE("only the frame before counts, and a clear forgets it") {
+TEST_CASE("a result is compared with its call's last, however many frames ago it ran") {
 	ChangeNotes notes;
-	notes.note(1, 5, 42);
-	notes.next_frame();
-	notes.next_frame(); // a frame without the call
 	CHECK(notes.note(1, 5, 42) == Change::CHANGED);
+	CHECK(notes.note(2, 0, 43) == Change::CHANGED);
+	for (std::uint32_t frame = 0; frame < 3 * ChangeNotes::STALE_FRAMES; ++frame) {
+		notes.next_frame(none_gone);
+	}
+	CHECK(notes.note(1, 5, 42) == Change::UNCHANGED);
+	CHECK(notes.note(2, 0, 43) == Change::UNCHANGED);
+	notes.next_frame(none_gone);
+	notes.next_frame(none_gone);
+	CHECK(notes.note(1, 5, 7) == Change::CHANGED);
+	notes.next_frame(none_gone);
+	CHECK(notes.note(1, 5, 42) == Change::CHANGED); // the last, never one before it
 	notes.clear();
-	notes.next_frame();
 	CHECK(notes.note(1, 5, 42) == Change::CHANGED);
 }
 
-TEST_CASE("a frame notes no more results than its room, says so, and goes on noting those it holds") {
+TEST_CASE("each physics step of a frame is compared with the step before it, and apart from the process step") {
+	ThreadScopes scopes(ThreadScopes::OpenBefore::NOTHING, 64);
+	scopes.restart(1);
+	ChangeNotes notes;
+	std::vector<Change> changes;
+	const auto call = [&](std::uint32_t result, const FrameStep &step) {
+		scopes.begin(1, 0);
+		scopes.end_with(1, result, step);
+	};
+	const auto close_frame = [&] {
+		changes.clear();
+		scopes.drain([&](const ScopeSpan &span) {
+			if (span.starts_step()) {
+				notes.next_step();
+			}
+			changes.push_back(notes.note(span.id, span.subject, span.result_hash, span.in_physics()));
+		});
+		notes.next_frame(none_gone);
+	};
+	const std::vector<Change> both_changed{ Change::CHANGED, Change::CHANGED };
+	const std::vector<Change> both_unchanged{ Change::UNCHANGED, Change::UNCHANGED };
+
+	call(10, FrameStep{ 1, true });
+	call(20, FrameStep{ 1, true });
+	close_frame();
+	CHECK(changes == both_changed);
+	// A slow frame runs three steps: their calls are the first and the second of each, never the third to the sixth.
+	for (std::uint64_t step = 2; step <= 4; ++step) {
+		call(10, FrameStep{ step, true });
+		call(20, FrameStep{ step, true });
+	}
+	close_frame();
+	CHECK(changes ==
+			std::vector<Change>{ Change::UNCHANGED, Change::UNCHANGED, Change::UNCHANGED, Change::UNCHANGED,
+					Change::UNCHANGED, Change::UNCHANGED });
+	// The same name in the process step: other calls, whose results never stand in for the physics step's.
+	call(30, FrameStep{ 4, false });
+	call(40, FrameStep{ 4, false });
+	close_frame();
+	CHECK(changes == both_changed);
+	call(10, FrameStep{ 5, true });
+	call(20, FrameStep{ 5, true });
+	close_frame();
+	CHECK(changes == both_unchanged);
+}
+
+TEST_CASE("a step whose first result was dropped is still told apart by its next") {
+	ThreadScopes scopes(ThreadScopes::OpenBefore::NOTHING, 2);
+	scopes.restart(1);
+	for (std::uint64_t step = 1; step <= 3; ++step) {
+		scopes.begin(1, 0);
+		scopes.end_with(1, 7, FrameStep{ step, true }); // the third finds the ring full
+	}
+	CHECK(scopes.dropped() == 1);
+	scopes.drain([](const ScopeSpan & /*span*/) {});
+	scopes.begin(1, 0);
+	scopes.end_with(1, 7, FrameStep{ 3, true });
+	std::vector<ScopeSpan> spans;
+	scopes.drain([&](const ScopeSpan &span) { spans.push_back(span); });
+	REQUIRE(spans.size() == 1);
+	CHECK(spans[0].starts_step());
+}
+
+TEST_CASE("a result with no room is not noted and is reported, and those kept go on being compared") {
 	ChangeNotes notes;
 	for (std::size_t subject = 1; subject <= ChangeNotes::MAX_KEYS; ++subject) {
 		notes.note(1, subject, 7);
@@ -116,10 +238,56 @@ TEST_CASE("a frame notes no more results than its room, says so, and goes on not
 	CHECK_FALSE(notes.overflowed());
 	CHECK(notes.note(1, ChangeNotes::MAX_KEYS + 1, 7) == Change::NOT_NOTED);
 	CHECK(notes.overflowed());
-	notes.next_frame();
+	notes.next_frame(none_gone);
 	CHECK(notes.note(1, 1, 7) == Change::UNCHANGED);
 	CHECK(notes.note(1, ChangeNotes::MAX_KEYS, 7) == Change::UNCHANGED);
 	CHECK(notes.overflowed()); // the fault stands
+}
+
+TEST_CASE("objects made and freed for ever never fill the table") {
+	ChangeNotes notes;
+	constexpr std::uint64_t A_FRAME = 1000;
+	for (std::uint64_t frame = 0; frame < 200; ++frame) {
+		for (std::uint64_t index = 1; index <= A_FRAME; ++index) {
+			notes.note(1, frame * A_FRAME + index, 7);
+		}
+		const std::uint64_t freed_to = frame * A_FRAME; // each is freed in the frame after its own
+		notes.next_frame([freed_to](std::uint64_t subject) { return subject <= freed_to; });
+	}
+	CHECK_FALSE(notes.overflowed());
+	CHECK(notes.size() < ChangeNotes::MAX_KEYS);
+}
+
+TEST_CASE("calls no longer made give their room up once the table is more than half full, and no sooner") {
+	constexpr std::uint32_t FEW = 100;
+	const auto run = [](std::size_t burst) {
+		ChangeNotes notes;
+		for (std::size_t call = 0; call < burst; ++call) {
+			notes.note(1, 0, 7);
+		}
+		for (std::uint32_t frame = 0; frame < 2 * ChangeNotes::STALE_FRAMES; ++frame) {
+			notes.next_frame(none_gone);
+			for (std::uint32_t call = 0; call < FEW; ++call) {
+				notes.note(2, 0, 7);
+			}
+		}
+		return notes.size();
+	};
+	CHECK(run(ChangeNotes::MAX_KEYS / 4) == ChangeNotes::MAX_KEYS / 4 + FEW);
+	CHECK(run(ChangeNotes::MAX_KEYS - FEW) <= ChangeNotes::MAX_KEYS / 2 + FEW);
+}
+
+TEST_CASE("a name forgotten leaves the results of the others") {
+	ChangeNotes notes;
+	for (std::uint64_t subject = 1; subject <= 500; ++subject) {
+		notes.note(1, subject, 7);
+		notes.note(2, subject, 7);
+		notes.note(1, 0, 7);
+	}
+	notes.forget(1);
+	CHECK(notes.size() == 500);
+	CHECK(notes.note(1, 1, 7) == Change::CHANGED);
+	CHECK(notes.note(2, 1, 7) == Change::UNCHANGED);
 }
 
 TEST_CASE("the shares are of the calls judged and noted, over the window's frames alone") {

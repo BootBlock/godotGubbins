@@ -6,6 +6,7 @@ void ThreadScopes::restart(std::uint32_t generation) {
 	generation_ = generation;
 	depth_ = 0;
 	beyond_ = 0;
+	step_ = FrameStep{};
 }
 
 void ThreadScopes::begin(ScopeId id, std::int64_t usec, std::uint64_t subject) {
@@ -26,16 +27,29 @@ void ThreadScopes::set_elements(std::uint32_t elements) {
 	open.has_elements = true;
 }
 
-void ThreadScopes::finish(std::int64_t usec, std::uint32_t result_hash, std::uint8_t notes) {
+void ThreadScopes::end_with(std::int64_t usec, std::uint32_t result_hash, const FrameStep &step) {
+	std::uint8_t notes = span_notes::HAS_RESULT;
+	if (step != step_) {
+		notes = static_cast<std::uint8_t>(notes | span_notes::NEW_STEP);
+	}
+	if (step.in_physics) {
+		notes = static_cast<std::uint8_t>(notes | span_notes::IN_PHYSICS);
+	}
+	if (finish(usec, result_hash, notes)) {
+		step_ = step; // Only once the drain will be told of it.
+	}
+}
+
+bool ThreadScopes::finish(std::int64_t usec, std::uint32_t result_hash, std::uint8_t notes) {
 	if (beyond_ > 0) {
 		--beyond_;
-		return;
+		return false;
 	}
 	if (depth_ == 0) {
 		if (before_ == OpenBefore::NOTHING) {
 			count(unmatched_ends_);
 		}
-		return;
+		return false;
 	}
 	const Open &open = stack_[--depth_];
 	ScopeSpan span;
@@ -59,7 +73,9 @@ void ThreadScopes::finish(std::int64_t usec, std::uint32_t result_hash, std::uin
 	}
 	if (!ring_.push(span)) {
 		count(dropped_);
+		return false;
 	}
+	return true;
 }
 
 } // namespace gubbins::capture

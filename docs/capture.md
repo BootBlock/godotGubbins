@@ -77,8 +77,8 @@ other begin finds its name with no lock and no allocation. The main thread drain
 ring once a frame, as the sampler closes the frame (no second clock), into each name's time and
 calls for the frame, every thread together. For a name whose note figures are read, it also works
 out there what each call noted: whether its object was seen (once an object a frame) and whether its
-result changed. The tables it does this in are sized once, at the first hold, for 8,192 objects and
-8,192 results a frame. A scope nested in one of its own name adds its call, not its time again.
+result changed since its last call. The tables it does this in are sized once, for 8,192 objects a
+frame and 16,384 results kept. A scope nested in one of its own name adds its call, not its time again.
 
 **Faults never stop the game.** Each is counted (`GubbinsScope.get_faults()`) and reported once:
 
@@ -90,7 +90,7 @@ result changed. The tables it does this in are sized once, at the first hold, fo
 | More than 16,384 spans finished by one thread in one frame | The rest of that frame's are dropped (`dropped_spans`). |
 | More than 64 threads recording at once | A thread refused a place records nothing until a place is given back (`threads_refused` counts each refusal). |
 | More than 255 names | Later names are counted under `(other scopes)` (`names_overflowed`). |
-| More than 8,192 objects or 8,192 results noted in one frame, by names whose note figures are read | The rest of that frame's are not noted (`notes_overflowed`); the calls and their times are recorded. |
+| More than 8,192 objects in one frame, or more than 16,384 results to compare, by names whose note figures are read | The rest are not noted (`notes_overflowed`); the calls and their times are recorded. |
 
 `GubbinsScope.get_names()` lists every name interned so far.
 
@@ -137,7 +137,7 @@ The capture module adds two families to the figure catalogue:
 | `scope.<name>` | The scope's time a frame, in milliseconds, every thread together: the mean of the last 1,200 frames recorded. |
 | `scope.<name>.calls` | Its calls a frame, the mean of the same frames. |
 | `scope.<name>.unseen` | The percent of its calls whose object was unseen as their frame ended, of the calls whose object was judged, over the same frames. |
-| `scope.<name>.unchanged` | The percent of its calls that ended with the result of the frame before, of the calls that ended with a result, over the same frames. |
+| `scope.<name>.unchanged` | The percent of its calls that ended with the result they had the last time they ran, of the calls that ended with a result, over the same frames. |
 | `scope.<name>.elements` | The mean elements a call, of the calls that gave them, over the same frames. |
 | `scope.<name>.scaling` | How its time grows with its elements: the slope of the log of a call's time on the log of its elements, over its last 1,200 calls that gave both. 0 does not grow, 1 is linear, 2 is quadratic. |
 | `hitches` | The hitches the hitch recorder recorded in the last 60 seconds. |
@@ -166,10 +166,18 @@ camera, and a `Node3D` with more than 63 descendants when none of the first 64 n
 Only the camera of the object's own viewport is asked: an object another viewport also draws can
 read as unseen.
 
-**What is unchanged.** A result is compared with the frame before's for the same name and object.
-For a call with no object, it is compared with the call of the same place among the name's calls of
-the frame (its first, its second, and so on). A call the frame before did not have counts as
-changed.
+**What is unchanged.** A result is compared with the last result of the same name and object,
+however many frames ago that call ran. So work in the physics step reads right at any frame rate,
+and so does work that runs once every few frames. A frame can run several physics steps: each is
+compared with the step before it. A first result counts as changed.
+
+A call with no object is compared with the call of the same place among the name's calls of its step
+(the first, the second, and so on). The process step and the physics step count apart. On a worker
+thread, the place is the place among the frame's calls, so name the object where the order can
+change.
+
+Capture keeps the results of 16,384 calls. The result of a freed object is dropped. While more than
+half of the room is in use, a result not seen again for 1,200 frames is dropped too.
 
 **What is unknown.** A note figure reads nothing (unmeasured) while no call noted what it reads. The
 scaling is also unknown under 32 calls, or while the most elements are fewer than twice the fewest.

@@ -47,7 +47,7 @@ public:
 	/// Closes the innermost scope open on the calling thread.
 	static void end() { capture::end_scope(); }
 	/// Closes the innermost scope open on the calling thread, noting `result` by its hash (`Variant.hash`, on this thread,
-	/// after the scope's time is taken), so a call that came to what it came to the frame before is told apart.
+	/// after the scope's time is taken), so a call that came to what it came to last time is told apart.
 	static void end_with(const godot::Variant &result) { capture::end_scope_with(result); }
 	/// As `end_with`, for a caller with a hash of its own result: native code, which makes no `Variant` for it.
 	static void end_with_hash(int64_t result_hash) { capture::end_scope_with_hash(result_hash); }

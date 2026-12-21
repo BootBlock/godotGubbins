@@ -36,6 +36,9 @@ public:
 	/// The most nodes (itself and its descendants, nearest first) looked at to judge one `Node3D`.
 	static constexpr std::size_t MAX_LOOKED = 64;
 
+	/// Whether the object of the instance id `subject` (never 0) has been freed: its id is looked up, never touched.
+	static bool is_freed(std::uint64_t subject);
+
 	/// Starts the next frame: every object is judged afresh.
 	void next_frame();
 	/// Whether the object of the instance id `subject` (never 0) is seen now.

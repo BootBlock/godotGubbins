@@ -43,8 +43,8 @@ constexpr std::array<Measure, 6> MEASURES{ {
 				"frames recorded: one freed, out of the tree, hidden or out of its view.",
 				true, &ScopeWindows::unseen_percent },
 		{ ".unchanged", logic::ValueUnit::PERCENT, 1, "{name} unchanged",
-				"The share of the calls of the cost scope {name} that ended with the result they had the frame before, "
-				"over the last 1,200 frames recorded.",
+				"The share of the calls of the cost scope {name} that ended with the result they had the last time "
+				"they ran, over the last 1,200 frames recorded.",
 				true, &ScopeWindows::unchanged_percent },
 		{ ".elements", logic::ValueUnit::NONE, 1, "{name} elements",
 				"The elements a call of the cost scope {name} works on: the mean of the calls that gave them, over the "

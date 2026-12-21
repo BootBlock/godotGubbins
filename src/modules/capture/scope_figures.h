@@ -18,7 +18,7 @@ namespace gubbins::capture {
 /// The cost scopes' figures, the capture module's family in the figure catalogue: `scope.<name>`, a scope's time a
 /// frame (ms, every thread together), and `scope.<name>.calls`, its calls a frame, each the mean of the last
 /// `GubbinsSampler.WINDOW_FRAMES` frames recorded; and its notes over the same frames: `.unseen`, the percent of its
-/// calls made for an object out of sight; `.unchanged`, the percent that ended with the frame before's result;
+/// calls made for an object out of sight; `.unchanged`, the percent that ended with the result they had last time;
 /// `.elements`, the mean elements a call; and `.scaling`, how its time grows with them (`ScalingFit`, over its last calls).
 /// A note figure reads NAN while no call noted what it reads. A name is interned and watched as a figure names it, its
 /// notes only where a note figure does. Reading one

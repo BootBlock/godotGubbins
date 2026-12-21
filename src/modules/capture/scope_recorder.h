@@ -111,7 +111,7 @@ public:
 
 	/// The faults counted since the module started, every thread's together: `unmatched_ends`, `too_deep`,
 	/// `dropped_spans`, `threads_refused` (the times a thread found every place taken), `names_overflowed` (a bool),
-	/// `notes_overflowed` (a bool: a frame noted more objects or results than it has room for) and `left_open` (the names
+	/// `notes_overflowed` (a bool: a frame had more objects, or the scopes more results to compare, than there is room for) and `left_open` (the names
 	/// left open as a frame ended on the main thread).
 	godot::Dictionary faults() const;
 	/// Spans dropped by full rings so far, every thread's together.
@@ -160,7 +160,7 @@ private:
 	bool starting_ = false;
 	godot::Ref<GubbinsSampler> sampler_;
 
-	/// What the drain works the notes out in: the results of the frame before, and the objects judged this frame.
+	/// What the drain works the notes out in: the last result of each call, and the objects judged this frame.
 	struct Notes {
 		ChangeNotes changes;
 		ScopeSight sight;
@@ -177,7 +177,7 @@ private:
 	std::vector<std::string> left_open_;
 	std::atomic<bool> reported_overflow_{ false };
 	std::atomic<bool> reported_empty_{ false };
-	/// Whether a frame ran out of room for its notes, which is reported as it is set.
+	/// Whether the notes ran out of room, which is reported as it is set.
 	std::atomic<bool> notes_overflowed_{ false };
 	bool reported_unmatched_ = false;
 	bool reported_too_deep_ = false;
