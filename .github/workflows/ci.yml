@@ -1,9 +1,8 @@
 name: CI
 
+# Started by hand only: gh workflow run ci.yml --ref <branch or tag>. No push starts a run.
+# A run on a v* tag also makes the release.
 on:
-  push:
-    branches: [main, "stage/**"]
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
