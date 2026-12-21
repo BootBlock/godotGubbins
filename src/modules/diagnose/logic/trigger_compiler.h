@@ -6,10 +6,11 @@
 
 namespace gubbins::diagnose {
 
-/// Where an expression is used, which decides whether it may end in a `for` clause.
+/// Where an expression is used, which decides whether it may read time: end in a `for` clause, or take a `slope`.
 enum class ExpressionKind : std::uint8_t {
 	TRIGGER, ///< A rule's trigger: `expr ['for' duration]`.
-	VALUE, ///< A rule's cost: an expression alone.
+	VALUE, ///< A rule's cost: an expression alone, evaluated once a diagnose window as a trigger is.
+	SNAPSHOT, ///< A judgement of one reading, evaluated once: no `for` clause and no `slope`, which need time to pass.
 };
 
 /// Compiles `text`, an expression of the trigger language, into `program` over the slots `metrics` gives each metric
@@ -23,7 +24,8 @@ enum class ExpressionKind : std::uint8_t {
 /// ambiguous between 1000 and 1024. A metric id is letters, digits, `_`, `.` and `/`, starting with a letter or `_`.
 /// The functions are `slope(expr, duration)` (the change of `expr` a second over the last `duration`, a least-squares
 /// fit of its values at each evaluation), `min(a, b)` and `max(a, b)`. A trigger may end in `for <duration>`: it then
-/// counts only once it has held that long. A duration is a number with `ms` or `s`.
+/// counts only once it has held that long. A duration is a number with `ms` or `s`. A snapshot has neither the `for`
+/// clause nor `slope`.
 bool compile(std::string_view text, ExpressionKind kind, MetricResolver &metrics, Program &program, CompileError &error);
 
 } // namespace gubbins::diagnose
