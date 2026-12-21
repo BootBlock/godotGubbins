@@ -13,7 +13,7 @@
 namespace gubbins {
 
 /// Cost scopes: a native timer around a block of a game's code, its time and calls a frame shown on a Redline board
-/// (`scope.<name>`, `scope.<name>.calls`), read by a Diagnose trigger, and kept by a capture with every span.
+/// (`scope.<name>`, `scope.<name>.own`, `scope.<name>.calls`), read by a Diagnose trigger, and kept by a capture with every span.
 ///
 ///     GubbinsScope.begin(&"ai.think")
 ///     ...

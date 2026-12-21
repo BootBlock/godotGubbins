@@ -135,6 +135,7 @@ The capture module adds two families to the figure catalogue:
 | Figure | What it is |
 |---|---|
 | `scope.<name>` | The scope's time a frame, in milliseconds, every thread together: the mean of the last 1,200 frames recorded. |
+| `scope.<name>.own` | The scope's own time a frame on the main thread, in milliseconds: its time less the time of the scopes nested inside it, the mean of the same frames. It reads nothing for a scope that ran only on other threads. |
 | `scope.<name>.calls` | Its calls a frame, the mean of the same frames. |
 | `scope.<name>.unseen` | The percent of its calls whose object was unseen as their frame ended, of the calls whose object was judged, over the same frames. |
 | `scope.<name>.unchanged` | The percent of its calls that ended with the result they had the last time they ran, of the calls that ended with a result, over the same frames. |

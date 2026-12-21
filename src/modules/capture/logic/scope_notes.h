@@ -4,10 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
-#include <vector>
 
 #include "modules/capture/logic/frame_table.h"
 #include "modules/capture/logic/scope_span.h"
+#include "modules/capture/logic/sum_window.h"
 
 namespace gubbins::capture {
 
@@ -124,19 +124,18 @@ private:
 };
 
 /// One name's notes over the last `frames` frames recorded: what the note figures read (`scope.<name>.unseen`,
-/// `.unchanged`, `.elements`). Each frame's counts are kept in a ring sized once, and their sum kept exact (whole
-/// numbers, so taking the oldest off never drifts).
+/// `.unchanged`, `.elements`).
 class NoteWindow {
 public:
-	explicit NoteWindow(std::size_t frames) : frames_(frames < 1 ? 1 : frames) {}
+	explicit NoteWindow(std::size_t frames) : frames_(frames) {}
 
 	/// Adds a frame's counts, in place of the oldest once the window is full.
-	void push(const NoteCounts &frame);
-	void clear();
+	void push(const NoteCounts &frame) { frames_.push(frame); }
+	void clear() { frames_.clear(); }
 
-	std::size_t count() const { return count_; }
+	std::size_t count() const { return frames_.count(); }
 	/// The window's counts, every frame's together.
-	const NoteCounts &sum() const { return sum_; }
+	const NoteCounts &sum() const { return frames_.sum(); }
 
 	/// The share, in percent, of the judged calls whose object was unseen: NAN with none judged.
 	double unseen_percent() const;
@@ -146,10 +145,7 @@ public:
 	double mean_elements() const;
 
 private:
-	std::vector<NoteCounts> frames_;
-	std::size_t next_ = 0;
-	std::size_t count_ = 0;
-	NoteCounts sum_;
+	SumWindow<NoteCounts> frames_;
 };
 
 } // namespace gubbins::capture

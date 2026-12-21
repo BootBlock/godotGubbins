@@ -11,7 +11,7 @@
 ## hidden, unparented or out-of-view object for a seen one (or a seen one for unseen), judges what no view can or a
 ## 2D object by its origin where what it draws is elsewhere, misses an
 ## unchanged result (that of a scope that skips frames among them) or takes a new one for it, or gives a scaling from
-## one size; notes past their room not reported; the three files not written,
+## one size; an own time that holds a nested scope's or a worker's; notes past their room not reported; the three files not written,
 ## not parseable, missing a column or a required trace field, out of `ts` order, or unredacted (a scope's name that is
 ## an absolute path left in the CSV's heading among them); the hitch recorder held while no panel or overlay is open,
 ## while its setting is off or its module is, or not let go when they close; a planted spike not caught, or caught
@@ -499,6 +499,9 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		ids.append(prefix + "work." + figure)
 	ids.append(prefix + "changing.unchanged")
 	ids.append(prefix + "cadence.unchanged")
+	for name: String in ["outer", "inner", "worker"]:
+		ids.append(prefix + name)
+		ids.append(prefix + name + ".own")
 	for name: String in expected:
 		ids.append(prefix + name + ".unseen")
 	var rule := GubbinsRule.new()
@@ -524,6 +527,14 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		if frame % 3 == 0:
 			GubbinsScope.begin(&"check.note.cadence")
 			GubbinsScope.end_with("still the same")
+		GubbinsScope.begin(&"check.note.outer")
+		GubbinsScope.begin(&"check.note.inner")
+		OS.delay_usec(500)
+		GubbinsScope.end()
+		GubbinsScope.end()
+		WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(func() -> void:
+			GubbinsScope.begin(&"check.note.worker")
+			GubbinsScope.end()))
 		for name: String in subjects:
 			GubbinsScope.begin_for(StringName("check.note." + name), subjects[name])
 			GubbinsScope.end()
@@ -545,6 +556,16 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(is_nan(evidence[prefix + "work.unseen"]), "calls for no object are neither seen nor unseen")
 		checks.expect_eq(evidence[prefix + "changing.unchanged"], 0.0,
 				"a result that changes each frame is never unchanged")
+		# The wait is in the inner scope: it is in the outer's time, and in the outer's own time not at all.
+		var inner: float = evidence[prefix + "inner"]
+		checks.expect(evidence[prefix + "outer"] >= inner and evidence[prefix + "outer.own"] < inner * 0.5,
+				"a scope's own time leaves out the scopes nested in it (%s of %s, %s nested)" % [
+				evidence[prefix + "outer.own"], evidence[prefix + "outer"], inner])
+		checks.expect(inner > 0.0 and absf(evidence[prefix + "inner.own"] - inner) < 0.01,
+				"a scope with none nested in it has all its time as its own (%s of %s)" % [
+				evidence[prefix + "inner.own"], inner])
+		checks.expect(not is_nan(evidence[prefix + "worker"]) and is_nan(evidence[prefix + "worker.own"]),
+				"a scope that ran on another thread alone has no time of its own on the main thread")
 		for name: String in expected:
 			var share: float = evidence[prefix + name + ".unseen"]
 			checks.expect(is_nan(share) if is_nan(expected[name]) else share == expected[name],

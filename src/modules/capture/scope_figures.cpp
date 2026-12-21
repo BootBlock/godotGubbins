@@ -32,11 +32,15 @@ struct Measure {
 };
 
 /// Every figure a scope has; the first, its time, is the one with no suffix.
-constexpr std::array<Measure, 6> MEASURES{ {
+constexpr std::array<Measure, 7> MEASURES{ {
 		{ "", logic::ValueUnit::MILLISECONDS, 2, nullptr,
 				"The time a frame spent in the cost scope {name}, every thread together: the mean of the last 1,200 "
 				"frames recorded.",
 				false, &ScopeWindows::mean_ms },
+		{ ".own", logic::ValueUnit::MILLISECONDS, 2, "{name} own",
+				"The time a frame the cost scope {name} itself took on the main thread, less the scopes nested inside it: "
+				"the mean of the last 1,200 frames recorded. It reads nothing for a scope that ran only on other threads.",
+				false, &ScopeWindows::mean_own_ms },
 		{ ".calls", logic::ValueUnit::NONE, 1, "{name} calls",
 				"The calls of the cost scope {name} a frame: the mean of the last 1,200 frames recorded.", false,
 				&ScopeWindows::mean_calls },

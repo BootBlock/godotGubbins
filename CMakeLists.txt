@@ -119,6 +119,7 @@ add_library(
     src/modules/capture/logic/hitch_detector.h
     src/modules/capture/logic/hitch_log.cpp
     src/modules/capture/logic/hitch_log.h
+    src/modules/capture/logic/own_time.h
     src/modules/capture/logic/pending_watches.h
     src/modules/capture/logic/scaling_fit.cpp
     src/modules/capture/logic/scaling_fit.h
@@ -129,6 +130,7 @@ add_library(
     src/modules/capture/logic/scope_totals.cpp
     src/modules/capture/logic/scope_totals.h
     src/modules/capture/logic/span_ring.h
+    src/modules/capture/logic/sum_window.h
     src/modules/capture/logic/thread_places.cpp
     src/modules/capture/logic/thread_places.h
     src/modules/capture/logic/thread_scopes.cpp

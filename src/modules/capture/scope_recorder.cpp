@@ -135,6 +135,7 @@ void ScopeRecorder::release() {
 	GubbinsProbes::get_shared()->release_sampler();
 	windows_.clear();
 	totals_.clear();
+	own_times_.clear();
 	if (notes_ != nullptr) {
 		notes_->changes.clear();
 		notes_->sight.next_frame();
@@ -387,8 +388,14 @@ void ScopeRecorder::drain() {
 			} else {
 				totals_.add(span);
 			}
+			if (place == 0) {
+				totals_.add_own(span.id, own_times_.of(span));
+			}
 			sinks_.tell([&](ScopeSink &sink) { sink.scope_span(span, thread); });
 		});
+		if (place == 0 && scopes->depth() == 0) {
+			own_times_.clear();
+		}
 	}
 }
 

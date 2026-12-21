@@ -17,6 +17,7 @@
 #include "core/gubbins_sampler.h"
 #include "core/logic/listener_list.h"
 #include "core/logic/probe_counts.h"
+#include "modules/capture/logic/own_time.h"
 #include "modules/capture/logic/pending_watches.h"
 #include "modules/capture/logic/scope_names.h"
 #include "modules/capture/logic/scope_notes.h"
@@ -178,6 +179,8 @@ private:
 	};
 
 	ScopeTotals totals_;
+	/// The main thread's scopes ended inside one still open.
+	OwnTimes own_times_;
 	ScopeWindows windows_;
 	PendingWatches pending_;
 	/// Made while a reader holds a note figure.

@@ -82,33 +82,16 @@ Change ChangeNotes::note(ScopeId id, std::uint64_t subject, std::uint32_t result
 	return unchanged ? Change::UNCHANGED : Change::CHANGED;
 }
 
-void NoteWindow::push(const NoteCounts &frame) {
-	if (count_ == frames_.size()) {
-		sum_ -= frames_[next_];
-	} else {
-		++count_;
-	}
-	frames_[next_] = frame;
-	sum_ += frame;
-	next_ = (next_ + 1) % frames_.size();
-}
-
-void NoteWindow::clear() {
-	next_ = 0;
-	count_ = 0;
-	sum_ = NoteCounts{};
-}
-
 double NoteWindow::unseen_percent() const {
-	return share_percent(sum_.unseen, sum_.judged);
+	return share_percent(sum().unseen, sum().judged);
 }
 
 double NoteWindow::unchanged_percent() const {
-	return share_percent(sum_.unchanged, sum_.noted);
+	return share_percent(sum().unchanged, sum().noted);
 }
 
 double NoteWindow::mean_elements() const {
-	return sum_.counted > 0 ? static_cast<double>(sum_.elements) / static_cast<double>(sum_.counted) : NOT_MEASURED;
+	return sum().counted > 0 ? static_cast<double>(sum().elements) / static_cast<double>(sum().counted) : NOT_MEASURED;
 }
 
 } // namespace gubbins::capture

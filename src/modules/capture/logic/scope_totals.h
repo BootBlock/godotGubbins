@@ -9,26 +9,31 @@
 
 #include "core/logic/probe_counts.h"
 #include "core/logic/rolling_stats.h"
+#include "modules/capture/logic/own_time.h"
 #include "modules/capture/logic/scaling_fit.h"
 #include "modules/capture/logic/scope_notes.h"
 #include "modules/capture/logic/scope_span.h"
+#include "modules/capture/logic/sum_window.h"
 
 namespace gubbins::capture {
 
 /// One frame's cost scopes, every thread's together: each name's time (a scope nested in one of its own name adds its
 /// call, not its time again), calls and notes (what the drain worked out of its calls' objects and results, for a name
-/// whose notes are watched, and their elements).
+/// whose notes are watched, and their elements), and its own time on the main thread.
 /// Sized once; a clear touches only the names the frame had.
 class ScopeTotals {
 public:
 	/// Adds `span`, with what the drain worked out for it.
 	void add(const ScopeSpan &span, const SpanNotes &notes = {});
+	/// Adds the own time (`OwnTimes`, in microseconds) of a span of `id` on the main thread, already added by `add`.
+	void add_own(ScopeId id, std::int64_t own_usec) { own_[id] += OwnTime{ own_usec, 1 }; }
 	/// Forgets the frame, in time to the names it had.
 	void clear();
 
 	double ms(ScopeId id) const { return ms_[id]; }
 	std::uint32_t calls(ScopeId id) const { return calls_[id]; }
 	const NoteCounts &notes(ScopeId id) const { return notes_[id]; }
+	const OwnTime &own(ScopeId id) const { return own_[id]; }
 	/// The names the frame had, in the order it first had them.
 	std::span<const ScopeId> touched() const { return { touched_.data(), touched_count_ }; }
 
@@ -36,13 +41,14 @@ private:
 	std::array<double, SCOPE_IDS> ms_{};
 	std::array<std::uint32_t, SCOPE_IDS> calls_{};
 	std::array<NoteCounts, SCOPE_IDS> notes_{};
+	std::array<OwnTime, SCOPE_IDS> own_{};
 	std::array<ScopeId, SCOPE_IDS> touched_{};
 	std::size_t touched_count_ = 0;
 };
 
 /// The rolling window of each watched name's time and calls a frame, over the last `frames` frames recorded: what a
-/// scope figure reads (`scope.<name>`, `scope.<name>.calls`). A name is watched while a reader holds a figure of it: its
-/// window is made for the first watch and let go with the last (`unwatch`), so a recording pays only for the names read
+/// scope figure reads (`scope.<name>`, `scope.<name>.own`, `scope.<name>.calls`). A name is watched while a reader
+/// holds a figure of it: its window is made for the first watch and let go with the last (`unwatch`), so a recording pays only for the names read
 /// now. Each recorded frame adds every watched name's totals, a name the frame did not have as 0. A name whose notes a
 /// reader holds (`scope.<name>.unseen`, `.unchanged`, `.elements`, `.scaling`) is watched with its notes too: their
 /// window over the same frames, and its last `SCALING_CALLS` calls' elements and times, counted and let go alike.
@@ -74,6 +80,9 @@ public:
 	/// watched, or with no frame recorded yet.
 	double mean_ms(ScopeId id) const;
 	double mean_calls(ScopeId id) const;
+	/// The mean own time a frame of `id` on the main thread, in milliseconds, over its window: NAN as `mean_ms` is, and
+	/// for a name whose every call in the window ran on another thread.
+	double mean_own_ms(ScopeId id) const;
 	/// The frames in `id`'s window (0 for a name not watched).
 	std::size_t frames(ScopeId id) const;
 
@@ -93,10 +102,11 @@ private:
 	};
 
 	struct Window {
-		explicit Window(std::size_t frames) : ms(frames), calls(frames) {}
+		explicit Window(std::size_t frames) : ms(frames), calls(frames), own(frames) {}
 		logic::ProbeCount readers;
 		logic::RollingStats ms;
 		logic::RollingStats calls;
+		SumWindow<OwnTime> own;
 		/// Made while a reader holds the notes.
 		std::unique_ptr<Notes> notes;
 	};

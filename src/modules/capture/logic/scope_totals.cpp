@@ -26,6 +26,7 @@ void ScopeTotals::clear() {
 		ms_[touched_[index]] = 0.0;
 		calls_[touched_[index]] = 0;
 		notes_[touched_[index]] = NoteCounts{};
+		own_[touched_[index]] = OwnTime{};
 	}
 	touched_count_ = 0;
 }
@@ -73,6 +74,7 @@ void ScopeWindows::push(const ScopeTotals &frame) {
 		Window &window = *windows_[id];
 		window.ms.push(static_cast<float>(frame.ms(id)));
 		window.calls.push(static_cast<float>(frame.calls(id)));
+		window.own.push(frame.own(id));
 		if (window.notes != nullptr) {
 			window.notes->window.push(frame.notes(id));
 		}
@@ -84,6 +86,7 @@ void ScopeWindows::clear() {
 		Window &window = *windows_[id];
 		window.ms.clear();
 		window.calls.clear();
+		window.own.clear();
 		if (window.notes != nullptr) {
 			window.notes->window.clear();
 			window.notes->fit.clear();
@@ -101,6 +104,17 @@ double ScopeWindows::mean_ms(ScopeId id) const {
 
 double ScopeWindows::mean_calls(ScopeId id) const {
 	return frames(id) > 0 ? windows_[id]->calls.mean() : NOT_MEASURED;
+}
+
+double ScopeWindows::mean_own_ms(ScopeId id) const {
+	if (frames(id) == 0) {
+		return NOT_MEASURED;
+	}
+	const Window &window = *windows_[id];
+	if (window.own.sum().calls == 0 && window.calls.worst() > 0.0F) {
+		return NOT_MEASURED; // It ran, and never on the main thread.
+	}
+	return static_cast<double>(window.own.sum().usec) / 1000.0 / static_cast<double>(window.own.count());
 }
 
 double ScopeWindows::unseen_percent(ScopeId id) const {
