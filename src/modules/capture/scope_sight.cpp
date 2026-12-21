@@ -138,13 +138,13 @@ Sight ScopeSight::judge_origin(const godot::Node &node, const godot::Node3D *nod
 
 Look ScopeSight::look_at(const godot::VisualInstance3D &visual) {
 	if (!visual.is_visible_in_tree()) {
-		return Look::OUT;
+		return Look::OUT_OF_VIEW;
 	}
 	const View *view = view_of(visual);
 	if (view == nullptr) {
 		return Look::UNTOLD;
 	}
-	return draws_in(visual, *view) ? Look::SEEN : Look::OUT;
+	return draws_in(visual, *view) ? Look::SEEN : Look::OUT_OF_VIEW;
 }
 
 const ScopeSight::View *ScopeSight::view_of(const godot::Node &node) {

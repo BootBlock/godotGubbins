@@ -20,7 +20,7 @@ namespace gubbins::capture {
 enum class Look : std::uint8_t {
 	NOTHING, ///< It draws nothing.
 	SEEN, ///< It draws in view.
-	OUT, ///< All it draws is hidden or out of view.
+	OUT_OF_VIEW, ///< All it draws is hidden or out of view.
 	UNTOLD, ///< It may draw, and where cannot be told.
 };
 

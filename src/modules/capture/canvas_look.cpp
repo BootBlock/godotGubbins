@@ -130,7 +130,7 @@ Look CanvasLook::at(godot::CanvasItem &item) const {
 	const Kind kind = kind_of(item);
 	const bool draws_itself = kind != Kind::NOTHING && kind != Kind::PARALLAX_2D && kind != Kind::PARALLAX_LAYER;
 	if (!item.is_visible_in_tree()) {
-		return draws_itself ? Look::OUT : Look::NOTHING;
+		return draws_itself ? Look::OUT_OF_VIEW : Look::NOTHING;
 	}
 	if (!draws_itself) {
 		return repeats(item, kind) || draws_by_hand(item) ? Look::UNTOLD : Look::NOTHING;
@@ -142,12 +142,12 @@ Look CanvasLook::at(godot::CanvasItem &item) const {
 	if (in_view(item, *bounds)) {
 		return Look::SEEN;
 	}
-	return draws_by_hand(item) ? Look::UNTOLD : Look::OUT;
+	return draws_by_hand(item) ? Look::UNTOLD : Look::OUT_OF_VIEW;
 }
 
 Look CanvasLook::at_control(godot::Control &control) const {
 	if (!control.is_visible_in_tree()) {
-		return Look::OUT;
+		return Look::OUT_OF_VIEW;
 	}
 	if (in_view(control, godot::Rect2(godot::Vector2(), control.get_size()))) {
 		return Look::SEEN;
@@ -156,11 +156,11 @@ Look CanvasLook::at_control(godot::Control &control) const {
 		return Look::UNTOLD;
 	}
 	if (control.is_clipping_contents()) {
-		return Look::OUT; // Nothing it draws, by hand or not, passes its rectangle.
+		return Look::OUT_OF_VIEW; // Nothing it draws, by hand or not, passes its rectangle.
 	}
 	const bool of_engine = godot::ClassDBSingleton::get_singleton()->class_get_api_type(class_of(control)) ==
 			godot::ClassDBSingleton::API_CORE;
-	return !of_engine || draws_by_hand(control) ? Look::UNTOLD : Look::OUT;
+	return !of_engine || draws_by_hand(control) ? Look::UNTOLD : Look::OUT_OF_VIEW;
 }
 
 bool CanvasLook::drawn_elsewhere(const godot::Node &node) const {
