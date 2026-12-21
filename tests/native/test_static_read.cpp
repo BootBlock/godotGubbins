@@ -3,17 +3,22 @@
 // what it names; a mark that needs a loop counted outside one, or lost where the loop is in the caller; a hot path's
 // lines that lose the functions they call, or count a line twice; a scope that ends at an early exit's end, or at
 // another scope's; a mark whose name and place part company; a recursion that never ends; and each advisor scene of the
-// sample project no longer showing the marks that its verdict needs.
+// sample project no longer showing the marks that its verdict needs; another script's method taken for the engine's, or
+// not named; a step towards a target taken for a function of the time; and a result that other scripts may read not
+// counted.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "advisor_scene.h"
+#include "modules/advisor/logic/engine_methods.h"
 #include "modules/advisor/logic/static_read.h"
 
 using gubbins::advisor::LineRange;
@@ -23,6 +28,8 @@ using gubbins::advisor::mark_name;
 using gubbins::advisor::mark_named;
 using gubbins::advisor::NOT_FOUND;
 using gubbins::advisor::StaticRead;
+using gubbins::advisor::unread_text;
+using gubbins::advisor::UnreadCall;
 using gubbins::test::Scene;
 using gubbins::test::scene;
 
@@ -250,6 +257,61 @@ TEST_CASE("engine_calls_in_loop counts the calls whose body the script does not 
 	CHECK(whole("class Ant:\n\tvar position: int\nfunc f(a: Ant):\n\tfor i in 3:\n\t\ta.position = 1\n", mark) == 0);
 }
 
+TEST_CASE("the engine's methods are in order, each once, so that each is found") {
+	const auto names = gubbins::advisor::engine_methods();
+	const auto unordered = std::adjacent_find(names.begin(), names.end(),
+			[](std::string_view left, std::string_view right) { return left >= right; });
+	CHECK(unordered == names.end());
+	for (const std::string_view name : { "accept_event", "add_child", "body_get_state", "free", "set_position" }) {
+		CAPTURE(std::string(name));
+		CHECK(gubbins::advisor::is_engine_method(name));
+	}
+	for (const std::string_view name : { "", "_process", "think", "zzz" }) {
+		CAPTURE(std::string(name));
+		CHECK_FALSE(gubbins::advisor::is_engine_method(name));
+	}
+}
+
+TEST_CASE("a call of another script's code is an unread call, and no engine call") {
+	const std::string_view body = "for enemy in ant:\n\tenemy.think(1)\n\tant[0].think(2)\n\tenemy.show()";
+	CHECK(in_function("ant", body, Mark::UNREAD_CALLS) == 2);
+	CHECK(in_function("ant", body, Mark::ENGINE_CALLS_IN_LOOP) == 1);
+	CHECK(in_function("ant", body, Mark::ENGINE_CALL_SHARE) == doctest::Approx(100.0 / 3.0));
+	// A function of the script it extends, and `super`; but not an engine's, a value's or the script's own.
+	CHECK(in_function("ant", "forage(ant)\nsuper()\nsuper.forage()\nsuper.queue_free()", Mark::UNREAD_CALLS) == 3);
+	CHECK(in_function("ant", "f(ant)\nant.append(sqrt(2))\nadd_child(ant)\nAnt.new()", Mark::UNREAD_CALLS) == 0);
+	// The script has a `think` of its own, but the call is another object's.
+	CHECK(whole("func f(ant):\n\tant.think()\nfunc think():\n\tpass\n", Mark::UNREAD_CALLS) == 1);
+	CHECK(whole("func f(ant):\n\tself.think()\nfunc think():\n\tpass\n", Mark::UNREAD_CALLS) == 0);
+}
+
+TEST_CASE("the unread calls of a hot path are named with those of what it calls, each name once") {
+	const StaticRead read = StaticRead::of("func f(ant):\n"
+										   "\tant.think()\n"
+										   "\tg(ant)\n"
+										   "func g(ant):\n"
+										   "\tant.think()\n"
+										   "\tant.home().rest()\n"
+										   "func h(ant):\n"
+										   "\tant.fly()\n");
+	CHECK(unread_text(read.unread_calls(LineRange{ 1, 3 })) == "ant.think (line 2), ant.home (line 6), rest (line 6)");
+	CHECK(unread_text(read.unread_calls(LineRange{ 2, 2 })) == "ant.think (line 2)");
+	CHECK(unread_text({}).empty());
+	const std::vector<UnreadCall> many(9, UnreadCall{ "ant", 1 });
+	const std::string text = unread_text(many);
+	CHECK(text.ends_with(", ..."));
+	CHECK(std::count(text.begin(), text.end(), '(') == 8);
+}
+
+TEST_CASE("the lines of a source are cut by the numbers that its reading gives") {
+	using gubbins::advisor::source_lines;
+	CHECK(source_lines("a\nb\nc\nd", LineRange{ 2, 3 }, 10) == "b\nc\n");
+	CHECK(source_lines("a\nb\nc\nd", LineRange{ 2, 9 }, 10) == "b\nc\nd\n");
+	CHECK(source_lines("a\nb\nc\nd", LineRange{ 1, 4 }, 2) == "a\nb\n");
+	CHECK(source_lines("a\n\nc", LineRange{ 2, 3 }, 10) == "\nc\n");
+	CHECK(source_lines("a", LineRange{ 5, 6 }, 10).empty());
+}
+
 TEST_CASE("the shares are of the operations in the loops, or of all where there is no loop") {
 	// In the loop: one engine call, one other call, two arithmetic operators (the unary minus is none), one branch.
 	const std::string_view body =
@@ -304,6 +366,19 @@ TEST_CASE("time_stepped counts the steps of a value that is a function of time")
 	CHECK(in_function("delta", "a -= delta\nif a < 0:\n\ta = 1", mark) == 0);
 	CHECK(in_function("delta", "a += a * delta", mark) == 0);
 	CHECK(in_function("delta", "a = b * delta", mark) == 0);
+	CHECK(in_function("delta", "a = a - b * delta", mark) == 1);
+	CHECK(in_function("delta", "self.a = wrapf(a + delta, 0.0, TAU)", mark) == 1);
+	CHECK(in_function("delta", "a[i].x = a[i].x + delta", mark) == 1);
+	// A step towards a target rests on where the value was, not on the time alone.
+	for (const std::string_view towards :
+			{ "a = a.lerp(b, 5 * delta)", "a = lerp(a, b, delta)", "a = lerpf(a, b, 1.0 - exp(-delta))",
+					"a = move_toward(a, b, delta)", "a = a.move_toward(b, delta)", "a = a + (b - a) * delta",
+					"a = a * 0.9 + delta", "a = b + a * delta", "a = clampf(a + delta, 0.0, 1.0)",
+					"a = fmod(a + delta, a)", "a = fmod(a + delta, 1.0) * 2.0", "a = a + delta if b else a",
+					"a += delta if b else 0.0", "a[i] = a[j] + delta" }) {
+		CAPTURE(std::string(towards));
+		CHECK(in_function("delta", towards, mark) == 0);
+	}
 }
 
 TEST_CASE("pixel_loop, instance_writes and allocations_in_loop count their calls") {
@@ -348,6 +423,18 @@ TEST_CASE("cpu_reads_result counts the results that the script's logic reads out
 	CHECK(in_function("ant", "if ant:\n\treturn 1\nchanged.emit(ant)\nreturn", mark) == 2);
 	// A called function's return gives its value to the hot path itself.
 	CHECK(StaticRead::of("func f():\n\tg()\nfunc g():\n\treturn 1\n").marks(LineRange{ 1, 2 })[mark] == 0);
+}
+
+TEST_CASE("public_results counts the members written that other scripts may read") {
+	const Mark mark = Mark::PUBLIC_RESULTS;
+	const std::string members = "var ant := 0\nvar _bee := 0\nvar cat: Image\nfunc f():\n";
+	CHECK(whole(members + "\tant += 1\n\tant = 2\n\t_bee = 1\n", mark) == 1);
+	CHECK(whole(members + "\tvar dog := ant\n\tdog = 1\n", mark) == 0);
+	// A picture is a result, though no assignment changes it.
+	CHECK(whole(members + "\tcat.set_pixel(0, 0, ant)\n", mark) == 1);
+	CHECK(whole(members + "\tcat.get_pixel(0, 0)\n", mark) == 0);
+	// What the script's own logic reads is still counted by the writes alone.
+	CHECK(whole(members + "\tcat.set_pixel(0, 0, 1)\n", Mark::CPU_READS_RESULT) == 0);
 }
 
 TEST_CASE("node_per_element counts the loops that place a node for each element") {

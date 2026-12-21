@@ -31,13 +31,16 @@ struct LineRange {
 ///   its declaration names no type and infers none (`var x`, `var x = 1`, a parameter `x`), or names `Variant`; a loop
 ///   variable, when it has no type and runs over an untyped variable or a plain container. A **plain container** is a
 ///   variable that is an `Array` or a `Dictionary` with no element type, named or inferred from `[]` or `{}`.
-/// - **An engine call**: a call whose body is neither in this script nor a value's. That leaves out the functions the
-///   script declares, `super`, the global functions and constructors (`sqrt()`, `range()`, `Vector3()`), the methods of
-///   the built-in value types by name (`length()`, `append()`, `emit()`) and `new()`. A method of another script
-///   counts, since its body cannot be seen. `$Path`, `%Name`, an assignment to another object's `buffer` and one to its
-///   **transform property** each count as one. A transform property is `position`, `rotation`, `rotation_degrees`,
-///   `scale` and `transform`, each with or without `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`,
-///   less any that the script declares as a variable of its own.
+/// - **An engine call**: a call of a method that a class of the engine has, by its name (`is_engine_method`). That
+///   leaves out the functions the script declares, the global functions and constructors (`sqrt()`, `range()`,
+///   `Vector3()`), the methods of the built-in value types by name (`length()`, `append()`, `emit()`) and `new()`.
+///   `$Path`, `%Name`, an assignment to another object's `buffer` and one to its **transform property** each count as
+///   one. A transform property is `position`, `rotation`, `rotation_degrees`, `scale` and `transform`, each with or
+///   without `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`, less any that the script declares as a
+///   variable of its own.
+/// - **An unread call**: a call whose body is code that this script does not show and the engine does not have: a
+///   method of another script (`enemy.think()`), a function of the script it extends, `super()`, or an extension's
+///   method.
 /// - **An operation**: an engine call; any other call; an arithmetic operator between two operands (`+ - * / % **`, the
 ///   bitwise ones and their assignment forms) or a call of a global maths function; or a branch. The three shares are
 ///   of the operations in a loop where the hot path has any there, else of all its operations.
@@ -68,10 +71,12 @@ enum class Mark : std::uint8_t {
 	/// The enclosing loop may be one that calls the loop's function, the nearest eight looked at. Loops up to a number
 	/// or a constant number are a grid's, and do not count.
 	NESTED_SAME,
-	/// Statements that step a value which is a function of time: `x += ...`, `x -= ...`, `x = ... x ...`, or a call of
-	/// `rotate`, `translate` and their like, whose amount names the frame's delta, where the function assigns to `x`
-	/// nowhere else and to no other variable the amount names, and where the amount of a `+=` or `-=` does not name
-	/// `x`. The delta is a parameter named `delta` or `_delta`, the parameter of `_process` or `_physics_process`,
+	/// Statements that step a value which is a function of time: `x += amount`, `x -= amount`, `x = x + amount`,
+	/// `x = x - amount`, either of the last two wrapped (`x = fmod(x + amount, 1.0)`, or `fposmod`, `wrap`, `wrapf`),
+	/// or a call of `rotate`, `translate` and their like. The amount names the frame's delta, does not name `x` and has
+	/// no `if`, and the function assigns to `x` nowhere else and to no other variable the amount names. So a step
+	/// towards a target (`x = lerp(x, target, delta)`, `x.move_toward(...)`) is none: it depends on where `x` was. The
+	/// delta is a parameter named `delta` or `_delta`, the parameter of `_process` or `_physics_process`,
 	/// `get_process_delta_time()` or `get_physics_process_delta_time()`.
 	TIME_STEPPED,
 	/// Arithmetic, as a percentage of the operations; NAN with no operation.
@@ -100,6 +105,11 @@ enum class Mark : std::uint8_t {
 	/// loop. The innermost loop counts, once. A function called from a loop counts once for its own such writes outside
 	/// its loops, where a parameter or any local is an element too.
 	NODE_PER_ELEMENT,
+	/// Unread calls (`StaticRead::unread_calls` names them): work that no other mark sees.
+	UNREAD_CALLS,
+	/// Results of the hot path that another script may read: each member that it writes whose name does not start with
+	/// `_`. A write is `CPU_READS_RESULT`'s, or a `set_pixel` or `set_pixelv` on the member.
+	PUBLIC_RESULTS,
 	COUNT,
 };
 
@@ -170,6 +180,20 @@ struct ScopeSite {
 	bool closed = false;
 };
 
+/// A call whose body was not read (see "an unread call", beside `Mark`).
+struct UnreadCall {
+	/// What is called, with the name it is called on where that is one word: `enemy.think`.
+	std::string name;
+	std::uint32_t line = 0;
+};
+
+/// The calls in one line of text, each with its line: "enemy.think (line 12), wind.at (line 14)". Those past the first
+/// eight are left out, and "..." says so.
+std::string unread_text(std::span<const UnreadCall> calls);
+
+/// The `lines` of `source`, each ended by a line break, but at most `most` of them.
+std::string source_lines(std::string_view source, LineRange lines, std::uint32_t most);
+
 /// What a script says of its own cost without being run: its functions and which run every frame, its loops, its cost
 /// scopes, and the marks over any of its lines. It keeps no view of the source.
 class StaticRead {
@@ -194,6 +218,8 @@ public:
 	Marks marks(LineRange lines) const;
 	/// The marks of `lines` alone.
 	Marks marks_of_lines(LineRange lines) const;
+	/// The unread calls of the hot path that starts on `lines`, each name once, at its first line.
+	std::vector<UnreadCall> unread_calls(LineRange lines) const;
 
 private:
 	friend class StaticReader;
@@ -205,6 +231,7 @@ private:
 		STRING,
 		ENGINE_CALL,
 		OTHER_CALL,
+		UNREAD_CALL,
 		ARITHMETIC,
 		BRANCH,
 		NODE_LOOKUP,
@@ -236,14 +263,23 @@ private:
 		bool in_loop = false;
 	};
 
+	/// What a statement does to a variable.
+	enum class Access : std::uint8_t {
+		READ,
+		WRITE,
+		PAINT, ///< Sets a pixel of the picture it holds.
+	};
+
 	/// A read or a write of a variable of the script.
 	struct Use {
 		/// The variable: its owner or function, and its name.
 		std::uint64_t variable = 0;
 		std::uint32_t line = 0;
 		std::uint32_t function = 0;
-		bool write = false;
+		Access access = Access::READ;
 		bool local = false;
+		/// Whether other scripts may read it: a member whose name does not start with `_`.
+		bool shared = false;
 	};
 
 	/// How a hot path runs a function: not at all, once for each run of its own, or in a loop.
@@ -255,8 +291,12 @@ private:
 	/// Follows the calls on `lines` into `reached`, one entry a function.
 	void follow(LineRange lines, bool in_loop, std::vector<Reached> &reached) const;
 	Marks marks_of(LineRange lines, const std::vector<Reached> &reached) const;
+	/// Whether the hot path of `lines` and the functions `reached` holds `use`.
+	static bool holds(LineRange lines, const std::vector<Reached> &reached, const Use &use);
 	/// The variables written on `lines` or in a reached function and read elsewhere.
 	std::size_t results_read(LineRange lines, const std::vector<Reached> &reached) const;
+	/// The variables written there that other scripts may read.
+	std::size_t results_shared(LineRange lines, const std::vector<Reached> &reached) const;
 
 	std::vector<ScriptFunction> functions_;
 	std::vector<ScriptLoop> loops_;
@@ -265,6 +305,7 @@ private:
 	std::vector<EventAt> events_;
 	std::vector<Call> calls_;
 	std::vector<Use> uses_;
+	std::vector<UnreadCall> unread_;
 	bool complete_ = true;
 };
 

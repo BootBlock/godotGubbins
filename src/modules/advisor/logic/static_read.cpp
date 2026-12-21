@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "modules/advisor/logic/engine_methods.h"
 #include "modules/advisor/logic/gdscript_names.h"
 #include "modules/advisor/logic/gdscript_reader.h"
 
@@ -19,7 +20,8 @@ namespace {
 constexpr std::array<std::string_view, MARK_COUNT> MARK_NAMES{ "static.untyped_in_loop", "static.variant_containers",
 	"static.string_building", "static.engine_calls_in_loop", "static.engine_call_share", "static.node_lookups",
 	"static.nested_same", "static.time_stepped", "static.arithmetic_share", "static.branch_share", "static.pixel_loop",
-	"static.instance_writes", "static.cpu_reads_result", "static.allocations_in_loop", "static.node_per_element" };
+	"static.instance_writes", "static.cpu_reads_result", "static.allocations_in_loop", "static.node_per_element",
+	"static.unread_calls", "static.public_results" };
 static_assert(!MARK_NAMES.back().empty());
 
 /// The root the engine calls in the physics step.
@@ -30,6 +32,12 @@ constexpr std::array<std::string_view, 7> LOOKUPS{ "get_node", "get_node_or_null
 	"find_parent", "get_nodes_in_group", "get_first_node_in_group" };
 
 constexpr std::array<std::string_view, 4> PIXEL_CALLS{ "get_pixel", "get_pixelv", "set_pixel", "set_pixelv" };
+
+/// Those that change the picture.
+constexpr std::array<std::string_view, 2> PAINTING_CALLS{ "set_pixel", "set_pixelv" };
+
+/// The global functions that keep a value which grows with the time within a range.
+constexpr std::array<std::string_view, 4> WRAPS{ "fmod", "fposmod", "wrap", "wrapf" };
 
 constexpr std::array<std::string_view, 8> INSTANCE_SETTERS{ "set_instance_transform", "set_instance_transform_2d",
 	"set_instance_color", "set_instance_custom_data", "multimesh_instance_set_transform",
@@ -74,6 +82,9 @@ constexpr std::array<std::string_view, 11> ARITHMETIC_OPERATORS{ "+", "-", "*", 
 
 constexpr std::string_view SCOPE_CLASS = "GubbinsScope";
 constexpr std::string_view SETTER = "set_";
+
+/// How many unread calls `unread_text` names.
+constexpr std::size_t MOST_NAMED = 8;
 
 /// How many of the loops around a call are looked at for `Mark::NESTED_SAME`, so deep nesting costs no more.
 constexpr std::size_t CALLER_LOOPS = 8;
@@ -173,6 +184,30 @@ std::string_view mark_name(Mark mark) {
 	return index < MARK_COUNT ? MARK_NAMES[index] : std::string_view();
 }
 
+std::string unread_text(std::span<const UnreadCall> calls) {
+	std::string text;
+	for (std::size_t index = 0; index < calls.size() && index < MOST_NAMED; ++index) {
+		text += (index > 0 ? ", " : "") + calls[index].name + " (line " + std::to_string(calls[index].line) + ")";
+	}
+	return calls.size() > MOST_NAMED ? text + ", ..." : text;
+}
+
+std::string source_lines(std::string_view source, LineRange lines, std::uint32_t most) {
+	std::string taken;
+	std::uint32_t line = 1;
+	std::uint32_t count = 0;
+	for (std::size_t at = 0; at < source.size() && line <= lines.last && count < most; ++line) {
+		const std::size_t end = std::min(source.find('\n', at), source.size());
+		if (lines.contains(line)) {
+			taken += source.substr(at, end - at);
+			taken += '\n';
+			++count;
+		}
+		at = end + 1;
+	}
+	return taken;
+}
+
 std::optional<Mark> mark_named(std::string_view name) {
 	for (std::size_t index = 0; index < MARK_COUNT; ++index) {
 		if (MARK_NAMES[index] == name) {
@@ -201,6 +236,7 @@ public:
 
 private:
 	using Event = StaticRead::Event;
+	using Access = StaticRead::Access;
 
 	/// Where a function is, beside its public description.
 	struct Body {
@@ -757,20 +793,61 @@ private:
 		return loop_keys_.try_emplace(std::move(words), next).first->second;
 	}
 
+	/// The amount that the `=` of `assignment` adds to what it writes to, or takes from it, and that alone but for a
+	/// wrap around it: the places of its tokens, both `NOT_FOUND` where the value is anything else.
+	std::pair<std::uint32_t, std::uint32_t> added_amount(
+			std::uint32_t head, std::uint32_t end, const Assignment &assignment) const {
+		constexpr std::pair<std::uint32_t, std::uint32_t> NONE{ NOT_FOUND, NOT_FOUND };
+		std::uint32_t at = assignment.op + 1;
+		if (is_name(at, end) && is_one_of(WRAPS, token(at).text) && is_at(at + 1, end, "(") &&
+				past_brackets(at + 1, end) == end && token(end - 1).is(")")) {
+			at += 2;
+			std::uint32_t depth = 0;
+			const std::uint32_t closing = end - 1;
+			for (end = at; end < closing && !(depth == 0 && token(end).is(",")); ++end) {
+				if (opens_bracket(token(end))) {
+					++depth;
+				} else if (closes_bracket(token(end))) {
+					depth -= depth > 0 ? 1U : 0U;
+				}
+			}
+			// A range that names what is written depends on more than the time.
+			for (std::uint32_t rest = end; rest < closing; ++rest) {
+				if (is_mention(rest, head, closing) && ids_[rest] == ids_[assignment.base]) {
+					return NONE;
+				}
+			}
+		}
+		if (is_at(at, end, "self") && is_at(at + 1, end, ".")) {
+			at += 2;
+		}
+		for (std::uint32_t target = assignment.base; target < assignment.op; ++target, ++at) {
+			if (!is_at(at, end, token(target).text)) {
+				return NONE;
+			}
+		}
+		if (!is_at(at, end, "+") && !is_at(at, end, "-")) {
+			return NONE;
+		}
+		return { at + 1, end };
+	}
+
 	/// Whether the statement steps a value that is a function of time (`Mark::TIME_STEPPED`).
 	bool steps_time(std::uint32_t head, std::uint32_t end, const Assignment &assignment) const {
 		std::uint32_t from = NOT_FOUND;
-		bool needs_itself = false;
 		if (assignment.op != NOT_FOUND) {
 			const Token &op = token(assignment.op);
-			needs_itself = op.is("=");
-			if (!needs_itself && !op.is("+=") && !op.is("-=")) {
+			const bool sets = op.is("=");
+			if (!sets && !op.is("+=") && !op.is("-=")) {
 				return false;
 			}
-			if (assignment.base == NOT_FOUND ? needs_itself : assigned_[ids_[assignment.base]].count != 1) {
+			if (assignment.base == NOT_FOUND ? sets : assigned_[ids_[assignment.base]].count != 1) {
 				return false;
 			}
 			from = assignment.op + 1;
+			if (sets) {
+				std::tie(from, end) = added_amount(head, end, assignment);
+			}
 		} else if (head < end && token(head).kind != TokenKind::KEYWORD) {
 			for (std::uint32_t at = head; at < end && from == NOT_FOUND; ++at) {
 				if (is_name(at, end) && is_at(at + 1, end, "(") && is_one_of(STEPPING_METHODS, token(at).text)) {
@@ -782,8 +859,10 @@ private:
 			return false;
 		}
 		bool has_delta = false;
-		bool has_itself = false;
 		for (std::uint32_t at = from; at < end; ++at) {
+			if (is_keyword(at, end, "if")) {
+				return false;
+			}
 			if (!is_name(at, end)) {
 				continue;
 			}
@@ -791,16 +870,16 @@ private:
 			if (token(at).is("get_process_delta_time") || token(at).is("get_physics_process_delta_time")) {
 				has_delta = true;
 			} else if (is_mention(at, from, end)) {
-				if (assignment.base != NOT_FOUND && id == ids_[assignment.base]) {
-					has_itself = true;
-				} else if (assigned_[id].function == function_) {
+				if (assigned_[id].function == function_) {
+					// What is written itself, or another variable that the function changes.
 					return false;
-				} else if (locals_[id].function == function_ && locals_[id].delta) {
+				}
+				if (locals_[id].function == function_ && locals_[id].delta) {
 					has_delta = true;
 				}
 			}
 		}
-		return has_delta && has_itself == needs_itself;
+		return has_delta;
 	}
 
 	/// Counts what the statement's tokens from `from` hold.
@@ -845,13 +924,16 @@ private:
 			// What only the drawing reads is no result for the script's logic.
 			const auto tail = out_.uses_.begin() + static_cast<std::ptrdiff_t>(uses_before);
 			out_.uses_.erase(std::remove_if(tail, out_.uses_.end(),
-									 [](const StaticRead::Use &use) { return !use.write; }),
+									 [](const StaticRead::Use &use) { return use.access == Access::READ; }),
 					out_.uses_.end());
 		}
 	}
 
-	void add_use(const Found &found, std::uint32_t line, bool write) {
-		out_.uses_.push_back(StaticRead::Use{ found.key, line, function_, write, found.local != nullptr });
+	/// Adds a use of the variable `found`, which the token at `at` names.
+	void add_use(const Found &found, std::uint32_t at, Access access) {
+		const bool local = found.local != nullptr;
+		out_.uses_.push_back(StaticRead::Use{
+				found.key, token(at).line, function_, access, local, !local && !token(at).text.starts_with('_') });
 	}
 
 	void read_mention(std::uint32_t at, std::uint32_t first, std::uint32_t end, bool declared,
@@ -860,21 +942,23 @@ private:
 		if (found.variable == nullptr || found.variable->constant) {
 			return;
 		}
-		const std::uint32_t line = token(at).line;
 		if (found.variable->untyped && !open_loops_.empty()) {
-			add_event(Event::UNTYPED_USE, line);
+			add_event(Event::UNTYPED_USE, token(at).line);
 		}
 		if (found.local != nullptr && found.local->kind == LocalKind::LOOP) {
 			return;
 		}
 		const bool target = at == assignment.base && !assignment.foreign;
-		const bool changes = is_at(at + 1, end, ".") && is_name(at + 2, end) && is_at(at + 3, end, "(") &&
+		const bool calls = is_at(at + 1, end, ".") && is_name(at + 2, end) && is_at(at + 3, end, "(");
+		const bool changes = calls &&
 				(is_one_of(GROWING_METHODS, token(at + 2).text) || is_one_of(CHANGING_METHODS, token(at + 2).text));
 		if (declared || target || changes) {
-			add_use(found, line, true);
+			add_use(found, at, Access::WRITE);
+		} else if (calls && is_one_of(PAINTING_CALLS, token(at + 2).text)) {
+			add_use(found, at, Access::PAINT);
 		}
 		if (!declared && !changes && !(target && token(assignment.op).is("="))) {
-			add_use(found, line, false);
+			add_use(found, at, Access::READ);
 		}
 	}
 
@@ -967,6 +1051,15 @@ private:
 		}
 	}
 
+	/// Counts a call of code that this script does not show, whose name is at `at`.
+	void add_unread(std::uint32_t at, std::uint32_t first) {
+		const bool named = is_before(at, 1, first, ".") && at >= first + 2 && is_name(at - 2, at);
+		std::string name = named ? std::string(token(at - 2).text) + "." : std::string();
+		name += token(at).text;
+		out_.unread_.push_back(UnreadCall{ std::move(name), token(at).line });
+		add_event(Event::UNREAD_CALL, token(at).line);
+	}
+
 	/// Counts the call whose name is at `at`; true where it writes a `MultiMesh`'s instances.
 	bool read_call(std::uint32_t at, std::uint32_t first, std::uint32_t end) {
 		const std::string_view name = token(at).text;
@@ -975,10 +1068,22 @@ private:
 		const std::uint32_t callee = callee_of(at, first, known);
 		if (callee != NOT_FOUND) {
 			add_call(callee, line);
+			add_event(Event::OTHER_CALL, line);
+			return false;
 		}
 		const bool member = is_before(at, 1, first, ".");
-		if (known || name == "super" || (member && is_before(at, 2, first, "super"))) {
-			add_event(Event::OTHER_CALL, line);
+		const bool engine = is_engine_method(name);
+		if (name == "super" || (member && is_before(at, 2, first, "super") && !engine)) {
+			add_unread(at, first);
+			return false;
+		}
+		if (known) {
+			// The script has a function of this name, but the call may be of another object's.
+			if (engine || is_value_method(name)) {
+				add_event(Event::OTHER_CALL, line);
+			} else {
+				add_unread(at, first);
+			}
 			return false;
 		}
 		if (member) {
@@ -988,11 +1093,18 @@ private:
 			if (read_value_call(at, first, end)) {
 				return false;
 			}
+			if (!engine) {
+				add_unread(at, first);
+				return false;
+			}
 			if (at >= first + 2 && places_node(name) &&
 					(token(at - 2).is("]") || (is_mention(at - 2, first, end) && is_element(at - 2, first)))) {
 				add_node_write(line);
 			}
 		} else if (read_global_call(name, line)) {
+			return false;
+		} else if (!engine) {
+			add_unread(at, first);
 			return false;
 		}
 		add_event(Event::ENGINE_CALL, line);
@@ -1239,19 +1351,47 @@ Marks StaticRead::marks_of_lines(LineRange lines) const {
 	return marks_of(lines, std::vector<Reached>(functions_.size(), Reached::NO));
 }
 
-std::size_t StaticRead::results_read(LineRange lines, const std::vector<Reached> &reached) const {
-	const auto is_inside = [&lines, &reached](const Use &use) {
-		return lines.contains(use.line) || reached[use.function] != Reached::NO;
-	};
+std::vector<UnreadCall> StaticRead::unread_calls(LineRange lines) const {
+	std::vector<Reached> reached(functions_.size(), Reached::NO);
+	follow(lines, false, reached);
+	std::vector<UnreadCall> calls;
+	for (const UnreadCall &call : unread_) {
+		const std::uint32_t function = function_at(call.line);
+		const bool inside =
+				lines.contains(call.line) || (function != NOT_FOUND && reached[function] != Reached::NO);
+		if (inside && std::none_of(calls.begin(), calls.end(),
+							  [&call](const UnreadCall &other) { return other.name == call.name; })) {
+			calls.push_back(call);
+		}
+	}
+	return calls;
+}
+
+bool StaticRead::holds(LineRange lines, const std::vector<Reached> &reached, const Use &use) {
+	return lines.contains(use.line) || reached[use.function] != Reached::NO;
+}
+
+std::size_t StaticRead::results_shared(LineRange lines, const std::vector<Reached> &reached) const {
 	std::unordered_set<std::uint64_t> written;
 	for (const Use &use : uses_) {
-		if (use.write && is_inside(use)) {
+		if (use.shared && use.access != Access::READ && holds(lines, reached, use)) {
+			written.insert(use.variable);
+		}
+	}
+	return written.size();
+}
+
+std::size_t StaticRead::results_read(LineRange lines, const std::vector<Reached> &reached) const {
+	std::unordered_set<std::uint64_t> written;
+	for (const Use &use : uses_) {
+		if (use.access == Access::WRITE && holds(lines, reached, use)) {
 			written.insert(use.variable);
 		}
 	}
 	std::unordered_set<std::uint64_t> read;
 	for (const Use &use : uses_) {
-		if (!use.write && !is_inside(use) && (!use.local || use.line > lines.last) && written.contains(use.variable)) {
+		if (use.access == Access::READ && !holds(lines, reached, use) && (!use.local || use.line > lines.last) &&
+				written.contains(use.variable)) {
 			read.insert(use.variable);
 		}
 	}
@@ -1287,7 +1427,8 @@ Marks StaticRead::marks_of(LineRange lines, const std::vector<Reached> &reached)
 	const auto looped = [&tally](Event event) { return tally[static_cast<std::size_t>(event)][1]; };
 	const auto all = [&once, &looped](Event event) { return once(event) + looped(event); };
 	const auto operations = [](const auto &of) {
-		return of(Event::ENGINE_CALL) + of(Event::OTHER_CALL) + of(Event::ARITHMETIC) + of(Event::BRANCH);
+		return of(Event::ENGINE_CALL) + of(Event::OTHER_CALL) + of(Event::UNREAD_CALL) + of(Event::ARITHMETIC) +
+				of(Event::BRANCH);
 	};
 	const std::uint32_t in_loops = operations(looped);
 	const std::uint32_t whole = in_loops > 0 ? in_loops : operations(once);
@@ -1313,6 +1454,8 @@ Marks StaticRead::marks_of(LineRange lines, const std::vector<Reached> &reached)
 					static_cast<double>(all(Event::RETURN_VALUE) + all(Event::EMIT)));
 	set(Mark::ALLOCATIONS_IN_LOOP, looped(Event::ALLOCATION));
 	set(Mark::NODE_PER_ELEMENT, looped(Event::NODE_WRITE));
+	set(Mark::UNREAD_CALLS, all(Event::UNREAD_CALL));
+	set(Mark::PUBLIC_RESULTS, static_cast<double>(results_shared(lines, reached)));
 	return marks;
 }
 

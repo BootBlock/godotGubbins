@@ -166,6 +166,8 @@ add_library(
     gubbins_advisor_logic STATIC
     src/modules/advisor/logic/calibration.cpp
     src/modules/advisor/logic/calibration.h
+    src/modules/advisor/logic/engine_methods.cpp
+    src/modules/advisor/logic/engine_methods.h
     src/modules/advisor/logic/gdscript_names.cpp
     src/modules/advisor/logic/gdscript_names.h
     src/modules/advisor/logic/gdscript_reader.cpp
