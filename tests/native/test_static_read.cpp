@@ -1,0 +1,483 @@
+// Pins the static read: its functions, loops and cost scopes, what runs every frame, and each mark's count, by the
+// definitions beside `Mark`. The regressions each catches: a mark that counts what its definition leaves out, or misses
+// what it names; a mark that needs a loop counted outside one, or lost where the loop is in the caller; a hot path's
+// lines that lose the functions they call, or count a line twice; a scope that ends at an early exit's end, or at
+// another scope's; a mark whose name and place part company; a recursion that never ends; and each advisor scene of the
+// sample project no longer showing the marks that its verdict needs.
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <cstddef>
+#include <fstream>
+#include <iterator>
+#include <set>
+#include <string>
+#include <string_view>
+
+#include "modules/advisor/logic/static_read.h"
+
+using gubbins::advisor::LineRange;
+using gubbins::advisor::Mark;
+using gubbins::advisor::MARK_COUNT;
+using gubbins::advisor::mark_name;
+using gubbins::advisor::mark_named;
+using gubbins::advisor::Marks;
+using gubbins::advisor::NOT_FOUND;
+using gubbins::advisor::ScopeSite;
+using gubbins::advisor::StaticRead;
+
+namespace {
+
+constexpr LineRange WHOLE{ 1, 100000 };
+
+/// The mark over all of `source`.
+double whole(std::string_view source, Mark mark) {
+	return StaticRead::of(source).marks(WHOLE)[mark];
+}
+
+/// The mark over the body of a function with these parameters, each line of it indented once more.
+double in_function(std::string_view parameters, std::string_view body, Mark mark) {
+	std::string source = "func f(" + std::string(parameters) + "):\n\t";
+	for (const char character : body) {
+		source += character;
+		if (character == '\n') {
+			source += '\t';
+		}
+	}
+	return whole(source, mark);
+}
+
+/// The static read of an advisor scene's script, and the marks of the one scope it has of that name.
+struct Scene {
+	StaticRead read;
+	ScopeSite scope;
+	Marks marks;
+};
+
+Scene scene(const std::string &name, std::string_view scope) {
+	const std::string path = std::string(GUBBINS_PROJECT_DIR) + "/advisor/" + name + "/" + name + ".gd";
+	CAPTURE(path);
+	std::ifstream file(path, std::ios::binary);
+	REQUIRE(file.good());
+	const std::string source{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+	Scene out;
+	out.read = StaticRead::of(source);
+	REQUIRE(out.read.is_complete());
+	REQUIRE(out.read.scopes().size() == 1);
+	out.scope = out.read.scopes()[0];
+	REQUIRE(out.scope.name == scope);
+	REQUIRE(out.scope.closed);
+	CHECK(out.read.functions()[out.scope.function].per_frame);
+	out.marks = out.read.marks(out.scope.lines);
+	return out;
+}
+
+} // namespace
+
+TEST_CASE("each mark has one name of its own, which finds it again") {
+	std::set<std::string_view> names;
+	for (std::size_t index = 0; index < MARK_COUNT; ++index) {
+		const Mark mark = static_cast<Mark>(index);
+		CHECK(mark_name(mark).starts_with("static."));
+		CHECK(mark_named(mark_name(mark)) == mark);
+		names.insert(mark_name(mark));
+	}
+	CHECK(names.size() == MARK_COUNT);
+	CHECK(mark_name(Mark::UNTYPED_IN_LOOP) == "static.untyped_in_loop");
+	CHECK(mark_name(Mark::TIME_STEPPED) == "static.time_stepped");
+	CHECK(mark_name(Mark::NODE_PER_ELEMENT) == "static.node_per_element");
+	CHECK_FALSE(mark_named("static.nothing").has_value());
+	CHECK_FALSE(mark_named("untyped_in_loop").has_value());
+}
+
+TEST_CASE("functions have their lines, their class and whether they run every frame") {
+	const StaticRead read = StaticRead::of("extends Node\n"
+										   "func _ready():\n"
+										   "\tnever()\n"
+										   "func _process(delta):\n"
+										   "\tone()\n"
+										   "\tself.two()\n"
+										   "class Inner:\n"
+										   "\tfunc live():\n"
+										   "\t\tpass\n"
+										   "func one():\n"
+										   "\tother.live()\n"
+										   "\n"
+										   "func two():\n"
+										   "\tother.never()\n"
+										   "func never():\n"
+										   "\tpass\n");
+	REQUIRE(read.functions().size() == 6);
+	CHECK(read.functions()[1].per_frame_root);
+	CHECK(read.functions()[1].lines.first == 4);
+	CHECK(read.functions()[1].lines.last == 6);
+	CHECK(read.functions()[2].name == "live");
+	CHECK(read.functions()[2].owner == "Inner");
+	// `live` is one inner class's alone, so a call on any object is followed; `never` is the script's own,
+	// so one is not.
+	CHECK(read.functions()[2].per_frame);
+	CHECK(read.functions()[3].per_frame);
+	CHECK_FALSE(read.functions()[3].per_frame_root);
+	CHECK(read.functions()[4].per_frame);
+	CHECK_FALSE(read.functions()[0].per_frame);
+	CHECK_FALSE(read.functions()[5].per_frame);
+	CHECK(read.function_at(11) == 3);
+	CHECK(read.function_at(12) == NOT_FOUND);
+	CHECK(read.function_at(1) == NOT_FOUND);
+}
+
+TEST_CASE("loops have their lines, their depth and what they run over") {
+	const StaticRead read = StaticRead::of("func f():\n"
+										   "\tfor a: int in range(1, n):\n"
+										   "\t\twhile b < a and cat:\n"
+										   "\t\t\td()\n"
+										   "\t\te()\n"
+										   "\tfor g in h: i()\n");
+	REQUIRE(read.loops().size() == 3);
+	CHECK(read.loops()[0].iterated == "range(1, n)");
+	CHECK(read.loops()[0].depth == 1);
+	CHECK(read.loops()[0].lines.last == 5);
+	CHECK(read.loops()[1].iterated == "b < a and cat");
+	CHECK(read.loops()[1].depth == 2);
+	CHECK(read.loops()[1].lines.last == 4);
+	CHECK(read.loops()[2].iterated == "h");
+	CHECK(read.loops()[2].depth == 1);
+	CHECK(read.loops()[2].lines.last == 6);
+}
+
+TEST_CASE("a scope runs from its begin to its own end") {
+	SUBCASE("an early exit's end is not the scope's") {
+		const StaticRead read = StaticRead::of("func f():\n"
+											   "\tGubbinsScope.begin(&\"ant\")\n"
+											   "\tif bee:\n"
+											   "\t\tGubbinsScope.end()\n"
+											   "\t\treturn\n"
+											   "\tc()\n"
+											   "\tGubbinsScope.end_with(d)\n");
+		REQUIRE(read.scopes().size() == 1);
+		CHECK(read.scopes()[0].name == "ant");
+		CHECK(read.scopes()[0].lines.first == 2);
+		CHECK(read.scopes()[0].lines.last == 7);
+		CHECK(read.scopes()[0].closed);
+	}
+	SUBCASE("scopes nest, and a constant names one") {
+		const StaticRead read = StaticRead::of("const INNER: StringName = &\"in\"\n"
+											   "func f(who):\n"
+											   "\tGubbinsScope.begin(\"out\")\n"
+											   "\tfor ant in bee:\n"
+											   "\t\tGubbinsScope.begin_for(INNER, who.at(1, 2))\n"
+											   "\t\tGubbinsScope.end()\n"
+											   "\tGubbinsScope.end()\n"
+											   "\tGubbinsScope.begin(\"x\" + y)\n");
+		REQUIRE(read.scopes().size() == 3);
+		CHECK(read.scopes()[0].name == "out");
+		CHECK(read.scopes()[0].lines.last == 7);
+		CHECK_FALSE(read.scopes()[0].in_loop);
+		CHECK(read.scopes()[0].subject.empty());
+		CHECK(read.scopes()[1].name == "in");
+		CHECK(read.scopes()[1].name_text == "INNER");
+		CHECK(read.scopes()[1].subject == "who.at(1, 2)");
+		CHECK(read.scopes()[1].lines.last == 6);
+		CHECK(read.scopes()[1].in_loop);
+		CHECK(read.scopes()[2].name.empty());
+		CHECK(read.scopes()[2].name_text == "\"x\" + y");
+		CHECK_FALSE(read.scopes()[2].closed);
+	}
+	SUBCASE("two alternative begins share one end, and a scope that only exits early ends there") {
+		const StaticRead read = StaticRead::of("func f():\n"
+											   "\tif ant:\n"
+											   "\t\tGubbinsScope.begin(&\"ant\")\n"
+											   "\telse:\n"
+											   "\t\tGubbinsScope.begin(&\"bee\")\n"
+											   "\tGubbinsScope.end()\n"
+											   "\tGubbinsScope.begin(&\"c\")\n"
+											   "\tif ant:\n"
+											   "\t\tGubbinsScope.end()\n"
+											   "\tbee()\n");
+		REQUIRE(read.scopes().size() == 3);
+		CHECK(read.scopes()[0].lines.last == 6);
+		CHECK(read.scopes()[1].lines.last == 6);
+		CHECK(read.scopes()[2].lines.last == 9);
+		CHECK(read.scopes()[2].closed);
+	}
+}
+
+TEST_CASE("untyped_in_loop counts each mention of an untyped variable in a loop") {
+	const Mark mark = Mark::UNTYPED_IN_LOOP;
+	CHECK(in_function("", "for i in 3:\n\tvar ant = i\n\tant += 1", mark) == 2);
+	CHECK(in_function("", "for i in 3:\n\tvar ant := i\n\tvar b: int = ant\n\tb += 1", mark) == 0);
+	// Outside the loop, and in a `for`'s own line, nothing counts; a `while`'s condition does.
+	CHECK(in_function("ant", "ant += 1\nfor i in ant.b():\n\tpass", mark) == 0);
+	CHECK(in_function("ant", "while ant:\n\tpass", mark) == 1);
+	// A loop over an untyped variable or a plain container gives an untyped element.
+	CHECK(in_function("ant: Array", "for b in ant:\n\tb.c()", mark) == 1);
+	CHECK(in_function("ant: Array[int]", "for b in ant:\n\tb.c()", mark) == 0);
+	CHECK(in_function("ant: Array", "for b: Node in ant:\n\tb.c()", mark) == 0);
+	// `Variant` is no type, a member's name after a dot is not the variable, and a local hides a member.
+	CHECK(in_function("ant: Variant, b: Node", "for i in 3:\n\tb.ant = ant", mark) == 1);
+	CHECK(whole("var ant\nconst B = 1\nfunc f():\n\tfor i in 3:\n\t\tself.ant = B\n", mark) == 1);
+	CHECK(whole("var ant\nfunc f(ant: int):\n\tfor i in 3:\n\t\tant = 1\n", mark) == 0);
+}
+
+TEST_CASE("variant_containers counts plain containers built and grown, in a loop or not") {
+	const Mark mark = Mark::VARIANT_CONTAINERS;
+	CHECK(in_function("", "var ant = [1, [2]]\nant[0] = {}", mark) == 3);
+	CHECK(in_function("", "var ant: Array[int] = []\nant = []\nant.append(1)", mark) == 0);
+	CHECK(in_function("", "var ant := []\nant.append(1)\nant.size()", mark) == 2);
+	CHECK(in_function("b: Dictionary", "b.merge(Dictionary())", mark) == 2);
+	CHECK(in_function("ant", "match ant:\n\t[1, 2]:\n\t\tpass", mark) == 0);
+	CHECK(in_function("ant", "ant.b[0](c[1])", mark) == 0);
+}
+
+TEST_CASE("string_building counts formats, joins and conversions, and no arithmetic") {
+	const Mark mark = Mark::STRING_BUILDING;
+	CHECK(in_function("a", "b = \"%d\" % a", mark) == 1);
+	CHECK(in_function("a", "b = a % 3 + a", mark) == 0);
+	CHECK(in_function("a", "b = \"x\" + a + \"y\"", mark) == 2);
+	CHECK(in_function("a: String", "a += b\na += \"c\"", mark) == 2);
+	CHECK(in_function("a: int", "a += b", mark) == 0);
+	CHECK(in_function("a", "b(str(a), \", \".join(a), \"{0}\".format(a), String.num(a))", mark) == 4);
+}
+
+TEST_CASE("engine_calls_in_loop counts the calls whose body the script does not show") {
+	const Mark mark = Mark::ENGINE_CALLS_IN_LOOP;
+	CHECK(in_function("a", "for i in 3:\n\ta.show()\n\tadd_child(a)\n\t$Ant/B.hide()", mark) == 4);
+	// Values, constructors, global functions, the script's own functions and the scopes are not the engine's.
+	CHECK(in_function("a", "for i in 3:\n\ta.length()\n\tb = Vector3(sqrt(i), int(i), 0)\n\tf(range(3))\n\tsuper.g()\n"
+						   "\tGubbinsScope.elements(a.show())",
+				  mark) == 0);
+	CHECK(in_function("a", "a.show()", mark) == 0);
+	// A node's transform property is a call into the engine, unless the script has a variable of that name.
+	CHECK(in_function("a", "for i in 3:\n\ta.position.x = 1\n\ta.speed = 1", mark) == 1);
+	CHECK(whole("class Ant:\n\tvar position: int\nfunc f(a: Ant):\n\tfor i in 3:\n\t\ta.position = 1\n", mark) == 0);
+}
+
+TEST_CASE("the shares are of the operations in the loops, or of all where there is no loop") {
+	// In the loop: one engine call, one other call, two arithmetic operators (the unary minus is none), one branch.
+	const std::string_view body =
+			"ant.show()\nant.show()\nfor idx in 3:\n\tif idx:\n\t\tant.show(Vector2(-idx, idx * 2 + 1))";
+	CHECK(in_function("ant", body, Mark::ENGINE_CALL_SHARE) == doctest::Approx(20.0));
+	CHECK(in_function("ant", body, Mark::ARITHMETIC_SHARE) == doctest::Approx(40.0));
+	CHECK(in_function("ant", body, Mark::BRANCH_SHARE) == doctest::Approx(20.0));
+	CHECK(in_function("ant", "ant.show()\nb = 1 if ant else 2", Mark::BRANCH_SHARE) == doctest::Approx(50.0));
+	CHECK(in_function("ant", "match ant:\n\t1:\n\t\tpass\n\t_:\n\t\tant.show()", Mark::BRANCH_SHARE) ==
+			doctest::Approx(200.0 / 3.0));
+	CHECK(std::isnan(in_function("ant", "pass", Mark::ENGINE_CALL_SHARE)));
+}
+
+TEST_CASE("node_lookups counts paths, unique names and searches of the tree") {
+	const std::string_view body = "get_node(a).b()\n%Name.c()\n$\"d e\".f()\na.find_child(\"g\")\nb = a % c";
+	CHECK(in_function("a", body, Mark::NODE_LOOKUPS) == 4);
+}
+
+TEST_CASE("nested_same counts a loop over what an enclosing loop runs over") {
+	const Mark mark = Mark::NESTED_SAME;
+	CHECK(in_function("ant", "for b in ant:\n\tfor c in ant:\n\t\tpass", mark) == 1);
+	CHECK(in_function("ant", "for b in ant.size() - 1:\n\tfor c in range(b + 1, len(ant)):\n\t\tpass", mark) == 1);
+	CHECK(in_function("ant", "for b in ant:\n\tpass\nfor c in ant:\n\tpass", mark) == 0);
+	CHECK(in_function("ant, dog", "for b in ant:\n\tfor c in dog:\n\t\tpass", mark) == 0);
+	CHECK(in_function("ant", "for b in 8:\n\tfor c in 8:\n\t\tpass", mark) == 0);
+	CHECK(whole("const MOST := 8\nfunc f():\n\tfor b in MOST:\n\t\tfor c in MOST:\n\t\t\tpass\n", mark) == 0);
+
+	// The loop around a call counts where the hot path holds that loop.
+	const StaticRead read = StaticRead::of("var ant: Array[Node]\n"
+										   "func f():\n"
+										   "\tfor b in ant:\n"
+										   "\t\tnearest(b)\n"
+										   "func nearest(b):\n"
+										   "\tfor c in ant:\n"
+										   "\t\tpass\n");
+	CHECK(read.marks(LineRange{ 3, 4 })[mark] == 1);
+	CHECK(read.marks_of_lines(LineRange{ 3, 4 })[mark] == 0);
+	CHECK(read.marks(LineRange{ 6, 7 })[mark] == 0);
+}
+
+TEST_CASE("time_stepped counts the steps of a value that is a function of time") {
+	const Mark mark = Mark::TIME_STEPPED;
+	CHECK(in_function("delta", "a += b * delta", mark) == 1);
+	CHECK(in_function("delta", "a[i].x -= delta", mark) == 1);
+	CHECK(in_function("delta", "a = fmod(a + delta, 1.0)", mark) == 1);
+	CHECK(in_function("delta, a", "a.rotate_y(delta)", mark) == 1);
+	CHECK(in_function("", "$A.rotation.y += get_process_delta_time()", mark) == 1);
+	CHECK(whole("func _process(step):\n\ta += step\n", mark) == 1);
+	// No delta; a rate that the function changes; a value it also sets; an amount that names the value.
+	CHECK(in_function("step", "a += step", mark) == 0);
+	CHECK(in_function("delta", "b *= 0.9\na += b * delta", mark) == 0);
+	CHECK(in_function("delta", "a -= delta\nif a < 0:\n\ta = 1", mark) == 0);
+	CHECK(in_function("delta", "a += a * delta", mark) == 0);
+	CHECK(in_function("delta", "a = b * delta", mark) == 0);
+}
+
+TEST_CASE("pixel_loop, instance_writes and allocations_in_loop count their calls") {
+	CHECK(in_function("a", "a.get_pixel(0, 0)\nfor i in 3:\n\ta.set_pixelv(b, a.get_pixel(i, 0))", Mark::PIXEL_LOOP) ==
+			2);
+	CHECK(in_function("a",
+				  "a.set_instance_color(0, b)\nfor i in 3:\n\ta.set_instance_transform(i, b)\na.multimesh.buffer = c\n"
+				  "RenderingServer.multimesh_set_buffer(d, c)",
+				  Mark::INSTANCE_WRITES) == 3);
+	CHECK(in_function("a", "a.new()\nfor i in 3:\n\ta.new()\n\ta.instantiate()\n\ta.duplicate()",
+				  Mark::ALLOCATIONS_IN_LOOP) == 3);
+}
+
+TEST_CASE("cpu_reads_result counts the results that the script's logic reads outside the hot path") {
+	const Mark mark = Mark::CPU_READS_RESULT;
+	const StaticRead read = StaticRead::of("var ant := 0\n"
+										   "var b := 0\n"
+										   "var c := 0\n"
+										   "var mesh: MultiMesh\n"
+										   "var label: Label\n"
+										   "func f():\n"
+										   "\tvar d := 0\n"
+										   "\tant += 1\n"
+										   "\tb = ant\n"
+										   "\tc = 1\n"
+										   "\td = 2\n"
+										   "\tlabel.text = \"x\"\n"
+										   "\tg(d)\n"
+										   "\tmesh.set_buffer(c)\n"
+										   "func g(e):\n"
+										   "\tant = b\n"
+										   "\tant = b\n"
+										   "\tlabel.show()\n"
+										   "func _draw():\n"
+										   "\tdraw(c)\n");
+	// `b` (read twice, one result) and `d`; `ant` is only written outside, `c` only drawn, and `label` never changes.
+	CHECK(read.marks(LineRange{ 8, 12 })[mark] == 2);
+	// With the call on line 13 in the hot path, what `g` reads is inside it.
+	CHECK(read.marks(LineRange{ 8, 13 })[mark] == 0);
+	CHECK(read.marks_of_lines(LineRange{ 8, 13 })[mark] == 1);
+
+	CHECK(in_function("ant", "if ant:\n\treturn 1\nchanged.emit(ant)\nreturn", mark) == 2);
+	// A called function's return gives its value to the hot path itself.
+	CHECK(StaticRead::of("func f():\n\tg()\nfunc g():\n\treturn 1\n").marks(LineRange{ 1, 2 })[mark] == 0);
+}
+
+TEST_CASE("node_per_element counts the loops that place a node for each element") {
+	const Mark mark = Mark::NODE_PER_ELEMENT;
+	CHECK(in_function("ant", "for b in ant:\n\tb.position = c\n\tb.rotate_y(1)", mark) == 1);
+	CHECK(in_function("ant", "for i in 3:\n\tant[i].position.x = c", mark) == 1);
+	CHECK(in_function("ant", "for i in 3:\n\tvar b := ant[i]\n\tb.set_position(c)", mark) == 1);
+	// One node that a loop moves again and again, and a node outside any loop.
+	CHECK(in_function("ant", "for i in 3:\n\tant.position = c", mark) == 0);
+	CHECK(in_function("ant", "ant.position = c", mark) == 0);
+	// A function that a loop calls for each element.
+	const StaticRead read = StaticRead::of("func f(ant):\n\tfor b in ant:\n\t\tg(b)\nfunc g(b):\n\tb.position = c\n");
+	CHECK(read.marks(LineRange{ 2, 3 })[mark] == 1);
+	CHECK(read.marks(LineRange{ 5, 5 })[mark] == 0);
+}
+
+TEST_CASE("a hot path takes in what it calls, each line once") {
+	const StaticRead read = StaticRead::of("func f(ant):\n"
+										   "\tfor b in 3:\n"
+										   "\t\tg(ant)\n"
+										   "\tg(ant)\n"
+										   "func g(ant):\n"
+										   "\tant.show()\n"
+										   "\tif ant:\n"
+										   "\t\tg(ant)\n"
+										   "\t\tf(ant)\n");
+	// `g` runs in a loop, though it is also called outside one, and the two that call each other end.
+	CHECK(read.marks(LineRange{ 1, 4 })[Mark::ENGINE_CALLS_IN_LOOP] == 1);
+	CHECK(read.marks(LineRange{ 4, 4 })[Mark::ENGINE_CALLS_IN_LOOP] == 1);
+	CHECK(read.marks_of_lines(LineRange{ 1, 4 })[Mark::ENGINE_CALLS_IN_LOOP] == 0);
+	CHECK(read.marks_of_lines(LineRange{ 6, 6 })[Mark::ENGINE_CALL_SHARE] == doctest::Approx(100.0));
+	CHECK(std::isnan(read.marks(LineRange{ 50, 60 })[Mark::ENGINE_CALL_SHARE]));
+}
+
+TEST_CASE("a malformed script gives what can be read") {
+	const StaticRead read = StaticRead::of("func f(a\n\tfor");
+	CHECK_FALSE(read.is_complete());
+	for (const std::string_view source :
+			{ "func", "func f(", "for", "\tfor in :", "func f():\n\tfor", "func f():\n\tfor x in", "func f():\n\tvar",
+					"func f():\n\tself.", "func f():\n\t.x = 1", "func f():\n\tGubbinsScope.begin(", "class",
+					"class A:", "func f():\n\tfor i in range(", "func f():\n\tfor i in range():\n\t\tpass",
+					"func f():\n\t= 1", "func f():\n\tGubbinsScope.end()", "func f():\n\tx.(1)", "static", "@a(",
+					"func f():\n\t+" }) {
+		CAPTURE(source);
+		CHECK_NOTHROW(StaticRead::of(source).marks(WHOLE));
+	}
+}
+
+TEST_CASE("the do_less_work scene steps few nodes by the time, with nothing for a port") {
+	const Scene it = scene("do_less_work", "props.turn");
+	CHECK(it.scope.subject == "prop");
+	CHECK(it.scope.in_loop);
+	CHECK(it.marks[Mark::TIME_STEPPED] == 1);
+	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 1);
+	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 1);
+	CHECK(it.marks[Mark::ENGINE_CALL_SHARE] == doctest::Approx(100.0 / 3.0));
+	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
+	CHECK(it.marks[Mark::PIXEL_LOOP] == 0);
+	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
+}
+
+TEST_CASE("the script_fix scene is an untyped search of all by all that looks nodes up as it goes") {
+	const Scene it = scene("script_fix", "units.nearest");
+	CHECK(it.marks[Mark::NESTED_SAME] == 1);
+	CHECK(it.marks[Mark::NODE_LOOKUPS] == 2);
+	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 2);
+	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 19);
+	CHECK(it.marks[Mark::CPU_READS_RESULT] == 1);
+	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
+	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
+}
+
+TEST_CASE("the gpu_compute scene is arithmetic from its own last state, read by the drawing alone") {
+	const Scene it = scene("gpu_compute", "particles.step");
+	CHECK(it.marks[Mark::INSTANCE_WRITES] == 1);
+	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
+	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
+	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 0);
+	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(1000.0 / 11.0));
+	CHECK(it.marks[Mark::BRANCH_SHARE] == doctest::Approx(100.0 / 11.0));
+	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
+	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 0);
+}
+
+TEST_CASE("the gpu_vertex scene sets each instance's transform from the time, read by the drawing alone") {
+	const Scene it = scene("gpu_vertex", "grass.sway");
+	CHECK(it.marks[Mark::INSTANCE_WRITES] == 1);
+	CHECK(it.marks[Mark::TIME_STEPPED] == 1);
+	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
+	CHECK(it.marks[Mark::BRANCH_SHARE] == 0);
+	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(600.0 / 9.0));
+	CHECK(it.marks[Mark::PIXEL_LOOP] == 0);
+	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 0);
+}
+
+TEST_CASE("the gpu_fragment scene reads and writes each pixel, and its grid is no search") {
+	const Scene it = scene("gpu_fragment", "picture.ripple");
+	CHECK(it.marks[Mark::PIXEL_LOOP] == 2);
+	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
+	CHECK(it.marks[Mark::NESTED_SAME] == 0);
+	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
+	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(1200.0 / 14.0));
+}
+
+TEST_CASE("the native_cpp scene branches over its own state, with a result read on the same frame") {
+	const Scene it = scene("native_cpp", "foragers.live");
+	// The work is in the inner class's function, which the scope's loop calls.
+	CHECK(it.marks[Mark::BRANCH_SHARE] == doctest::Approx(800.0 / 26.0));
+	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(1600.0 / 26.0));
+	CHECK(it.marks[Mark::ENGINE_CALL_SHARE] == 0);
+	CHECK(it.marks[Mark::CPU_READS_RESULT] == 1);
+	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
+	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
+	CHECK(it.marks[Mark::NODE_LOOKUPS] == 0);
+	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
+	CHECK(it.marks[Mark::ALLOCATIONS_IN_LOOP] == 0);
+}
+
+TEST_CASE("the engine_bound scene is almost all engine calls, with no step to take first") {
+	const Scene it = scene("engine_bound", "bodies.sync");
+	CHECK(it.marks[Mark::ENGINE_CALL_SHARE] == doctest::Approx(75.0));
+	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 3);
+	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
+	CHECK(it.marks[Mark::VARIANT_CONTAINERS] == 0);
+	CHECK(it.marks[Mark::STRING_BUILDING] == 0);
+	CHECK(it.marks[Mark::NODE_LOOKUPS] == 0);
+	CHECK(it.marks[Mark::NESTED_SAME] == 0);
+	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
+	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 0);
+	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
+}

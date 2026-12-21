@@ -158,6 +158,22 @@ target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_counters_logic LIBRARY)
 godot_native_warnings(gubbins_counters_logic)
 
+# The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, and the static read
+# of a script with its marks): a static library of its own, linked into the extension when the module is built and always
+# into the native tests.
+add_library(
+    gubbins_advisor_logic STATIC
+    src/modules/advisor/logic/gdscript_names.cpp
+    src/modules/advisor/logic/gdscript_names.h
+    src/modules/advisor/logic/gdscript_reader.cpp
+    src/modules/advisor/logic/gdscript_reader.h
+    src/modules/advisor/logic/static_read.cpp
+    src/modules/advisor/logic/static_read.h
+)
+target_include_directories(gubbins_advisor_logic PUBLIC src)
+godot_native_cxx(gubbins_advisor_logic LIBRARY)
+godot_native_warnings(gubbins_advisor_logic)
+
 # The counters' reader of the platform: one file a platform, the only place its calls are made.
 if(WIN32)
     set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_windows.cpp)

@@ -1,0 +1,267 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace gubbins::advisor {
+
+/// Lines of a script, both ends included, from 1.
+struct LineRange {
+	std::uint32_t first = 1;
+	std::uint32_t last = 0;
+
+	bool contains(std::uint32_t line) const { return line >= first && line <= last; }
+};
+
+/// What a static read counts over a hot path: the one list of the `static.*` metrics (`mark_name`). Each is a plain
+/// count of the text, so a person gets the same number by hand.
+///
+/// The words the definitions use:
+///
+/// - **In a loop**: inside a `for` or `while` block of the same function, whether or not the hot path holds the loop's
+///   own line. A `while`'s condition is in its loop; a `for`'s line is not. A function that the hot path calls from a
+///   loop is in a loop as a whole.
+/// - **A variable**: a member, a parameter, a local or a loop variable declared in this script. One is **untyped** when
+///   its declaration names no type and infers none (`var x`, `var x = 1`, a parameter `x`), or names `Variant`; a loop
+///   variable, when it has no type and runs over an untyped variable or a plain container. A **plain container** is a
+///   variable that is an `Array` or a `Dictionary` with no element type, named or inferred from `[]` or `{}`.
+/// - **An engine call**: a call whose body is neither in this script nor a value's. That leaves out the functions the
+///   script declares, `super`, the global functions and constructors (`sqrt()`, `range()`, `Vector3()`), the methods of
+///   the built-in value types by name (`length()`, `append()`, `emit()`) and `new()`. A method of another script
+///   counts, since its body cannot be seen. `$Path`, `%Name`, an assignment to another object's `buffer` and one to its
+///   **transform property** each count as one. A transform property is `position`, `rotation`, `rotation_degrees`,
+///   `scale` and `transform`, each with or without `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`,
+///   less any that the script declares as a variable of its own.
+/// - **An operation**: an engine call; any other call; an arithmetic operator between two operands (`+ - * / % **`, the
+///   bitwise ones and their assignment forms) or a call of a global maths function; or a branch. The three shares are
+///   of the operations in a loop where the hot path has any there, else of all its operations.
+///
+/// Nothing between the brackets of a `GubbinsScope` call counts, nor does a function's own `func` line, nor code
+/// outside a function.
+enum class Mark : std::uint8_t {
+	/// Mentions of an untyped variable in a loop, its declaration there included.
+	UNTYPED_IN_LOOP,
+	/// Plain containers built or grown: each array or dictionary literal and each `Array()` or `Dictionary()`, less one
+	/// that is the whole value given to a typed container; and each `append`, `append_array`, `push_back`,
+	/// `push_front`, `insert`, `merge` or `resize` called on a plain container by its name. The brackets of a `match`
+	/// arm are patterns and do not count.
+	VARIANT_CONTAINERS,
+	/// Text built: each `%` after a string literal, each `+` beside one, each `+=` of one or to a `String` variable,
+	/// each `str()`, and each call of `format`, `join`, `num`, `num_int64`, `pad_decimals`, `pad_zeros`, `path_join` or
+	/// `repeat`.
+	STRING_BUILDING,
+	/// Engine calls in a loop.
+	ENGINE_CALLS_IN_LOOP,
+	/// Engine calls, as a percentage of the operations; NAN with no operation.
+	ENGINE_CALL_SHARE,
+	/// Look-ups of nodes in the tree: each `$Path` and `%Name`, and each call of `get_node`, `get_node_or_null`,
+	/// `find_child`, `find_children`, `find_parent`, `get_nodes_in_group` or `get_first_node_in_group`.
+	NODE_LOOKUPS,
+	/// `for` loops over what an enclosing `for` loop already runs over, by the same words once `range()`, `len()`,
+	/// `.size()`, `.keys()`, `.values()`, `self.` and a final `- 1` are taken away (of a `range`, its end is compared).
+	/// The enclosing loop may be one that calls the loop's function, the nearest eight looked at. Loops up to a number
+	/// or a constant number are a grid's, and do not count.
+	NESTED_SAME,
+	/// Statements that step a value which is a function of time: `x += ...`, `x -= ...`, `x = ... x ...`, or a call of
+	/// `rotate`, `translate` and their like, whose amount names the frame's delta, where the function assigns to `x`
+	/// nowhere else and to no other variable the amount names, and where the amount of a `+=` or `-=` does not name
+	/// `x`. The delta is a parameter named `delta` or `_delta`, the parameter of `_process` or `_physics_process`,
+	/// `get_process_delta_time()` or `get_physics_process_delta_time()`.
+	TIME_STEPPED,
+	/// Arithmetic, as a percentage of the operations; NAN with no operation.
+	ARITHMETIC_SHARE,
+	/// Branches, as a percentage of the operations: each `if` (a conditional expression's too), `elif` and arm of a
+	/// `match`; NAN with no operation.
+	BRANCH_SHARE,
+	/// Calls of `get_pixel`, `get_pixelv`, `set_pixel` or `set_pixelv` in a loop.
+	PIXEL_LOOP,
+	/// Writes of a `MultiMesh`'s instances: each call in a loop that sets one instance's transform, colour or custom
+	/// data (on the `MultiMesh` or through the `RenderingServer`), and each write of the whole buffer, in a loop or
+	/// not.
+	INSTANCE_WRITES,
+	/// Results of the hot path that the script's own logic reads: each variable that it writes and that the script
+	/// reads elsewhere (a member on any line outside the hot path, a local on a later line of its function), each
+	/// `return` of a value on the hot path's own lines, and each `emit()`. A read in `_draw`, or in a statement that
+	/// writes a `MultiMesh`'s instances, is the drawing's and does not count. A write is a declaration, an assignment
+	/// to the variable, to an element, to a part of a vector, colour or transform (`x`, `origin`, `a`) or to a property
+	/// that the script declares, or a call on it that changes a container (`append`, `clear`, `sort`). A write to an
+	/// engine object's property is none, and a loop variable is no result.
+	CPU_READS_RESULT,
+	/// Calls of `new`, `instantiate` or `duplicate` in a loop.
+	ALLOCATIONS_IN_LOOP,
+	/// Loops that place a node for each element: those that assign a transform property, or call its setter, `rotate`,
+	/// `translate`, `look_at` or their like, on a loop variable, on an indexed element or on a local declared in a
+	/// loop. The innermost loop counts, once. A function called from a loop counts once for its own such writes outside
+	/// its loops, where a parameter or any local is an element too.
+	NODE_PER_ELEMENT,
+	COUNT,
+};
+
+inline constexpr std::size_t MARK_COUNT = static_cast<std::size_t>(Mark::COUNT);
+
+/// The mark's name as a metric: `static.untyped_in_loop`.
+std::string_view mark_name(Mark mark);
+
+/// The mark of that metric name, if there is one.
+std::optional<Mark> mark_named(std::string_view name);
+
+/// The value of every mark over one hot path.
+struct Marks {
+	std::array<double, MARK_COUNT> values{};
+
+	double operator[](Mark mark) const { return values[static_cast<std::size_t>(mark)]; }
+};
+
+inline constexpr std::uint32_t NOT_FOUND = static_cast<std::uint32_t>(-1);
+
+/// A function of the script or of one of its inner classes.
+struct ScriptFunction {
+	std::string name;
+	/// The inner class it is in (`Outer.Inner`), empty for the script's own.
+	std::string owner;
+	/// From its `func` to its last statement.
+	LineRange lines;
+	/// Whether the engine calls it itself, a frame or an input event: `_process`, `_physics_process`, `_draw`,
+	/// `_input`.
+	bool per_frame_root = false;
+	/// Whether it is a root, or a root calls it, directly or through other functions of the script.
+	bool per_frame = false;
+};
+
+/// A loop of a function.
+struct ScriptLoop {
+	LineRange lines;
+	/// Its place in `StaticRead::functions`.
+	std::uint32_t function = 0;
+	/// The loops of its function that it is in, itself included.
+	std::uint32_t depth = 1;
+	/// What a `for` runs over, or a `while`'s condition, as the script writes it.
+	std::string iterated;
+};
+
+/// A cost scope in the script: a `GubbinsScope.begin` or `begin_for` and its `end` or `end_with`.
+///
+/// Its end is the first one after it, in its function, that is no deeper than it and that no later scope takes. A
+/// deeper end is an early exit, and is the scope's end only where nothing else is.
+struct ScopeSite {
+	/// Its name, where the script writes it as a literal or as a constant of its own; else empty.
+	std::string name;
+	/// The first argument as the script writes it.
+	std::string name_text;
+	/// The object of a `begin_for`, as the script writes it; empty for `begin`.
+	std::string subject;
+	/// From its begin to its end, or to its function's last line where it has none.
+	LineRange lines;
+	/// Its place in `StaticRead::functions`.
+	std::uint32_t function = 0;
+	/// Whether its begin is in a loop.
+	bool in_loop = false;
+	/// Whether an end was found.
+	bool closed = false;
+};
+
+/// What a script says of its own cost without being run: its functions and which run every frame, its loops, its cost
+/// scopes, and the marks over any of its lines. It keeps no view of the source.
+class StaticRead {
+public:
+	/// Reads `source`. Never fails: a malformed script gives what could be read, and `is_complete` is false. The work
+	/// is linear in the source's size.
+	static StaticRead of(std::string_view source);
+
+	/// Whether every string and bracket of the source closes.
+	bool is_complete() const { return complete_; }
+	/// In the script's order.
+	std::span<const ScriptFunction> functions() const { return functions_; }
+	std::span<const ScriptLoop> loops() const { return loops_; }
+	std::span<const ScopeSite> scopes() const { return scopes_; }
+
+	/// The place in `functions` of the one that holds `line`, or `NOT_FOUND`.
+	std::uint32_t function_at(std::uint32_t line) const;
+
+	/// The marks of the hot path that starts on `lines`: those lines and every function of the script that they call,
+	/// directly or through others. A call is followed when it is `f()` or `self.f()`, and when it is `object.f()` with
+	/// only one inner class, and not the script, that declares an `f`.
+	Marks marks(LineRange lines) const;
+	/// The marks of `lines` alone.
+	Marks marks_of_lines(LineRange lines) const;
+
+private:
+	friend class StaticReader;
+
+	/// One thing the marks count.
+	enum class Event : std::uint8_t {
+		UNTYPED_USE,
+		CONTAINER,
+		STRING,
+		ENGINE_CALL,
+		OTHER_CALL,
+		ARITHMETIC,
+		BRANCH,
+		NODE_LOOKUP,
+		NESTED_SAME,
+		/// A loop over what a loop that calls its function runs over: counted only where that call is followed.
+		NESTED_SAME_CALLED,
+		TIME_STEP,
+		PIXEL,
+		INSTANCE,
+		INSTANCE_BUFFER,
+		ALLOCATION,
+		NODE_WRITE,
+		EMIT,
+		RETURN_VALUE,
+		NONE,
+	};
+	static constexpr std::size_t EVENT_COUNT = static_cast<std::size_t>(Event::NONE) + 1;
+
+	struct EventAt {
+		std::uint32_t line = 0;
+		Event event = Event::NONE;
+		bool in_loop = false;
+	};
+
+	/// A call of one function of the script by another.
+	struct Call {
+		std::uint32_t line = 0;
+		std::uint32_t callee = 0;
+		bool in_loop = false;
+	};
+
+	/// A read or a write of a variable of the script.
+	struct Use {
+		/// The variable: its owner or function, and its name.
+		std::uint64_t variable = 0;
+		std::uint32_t line = 0;
+		std::uint32_t function = 0;
+		bool write = false;
+		bool local = false;
+	};
+
+	/// How a hot path runs a function: not at all, once for each run of its own, or in a loop.
+	enum class Reached : std::uint8_t { NO, ONCE, IN_LOOP };
+
+	/// Events counted, out of a loop and in one.
+	using Tally = std::array<std::array<std::uint32_t, 2>, EVENT_COUNT>;
+
+	/// Follows the calls on `lines` into `reached`, one entry a function.
+	void follow(LineRange lines, bool in_loop, std::vector<Reached> &reached) const;
+	Marks marks_of(LineRange lines, const std::vector<Reached> &reached) const;
+	/// The variables written on `lines` or in a reached function and read elsewhere.
+	std::size_t results_read(LineRange lines, const std::vector<Reached> &reached) const;
+
+	std::vector<ScriptFunction> functions_;
+	std::vector<ScriptLoop> loops_;
+	std::vector<ScopeSite> scopes_;
+	/// Each in the order of its lines.
+	std::vector<EventAt> events_;
+	std::vector<Call> calls_;
+	std::vector<Use> uses_;
+	bool complete_ = true;
+};
+
+} // namespace gubbins::advisor

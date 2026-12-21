@@ -18,6 +18,7 @@ add_executable(
     test_cpu_share.cpp
     test_fixed_ring.cpp
     test_frame_split.cpp
+    test_gdscript_reader.cpp
     test_gpu_engine_instances.cpp
     test_graph_scale.cpp
     test_hardware_class.cpp
@@ -42,6 +43,7 @@ add_executable(
     test_scope_totals.cpp
     test_run_stats.cpp
     test_self_time.cpp
+    test_static_read.cpp
     test_thread_places.cpp
     test_thread_scopes.cpp
     test_trigger_language.cpp
@@ -51,10 +53,12 @@ add_executable(
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
     gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic
-    gubbins_counters_logic)
+    gubbins_counters_logic gubbins_advisor_logic)
 # doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
 # printing needs.
 target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+# The static read's tests read the sample project's own advisor scenes.
+target_compile_definitions(gubbins_native_tests PRIVATE GUBBINS_PROJECT_DIR="${PROJECT_SOURCE_DIR}/project")
 godot_native_cxx(gubbins_native_tests)
 godot_native_warnings(gubbins_native_tests)
 
