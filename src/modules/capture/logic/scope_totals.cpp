@@ -35,9 +35,31 @@ void ScopeWindows::watch(ScopeId id, bool with_notes) {
 		windows_[id] = std::make_unique<Window>(frames_);
 		watched_.push_back(id);
 	}
-	if (with_notes && windows_[id]->notes == nullptr) {
-		windows_[id]->notes = std::make_unique<Notes>(frames_);
+	Window &window = *windows_[id];
+	window.readers.acquire();
+	if (with_notes) {
+		if (window.notes == nullptr) {
+			window.notes = std::make_unique<Notes>(frames_);
+		}
+		window.notes->readers.acquire();
 	}
+}
+
+bool ScopeWindows::unwatch(ScopeId id, bool with_notes) {
+	if (windows_[id] == nullptr) {
+		return false;
+	}
+	Window &window = *windows_[id];
+	bool notes_gone = false;
+	if (with_notes && window.notes != nullptr && window.notes->readers.release() == logic::ProbeChange::TURNED_OFF) {
+		window.notes.reset();
+		notes_gone = true;
+	}
+	if (window.readers.release() == logic::ProbeChange::TURNED_OFF) {
+		windows_[id].reset();
+		std::erase(watched_, id);
+	}
+	return notes_gone;
 }
 
 void ScopeWindows::add_call(const ScopeSpan &span) {

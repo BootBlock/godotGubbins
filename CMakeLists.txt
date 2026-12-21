@@ -119,6 +119,7 @@ add_library(
     src/modules/capture/logic/hitch_detector.h
     src/modules/capture/logic/hitch_log.cpp
     src/modules/capture/logic/hitch_log.h
+    src/modules/capture/logic/pending_watches.h
     src/modules/capture/logic/scaling_fit.cpp
     src/modules/capture/logic/scaling_fit.h
     src/modules/capture/logic/scope_names.h

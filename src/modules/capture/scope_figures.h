@@ -9,6 +9,7 @@
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/string_name.hpp>
 
 #include "core/figures/figure_family.h"
 #include "core/gubbins_source.h"
@@ -20,10 +21,10 @@ namespace gubbins::capture {
 /// `GubbinsSampler.WINDOW_FRAMES` frames recorded; and its notes over the same frames: `.unseen`, the percent of its
 /// calls made for an object out of sight; `.unchanged`, the percent that ended with the result they had last time;
 /// `.elements`, the mean elements a call; and `.scaling`, how its time grows with them (`ScalingFit`, over its last calls).
-/// A note figure reads NAN while no call noted what it reads. A name is interned and watched as a figure names it, its
-/// notes only where a note figure does. Reading one
-/// holds the recording (`ScopeFeed`), so a board or a rule that shows one turns scopes on, and the last to let go
-/// turns them off. A name ending in one of those suffixes reads as that figure of the name before it.
+/// A note figure reads NAN while no call noted what it reads, and every figure of a scope that has never begun does.
+/// Naming one changes nothing: no name is interned and nothing is watched for it. Reading one holds the recording and
+/// watches its scope (`ScopeFeed`), so a board or a rule that shows one turns scopes on, and the last to let go turns
+/// them off. A name ending in one of those suffixes reads as that figure of the name before it.
 class ScopeFamily : public FigureFamily {
 public:
 	/// The root of its ids, reserved for the capture module in `MODULE_FIGURE_FAMILIES`.
@@ -39,8 +40,8 @@ public:
 /// The one scope family the capture module registers.
 const ScopeFamily &scope_family();
 
-/// The scope figures of one reader: it holds the recording while its reader holds it, and reads each figure from the
-/// recording's windows. Nothing is gathered of its own, so a sample costs nothing.
+/// The scope figures of one reader: while its reader holds it, it holds the recording and watches the scopes of the
+/// figures declared, their notes only where a note figure is, and it reads each figure from the recording's windows. Nothing is gathered of its own, so a sample costs nothing.
 class ScopeFeed : public FigureFeed {
 public:
 	explicit ScopeFeed(const ScopeFamily &family) : FigureFeed(family) {}
@@ -48,6 +49,7 @@ public:
 
 	const std::vector<godot::Ref<GubbinsSource>> &sources() const override { return sources_; }
 	void restart() override {}
+	void declare(const Figure &figure) override;
 	void set_held(bool held) override;
 	void sample(std::int64_t /*now_usec*/, const FigureContext & /*context*/, const GubbinsHost & /*host*/) override {}
 
@@ -61,6 +63,12 @@ private:
 	/// None: its figures read the recording, never a source.
 	std::vector<godot::Ref<GubbinsSource>> sources_;
 	godot::String text_;
+	/// A scope it watches while held, with its notes or without, once each.
+	struct Watch {
+		godot::StringName name;
+		bool with_notes = false;
+	};
+	std::vector<Watch> watches_;
 	bool held_ = false;
 };
 

@@ -17,6 +17,7 @@
 #include "core/gubbins_sampler.h"
 #include "core/logic/listener_list.h"
 #include "core/logic/probe_counts.h"
+#include "modules/capture/logic/pending_watches.h"
 #include "modules/capture/logic/scope_names.h"
 #include "modules/capture/logic/scope_notes.h"
 #include "modules/capture/logic/scope_span.h"
@@ -56,7 +57,8 @@ protected:
 ///
 /// What a call noted (its object, its result) is worked out in that drain, and only for a name whose note figures are
 /// watched (`ScopeWindows::notes_watched`): whether its object was seen (`ScopeSight`) and whether its result changed
-/// (`ChangeNotes`). Their tables are made once, at the first hold.
+/// (`ChangeNotes`). Their tables are made as the first such figure is held and let go with the last, so a recording
+/// nothing reads notes from has none.
 ///
 /// Each thread is given a place, and its stack and ring with it, the first time it begins a scope while recording, up to
 /// `MAX_THREADS` threads at once; the main thread's is always the first. A thread that ends gives its place back, and a
@@ -106,8 +108,17 @@ public:
 	/// Each recording thread's name, by its place (the main thread first), as an export writes it.
 	std::vector<std::string> thread_names() const;
 
+	/// Whether a scope begun under `name` has, or could be given, an id of its own: false for one past the table's
+	/// capacity. It never interns the name.
+	bool can_name(const godot::StringName &name) const;
+
+	/// Watches the scope `name` for a reader of its figures, its notes too where `with_notes`, from the frame a scope
+	/// first begins under it: the name is never interned for it. The reader keeps `name` alive until it takes the watch
+	/// back (`unwatch`, given alike). On the main thread.
+	void watch(const godot::StringName &name, bool with_notes);
+	void unwatch(const godot::StringName &name, bool with_notes);
 	/// The rolling windows the scope figures read; on the main thread.
-	ScopeWindows &windows() { return windows_; }
+	const ScopeWindows &windows() const { return windows_; }
 
 	/// The faults counted since the module started, every thread's together: `unmatched_ends`, `too_deep`,
 	/// `dropped_spans`, `threads_refused` (the times a thread found every place taken), `names_overflowed` (a bool),
@@ -168,7 +179,9 @@ private:
 
 	ScopeTotals totals_;
 	ScopeWindows windows_;
-	/// Made at the first hold, then kept.
+	PendingWatches pending_;
+	/// Made while a reader holds a note figure.
+	logic::ProbeCount note_readers_;
 	std::unique_ptr<Notes> notes_;
 	logic::ListenerList<ScopeSink> sinks_{ 8 };
 

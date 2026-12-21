@@ -94,7 +94,7 @@ struct Figure {
 	/// An engine monitor (`Performance.Monitor`), an `EngineFact`, a census count (`GubbinsCensus::Count`), a render
 	/// info's pass and kind (`render_info_key`), or what a family's figure is among its members (the family's own).
 	std::int32_t monitor = 0;
-	/// A custom monitor's name.
+	/// A custom monitor's name, or what a family's figure is of (a cost scope's name; the family's own).
 	godot::StringName name;
 	/// A budget's value, read when the figure was resolved.
 	double constant = 0.0;

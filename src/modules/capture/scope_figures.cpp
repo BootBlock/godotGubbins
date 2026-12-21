@@ -1,5 +1,6 @@
 #include "modules/capture/scope_figures.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <limits>
@@ -8,6 +9,7 @@
 
 #include "core/gubbins_host.h"
 #include "core/text.h"
+#include "modules/capture/name_key.h"
 #include "modules/capture/scope_recorder.h"
 
 namespace gubbins::capture {
@@ -56,16 +58,16 @@ constexpr std::array<Measure, 6> MEASURES{ {
 				true, &ScopeWindows::scaling },
 } };
 
-/// What `Figure::monitor` holds for a scope figure: its scope's id and its measure's index.
-constexpr std::int32_t member_of(ScopeId id, std::size_t measure) {
-	return static_cast<std::int32_t>(id) * static_cast<std::int32_t>(MEASURES.size()) +
-			static_cast<std::int32_t>(measure);
+/// What `figure`, one of the family's, measures: its index is held in `Figure::monitor`, its scope's name in
+/// `Figure::name`.
+const Measure &measure_of(const Figure &figure) {
+	return MEASURES[static_cast<std::size_t>(figure.monitor)];
 }
 
 } // namespace
 
 std::optional<Figure> ScopeFamily::resolve(std::string_view id, const GubbinsHost &host) const {
-	ScopeRecorder *recorder = ScopeRecorder::get();
+	const ScopeRecorder *recorder = ScopeRecorder::get();
 	if (recorder == nullptr || !in_family(id, ROOT) || id.size() <= ROOT.size() + 1) {
 		return std::nullopt;
 	}
@@ -81,16 +83,16 @@ std::optional<Figure> ScopeFamily::resolve(std::string_view id, const GubbinsHos
 	}
 	const Measure &measure = MEASURES[index];
 	const godot::String text = string_of(name);
-	const ScopeId scope = recorder->id_of(godot::StringName(text));
-	if (scope == OVERFLOW_SCOPE) {
+	const godot::StringName scope(text);
+	if (!recorder->can_name(scope)) {
 		return std::nullopt;
 	}
-	recorder->windows().watch(scope, measure.notes);
 
 	Figure figure;
 	figure.source = FigureSource::FAMILY;
 	figure.family = this;
-	figure.monitor = member_of(scope, index);
+	figure.name = scope;
+	figure.monitor = static_cast<std::int32_t>(index);
 	figure.interval_usec = FRAME_INTERVAL_USEC;
 	figure.unit = measure.unit;
 	figure.precision = measure.precision;
@@ -125,6 +127,22 @@ ScopeFeed::~ScopeFeed() {
 	set_held(false);
 }
 
+void ScopeFeed::declare(const Figure &figure) {
+	const bool with_notes = measure_of(figure).notes;
+	const bool declared = std::any_of(watches_.begin(), watches_.end(), [&](const Watch &watch) {
+		return watch.with_notes == with_notes && key_of(watch.name) == key_of(figure.name);
+	});
+	if (declared) {
+		return;
+	}
+	watches_.push_back(Watch{ figure.name, with_notes });
+	if (held_) {
+		if (ScopeRecorder *recorder = ScopeRecorder::get()) {
+			recorder->watch(figure.name, with_notes);
+		}
+	}
+}
+
 void ScopeFeed::set_held(bool held) {
 	if (held == held_) {
 		return;
@@ -136,20 +154,25 @@ void ScopeFeed::set_held(bool held) {
 	}
 	held_ = held;
 	if (held) {
+		for (const Watch &watch : watches_) {
+			recorder->watch(watch.name, watch.with_notes);
+		}
 		recorder->acquire();
 	} else {
 		recorder->release();
+		for (const Watch &watch : watches_) {
+			recorder->unwatch(watch.name, watch.with_notes);
+		}
 	}
 }
 
 double ScopeFeed::value(const Figure &figure) const {
-	ScopeRecorder *recorder = ScopeRecorder::get();
+	const ScopeRecorder *recorder = ScopeRecorder::get();
 	if (recorder == nullptr || !held_) {
 		return NOT_MEASURED;
 	}
-	const auto member = static_cast<std::size_t>(figure.monitor);
-	const auto scope = static_cast<ScopeId>(member / MEASURES.size());
-	return (recorder->windows().*MEASURES[member % MEASURES.size()].read)(scope);
+	const std::optional<ScopeId> scope = recorder->find_id(figure.name);
+	return scope.has_value() ? (recorder->windows().*measure_of(figure).read)(*scope) : NOT_MEASURED;
 }
 
 double ScopeFeed::text_band_value(const Figure & /*figure*/) const {

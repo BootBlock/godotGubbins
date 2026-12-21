@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "core/logic/probe_counts.h"
 #include "core/logic/rolling_stats.h"
 #include "modules/capture/logic/scaling_fit.h"
 #include "modules/capture/logic/scope_notes.h"
@@ -40,10 +41,11 @@ private:
 };
 
 /// The rolling window of each watched name's time and calls a frame, over the last `frames` frames recorded: what a
-/// scope figure reads (`scope.<name>`, `scope.<name>.calls`). A name is watched once a figure names it, its window
-/// made then (never in a frame); each recorded frame adds every watched name's totals, a name the frame did not have as
-/// 0. A name whose notes a figure names (`scope.<name>.unseen`, `.unchanged`, `.elements`, `.scaling`) is watched with
-/// its notes too: their window over the same frames, and its last `SCALING_CALLS` calls' elements and times.
+/// scope figure reads (`scope.<name>`, `scope.<name>.calls`). A name is watched while a reader holds a figure of it: its
+/// window is made for the first watch and let go with the last (`unwatch`), so a recording pays only for the names read
+/// now. Each recorded frame adds every watched name's totals, a name the frame did not have as 0. A name whose notes a
+/// reader holds (`scope.<name>.unseen`, `.unchanged`, `.elements`, `.scaling`) is watched with its notes too: their
+/// window over the same frames, and its last `SCALING_CALLS` calls' elements and times, counted and let go alike.
 class ScopeWindows {
 public:
 	/// The calls the scaling of a name is fitted over.
@@ -51,8 +53,12 @@ public:
 
 	explicit ScopeWindows(std::size_t frames) : frames_(frames) { watched_.reserve(SCOPE_IDS); }
 
-	/// Watches `id`, making its window if it has none, and its notes' with it where `with_notes` asks for them.
+	/// Watches `id` for one more reader, making its window if it has none, and its notes' with it where `with_notes`
+	/// asks for them.
 	void watch(ScopeId id, bool with_notes = false);
+	/// Takes back one `watch` of `id`, given alike, letting go of what no reader is left for; true where that was its
+	/// notes.
+	bool unwatch(ScopeId id, bool with_notes = false);
 	bool watched(ScopeId id) const { return windows_[id] != nullptr; }
 	/// Whether `id`'s notes are watched.
 	bool notes_watched(ScopeId id) const { return windows_[id] != nullptr && windows_[id]->notes != nullptr; }
@@ -81,15 +87,17 @@ public:
 private:
 	struct Notes {
 		explicit Notes(std::size_t frames) : window(frames), fit(SCALING_CALLS) {}
+		logic::ProbeCount readers;
 		NoteWindow window;
 		ScalingFit fit;
 	};
 
 	struct Window {
 		explicit Window(std::size_t frames) : ms(frames), calls(frames) {}
+		logic::ProbeCount readers;
 		logic::RollingStats ms;
 		logic::RollingStats calls;
-		/// Made once a figure names the notes.
+		/// Made while a reader holds the notes.
 		std::unique_ptr<Notes> notes;
 	};
 

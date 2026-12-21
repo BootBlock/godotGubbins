@@ -5,7 +5,8 @@
 ## capture, or reaching it with the wrong thread; nesting lost; an end with no scope open, or a scope left open as a
 ## frame ends, that crashes or goes uncounted; a capture that does not stop itself when its frames or spans are full,
 ## or does not say why; a capture that leaves the sampler, a probe or a frame signal behind; a scope figure that does
-## not turn the recording on while read, off once let go, or that a rule cannot read; a call that notes an object,
+## not turn the recording on while read, off once let go, or that a rule cannot read; a scope's name interned because
+## its figure is asked for, or its notes still worked out once their last reader has let go; a call that notes an object,
 ## elements or a result with nothing holding the recording and yet records or faults; a note figure that takes a freed,
 ## hidden, unparented or out-of-view object for a seen one (or a seen one for unseen), judges what no view can or a
 ## 2D object by its origin where what it draws is elsewhere, misses an
@@ -75,6 +76,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		await _check_hitches_without_boards(checks, tree)
 	if GubbinsModules.is_enabled("diagnose"):
 		await _check_figures(checks, tree)
+		await _check_notes_let_go(checks, tree)
 		await _check_notes(checks, tree)
 
 
@@ -351,7 +353,6 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(int(GubbinsFigures.describe("scope.check.figure").get("unit", -1)),
 			GubbinsRowSpec.UNIT_MILLISECONDS, "a scope's time is in milliseconds")
 	checks.expect(GubbinsFigures.has("scope.check.figure.calls"), "its calls figure resolves")
-	checks.expect(GubbinsFigures.get_ids().has("scope.check.figure.calls"), "the catalogue lists the scope's figures")
 	var diagnosis := GubbinsDiagnosis.new()
 	var rule := GubbinsRule.new()
 	rule.id = "TEST-SCOPE-001"
@@ -365,6 +366,9 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not GubbinsScope.is_recording(), "an unheld rule on a scope figure records nothing")
 	diagnosis.acquire()
 	checks.expect(await _within(tree, _recording), "holding a scope figure turns the recording on")
+	await Checks.frames(tree, 2)
+	checks.expect(not GubbinsScope.get_names().has("check.figure"),
+			"a scope's name is not interned because its figure is asked for or held")
 	var raised := false
 	for _frame in WAIT_FRAMES:
 		GubbinsScope.begin(&"check.figure")
@@ -374,8 +378,44 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 			raised = true
 			break
 	checks.expect(raised, "a rule on a scope's calls raises while the scope runs")
+	checks.expect(GubbinsFigures.get_ids().has("scope.check.figure.calls"),
+			"the catalogue lists the figures of a scope that has run")
 	diagnosis.release()
 	checks.expect(not GubbinsScope.is_recording(), "letting the last holder go turns the recording off")
+
+
+## Once the last reader of a scope's note figures lets go, a recording held by something else works no notes out for it:
+## more objects than a frame has room to judge are then no fault.
+func _check_notes_let_go(checks: Checks, tree: SceneTree) -> void:
+	var rule := GubbinsRule.new()
+	rule.id = "TEST-SCOPE-003"
+	rule.title = &"TEST-SCOPE-003"
+	rule.trigger = "scope.check.let_go.unseen > 200"
+	var rules: Array[GubbinsRule] = [rule]
+	var diagnosis := GubbinsDiagnosis.new()
+	diagnosis.rules = rules
+	diagnosis.reload()
+	diagnosis.acquire()
+	await _within(tree, _recording)
+	GubbinsScope.begin(&"check.let_go")
+	GubbinsScope.end()
+	await Checks.frames(tree, 2)
+	var capture := GubbinsCapture.new()
+	capture.start()
+	diagnosis.release()
+	await Checks.frames(tree, 2)
+	checks.expect(GubbinsScope.is_recording(), "the capture goes on recording once the figure is let go")
+	var subjects: Array[RefCounted] = []
+	for _index in 8193:
+		var subject := RefCounted.new()
+		subjects.append(subject)
+		GubbinsScope.begin_for(&"check.let_go", subject)
+		GubbinsScope.end()
+	await Checks.frames(tree, 2)
+	checks.expect_eq(capture.get_scope_calls(&"check.let_go"), 8193, "the capture kept each call")
+	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), false,
+			"a note figure let go leaves nothing worked out for its scope")
+	capture.stop()
 
 
 ## The note figures over a small fed case, read as a rule's evidence: each object is worked for once a frame by a scope
@@ -384,7 +424,6 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 	var prefix := "scope.check.note."
 	checks.expect_eq(int(GubbinsFigures.describe(prefix + "work.unseen").get("unit", -1)), GubbinsRowSpec.UNIT_PERCENT,
 			"a scope's unseen calls are in percent")
-	checks.expect(GubbinsFigures.get_ids().has(prefix + "work.scaling"), "the catalogue lists the note figures")
 
 	var stage := Node.new()
 	tree.root.add_child(stage)
@@ -510,6 +549,7 @@ func _check_notes(checks: Checks, tree: SceneTree) -> void:
 			var share: float = evidence[prefix + name + ".unseen"]
 			checks.expect(is_nan(share) if is_nan(expected[name]) else share == expected[name],
 					"the object %s is judged (unseen %s, expected %s)" % [name, share, expected[name]])
+	checks.expect(GubbinsFigures.get_ids().has(prefix + "work.scaling"), "the catalogue lists the note figures")
 	checks.expect_eq(GubbinsScope.get_faults().get("notes_overflowed"), false, "a frame's notes fit")
 
 	# More results than there is room to keep, over two frames: the fault is counted and the game goes on.

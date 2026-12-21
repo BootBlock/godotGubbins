@@ -115,9 +115,6 @@ ScopeRecorder::~ScopeRecorder() {
 
 void ScopeRecorder::acquire() {
 	if (holders_.acquire() == logic::ProbeChange::TURNED_ON) {
-		if (notes_ == nullptr) {
-			notes_ = std::make_unique<Notes>();
-		}
 		sampler_ = GubbinsProbes::get_shared()->acquire_sampler();
 		sampler_->add_frame_listener(this);
 		starting_ = true;
@@ -138,8 +135,10 @@ void ScopeRecorder::release() {
 	GubbinsProbes::get_shared()->release_sampler();
 	windows_.clear();
 	totals_.clear();
-	notes_->changes.clear();
-	notes_->sight.next_frame();
+	if (notes_ != nullptr) {
+		notes_->changes.clear();
+		notes_->sight.next_frame();
+	}
 }
 
 void ScopeRecorder::add_sink(ScopeSink *sink) {
@@ -186,6 +185,35 @@ ScopeId ScopeRecorder::intern(const godot::StringName &name, const void *key) {
 std::optional<ScopeId> ScopeRecorder::find_id(const godot::StringName &name) const {
 	const void *key = key_of(name);
 	return key != nullptr ? table_.find(key) : std::nullopt;
+}
+
+bool ScopeRecorder::can_name(const godot::StringName &name) const {
+	const std::optional<ScopeId> id = find_id(name);
+	return id.has_value() ? *id != OVERFLOW_SCOPE : table_.count() < ScopeNames::MAX_NAMES;
+}
+
+void ScopeRecorder::watch(const godot::StringName &name, bool with_notes) {
+	if (with_notes && note_readers_.acquire() == logic::ProbeChange::TURNED_ON) {
+		notes_ = std::make_unique<Notes>();
+	}
+	const std::optional<ScopeId> id = find_id(name);
+	if (id.has_value() && *id != OVERFLOW_SCOPE) {
+		windows_.watch(*id, with_notes);
+	} else {
+		pending_.add(key_of(name), with_notes);
+	}
+}
+
+void ScopeRecorder::unwatch(const godot::StringName &name, bool with_notes) {
+	if (!pending_.take(key_of(name), with_notes)) {
+		const std::optional<ScopeId> id = find_id(name);
+		if (id.has_value() && windows_.unwatch(*id, with_notes) && notes_ != nullptr) {
+			notes_->changes.forget(*id);
+		}
+	}
+	if (with_notes && note_readers_.release() == logic::ProbeChange::TURNED_OFF) {
+		notes_.reset();
+	}
 }
 
 godot::StringName ScopeRecorder::name_of(ScopeId id) const {
@@ -319,8 +347,10 @@ void ScopeRecorder::frame_timed(const logic::FrameParts &frame, const logic::Fra
 	windows_.push(totals_);
 	sinks_.tell([&](ScopeSink &sink) { sink.scope_frame(frame, marks, totals_); });
 	totals_.clear();
-	notes_->changes.next_frame([](std::uint64_t subject) { return ScopeSight::is_freed(subject); });
-	notes_->sight.next_frame();
+	if (notes_ != nullptr) {
+		notes_->changes.next_frame([](std::uint64_t subject) { return ScopeSight::is_freed(subject); });
+		notes_->sight.next_frame();
+	}
 }
 
 SpanNotes ScopeRecorder::notes_of(const ScopeSpan &span) {
@@ -336,6 +366,8 @@ SpanNotes ScopeRecorder::notes_of(const ScopeSpan &span) {
 
 void ScopeRecorder::drain() {
 	const std::uint32_t generation = generation_.load(std::memory_order_relaxed);
+	// Every scope the main thread ended this frame has its name interned by now.
+	pending_.settle(table_, windows_);
 	for (std::size_t place = 0; place < MAX_THREADS; ++place) {
 		ThreadScopes *scopes = threads_[place].load(std::memory_order_acquire);
 		if (scopes == nullptr) {
@@ -346,7 +378,7 @@ void ScopeRecorder::drain() {
 			if (span.generation != generation) {
 				return;
 			}
-			if (span.starts_step()) {
+			if (notes_ != nullptr && span.starts_step()) {
 				notes_->changes.next_step();
 			}
 			if (windows_.notes_watched(span.id)) {
@@ -391,7 +423,7 @@ void ScopeRecorder::report_faults() {
 								  "threads past them are not recorded.",
 				static_cast<int64_t>(MAX_THREADS)));
 	}
-	if ((notes_->changes.overflowed() || notes_->sight.overflowed()) &&
+	if (notes_ != nullptr && (notes_->changes.overflowed() || notes_->sight.overflowed()) &&
 			!notes_overflowed_.exchange(true, std::memory_order_relaxed)) {
 		WARN_PRINT(godot::vformat("GubbinsScope: scopes worked for more than %d objects in one frame, or had more than "
 								  "%d results to compare; the rest are not noted.",

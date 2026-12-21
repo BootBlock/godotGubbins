@@ -77,8 +77,8 @@ other begin finds its name with no lock and no allocation. The main thread drain
 ring once a frame, as the sampler closes the frame (no second clock), into each name's time and
 calls for the frame, every thread together. For a name whose note figures are read, it also works
 out there what each call noted: whether its object was seen (once an object a frame) and whether its
-result changed since its last call. The tables it does this in are sized once, for 8,192 objects a
-frame and 16,384 results kept. A scope nested in one of its own name adds its call, not its time again.
+result changed since its last call. The tables it does this in are made when the first note figure is
+held and let go with the last. They have a fixed size: 8,192 objects a frame and 16,384 results kept. A scope nested in one of its own name adds its call, not its time again.
 
 **Faults never stop the game.** Each is counted (`GubbinsScope.get_faults()`) and reported once:
 
@@ -145,8 +145,11 @@ The capture module adds two families to the figure catalogue:
 A Redline layout or pin names one as it names any figure, and a Diagnose trigger reads one
 (`scope.ai.think > 2ms for 3s`, `hitches > 3`). Reading one holds the recording, so a board that
 shows a scope or a diagnosis whose rules read one turns scopes on while it is held, and the last to
-let go turns them off. A figure reads nothing (unmeasured) before a frame is recorded. A name that
-ends in one of these suffixes reads as that figure of the name before it. Reading `hitches` holds
+let go turns them off. The windows and the notes of a scope are kept only while a reader holds a
+figure of it, so a later recording does not pay for them. A figure reads nothing (unmeasured) before
+a frame is recorded, and while no scope of its name has ever begun: to name a figure does not add
+the name to the table. A name that ends in one of these suffixes reads as that figure of the name
+before it. Reading `hitches` holds
 nothing: it reads unmeasured while no panel or overlay holds the hitch recorder, so a rule never
 turns the recorder on. The shipped full layout shows it on its Frames tab.
 

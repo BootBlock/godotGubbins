@@ -1,16 +1,21 @@
 // Pins the drain of the cost scopes into a frame's totals and the figures' windows, on fed times (no clock). The
 // regressions each catches: a frame's time or calls summed wrongly across threads, a scope nested in one of its own
 // name counted twice, a clear that leaves a name's totals behind for the next frame, a figure that reads a value before
-// any frame is recorded, a window mean that counts a frame without the name as missing rather than 0, and a window
-// that keeps frames past its length or after a clear.
+// any frame is recorded, a window mean that counts a frame without the name as missing rather than 0, a window
+// that keeps frames past its length or after a clear, a window or its notes let go while a reader is left or kept once
+// none is, a name interned because a reader watches it, and a watch lost, doubled or late as its scope first begins.
 #include <doctest/doctest.h>
 
 #include <cmath>
 #include <vector>
 
+#include "modules/capture/logic/pending_watches.h"
+#include "modules/capture/logic/scope_names.h"
 #include "modules/capture/logic/scope_totals.h"
 #include "modules/capture/logic/thread_scopes.h"
 
+using gubbins::capture::PendingWatches;
+using gubbins::capture::ScopeNames;
 using gubbins::capture::ScopeSpan;
 using gubbins::capture::ScopeTotals;
 using gubbins::capture::ScopeWindows;
@@ -105,4 +110,61 @@ TEST_CASE("a watched name's window is the mean of its frames, a frame without it
 	windows.clear();
 	CHECK(std::isnan(windows.mean_ms(3)));
 	CHECK(windows.watched(3)); // a clear keeps the names watched
+}
+
+TEST_CASE("a window and its notes live exactly as long as a reader watches them") {
+	ScopeWindows windows(4);
+	windows.watch(3); // a board's time
+	windows.watch(3, true); // an advice's notes
+	windows.watch(3, true); // another's
+	CHECK_FALSE(windows.unwatch(3, true));
+	CHECK(windows.notes_watched(3));
+	CHECK(windows.unwatch(3, true)); // the last reader of the notes
+	CHECK_FALSE(windows.notes_watched(3));
+	CHECK(windows.watched(3)); // the board's window stays
+
+	ScopeTotals frame;
+	ScopeSpan span;
+	span.id = 3;
+	span.end_usec = 1'000;
+	frame.add(span);
+	windows.push(frame);
+	CHECK(windows.mean_ms(3) == doctest::Approx(1.0));
+	CHECK_FALSE(windows.unwatch(3)); // it had no notes to let go of
+	CHECK_FALSE(windows.watched(3));
+	windows.push(frame); // no window is left behind to add to
+	CHECK(std::isnan(windows.mean_ms(3)));
+	CHECK_FALSE(windows.unwatch(3)); // nothing to take back
+	windows.watch(3);
+	CHECK(windows.frames(3) == 0); // watched afresh
+}
+
+TEST_CASE("a watch waits for its scope to begin, and never interns its name") {
+	const char first = 0;
+	const char second = 0;
+	const auto keep_nothing = [](const ScopeNames::Interned &) {};
+	ScopeNames names;
+	ScopeWindows windows(4);
+	PendingWatches pending;
+	pending.add(&first, false);
+	pending.add(&first, true);
+	pending.add(&second, true);
+	pending.settle(names, windows);
+	CHECK(names.count() == 0);
+	CHECK(pending.size() == 3);
+
+	const gubbins::capture::ScopeId id = names.intern(&first, keep_nothing).id;
+	pending.settle(names, windows);
+	CHECK(pending.size() == 1); // the other scope has not begun
+	CHECK(windows.notes_watched(id));
+	CHECK_FALSE(pending.take(&first, true)); // its watches are the windows' now, each once
+	CHECK(windows.unwatch(id, true));
+	CHECK_FALSE(windows.unwatch(id));
+	CHECK_FALSE(windows.watched(id));
+
+	CHECK_FALSE(pending.take(&second, false));
+	CHECK(pending.take(&second, true));
+	const gubbins::capture::ScopeId other = names.intern(&second, keep_nothing).id;
+	pending.settle(names, windows);
+	CHECK_FALSE(windows.watched(other)); // taken back before it began
 }
