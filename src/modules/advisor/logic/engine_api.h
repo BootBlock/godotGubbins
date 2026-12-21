@@ -26,14 +26,24 @@ std::optional<EngineClass> engine_class(std::string_view name);
 /// Whether the class `of`, or one that it extends, has the method `name`.
 bool engine_class_has(EngineClass of, std::string_view name);
 
+/// What the API file says of a method's or a property's result.
+enum class EngineGives : std::uint8_t {
+	OBJECT, ///< An object of a class of the engine.
+	VALUE, ///< A built-in value: a number, a vector, a string.
+	ANYTHING, ///< The elements of an array or a dictionary with no type.
+};
+
 /// What a method or a property gives.
 struct EngineResult {
+	EngineGives gives = EngineGives::OBJECT;
+	/// The class, for `OBJECT`.
 	EngineClass type = 0;
 	/// Whether it is an array of them.
 	bool elements = false;
 };
 
-/// The object that the method or the property `name` of the class `of` gives, or nothing where it gives none.
+/// What the method or the property `name` of the class `of` gives, or nothing where the API file does not say: a
+/// `Variant`, no result, or no such member.
 std::optional<EngineResult> engine_result(EngineClass of, std::string_view name);
 
 } // namespace gubbins::advisor

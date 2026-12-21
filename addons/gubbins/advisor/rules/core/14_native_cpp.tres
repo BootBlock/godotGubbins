@@ -7,15 +7,15 @@ engine_bound = true
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]
 when = "static.nested_same > 0 or static.node_lookups > 0"
-reason = "It searches a list for each element of that list, or looks nodes up in the tree. Fix the script first, then measure again."
+reason = "It runs over a list for each element of that list, or looks nodes up in the tree. Fix the script first, then measure again."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
 when = "hot.unseen >= 50"
-reason = "{hot.unseen} of its calls are for objects out of sight. Skip those calls first, then measure again."
+reason = "{hot.unseen} of its calls that name an object are for one out of sight. Skip those calls first, then measure again."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_4"]
 when = "hot.unchanged >= 50"
-reason = "{hot.unchanged} of its calls give the same result as before. Skip those calls first, then measure again."
+reason = "{hot.unchanged} of its calls that note a result give the same one as before. Skip those calls first, then measure again."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_5"]
 when = "calibration.ratio < 1.5"
@@ -34,6 +34,6 @@ when = "static.arithmetic_share + static.branch_share >= 50 or (static.engine_ca
 confidence = "min(0.9, 0.5 + 0.004 * (static.arithmetic_share + static.branch_share)) - 0.2 * min(1, static.unread_calls)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5"), SubResource("blocker_6")])
 not_held_reason = "Too little of it is arithmetic and branches, the work that GDScript is slow at."
-why = "Arithmetic is {static.arithmetic_share} of its operations and branches are {static.branch_share}: work that GDScript interprets one step at a time."
+why = "Of its operations that were read, arithmetic is {static.arithmetic_share} and branches are {static.branch_share}: work that GDScript interprets one step at a time."
 gain_shape = "arithmetic_loop"
 guidance_id = &"guide.advisor.native_cpp"

@@ -18,10 +18,11 @@ namespace {
 
 /// Each mark's name, in the enum's order.
 constexpr std::array<std::string_view, MARK_COUNT> MARK_NAMES{ "static.untyped_in_loop", "static.variant_containers",
-	"static.string_building", "static.engine_calls_in_loop", "static.engine_call_share", "static.node_lookups",
-	"static.nested_same", "static.time_stepped", "static.arithmetic_share", "static.branch_share", "static.pixel_loop",
-	"static.instance_writes", "static.cpu_reads_result", "static.allocations_in_loop", "static.node_per_element",
-	"static.unread_calls", "static.public_results" };
+	"static.string_building", "static.engine_calls_in_loop", "static.possible_engine_calls_in_loop",
+	"static.engine_call_share", "static.node_lookups", "static.nested_same", "static.time_stepped",
+	"static.arithmetic_share", "static.branch_share", "static.pixel_loop", "static.instance_writes",
+	"static.cpu_reads_result", "static.allocations_in_loop", "static.node_per_element", "static.unread_calls",
+	"static.public_results", "static.loops" };
 static_assert(!MARK_NAMES.back().empty());
 
 /// The root the engine calls in the physics step.
@@ -67,6 +68,25 @@ constexpr std::array<std::string_view, 14> TRANSFORM_PROPERTIES{ "position", "gl
 /// The parts of a vector, a colour, a quaternion or a transform: a write to one is a write to its variable.
 constexpr std::array<std::string_view, 10> VALUE_PARTS{ "x", "y", "z", "w", "r", "g", "b", "a", "origin", "basis" };
 
+/// The calls of an object, a callable or a signal that run code which their name does not say.
+constexpr std::array<std::string_view, 18> DISPATCHES{ "call", "callv", "call_deferred", "call_deferred_thread_group",
+	"call_group", "call_group_flags", "call_thread_safe", "emit", "emit_signal", "notification",
+	"notify_deferred_thread_group", "notify_group", "notify_group_flags", "notify_thread_safe", "propagate_call",
+	"propagate_notification", "rpc", "rpc_id" };
+
+/// The calls of a container that run a callable for its elements.
+constexpr std::array<std::string_view, 9> ELEMENT_DISPATCHES{ "all", "any", "bsearch_custom", "filter", "find_custom",
+	"map", "reduce", "rfind_custom", "sort_custom" };
+
+/// The functions of a script that run before its frames do.
+constexpr std::array<std::string_view, 3> SETUP_FUNCTIONS{ "_init", "_enter_tree", "_ready" };
+
+/// The words that stand for no variable, though the reader takes them for names.
+constexpr std::array<std::string_view, 5> NO_VARIABLES{ "self", "super", "true", "false", "null" };
+
+/// The names of the numbers that the language has.
+constexpr std::array<std::string_view, 4> NUMBER_NAMES{ "INF", "NAN", "PI", "TAU" };
+
 /// The calls that turn or move a node by an amount.
 constexpr std::array<std::string_view, 9> STEPPING_METHODS{ "rotate", "rotate_x", "rotate_y", "rotate_z",
 	"rotate_object_local", "global_rotate", "translate", "translate_object_local", "global_translate" };
@@ -83,13 +103,37 @@ constexpr std::array<std::string_view, 11> ARITHMETIC_OPERATORS{ "+", "-", "*", 
 constexpr std::string_view SCOPE_CLASS = "GubbinsScope";
 constexpr std::string_view SETTER = "set_";
 
-/// The calls that give an element of the container they are made on.
+/// The operators whose result is a built-in value, whatever they are between. `+` is not one: of two arrays it gives an
+/// array.
+constexpr std::array<std::string_view, 20> VALUE_OPERATORS{ "-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", "~",
+	"==", "!=", "<", ">", "<=", ">=", "&&", "||", "!" };
+
+/// The words that give a truth value.
+constexpr std::array<std::string_view, 5> VALUE_KEYWORDS{ "and", "or", "not", "in", "is" };
+
+/// The calls of a container that give an element of it, one like it, or a number or a truth value.
 constexpr std::array<std::string_view, 5> ELEMENT_METHODS{ "back", "front", "pick_random", "pop_back", "pop_front" };
+constexpr std::array<std::string_view, 4> SAME_CONTAINER{ "duplicate", "duplicate_deep", "filter", "slice" };
+constexpr std::array<std::string_view, 9> CONTAINER_FACTS{ "bsearch", "count", "find", "has", "has_all", "hash",
+	"is_empty", "rfind", "size" };
+
+/// The methods of a value that may give an object, and those that give a container with no type.
+constexpr std::array<std::string_view, 7> OBJECT_GIVING{ "call", "callv", "decode_var", "get_object", "intersect_3",
+	"intersects_ray", "intersects_segment" };
+constexpr std::array<std::string_view, 2> LIST_GIVING{ "get_bound_arguments", "get_connections" };
+
+/// The global functions whose result may be more than a value.
+constexpr std::array<std::string_view, 11> ANY_GIVING{ "bytes_to_var", "bytes_to_var_with_objects", "convert",
+	"dict_to_inst", "get_stack", "inst_to_dict", "instance_from_id", "preload", "str_to_var", "type_convert",
+	"weakref" };
 
 /// How long a chain of members, calls and indices is followed for its type, and how deep in brackets, so that a script
 /// of any shape is read in time linear in its size.
 constexpr std::size_t MOST_LINKS = 16;
 constexpr std::size_t MOST_NESTED = 4;
+
+/// How many tokens are looked at to tell whether a step rests on the time alone; past them that is not known.
+constexpr std::uint32_t MOST_STEP_TOKENS = 256;
 
 /// How many unread calls `unread_text` names.
 constexpr std::size_t MOST_NAMED = 8;
@@ -102,6 +146,11 @@ bool is_one_of(const std::array<std::string_view, Count> &names, std::string_vie
 	return std::find(names.begin(), names.end(), name) != names.end();
 }
 
+/// Whether `name` is written as a class or a constant is.
+bool starts_with_capital(std::string_view name) {
+	return !name.empty() && name.front() >= 'A' && name.front() <= 'Z';
+}
+
 /// Two 32-bit places as one key.
 constexpr std::uint64_t pair_key(std::uint32_t high, std::uint32_t low) {
 	return (static_cast<std::uint64_t>(high) << 32U) | low;
@@ -109,6 +158,8 @@ constexpr std::uint64_t pair_key(std::uint32_t high, std::uint32_t low) {
 
 /// Marks a variable's key as a function's local, so it never meets a member's.
 constexpr std::uint64_t LOCAL_KEY = std::uint64_t{ 1 } << 63U;
+/// Marks the key of a name that this class does not declare: the script's that it extends, or another object's.
+constexpr std::uint64_t OUTSIDE_KEY = std::uint64_t{ 1 } << 62U;
 
 enum class TypeKind : std::uint8_t {
 	UNKNOWN,
@@ -126,10 +177,17 @@ struct Type {
 	bool elements = false;
 	/// Whether that container is a dictionary, whose loops run over its keys.
 	bool keyed = false;
+	/// The owner number of the class, for `SCRIPT`, where it is an inner class of the script being read; else 0.
+	std::uint32_t owner = 0;
 
 	bool is_value() const { return elements || kind == TypeKind::VALUE; }
 	bool is_object_of(TypeKind of) const { return !elements && kind == of; }
 };
+
+/// A built-in value that holds no elements; an array of values; and a container of elements of any type.
+constexpr Type A_VALUE{ TypeKind::VALUE, 0, false, false, 0 };
+constexpr Type VALUE_ARRAY{ TypeKind::VALUE, 0, true, false, 0 };
+constexpr Type ANY_CONTAINER{ TypeKind::UNKNOWN, 0, true, false, 0 };
 
 /// What a declaration says of a variable.
 struct Variable {
@@ -144,6 +202,8 @@ struct Variable {
 	bool constant = false;
 	/// Its value is written as a number.
 	bool number = false;
+	/// Whether it is a member whose reads or writes run code of their own.
+	bool accessor = false;
 	/// Its value where that is one string.
 	std::string_view text;
 };
@@ -165,26 +225,53 @@ struct Local {
 	bool in_loop = false;
 	/// Whether it is the frame's delta.
 	bool delta = false;
+	/// The tokens it takes its value from, or those of what its loop runs over: `NOT_FOUND` for none.
+	std::uint32_t value = NOT_FOUND;
+	std::uint32_t value_end = NOT_FOUND;
 };
 
 /// The type of an element of `container`: by an index, or as a loop gives it where `looped`.
 Type element_of(const Type &container, bool looped) {
-	if (!container.elements || (looped && container.keyed)) {
+	if (!container.elements) {
+		// An index or a loop over any other value (a string, a vector, a number) gives a value.
+		return container.kind == TypeKind::VALUE ? A_VALUE : Type{};
+	}
+	if (looped && container.keyed) {
 		return Type{};
 	}
-	return Type{ container.kind, container.engine, false, false };
+	return Type{ container.kind, container.engine, false, false, container.owner };
 }
 
 /// The type that the word `name` stands for.
 Type type_named(std::string_view name) {
 	if (const std::optional<EngineClass> known = engine_class(name)) {
-		return Type{ TypeKind::ENGINE, *known, false, false };
+		return Type{ TypeKind::ENGINE, *known, false, false, 0 };
 	}
 	if (name == "Variant") {
 		return Type{};
 	}
-	const bool value = is_value_type(name) || is_one_of(NUMBER_TYPES, name) || name == "void";
-	return Type{ value ? TypeKind::VALUE : TypeKind::SCRIPT, 0, false, false };
+	if (name == "Array" || name == "Dictionary") {
+		return Type{ TypeKind::UNKNOWN, 0, true, name == "Dictionary", 0 };
+	}
+	if (is_value_type(name)) {
+		return name.starts_with("Packed") ? VALUE_ARRAY : A_VALUE;
+	}
+	const bool value = is_one_of(NUMBER_TYPES, name) || is_one_of(NUMBER_NAMES, name) || name == "void";
+	return value ? A_VALUE : Type{ TypeKind::SCRIPT, 0, false, false, 0 };
+}
+
+/// The type of a variable: its declared or inferred one, or the one that its value shows.
+Type variable_type(const Variable &variable) {
+	if (variable.type.kind != TypeKind::UNKNOWN || variable.type.elements) {
+		return variable.type;
+	}
+	if (variable.typed_container) {
+		return VALUE_ARRAY;
+	}
+	if (variable.container) {
+		return ANY_CONTAINER;
+	}
+	return variable.string ? A_VALUE : Type{};
 }
 
 /// How often the function being read assigns to one name.
@@ -204,6 +291,8 @@ struct Assignment {
 	bool indexed = false;
 	/// Whether it writes a property of another object that the script does not declare: no change to the variable.
 	bool foreign = false;
+	/// The first property in what it writes to that is no part of a value.
+	std::uint32_t member = NOT_FOUND;
 };
 
 /// A variable that a token names.
@@ -215,11 +304,26 @@ struct Found {
 	std::uint64_t key = 0;
 };
 
-/// The functions that share one name.
-struct Namesakes {
-	std::uint32_t inner = NOT_FOUND;
-	std::uint32_t inner_count = 0;
-	bool in_script = false;
+/// What a call runs.
+struct Callee {
+	/// A function of the script, or `NOT_FOUND`.
+	std::uint32_t function = NOT_FOUND;
+	/// Whether it is the engine's: the class it is made on is known, and has it from the engine.
+	bool engine = false;
+	/// Whether every class that could have it was seen, down to the engine's.
+	bool known = false;
+};
+
+/// What is found of whether a step rests on the time alone.
+struct TimeStep {
+	/// The name number of the variable that is stepped, or `NOT_FOUND`.
+	std::uint32_t target = NOT_FOUND;
+	bool has_delta = false;
+	std::uint32_t tokens_left = MOST_STEP_TOKENS;
+	/// The locals already followed, by name number.
+	std::vector<std::uint32_t> followed;
+	/// The members it rests on, which nothing but the script's setup may write.
+	std::vector<std::uint64_t> members;
 };
 
 /// `part` as a percentage of `whole`, or NAN of nothing.
@@ -277,6 +381,7 @@ public:
 	void read() {
 		intern_names();
 		match_brackets();
+		number_classes();
 		read_declarations();
 		infer_members();
 		const std::uint32_t count = static_cast<std::uint32_t>(bodies_.size());
@@ -284,6 +389,7 @@ public:
 			read_function(index);
 		}
 		link_called_loops();
+		drop_steered_steps();
 		find_per_frame();
 	}
 
@@ -303,6 +409,8 @@ private:
 		/// What it runs over (`loop_key`), or `NOT_FOUND`.
 		std::uint32_t key = NOT_FOUND;
 		bool writes_node = false;
+		/// Whether a `break` or a `continue` in it has been read.
+		bool exits = false;
 	};
 
 	struct OpenScope {
@@ -325,6 +433,13 @@ private:
 		std::uint32_t event = 0;
 		std::uint32_t function = 0;
 		std::uint32_t key = 0;
+	};
+
+	/// A step that rests on the time alone where no other function but the script's setup writes `members`.
+	struct PendingStep {
+		std::uint32_t event = 0;
+		std::uint32_t function = 0;
+		std::vector<std::uint64_t> members;
 	};
 
 	// The tokens.
@@ -378,12 +493,14 @@ private:
 		return is_before(at, 1, first, ".") && is_before(at, 2, first, "self") && !is_before(at, 3, first, ".");
 	}
 
-	/// Finds the bracket that each one opens or closes, or `NOT_FOUND`.
+	/// Finds the bracket that each one opens or closes, or `NOT_FOUND`, and the one that each token is in.
 	void match_brackets() {
 		matches_.assign(tokens_.size(), NOT_FOUND);
+		inside_.assign(tokens_.size(), NOT_FOUND);
 		std::vector<std::uint32_t> open;
 		const std::uint32_t count = static_cast<std::uint32_t>(tokens_.size());
 		for (std::uint32_t at = 0; at < count; ++at) {
+			inside_[at] = open.empty() ? NOT_FOUND : open.back();
 			if (opens_bracket(token(at))) {
 				open.push_back(at);
 			} else if (closes_bracket(token(at)) && !open.empty()) {
@@ -396,11 +513,27 @@ private:
 
 	// The types.
 
+	/// The type that the word `name` stands for, an inner class of the script known for what it is.
+	Type class_named(std::string_view name) const {
+		Type type = type_named(name);
+		if (type.kind == TypeKind::SCRIPT) {
+			const auto inner = classes_.find(name);
+			type.owner = inner != classes_.end() ? inner->second : 0U;
+		}
+		return type;
+	}
+
 	/// The type of the class written at `at`: `Node`, `Outer.Inner`, or an enumeration of an engine's class.
 	Type class_written(std::uint32_t at, std::uint32_t end) const {
-		const Type type = is_name(at, end) ? type_named(token(at).text) : Type{};
-		return type.kind == TypeKind::ENGINE && is_at(at + 1, end, ".") ? Type{ TypeKind::VALUE, 0, false, false } :
-																		  type;
+		Type type = is_name(at, end) ? class_named(token(at).text) : Type{};
+		if (is_at(at + 1, end, ".")) {
+			if (type.kind == TypeKind::ENGINE) {
+				return A_VALUE;
+			}
+			// Something inside that class, and not the class itself.
+			type.owner = 0;
+		}
+		return type;
 	}
 
 	/// The type written from the token `at`, in tokens that end at `end`: a class's, `Array[Node]` or
@@ -428,41 +561,116 @@ private:
 	Type member_type(const Type &on, std::uint32_t name, bool called) const {
 		const std::string_view text = token(name).text;
 		if (on.elements) {
-			return called && is_one_of(ELEMENT_METHODS, text) ? element_of(on, false) : Type{};
+			return called ? container_result(on, text) : Type{};
+		}
+		if (on.kind == TypeKind::VALUE) {
+			if (called && is_one_of(LIST_GIVING, text)) {
+				return ANY_CONTAINER;
+			}
+			return !called || (is_value_method(text) && !is_one_of(OBJECT_GIVING, text)) ? A_VALUE : Type{};
 		}
 		if (called && text == "new") {
 			return on;
+		}
+		if (on.kind == TypeKind::SCRIPT && on.owner != 0) {
+			return inner_member_type(on.owner, name, called);
 		}
 		if (on.kind != TypeKind::ENGINE) {
 			return Type{};
 		}
 		const std::optional<EngineResult> result = engine_result(on.engine, text);
-		return result.has_value() ? Type{ TypeKind::ENGINE, result->type, result->elements, false } : Type{};
+		if (!result.has_value()) {
+			return Type{};
+		}
+		if (result->gives == EngineGives::OBJECT) {
+			return Type{ TypeKind::ENGINE, result->type, result->elements, false, 0 };
+		}
+		if (result->gives == EngineGives::ANYTHING) {
+			return ANY_CONTAINER;
+		}
+		return result->elements ? VALUE_ARRAY : A_VALUE;
+	}
+
+	/// The type of what the method `name` of the container `on` gives.
+	static Type container_result(const Type &on, std::string_view name) {
+		if (is_one_of(ELEMENT_METHODS, name)) {
+			return element_of(on, false);
+		}
+		if (is_one_of(SAME_CONTAINER, name)) {
+			return on;
+		}
+		if (name == "values") {
+			return Type{ on.kind, on.engine, true, false, on.owner };
+		}
+		if (name == "keys" || name == "map") {
+			return ANY_CONTAINER;
+		}
+		// A packed array gives values alone.
+		const bool value = is_one_of(CONTAINER_FACTS, name) || (on.kind == TypeKind::VALUE && is_value_method(name));
+		return value ? A_VALUE : Type{};
+	}
+
+	/// The type of what the method or the property at `name` gives on an object of the script's class at `owner`.
+	Type inner_member_type(std::uint32_t owner, std::uint32_t name, bool called) const {
+		for (std::size_t link = 0; link < MOST_LINKS; ++link) {
+			const std::uint64_t key = pair_key(owner, ids_[name]);
+			if (called) {
+				const auto function = by_owner_.find(key);
+				if (function != by_owner_.end()) {
+					return returns_[function->second];
+				}
+			} else {
+				const auto member = members_.find(key);
+				if (member != members_.end()) {
+					return variable_type(member->second);
+				}
+			}
+			const Type &base = bases_[owner];
+			if (base.is_object_of(TypeKind::ENGINE)) {
+				return member_type(base, name, called);
+			}
+			if (!base.is_object_of(TypeKind::SCRIPT) || base.owner == 0) {
+				break;
+			}
+			owner = base.owner;
+		}
+		return Type{};
 	}
 
 	/// The type of the word at `at`, which starts a chain or follows its `self.`; `called` where it is a call.
 	Type word_type(std::uint32_t at, std::uint32_t first, bool called) const {
 		const std::string_view text = token(at).text;
 		if (called) {
-			const std::uint32_t callee = callee_of(at, first);
-			if (callee != NOT_FOUND) {
-				return returns_[callee];
+			const Callee callee = own_callee(at, first);
+			if (callee.function != NOT_FOUND) {
+				return returns_[callee.function];
 			}
-			if (is_value_type(text) || is_one_of(NUMBER_TYPES, text)) {
-				return Type{ TypeKind::VALUE, 0, false, false };
+			if (!is_before(at, 1, first, ".")) {
+				if (is_value_type(text) || is_one_of(NUMBER_TYPES, text)) {
+					return type_named(text);
+				}
+				if (text == "range") {
+					return VALUE_ARRAY;
+				}
+				if (is_maths_function(text) || (is_general_function(text) && !is_one_of(ANY_GIVING, text))) {
+					return A_VALUE;
+				}
 			}
 			return member_type(bases_[owner_], at, true);
 		}
 		const Found found = find(at, first);
 		if (found.variable != nullptr) {
-			return found.variable->type;
+			return variable_type(*found.variable);
+		}
+		if (text == "true" || text == "false") {
+			return A_VALUE;
 		}
 		const Type inherited = member_type(bases_[owner_], at, false);
-		if (inherited.kind != TypeKind::UNKNOWN || is_own(at, first)) {
+		if (inherited.kind != TypeKind::UNKNOWN || inherited.elements || is_own(at, first)) {
 			return inherited;
 		}
 		// A class, or an autoload: another script's object.
-		return text.front() >= 'A' && text.front() <= 'Z' ? type_named(text) : Type{};
+		return starts_with_capital(text) ? class_named(text) : Type{};
 	}
 
 	/// Where the chain of members, calls and indices that ends with the token `last` starts, no earlier than `first`,
@@ -498,7 +706,7 @@ private:
 			type = type_named("Node");
 			++at;
 		} else if (start.kind == TokenKind::STRING || start.kind == TokenKind::NUMBER) {
-			type.kind = TypeKind::VALUE;
+			type = A_VALUE;
 			++at;
 		} else if (opens_bracket(start)) {
 			if (matches_[at] == NOT_FOUND) {
@@ -507,7 +715,7 @@ private:
 			if (start.is("(")) {
 				type = type_of(at + 1, matches_[at], nested + 1);
 			} else {
-				type.kind = TypeKind::VALUE;
+				type = type_named(start.is("[") ? "Array" : "Dictionary");
 			}
 			at = past_brackets(at, end);
 		} else if (is_name(at, end)) {
@@ -535,7 +743,8 @@ private:
 		return type;
 	}
 
-	/// The type of the value of the tokens from `first` up to `end`: a chain's, or the one that its last `as` names.
+	/// The type of the value of the tokens from `first` up to `end`: a chain's, the one that its last `as` names, or that
+	/// of what its operators give.
 	Type type_of(std::uint32_t first, std::uint32_t end, std::size_t nested = 0) const {
 		if (first >= end || nested > MOST_NESTED) {
 			return Type{};
@@ -544,16 +753,48 @@ private:
 			return chain_type(first, end, nested);
 		}
 		std::uint32_t cast = NOT_FOUND;
+		bool value = false;
+		bool adds = false;
 		for (std::uint32_t at = first; at < end; ++at) {
-			if (opens_bracket(token(at)) && matches_[at] != NOT_FOUND) {
+			const Token &here = token(at);
+			if (opens_bracket(here) && matches_[at] != NOT_FOUND) {
 				at = matches_[at];
 			} else if (is_keyword(at, end, "as")) {
 				cast = at + 1;
-			} else if (token(at).kind == TokenKind::KEYWORD) {
-				return Type{};
+			} else if (here.kind == TokenKind::KEYWORD) {
+				if (!is_one_of(VALUE_KEYWORDS, here.text)) {
+					return Type{};
+				}
+				value = true;
+			} else if (here.kind == TokenKind::OPERATOR) {
+				value = value || is_one_of(VALUE_OPERATORS, here.text);
+				adds = adds || here.is("+");
 			}
 		}
+		if (value) {
+			return A_VALUE;
+		}
+		if (adds) {
+			return sum_type(first, end, nested);
+		}
 		return cast == NOT_FOUND ? Type{} : type_written(cast, end);
+	}
+
+	/// The type of the sum of the tokens from `first` up to `end`, whose only operators outside brackets are `+`: a
+	/// value where a part of it is known for one, else what may be an array of anything.
+	Type sum_type(std::uint32_t first, std::uint32_t end, std::size_t nested) const {
+		std::uint32_t start = first;
+		for (std::uint32_t at = first; at < end; ++at) {
+			if (opens_bracket(token(at)) && matches_[at] != NOT_FOUND) {
+				at = matches_[at];
+			} else if (token(at).is("+")) {
+				if (type_of(start, at, nested + 1).is_object_of(TypeKind::VALUE)) {
+					return A_VALUE;
+				}
+				start = at + 1;
+			}
+		}
+		return type_of(start, end, nested + 1).is_object_of(TypeKind::VALUE) ? A_VALUE : ANY_CONTAINER;
 	}
 
 	/// The type of what the member at `name` is read, written or called on, in a statement from `first`.
@@ -579,6 +820,30 @@ private:
 		}
 		locals_.resize(known.size());
 		assigned_.resize(known.size());
+	}
+
+	/// Gives each inner class its owner number, in the order that `read_declarations` meets them, by its name: 0 for a
+	/// name that two of them have.
+	void number_classes() {
+		std::uint32_t owner = 0;
+		const std::uint32_t count = static_cast<std::uint32_t>(statements_.size());
+		for (std::uint32_t index = 0; index < count;) {
+			const Statement &statement = statements_[index];
+			std::uint32_t head = head_of(statement);
+			if (is_keyword(head, statement.end, "static")) {
+				++head;
+			}
+			if (is_keyword(head, statement.end, "class") && is_name(head + 1, statement.end)) {
+				++owner;
+				const auto known = classes_.try_emplace(token(head + 1).text, owner);
+				if (!known.second) {
+					known.first->second = 0;
+				}
+				++index;
+			} else {
+				index = std::max(statement.block_end, index + 1);
+			}
+		}
 	}
 
 	/// The declaration whose name is at `name`, in a statement or a parameter that ends at `end`.
@@ -665,7 +930,8 @@ private:
 			} else if (is_name(head + 1, statement.end) &&
 					(is_keyword(head, statement.end, "var") || is_keyword(head, statement.end, "const"))) {
 				const std::uint32_t id = ids_[head + 1];
-				const Variable variable = variable_at(head, statement.end).variable;
+				Variable variable = variable_at(head, statement.end).variable;
+				variable.accessor = statement.opens_block || has_accessor(head + 2, statement.end);
 				members_.insert_or_assign(pair_key(owner, id), variable);
 				if (infers(head + 1, statement.end, variable.constant)) {
 					inferred_.push_back(InferredMember{ pair_key(owner, id), owner, head + 1, statement.end });
@@ -677,6 +943,19 @@ private:
 			// The rest of the block is a function's body, or a property's accessors.
 			index = std::max(statement.block_end, index + 1);
 		}
+	}
+
+	/// Whether the tokens from `at` up to `end`, of a member's declaration, give it a `set` or a `get`.
+	bool has_accessor(std::uint32_t at, std::uint32_t end) const {
+		for (; at < end; ++at) {
+			if (opens_bracket(token(at)) && matches_[at] != NOT_FOUND) {
+				at = matches_[at];
+			} else if ((token(at).is("set") || token(at).is("get")) && (token(at - 1).is(":") || token(at - 1).is(",")) &&
+					(is_at(at + 1, end, "=") || is_at(at + 1, end, "(") || is_at(at + 1, end, ":"))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/// Sets `base` to the class that the tokens from `at` say a class extends, where they do.
@@ -739,12 +1018,8 @@ private:
 		returns_.push_back(type_written(arrow + 1, header.end));
 		bodies_.push_back(Body{ statement, owner });
 		by_owner_.try_emplace(pair_key(owner, ids_[name]), index);
-		Namesakes &namesakes = by_name_[ids_[name]];
-		if (owner == 0) {
-			namesakes.in_script = true;
-		} else {
-			namesakes.inner = index;
-			++namesakes.inner_count;
+		if (token(name).is("_init")) {
+			init_id_ = ids_[name];
 		}
 	}
 
@@ -755,6 +1030,8 @@ private:
 		owner_ = bodies_[index].owner;
 		draws_ = out_.functions_[index].name == "_draw";
 		node_written_ = false;
+		returned_ = false;
+		unbased_ = 0;
 		const std::uint32_t header = bodies_[index].statement;
 		const std::uint32_t end = statements_[header].block_end;
 		declare_parameters(head_of(statements_[header]), statements_[header].end);
@@ -766,6 +1043,8 @@ private:
 					assigned = Assigned{ function_, 0 };
 				}
 				++assigned.count;
+			} else if (assignment.op != NOT_FOUND) {
+				++unbased_;
 			}
 		}
 		for (std::uint32_t at = header + 1; at < end; ++at) {
@@ -785,12 +1064,16 @@ private:
 		open_scopes_.clear();
 	}
 
-	void declare(std::uint32_t name, const Variable &variable, LocalKind kind, bool in_loop) {
+	/// Declares the local at `name`, whose value is of the tokens from `value` up to `value_end`.
+	void declare(std::uint32_t name, const Variable &variable, LocalKind kind, bool in_loop,
+			std::uint32_t value = NOT_FOUND, std::uint32_t value_end = NOT_FOUND) {
 		Local local;
 		local.variable = variable;
 		local.function = function_;
 		local.kind = kind;
 		local.in_loop = in_loop;
+		local.value = value;
+		local.value_end = value_end;
 		locals_[ids_[name]] = local;
 	}
 
@@ -863,6 +1146,12 @@ private:
 		return out;
 	}
 
+	/// The property at `at` of an object, in the statement from `first`: not a part of a value, a call or a variable.
+	bool is_property(std::uint32_t at, std::uint32_t first, std::uint32_t end) const {
+		return is_name(at, end) && is_before(at, 1, first, ".") && !is_own(at, first) && !is_at(at + 1, end, "(") &&
+				!is_one_of(VALUE_PARTS, token(at).text);
+	}
+
 	Assignment assignment_of(const Statement &statement) const {
 		Assignment out;
 		if (statement.continuation) {
@@ -874,6 +1163,9 @@ private:
 		std::uint32_t depth = 0;
 		for (std::uint32_t at = head; at < end; ++at) {
 			const Token &here = token(at);
+			if (depth == 0 && out.member == NOT_FOUND && is_property(at, head, end)) {
+				out.member = at;
+			}
 			if (opens_bracket(here)) {
 				out.indexed = out.indexed || (depth == 0 && here.is("[") && out.property == NOT_FOUND);
 				++depth;
@@ -932,19 +1224,23 @@ private:
 			from = read_for(statement, head, loop);
 		} else if (is_keyword(head, end, "while")) {
 			add_loop(statement, head + 1);
-			open_loops_.push_back(OpenLoop{ statement.block_end, NOT_FOUND, false });
+			open_loops_.push_back(OpenLoop{ statement.block_end, NOT_FOUND, false, false });
 		} else if ((is_keyword(head, end, "var") || is_keyword(head, end, "const")) && is_name(head + 1, end)) {
 			declared = head + 1;
 			Declaration declaration = variable_at(head, end);
 			if (infers(declared, end, declaration.variable.constant)) {
 				declaration.variable.type = inferred_type(declared, end);
 			}
-			declare(declared, declaration.variable, LocalKind::LOCAL, !open_loops_.empty());
+			declare(declared, declaration.variable, LocalKind::LOCAL, !open_loops_.empty(), declaration.value, end);
 			if (declaration.variable.typed_container) {
 				typed_value = declaration.value;
 			}
 		} else if (is_keyword(head, end, "return") && head + 1 < end) {
 			add_event(Event::RETURN_VALUE, statement.line);
+			const Type &returned = returns_[function_];
+			if (returned.elements && returned.kind != TypeKind::UNKNOWN) {
+				typed_value = head + 1;
+			}
 		}
 
 		const Assignment assignment = assignment_of(statement);
@@ -953,10 +1249,11 @@ private:
 			if (found.variable != nullptr && found.variable->typed_container) {
 				typed_value = assignment.op + 1;
 			}
+		} else if (assignment.member != NOT_FOUND) {
+			// The property of another object may have a type.
+			typed_value = assignment.op + 1;
 		}
-		if (steps_time(head, end, assignment)) {
-			add_event(Event::TIME_STEP, statement.line);
-		}
+		read_time_step(statement, head, assignment);
 		scan(statement, from, declared, typed_value, assignment);
 
 		if (is_for) {
@@ -968,6 +1265,7 @@ private:
 	}
 
 	void add_loop(const Statement &statement, std::uint32_t iterated) {
+		add_event(Event::LOOP, statement.line);
 		ScriptLoop loop;
 		loop.lines = LineRange{ statement.line, statements_[statement.block_end - 1].last_line };
 		loop.function = function_;
@@ -1007,7 +1305,7 @@ private:
 				}
 				variable.type = element_of(type_of(from, end), true);
 			}
-			declare(head + 1, variable, LocalKind::LOOP, true);
+			declare(head + 1, variable, LocalKind::LOOP, true, from, end);
 		}
 		if (loop.key != NOT_FOUND) {
 			const auto open = open_keys_.find(loop.key);
@@ -1043,8 +1341,8 @@ private:
 		return { start, end };
 	}
 
-	/// A number for what a `for` runs over, the same for the same words (`Mark::NESTED_SAME`), or `NOT_FOUND` where it
-	/// is a number.
+	/// A number for what a `for` runs over, the same for the same words of the same variables (`Mark::NESTED_SAME`), or
+	/// `NOT_FOUND` where the script does not show that it is a container or the size of one.
 	std::uint32_t loop_key(std::uint32_t first, std::uint32_t end) {
 		if (is_at(first, end, "range") && is_at(first + 1, end, "(") && token(end - 1).is(")")) {
 			std::tie(first, end) = range_end(first + 2, end - 1);
@@ -1052,35 +1350,32 @@ private:
 		if (end >= first + 3 && token(end - 1).is("1") && token(end - 2).is("-")) {
 			end -= 2;
 		}
+		// Only what holds elements has a `len`.
+		bool holds = false;
 		if (is_at(first, end, "len") && is_at(first + 1, end, "(") && token(end - 1).is(")")) {
 			first += 2;
 			--end;
+			holds = true;
 		}
 		if (end >= first + 5 && token(end - 1).is(")") && token(end - 2).is("(") && token(end - 4).is(".") &&
 				(token(end - 3).is("size") || token(end - 3).is("keys") || token(end - 3).is("values"))) {
 			end -= 4;
 		}
+		if (first >= end || !(holds || type_of(first, end).elements)) {
+			return NOT_FOUND;
+		}
 		if (is_at(first, end, "self") && is_at(first + 1, end, ".")) {
 			first += 2;
 		}
-		if (first >= end) {
-			return NOT_FOUND;
-		}
-		if (first + 1 == end) {
-			if (token(first).kind == TokenKind::NUMBER) {
-				return NOT_FOUND;
-			}
-			if (is_name(first, end)) {
-				const Found found = find(first, first);
-				if (found.variable != nullptr && found.variable->constant && found.variable->number) {
-					return NOT_FOUND;
-				}
-			}
-		}
-		std::string words;
+		std::string words = std::to_string(owner_);
 		for (std::uint32_t at = first; at < end; ++at) {
-			words += token(at).text;
 			words += ' ';
+			words += token(at).text;
+			if (is_mention(at, first, end)) {
+				// Two variables of one name are not the same list.
+				words += '#';
+				words += std::to_string(find(at, first).key);
+			}
 		}
 		const std::uint32_t next = static_cast<std::uint32_t>(loop_keys_.size());
 		return loop_keys_.try_emplace(std::move(words), next).first->second;
@@ -1088,8 +1383,7 @@ private:
 
 	/// The amount that the `=` of `assignment` adds to what it writes to, or takes from it, and that alone but for a
 	/// wrap around it: the places of its tokens, both `NOT_FOUND` where the value is anything else.
-	std::pair<std::uint32_t, std::uint32_t> added_amount(
-			std::uint32_t head, std::uint32_t end, const Assignment &assignment) const {
+	std::pair<std::uint32_t, std::uint32_t> added_amount(std::uint32_t end, const Assignment &assignment) const {
 		constexpr std::pair<std::uint32_t, std::uint32_t> NONE{ NOT_FOUND, NOT_FOUND };
 		std::uint32_t at = assignment.op + 1;
 		if (is_name(at, end) && is_one_of(WRAPS, token(at).text) && is_at(at + 1, end, "(") &&
@@ -1102,12 +1396,6 @@ private:
 					++depth;
 				} else if (closes_bracket(token(end))) {
 					depth -= depth > 0 ? 1U : 0U;
-				}
-			}
-			// A range that names what is written depends on more than the time.
-			for (std::uint32_t rest = end; rest < closing; ++rest) {
-				if (is_mention(rest, head, closing) && ids_[rest] == ids_[assignment.base]) {
-					return NONE;
 				}
 			}
 		}
@@ -1125,54 +1413,176 @@ private:
 		return { at + 1, end };
 	}
 
-	/// Whether the statement steps a value that is a function of time (`Mark::TIME_STEPPED`).
-	bool steps_time(std::uint32_t head, std::uint32_t end, const Assignment &assignment) const {
-		std::uint32_t from = NOT_FOUND;
-		if (assignment.op != NOT_FOUND) {
-			const Token &op = token(assignment.op);
-			const bool sets = op.is("=");
-			if (!sets && !op.is("+=") && !op.is("-=")) {
-				return false;
-			}
-			if (assignment.base == NOT_FOUND ? sets : assigned_[ids_[assignment.base]].count != 1) {
-				return false;
-			}
-			from = assignment.op + 1;
-			if (sets) {
-				std::tie(from, end) = added_amount(head, end, assignment);
-			}
-		} else if (head < end && token(head).kind != TokenKind::KEYWORD) {
-			for (std::uint32_t at = head; at < end && from == NOT_FOUND; ++at) {
-				if (is_name(at, end) && is_at(at + 1, end, "(") && is_one_of(STEPPING_METHODS, token(at).text)) {
-					from = at + 2;
-				}
-			}
-		}
-		if (from == NOT_FOUND) {
+	/// Whether the statement runs each time that its function does, or once for each element of its loops: in no other
+	/// block, and with nothing before it that may leave.
+	bool is_certain(const Statement &statement) const {
+		if (returned_ ||
+				std::any_of(open_loops_.begin(), open_loops_.end(), [](const OpenLoop &loop) { return loop.exits; })) {
 			return false;
 		}
-		bool has_delta = false;
-		for (std::uint32_t at = from; at < end; ++at) {
-			if (is_keyword(at, end, "if")) {
+		const std::uint32_t header = bodies_[function_].statement;
+		std::uint32_t parent = statement.parent;
+		while (parent != header) {
+			if (parent == NO_STATEMENT || !is_keyword(head_of(statements_[parent]), statements_[parent].end, "for")) {
 				return false;
 			}
-			if (!is_name(at, end)) {
+			parent = statements_[parent].parent;
+		}
+		return true;
+	}
+
+	/// Counts the statement where it steps a value that is a function of time (`Mark::TIME_STEPPED`), once the rest of
+	/// the script has nothing against it (`drop_steered_steps`).
+	void read_time_step(const Statement &statement, std::uint32_t head, const Assignment &assignment) {
+		TimeStep step;
+		if (!is_certain(statement) || !steps_time(head, statement.end, assignment, step)) {
+			return;
+		}
+		pending_steps_.push_back(PendingStep{
+				static_cast<std::uint32_t>(out_.events_.size()), function_, std::move(step.members) });
+		add_event(Event::TIME_STEP, statement.line);
+	}
+
+	/// Whether the statement steps a value by an amount that rests on the time alone, as far as its function shows.
+	/// `step` takes the members it rests on.
+	bool steps_time(std::uint32_t head, std::uint32_t end, const Assignment &assignment, TimeStep &step) const {
+		if (assignment.op != NOT_FOUND) {
+			return assigns_step(head, end, assignment, step);
+		}
+		if (head >= end || token(head).kind == TokenKind::KEYWORD) {
+			return false;
+		}
+		for (std::uint32_t at = head; at < end; ++at) {
+			if (!is_name(at, end) || !is_at(at + 1, end, "(") || !is_one_of(STEPPING_METHODS, token(at).text)) {
 				continue;
 			}
-			const std::uint32_t id = ids_[at];
-			if (token(at).is("get_process_delta_time") || token(at).is("get_physics_process_delta_time")) {
-				has_delta = true;
-			} else if (is_mention(at, from, end)) {
-				if (assigned_[id].function == function_) {
-					// What is written itself, or another variable that the function changes.
+			if (!callee_of(at, head).engine) {
+				return false;
+			}
+			if (is_before(at, 1, head, ".") && !is_own(at, head)) {
+				const std::uint32_t start = chain_start(at - 2, head);
+				if (start == NOT_FOUND || !is_name(start, end)) {
 					return false;
 				}
-				if (locals_[id].function == function_ && locals_[id].delta) {
-					has_delta = true;
+				const bool own = token(start).is("self") && is_at(start + 1, end, ".");
+				step.target = ids_[own ? start + 2 : start];
+			}
+			return rests_on_time(at + 2, past_brackets(at + 1, end) - 1, step) && step.has_delta;
+		}
+		return false;
+	}
+
+	/// `steps_time` for an assignment.
+	bool assigns_step(std::uint32_t head, std::uint32_t end, const Assignment &assignment, TimeStep &step) const {
+		const Token &op = token(assignment.op);
+		const bool sets = op.is("=");
+		if (!sets && !op.is("+=") && !op.is("-=")) {
+			return false;
+		}
+		if (assignment.base == NOT_FOUND) {
+			// `$Wheel.rotation.y += delta`, where nothing else that starts with no variable is assigned.
+			return !sets && unbased_ == 1 && rests_on_time(assignment.op + 1, end, step) && step.has_delta;
+		}
+		step.target = ids_[assignment.base];
+		if (assigned_[step.target].count != 1) {
+			return false;
+		}
+		const Found found = find(assignment.base, head);
+		if (found.local != nullptr) {
+			// A local of its own starts afresh each time; one that stands for an object does not.
+			if (!assignment.foreign) {
+				return false;
+			}
+		} else if (found.variable != nullptr) {
+			step.members.push_back(found.key);
+		} else if (!bases_[owner_].is_object_of(TypeKind::ENGINE)) {
+			// The script that it extends may set it too.
+			return false;
+		}
+		std::uint32_t from = assignment.op + 1;
+		std::uint32_t last = end;
+		if (sets) {
+			std::tie(from, last) = added_amount(end, assignment);
+			// Past the amount is the range that a wrap keeps it in.
+			if (from == NOT_FOUND || !rests_on_time(last, end, step)) {
+				return false;
+			}
+			step.has_delta = false;
+		}
+		return rests_on_time(from, last, step) && step.has_delta;
+	}
+
+	/// Whether nothing in the tokens from `first` up to `end` says that they rest on more than the time and what the
+	/// script's setup made: not on what is stepped, nor on a local whose value does, nor on another object, a node's
+	/// place, or a call that may read either. `step` takes what it finds.
+	bool rests_on_time(std::uint32_t first, std::uint32_t end, TimeStep &step) const {
+		for (std::uint32_t at = first; at < end; ++at) {
+			if (step.tokens_left == 0) {
+				return false;
+			}
+			--step.tokens_left;
+			const Token &here = token(at);
+			if (here.kind == TokenKind::KEYWORD || here.kind == TokenKind::NODE_PATH) {
+				return false;
+			}
+			if (here.kind != TokenKind::NAME || (here.is("self") && is_at(at + 1, end, "."))) {
+				continue;
+			}
+			if (is_at(at + 1, end, "(")) {
+				if (here.is("get_process_delta_time") || here.is("get_physics_process_delta_time")) {
+					step.has_delta = true;
+				} else if (!is_steady_call(at, first)) {
+					return false;
 				}
+			} else if (!is_mention(at, first, end)) {
+				if (!starts_with_capital(here.text) && !receiver_type(at, first).is_value()) {
+					return false;
+				}
+			} else if (!is_steady_variable(at, first, step)) {
+				return false;
 			}
 		}
-		return has_delta;
+		return true;
+	}
+
+	/// Whether the call at `at` gives the same for the same arguments: a maths function's, a constructor's or a value's.
+	bool is_steady_call(std::uint32_t at, std::uint32_t first) const {
+		const std::string_view name = token(at).text;
+		if (is_before(at, 1, first, ".")) {
+			return !is_own(at, first) && is_value_method(name) && name != "pick_random" && !is_one_of(DISPATCHES, name) &&
+					!is_one_of(ELEMENT_DISPATCHES, name) && receiver_type(at, first).is_value();
+		}
+		return own_callee(at, first).function == NOT_FOUND &&
+				(is_maths_function(name) || is_value_type(name) || is_one_of(NUMBER_TYPES, name) || name == "len" ||
+						name == "range");
+	}
+
+	/// Whether the variable at `at` rests on the time alone (`rests_on_time`).
+	bool is_steady_variable(std::uint32_t at, std::uint32_t first, TimeStep &step) const {
+		const std::uint32_t id = ids_[at];
+		if (id == step.target || assigned_[id].function == function_) {
+			return false;
+		}
+		const Found found = find(at, first);
+		if (found.variable == nullptr) {
+			// A constant or a class; any other name is a variable of what it extends, which may change.
+			return starts_with_capital(token(at).text);
+		}
+		if (found.local == nullptr) {
+			if (!found.variable->constant) {
+				step.members.push_back(found.key);
+			}
+			return !found.variable->accessor;
+		}
+		if (found.local->delta) {
+			step.has_delta = true;
+			return true;
+		}
+		if (std::find(step.followed.begin(), step.followed.end(), id) != step.followed.end()) {
+			return true;
+		}
+		step.followed.push_back(id);
+		return found.local->value != NOT_FOUND && rests_on_time(found.local->value, found.local->value_end, step);
 	}
 
 	/// Counts what the statement's tokens from `from` hold.
@@ -1188,11 +1598,7 @@ private:
 				add_event(Event::NODE_LOOKUP, here.line);
 				add_event(Event::ENGINE_CALL, here.line);
 			} else if (here.kind == TokenKind::KEYWORD) {
-				if (here.is("if") || here.is("elif")) {
-					add_event(Event::BRANCH, here.line);
-				} else if (here.is("func")) {
-					declare_parameters(at, end);
-				}
+				read_keyword(at, end);
 			} else if (here.kind == TokenKind::NAME) {
 				if (here.is(SCOPE_CLASS) && is_at(at + 1, end, ".") && is_at(at + 3, end, "(")) {
 					const std::uint32_t past = past_brackets(at + 3, end);
@@ -1205,6 +1611,8 @@ private:
 					}
 				} else if (is_mention(at, first, end)) {
 					read_mention(at, first, end, at == declared, assignment);
+				} else {
+					read_property(at, first, assignment);
 				}
 			} else if (here.kind == TokenKind::OPERATOR) {
 				if (at == assignment.op) {
@@ -1222,18 +1630,53 @@ private:
 		}
 	}
 
-	/// Adds a use of the variable `found`, which the token at `at` names.
-	void add_use(const Found &found, std::uint32_t at, Access access) {
+	void read_keyword(std::uint32_t at, std::uint32_t end) {
+		const Token &here = token(at);
+		if (here.is("if") || here.is("elif")) {
+			add_event(Event::BRANCH, here.line);
+		} else if (here.is("func")) {
+			declare_parameters(at, end);
+		} else if (here.is("return") || here.is("await")) {
+			returned_ = true;
+		} else if ((here.is("break") || here.is("continue")) && !open_loops_.empty()) {
+			open_loops_.back().exits = true;
+		}
+	}
+
+	/// Adds a use of the variable `found`, which the token at `at` names. `handed` says that the caller holds what it
+	/// changes.
+	void add_use(const Found &found, std::uint32_t at, Access access, bool handed = false) {
 		const bool local = found.local != nullptr;
+		out_.uses_.push_back(StaticRead::Use{ found.key, token(at).line, function_, access, local,
+				handed || (!local && !token(at).text.starts_with('_')) });
+	}
+
+	/// Adds a write, which other scripts may read, of the name at `at` that is not a variable of this class.
+	void add_outside_write(std::uint32_t at) {
 		out_.uses_.push_back(StaticRead::Use{
-				found.key, token(at).line, function_, access, local, !local && !token(at).text.starts_with('_') });
+				OUTSIDE_KEY | pair_key(owner_, ids_[at]), token(at).line, function_, Access::WRITE, false, true });
 	}
 
 	void read_mention(std::uint32_t at, std::uint32_t first, std::uint32_t end, bool declared,
 			const Assignment &assignment) {
+		if (!declared && is_at(at + 1, end, "=") && at + 1 != assignment.op) {
+			return; // A key of a dictionary: `{ ant = 1 }`.
+		}
 		const Found found = find(at, first);
-		if (found.variable == nullptr || found.variable->constant) {
+		if (found.variable == nullptr) {
+			// A class or a constant starts with a capital; any other name is the engine's or the script's that this
+			// one extends.
+			const std::string_view text = token(at).text;
+			if (!starts_with_capital(text) && !is_one_of(NO_VARIABLES, text)) {
+				add_event(Event::ACCESS, token(at).line);
+			}
 			return;
+		}
+		if (found.variable->constant) {
+			return;
+		}
+		if (found.variable->accessor) {
+			add_unread(at, first);
 		}
 		if (found.variable->untyped && !open_loops_.empty()) {
 			add_event(Event::UNTYPED_USE, token(at).line);
@@ -1241,18 +1684,46 @@ private:
 		if (found.local != nullptr && found.local->kind == LocalKind::LOOP) {
 			return;
 		}
-		const bool target = at == assignment.base && !assignment.foreign;
+		// A property of a value (`rect.size`) is a part of its variable.
+		const bool target = at == assignment.base &&
+				(!assignment.foreign || variable_type(*found.variable).is_object_of(TypeKind::VALUE));
 		const bool calls = is_at(at + 1, end, ".") && is_name(at + 2, end) && is_at(at + 3, end, "(");
-		const bool changes = calls &&
+		// An engine's method of such a name changes no container.
+		const bool changes = calls && !variable_type(*found.variable).is_object_of(TypeKind::ENGINE) &&
 				(is_one_of(GROWING_METHODS, token(at + 2).text) || is_one_of(CHANGING_METHODS, token(at + 2).text));
 		if (declared || target || changes) {
-			add_use(found, at, Access::WRITE);
+			const bool handed = found.local != nullptr && found.local->kind == LocalKind::PARAMETER &&
+					(changes || is_at(at + 1, end, "["));
+			add_use(found, at, Access::WRITE, handed);
 		} else if (calls && is_one_of(PAINTING_CALLS, token(at + 2).text)) {
 			add_use(found, at, Access::PAINT);
 		}
 		if (!declared && !changes && !(target && token(assignment.op).is("="))) {
 			add_use(found, at, Access::READ);
 		}
+	}
+
+	/// Counts a read or a write of the property at `at` of another object, the engine's or what may be. A constant, a
+	/// part of a value and a variable that an inner class of this script declares are none; one of those that runs
+	/// code of its own is an unread call.
+	void read_property(std::uint32_t at, std::uint32_t first, const Assignment &assignment) {
+		if (at == assignment.property || starts_with_capital(token(at).text)) {
+			return; // `read_assignment` counts the first.
+		}
+		const Type on = receiver_type(at, first);
+		if (on.is_value()) {
+			return;
+		}
+		if (on.is_object_of(TypeKind::SCRIPT) && on.owner != 0) {
+			const auto member = members_.find(pair_key(on.owner, ids_[at]));
+			if (member != members_.end()) {
+				if (member->second.accessor) {
+					add_unread(at, first);
+				}
+				return;
+			}
+		}
+		add_event(Event::ACCESS, token(at).line);
 	}
 
 	/// Whether the variable at `at` stands for one element, so that a write to its node is a node for each element
@@ -1271,31 +1742,64 @@ private:
 		}
 	}
 
-	/// Counts an assignment to the member at `name` as a call into the engine where what it is on has `setter`, or as
-	/// what may be one.
-	void add_engine_write(std::uint32_t name, std::uint32_t first, std::string_view setter) {
-		const Type on = receiver_type(name, first);
+	/// Counts an assignment to the member at `name`, on an object of the type `on`, as a call into the engine where that
+	/// has `setter`, or as what may be one; true for the first.
+	bool add_engine_write(std::uint32_t name, const Type &on, std::string_view setter) {
+		if (on.is_value()) {
+			return false;
+		}
 		const bool has_it = on.is_object_of(TypeKind::ENGINE) && engine_class_has(on.engine, setter);
 		add_event(has_it ? Event::ENGINE_CALL : Event::NAMED_WRITE, token(name).line);
+		return has_it;
 	}
 
-	/// Counts an assignment's write to a node or to a `MultiMesh`'s buffer; true for the second.
+	/// Counts an assignment's write to a node, to a `MultiMesh`'s buffer or to what this script does not declare; true
+	/// for the second.
 	bool read_assignment(std::uint32_t first, const Assignment &assignment) {
 		const std::uint32_t line = token(assignment.op).line;
 		if (assignment.property != NOT_FOUND) {
-			add_engine_write(
-					assignment.property, first, std::string(SETTER) + std::string(token(assignment.property).text));
-			if (assignment.indexed || (assignment.base != NOT_FOUND && is_element(assignment.base, first))) {
+			const bool placed = add_engine_write(assignment.property, receiver_type(assignment.property, first),
+					std::string(SETTER) + std::string(token(assignment.property).text));
+			if (placed &&
+					(assignment.indexed || (assignment.base != NOT_FOUND && is_element(assignment.base, first)))) {
 				add_node_write(line);
 			}
 		}
+		if (assignment.member != NOT_FOUND) {
+			const Type on = receiver_type(assignment.member, first);
+			if (!on.is_value() && !on.is_object_of(TypeKind::ENGINE)) {
+				// Whoever else holds the object may read it.
+				add_outside_write(assignment.member);
+			}
+		} else if (assignment.base != NOT_FOUND && find(assignment.base, first).variable == nullptr) {
+			add_outside_write(assignment.base);
+		}
 		if (is_before(assignment.op, 1, first, "buffer") && is_before(assignment.op, 2, first, ".") &&
-				!member_names_.contains(ids_[assignment.op - 1])) {
-			add_engine_write(assignment.op - 1, first, "set_buffer");
+				is_multimesh(receiver_type(assignment.op - 1, first))) {
+			add_event(Event::ENGINE_CALL, line);
 			add_event(Event::INSTANCE_BUFFER, line);
 			return true;
 		}
 		return false;
+	}
+
+	static bool is_multimesh(const Type &on) {
+		return on.is_object_of(TypeKind::ENGINE) && engine_class("MultiMesh") == on.engine;
+	}
+
+	/// Whether the array or the dictionary written at `at` is a whole argument of a call whose parameter may have a
+	/// type, which would be the literal's too.
+	bool is_given_away(std::uint32_t at, std::uint32_t first) const {
+		const std::uint32_t open = inside_[at];
+		if (open == NOT_FOUND || open <= first || !token(open).is("(") || (at != open + 1 && !token(at - 1).is(",")) ||
+				!is_name(open - 1, open)) {
+			return false;
+		}
+		const std::string_view name = token(open - 1).text;
+		if (is_before(open - 1, 1, first, ".")) {
+			return !receiver_type(open - 1, first).is_value();
+		}
+		return !is_value_type(name) && !is_maths_function(name) && !is_general_function(name);
 	}
 
 	void read_operator(std::uint32_t at, std::uint32_t first, std::uint32_t end, std::uint32_t typed_value,
@@ -1304,7 +1808,7 @@ private:
 		const bool after_operand = at > first && ends_operand(token(at - 1));
 		const bool before_text = at + 1 < end && token(at + 1).kind == TokenKind::STRING;
 		if (here.is("[") || here.is("{")) {
-			if (!after_operand && !is_arm_ && at != typed_value) {
+			if (!after_operand && !is_arm_ && at != typed_value && !is_given_away(at, first)) {
 				add_event(Event::CONTAINER, here.line);
 			}
 		} else if (at == assignment.op) {
@@ -1324,22 +1828,53 @@ private:
 		}
 	}
 
-	/// The script's function that the call at `at` runs, or `NOT_FOUND`.
-	std::uint32_t callee_of(std::uint32_t at, std::uint32_t first) const {
-		const auto namesakes = by_name_.find(ids_[at]);
-		if (namesakes == by_name_.end()) {
-			return NOT_FOUND;
-		}
-		if (!is_before(at, 1, first, ".") || is_own(at, first)) {
-			auto own = by_owner_.find(pair_key(owner_, ids_[at]));
-			if (own == by_owner_.end()) {
-				own = by_owner_.find(pair_key(0, ids_[at]));
+	/// What a call of the name numbered `id`, which is `name`, runs on an object of the script's class at `owner`: the
+	/// first that has it of that class and those it extends.
+	Callee callee_in(std::uint32_t owner, std::uint32_t id, std::string_view name) const {
+		for (std::size_t link = 0; link < MOST_LINKS; ++link) {
+			const auto function = by_owner_.find(pair_key(owner, id));
+			if (function != by_owner_.end()) {
+				return Callee{ function->second, false, true };
 			}
-			return own != by_owner_.end() ? own->second : NOT_FOUND;
+			const Type &base = bases_[owner];
+			if (base.is_object_of(TypeKind::ENGINE)) {
+				return Callee{ NOT_FOUND, engine_class_has(base.engine, name), true };
+			}
+			if (!base.is_object_of(TypeKind::SCRIPT) || base.owner == 0) {
+				break;
+			}
+			owner = base.owner;
 		}
-		const Namesakes &found = namesakes->second;
-		const bool certain = !found.in_script && found.inner_count == 1 && !is_before(at, 2, first, "super");
-		return certain ? found.inner : NOT_FOUND;
+		return Callee{};
+	}
+
+	/// What the call at `at`, made on the script itself, runs. An inner class sees the functions of the script too.
+	Callee own_callee(std::uint32_t at, std::uint32_t first) const {
+		const Callee callee = callee_in(owner_, ids_[at], token(at).text);
+		if (callee.function != NOT_FOUND || callee.engine || owner_ == 0 || is_before(at, 1, first, ".")) {
+			return callee;
+		}
+		const auto outer = by_owner_.find(pair_key(0, ids_[at]));
+		return outer != by_owner_.end() ? Callee{ outer->second, false, true } : callee;
+	}
+
+	/// What the call at `at` runs on an object of the type `on`.
+	Callee callee_on(const Type &on, std::uint32_t at) const {
+		if (on.is_object_of(TypeKind::ENGINE)) {
+			return Callee{ NOT_FOUND, engine_class_has(on.engine, token(at).text), true };
+		}
+		if (on.is_object_of(TypeKind::SCRIPT) && on.owner != 0) {
+			return callee_in(on.owner, ids_[at], token(at).text);
+		}
+		return Callee{};
+	}
+
+	/// What the call at `at` runs, as far as the script shows the class it is made on.
+	Callee callee_of(std::uint32_t at, std::uint32_t first) const {
+		if (!is_before(at, 1, first, ".") || is_own(at, first)) {
+			return own_callee(at, first);
+		}
+		return callee_on(is_before(at, 2, first, "super") ? bases_[owner_] : receiver_type(at, first), at);
 	}
 
 	void add_call(std::uint32_t callee, std::uint32_t line) {
@@ -1367,67 +1902,96 @@ private:
 		const std::string_view name = token(at).text;
 		const std::uint32_t line = token(at).line;
 		const bool member = is_before(at, 1, first, ".");
-		const bool upward = member && is_before(at, 2, first, "super");
 		const bool own = !member || is_own(at, first);
-		const Type on = own || upward ? Type{} : receiver_type(at, first);
-		const bool has_it = on.is_object_of(TypeKind::ENGINE) && engine_class_has(on.engine, name);
-		const std::uint32_t callee = has_it || on.is_value() ? NOT_FOUND : callee_of(at, first);
-		if (callee != NOT_FOUND) {
-			add_call(callee, line);
+		if (name == "super") {
+			add_unread(at, first);
+			return false;
+		}
+		Type on;
+		if (!own) {
+			on = is_before(at, 2, first, "super") ? bases_[owner_] : receiver_type(at, first);
+		}
+		const Callee callee = own ? own_callee(at, first) : callee_on(on, at);
+		if (callee.function != NOT_FOUND) {
+			add_call(callee.function, line);
 			add_event(Event::OTHER_CALL, line);
 			return false;
 		}
-		const bool engine = is_engine_method(name);
-		if (name == "super" || (upward && !engine)) {
+		if (is_one_of(DISPATCHES, name)) {
+			if (gives_result(at, end)) {
+				add_event(Event::EMIT, line);
+			}
 			add_unread(at, first);
 			return false;
 		}
-		if (member) {
-			if (name == "new" || name == "duplicate" || name == "instantiate") {
-				add_event(Event::ALLOCATION, line);
-			}
-			// Where the object is of another script's class, a name that the engine or a value has says nothing.
-			const bool on_script = on.is_object_of(TypeKind::SCRIPT) && name != "new";
-			if (!has_it && !on_script) {
-				if (read_value_call(at, first, end)) {
-					return false;
-				}
-				if (on.is_value()) {
-					add_event(Event::OTHER_CALL, line);
-					return false;
-				}
-			}
-			if (at >= first + 2 && places_node(name) &&
-					(token(at - 2).is("]") || (is_mention(at - 2, first, end) && is_element(at - 2, first)))) {
-				add_node_write(line);
-			}
-			if (on_script || !engine) {
-				add_unread(at, first);
-				return false;
-			}
-		} else if (read_global_call(name, line)) {
-			return false;
-		} else if (!engine) {
-			add_unread(at, first);
+		if (member && name == "new") {
+			read_new(on, at, first);
 			return false;
 		}
-		if (own || upward || has_it) {
-			add_event(Event::ENGINE_CALL, line);
-		} else {
-			add_unread(at, first, Event::NAMED_CALL);
+		if (on.is_value()) {
+			read_value_call(at, first, end);
+			return false;
+		}
+		if (!member && read_global_call(name, line)) {
+			return false;
+		}
+		if (!callee.engine) {
+			// On an object of no known class, or of a class that this script does not show, a name says nothing.
+			add_unread(at, first, is_engine_method(name) ? Event::NAMED_CALL : Event::UNREAD_CALL);
+			return false;
+		}
+		add_event(Event::ENGINE_CALL, line);
+		if (!own && places_node(name) &&
+				(token(at - 2).is("]") || (is_mention(at - 2, first, end) && is_element(at - 2, first)))) {
+			add_node_write(line);
 		}
 		if (is_one_of(LOOKUPS, name)) {
 			add_event(Event::NODE_LOOKUP, line);
 		} else if (is_one_of(PIXEL_CALLS, name)) {
 			add_event(Event::PIXEL, line);
+		} else if (name == "duplicate" || name == "instantiate") {
+			add_event(Event::ALLOCATION, line);
 		} else if (is_one_of(INSTANCE_SETTERS, name)) {
 			add_event(Event::INSTANCE, line);
 			return true;
-		} else if (is_one_of(INSTANCE_BUFFERS, name)) {
+		} else if (is_one_of(INSTANCE_BUFFERS, name) && (name.starts_with("multimesh_") || is_multimesh(on))) {
 			add_event(Event::INSTANCE_BUFFER, line);
 			return true;
 		}
 		return false;
+	}
+
+	/// Whether the call at `at` is an `emit` or an `emit_signal` that gives the signal a value.
+	bool gives_result(std::uint32_t at, std::uint32_t end) const {
+		if (token(at).is("emit")) {
+			return !is_at(at + 2, end, ")");
+		}
+		if (!token(at).is("emit_signal")) {
+			return false;
+		}
+		const std::uint32_t past = past_brackets(at + 1, end);
+		for (std::uint32_t inner = at + 2; inner < past; ++inner) {
+			if (token(inner).is(",") && inside_[inner] == at + 1) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/// Counts the `new` at `at` of the class `on`: it runs the `_init` of a script's class.
+	void read_new(const Type &on, std::uint32_t at, std::uint32_t first) {
+		const std::uint32_t line = token(at).line;
+		add_event(Event::ALLOCATION, line);
+		const bool inner = on.is_object_of(TypeKind::SCRIPT) && on.owner != 0;
+		const Callee made = inner ? callee_in(on.owner, init_id_, "_init") : Callee{};
+		if (made.function != NOT_FOUND) {
+			add_call(made.function, line);
+		}
+		if (made.known || on.is_object_of(TypeKind::ENGINE)) {
+			add_event(Event::OTHER_CALL, line);
+		} else {
+			add_unread(at, first);
+		}
 	}
 
 	/// Counts a call of a global function or a constructor; false for any other.
@@ -1436,8 +2000,7 @@ private:
 			add_event(Event::ARITHMETIC, line);
 			return true;
 		}
-		const bool constructs = (name.front() >= 'A' && name.front() <= 'Z') || is_one_of(NUMBER_TYPES, name);
-		if (!constructs && !is_general_function(name)) {
+		if (!is_value_type(name) && !is_one_of(NUMBER_TYPES, name) && !is_general_function(name)) {
 			return false;
 		}
 		add_event(Event::OTHER_CALL, line);
@@ -1449,27 +2012,24 @@ private:
 		return true;
 	}
 
-	/// Counts a call of `new`, or of a built-in value's method, whose name is at `at`; false for any other.
-	bool read_value_call(std::uint32_t at, std::uint32_t first, std::uint32_t end) {
+	/// Counts a call of the method at `at` on a built-in value. One that runs a callable for each element is an unread
+	/// call.
+	void read_value_call(std::uint32_t at, std::uint32_t first, std::uint32_t end) {
 		const std::string_view name = token(at).text;
 		const std::uint32_t line = token(at).line;
-		const bool has_receiver = at >= first + 2;
-		const bool on_type = has_receiver && is_value_type(token(at - 2).text);
-		if (name != "new" && !on_type && !is_value_method(name)) {
-			return false;
+		if (is_one_of(ELEMENT_DISPATCHES, name)) {
+			add_unread(at, first);
+			return;
 		}
 		add_event(Event::OTHER_CALL, line);
 		if (is_one_of(TEXT_METHODS, name)) {
 			add_event(Event::STRING, line);
-		} else if (name == "emit") {
-			add_event(Event::EMIT, line);
-		} else if (is_one_of(GROWING_METHODS, name) && has_receiver && is_mention(at - 2, first, end)) {
+		} else if (is_one_of(GROWING_METHODS, name) && is_mention(at - 2, first, end)) {
 			const Found found = find(at - 2, first);
 			if (found.variable != nullptr && found.variable->container) {
 				add_event(Event::CONTAINER, line);
 			}
 		}
-		return true;
 	}
 
 	/// Whether a method of this name moves, turns or shows the node it is called on.
@@ -1551,6 +2111,38 @@ private:
 		}
 	}
 
+	/// Takes back each step that rests on a member which the script writes elsewhere than in its setup: more than the
+	/// time says what it is.
+	void drop_steered_steps() {
+		if (pending_steps_.empty()) {
+			return;
+		}
+		/// The functions past the setup that write a member: the first, and whether there is another.
+		struct Writers {
+			std::uint32_t function = 0;
+			bool several = false;
+		};
+		std::unordered_map<std::uint64_t, Writers> written;
+		for (const StaticRead::Use &use : out_.uses_) {
+			if (use.access == Access::WRITE && !is_one_of(SETUP_FUNCTIONS, out_.functions_[use.function].name)) {
+				Writers &writers = written.try_emplace(use.variable, Writers{ use.function, false }).first->second;
+				writers.several = writers.several || writers.function != use.function;
+			}
+		}
+		for (const PendingStep &step : pending_steps_) {
+			const bool steered =
+					std::any_of(step.members.begin(), step.members.end(), [&written, &step](std::uint64_t member) {
+						const auto writers = written.find(member);
+						// The step's own function writes what it steps.
+						return writers != written.end() &&
+								(writers->second.several || writers->second.function != step.function);
+					});
+			if (steered) {
+				out_.events_[step.event].event = Event::NONE;
+			}
+		}
+	}
+
 	void find_per_frame() {
 		reach_from_roots(true, &ScriptFunction::in_physics_step);
 		reach_from_roots(false, &ScriptFunction::in_process_step);
@@ -1583,6 +2175,12 @@ private:
 	std::vector<std::uint32_t> ids_;
 	/// Each bracket's other one, `NOT_FOUND` for a token that is not one or has none.
 	std::vector<std::uint32_t> matches_;
+	/// The innermost bracket open at each token, `NOT_FOUND` for none.
+	std::vector<std::uint32_t> inside_;
+	/// The owner number of each inner class, by its name.
+	std::unordered_map<std::string_view, std::uint32_t> classes_;
+	/// The name number of `_init`, where a class of the script has one.
+	std::uint32_t init_id_ = NOT_FOUND;
 	/// The members and constants, by class and name.
 	std::unordered_map<std::uint64_t, Variable> members_;
 	/// Every member's name, whatever its class.
@@ -1593,17 +2191,21 @@ private:
 	std::vector<Type> bases_;
 	std::vector<InferredMember> inferred_;
 	std::unordered_map<std::uint64_t, std::uint32_t> by_owner_;
-	std::unordered_map<std::uint32_t, Namesakes> by_name_;
 	std::unordered_map<std::string, std::uint32_t> loop_keys_;
 	/// The loops that wait for every call to be known, and each (callee, loop key) that a call was made under.
 	std::vector<PendingLoop> pending_;
 	std::unordered_set<std::uint64_t> called_under_;
+	std::vector<PendingStep> pending_steps_;
 
 	// The function being read.
 	std::uint32_t function_ = 0;
 	std::uint32_t owner_ = 0;
 	bool draws_ = false;
 	bool node_written_ = false;
+	/// Whether what was read of it so far may have left it, or waited.
+	bool returned_ = false;
+	/// How many of its assignments start with no variable.
+	std::uint32_t unbased_ = 0;
 	/// Whether the statement being read is an arm of a `match`, whose brackets are patterns.
 	bool is_arm_ = false;
 	/// By name number.
@@ -1807,8 +2409,9 @@ Marks StaticRead::marks_of(const Path &path) const {
 	set(Mark::UNTYPED_IN_LOOP, looped(Event::UNTYPED_USE));
 	set(Mark::VARIANT_CONTAINERS, all(Event::CONTAINER));
 	set(Mark::STRING_BUILDING, all(Event::STRING));
-	set(Mark::ENGINE_CALLS_IN_LOOP,
-			looped(Event::ENGINE_CALL) + looped(Event::NAMED_CALL) + looped(Event::NAMED_WRITE));
+	set(Mark::ENGINE_CALLS_IN_LOOP, looped(Event::ENGINE_CALL));
+	set(Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP,
+			looped(Event::NAMED_CALL) + looped(Event::NAMED_WRITE) + looped(Event::ACCESS));
 	set(Mark::ENGINE_CALL_SHARE, share_of(Event::ENGINE_CALL));
 	set(Mark::NODE_LOOKUPS, all(Event::NODE_LOOKUP));
 	set(Mark::NESTED_SAME, all(Event::NESTED_SAME));
@@ -1823,6 +2426,7 @@ Marks StaticRead::marks_of(const Path &path) const {
 	set(Mark::NODE_PER_ELEMENT, looped(Event::NODE_WRITE));
 	set(Mark::UNREAD_CALLS, all(Event::UNREAD_CALL) + all(Event::NAMED_CALL));
 	set(Mark::PUBLIC_RESULTS, static_cast<double>(results_shared(path)));
+	set(Mark::LOOPS, all(Event::LOOP));
 	return marks;
 }
 

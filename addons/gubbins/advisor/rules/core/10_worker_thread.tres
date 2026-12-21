@@ -2,7 +2,7 @@
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
 when = "static.instance_writes > 0 or static.pixel_loop > 0"
-reason = "The result goes to the drawing, and a shader takes this work off the CPU whole."
+reason = "The result goes to the drawing, so weigh a shader first."
 
 [resource]
 id = "REWRITE-SCRIPT-WORKER-THREAD"
@@ -10,7 +10,7 @@ version = 1
 title = &"Move it to a worker thread"
 target = 1
 step = 9
-when = "static.arithmetic_share + static.branch_share >= 60 and static.engine_calls_in_loop == 0 and static.unread_calls == 0 and hot.elements >= 10000"
+when = "static.arithmetic_share + static.branch_share >= 60 and static.engine_calls_in_loop == 0 and static.possible_engine_calls_in_loop == 0 and static.unread_calls == 0 and hot.elements >= 10000"
 confidence = "0.5 - 0.05 * min(1, static.cpu_reads_result)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
 why = "It is work on plain data over {hot.elements} elements, with no engine call in its loops. Run it with the WorkerThreadPool, and use the result a frame later."

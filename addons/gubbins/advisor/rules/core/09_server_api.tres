@@ -2,7 +2,7 @@
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
 when = "hot.unseen >= 50"
-reason = "{hot.unseen} of its calls are for objects out of sight. Skip those calls first, then measure again."
+reason = "{hot.unseen} of its calls that name an object are for one out of sight. Skip those calls first, then measure again."
 
 [resource]
 id = "REWRITE-SCRIPT-SERVER-API"
@@ -13,5 +13,5 @@ step = 8
 when = "static.node_per_element > 0 and (hot.calls >= 500 or hot.elements >= 500)"
 confidence = "0.5"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
-why = "It places a node for each of many elements. Use a MultiMeshInstance3D, or the RenderingServer or PhysicsServer3D directly, so the elements are not nodes."
+why = "It sets the place or the look of a node for each of many elements. Use a MultiMeshInstance3D, or the RenderingServer or PhysicsServer3D directly, so the elements are not nodes."
 guidance_id = &"guide.advisor.script_fix"

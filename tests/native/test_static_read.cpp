@@ -6,7 +6,9 @@
 // sample project no longer showing the marks that its verdict needs; another script's method taken for the engine's, or
 // not named; an object's class not known where the script says it, or a call that only shares an engine method's name
 // counted in the engine's share; a hot path that takes in the work of a scope inside it; a step towards a target taken
-// for a function of the time; and a result that other scripts may read not counted.
+// for a function of the time, in one statement or in several; a result that other scripts may read not counted; and a
+// name taken for what it stands for where the script does not say it: an engine's call in a script that extends another,
+// a value's method on what may be an object, a call that runs any code, and a grid's side for a list.
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -44,9 +46,11 @@ double whole(std::string_view source, Mark mark) {
 	return StaticRead::of(source).marks(WHOLE)[mark];
 }
 
-/// The mark over the body of a function with these parameters, each line of it indented once more.
-double in_function(std::string_view parameters, std::string_view body, Mark mark) {
-	std::string source = "func f(" + std::string(parameters) + "):\n\t";
+/// The mark over the body of a function of a Node2D with these parameters, each line of it indented once more, after
+/// the lines `members`.
+double in_function(std::string_view parameters, std::string_view body, Mark mark, std::string_view members = "") {
+	std::string source =
+			"extends Node2D\n" + std::string(members) + "func f(" + std::string(parameters) + "):\n\t";
 	for (const char character : body) {
 		source += character;
 		if (character == '\n') {
@@ -75,7 +79,7 @@ TEST_CASE("each mark has one name of its own, which finds it again") {
 }
 
 TEST_CASE("functions have their lines, their class and whether they run every frame") {
-	const StaticRead read = StaticRead::of("extends Node\n"
+	const StaticRead read = StaticRead::of("extends Node; var other: Inner\n"
 										   "func _ready():\n"
 										   "\tnever()\n"
 										   "func _process(delta):\n"
@@ -97,8 +101,7 @@ TEST_CASE("functions have their lines, their class and whether they run every fr
 	CHECK(read.functions()[1].lines.last == 6);
 	CHECK(read.functions()[2].name == "live");
 	CHECK(read.functions()[2].owner == "Inner");
-	// `live` is one inner class's alone, so a call on any object is followed; `never` is the script's own,
-	// so one is not.
+	// `other` is an `Inner`, which has a `live` and no `never`.
 	CHECK(read.functions()[2].per_frame);
 	CHECK(read.functions()[3].per_frame);
 	CHECK_FALSE(read.functions()[3].per_frame_root);
@@ -234,6 +237,11 @@ TEST_CASE("variant_containers counts plain containers built and grown, in a loop
 	CHECK(in_function("b: Dictionary", "b.merge(Dictionary())", mark) == 2);
 	CHECK(in_function("ant", "match ant:\n\t[1, 2]:\n\t\tpass", mark) == 0);
 	CHECK(in_function("ant", "ant.b[0](c[1])", mark) == 0);
+	// What takes the literal may give it a type; a constructor or a print does not.
+	CHECK(whole("func f() -> Array[int]:\n\treturn [1]\n", mark) == 0);
+	CHECK(whole("func f():\n\treturn [1]\n", mark) == 1);
+	CHECK(in_function("ant", "ant.points = [1]\nant.bee(1, [2])\ncat([3])", mark) == 0);
+	CHECK(in_function("ant", "print([1])", mark) == 1);
 }
 
 TEST_CASE("string_building counts formats, joins and conversions, and no arithmetic") {
@@ -244,19 +252,25 @@ TEST_CASE("string_building counts formats, joins and conversions, and no arithme
 	CHECK(in_function("a: String", "a += b\na += \"c\"", mark) == 2);
 	CHECK(in_function("a: int", "a += b", mark) == 0);
 	CHECK(in_function("a", "b(str(a), \", \".join(a), \"{0}\".format(a), String.num(a))", mark) == 4);
+	CHECK(in_function("a: String", "a.repeat(2)", mark) == 1);
+	// A script or the engine has methods of those names too.
+	CHECK(in_function("a", "a.join(b)\na.repeat(2)", mark) == 0);
+	CHECK(in_function("a: Array[Enemy]", "a[0].format(b)", mark) == 0);
 }
 
-TEST_CASE("engine_calls_in_loop counts the calls whose body the script does not show") {
+TEST_CASE("engine_calls_in_loop counts the calls that the script shows to be the engine's") {
 	const Mark mark = Mark::ENGINE_CALLS_IN_LOOP;
-	CHECK(in_function("a", "for i in 3:\n\ta.show()\n\tadd_child(a)\n\t$Ant/B.hide()", mark) == 4);
+	CHECK(in_function("a: Node2D", "for i in 3:\n\ta.show()\n\tadd_child(a)\n\t$Ant/B.queue_free()", mark) == 4);
 	// Values, constructors, global functions, the script's own functions and the scopes are not the engine's.
-	CHECK(in_function("a", "for i in 3:\n\ta.length()\n\tb = Vector3(sqrt(i), int(i), 0)\n\tf(range(3))\n\tsuper.g()\n"
-						   "\tGubbinsScope.elements(a.show())",
+	CHECK(in_function("a: Vector3", "for i in 3:\n\ta.length()\n\tb = Vector3(sqrt(i), int(i), 0)\n\tf(range(3))\n"
+									"\tsuper.g()\n\tGubbinsScope.elements(a.show())",
 				  mark) == 0);
-	CHECK(in_function("a", "a.show()", mark) == 0);
+	CHECK(in_function("a: Node2D", "a.show()", mark) == 0);
 	// A node's transform property is a call into the engine, unless the script has a variable of that name.
-	CHECK(in_function("a", "for i in 3:\n\ta.position.x = 1\n\ta.speed = 1", mark) == 1);
+	CHECK(in_function("a: Node2D", "for i in 3:\n\ta.position.x = 1\n\ta.speed = 1", mark) == 1);
 	CHECK(whole("class Ant:\n\tvar position: int\nfunc f(a: Ant):\n\tfor i in 3:\n\t\ta.position = 1\n", mark) == 0);
+	// A rectangle has a position, and no part in the engine.
+	CHECK(in_function("a: Rect2", "for i in 3:\n\ta.position = b", mark) == 0);
 }
 
 TEST_CASE("the engine's methods are in order, each once, so that each is found") {
@@ -282,7 +296,8 @@ TEST_CASE("a call of another script's code is an unread call, and no engine call
 	CHECK(in_function(nodes, body, Mark::ENGINE_CALL_SHARE) == doctest::Approx(100.0 / 3.0));
 	// A function of the script it extends, and `super`; but not an engine's, a value's or the script's own.
 	CHECK(in_function("ant", "forage(ant)\nsuper()\nsuper.forage()\nsuper.queue_free()", Mark::UNREAD_CALLS) == 3);
-	CHECK(in_function("ant", "f(ant)\nant.append(sqrt(2))\nadd_child(ant)\nAnt.new()", Mark::UNREAD_CALLS) == 0);
+	CHECK(in_function("ant: Array", "f(ant)\nant.append(sqrt(2))\nadd_child(ant)\nTimer.new()", Mark::UNREAD_CALLS) ==
+			0);
 	// The script has a `think` of its own, but the call is another object's.
 	CHECK(whole("func f(ant):\n\tant.think()\nfunc think():\n\tpass\n", Mark::UNREAD_CALLS) == 1);
 	CHECK(whole("func f(ant):\n\tself.think()\nfunc think():\n\tpass\n", Mark::UNREAD_CALLS) == 0);
@@ -307,7 +322,16 @@ TEST_CASE("the engine's API gives a class its methods, its bases' and what they 
 	REQUIRE(children.has_value());
 	CHECK(children->type == engine_class("Node"));
 	CHECK(children->elements);
-	CHECK_FALSE(engine_result(*instance, "position").has_value());
+	const auto position = engine_result(*instance, "position");
+	REQUIRE(position.has_value());
+	CHECK(position->gives == gubbins::advisor::EngineGives::VALUE);
+	CHECK_FALSE(position->elements);
+	const auto groups = engine_result(*instance, "get_groups");
+	REQUIRE(groups.has_value());
+	CHECK(groups->gives == gubbins::advisor::EngineGives::VALUE);
+	CHECK(groups->elements);
+	CHECK_FALSE(engine_result(*instance, "get_meta").has_value()); // a Variant
+	CHECK_FALSE(engine_result(*instance, "queue_free").has_value()); // nothing
 	CHECK(engine_class("PhysicsServer3D").has_value());
 	CHECK_FALSE(engine_class("Enemy").has_value());
 	CHECK_FALSE(engine_class("").has_value());
@@ -323,8 +347,10 @@ TEST_CASE("a call is the engine's where the script says that the engine has it")
 		return engine;
 	};
 	// By the script itself, by a class of the engine, and by a declared, an inferred and a given type.
-	CHECK(of_engine("", "queue_redraw()"));
-	CHECK(of_engine("", "self.queue_redraw()"));
+	CHECK(of_engine("extends Node2D\n", "queue_redraw()"));
+	CHECK(of_engine("extends Node2D\n", "self.queue_redraw()"));
+	CHECK(of_engine("extends Node2D\n", "super.queue_redraw()"));
+	CHECK(of_engine("class_name A extends Node2D\n", "queue_redraw()"));
 	CHECK(of_engine("", "RenderingServer.free_rid(a)"));
 	CHECK(of_engine("var a: ImageTexture\n", "a.update(b)"));
 	CHECK(of_engine("var a: ImageTexture\n", "self.a.update(b)"));
@@ -350,22 +376,116 @@ TEST_CASE("a call is the engine's where the script says that the engine has it")
 	CHECK_FALSE(of_engine("var a = Timer.new()\n", "a.start()"));
 	CHECK_FALSE(of_engine("var a: Array = []\n", "a[0].step()"));
 	CHECK_FALSE(of_engine("var a: Timer\n", "a.owner.b.step()"));
+	// By the script itself where it extends another script, or a class that has no such method: that one may have its
+	// own.
+	CHECK_FALSE(of_engine("extends Enemy\n", "queue_redraw()"));
+	CHECK_FALSE(of_engine("extends Enemy\n", "self.queue_redraw()"));
+	CHECK_FALSE(of_engine("extends Enemy\n", "super.queue_redraw()"));
+	CHECK_FALSE(of_engine("extends \"res://enemy.gd\"\n", "queue_redraw()"));
+	CHECK_FALSE(of_engine("extends Node\n", "queue_redraw()"));
+	CHECK_FALSE(of_engine("", "queue_redraw()"));
 }
 
-TEST_CASE("a call that may be the engine's counts where it suggests a step, not in the engine's share") {
+TEST_CASE("a call that may be the engine's is no engine call, but says that there may be one") {
 	const std::string_view body = "for b in ant:\n\tb.update(1)\n\tb.position = c\n\tb.set_position(c)";
-	CHECK(in_function("ant", body, Mark::ENGINE_CALLS_IN_LOOP) == 3);
-	CHECK(in_function("ant", body, Mark::ENGINE_CALL_SHARE) == 0);
-	CHECK(in_function("ant", body, Mark::NODE_PER_ELEMENT) == 1);
-	CHECK(in_function("ant", body, Mark::UNREAD_CALLS) == 2);
-	// Known to be a script's, a call is none of the engine's; and a node's own transform is.
+	CHECK(in_function("ant, c", body, Mark::ENGINE_CALLS_IN_LOOP) == 0);
+	CHECK(in_function("ant, c", body, Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP) == 3);
+	CHECK(in_function("ant, c", body, Mark::ENGINE_CALL_SHARE) == 0);
+	CHECK(in_function("ant, c", body, Mark::NODE_PER_ELEMENT) == 0);
+	CHECK(in_function("ant, c", body, Mark::UNREAD_CALLS) == 2);
 	CHECK(in_function("ant: Array[Enemy]", "for b in ant:\n\tb.update(1)", Mark::ENGINE_CALLS_IN_LOOP) == 0);
 	CHECK(in_function("ant: Array[Node3D]", "for b in ant:\n\tb.position = c", Mark::ENGINE_CALL_SHARE) ==
 			doctest::Approx(100.0));
+	// Known or not, a property of an object may be the engine's; a part of a value and an inner class's variable are not.
+	const Mark possible = Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP;
+	CHECK(in_function("ant: Label, c", "for i in 3:\n\tant.text = c", possible) == 1);
+	CHECK(in_function("ant, c", "for i in 3:\n\tc = ant.health", possible) == 1);
+	CHECK(in_function("", "for i in 3:\n\tposition.x += 1.0", possible) == 1);
+	CHECK(in_function("ant: PackedVector3Array, c: Color", "for b in ant:\n\tc.r = b.x + Vector3.UP.y", possible) == 0);
+	CHECK(whole("class Ant:\n\tvar age := 0\nfunc f(ants: Array[Ant]):\n\tfor ant in ants:\n\t\tant.age += 1\n",
+				  possible) == 0);
+	CHECK(in_function("ant", "ant.health = 1", possible) == 0);
+}
+
+TEST_CASE("a call that runs what its name does not say is not read, whatever it is made on") {
+	const auto unread = [](std::string_view parameters, std::string_view body) {
+		CAPTURE(std::string(body));
+		CHECK(in_function(parameters, body, Mark::ENGINE_CALL_SHARE) == 0);
+		return in_function(parameters, body, Mark::UNREAD_CALLS);
+	};
+	for (const std::string_view body : { "call(&\"live\")", "self.callv(&\"live\", b)", "call_deferred(&\"live\")",
+				 "emit_signal(&\"died\")", "propagate_call(&\"live\")" }) {
+		CHECK(unread("", body) == 1);
+	}
+	CHECK(unread("ant: Node2D", "ant.call(&\"live\")") == 1);
+	CHECK(unread("ant: Node2D", "ant.propagate_call(&\"live\")") == 1);
+	CHECK(unread("ant: SceneTree", "ant.call_group(&\"ants\", &\"live\")") == 1);
+	CHECK(unread("ant: Callable", "ant.call()") == 1);
+	CHECK(unread("ant: Callable", "ant.call_deferred()") == 1);
+	CHECK(unread("ant: Signal", "ant.emit()") == 1);
+	CHECK(unread("ant: Button", "ant.pressed.emit()") == 1);
+	CHECK(unread("ant", "ant.call()") == 1);
+	// A container that runs a callable for its elements; its other methods run nothing.
+	CHECK(unread("ant: Array[int]", "ant.sort_custom(b)\nant.map(b)\nant.sort()") == 2);
+	// The script's own function of such a name is read.
+	CHECK(whole("func f():\n\temit()\nfunc emit():\n\tpass\n", Mark::UNREAD_CALLS) == 0);
+	// A signal is a result only where it is given one.
+	CHECK(in_function("ant: Signal", "ant.emit()", Mark::CPU_READS_RESULT) == 0);
+	CHECK(in_function("ant: Signal", "ant.emit(1)", Mark::CPU_READS_RESULT) == 1);
+	CHECK(in_function("", "emit_signal(&\"died\")", Mark::CPU_READS_RESULT) == 0);
+	CHECK(in_function("", "emit_signal(&\"died\", max(1, 2))", Mark::CPU_READS_RESULT) == 1);
+}
+
+TEST_CASE("a method of a value's name is a value's only where the script says so") {
+	const Mark mark = Mark::UNREAD_CALLS;
+	CHECK(in_function("ant", "ant.find(1)\nant.move_toward(b, 1)\nant.clear()", mark) == 3);
+	CHECK(in_function("ant: Enemy", "ant.move_toward(b, 1)", mark) == 1);
+	CHECK(in_function("ant: Array", "ant.find(1)\nant[0].normalized()", mark) == 1);
+	// Known by its type, by what gives it, and by an operator.
+	for (const std::string_view body : { "var b := Vector3(1, 2, 3)\nb.normalized()", "(ant - Vector2.ONE).length()",
+				 "position.distance_to(ant)", "global_position.direction_to(ant).angle()", "lerp(ant, ant, 0.5).length()",
+				 "var b := ant * 2.0\nb.length()", "var b := ant + ant\nb.length()", "for b in 3:\n\tstr(b).pad_zeros(2)",
+				 "get_viewport_rect().size.length()", "PackedVector2Array([ant])[0].length()", "[ant].size()",
+				 "for b in PackedVector2Array([ant]):\n\tb.length()", "var b = []\nb.size()" }) {
+		CAPTURE(std::string(body));
+		CHECK(in_function("ant: Vector2", body, mark) == 0);
+	}
+}
+
+TEST_CASE("a call on an object of an inner class is read there, and in what that extends") {
+	const std::string source = "class Bug extends Node2D:\n"
+							   "\tfunc _init():\n"
+							   "\t\tpass\n"
+							   "\tfunc live():\n"
+							   "\t\tif old:\n"
+							   "\t\t\tpass\n"
+							   "class Ant extends Bug:\n"
+							   "\tvar age := 0: set = grow\n"
+							   "\tvar size := Vector2.ZERO\n"
+							   "class Stray extends Enemy:\n"
+							   "\tpass\n"
+							   "func f(ant: Ant, stray: Stray, any):\n\t";
+	const auto marks = [&source](std::string_view body) {
+		return StaticRead::of(source + std::string(body) + "\n").marks(LineRange{ 12, 20 });
+	};
+	CHECK(marks("ant.live()")[Mark::BRANCH_SHARE] == doctest::Approx(50.0));
+	CHECK(marks("ant.live()")[Mark::UNREAD_CALLS] == 0);
+	CHECK(marks("ant.queue_redraw()")[Mark::ENGINE_CALL_SHARE] == doctest::Approx(100.0));
+	CHECK(marks("ant.size.length()")[Mark::UNREAD_CALLS] == 0);
+	CHECK(marks("Ant.new()")[Mark::UNREAD_CALLS] == 0);
+	// Another object's `live` is not known for this one.
+	CHECK(marks("any.live()")[Mark::BRANCH_SHARE] == 0);
+	CHECK(marks("any.live()")[Mark::UNREAD_CALLS] == 1);
+	CHECK(marks("stray.queue_redraw()")[Mark::UNREAD_CALLS] == 1);
+	CHECK(marks("Stray.new()")[Mark::UNREAD_CALLS] == 1);
+	CHECK(marks("Enemy.new()")[Mark::UNREAD_CALLS] == 1);
+	// A variable that runs code of its own as it is written.
+	CHECK(marks("ant.age = 1")[Mark::UNREAD_CALLS] == 1);
+	CHECK(whole("var ant := 0:\n\tset(value):\n\t\tant = value\nfunc f():\n\tant = 1\n", Mark::UNREAD_CALLS) == 1);
 }
 
 TEST_CASE("a cost scope's marks leave out the scopes inside it, with what only they call") {
-	const StaticRead read = StaticRead::of("var state := 0\n"
+	const StaticRead read = StaticRead::of("extends Node; var state := 0\n"
 										   "func _process(delta):\n"
 										   "\tGubbinsScope.begin(&\"outer\")\n"
 										   "\tfor a in 3:\n"
@@ -462,15 +582,23 @@ TEST_CASE("the shares are of the operations in the loops, or of all where there 
 
 TEST_CASE("node_lookups counts paths, unique names and searches of the tree") {
 	const std::string_view body = "get_node(a).b()\n%Name.c()\n$\"d e\".f()\na.find_child(\"g\")\nb = a % c";
-	CHECK(in_function("a", body, Mark::NODE_LOOKUPS) == 4);
+	CHECK(in_function("a: Node", body, Mark::NODE_LOOKUPS) == 4);
+	// A graph of the game may have a `get_node` too, and so may the script that this one extends.
+	CHECK(in_function("a", "a.get_node(1)", Mark::NODE_LOOKUPS) == 0);
+	CHECK(whole("extends Graph\nfunc f():\n\tget_node(1)\n", Mark::NODE_LOOKUPS) == 0);
 }
 
 TEST_CASE("nested_same counts a loop over what an enclosing loop runs over") {
 	const Mark mark = Mark::NESTED_SAME;
-	CHECK(in_function("ant", "for b in ant:\n\tfor c in ant:\n\t\tpass", mark) == 1);
-	CHECK(in_function("ant", "for b in ant.size() - 1:\n\tfor c in range(b + 1, len(ant)):\n\t\tpass", mark) == 1);
-	CHECK(in_function("ant", "for b in ant:\n\tpass\nfor c in ant:\n\tpass", mark) == 0);
-	CHECK(in_function("ant, dog", "for b in ant:\n\tfor c in dog:\n\t\tpass", mark) == 0);
+	CHECK(in_function("ant: Array", "for b in ant:\n\tfor c in ant:\n\t\tpass", mark) == 1);
+	CHECK(in_function("ant: Array", "for b in ant.size() - 1:\n\tfor c in range(b + 1, len(ant)):\n\t\tpass", mark) ==
+			1);
+	CHECK(in_function("ant: Array", "for b in ant:\n\tpass\nfor c in ant:\n\tpass", mark) == 0);
+	CHECK(in_function("ant: Array, dog: Array", "for b in ant:\n\tfor c in dog:\n\t\tpass", mark) == 0);
+	CHECK(in_function("", "for b in get_children():\n\tfor c in get_children():\n\t\tpass", mark) == 1);
+	// A grid's side may be a variable, and what has no type may be one.
+	CHECK(in_function("side: int", "for b in side:\n\tfor c in side:\n\t\tpass", mark) == 0);
+	CHECK(in_function("side", "for b in range(side):\n\tfor c in range(side):\n\t\tpass", mark) == 0);
 	CHECK(in_function("ant", "for b in 8:\n\tfor c in 8:\n\t\tpass", mark) == 0);
 	CHECK(whole("const MOST := 8\nfunc f():\n\tfor b in MOST:\n\t\tfor c in MOST:\n\t\t\tpass\n", mark) == 0);
 
@@ -485,46 +613,109 @@ TEST_CASE("nested_same counts a loop over what an enclosing loop runs over") {
 	CHECK(read.marks(LineRange{ 3, 4 })[mark] == 1);
 	CHECK(read.marks_of_lines(LineRange{ 3, 4 })[mark] == 0);
 	CHECK(read.marks(LineRange{ 6, 7 })[mark] == 0);
+	// Two lists of one name, the caller's and the callee's.
+	CHECK(whole("func f(ant: Array, dog: Array):\n\tfor b in ant:\n\t\tg(dog)\nfunc g(ant: Array):\n\tfor c in ant:\n"
+				"\t\tpass\n",
+				  mark) == 0);
 }
 
 TEST_CASE("time_stepped counts the steps of a value that is a function of time") {
 	const Mark mark = Mark::TIME_STEPPED;
-	CHECK(in_function("delta", "a += b * delta", mark) == 1);
-	CHECK(in_function("delta", "a[i].x -= delta", mark) == 1);
-	CHECK(in_function("delta", "a = fmod(a + delta, 1.0)", mark) == 1);
-	CHECK(in_function("delta, a", "a.rotate_y(delta)", mark) == 1);
-	CHECK(in_function("", "$A.rotation.y += get_process_delta_time()", mark) == 1);
-	CHECK(whole("func _process(step):\n\ta += step\n", mark) == 1);
+	const auto stepped = [](std::string_view parameters, std::string_view body) {
+		CAPTURE(std::string(body));
+		return in_function(parameters, body, Mark::TIME_STEPPED, "var a := 0.0\nvar b := 2.0\nvar way := []\n");
+	};
+	CHECK(stepped("delta", "a += b * delta") == 1);
+	CHECK(stepped("delta", "for i in 3:\n\tway[i].x -= delta") == 1);
+	CHECK(stepped("delta", "a = fmod(a + delta, 1.0)") == 1);
+	CHECK(stepped("delta, node: Node3D", "node.rotate_y(b * delta)") == 1);
+	CHECK(stepped("delta", "rotate(b * delta)") == 1);
+	CHECK(stepped("", "$A.rotation.y += get_process_delta_time()") == 1);
+	CHECK(whole("var a := 0.0\nfunc _process(step):\n\ta += step\n", mark) == 1);
 	// No delta; a rate that the function changes; a value it also sets; an amount that names the value.
-	CHECK(in_function("step", "a += step", mark) == 0);
-	CHECK(in_function("delta", "b *= 0.9\na += b * delta", mark) == 0);
-	CHECK(in_function("delta", "a -= delta\nif a < 0:\n\ta = 1", mark) == 0);
-	CHECK(in_function("delta", "a += a * delta", mark) == 0);
-	CHECK(in_function("delta", "a = b * delta", mark) == 0);
-	CHECK(in_function("delta", "a = a - b * delta", mark) == 1);
-	CHECK(in_function("delta", "self.a = wrapf(a + delta, 0.0, TAU)", mark) == 1);
-	CHECK(in_function("delta", "a[i].x = a[i].x + delta", mark) == 1);
+	CHECK(stepped("step", "a += step") == 0);
+	CHECK(stepped("delta", "b *= 0.9\na += b * delta") == 0);
+	CHECK(stepped("delta", "a -= delta\nif a < 0:\n\ta = 1") == 0);
+	CHECK(stepped("delta", "a += a * delta") == 0);
+	CHECK(stepped("delta", "a = b * delta") == 0);
+	CHECK(stepped("delta", "a = a - b * delta") == 1);
+	CHECK(stepped("delta", "self.a = wrapf(a + delta, 0.0, TAU)") == 1);
+	CHECK(stepped("delta", "for i in 3:\n\tway[i].x = way[i].x + delta") == 1);
 	// A step towards a target rests on where the value was, not on the time alone.
 	for (const std::string_view towards :
 			{ "a = a.lerp(b, 5 * delta)", "a = lerp(a, b, delta)", "a = lerpf(a, b, 1.0 - exp(-delta))",
 					"a = move_toward(a, b, delta)", "a = a.move_toward(b, delta)", "a = a + (b - a) * delta",
 					"a = a * 0.9 + delta", "a = b + a * delta", "a = clampf(a + delta, 0.0, 1.0)",
 					"a = fmod(a + delta, a)", "a = fmod(a + delta, 1.0) * 2.0", "a = a + delta if b else a",
-					"a += delta if b else 0.0", "a[i] = a[j] + delta" }) {
-		CAPTURE(std::string(towards));
-		CHECK(in_function("delta", towards, mark) == 0);
+					"a += delta if b else 0.0", "way[i] = way[j] + delta" }) {
+		CHECK(stepped("delta", towards) == 0);
 	}
 }
 
+TEST_CASE("a step whose amount comes from the value through other variables is no function of time") {
+	const Mark mark = Mark::TIME_STEPPED;
+	const std::string members = "var a := 0.0\nvar b := 2.0\nvar unit: Node2D\nvar target := Vector2.ZERO\n";
+	const auto stepped = [&members](std::string_view body) {
+		CAPTURE(std::string(body));
+		return in_function("delta", body, Mark::TIME_STEPPED, members);
+	};
+	CHECK(stepped("var dir := (target - unit.position).normalized()\nunit.position += dir * b * delta") == 0);
+	CHECK(stepped("var gap := target - unit.position\nvar dir := gap.normalized()\nunit.position += dir * delta") == 0);
+	CHECK(stepped("var gap := b - a\na += gap * delta") == 0);
+	CHECK(stepped("var gap\ngap = b - a\na += gap * delta") == 0);
+	CHECK(stepped("var dir := target - global_position\nposition += dir * delta") == 0);
+	CHECK(stepped("unit.translate((target - unit.position) * delta)") == 0);
+	CHECK(stepped("for gap in [b - a]:\n\ta += gap * delta") == 0);
+	// Nor is one by what a call, a node or a caller gives, which may come from it or change.
+	CHECK(stepped("a += pace() * delta") == 0);
+	CHECK(stepped("a += randf() * delta") == 0);
+	CHECK(stepped("a += $Slider.value * delta") == 0);
+	CHECK(stepped("a += unit.rotation * delta") == 0);
+	CHECK(stepped("unit.position += velocity * delta") == 0);
+	CHECK(in_function("delta, pace", "a += pace * delta", mark, members) == 0);
+	// Locals that rest on the time alone do not take it away.
+	CHECK(stepped("var pace := b * 2.0\nvar step := pace * delta\na += step") == 1);
+	CHECK(stepped("var dir := target.normalized()\nunit.position += dir * delta") == 1);
+}
+
+TEST_CASE("a step that does not always run, or that something else steers, is no function of time") {
+	const Mark mark = Mark::TIME_STEPPED;
+	const std::string members = "var a := 0.0\nvar b := 2.0\n";
+	const auto stepped = [&members](std::string_view body) {
+		CAPTURE(std::string(body));
+		return in_function("delta", body, Mark::TIME_STEPPED, members);
+	};
+	CHECK(stepped("if busy:\n\ta += delta") == 0);
+	CHECK(stepped("if b: return\na += delta") == 0);
+	CHECK(stepped("while busy:\n\ta += delta") == 0);
+	CHECK(stepped("for i in 3:\n\tif b: continue\n\ta += delta") == 0);
+	CHECK(stepped("for i in 3:\n\tif b: break\na += delta") == 1);
+	CHECK(stepped("var c := 0.0\nc += delta") == 0); // starts afresh
+	// A member that only the setup writes is steady; one that another function writes is not.
+	const std::string step = members + "func f(delta):\n\ta += b * delta\n";
+	CHECK(whole(step + "func _ready():\n\ta = 1\n\tb = 3\n", mark) == 1);
+	CHECK(whole(step + "func turn():\n\tb = 3\n", mark) == 0);
+	CHECK(whole(step + "func reset():\n\ta = 0\n", mark) == 0);
+	// What the script extends may write a variable of its own.
+	CHECK(whole("extends Enemy\nfunc f(delta):\n\tangle += delta\n", mark) == 0);
+	CHECK(whole("extends Node2D\nfunc f(delta):\n\trotation += delta\n", mark) == 1);
+}
+
 TEST_CASE("pixel_loop, instance_writes and allocations_in_loop count their calls") {
-	CHECK(in_function("a", "a.get_pixel(0, 0)\nfor i in 3:\n\ta.set_pixelv(b, a.get_pixel(i, 0))", Mark::PIXEL_LOOP) ==
-			2);
+	const std::string_view pixels = "a.get_pixel(0, 0)\nfor i in 3:\n\ta.set_pixelv(b, a.get_pixel(i, 0))";
+	CHECK(in_function("a: Image", pixels, Mark::PIXEL_LOOP) == 2);
+	CHECK(in_function("a", pixels, Mark::PIXEL_LOOP) == 0);
+	CHECK(in_function("a: MultiMeshInstance3D",
+				  "a.multimesh.set_instance_color(0, b)\nfor i in 3:\n\ta.multimesh.set_instance_transform(i, b)\n"
+				  "a.multimesh.buffer = c\nRenderingServer.multimesh_set_buffer(d, c)",
+				  Mark::INSTANCE_WRITES) == 3);
 	CHECK(in_function("a",
 				  "a.set_instance_color(0, b)\nfor i in 3:\n\ta.set_instance_transform(i, b)\na.multimesh.buffer = c\n"
 				  "RenderingServer.multimesh_set_buffer(d, c)",
-				  Mark::INSTANCE_WRITES) == 3);
-	CHECK(in_function("a", "a.new()\nfor i in 3:\n\ta.new()\n\ta.instantiate()\n\ta.duplicate()",
-				  Mark::ALLOCATIONS_IN_LOOP) == 3);
+				  Mark::INSTANCE_WRITES) == 1); // the server's alone is known
+	const std::string_view made = "a.new()\nfor i in 3:\n\ta.new()\n\ta.instantiate()\n\ta.duplicate()";
+	CHECK(in_function("a: PackedScene", made, Mark::ALLOCATIONS_IN_LOOP) == 3);
+	CHECK(in_function("a: Array", "for i in 3:\n\ta.duplicate()", Mark::ALLOCATIONS_IN_LOOP) == 0);
 }
 
 TEST_CASE("cpu_reads_result counts the results that the script's logic reads outside the hot path") {
@@ -570,20 +761,48 @@ TEST_CASE("public_results counts the members written that other scripts may read
 	CHECK(whole(members + "\tcat.get_pixel(0, 0)\n", mark) == 0);
 	// What the script's own logic reads is still counted by the writes alone.
 	CHECK(whole(members + "\tcat.set_pixel(0, 0, 1)\n", Mark::CPU_READS_RESULT) == 0);
+	// Nor does this script show who reads a variable of what it extends, another object's, or its caller's list.
+	CHECK(whole(members + "\tscore += 1\n", mark) == 1);
+	CHECK(whole(members + "\tenemy.health = 1\n", mark) == 1);
+	CHECK(whole("func f(out: Array):\n\tout[0] = 1\n\tout.append(2)\n", mark) == 1);
+	CHECK(whole("func f(out: Label, place: Vector2):\n\tout.text = \"x\"\n\tplace.x = 1\n", mark) == 0);
 }
 
 TEST_CASE("node_per_element counts the loops that place a node for each element") {
 	const Mark mark = Mark::NODE_PER_ELEMENT;
-	CHECK(in_function("ant", "for b in ant:\n\tb.position = c\n\tb.rotate_y(1)", mark) == 1);
-	CHECK(in_function("ant", "for i in 3:\n\tant[i].position.x = c", mark) == 1);
-	CHECK(in_function("ant", "for i in 3:\n\tvar b := ant[i]\n\tb.set_position(c)", mark) == 1);
-	// One node that a loop moves again and again, and a node outside any loop.
-	CHECK(in_function("ant", "for i in 3:\n\tant.position = c", mark) == 0);
-	CHECK(in_function("ant", "ant.position = c", mark) == 0);
+	const std::string_view nodes = "ant: Array[Node3D]";
+	CHECK(in_function(nodes, "for b in ant:\n\tb.position = c\n\tb.rotate_y(1)", mark) == 1);
+	CHECK(in_function(nodes, "for i in 3:\n\tant[i].position.x = c", mark) == 1);
+	CHECK(in_function(nodes, "for i in 3:\n\tvar b := ant[i]\n\tb.set_position(c)", mark) == 1);
+	// One node that a loop moves again and again, a node outside any loop, and what is not known for a node.
+	CHECK(in_function("ant: Node3D", "for i in 3:\n\tant.position = c", mark) == 0);
+	CHECK(in_function("ant: Node3D", "ant.position = c", mark) == 0);
+	CHECK(in_function("ant", "for b in ant:\n\tb.position = c\n\tb.rotate_y(1)", mark) == 0);
+	CHECK(in_function("ant: Array[Enemy]", "for b in ant:\n\tb.position = c", mark) == 0);
 	// A function that a loop calls for each element.
-	const StaticRead read = StaticRead::of("func f(ant):\n\tfor b in ant:\n\t\tg(b)\nfunc g(b):\n\tb.position = c\n");
+	const StaticRead read =
+			StaticRead::of("func f(ant):\n\tfor b in ant:\n\t\tg(b)\nfunc g(b: Node3D):\n\tb.position = c\n");
 	CHECK(read.marks(LineRange{ 2, 3 })[mark] == 1);
 	CHECK(read.marks(LineRange{ 5, 5 })[mark] == 0);
+}
+
+TEST_CASE("loops counts the loops that a hot path runs, not the one it is in") {
+	const StaticRead read = StaticRead::of("func f():\n"
+										   "\tfor a in 3:\n"
+										   "\t\tGubbinsScope.begin(&\"one\")\n"
+										   "\t\tg()\n"
+										   "\t\tGubbinsScope.end()\n"
+										   "func g():\n"
+										   "\tvar b := 1\n"
+										   "func h():\n"
+										   "\tGubbinsScope.begin(&\"two\")\n"
+										   "\tf()\n"
+										   "\twhile busy:\n"
+										   "\t\tpass\n"
+										   "\tGubbinsScope.end()\n");
+	REQUIRE(read.scopes().size() == 2);
+	CHECK(read.marks_of_scope(0)[Mark::LOOPS] == 0);
+	CHECK(read.marks_of_scope(1)[Mark::LOOPS] == 2);
 }
 
 TEST_CASE("a hot path takes in what it calls, each line once") {
@@ -626,6 +845,7 @@ TEST_CASE("the do_less_work scene steps few nodes by the time, with nothing for 
 	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 1);
 	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 1);
 	CHECK(it.marks[Mark::ENGINE_CALL_SHARE] == doctest::Approx(100.0 / 3.0));
+	CHECK(it.marks[Mark::LOOPS] == 0); // a call a prop
 	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
 	CHECK(it.marks[Mark::PIXEL_LOOP] == 0);
 	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
@@ -648,6 +868,9 @@ TEST_CASE("the gpu_compute scene is arithmetic from its own last state, read by 
 	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
 	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
 	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 0);
+	CHECK(it.marks[Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP] == 0);
+	CHECK(it.marks[Mark::PUBLIC_RESULTS] == 0);
+	CHECK(it.marks[Mark::LOOPS] == 1);
 	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(1000.0 / 11.0));
 	CHECK(it.marks[Mark::BRANCH_SHARE] == doctest::Approx(100.0 / 11.0));
 	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
@@ -659,6 +882,7 @@ TEST_CASE("the gpu_vertex scene sets each instance's transform from the time, re
 	CHECK(it.marks[Mark::INSTANCE_WRITES] == 1);
 	CHECK(it.marks[Mark::TIME_STEPPED] == 1);
 	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
+	CHECK(it.marks[Mark::PUBLIC_RESULTS] == 0);
 	CHECK(it.marks[Mark::BRANCH_SHARE] == 0);
 	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(600.0 / 9.0));
 	CHECK(it.marks[Mark::PIXEL_LOOP] == 0);
@@ -669,6 +893,8 @@ TEST_CASE("the gpu_fragment scene reads and writes each pixel, and its grid is n
 	const Scene it = scene("gpu_fragment", "picture.ripple");
 	CHECK(it.marks[Mark::PIXEL_LOOP] == 2);
 	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
+	CHECK(it.marks[Mark::PUBLIC_RESULTS] == 0);
+	CHECK(it.marks[Mark::TIME_STEPPED] == 1);
 	CHECK(it.marks[Mark::NESTED_SAME] == 0);
 	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
 	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(1200.0 / 14.0));

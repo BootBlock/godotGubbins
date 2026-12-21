@@ -11,8 +11,12 @@ namespace {
 // The names are plain pointers, since tables of this size as views are past what some compilers work out in advance.
 
 constexpr std::uint16_t NO_BASE = 0xFFFF;
+/// What stands for a class in `Member::type` where a member gives no object of one (tools/make_engine_api.py).
+constexpr std::uint16_t A_VALUE = 0xFFFE;
+constexpr std::uint16_t ANYTHING = 0xFFFD;
 
-/// A method or a property that gives an object of the class `type`, or an array of them.
+/// A method or a property whose result is known: an object of the class `type`, or what stands for one; or an array of
+/// them.
 struct Member {
 	const char *name;
 	std::uint16_t type;
@@ -79,12 +83,17 @@ std::optional<EngineResult> engine_result(EngineClass of, std::string_view name)
 	for (std::size_t at = of; at < CLASSES.size(); at = CLASSES[at].base) {
 		const auto own = std::span(MEMBERS).subspan(CLASSES[at].first_member, CLASSES[at].members);
 		if (const std::optional<std::size_t> place = place_of(own, name, [](const Member &one) { return one.name; })) {
-			return EngineResult{ own[*place].type, own[*place].elements };
+			const Member &member = own[*place];
+			if (member.type == A_VALUE || member.type == ANYTHING) {
+				return EngineResult{ member.type == A_VALUE ? EngineGives::VALUE : EngineGives::ANYTHING, 0,
+					member.elements };
+			}
+			return EngineResult{ EngineGives::OBJECT, member.type, member.elements };
 		}
 	}
 	return std::nullopt;
 }
 
-static_assert(CLASSES.size() < NO_BASE);
+static_assert(CLASSES.size() < ANYTHING);
 
 } // namespace gubbins::advisor

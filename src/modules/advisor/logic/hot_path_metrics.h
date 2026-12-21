@@ -22,8 +22,9 @@ enum class HotFigure : std::uint8_t {
 	UNSEEN, ///< The percentage of its calls made for an object out of sight.
 	UNCHANGED, ///< The percentage of its calls that ended with the result they had before.
 	ELEMENTS, ///< The elements a call works on.
-	/// The elements a frame, a call that notes none counted as one: its elements for each of its calls, or its calls
-	/// alone where its elements are not known. Worked out from the two (`HotPathMetrics::derive`).
+	/// The elements a frame: its elements for each of its calls. Where its elements are not known, its calls, but only
+	/// where its source was read and shows no loop and no unread call: each call is then one element. Else not known.
+	/// Worked out from the two (`HotPathMetrics::derive`).
 	ELEMENTS_A_FRAME,
 	SCALING, ///< How its time grows with its elements: 1 in line with them, 2 with their square.
 	SHARE_OF_PROCESS, ///< Its time as a percentage of the step it runs in: the process step's, or the physics step's.

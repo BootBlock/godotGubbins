@@ -8,7 +8,8 @@ namespace gubbins::advisor {
 bool is_value_type(std::string_view name);
 
 /// Whether a method of this name is one of a built-in value (a vector, a string, a container, a signal) rather than of
-/// an engine object: `length`, `append`, `emit`. A script says no receiver's type, so the name alone decides.
+/// an engine object: `length`, `append`, `emit`. A script may have one of that name too, so the name alone does not say
+/// what a call runs.
 bool is_value_method(std::string_view name);
 
 /// Whether `name` is a global maths function: `sqrt`, `lerpf`, `clampi`.

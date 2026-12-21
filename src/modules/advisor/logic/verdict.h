@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "modules/advisor/logic/calibration.h"
@@ -58,7 +59,8 @@ enum class Strength : std::uint8_t {
 	NOT_WORTH_IT,
 	MAYBE,
 	STRONG,
-	/// Nothing is advised, but the path calls code that was not read, so nothing says that no change is worth it.
+	/// Nothing is advised, but nothing says that no change is worth it either: the path's source was not read, or it
+	/// calls code that was not, or a rule needs a figure that is not measured.
 	NOT_KNOWN,
 };
 
@@ -179,6 +181,12 @@ private:
 	bool compile_rule(const RewriteRuleSpec &spec, Rule &rule);
 	bool compile_expression(const std::string &id, const std::string &field, const std::string &text, Expression &out);
 	bool compile_text(const std::string &id, const std::string &field, const std::string &text, Text &out);
+	/// The metrics that `rule` needs to be judged, for its `when` and its `why`, and that `values` has not measured.
+	std::vector<std::uint32_t> missing(const Rule &rule, std::span<const double> values) const;
+	/// Why nothing is advised, with how strongly that is said (`Verdict::strength`), where no path of the engine's own
+	/// time explains it; `unjudged` are the metrics whose absence left a rule not judged.
+	static std::pair<Strength, Sentence> no_advice(
+			std::span<const double> values, const VerdictContext &context, const std::string &unjudged);
 	/// `text` with the values of the metrics it names.
 	Sentence fill(const Text &text, std::span<const double> values) const;
 

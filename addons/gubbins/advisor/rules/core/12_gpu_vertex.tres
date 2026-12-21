@@ -2,19 +2,19 @@
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
 when = "static.cpu_reads_result > 0"
-reason = "The script's own logic reads the places that it works out, and a vertex shader gives none back."
+reason = "The script reads what it works out elsewhere, returns a value or emits one, and a vertex shader gives nothing back."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]
 when = "hot.unseen >= 50"
-reason = "{hot.unseen} of its calls are for objects out of sight. Skip those calls first, then measure again."
+reason = "{hot.unseen} of its calls that name an object are for one out of sight. Skip those calls first, then measure again."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
 when = "hot.unchanged >= 50"
-reason = "{hot.unchanged} of its calls give the same result as before. Skip those calls first, then measure again."
+reason = "{hot.unchanged} of its calls that note a result give the same one as before. Skip those calls first, then measure again."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_4"]
 when = "hot.elements_a_frame < 1000"
-reason = "It works on {hot.elements_a_frame} elements a frame, too few to pay for a shader of its own. A call that notes no elements counts as one."
+reason = "It works on {hot.elements_a_frame} elements a frame, too few to pay for a shader of its own. A call that has no loop and notes no elements counts as one."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_5"]
 when = "hot.ms < budget.process_ms * 0.1"

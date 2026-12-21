@@ -10,7 +10,7 @@ reason = "The engine calls are the work itself."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
 when = "static.instance_writes > 0 or static.pixel_loop > 0"
-reason = "The result goes to the drawing, and a shader takes this work off the CPU whole."
+reason = "The result goes to the drawing, so weigh a shader first."
 
 [resource]
 id = "REWRITE-SCRIPT-FEWER-ENGINE-CALLS"

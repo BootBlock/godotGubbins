@@ -30,23 +30,31 @@ struct LineRange {
 /// - **A variable**: a member, a parameter, a local or a loop variable declared in this script. One is **untyped** when
 ///   its declaration names no type and infers none (`var x`, `var x = 1`, a parameter `x`), or names `Variant`; a loop
 ///   variable, when it has no type and runs over an untyped variable or a plain container. A **plain container** is a
-///   variable that is an `Array` or a `Dictionary` with no element type, named or inferred from `[]` or `{}`.
+///   variable that is an `Array` or a `Dictionary` with no element type, named or shown by a value of `[]` or `{}`.
 /// - **What a call is made on**: the script itself for `f()` and `self.f()`; a class of the engine
 ///   (`PhysicsServer3D.f()`); or an object, whose class is **known** where its type is declared (`var a: Node`,
 ///   `Array[Node]`, `-> Node`), inferred (`:=`, a loop variable, a constant) or given by a property or a method of the
-///   engine (`mesh_instance.multimesh`, `get_viewport()`). A path is a `Node`.
-/// - **An engine call**: a call of a method that the engine has, made on the script itself (which does not declare it),
-///   on a class of the engine that has it, or on an object whose known class has it. A method of an engine name on
-///   anything else **may be one**. That leaves out the functions the script declares, the global functions and
-///   constructors (`sqrt()`, `range()`, `Vector3()`), the methods of the built-in value types by name (`length()`,
-///   `append()`, `emit()`) and `new()`. `$Path` and `%Name` are engine calls. An assignment to another object's
-///   `buffer` or to its **transform property** is one where the object's known class has it, and may be one elsewhere.
+///   engine (`mesh_instance.multimesh`, `get_viewport()`). A path is a `Node`. A class is the engine's, an inner class
+///   of this script, or another script's, of which this one shows nothing. The class of the script itself is what it
+///   extends: another script's where that is not a class of the engine.
+/// - **A value**: a number, a string, a vector, a container and every other thing that is no object, known as a class
+///   is: by its type, by what gives it (a constructor, a maths function, a property of the engine) or by an operator.
+/// - **An engine call**: a call of a method on a class that is known and that has the method from the engine: the one
+///   that the script extends for a call on the script itself (which does not declare it), a class of the engine, or an
+///   object's. `$Path` and `%Name` are engine calls, and so is an assignment to a `MultiMesh`'s `buffer` or to another
+///   object's **transform property**, where the object's known class has it.
+/// - **What may be an engine call**: a call of a method of an engine's name on anything else that is no value, such an
+///   assignment, and any other read or write of a property of an object (`enemy.health`), or of a name that the script
+///   does not declare, but not a constant's.
 ///   A transform property is `position`, `rotation`, `rotation_degrees`, `scale` and `transform`, each with or without
 ///   `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`, less any that the script declares as a variable
 ///   of its own.
-/// - **An unread call**: a call whose body may be code that this script does not show: a method of another script
-///   (`enemy.think()`), any on an object whose known class is not the engine's (`enemy.update()`), a call that may be
-///   an engine call, a function of the script it extends, `super()`, or an extension's method.
+/// - **An unread call**: a call whose body may be code that this script does not show. It is each call that is no engine
+///   call, no global function (`sqrt()`), no constructor of a value (`Vector3()`), no method of a value (`length()`) and
+///   no function of the script or of an inner class that the object is known to be of. So is each one that runs what its
+///   name does not say, whatever it is made on: `call()`, `call_group()`, `emit()` and their like, and a container's
+///   `map()`, `filter()`, `sort_custom()` and their like. So are `super()`, a `new()` of a class whose `_init` is not
+///   shown, and a read or a write of a variable of the script that has a `set` or a `get`.
 /// - **An operation**: an engine call, or what may be one; any other call; an arithmetic operator between two operands
 ///   (`+ - * / % **`, the bitwise ones and their assignment forms) or a call of a global maths function; or a branch.
 ///   The three shares are of the operations in a loop where the hot path has any there, else of all its operations.
@@ -57,32 +65,40 @@ enum class Mark : std::uint8_t {
 	/// Mentions of an untyped variable in a loop, its declaration there included.
 	UNTYPED_IN_LOOP,
 	/// Plain containers built or grown: each array or dictionary literal and each `Array()` or `Dictionary()`, less one
-	/// that is the whole value given to a typed container; and each `append`, `append_array`, `push_back`,
+	/// that is the whole value given to a typed container, or to what may be one: another object's property, an argument
+	/// of a call that is not read, the result of a function with a typed one; and each `append`, `append_array`, `push_back`,
 	/// `push_front`, `insert`, `merge` or `resize` called on a plain container by its name. The brackets of a `match`
 	/// arm are patterns and do not count.
 	VARIANT_CONTAINERS,
 	/// Text built: each `%` after a string literal, each `+` beside one, each `+=` of one or to a `String` variable,
-	/// each `str()`, and each call of `format`, `join`, `num`, `num_int64`, `pad_decimals`, `pad_zeros`, `path_join` or
-	/// `repeat`.
+	/// each `str()`, and each call on a value of `format`, `join`, `num`, `num_int64`, `pad_decimals`, `pad_zeros`,
+	/// `path_join` or `repeat`.
 	STRING_BUILDING,
-	/// Engine calls in a loop, with what may be one.
+	/// Engine calls in a loop: those that the script shows to be, so there may be more.
 	ENGINE_CALLS_IN_LOOP,
+	/// What may be an engine call in a loop, beside those: with none of either, the loops make no engine call.
+	POSSIBLE_ENGINE_CALLS_IN_LOOP,
 	/// Engine calls, as a percentage of the operations; NAN with no operation. What only may be one is not among them,
 	/// so the share never says more than the script shows.
 	ENGINE_CALL_SHARE,
-	/// Look-ups of nodes in the tree: each `$Path` and `%Name`, and each call of `get_node`, `get_node_or_null`,
+	/// Look-ups of nodes in the tree: each `$Path` and `%Name`, and each engine call of `get_node`, `get_node_or_null`,
 	/// `find_child`, `find_children`, `find_parent`, `get_nodes_in_group` or `get_first_node_in_group`.
 	NODE_LOOKUPS,
 	/// `for` loops over what an enclosing `for` loop already runs over, by the same words once `range()`, `len()`,
 	/// `.size()`, `.keys()`, `.values()`, `self.` and a final `- 1` are taken away (of a `range`, its end is compared).
-	/// The enclosing loop may be one that calls the loop's function, the nearest eight looked at. Loops up to a number
-	/// or a constant number are a grid's, and do not count.
+	/// The words must stand for the same variables, and for what the script shows to be a container: loops up to a
+	/// number are a grid's, and do not count. The enclosing loop may be one that calls the loop's function, the nearest
+	/// eight looked at.
 	NESTED_SAME,
 	/// Statements that step a value which is a function of time: `x += amount`, `x -= amount`, `x = x + amount`,
 	/// `x = x - amount`, either of the last two wrapped (`x = fmod(x + amount, 1.0)`, or `fposmod`, `wrap`, `wrapf`),
-	/// or a call of `rotate`, `translate` and their like. The amount names the frame's delta, does not name `x` and has
-	/// no `if`, and the function assigns to `x` nowhere else and to no other variable the amount names. So a step
-	/// towards a target (`x = lerp(x, target, delta)`, `x.move_toward(...)`) is none: it depends on where `x` was. The
+	/// or an engine call of `rotate`, `translate` and their like. The step runs each time that its function does: it is
+	/// in no block but a `for`, and nothing before it may leave. The amount names the frame's delta, and rests on
+	/// nothing else that changes: it may name numbers, constants, maths functions, and variables that only the script's
+	/// `_init`, `_enter_tree` or `_ready` write, or locals whose value does. It names no `x`, no other object's property
+	/// and no parameter but the delta. `x` is written nowhere else but there, and is not a local that starts afresh. So
+	/// a step towards a target is none, in one statement (`x = lerp(x, target, delta)`) or in two
+	/// (`var way := target - x`, `x += way * delta`): it depends on where `x` was. The
 	/// delta is a parameter named `delta` or `_delta`, the parameter of `_process` or `_physics_process`,
 	/// `get_process_delta_time()` or `get_physics_process_delta_time()`.
 	TIME_STEPPED,
@@ -91,32 +107,38 @@ enum class Mark : std::uint8_t {
 	/// Branches, as a percentage of the operations: each `if` (a conditional expression's too), `elif` and arm of a
 	/// `match`; NAN with no operation.
 	BRANCH_SHARE,
-	/// Calls of `get_pixel`, `get_pixelv`, `set_pixel` or `set_pixelv` in a loop.
+	/// Engine calls of `get_pixel`, `get_pixelv`, `set_pixel` or `set_pixelv` in a loop.
 	PIXEL_LOOP,
-	/// Writes of a `MultiMesh`'s instances: each call in a loop that sets one instance's transform, colour or custom
+	/// Writes of a `MultiMesh`'s instances: each engine call in a loop that sets one instance's transform, colour or custom
 	/// data (on the `MultiMesh` or through the `RenderingServer`), and each write of the whole buffer, in a loop or
 	/// not.
 	INSTANCE_WRITES,
 	/// Results of the hot path that the script's own logic reads: each variable that it writes and that the script
 	/// reads elsewhere (a member on any line outside the hot path, a local on a later line of its function), each
-	/// `return` of a value on the hot path's own lines, and each `emit()`. A read in `_draw`, or in a statement that
+	/// `return` of a value on the hot path's own lines, and each `emit()` or `emit_signal()` with a value for the
+	/// signal. A read in `_draw`, or in a statement that
 	/// writes a `MultiMesh`'s instances, is the drawing's and does not count. A write is a declaration, an assignment
 	/// to the variable, to an element, to a part of a vector, colour or transform (`x`, `origin`, `a`) or to a property
 	/// that the script declares, or a call on it that changes a container (`append`, `clear`, `sort`). A write to an
 	/// engine object's property is none, and a loop variable is no result.
 	CPU_READS_RESULT,
-	/// Calls of `new`, `instantiate` or `duplicate` in a loop.
+	/// Calls of `new`, and engine calls of `instantiate` or `duplicate`, in a loop.
 	ALLOCATIONS_IN_LOOP,
 	/// Loops that place a node for each element: those that assign a transform property, or call its setter, `rotate`,
-	/// `translate`, `look_at` or their like, on a loop variable, on an indexed element or on a local declared in a
-	/// loop. The innermost loop counts, once. A function called from a loop counts once for its own such writes outside
+	/// `translate`, `look_at` or their like, by an engine call, on a loop variable, on an indexed element or on a local
+	/// declared in a loop. The innermost loop counts, once. A function called from a loop counts once for its own such writes outside
 	/// its loops, where a parameter or any local is an element too.
 	NODE_PER_ELEMENT,
 	/// Unread calls (`StaticRead::unread_calls` names them): work that no other mark sees.
 	UNREAD_CALLS,
 	/// Results of the hot path that another script may read: each member that it writes whose name does not start with
-	/// `_`. A write is `CPU_READS_RESULT`'s, or a `set_pixel` or `set_pixelv` on the member.
+	/// `_`, each variable that this script does not declare, each property of an object that is not known to be the
+	/// engine's, and each parameter whose elements it changes. A write is `CPU_READS_RESULT`'s, or a `set_pixel` or
+	/// `set_pixelv` on the member.
 	PUBLIC_RESULTS,
+	/// `for` and `while` loops that the hot path runs. With none, and no unread call, it works on what its call is for,
+	/// and on no more.
+	LOOPS,
 	COUNT,
 };
 
@@ -220,8 +242,8 @@ public:
 	std::uint32_t function_at(std::uint32_t line) const;
 
 	/// The marks of the hot path that starts on `lines`: those lines and every function of the script that they call,
-	/// directly or through others. A call is followed when it is `f()` or `self.f()`, and when it is `object.f()` with
-	/// only one inner class, and not the script, that declares an `f`.
+	/// directly or through others. A call is followed when it is `f()` or `self.f()`, and when it is `object.f()` on an
+	/// object known to be of an inner class of the script that has an `f`.
 	Marks marks(LineRange lines) const;
 	/// The marks of `lines` alone.
 	Marks marks_of_lines(LineRange lines) const;
@@ -245,8 +267,11 @@ private:
 		ENGINE_CALL,
 		/// A call that may be the engine's: an unread call too.
 		NAMED_CALL,
-		/// An assignment that may be a call into the engine.
+		/// An assignment to a transform property that may be a call into the engine.
 		NAMED_WRITE,
+		/// Any other read or write of a property that is the engine's, or may be: no operation.
+		ACCESS,
+		LOOP,
 		OTHER_CALL,
 		UNREAD_CALL,
 		ARITHMETIC,

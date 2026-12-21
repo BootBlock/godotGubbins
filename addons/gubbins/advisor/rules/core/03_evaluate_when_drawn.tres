@@ -2,7 +2,7 @@
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
 when = "static.cpu_reads_result > 0"
-reason = "The script's own logic reads the value between two draws."
+reason = "The script reads what it works out elsewhere, returns a value or emits one."
 
 [resource]
 id = "REWRITE-LESS-EVALUATE-WHEN-DRAWN"

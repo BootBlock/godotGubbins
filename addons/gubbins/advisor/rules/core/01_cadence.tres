@@ -2,7 +2,7 @@
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
 when = "hot.unchanged >= 75"
-reason = "The result almost never changes, so keep it and work it out only on a change."
+reason = "The results noted almost never change, so keep them and work them out only on a change."
 
 [resource]
 id = "REWRITE-LESS-CADENCE"
@@ -12,5 +12,5 @@ step = 1
 when = "hot.unchanged >= 25"
 confidence = "min(0.8, 0.3 + hot.unchanged / 100)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
-why = "{hot.unchanged} of its calls give the same result as before. Run it a few times a second, or a part of the objects each frame."
+why = "{hot.unchanged} of its calls that note a result give the same one as before. Run it a few times a second, or a part of the objects each frame."
 guidance_id = &"guide.advisor.do_less_work"

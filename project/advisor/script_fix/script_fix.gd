@@ -6,6 +6,7 @@ const UNITS := 40
 const RING := 6.0
 const DRIFT := 0.7
 
+var _crowd := Node3D.new()
 var _names = []
 var _nearest = {}
 var _time := 0.0
@@ -16,13 +17,14 @@ func _ready() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.8, 0.5, 0.0)
 	add_child(sun)
+	add_child(_crowd)
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.3, 0.3, 0.6)
 	for index in UNITS:
 		var unit := MeshInstance3D.new()
 		unit.name = "Unit%d" % index
 		unit.mesh = mesh
-		add_child(unit)
+		_crowd.add_child(unit)
 		_names.append(unit.name)
 
 
@@ -37,7 +39,7 @@ func _process(delta: float) -> void:
 		for other in _names:
 			if other == unit:
 				continue
-			var distance = get_node(str(unit)).position.distance_to(get_node(str(other)).position)
+			var distance = _crowd.get_node(str(unit)).position.distance_to(_crowd.get_node(str(other)).position)
 			if distance < best_distance:
 				best = other
 				best_distance = distance
@@ -52,13 +54,13 @@ func _move_units(delta: float) -> void:
 	_time += delta
 	for index in UNITS:
 		var angle := _time * DRIFT * (1.0 + index % 5) + index
-		var unit: Node3D = get_node(str(_names[index]))
+		var unit: Node3D = _crowd.get_node(str(_names[index]))
 		unit.position = Vector3(cos(angle), 0.0, sin(angle * 1.3)) * RING
 
 
 func _face_nearest() -> void:
 	for unit_name in _nearest:
-		var unit: Node3D = get_node(str(unit_name))
-		var other: Node3D = get_node(str(_nearest[unit_name]))
+		var unit: Node3D = _crowd.get_node(str(unit_name))
+		var other: Node3D = _crowd.get_node(str(_nearest[unit_name]))
 		if not unit.position.is_equal_approx(other.position):
 			unit.look_at_from_position(unit.position, other.position)

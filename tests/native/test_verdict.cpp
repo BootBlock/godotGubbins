@@ -6,8 +6,9 @@
 // rule's fault not reported, or one that takes the rest down with it; an override or a later rule of an id that is not
 // applied; a path of unread code called engine-bound or not worth it; a port advised for too few elements since nothing
 // counted them; a compute shader advised strongly with nothing that shows who reads the result, or for a renderer that
-// cannot run one; a text that states a figure nothing measured; and a rewrite that ran no faster advised, or its loss
-// written as a gain.
+// cannot run one; a text that states a figure nothing measured; a rewrite that ran no faster advised, or its loss
+// written as a gain; a path called not worth it whose source was not read, or whose figures are not measured; a loop
+// that notes no elements taken for one element; and a call that may be the engine's stated as one, or taken for none.
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -203,7 +204,8 @@ TEST_CASE("the core pack says what ruled each other target out") {
 
 	const Verdict less = judge("do_less_work", "props.turn", { { "hot.ms", 6 }, { "hot.unseen", 90 } });
 	CHECK(lost_reason(rules, less, Target::GPU_VERTEX) ==
-			"90.0 % of its calls are for objects out of sight. Skip those calls first, then measure again.");
+			"90.0 % of its calls that name an object are for one out of sight. Skip those calls first, then measure "
+			"again.");
 	CHECK(lost_reason(rules, less, Target::NATIVE_CPP) == lost_reason(rules, less, Target::GPU_VERTEX));
 
 	const Verdict vertex = judge("gpu_vertex", "grass.sway", { { "hot.ms", 6 }, { "hot.elements", 10000 } });
@@ -230,11 +232,67 @@ TEST_CASE("with nothing measured no rule holds") {
 	RewriteRules rules = core_rules();
 	const Verdict verdict = rules.judge(rules.metrics().unmeasured(), context_of());
 	CHECK_FALSE(verdict.recommended.has_value());
-	CHECK(verdict.strength == Strength::NOT_WORTH_IT);
+	CHECK(verdict.strength == Strength::NOT_KNOWN);
 	CHECK(std::isnan(verdict.confidence));
 	CHECK(verdict.steps.empty());
 	CHECK(verdict.lost.size() == 4);
 	CHECK(verdict.lost[0].reason.english() == "Not judged: a figure that it needs is not measured.");
+}
+
+TEST_CASE("nothing is called not worth it that was not read, or not measured") {
+	RewriteRules rules = core_rules();
+	VerdictContext context = context_of();
+	context.hot_path = "ants.live";
+	// Its figures alone, with no source.
+	const Verdict no_source = rules.judge(
+			values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 10 }, { "hot.unseen", 0 },
+									 { "hot.unchanged", 0 }, { "hot.scaling", 1 }, { "budget.process_ms", 4 } }),
+			context);
+	CHECK_FALSE(no_source.recommended.has_value());
+	CHECK(no_source.strength == Strength::NOT_KNOWN);
+	CHECK(no_source.why.english() == "The source of ants.live was not read, so nothing shows what takes its time.");
+
+	// A lean script: not worth it only once all that a rule needs is measured, and shows nothing.
+	const Marks lean = StaticRead::of("func f(ant: float) -> void:\n\tstr(ant)\n").marks({ 1, 2 });
+	const Verdict partly = rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &lean), context);
+	CHECK(partly.strength == Strength::NOT_KNOWN);
+	CHECK(partly.why.english().find("hot.unseen") != std::string::npos);
+	CHECK(partly.why.english().find("hot.ms") == std::string::npos);
+	const Verdict whole = rules.judge(
+			values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 10 }, { "hot.unseen", 0 },
+									 { "hot.unchanged", 0 }, { "hot.scaling", 1 } },
+					&lean),
+			context);
+	CHECK_FALSE(whole.recommended.has_value());
+	CHECK(whole.strength == Strength::NOT_WORTH_IT);
+	CHECK(lost_reason(rules, whole, Target::NATIVE_CPP).starts_with("Too little of it"));
+}
+
+TEST_CASE("calls that may be the engine's are neither stated as such nor taken for none") {
+	RewriteRules rules = core_rules();
+	const auto judge = [&rules](std::string_view type, std::string_view body) {
+		const std::string source = "func f(ants: Array" + std::string(type) + ", sums: PackedFloat32Array) -> void:\n" +
+				"\tfor ant in ants:\n" + std::string(body);
+		const Marks marks = StaticRead::of(source).marks({ 1, 20 });
+		return rules.judge(values_of(rules,
+								   { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 20000 },
+										   { "budget.process_ms", 4 } },
+								   &marks),
+				context_of());
+	};
+	const std::string_view calls = "\t\tant.update(1)\n\t\tant.reset()\n\t\tsums[0] += 1.0 * 2.0\n";
+	CHECK(steps_of(rules, judge("", calls)).find("fewer_engine_calls") == std::string::npos);
+	const std::string_view nodes = "\t\tant.show()\n\t\tant.queue_redraw()\n\t\tsums[0] += 1.0 * 2.0\n";
+	const Verdict known = judge("[Node2D]", nodes);
+	CHECK(steps_of(rules, known).find("fewer_engine_calls") != std::string::npos);
+	CHECK(std::any_of(known.steps.begin(), known.steps.end(), [](const AdvisedStep &step) {
+		return step.why.english().starts_with("It calls the engine at 2 places in its loops.");
+	}));
+	// A worker may run what touches no object; a property of one may be the engine's.
+	const std::string_view plain = "\t\tsums[0] += ant * 2.0 + sqrt(ant)\n";
+	CHECK(steps_of(rules, judge("[float]", plain)).find("worker_thread") != std::string::npos);
+	const std::string_view touches = "\t\tsums[0] += ant.weight * 2.0 + sqrt(2.0)\n";
+	CHECK(steps_of(rules, judge("[Enemy]", touches)).find("worker_thread") == std::string::npos);
 }
 
 TEST_CASE("a path that calls code not read is not known, and says where to put a scope") {
@@ -260,6 +318,9 @@ TEST_CASE("a path that calls code not read is not known, and says where to put a
 	CHECK(unread.why.english() == "The time of enemies.think may be in code that was not read: enemy.think (line 12). "
 								  "Put a cost scope in that code, then measure again.");
 	CHECK(lost_reason(rules, unread, Target::NATIVE_CPP).find("engine calls") == std::string::npos);
+	// What was not read may well be a loop over pixels, or arithmetic.
+	CHECK(lost_reason(rules, unread, Target::GPU_FRAGMENT) ==
+			"Nothing that was read calls for it, but the hot path calls code that was not read.");
 
 	// The same calls of the engine with nothing unread are the engine's own time.
 	values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)] = 0;
@@ -294,7 +355,18 @@ TEST_CASE("a loop of methods that only share the engine's names is never the eng
 
 TEST_CASE("a path whose calls are its elements is judged by its calls") {
 	RewriteRules rules = core_rules();
-	const Marks marks = scene("gpu_vertex", "grass.sway").marks;
+	// Each call is one blade: the loop is around the scope.
+	const Marks marks = StaticRead::of("extends Node3D\n"
+									   "var _time := 0.0\n"
+									   "var _roots := PackedVector3Array()\n"
+									   "func sway(blade: MultiMesh, index: int, delta: float) -> void:\n"
+									   "\t_time += delta\n"
+									   "\tvar root := _roots[index]\n"
+									   "\tvar lean := sin(_time * 1.7 + root.x) * 0.25\n"
+									   "\tblade.buffer = PackedFloat32Array([lean, root.x + lean])\n")
+								.marks({ 4, 8 });
+	REQUIRE(marks[Mark::LOOPS] == 0);
+	REQUIRE(marks[Mark::UNREAD_CALLS] == 0);
 	const Verdict few = rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 40 } }, &marks), context_of());
 	CHECK(target_of(rules, few) != "gpu_vertex");
 	CHECK(lost_reason(rules, few, Target::GPU_VERTEX).starts_with("It works on 40 elements a frame, too few"));
@@ -303,14 +375,25 @@ TEST_CASE("a path whose calls are its elements is judged by its calls") {
 			rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 5000 } }, &marks), context_of());
 	CHECK(target_of(rules, many) == "gpu_vertex");
 
-	const auto a_frame = [&rules](Figures figures) {
-		return rules.judge(values_of(rules, figures), context_of())
+	const auto a_frame = [&rules](Figures figures, const Marks *read = nullptr) {
+		return rules.judge(values_of(rules, figures, read), context_of())
 				.values[HotPathMetrics::slot_of(HotFigure::ELEMENTS_A_FRAME)];
 	};
 	CHECK(a_frame({ { "hot.calls", 10 }, { "hot.elements", 30 } }) == 300);
 	CHECK(a_frame({ { "hot.calls", 0.25 }, { "hot.elements", 30 } }) == 30);
 	CHECK(a_frame({ { "hot.elements", 30 } }) == 30);
 	CHECK(std::isnan(a_frame({ { "hot.ms", 6 } })));
+	CHECK(a_frame({ { "hot.calls", 10 } }, &marks) == 10);
+	// With no source, with a loop, or with a call that was not read, a call may work on any number.
+	CHECK(std::isnan(a_frame({ { "hot.calls", 10 } })));
+	const Marks picture = scene("gpu_fragment", "picture.ripple").marks;
+	CHECK(std::isnan(a_frame({ { "hot.calls", 1 } }, &picture)));
+	const Marks unread = StaticRead::of("func f(ant):\n\tant.think()\n").marks({ 1, 2 });
+	CHECK(std::isnan(a_frame({ { "hot.calls", 1 } }, &unread)));
+	// So a loop over each pixel that notes no elements is not ruled out as one element.
+	const Verdict pixels =
+			rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &picture), context_of());
+	CHECK(target_of(rules, pixels) == "gpu_fragment");
 }
 
 TEST_CASE("no text that advises states a figure that nothing measured") {

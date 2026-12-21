@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <tuple>
 #include <utility>
 
 #include "modules/diagnose/logic/trigger_compiler.h"
@@ -37,8 +39,7 @@ std::string percent_text(double share) {
 /// Why nothing can be said of a path whose time may be in code that was not read.
 Sentence unread_reason(const VerdictContext &context) {
 	if (context.unread.empty()) {
-		return { "Its time may be in code of another script that was not read. Put a cost scope there, then measure "
-				 "again.",
+		return { "Its time may be in code that was not read. Put a cost scope there, then measure again.",
 			{} };
 	}
 	return { "The time of {path} may be in code that was not read: {calls}. Put a cost scope in that code, then "
@@ -188,6 +189,45 @@ Sentence RewriteRules::fill(const Text &text, std::span<const double> values) co
 	return sentence;
 }
 
+std::vector<std::uint32_t> RewriteRules::missing(const Rule &rule, std::span<const double> values) const {
+	std::vector<std::uint32_t> slots;
+	const auto need = [&slots, &values](std::uint32_t slot) {
+		if (std::isnan(values[slot]) && std::find(slots.begin(), slots.end(), slot) == slots.end()) {
+			slots.push_back(slot);
+		}
+	};
+	for (const diagnose::Op &op : rule.when.program.ops) {
+		if (op.code == diagnose::OpCode::METRIC) {
+			need(op.operand);
+		}
+	}
+	for (const std::uint32_t slot : rule.why.slots) {
+		need(slot);
+	}
+	return slots;
+}
+
+std::pair<Strength, Sentence> RewriteRules::no_advice(
+		std::span<const double> values, const VerdictContext &context, const std::string &unjudged) {
+	const double unread = values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)];
+	if (std::isnan(unread)) {
+		return { Strength::NOT_KNOWN,
+			Sentence{ "The source of {path} was not read, so nothing shows what takes its time.",
+					{ { "path", std::string(context.hot_path) } } } };
+	}
+	if (unread > 0.0) {
+		return { Strength::NOT_KNOWN, unread_reason(context) };
+	}
+	if (!unjudged.empty()) {
+		return { Strength::NOT_KNOWN,
+			Sentence{ "Nothing that was measured calls for a change, but these figures are not measured: {figures}. Note "
+					  "what each call works on (GubbinsScope.begin_for, elements and end_with), then measure again.",
+					{ { "figures", unjudged } } } };
+	}
+	return { Strength::NOT_WORTH_IT,
+		Sentence{ "No signal of this hot path is strong enough to call for a rewrite.", {} } };
+}
+
 Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &context) {
 	values.resize(metrics_.slot_count(), std::numeric_limits<double>::quiet_NaN());
 	HotPathMetrics::derive(values);
@@ -286,11 +326,23 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 	} else {
 		if (engine_bound.has_value()) {
 			verdict.why = filled(*engine_bound, engine_blocker->reason);
-		} else if (values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)] > 0.0) {
-			verdict.strength = Strength::NOT_KNOWN;
-			verdict.why = unread_reason(context);
 		} else {
-			verdict.why = { "No signal of this hot path calls for a rewrite.", {} };
+			std::vector<std::uint32_t> unjudged;
+			for (std::size_t index = 0; index < rules_.size(); ++index) {
+				if (!outcomes[index].applies || outcomes[index].known) {
+					continue;
+				}
+				for (const std::uint32_t slot : missing(rules_[index], values)) {
+					if (std::find(unjudged.begin(), unjudged.end(), slot) == unjudged.end()) {
+						unjudged.push_back(slot);
+					}
+				}
+			}
+			std::string names;
+			for (const std::uint32_t slot : unjudged) {
+				names += (names.empty() ? "" : ", ") + std::string(metrics_.name_of(slot));
+			}
+			std::tie(verdict.strength, verdict.why) = no_advice(values, context, names);
 		}
 		verdict.gain = { "None: no rewrite is advised.", {} };
 	}
@@ -309,6 +361,9 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 			reason = filled(index, outcome.blocker->reason);
 		} else if (!outcome.known) {
 			reason = { "Not judged: a figure that it needs is not measured.", {} };
+		} else if (!outcome.held && values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)] > 0.0) {
+			// Its shape may be in what was not read.
+			reason = { "Nothing that was read calls for it, but the hot path calls code that was not read.", {} };
 		} else if (!outcome.held) {
 			reason = rule.not_held_reason.key.empty() ? Sentence{ "Its signals do not hold.", {} } :
 														filled(index, rule.not_held_reason);
