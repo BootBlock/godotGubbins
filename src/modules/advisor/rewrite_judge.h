@@ -7,6 +7,7 @@
 
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
 #include "modules/advisor/gubbins_advice.h"
@@ -27,6 +28,10 @@ struct HotPathReading {
 	advisor::LineRange lines;
 	/// The marks of its source, or nothing where it was not read.
 	std::optional<advisor::Marks> marks;
+	/// The source of those lines, cut from the text that the marks were counted in, and the calls in it that were not
+	/// read (`advisor::unread_text`).
+	std::string source_lines;
+	std::string unread;
 	/// The other metrics known, by id: any of `hot.*`, and any that stands in for a mark or a host's budget.
 	std::vector<std::pair<std::string, double>> figures;
 	/// Where its figures and its marks come from.
@@ -50,6 +55,10 @@ public:
 	void set_calibration(const godot::Ref<GubbinsCalibration> &calibration);
 	const godot::Ref<GubbinsCalibration> &calibration() const { return own_calibration_; }
 
+	/// The renderer it judges for in place of the running one (empty: the running one).
+	void set_renderer(const godot::String &renderer) { renderer_ = renderer; }
+	const godot::String &renderer() const { return renderer_; }
+
 	/// The ids of the rules loaded, in their order, and each fault of the load, one line each.
 	godot::PackedStringArray rule_ids();
 	godot::PackedStringArray problems();
@@ -59,6 +68,7 @@ private:
 
 	godot::TypedArray<GubbinsRewriteRule> own_rules_;
 	godot::Ref<GubbinsCalibration> own_calibration_;
+	godot::String renderer_;
 	advisor::RewriteRules rules_;
 	std::vector<advisor::CalibrationEntry> calibration_;
 	godot::PackedStringArray problems_;

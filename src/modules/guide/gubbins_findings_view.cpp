@@ -813,6 +813,9 @@ void GubbinsFindingsView::copy_rewrite_prompt(const godot::Ref<GubbinsFinding> &
 				ROLE_WARNING);
 		return;
 	}
+	if (guidebook_.is_valid()) {
+		prepared.builder->set_guidebook(guidebook_);
+	}
 	copy_built(finding, prepared.evidence, prepared.builder, SIGNAL_REWRITE_COPIED);
 }
 

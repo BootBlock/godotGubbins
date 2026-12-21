@@ -15,11 +15,11 @@
 namespace gubbins {
 
 /// Where the guide module finds the advice to rewrite a finding's hot path, and what a "Copy rewrite prompt" is built
-/// from. A module that advises installs one while it runs; with none installed there is no advice, and the findings view
-/// shows none. Guide names no such module itself, so it is built and runs without one.
+/// from. A module that advises installs one while it runs; with none installed there is no advice, and the findings
+/// view shows none. Guide names no such module itself, so it is built and runs without one.
 ///
-/// A view watches its diagnosis (`watch`) while it shows its findings, so a source works only for findings someone looks
-/// at. `advice_changed(finding)` is emitted on the main thread when `advice_for(finding)` answers differently.
+/// A view watches its diagnosis (`watch`) while it shows its findings, so a source works only for findings someone
+/// looks at. `advice_changed(finding)` is emitted on the main thread when `advice_for(finding)` answers differently.
 class GubbinsRewriteSource : public godot::RefCounted {
 	GDCLASS(GubbinsRewriteSource, godot::RefCounted)
 
@@ -33,8 +33,8 @@ public:
 		GATHERING, ///< It is measuring the hot paths.
 		READY, ///< The advice stands: `prepare` answers.
 		UNKNOWN, ///< It cannot advise: `Advice::reason` says why.
-		/// The advice stands, and is that no change is worth making: its texts are there to show, but there is nothing to
-		/// write a prompt for, so `prepare` answers nothing.
+		/// The advice stands, and is that no change is worth making: its texts are there to show, but there is nothing
+		/// to write a prompt for, so `prepare` answers nothing.
 		NOT_WORTH_IT,
 	};
 
@@ -58,7 +58,8 @@ public:
 	};
 
 	/// What a rewrite prompt is built from: the evidence (a bundle writes it as it writes any), and the builder that
-	/// builds the prompt and, once a bundle is written, builds it again. Both null for a finding with no advice ready.
+	/// builds the prompt and, once a bundle is written, builds it again. A view with a guidebook of its own gives it to
+	/// the builder, so no two views share one. Both null for a finding with no advice ready.
 	struct Prepared {
 		godot::Ref<GubbinsEvidence> evidence;
 		godot::Ref<GubbinsPromptBuilder> builder;

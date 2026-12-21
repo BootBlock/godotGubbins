@@ -104,6 +104,7 @@ void ScopeSiteIndex::walk(Job &job) {
 			ScriptFile file;
 			file.modified = modified;
 			const std::string source = utf8_of(godot::FileAccess::get_file_as_string(path));
+			file.source = source_mark(source);
 			if (source.find(SCOPE_CLASS) != std::string::npos) {
 				advisor::StaticRead read = advisor::StaticRead::of(source);
 				if (!read.scopes().empty()) {
@@ -139,7 +140,7 @@ std::vector<ScopePlace> ScopeSiteIndex::places_of(std::string_view name) const {
 		}
 		for (std::size_t index = 0; index < file.read->scopes().size(); ++index) {
 			if (file.read->scopes()[index].name == name) {
-				places.push_back(ScopePlace{ path, file.read, index });
+				places.push_back(ScopePlace{ path, file.source, file.read, index });
 			}
 		}
 	}

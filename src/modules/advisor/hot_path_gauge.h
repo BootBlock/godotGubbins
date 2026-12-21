@@ -31,10 +31,11 @@ struct MeasuredPath {
 	std::array<double, advisor::HOT_FIGURE_COUNT> figures{};
 };
 
-/// Measures cost scopes for one window, then lets go: first the time of every candidate, to find the costliest of each
-/// step, then every figure of those alone, since what a call notes of its objects is worked out only for a scope whose
-/// note figures someone reads. The figures are the catalogue's, held as any reader's are (`FigureHold`), so nothing
-/// records once it has stopped.
+/// Measures cost scopes for one window, then lets go: first the own time of every candidate, to find the costliest of
+/// each step, then every figure of those alone, since what a call notes of its objects is worked out only for a scope
+/// whose note figures someone reads. A scope's own time is what it takes on the main thread, less the scopes nested in
+/// it, so neither a scope around others nor a worker's is taken for the hot path. The figures are the catalogue's, held
+/// as any reader's are (`FigureHold`), so nothing records once it has stopped.
 class HotPathGauge {
 public:
 	/// The candidates of each step that are measured in full.
@@ -50,13 +51,14 @@ public:
 	/// Lets go at once.
 	void stop();
 
-	/// The costliest candidates, costliest first, once it is done: none that never ran.
+	/// The costliest candidates, costliest first, once it is done: none that never ran on the main thread.
 	std::span<const MeasuredPath> measured() const { return measured_; }
 
 private:
 	/// Declares the figures `wanted` of every path it measures, with each step's time, and holds them.
 	void declare(std::span<const advisor::HotFigure> wanted);
-	/// Reads every declared figure into the paths, and sorts them, costliest first; those that never ran go.
+	/// Reads every declared figure into the paths, and sorts them, costliest first; those that never ran on the main
+	/// thread go.
 	void read();
 	/// Keeps the costliest paths of each step.
 	void keep_costliest();

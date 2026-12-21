@@ -40,6 +40,8 @@ public:
 		STRENGTH_NOT_WORTH_IT = static_cast<int>(advisor::Strength::NOT_WORTH_IT),
 		STRENGTH_MAYBE = static_cast<int>(advisor::Strength::MAYBE),
 		STRENGTH_STRONG = static_cast<int>(advisor::Strength::STRONG),
+		/// Nothing is advised, since the path calls code that was not read: `get_why` says which.
+		STRENGTH_NOT_KNOWN = static_cast<int>(advisor::Strength::NOT_KNOWN),
 	};
 
 	/// A rule as the advice names it, with the text that goes with it.
@@ -58,6 +60,8 @@ public:
 		std::string hot_path;
 		std::string script_path;
 		advisor::LineRange lines;
+		/// The source of those lines as it was read for this advice, or empty where it was not.
+		std::string source_lines;
 		/// Each metric it was judged over, with its value (NAN where not measured), in the vocabulary's order.
 		std::vector<std::pair<std::string, double>> figures;
 		/// What is advised, with why; or nothing, and then `why` alone says why.

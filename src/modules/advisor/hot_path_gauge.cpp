@@ -109,11 +109,13 @@ void HotPathGauge::read() {
 	}
 	const double process_ms = process_time_.has_value() ? read_figure(*process_time_, context) : NOT_MEASURED;
 	const double physics_ms = physics_time_.has_value() ? read_figure(*physics_time_, context) : NOT_MEASURED;
+	// A step whose time the frames did not show has no share: with nothing drawn (a headless run), no mark of the
+	// engine ends the process step, so its time reads 0.
 	for (MeasuredPath &path : measured_) {
 		const double step_ms = path.candidate.in_process_step ? process_ms : physics_ms;
 		figure_of(path, HotFigure::SHARE_OF_PROCESS) = step_ms > 0.0 ? ms_of(path) / step_ms * 100.0 : NOT_MEASURED;
 	}
-	// One that took no time, or was never timed, is no hot path (a time not measured is not above 0).
+	// One that took no time, or ran on no thread but a worker's, is no hot path (a time not measured is not above 0).
 	std::erase_if(measured_, [](const MeasuredPath &path) { return !(ms_of(path) > 0.0); });
 	std::stable_sort(measured_.begin(), measured_.end(),
 			[](const MeasuredPath &left, const MeasuredPath &right) { return ms_of(left) > ms_of(right); });

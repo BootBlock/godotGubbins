@@ -14,9 +14,9 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "core/gubbins_redactor.h"
 #include "modules/advisor/gubbins_advice.h"
 #include "modules/advisor/gubbins_calibration.h"
-#include "modules/advisor/gubbins_rewrite_prompt_builder.h"
 #include "modules/advisor/gubbins_rewrite_rule.h"
 #include "modules/advisor/hot_path_gauge.h"
 #include "modules/advisor/logic/sentence.h"
@@ -33,9 +33,10 @@ namespace gubbins {
 /// rewrite rules. Then it lets everything go, so with no such finding it does nothing at all: no frame signal, no
 /// figure held, no file read.
 ///
-/// The hot path of a finding is the costliest cost scope that the finding's step of the frame can run: a scope that only
-/// `_physics_process` runs is never behind a `cpu` finding, nor one that it never runs behind a `physics` one. A scope is
-/// found by a name that its script writes as a literal or a constant.
+/// The hot path of a finding is the costliest cost scope that the finding's step of the frame can run, by its own time
+/// on the main thread, less that of the scopes nested in it: a scope that only `_physics_process` runs is never behind
+/// a `cpu` finding, nor one that it never runs behind a `physics` one. A scope is found by a name that its script
+/// writes as a literal or a constant.
 ///
 /// `advise_figures` judges figures a caller gives, with nothing measured: for a check or a tool.
 class GubbinsAdvisor : public GubbinsRewriteSource {
@@ -74,7 +75,8 @@ public:
 	State get_state(const godot::Ref<GubbinsFinding> &finding) const;
 	/// Why there is no advice on `finding`, where its state is `STATE_UNKNOWN`.
 	godot::String get_reason(const godot::Ref<GubbinsFinding> &finding) const;
-	/// What the rewrite prompt of `finding` is built from (`GubbinsRewritePromptBuilder`), or null with nothing to write.
+	/// What the rewrite prompt of `finding` is built from (`GubbinsRewritePromptBuilder`), or null with nothing to
+	/// write.
 	godot::Ref<GubbinsEvidence> gather_evidence(const godot::Ref<GubbinsFinding> &finding);
 	/// Whether it is reading scripts or measuring now.
 	bool is_working() const { return phase_ != Phase::IDLE; }
@@ -96,6 +98,10 @@ public:
 	/// The calibration it reads in place of the shipped one (null: the shipped one).
 	void set_calibration(const godot::Ref<GubbinsCalibration> &calibration) { judge_.set_calibration(calibration); }
 	godot::Ref<GubbinsCalibration> get_calibration() const { return judge_.calibration(); }
+	/// The renderer it advises for, as a rule's `renderers` names it, in place of the running one (empty: the running
+	/// one). A headless run draws with none, so a check or a tool there names the one that it asks about.
+	void set_renderer(const godot::String &renderer) { judge_.set_renderer(renderer); }
+	godot::String get_renderer() const { return judge_.renderer(); }
 
 private:
 	enum class Phase : std::uint8_t {
@@ -110,7 +116,8 @@ private:
 		std::uint32_t holders = 0;
 	};
 
-	/// The advice on one finding, kept while the finding stands, so a view hidden and shown again measures nothing twice.
+	/// The advice on one finding, kept while the finding stands, so a view hidden and shown again measures nothing
+	/// twice.
 	struct Case {
 		godot::Ref<GubbinsFinding> finding;
 		godot::ObjectID diagnosis;
@@ -140,10 +147,13 @@ private:
 	void judge_paths();
 	/// Answers every case that gathers with `reason`: there can be no advice.
 	void give_up(const advisor::Sentence &reason);
-	/// Tells whoever watches that the advice on each of `findings` changed; the state is whole before the first is told.
+	/// Tells whoever watches that the advice on each of `findings` changed; the state is whole before the first is
+	/// told.
 	void announce(const std::vector<godot::Ref<GubbinsFinding>> &findings);
 	/// What is known of one measured path, for the judge.
 	HotPathReading reading_of(const MeasuredPath &path) const;
+	/// Reads where the path begins into `reading`: from the first script of `places` whose running source shows it.
+	void read_source(HotPathReading &reading, const std::vector<ScopePlace> &places) const;
 
 	static godot::Ref<GubbinsAdvisor> shared_;
 
@@ -152,7 +162,8 @@ private:
 	RewriteJudge judge_;
 	ScopeSiteIndex index_;
 	HotPathGauge gauge_;
-	godot::Ref<GubbinsRewritePromptBuilder> builder_;
+	/// What each prompt's builder redacts with, made at the first and kept.
+	godot::Ref<GubbinsRedactor> redactor_;
 	Phase phase_ = Phase::IDLE;
 	godot::ObjectID tree_id_;
 };

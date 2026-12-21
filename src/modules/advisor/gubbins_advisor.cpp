@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 
@@ -16,11 +18,13 @@
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_modules.h"
+#include "core/load_resource.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "core/variant_number.h"
 #include "modules/advisor/advisor_settings.h"
 #include "modules/advisor/gubbins_rewrite_evidence.h"
+#include "modules/advisor/gubbins_rewrite_prompt_builder.h"
 #include "modules/advisor/gubbins_static_read.h"
 #include "modules/advisor/sentence_text.h"
 
@@ -46,8 +50,11 @@ constexpr const char *NO_SOURCE = "The scripts have no source here, as in an exp
 constexpr const char *NO_SCOPE = "No cost scope covers a hot path. Put GubbinsScope.begin and GubbinsScope.end around "
 								 "the work that may be slow.";
 constexpr const char *NOTHING_RAN =
-		"No cost scope that this finding can be about ran while the hot paths were measured. Put GubbinsScope.begin and "
-		"GubbinsScope.end around the work that may be slow.";
+		"No cost scope that this finding can be about ran on the main thread while the hot paths were measured. Put "
+		"GubbinsScope.begin and GubbinsScope.end around the work that may be slow.";
+
+/// The most lines of a hot path's source that an advice keeps for its prompt; what is past them is in the project.
+constexpr std::uint32_t MAX_SOURCE_LINES = 120;
 
 int64_t now_usec() {
 	return static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
@@ -66,10 +73,27 @@ std::string area_of(const GubbinsFinding &finding) {
 	return rule.is_valid() ? utf8_of(godot::String(rule->get_area())) : std::string();
 }
 
-/// What a reading of a script rests on, as the advice states it.
-advisor::Sentence script_source(const std::string &path, const advisor::LineRange &lines) {
-	return { "A reading of {path}, lines {first} to {last}, and of the functions of that script that they call.",
-		{ { "path", path }, { "first", std::to_string(lines.first) }, { "last", std::to_string(lines.last) } } };
+/// Reads the hot path that `reading` names from the script at `path`: its lines, its marks and what they call unread,
+/// from `read`, and its text from `source`, which `read` is the reading of. False, with nothing changed, where the
+/// script does not begin a scope of that name.
+bool read_path(HotPathReading &reading, const std::string &path, const std::string &source,
+		const advisor::StaticRead &read) {
+	const std::span<const advisor::ScopeSite> scopes = read.scopes();
+	const auto site = std::find_if(scopes.begin(), scopes.end(),
+			[&reading](const advisor::ScopeSite &scope) { return scope.name == reading.name; });
+	if (site == scopes.end()) {
+		return false;
+	}
+	reading.script_path = path;
+	reading.lines = site->lines;
+	reading.marks = read.marks(site->lines);
+	reading.unread = advisor::unread_text(read.unread_calls(site->lines));
+	reading.source_lines = advisor::source_lines(source, site->lines, MAX_SOURCE_LINES);
+	reading.sources.push_back({ "A reading of {path}, lines {first} to {last}, and of the functions of that script "
+								"that they call.",
+			{ { "path", path }, { "first", std::to_string(site->lines.first) },
+					{ "last", std::to_string(site->lines.last) } } });
+	return true;
 }
 
 } // namespace
@@ -98,12 +122,15 @@ void GubbinsAdvisor::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_rules"), &GubbinsAdvisor::get_rules);
 	ClassDB::bind_method(D_METHOD("set_calibration", "calibration"), &GubbinsAdvisor::set_calibration);
 	ClassDB::bind_method(D_METHOD("get_calibration"), &GubbinsAdvisor::get_calibration);
+	ClassDB::bind_method(D_METHOD("set_renderer", "renderer"), &GubbinsAdvisor::set_renderer);
+	ClassDB::bind_method(D_METHOD("get_renderer"), &GubbinsAdvisor::get_renderer);
 
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "rules", godot::PROPERTY_HINT_ARRAY_TYPE, "GubbinsRewriteRule"),
 			"set_rules", "get_rules");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "calibration", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsCalibration",
 						 godot::PROPERTY_USAGE_NONE),
 			"set_calibration", "get_calibration");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "renderer"), "set_renderer", "get_renderer");
 
 	BIND_ENUM_CONSTANT(STATE_NONE);
 	BIND_ENUM_CONSTANT(STATE_GATHERING);
@@ -343,19 +370,37 @@ HotPathReading GubbinsAdvisor::reading_of(const MeasuredPath &path) const {
 	}
 	reading.sources.push_back({ "The cost scope {name}, measured in this run.", { { "name", reading.name } } });
 	const std::vector<ScopePlace> places = index_.places_of(reading.name);
-	if (places.empty()) {
-		return reading;
-	}
-	const ScopePlace &place = places.front();
-	reading.script_path = place.script_path;
-	reading.lines = place.site().lines;
-	reading.marks = place.read->marks(reading.lines);
-	reading.sources.push_back(script_source(reading.script_path, reading.lines));
+	read_source(reading, places);
 	if (places.size() > 1) {
 		reading.sources.push_back({ "The scripts begin a scope of this name at {count} places. The first is read.",
 				{ { "count", std::to_string(places.size()) } } });
 	}
 	return reading;
+}
+
+void GubbinsAdvisor::read_source(HotPathReading &reading, const std::vector<ScopePlace> &places) const {
+	for (const ScopePlace &place : places) {
+		// The index read the file. What was measured is the script in use, whose text an edit of the file leaves
+		// behind.
+		const godot::Ref<godot::Script> script = load_if_exists<godot::Script>(string_of(place.script_path));
+		if (script.is_null()) {
+			continue;
+		}
+		const std::string source = utf8_of(script->get_source_code());
+		const bool same = source_mark(source) == place.source;
+		const std::shared_ptr<const advisor::StaticRead> read =
+				same ? place.read : GubbinsStaticRead::read(script)->reading();
+		if (read == nullptr || !read_path(reading, place.script_path, source, *read)) {
+			continue;
+		}
+		if (!same) {
+			reading.sources.push_back({ "The running script {path} differs from its file. The running one is read.",
+					{ { "path", place.script_path } } });
+		}
+		return;
+	}
+	reading.sources.push_back({ "No running script shows where the scope {name} begins, so no source is read.",
+			{ { "name", reading.name } } });
 }
 
 void GubbinsAdvisor::judge_paths() {
@@ -382,7 +427,14 @@ void GubbinsAdvisor::judge_paths() {
 			advice = judge_.judge(reading_of(*hottest), **host);
 		}
 		held.advice = advice;
-		held.state = advice->has_rewrite() ? AdviceState::READY : AdviceState::NOT_WORTH_IT;
+		if (advice->has_rewrite()) {
+			held.state = AdviceState::READY;
+		} else if (advice->content().strength == advisor::Strength::NOT_KNOWN) {
+			held.state = AdviceState::UNKNOWN;
+			held.reason = advice->content().why;
+		} else {
+			held.state = AdviceState::NOT_WORTH_IT;
+		}
 	}
 	stop_work();
 	announce(changed);
@@ -428,10 +480,14 @@ GubbinsRewriteSource::Prepared GubbinsAdvisor::prepare(const godot::Ref<GubbinsF
 	Prepared prepared;
 	prepared.evidence = gather_evidence(finding);
 	if (prepared.evidence.is_valid()) {
-		if (builder_.is_null()) {
-			builder_.instantiate();
+		if (redactor_.is_null()) {
+			redactor_ = GubbinsRedactor::for_this_game();
 		}
-		prepared.builder = builder_;
+		// One of its own for each prompt, since the view that asks gives it its guidebook.
+		godot::Ref<GubbinsRewritePromptBuilder> builder;
+		builder.instantiate();
+		builder->set_redactor(redactor_);
+		prepared.builder = builder;
 	}
 	return prepared;
 }
@@ -472,15 +528,7 @@ godot::Ref<GubbinsAdvice> GubbinsAdvisor::advise_figures(const godot::StringName
 		if (source->get_reason() == GubbinsStaticRead::REASON_SOURCE_UNAVAILABLE) {
 			reading.sources.push_back({ NO_SOURCE, {} });
 		} else if (source->reading() != nullptr) {
-			for (const advisor::ScopeSite &site : source->reading()->scopes()) {
-				if (site.name == reading.name) {
-					reading.script_path = utf8_of(script->get_path());
-					reading.lines = site.lines;
-					reading.marks = source->reading()->marks(site.lines);
-					reading.sources.push_back(script_source(reading.script_path, reading.lines));
-					break;
-				}
-			}
+			read_path(reading, utf8_of(script->get_path()), utf8_of(script->get_source_code()), *source->reading());
 		}
 	}
 	return judge_.judge(reading, **GubbinsHost::get_installed());

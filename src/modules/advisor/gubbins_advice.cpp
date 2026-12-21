@@ -16,7 +16,7 @@ namespace gubbins {
 namespace {
 
 /// The words of each strength, by `advisor::Strength`.
-constexpr std::array<const char *, 3> STRENGTH_TEXTS{ "not worth it", "maybe", "strong" };
+constexpr std::array<const char *, 4> STRENGTH_TEXTS{ "not worth it", "maybe", "strong", "not known" };
 
 /// Each rule's title and its text, in the language of the host.
 godot::PackedStringArray titled(const std::vector<GubbinsAdvice::NamedRule> &rules) {
@@ -60,6 +60,7 @@ void GubbinsAdvice::_bind_methods() {
 	BIND_ENUM_CONSTANT(STRENGTH_NOT_WORTH_IT);
 	BIND_ENUM_CONSTANT(STRENGTH_MAYBE);
 	BIND_ENUM_CONSTANT(STRENGTH_STRONG);
+	BIND_ENUM_CONSTANT(STRENGTH_NOT_KNOWN);
 }
 
 godot::Ref<GubbinsAdvice> GubbinsAdvice::of(Content held) {
@@ -94,8 +95,10 @@ int64_t GubbinsAdvice::get_target() const {
 
 godot::String GubbinsAdvice::get_recommended() const {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	return host->translate(
-			has_rewrite() ? godot::StringName(string_of(content_.recommended->title)) : godot::StringName("No rewrite"));
+	if (has_rewrite()) {
+		return host->translate(godot::StringName(string_of(content_.recommended->title)));
+	}
+	return host->translate(content_.strength == advisor::Strength::NOT_KNOWN ? "Not known" : "No rewrite");
 }
 
 godot::String GubbinsAdvice::get_rule_id() const {

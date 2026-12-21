@@ -130,6 +130,12 @@ godot::Ref<GubbinsAdvice> RewriteJudge::judge(const HotPathReading &reading, con
 	advisor::VerdictContext context;
 	context.calibration = calibration_;
 	context.platform = platform;
+	context.hot_path = reading.name;
+	context.unread = reading.unread;
+	context.environment = current_environment({});
+	if (!renderer_.is_empty()) {
+		context.environment.renderer = utf8_of(renderer_);
+	}
 	context.thresholds = configured_thresholds();
 	const advisor::Verdict verdict = rules_.judge(values, context);
 
@@ -137,8 +143,9 @@ godot::Ref<GubbinsAdvice> RewriteJudge::judge(const HotPathReading &reading, con
 	content.hot_path = reading.name;
 	content.script_path = reading.script_path;
 	content.lines = reading.lines;
+	content.source_lines = reading.source_lines;
 	for (std::uint32_t slot = 0; slot < advisor::HotPathMetrics::CALIBRATION_SLOT; ++slot) {
-		content.figures.emplace_back(metrics.name_of(slot), values[slot]);
+		content.figures.emplace_back(metrics.name_of(slot), verdict.values[slot]);
 	}
 	const std::span<const advisor::RewriteRules::Rule> loaded = rules_.rules();
 	if (verdict.recommended.has_value()) {
@@ -155,6 +162,11 @@ godot::Ref<GubbinsAdvice> RewriteJudge::judge(const HotPathReading &reading, con
 	}
 	content.gain = verdict.gain;
 	content.sources = reading.sources;
+	if (!reading.unread.empty()) {
+		content.sources.push_back({ "Not read: {calls}. The code is another script's or an extension's. Put a cost "
+									"scope there to see its time.",
+				{ { "calls", reading.unread } } });
+	}
 	if (verdict.calibration != nullptr) {
 		const advisor::CalibrationEntry &entry = *verdict.calibration;
 		content.sources.push_back({ "The gain: the calibration of {shape} on {platform}, measured on {date} with Godot "

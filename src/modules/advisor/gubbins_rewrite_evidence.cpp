@@ -1,6 +1,5 @@
 #include "modules/advisor/gubbins_rewrite_evidence.h"
 
-#include <algorithm>
 #include <cstdint>
 
 #include <godot_cpp/classes/global_constants.hpp>
@@ -11,13 +10,11 @@
 #include <godot_cpp/variant/variant.hpp>
 
 #include "core/load_resource.h"
+#include "core/text.h"
 
 namespace gubbins {
 
 namespace {
-
-/// The most lines of the hot path's source a prompt holds; what is past them is in the project.
-constexpr int64_t MAX_SOURCE_LINES = 120;
 
 /// The type a property's description names, as GDScript writes it: `none` where it names none.
 godot::String type_of(const godot::Dictionary &described, const char *none) {
@@ -58,17 +55,6 @@ void add_once(godot::PackedStringArray &lines, const godot::String &line) {
 	}
 }
 
-/// The lines `first` to `last` (from 1) of `source`, at most `MAX_SOURCE_LINES`.
-godot::String lines_of(const godot::String &source, int64_t first, int64_t last) {
-	const godot::PackedStringArray lines = source.split("\n");
-	const int64_t end = std::min({ last, lines.size(), first + MAX_SOURCE_LINES - 1 });
-	godot::String taken;
-	for (int64_t line = std::max<int64_t>(first, 1); line <= end; ++line) {
-		taken += lines[line - 1] + godot::String("\n");
-	}
-	return taken;
-}
-
 } // namespace
 
 void GubbinsRewriteEvidence::_bind_methods() {
@@ -98,14 +84,17 @@ godot::Ref<GubbinsRewriteEvidence> GubbinsRewriteEvidence::gather_rewrite(
 	evidence.instantiate();
 	evidence->gather_facts(finding);
 	evidence->advice_ = advice;
-	if (advice.is_null() || advice->get_script_path().is_empty()) {
+	if (advice.is_null()) {
+		return evidence;
+	}
+	// The lines are the advice's own, so they are those it was judged by even where the script has changed since.
+	evidence->source_lines_ = string_of(advice->content().source_lines);
+	if (advice->get_script_path().is_empty()) {
 		return evidence;
 	}
 	// The script runs already, so this answers the resource in use, which only the main thread may read.
 	const godot::Ref<godot::Script> script = load_if_exists<godot::Script>(advice->get_script_path());
 	if (script.is_valid()) {
-		evidence->source_lines_ =
-				lines_of(script->get_source_code(), advice->get_first_line(), advice->get_last_line());
 		evidence->public_api_ = api_of(script);
 	}
 	return evidence;

@@ -4,6 +4,7 @@
 
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/core/binder_common.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
@@ -39,12 +40,15 @@ private:
 /// One rule of the rewrite advisor, a text resource: a change it can advise for a hot path (`target`, and for one that
 /// is not a port, which `step`), when it fits (`when`), how sure that is (`confidence`, from 0 to 1), what rules it out
 /// all the same (`blockers`, the first that holds giving the reason), why it is not advised where `when` does not hold
-/// (`not_held_reason`), and why it is (`why`). The gain of a port is the calibration's for its `gain_shape`, and what the
-/// change costs is its guidance's (`guidance_id`): the fixes with their trade-offs.
+/// (`not_held_reason`), and why it is (`why`). `renderers` lists the renderers its change can run with, as a
+/// `GubbinsRule`'s does (none: all), and `renderer_reason` says why it is not advised with another. The gain of a port
+/// is the calibration's for its `gain_shape`, and what the change costs is its guidance's (`guidance_id`): the fixes
+/// with their trade-offs.
 ///
 /// Unlike a `GubbinsRule`, it judges one reading of one hot path, once. Its expressions are those of the trigger
 /// language with no `for` and no `slope`, over the metrics `hot.*` (the path's cost scope), `static.*` (the reading of
-/// its source), `calibration.ratio` and `budget.*`. A figure that is not measured never makes one hold. A pack is a
+/// its source), `calibration.ratio` and `budget.*`. A figure that is not measured never makes one hold, and a rule
+/// whose `why` names one is not judged. A pack is a
 /// folder of these; a fault leaves its rule out, reported with the id, the field and the column.
 class GubbinsRewriteRule : public godot::Resource {
 	GDCLASS(GubbinsRewriteRule, godot::Resource)
@@ -63,7 +67,8 @@ public:
 		TARGET_NATIVE_CPP = static_cast<int>(advisor::Target::NATIVE_CPP),
 	};
 
-	/// Which step of doing less work, or of a cheaper script; `STEP_NONE` for a port. The same order as `advisor::Step`.
+	/// Which step of doing less work, or of a cheaper script; `STEP_NONE` for a port. The same order as
+	/// `advisor::Step`.
 	enum Step {
 		STEP_NONE = static_cast<int>(advisor::Step::NONE),
 		STEP_CADENCE = static_cast<int>(advisor::Step::CADENCE),
@@ -88,6 +93,10 @@ public:
 	Target get_target() const { return target_; }
 	void set_step(Step step);
 	Step get_step() const { return step_; }
+	void set_renderers(const godot::PackedStringArray &renderers) { renderers_ = renderers; }
+	godot::PackedStringArray get_renderers() const { return renderers_; }
+	void set_renderer_reason(const godot::String &reason) { renderer_reason_ = reason; }
+	godot::String get_renderer_reason() const { return renderer_reason_; }
 	void set_when(const godot::String &when) { when_ = when; }
 	godot::String get_when() const { return when_; }
 	void set_confidence(const godot::String &confidence) { confidence_ = confidence; }
@@ -114,6 +123,8 @@ private:
 	godot::StringName title_;
 	Target target_ = TARGET_DO_LESS_WORK;
 	Step step_ = STEP_NONE;
+	godot::PackedStringArray renderers_;
+	godot::String renderer_reason_;
 	godot::String when_;
 	godot::String confidence_;
 	godot::TypedArray<GubbinsRewriteBlocker> blockers_;

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -13,9 +14,16 @@
 
 namespace gubbins {
 
-/// One cost scope in a script of the project: the script's path, its reading, and the scope's place in it.
+/// The mark of a script's text, to tell whether two texts are the same.
+inline std::size_t source_mark(const std::string &source) {
+	return std::hash<std::string>{}(source);
+}
+
+/// One cost scope in a script of the project: the script's path, the mark of its file's text (`source_mark`), that
+/// text's reading, and the scope's place in it.
 struct ScopePlace {
 	std::string script_path;
+	std::size_t source = 0;
 	std::shared_ptr<const advisor::StaticRead> read;
 	std::size_t scope = 0;
 
@@ -23,8 +31,8 @@ struct ScopePlace {
 };
 
 /// Where the project's scripts begin their cost scopes, by name: every `.gd` file under `res://`, but not those of
-/// `res://addons`, of a hidden folder or of one with a `.gdignore`. Nothing is read until the first `refresh`; from then
-/// on a refresh reads again only the files whose modified time moved.
+/// `res://addons`, of a hidden folder or of one with a `.gdignore`. Nothing is read until the first `refresh`; from
+/// then on a refresh reads again only the files whose modified time moved.
 ///
 /// The files are read as text on the engine's `WorkerThreadPool`, which touches no resource and no node. The task works
 /// on data of its own; the main thread takes the result (`collect`), so the two never share anything but the word to
@@ -56,6 +64,7 @@ private:
 	/// A script file as it was last read: its scopes' reading, or null where it begins none.
 	struct ScriptFile {
 		std::uint64_t modified = 0;
+		std::size_t source = 0;
 		std::shared_ptr<const advisor::StaticRead> read;
 	};
 	using ScriptFiles = std::map<std::string, ScriptFile>;

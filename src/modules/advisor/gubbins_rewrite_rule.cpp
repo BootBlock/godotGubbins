@@ -43,6 +43,10 @@ void GubbinsRewriteRule::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_target"), &GubbinsRewriteRule::get_target);
 	ClassDB::bind_method(D_METHOD("set_step", "step"), &GubbinsRewriteRule::set_step);
 	ClassDB::bind_method(D_METHOD("get_step"), &GubbinsRewriteRule::get_step);
+	ClassDB::bind_method(D_METHOD("set_renderers", "renderers"), &GubbinsRewriteRule::set_renderers);
+	ClassDB::bind_method(D_METHOD("get_renderers"), &GubbinsRewriteRule::get_renderers);
+	ClassDB::bind_method(D_METHOD("set_renderer_reason", "reason"), &GubbinsRewriteRule::set_renderer_reason);
+	ClassDB::bind_method(D_METHOD("get_renderer_reason"), &GubbinsRewriteRule::get_renderer_reason);
 	ClassDB::bind_method(D_METHOD("set_when", "when"), &GubbinsRewriteRule::set_when);
 	ClassDB::bind_method(D_METHOD("get_when"), &GubbinsRewriteRule::get_when);
 	ClassDB::bind_method(D_METHOD("set_confidence", "confidence"), &GubbinsRewriteRule::set_confidence);
@@ -71,6 +75,9 @@ void GubbinsRewriteRule::_bind_methods() {
 						 "None,Cadence,Visibility,Evaluate when drawn,Cache,Typing,Caching,Fewer engine calls,Server API,"
 						 "Worker thread,Algorithm"),
 			"set_step", "get_step");
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "renderers"), "set_renderers", "get_renderers");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "renderer_reason", godot::PROPERTY_HINT_MULTILINE_TEXT),
+			"set_renderer_reason", "get_renderer_reason");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "when", godot::PROPERTY_HINT_MULTILINE_TEXT), "set_when", "get_when");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "confidence", godot::PROPERTY_HINT_MULTILINE_TEXT), "set_confidence",
 			"get_confidence");
@@ -120,6 +127,8 @@ advisor::RewriteRuleSpec GubbinsRewriteRule::to_spec() const {
 	spec.target = static_cast<advisor::Target>(target_);
 	spec.step = static_cast<advisor::Step>(step_);
 	spec.enabled = enabled_;
+	spec.targets.renderers = strings_of(renderers_);
+	spec.renderer_reason = utf8_of(renderer_reason_);
 	spec.when = utf8_of(when_);
 	spec.confidence = utf8_of(confidence_);
 	spec.not_held_reason = utf8_of(not_held_reason_);
