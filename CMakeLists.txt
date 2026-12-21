@@ -158,19 +158,30 @@ target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_counters_logic LIBRARY)
 godot_native_warnings(gubbins_counters_logic)
 
-# The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, and the static read
-# of a script with its marks): a static library of its own, linked into the extension when the module is built and always
-# into the native tests.
+# The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, the static read of a
+# script with its marks, the metrics of a hot path, the calibration's entries and the rewrite rules' verdict): a static
+# library of its own, over the core's (value text) and the diagnose module's (the trigger language, overrides and load
+# problems), linked into the extension when the module is built and always into the native tests.
 add_library(
     gubbins_advisor_logic STATIC
+    src/modules/advisor/logic/calibration.cpp
+    src/modules/advisor/logic/calibration.h
     src/modules/advisor/logic/gdscript_names.cpp
     src/modules/advisor/logic/gdscript_names.h
     src/modules/advisor/logic/gdscript_reader.cpp
     src/modules/advisor/logic/gdscript_reader.h
+    src/modules/advisor/logic/hot_path_metrics.cpp
+    src/modules/advisor/logic/hot_path_metrics.h
+    src/modules/advisor/logic/rewrite_target.h
+    src/modules/advisor/logic/sentence.cpp
+    src/modules/advisor/logic/sentence.h
     src/modules/advisor/logic/static_read.cpp
     src/modules/advisor/logic/static_read.h
+    src/modules/advisor/logic/verdict.cpp
+    src/modules/advisor/logic/verdict.h
 )
 target_include_directories(gubbins_advisor_logic PUBLIC src)
+target_link_libraries(gubbins_advisor_logic PUBLIC gubbins_logic gubbins_diagnose_logic)
 godot_native_cxx(gubbins_advisor_logic LIBRARY)
 godot_native_warnings(gubbins_advisor_logic)
 

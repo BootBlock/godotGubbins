@@ -1,0 +1,33 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
+when = "static.cpu_reads_result > 0"
+reason = "The script's own logic reads the picture, so each frame would wait for the GPU to send it back."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]
+when = "hot.unseen >= 50"
+reason = "{hot.unseen} of its calls are for objects out of sight. Skip those calls first, then measure again."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
+when = "hot.unchanged >= 50"
+reason = "{hot.unchanged} of its calls give the result of the frame before. Skip those calls first, then measure again."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_4"]
+when = "hot.elements < 1000"
+reason = "It works on {hot.elements} elements, too few to pay for a shader of its own."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_5"]
+when = "hot.ms < budget.process_ms * 0.1"
+reason = "It takes only {hot.ms} a frame, so a rewrite would not show."
+
+[resource]
+id = "REWRITE-GPU-FRAGMENT"
+version = 1
+title = &"Fragment shader"
+target = 4
+when = "static.pixel_loop > 0"
+confidence = "0.9"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5")])
+not_held_reason = "It does not work on the pixels of a picture."
+why = "It reads or writes a picture one pixel at a time, at {static.pixel_loop} places in its loops."
+guidance_id = &"guide.advisor.gpu_fragment"

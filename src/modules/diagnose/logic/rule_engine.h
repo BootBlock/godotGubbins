@@ -54,6 +54,9 @@ struct RuleOverride {
 /// The overrides of a project, each with the id it names.
 using RuleOverrides = std::vector<std::pair<std::string, RuleOverride>>;
 
+/// The last override of `id` in `overrides`, or null.
+const RuleOverride *override_of(const RuleOverrides &overrides, const std::string &id);
+
 /// Why a rule, or an override, did not load, or a rule's verify clause did not compile: its id (the guidance's, for a
 /// verify clause), the field at fault (`id`, `trigger`, `cost`, `evidence`, `targets`, `override`, `verify` or
 /// `guidance_id`), the column of a fault in an expression (from 1; 0 for none) and the reason.

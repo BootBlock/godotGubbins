@@ -1,0 +1,25 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
+when = "static.node_lookups >= static.engine_calls_in_loop"
+reason = "The calls are look-ups of nodes: keep the nodes instead."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]
+when = "static.engine_call_share >= 60"
+reason = "The engine calls are the work itself."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
+when = "static.instance_writes > 0 or static.pixel_loop > 0"
+reason = "The result goes to the drawing, and a shader takes this work off the CPU whole."
+
+[resource]
+id = "REWRITE-SCRIPT-FEWER-ENGINE-CALLS"
+version = 1
+title = &"Make fewer engine calls"
+target = 1
+step = 7
+when = "static.engine_calls_in_loop >= 2"
+confidence = "0.5"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3")])
+why = "It calls the engine at {static.engine_calls_in_loop} places in its loops. Read a value once before the loop, and give the engine whole arrays."
+guidance_id = &"guide.advisor.script_fix"

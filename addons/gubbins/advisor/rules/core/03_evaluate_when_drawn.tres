@@ -1,0 +1,16 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
+when = "static.cpu_reads_result > 0"
+reason = "The script's own logic reads the value between two draws."
+
+[resource]
+id = "REWRITE-LESS-EVALUATE-WHEN-DRAWN"
+version = 1
+title = &"Work it out from the time"
+step = 3
+when = "static.time_stepped > 0"
+confidence = "0.6"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
+why = "It steps a value by the frame's time on every frame. Work the value out from the time instead, and only where it is drawn."
+guidance_id = &"guide.advisor.do_less_work"

@@ -1,0 +1,16 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
+when = "hot.unchanged >= 75"
+reason = "The result almost never changes, so keep it and work it out only on a change."
+
+[resource]
+id = "REWRITE-LESS-CADENCE"
+version = 1
+title = &"Run it less often"
+step = 1
+when = "hot.unchanged >= 25"
+confidence = "min(0.8, 0.3 + hot.unchanged / 100)"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
+why = "{hot.unchanged} of its calls give the result of the frame before. Run it a few times a second, or a part of the objects each frame."
+guidance_id = &"guide.advisor.do_less_work"

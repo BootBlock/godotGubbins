@@ -1,0 +1,415 @@
+// Pins the rewrite rules' verdict, on the shipped core pack and the sample project's own advisor scenes. The regressions
+// each catches: a core rule that does not compile, or a target with no rule; a scene's shape that is given another
+// target, or other steps before it; a port that wins though a blocker of its own holds; C++ weighed before the GPU; an
+// engine-bound path advised a rewrite; a gain that shows a number no calibration measured, or a range worked out wrongly;
+// an unmeasured figure that makes a rule or a blocker hold; a lost target with no reason or another's; a rule's fault not
+// reported, or one that takes the rest down with it; and an override or a later rule of an id that is not applied.
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+#include <limits>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "advisor_scene.h"
+#include "core_rewrite_rules.h"
+#include "modules/advisor/logic/hot_path_metrics.h"
+#include "modules/advisor/logic/sentence.h"
+#include "modules/advisor/logic/verdict.h"
+
+using namespace gubbins::advisor;
+using gubbins::diagnose::RuleOverride;
+using gubbins::diagnose::RuleOverrides;
+using gubbins::test::core_rewrite_rules;
+using gubbins::test::scene;
+
+namespace {
+
+using Figures = std::initializer_list<std::pair<std::string_view, double>>;
+
+/// The values of a hot path with these figures and marks, the rest not measured.
+std::vector<double> values_of(const RewriteRules &rules, Figures figures, const Marks *marks = nullptr) {
+	std::vector<double> values = rules.metrics().unmeasured();
+	if (marks != nullptr) {
+		HotPathMetrics::put(*marks, values);
+	}
+	for (const std::pair<std::string_view, double> &figure : figures) {
+		const std::string id(figure.first);
+		CAPTURE(id);
+		const std::optional<std::uint32_t> slot = rules.metrics().find(id);
+		REQUIRE(slot.has_value());
+		values[*slot] = figure.second;
+	}
+	return values;
+}
+
+RewriteRules core_rules() {
+	RewriteRules rules;
+	rules.load(core_rewrite_rules(), {});
+	return rules;
+}
+
+/// The steps' names, in order, parted by spaces.
+std::string steps_of(const RewriteRules &rules, const Verdict &verdict) {
+	std::string names;
+	for (const AdvisedStep &step : verdict.steps) {
+		names += (names.empty() ? "" : " ") + std::string(step_name(rules.rules()[step.rule].step));
+	}
+	return names;
+}
+
+/// The recommended target's name, or "none".
+std::string target_of(const RewriteRules &rules, const Verdict &verdict) {
+	return verdict.recommended.has_value() ? std::string(target_name(rules.rules()[*verdict.recommended].target)) :
+											 "none";
+}
+
+/// Why `target` was not chosen, in English, or empty where it is not among those lost.
+std::string lost_reason(const RewriteRules &rules, const Verdict &verdict, Target target) {
+	for (const LostPort &lost : verdict.lost) {
+		if (rules.rules()[lost.rule].target == target) {
+			return lost.reason.english();
+		}
+	}
+	return {};
+}
+
+bool has_digit(std::string_view text) {
+	return std::any_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+/// A rule that holds with this confidence, and one blocker where `blocked`.
+RewriteRuleSpec rule_of(const std::string &id, Target target, const std::string &confidence, bool blocked = false) {
+	RewriteRuleSpec spec;
+	spec.id = id;
+	spec.title = "The title of " + id;
+	spec.target = target;
+	spec.step = target == Target::DO_LESS_WORK ? Step::CACHE :
+			target == Target::SCRIPT_FIX	   ? Step::TYPING :
+												 Step::NONE;
+	spec.when = "hot.ms > 0";
+	spec.confidence = confidence;
+	spec.why = id + " takes {hot.ms}";
+	if (blocked) {
+		spec.blockers.push_back({ "hot.calls > 1", "blocked at {hot.calls} calls", false });
+	}
+	return spec;
+}
+
+struct SceneCase {
+	std::string name;
+	std::string scope;
+	std::vector<std::pair<std::string_view, double>> figures;
+	std::string target;
+	Strength strength;
+	std::string steps;
+};
+
+} // namespace
+
+TEST_CASE("the core pack compiles, and weighs every target") {
+	const RewriteRules rules = core_rules();
+	for (const gubbins::diagnose::LoadProblem &problem : rules.problems()) {
+		CHECK_MESSAGE(false, problem.message());
+	}
+	CHECK(rules.rules().size() == 14);
+	for (std::size_t index = 0; index < static_cast<std::size_t>(Target::COUNT); ++index) {
+		const Target target = static_cast<Target>(index);
+		CAPTURE(std::string(target_name(target)));
+		CHECK(std::any_of(rules.rules().begin(), rules.rules().end(),
+				[target](const RewriteRules::Rule &rule) { return rule.target == target; }));
+	}
+	for (const RewriteRules::Rule &rule : rules.rules()) {
+		CAPTURE(rule.id);
+		CHECK_FALSE(rule.title.empty());
+		CHECK_FALSE(rule.why.key.empty());
+		CHECK(rule.guidance_id == "guide.advisor." + std::string(target_name(rule.target)));
+		CHECK(is_port(rule.target) != rule.not_held_reason.key.empty());
+	}
+}
+
+TEST_CASE("each advisor scene is given the change that its shape needs") {
+	RewriteRules rules = core_rules();
+	// What the scopes read in each scene, its time fixed: the checks of the sample project measure the rest.
+	const std::vector<SceneCase> cases{
+		{ "do_less_work", "props.turn", { { "hot.calls", 400 }, { "hot.unseen", 90 }, { "hot.unchanged", 90 } },
+				"do_less_work", Strength::STRONG, "visibility evaluate_when_drawn cache" },
+		{ "script_fix", "units.nearest", { { "hot.calls", 1 }, { "hot.unchanged", 0 }, { "hot.elements", 40 } },
+				"script_fix", Strength::STRONG, "algorithm caching typing" },
+		{ "gpu_compute", "particles.step", { { "hot.calls", 1 }, { "hot.unseen", 0 }, { "hot.elements", 65536 } },
+				"gpu_compute", Strength::STRONG, "" },
+		{ "gpu_vertex", "grass.sway", { { "hot.calls", 1 }, { "hot.unseen", 0 }, { "hot.elements", 10000 } },
+				"gpu_vertex", Strength::STRONG, "evaluate_when_drawn" },
+		{ "gpu_fragment", "picture.ripple", { { "hot.calls", 1 }, { "hot.unseen", 0 }, { "hot.elements", 14400 } },
+				"gpu_fragment", Strength::STRONG, "evaluate_when_drawn" },
+		{ "native_cpp", "foragers.live", { { "hot.calls", 1 }, { "hot.unchanged", 0 }, { "hot.elements", 2000 } },
+				"native_cpp", Strength::STRONG, "" },
+		{ "engine_bound", "bodies.sync", { { "hot.calls", 1 }, { "hot.elements", 256 } }, "none",
+				Strength::NOT_WORTH_IT, "" },
+	};
+	for (const SceneCase &it : cases) {
+		CAPTURE(it.name);
+		const Marks marks = scene(it.name, it.scope).marks;
+		std::vector<double> values = values_of(
+				rules, { { "hot.ms", 6.0 }, { "hot.share_of_process", 80.0 }, { "budget.process_ms", 4.0 } }, &marks);
+		for (const auto &[id, value] : it.figures) {
+			values[*rules.metrics().find(id)] = value;
+		}
+		const Verdict verdict = rules.judge(values, {});
+		CHECK(target_of(rules, verdict) == it.target);
+		CHECK(verdict.strength == it.strength);
+		CHECK(steps_of(rules, verdict) == it.steps);
+		CHECK_FALSE(verdict.why.empty());
+		CHECK_FALSE(verdict.gain.empty());
+		// Each port that is not the one advised says why.
+		const bool port = verdict.recommended.has_value() && is_port(rules.rules()[*verdict.recommended].target);
+		CHECK(verdict.lost.size() == (port ? 3 : 4));
+		for (const LostPort &lost : verdict.lost) {
+			const std::string reason = lost.reason.english();
+			CAPTURE(reason);
+			CHECK_FALSE(reason.empty());
+			CHECK(reason.find('{') == std::string::npos);
+			CHECK(reason.find("not measured") == std::string::npos);
+		}
+	}
+}
+
+TEST_CASE("the core pack says what ruled each other target out") {
+	RewriteRules rules = core_rules();
+	const auto judge = [&rules](const std::string &name, std::string_view scope, Figures figures) {
+		const Marks marks = scene(name, scope).marks;
+		return rules.judge(values_of(rules, figures, &marks), {});
+	};
+	const Verdict native = judge("native_cpp", "foragers.live", { { "hot.ms", 6 }, { "hot.elements", 2000 } });
+	CHECK(lost_reason(rules, native, Target::GPU_COMPUTE).find("wait for the GPU to send it back") != std::string::npos);
+
+	const Verdict less = judge("do_less_work", "props.turn", { { "hot.ms", 6 }, { "hot.unseen", 90 } });
+	CHECK(lost_reason(rules, less, Target::GPU_VERTEX) ==
+			"90.0 % of its calls are for objects out of sight. Skip those calls first, then measure again.");
+	CHECK(lost_reason(rules, less, Target::NATIVE_CPP) == lost_reason(rules, less, Target::GPU_VERTEX));
+
+	const Verdict vertex = judge("gpu_vertex", "grass.sway", { { "hot.ms", 6 }, { "hot.elements", 10000 } });
+	CHECK(lost_reason(rules, vertex, Target::NATIVE_CPP) == "It fits, but ranks after Vertex shader.");
+	CHECK(lost_reason(rules, vertex, Target::GPU_FRAGMENT) == "It does not work on the pixels of a picture.");
+	// With the count of the elements not known, nothing says that a dispatch would pay.
+	const Verdict uncounted = judge("gpu_vertex", "grass.sway", { { "hot.ms", 6 } });
+	CHECK(lost_reason(rules, uncounted, Target::GPU_COMPUTE) == "Not judged: a figure that it needs is not measured.");
+
+	const Verdict engine = judge("engine_bound", "bodies.sync", { { "hot.ms", 6 }, { "hot.elements", 256 } });
+	CHECK(engine.why.english() ==
+			"75.0 % of its operations are engine calls, which take the same time from any language.");
+	CHECK(lost_reason(rules, engine, Target::NATIVE_CPP) == engine.why.english());
+
+	// A path that costs a twentieth of its budget is not worth a port, whatever its shape.
+	const Verdict small = judge("gpu_compute", "particles.step",
+			{ { "hot.ms", 0.2 }, { "hot.elements", 65536 }, { "budget.process_ms", 4 } });
+	CHECK(target_of(rules, small) == "none");
+	CHECK(lost_reason(rules, small, Target::GPU_COMPUTE) ==
+			"It takes only 0.20 ms a frame, so a rewrite would not show.");
+}
+
+TEST_CASE("with nothing measured no rule holds") {
+	RewriteRules rules = core_rules();
+	const Verdict verdict = rules.judge(rules.metrics().unmeasured(), {});
+	CHECK_FALSE(verdict.recommended.has_value());
+	CHECK(verdict.strength == Strength::NOT_WORTH_IT);
+	CHECK(std::isnan(verdict.confidence));
+	CHECK(verdict.steps.empty());
+	CHECK(verdict.lost.size() == 4);
+	CHECK(verdict.lost[0].reason.english() == "Not judged: a figure that it needs is not measured.");
+}
+
+TEST_CASE("the GPU is weighed before C++, the most confident first, and a step only after both") {
+	RewriteRules rules;
+	const std::vector<RewriteRuleSpec> specs{ rule_of("CPP", Target::NATIVE_CPP, "0.9"),
+		rule_of("COMPUTE", Target::GPU_COMPUTE, "0.5"), rule_of("VERTEX", Target::GPU_VERTEX, "0.6"),
+		rule_of("TYPING", Target::SCRIPT_FIX, "0.95"), rule_of("CACHE", Target::DO_LESS_WORK, "0.45") };
+	rules.load(specs, {});
+	REQUIRE(rules.problems().empty());
+	const std::vector<double> values = values_of(rules, { { "hot.ms", 2 } });
+	const Verdict verdict = rules.judge(values, {});
+	CHECK(target_of(rules, verdict) == "gpu_vertex");
+	CHECK(verdict.confidence == doctest::Approx(0.6));
+	CHECK(verdict.strength == Strength::MAYBE);
+	CHECK(verdict.why.english() == "VERTEX takes 2.00 ms");
+	// Do less work comes first, though its rule is the last.
+	CHECK(steps_of(rules, verdict) == "cache typing");
+	CHECK(lost_reason(rules, verdict, Target::NATIVE_CPP) == "It fits, but ranks after The title of VERTEX.");
+
+	VerdictContext context;
+	context.thresholds = { 0.6, 0.55 };
+	const Verdict stricter = rules.judge(values, context);
+	CHECK(stricter.strength == Strength::STRONG);
+	CHECK(steps_of(rules, stricter) == "typing");
+	CHECK(lost_reason(rules, stricter, Target::GPU_COMPUTE) == "The evidence for it is weak (confidence 50 %).");
+}
+
+TEST_CASE("a blocked port never wins, and says its first blocker's reason") {
+	RewriteRules rules;
+	RewriteRuleSpec compute = rule_of("COMPUTE", Target::GPU_COMPUTE, "0.9", true);
+	compute.blockers.push_back({ "hot.calls > 2", "the second blocker", false });
+	const std::vector<RewriteRuleSpec> specs{ compute, rule_of("CPP", Target::NATIVE_CPP, "0.5") };
+	rules.load(specs, {});
+	const Verdict blocked = rules.judge(values_of(rules, { { "hot.ms", 2 }, { "hot.calls", 3 } }), {});
+	CHECK(target_of(rules, blocked) == "native_cpp");
+	CHECK(lost_reason(rules, blocked, Target::GPU_COMPUTE) == "blocked at 3.0 calls");
+	// A blocker over a figure that is not measured blocks nothing.
+	CHECK(target_of(rules, rules.judge(values_of(rules, { { "hot.ms", 2 } }), {})) == "gpu_compute");
+}
+
+TEST_CASE("a path that is the engine's own time is not worth a port, and says so") {
+	RewriteRules rules;
+	RewriteRuleSpec native = rule_of("CPP", Target::NATIVE_CPP, "0.9");
+	native.blockers.push_back({ "static.engine_call_share >= 60", "the engine's own time", true });
+	const std::vector<RewriteRuleSpec> specs{ native };
+	rules.load(specs, {});
+	const Verdict verdict = rules.judge(values_of(rules, { { "hot.ms", 2 }, { "static.engine_call_share", 75 } }), {});
+	CHECK_FALSE(verdict.recommended.has_value());
+	CHECK(verdict.strength == Strength::NOT_WORTH_IT);
+	CHECK(verdict.why.english() == "the engine's own time");
+	CHECK(verdict.gain.english() == "None: no rewrite is advised.");
+}
+
+TEST_CASE("a gain is a number only where a calibration fits") {
+	RewriteRules rules;
+	RewriteRuleSpec native = rule_of("CPP", Target::NATIVE_CPP, "0.9");
+	native.gain_shape = "arithmetic_loop";
+	native.blockers.push_back({ "calibration.ratio < 1.5", "only {calibration.ratio} times", false });
+	const std::vector<RewriteRuleSpec> specs{ native };
+	rules.load(specs, {});
+	REQUIRE(rules.problems().empty());
+	const std::vector<double> values = values_of(rules, { { "hot.ms", 10 } });
+
+	// The calibration ships empty.
+	const Verdict empty = rules.judge(values, {});
+	CHECK(empty.gain.english() == "Not yet measured: the calibration pairs are not timed on this platform.");
+	CHECK_FALSE(has_digit(empty.gain.english()));
+	CHECK(empty.calibration == nullptr);
+	CHECK(target_of(rules, empty) == "native_cpp");
+
+	std::vector<CalibrationEntry> entries{ { "arithmetic_loop", Target::NATIVE_CPP, "linux", 5, 10, "4.8",
+			"2026-12-21", "median of 9" } };
+	VerdictContext context;
+	context.calibration = entries;
+	context.platform = "windows";
+	CHECK(rules.judge(values, context).calibration == nullptr);
+	context.platform = "linux";
+	const Verdict fitted = rules.judge(values, context);
+	CHECK(fitted.calibration == &entries[0]);
+	CHECK(fitted.gain.english() == "8.00 ms to 9.00 ms a frame, by the calibration of arithmetic_loop.");
+	CHECK(rules.judge(rules.metrics().unmeasured(), context).gain.english() == "None: no rewrite is advised.");
+
+	// A small ratio is a blocker's to read, and its reason names it.
+	entries[0].low = 1.2;
+	const Verdict little = rules.judge(values, context);
+	CHECK_FALSE(little.recommended.has_value());
+	CHECK(lost_reason(rules, little, Target::NATIVE_CPP) == "only 1.2 times");
+
+	CHECK_FALSE(has_digit(gain_of(10, "arithmetic_loop", nullptr).english()));
+	CHECK_FALSE(has_digit(gain_of(10, "", nullptr).english()));
+	CHECK_FALSE(has_digit(gain_of(std::numeric_limits<double>::quiet_NaN(), "arithmetic_loop", &entries[0]).english()));
+}
+
+TEST_CASE("a calibration entry that is not whole never fits") {
+	const CalibrationEntry whole{ "arithmetic_loop", Target::NATIVE_CPP, "linux", 5, 10, "4.8", "2026-12-21", "how" };
+	CHECK_FALSE(calibration_problem(whole).has_value());
+	const auto refused = [&whole](void (*spoil)(CalibrationEntry &)) {
+		CalibrationEntry entry = whole;
+		spoil(entry);
+		const std::vector<CalibrationEntry> entries{ entry };
+		return calibration_problem(entry).has_value() &&
+				calibration_for(entries, "arithmetic_loop", entry.target, "linux") == nullptr;
+	};
+	CHECK(refused([](CalibrationEntry &entry) { entry.shape.clear(); }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.target = Target::SCRIPT_FIX; }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.platform.clear(); }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.low = 0; }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.high = 4; }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.high = std::numeric_limits<double>::quiet_NaN(); }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.engine.clear(); }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.measured_on.clear(); }));
+	CHECK(refused([](CalibrationEntry &entry) { entry.method.clear(); }));
+}
+
+TEST_CASE("a faulty rule is left out alone, its fault named by its field") {
+	RewriteRules rules;
+	RewriteRuleSpec metric = rule_of("METRIC", Target::NATIVE_CPP, "0.9");
+	metric.when = "hot.ms > hot.nope";
+	RewriteRuleSpec timed = rule_of("TIMED", Target::NATIVE_CPP, "0.9");
+	timed.when = "hot.ms > 1 for 2s";
+	RewriteRuleSpec text = rule_of("TEXT", Target::NATIVE_CPP, "0.9");
+	text.why = "It takes {hot.nope}";
+	RewriteRuleSpec step = rule_of("STEP", Target::NATIVE_CPP, "0.9");
+	step.step = Step::TYPING;
+	RewriteRuleSpec blocker = rule_of("BLOCKER", Target::NATIVE_CPP, "0.9");
+	blocker.blockers.push_back({ "hot.ms > 1", "", false });
+	const std::vector<RewriteRuleSpec> specs{ metric, timed, text, step, blocker,
+		rule_of("GOOD", Target::NATIVE_CPP, "0.9") };
+	rules.load(specs, {});
+	REQUIRE(rules.problems().size() == 5);
+	CHECK(rules.problems()[0].message() == "METRIC: when, column 10: unknown metric 'hot.nope'");
+	CHECK(rules.problems()[1].field == "when");
+	CHECK(rules.problems()[2].message() == "TEXT: why: unknown metric 'hot.nope'");
+	CHECK(rules.problems()[3].message() == "STEP: step: 'typing' is not a step of native_cpp");
+	CHECK(rules.problems()[4].message() == "BLOCKER: blockers: a blocker needs a reason");
+	REQUIRE(rules.rules().size() == 1);
+	CHECK(rules.rules()[0].id == "GOOD");
+}
+
+TEST_CASE("a later rule of an id takes its place, and an override turns a rule off or on") {
+	RewriteRules rules;
+	RewriteRuleSpec off = rule_of("OFF", Target::NATIVE_CPP, "0.9");
+	off.enabled = false;
+	const std::vector<RewriteRuleSpec> specs{ rule_of("FIRST", Target::NATIVE_CPP, "0.9"),
+		rule_of("SECOND", Target::GPU_VERTEX, "0.9"), off, rule_of("FIRST", Target::GPU_COMPUTE, "0.8") };
+	rules.load(specs, {});
+	REQUIRE(rules.rules().size() == 2);
+	CHECK(rules.rules()[0].id == "FIRST");
+	CHECK(rules.rules()[0].target == Target::GPU_COMPUTE);
+	CHECK(rules.skipped() == std::vector<std::string>{ "OFF" });
+
+	const RuleOverrides overrides{ { "FIRST", *RuleOverride::parse("off") }, { "OFF", *RuleOverride::parse("on") },
+		{ "SECOND", *RuleOverride::parse("critical") }, { "NONE", *RuleOverride::parse("off") } };
+	rules.load(specs, overrides);
+	REQUIRE(rules.rules().size() == 2);
+	CHECK(rules.rules()[0].id == "SECOND");
+	CHECK(rules.rules()[1].id == "OFF");
+	CHECK(rules.skipped() == std::vector<std::string>{ "FIRST" });
+	REQUIRE(rules.problems().size() == 2);
+	CHECK(rules.problems()[0].message() == "SECOND: override: a rewrite rule has no severity: use off or on");
+	CHECK(rules.problems()[1].message() == "NONE: override: the override names no rewrite rule");
+}
+
+TEST_CASE("the metrics are one vocabulary, a budget given its slot as a rule names it") {
+	HotPathMetrics metrics;
+	for (std::uint32_t slot = 0; slot < metrics.slot_count(); ++slot) {
+		CHECK(metrics.resolve(metrics.name_of(slot)) == slot);
+	}
+	CHECK_FALSE(metrics.find("budget.process_ms").has_value());
+	const std::optional<std::uint32_t> budget = metrics.resolve("budget.process_ms");
+	REQUIRE(budget.has_value());
+	CHECK(metrics.resolve("budget.process_ms") == budget);
+	CHECK(metrics.find("budget.process_ms") == budget);
+	CHECK(metrics.name_of(*budget) == "budget.process_ms");
+	CHECK(metrics.unmeasured().size() == metrics.slot_count());
+	for (const std::string_view unknown : { "hot.", "hot.nope", "static.nope", "budget.", "process.mean", "" }) {
+		CHECK_FALSE(metrics.resolve(unknown).has_value());
+	}
+	CHECK(metric_text("hot.elements", 65536) == "65,536");
+	CHECK(metric_text("static.engine_call_share", 75) == "75.0 %");
+	CHECK(metric_text("hot.ms", std::numeric_limits<double>::quiet_NaN()).empty());
+}
+
+TEST_CASE("a sentence fills every mention of each placeholder that has a value") {
+	const Sentence sentence{ "{b} after {a}, {b} and {c}", { { "a", "one" }, { "b", "two" } } };
+	CHECK(sentence.english() == "two after one, two and {c}");
+	CHECK(placeholders_of("{a} b {} {{c} {d") == std::vector<std::string_view>{ "a", "c" });
+	CHECK(placeholders_of("none").empty());
+}

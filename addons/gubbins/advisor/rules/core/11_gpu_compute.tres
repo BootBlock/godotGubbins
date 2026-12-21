@@ -1,0 +1,38 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
+when = "static.cpu_reads_result > 0"
+reason = "The script's own logic reads its result, so each frame would wait for the GPU to send it back."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]
+when = "hot.elements < 4096"
+reason = "It works on {hot.elements} elements, too few to pay for a dispatch."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
+when = "static.branch_share > 25"
+reason = "{static.branch_share} of its operations are branches, which a GPU runs badly."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_4"]
+when = "hot.unseen >= 50"
+reason = "{hot.unseen} of its calls are for objects out of sight. Skip those calls first, then measure again."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_5"]
+when = "hot.unchanged >= 50"
+reason = "{hot.unchanged} of its calls give the result of the frame before. Skip those calls first, then measure again."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_6"]
+when = "hot.ms < budget.process_ms * 0.1"
+reason = "It takes only {hot.ms} a frame, so a rewrite would not show."
+
+[resource]
+id = "REWRITE-GPU-COMPUTE"
+version = 1
+title = &"Compute shader"
+target = 2
+when = "static.arithmetic_share >= 50 and static.pixel_loop == 0 and static.node_per_element == 0 and static.engine_call_share < 40 and hot.elements > 0"
+confidence = "0.8 - 0.01 * static.branch_share"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5"), SubResource("blocker_6")])
+not_held_reason = "It is not the same arithmetic over many elements of plain data."
+why = "It does the same arithmetic for each of {hot.elements} elements, and only the drawing reads the result."
+gain_shape = "per_element_motion"
+guidance_id = &"guide.advisor.gpu_compute"
