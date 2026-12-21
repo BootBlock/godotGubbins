@@ -817,6 +817,7 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	mark_hitches(row, *sampler, frame.series_count > 0 ? frame.series[0]->count() : 0);
 	frame.marks = mark_ago_;
 	frame.newest = sampler->totals().frames;
+	frame.smooth = !GubbinsHost::get_installed()->is_motion_reduced();
 	row.graph.draw(frame);
 }
 
@@ -880,23 +881,33 @@ void GubbinsBoard::place_guides(Row &row) {
 	// The budget's label in the budget line's colour, so the two read as one; the grid's quiet.
 	godot::Color budget = colours_[ROLE_BUDGET_LINE];
 	budget.a = 1.0f;
-	for (std::size_t index = 0; index < row.guide_labels.size(); ++index) {
-		draw::TextCell &label = row.guide_labels[index];
-		const bool is_budget = index == draw::GraphGuides::MAX_GRID;
-		const float value = is_budget ? row.guides.budget : (index < row.guides.count ? row.guides.grid[index] : 0.0f);
-		const float at = row.shown_top > 0.0f ? area.get_end().y - value / row.shown_top * area.size.y : area.position.y;
-		const bool shown = row.in_view && value > 0.0f && at >= area.position.y && at <= area.get_end().y;
-		label.set_visible(shown);
-		if (!shown) {
+	// The budget's line first, so where two labels would meet it keeps its label and the grid line loses its own.
+	constexpr std::size_t LINES = draw::GraphGuides::MAX_GRID + 1;
+	std::array<float, LINES> values{};
+	std::array<float, LINES> line_y{};
+	std::array<float, LINES> label_y{};
+	std::array<bool, LINES> shown{};
+	for (std::size_t order = 0; order < LINES; ++order) {
+		const float value = order == 0 ? row.guides.budget
+									   : (order - 1 < row.guides.count ? row.guides.grid[order - 1] : 0.0f);
+		const float at = row.shown_top > 0.0f ? area.size.y - value / row.shown_top * area.size.y : 0.0f;
+		values[order] = value;
+		line_y[order] = at;
+		shown[order] = row.in_view && value > 0.0f && at >= 0.0f && at <= area.size.y;
+	}
+	draw::place_guide_labels(line_y, label_y, shown, line);
+	for (std::size_t order = 0; order < LINES; ++order) {
+		// The labels are kept grid first, the budget's last.
+		draw::TextCell &label = row.guide_labels[order == 0 ? draw::GraphGuides::MAX_GRID : order - 1];
+		label.set_visible(shown[order]);
+		if (!shown[order]) {
 			continue;
 		}
-		if (label.show_value(value, logic::ValueUnit::NONE, draw::guide_precision(value), is_budget ? budget : muted,
-					muted, scale_style_, right)) {
+		if (label.show_value(values[order], logic::ValueUnit::NONE, draw::guide_precision(values[order]),
+					order == 0 ? budget : muted, muted, scale_style_, right)) {
 			++text_writes_;
 		}
-		// Just above its line, or just below it where the line runs along the graph's top.
-		const float above = at - line;
-		label.move_to(godot::Vector2(area.position.x, above >= area.position.y ? above : at + 1.0f));
+		label.move_to(godot::Vector2(area.position.x, area.position.y + label_y[order]));
 	}
 }
 

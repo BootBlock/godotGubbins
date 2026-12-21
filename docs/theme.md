@@ -80,8 +80,9 @@ one time and one curve, set in one table (`src/core/motion.h`). No change takes 
 | The new tab's rows: fade, and a 4 px rise | 160 ms | an 80 ms fade only |
 | The panel's frame grows or shrinks to the new tab | 200 ms (160 ms to shrink) | at once |
 | A graph moves to a new scale | 250 ms | at once |
+| A graph scrolls on, one sample a frame, between two of its draws | until its next draw | a step at each draw |
 
-A press, a figure that changes and a new graph sample never move. Selections that follow each other
+A press and a figure that changes never move. Selections that follow each other
 within 150 ms (a key held down) change at once. A tween belongs to the node it changes and stops
 when the change ends, so a view at rest runs nothing in a frame. A hidden view shows each change at
 its end. A prompt preview in a window of its own opens as the system opens every window.

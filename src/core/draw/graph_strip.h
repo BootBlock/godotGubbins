@@ -16,6 +16,7 @@
 
 #include "core/draw/canvas_item.h"
 #include "core/draw/graph_guides.h"
+#include "core/draw/graph_lag.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/fixed_ring.h"
 
@@ -49,6 +50,8 @@ struct GraphFrame {
 	/// How many samples the series had taken when these were read (the sampler's frame count), so the graph can
 	/// scroll on by one each frame until it is drawn again.
 	std::int64_t newest = 0;
+	/// Whether the graph scrolls on between its draws (full motion), or steps once a draw (reduced motion: no lag).
+	bool smooth = true;
 };
 
 /// The first sample the pixel column `column` of a graph `width_px` wide reads, of the `shown` samples it spreads
@@ -138,7 +141,10 @@ public:
 		item_.set_visible(visible);
 	}
 	/// Forgets when it was last drawn, so the samples taken while it was hidden or idle do not grow its lag.
-	void restart() { drawn_newest_ = 0; }
+	void restart() {
+		drawn_newest_ = 0;
+		lag_.reset();
+	}
 	bool exists() const { return item_.exists(); }
 
 	/// Draws `frame`.
@@ -154,7 +160,7 @@ public:
 	/// samples to scroll into, one a frame, until its next draw; a draw that comes later than that holds it at the
 	/// newest. Its shader scrolls it by its material's newest count (`GraphMaterial::set_newest`): nothing is
 	/// uploaded or recorded again between draws, and nothing is sent for the graph alone.
-	std::int32_t lag() const { return lag_; }
+	std::int32_t lag() const { return lag_.lag(); }
 	/// How far it has scrolled into the held-back samples since its last draw, as its shader draws it.
 	std::int32_t scroll() const;
 
@@ -173,10 +179,10 @@ private:
 	bool guides_sent_ = false;
 	/// Whether it has been drawn since it was made: only then does it scroll.
 	bool drawn_ = false;
-	/// The samples taken when it was last drawn, and its lag (grown to the most samples seen between two draws, plus a
-	/// quarter), each as last sent.
+	/// The samples taken when it was last drawn; its lag; and the lag as last sent.
 	std::int64_t drawn_newest_ = 0;
-	std::int32_t lag_ = 0;
+	GraphLag lag_{ GraphMaterial::SAMPLES / 4 };
+	std::int32_t sent_lag_ = 0;
 	bool visible_ = true;
 };
 

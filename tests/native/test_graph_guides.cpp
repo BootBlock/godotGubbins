@@ -2,7 +2,8 @@
 // grid line that lands on (or a label's height from) the budget line or another grid line, so two labels overlap; a
 // line above the axis's top or on its base; a frame graph that loses its frame-rate lines to plain steps; a graph
 // whose preferred values give no line and so shows no grid at all; a budget line drawn above the top; and a label
-// with too few or too many decimal places.
+// with too few or too many decimal places; and two labels drawn over each other, one above its line and one below
+// the line over it.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -16,6 +17,7 @@ using gubbins::draw::choose_guides;
 using gubbins::draw::FRAME_TIME_GUIDES;
 using gubbins::draw::GraphGuides;
 using gubbins::draw::guide_precision;
+using gubbins::draw::place_guide_labels;
 
 namespace {
 
@@ -111,4 +113,35 @@ TEST_CASE("a guide's label shows whole numbers bare and frame times to a tenth")
 	CHECK(guide_precision(1000.0f / 60.0f) == 1);
 	CHECK(guide_precision(2.5f) == 1);
 	CHECK(guide_precision(0.25f) == 2);
+}
+
+TEST_CASE("a guide label sits just above its line, or just below it where there is no room above") {
+	const std::array<float, 2> lines{ 40.0f, 4.0f };
+	std::array<float, 2> labels{};
+	std::array<bool, 2> shown{ true, true };
+	place_guide_labels(lines, labels, shown, LABEL);
+	CHECK(labels[0] == doctest::Approx(40.0f - LABEL));
+	CHECK(labels[1] == doctest::Approx(5.0f));
+	CHECK(shown[0]);
+	CHECK(shown[1]);
+}
+
+TEST_CASE("two guide labels that would meet keep the first line's and hide the later one's") {
+	// The budget at 18 px from the top puts its label at 4; the grid line at 3 px has no room above, so its label
+	// goes below the line, at 4: the two would be drawn over each other, though their lines are a label apart.
+	const std::array<float, 2> lines{ 18.0f, 3.0f };
+	std::array<float, 2> labels{};
+	std::array<bool, 2> shown{ true, true };
+	place_guide_labels(lines, labels, shown, LABEL);
+	CHECK(shown[0]);
+	CHECK_FALSE(shown[1]);
+}
+
+TEST_CASE("a guide line hidden on the way in takes no room from the lines after it") {
+	const std::array<float, 2> lines{ 18.0f, 18.0f };
+	std::array<float, 2> labels{};
+	std::array<bool, 2> shown{ false, true };
+	place_guide_labels(lines, labels, shown, LABEL);
+	CHECK_FALSE(shown[0]);
+	CHECK(shown[1]);
 }

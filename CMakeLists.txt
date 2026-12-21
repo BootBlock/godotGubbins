@@ -190,6 +190,7 @@ gubbins_module(
         src/core/draw/glyph_set.cpp
         src/core/draw/glyph_set.h
         src/core/draw/graph_guides.h
+        src/core/draw/graph_lag.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
         src/core/draw/shared_state.h

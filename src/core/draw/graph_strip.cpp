@@ -350,7 +350,8 @@ void GraphStrip::create(const godot::RID &parent, std::int32_t draw_index, Graph
 	guides_sent_ = false;
 	drawn_ = false;
 	drawn_newest_ = 0;
-	lag_ = 0;
+	lag_ = GraphLag(GraphMaterial::SAMPLES / 4);
+	sent_lag_ = 0;
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_set_draw_index(item_.rid(), draw_index);
 	server->canvas_item_set_material(item_.rid(), material.rid());
@@ -431,14 +432,12 @@ void GraphStrip::draw(const GraphFrame &frame) {
 		shown_size_ = size_;
 	}
 	drawn_ = true;
-	// The lag grows to the most samples seen between two draws, plus a quarter for a draw a little late, so the graph
-	// always has samples to scroll into; at most a quarter of what it holds.
 	const std::int64_t between = drawn_newest_ > 0 ? frame.newest - drawn_newest_ : 0;
 	drawn_newest_ = frame.newest;
-	constexpr std::int64_t MOST_LAG = GraphMaterial::SAMPLES / 4;
-	if (between > lag_) {
-		lag_ = static_cast<std::int32_t>(std::min(between + between / 4 + 1, MOST_LAG));
-		server->canvas_item_set_instance_shader_parameter(item, names.lag, static_cast<int64_t>(lag_));
+	const std::int32_t lag = lag_.drawn(between, frame.smooth);
+	if (lag != sent_lag_) {
+		sent_lag_ = lag;
+		server->canvas_item_set_instance_shader_parameter(item, names.lag, static_cast<int64_t>(lag));
 	}
 	resend_drawn();
 }
@@ -455,7 +454,7 @@ std::int32_t GraphStrip::scroll() const {
 	if (!drawn_) {
 		return 0;
 	}
-	return static_cast<std::int32_t>(std::clamp<std::int64_t>(material_->newest() - drawn_newest_, 0, lag_));
+	return static_cast<std::int32_t>(std::clamp<std::int64_t>(material_->newest() - drawn_newest_, 0, lag_.lag()));
 }
 
 } // namespace gubbins::draw

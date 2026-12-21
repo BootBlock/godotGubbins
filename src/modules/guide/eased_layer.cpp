@@ -36,7 +36,8 @@ godot::Panel *EasedLayer::build(godot::Control &parent, const godot::StringName 
 }
 
 void EasedLayer::set_shown(bool shown, motion::Kind in, motion::Kind out, bool ease) {
-	if (layer_ == nullptr || shown == shown_) {
+	// Asked to land at once, it lands even when already so: a hide may come while the last change still eases.
+	if (layer_ == nullptr || (shown == shown_ && ease)) {
 		return;
 	}
 	shown_ = shown;

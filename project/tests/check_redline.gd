@@ -591,6 +591,16 @@ func _check_graph_scroll(checks: Checks, tree: SceneTree) -> void:
 	var shown_lag := scrolls[0] if scrolls.size() >= 2 else -1
 	checks.expect(shown_lag >= 0 and shown_lag < SCROLL_HIDDEN_FRAMES / 2, "a graph shown again does not grow its "
 			+ "lag by the frames it was hidden (%d before, %d after)" % [lag, shown_lag])
+
+	# With reduced motion a graph steps once a draw: it holds nothing back and never scrolls.
+	var reduced := GubbinsHost.new()
+	reduced.motion = GubbinsHost.MOTION_REDUCED
+	GubbinsHost.install(reduced)
+	await Checks.frames(tree, SCROLL_FRAMES)
+	scrolls = panel.get_graph_scrolls()
+	checks.expect(scrolls.size() >= 2 and scrolls[0] == 0 and scrolls[1] == 0,
+			"with reduced motion a graph holds no samples back (%s)" % [scrolls])
+	GubbinsHost.install(null)
 	panel.free()
 	Engine.max_fps = max_fps
 
@@ -618,6 +628,9 @@ func _check_value_colours(checks: Checks, tree: SceneTree) -> void:
 ## A board eases in as it is shown and then moves no more; hidden, it stops every tween at once (a hidden board does no
 ## work); shown again a moment after it was hidden (a toggle hit twice), it appears with no motion.
 func _check_open_motion(checks: Checks, tree: SceneTree) -> void:
+	var full := GubbinsHost.new()
+	full.motion = GubbinsHost.MOTION_FULL
+	GubbinsHost.install(full)
 	var overlay := _overlay_of(PackedStringArray(["fps"]))
 	tree.root.add_child(overlay)
 	checks.expect(overlay.is_moving(), "an overlay eases in as it is shown")
@@ -633,6 +646,7 @@ func _check_open_motion(checks: Checks, tree: SceneTree) -> void:
 	overlay.visible = true
 	checks.expect(not overlay.is_moving(), "an overlay shown again a moment after it was hidden appears at once")
 	overlay.free()
+	GubbinsHost.install(null)
 
 
 ## A tab change slides the indicator from the tab it leaves to the new one and fades the new rows in, then the panel
@@ -648,6 +662,10 @@ func _check_tab_motion(checks: Checks, tree: SceneTree) -> void:
 		tabs.append(tab)
 	var layout := GubbinsLayout.new()
 	layout.tabs = tabs
+	# Full motion, whatever the system's setting to reduce animation on the machine that runs the check.
+	var full := GubbinsHost.new()
+	full.motion = GubbinsHost.MOTION_FULL
+	GubbinsHost.install(full)
 	var panel := GubbinsPanelView.new()
 	panel.layout = layout
 	panel.size = Vector2(420, 320)
