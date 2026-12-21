@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://blgix62a7nhgh"
+path="res://.godot/imported/arithmetic_loop.glsl-7650fea4a00f7ebd6e559c66a97e1288.res"
+
+[deps]
+
+source_file="res://calibration/arithmetic_loop/arithmetic_loop.glsl"
+dest_files=["res://.godot/imported/arithmetic_loop.glsl-7650fea4a00f7ebd6e559c66a97e1288.res"]
+
+[params]
+

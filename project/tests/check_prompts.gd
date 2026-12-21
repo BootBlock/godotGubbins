@@ -97,6 +97,7 @@ static func _check_golden(checks: Checks, id: String, prompt: GubbinsPrompt, pat
 	checks.expect_eq(redactions, 0, "%s's prompt redacts nothing of the suite's own text (%s)" %
 			[id, prompt.get_redactions()])
 	if update:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		file.store_string(prompt.get_text())
 		file.close()

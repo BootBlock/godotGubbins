@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dflwatc7pasxs"
+path="res://.godot/imported/container_churn.glsl-ec60633e07df997baeb39ff4560d8840.res"
+
+[deps]
+
+source_file="res://calibration/container_churn/container_churn.glsl"
+dest_files=["res://.godot/imported/container_churn.glsl-ec60633e07df997baeb39ff4560d8840.res"]
+
+[params]
+
