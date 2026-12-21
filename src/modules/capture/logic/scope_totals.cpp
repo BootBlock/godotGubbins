@@ -63,9 +63,9 @@ bool ScopeWindows::unwatch(ScopeId id, bool with_notes) {
 	return notes_gone;
 }
 
-void ScopeWindows::add_call(const ScopeSpan &span) {
+void ScopeWindows::add_call(const ScopeSpan &span, std::int64_t own_usec) {
 	if (span.has_elements() && notes_watched(span.id)) {
-		windows_[span.id]->notes->fit.add(span.elements, span.ms());
+		windows_[span.id]->notes->fit.add(span.elements, static_cast<double>(own_usec) / 1000.0);
 	}
 }
 

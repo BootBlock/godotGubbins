@@ -51,7 +51,8 @@ private:
 /// holds a figure of it: its window is made for the first watch and let go with the last (`unwatch`), so a recording pays only for the names read
 /// now. Each recorded frame adds every watched name's totals, a name the frame did not have as 0. A name whose notes a
 /// reader holds (`scope.<name>.unseen`, `.unchanged`, `.elements`, `.scaling`) is watched with its notes too: their
-/// window over the same frames, and its last `SCALING_CALLS` calls' elements and times, counted and let go alike.
+/// window over the same frames, and the elements and own times of its last `SCALING_CALLS` calls on the main thread,
+/// counted and let go alike.
 class ScopeWindows {
 public:
 	/// The calls the scaling of a name is fitted over.
@@ -69,8 +70,9 @@ public:
 	/// Whether `id`'s notes are watched.
 	bool notes_watched(ScopeId id) const { return windows_[id] != nullptr && windows_[id]->notes != nullptr; }
 
-	/// Adds one finished call to its name's scaling, where its notes are watched; on the main thread, as it is drained.
-	void add_call(const ScopeSpan &span);
+	/// Adds one finished call of the main thread to its name's scaling, where its notes are watched, with its own time
+	/// (`OwnTimes`, in microseconds): the time of a scope nested in it grows with that scope's elements, not with its.
+	void add_call(const ScopeSpan &span, std::int64_t own_usec);
 	/// Adds one recorded frame's totals to every watched name's window.
 	void push(const ScopeTotals &frame);
 	/// Forgets every window's frames and calls; the names stay watched.

@@ -7,7 +7,7 @@
 namespace gubbins::capture {
 
 /// How a scope's time grows with the elements it works on (`scope.<name>.scaling`): the least-squares slope of the log
-/// of each call's time on the log of its elements, over its last `calls` calls that gave both. 1 is linear, 2 quadratic,
+/// of each call's own time on the log of its elements, over its last `calls` calls that gave both. 1 is linear, 2 quadratic,
 /// 0 a cost that does not grow. A call of no element or of no measured time (shorter than the clock's microsecond) has
 /// no logarithm and is passed over. The slope is unknown (NAN) under `MIN_CALLS` calls, or where the most elements in
 /// the window are fewer than `MIN_SPAN` times the fewest: too few calls, or too narrow a spread, to fit a line through.

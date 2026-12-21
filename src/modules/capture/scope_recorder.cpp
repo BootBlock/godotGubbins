@@ -384,12 +384,13 @@ void ScopeRecorder::drain() {
 			}
 			if (windows_.notes_watched(span.id)) {
 				totals_.add(span, notes_of(span));
-				windows_.add_call(span);
 			} else {
 				totals_.add(span);
 			}
 			if (place == 0) {
-				totals_.add_own(span.id, own_times_.of(span));
+				const std::int64_t own_usec = own_times_.of(span);
+				totals_.add_own(span.id, own_usec);
+				windows_.add_call(span, own_usec);
 			}
 			sinks_.tell([&](ScopeSink &sink) { sink.scope_span(span, thread); });
 		});

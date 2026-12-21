@@ -7,7 +7,7 @@
 // ever; a result with no room that is not reported, or is noted all the same; a
 // share taken over every call rather than the calls judged or noted, one that drifts as the window rolls, or one that
 // reads 0 with nothing noted; a mean that counts calls that gave no elements; a scaling given under 32 calls or under
-// twice the elements, or of the wrong slope; elements that land on another scope of the stack, or a result noted on a
+// twice the elements, of the wrong slope, or of the time of a scope nested in it; elements that land on another scope of the stack, or a result noted on a
 // plain end; and notes kept for a name no note figure watches.
 #include <doctest/doctest.h>
 
@@ -404,6 +404,28 @@ TEST_CASE("a count given past the stack's depth goes to no scope") {
 	CHECK_FALSE(any);
 }
 
+TEST_CASE("the scaling is of a scope's own time, not of a scope's nested in it") {
+	gubbins::capture::ThreadScopes scopes(gubbins::capture::ThreadScopes::OpenBefore::NOTHING, 256);
+	scopes.restart(1);
+	gubbins::capture::OwnTimes own;
+	ScopeWindows windows(4);
+	windows.watch(1, true);
+	// Its own time is in line with its elements. The scope inside it takes the square of them.
+	std::int64_t now = 0;
+	for (std::uint32_t call = 0; call < 40; ++call) {
+		const std::uint32_t elements = 10U << (call % 3U);
+		scopes.begin(1, now);
+		scopes.set_elements(elements);
+		scopes.begin(2, now);
+		now += static_cast<std::int64_t>(elements) * elements;
+		scopes.end(now);
+		now += static_cast<std::int64_t>(elements) * 10;
+		scopes.end(now);
+	}
+	scopes.drain([&](const ScopeSpan &span) { windows.add_call(span, own.of(span)); });
+	CHECK(windows.scaling(1) == doctest::Approx(1.0).epsilon(0.001));
+}
+
 TEST_CASE("the note figures read a name only while its notes are watched") {
 	ScopeWindows windows(4);
 	windows.watch(1, true);
@@ -419,10 +441,10 @@ TEST_CASE("the note figures read a name only while its notes are watched") {
 		span.elements = 10U << (call % 3U);
 		span.end_usec = static_cast<std::int64_t>(span.elements) * 100;
 		frame.add(span, SpanNotes{ call % 4 == 0 ? Sight::SEEN : Sight::UNSEEN, Change::UNCHANGED });
-		windows.add_call(span);
+		windows.add_call(span, span.end_usec);
 		span.id = 2;
 		frame.add(span);
-		windows.add_call(span);
+		windows.add_call(span, span.end_usec);
 	}
 	windows.push(frame);
 	CHECK(windows.unseen_percent(1) == doctest::Approx(75.0));

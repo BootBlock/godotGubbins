@@ -140,7 +140,7 @@ The capture module adds two families to the figure catalogue:
 | `scope.<name>.unseen` | The percent of its calls whose object was unseen as their frame ended, of the calls whose object was judged, over the same frames. |
 | `scope.<name>.unchanged` | The percent of its calls that ended with the result they had the last time they ran, of the calls that ended with a result, over the same frames. |
 | `scope.<name>.elements` | The mean elements a call, of the calls that gave them, over the same frames. |
-| `scope.<name>.scaling` | How its time grows with its elements: the slope of the log of a call's time on the log of its elements, over its last 1,200 calls that gave both. 0 does not grow, 1 is linear, 2 is quadratic. |
+| `scope.<name>.scaling` | How its own time grows with its elements: the slope of the log of a call's own time on the log of its elements, over its last 1,200 calls on the main thread that gave both. The time of the scopes nested inside it is left out. It reads nothing for a scope that ran only on other threads. 0 does not grow, 1 is linear, 2 is quadratic. |
 | `hitches` | The hitches the hitch recorder recorded in the last 60 seconds. |
 
 A Redline layout or pin names one as it names any figure, and a Diagnose trigger reads one

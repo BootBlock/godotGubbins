@@ -57,8 +57,8 @@ constexpr std::array<Measure, 7> MEASURES{ {
 				"last 1,200 frames recorded.",
 				true, &ScopeWindows::mean_elements },
 		{ ".scaling", logic::ValueUnit::NONE, 2, "{name} scaling",
-				"How the time of the cost scope {name} grows with its elements, over its last 1,200 calls that gave "
-				"them: 0 does not grow, 1 grows in line with them, 2 with their square.",
+				"How the own time of the cost scope {name} grows with its elements, over its last 1,200 calls on the main "
+				"thread that gave them: 0 does not grow, 1 grows in line with them, 2 with their square.",
 				true, &ScopeWindows::scaling },
 } };
 
