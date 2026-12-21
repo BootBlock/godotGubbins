@@ -29,7 +29,7 @@ godot::String type_of(const godot::Dictionary &described, const char *none) {
 	if (type != godot::Variant::NIL) {
 		return godot::Variant::get_type_name(static_cast<godot::Variant::Type>(type));
 	}
-	const int64_t usage = described.get("usage", 0);
+	const uint64_t usage = described.get("usage", 0);
 	return (usage & godot::PROPERTY_USAGE_NIL_IS_VARIANT) != 0 ? godot::String("Variant") : godot::String(none);
 }
 
@@ -130,7 +130,7 @@ godot::PackedStringArray GubbinsRewriteEvidence::api_of(const godot::Ref<godot::
 	const godot::TypedArray<godot::Dictionary> properties = script->get_script_property_list();
 	for (int64_t index = 0; index < properties.size(); ++index) {
 		const godot::Dictionary described = properties[index];
-		const int64_t usage = described.get("usage", 0);
+		const uint64_t usage = described.get("usage", 0);
 		// The list also holds the headings of the inspector's groups, which are no variables.
 		if ((usage & godot::PROPERTY_USAGE_SCRIPT_VARIABLE) == 0 || !is_public(described)) {
 			continue;
