@@ -1,0 +1,42 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Move the hot path alone into a class of a GDExtension, with the same methods and signals."
+trade_off = "The project needs a compiler, godot-cpp for the engine's version, and a build for each platform and architecture."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Give the data to C++ in packed arrays, in one call for the whole loop."
+trade_off = "A call for each element costs as much as it saves."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Keep the script version, and compare the two on the same inputs."
+trade_off = "Two versions must be changed together until the old one goes."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Build a debug and a release library, and put both in the .gdextension file."
+trade_off = "A fault in C++ can end the game, and a debugger for C++ is needed to find it."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_5"]
+action = "For the web, build with threads and with dynamic linking as the export template needs."
+trade_off = "The web export needs a template that is built with extension support."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "About godot-cpp"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/cpp/about_godot_cpp.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "GDExtension C++ example"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/cpp/gdextension_cpp_example.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "CPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/cpu_optimization.html"
+
+[resource]
+id = &"guide.advisor.native_cpp"
+title = "C++ in a GDExtension"
+meaning = "The time goes to GDScript itself: arithmetic, branches and calls between scripts, each one interpreted. The same logic compiled in C++ keeps its result on the processor, on the same frame. Engine calls take the same time from C++."
+causes = PackedStringArray("A loop does arithmetic and branches on many values, with few engine calls.", "Many small objects each run logic with a state of their own.", "The game's logic needs the result on the same frame, so a shader does not fit.")
+first_checks = PackedStringArray("Check that the script has types, keeps what it looks up, and has no better algorithm open to it.", "Check how much of the path is engine calls.", "List every platform that the project exports to.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4"), SubResource("fix_5")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])

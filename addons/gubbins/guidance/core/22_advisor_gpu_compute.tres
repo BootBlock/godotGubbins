@@ -1,0 +1,38 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Hold the elements in a storage buffer, step them in a compute shader, and draw from that buffer."
+trade_off = "It needs Forward+ or Mobile: the Compatibility renderer has no compute shaders, so a fallback must stay."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Read back only a small result, and use it some frames late."
+trade_off = "A read-back on the same frame makes the processor wait for the GPU."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Keep the element's layout in one place, and check it against the shader's."
+trade_off = "A layout that differs (std430 pads a vec3 to 16 bytes) gives wrong values with no error."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Keep the script version for the tests and the fallback."
+trade_off = "Two versions of the same rules must be changed together."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Using compute shaders"
+url = "https://docs.godotengine.org/en/stable/tutorials/shaders/compute_shaders.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "GPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Optimisation using MultiMeshes"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html"
+
+[resource]
+id = &"guide.advisor.gpu_compute"
+title = "Compute shader"
+meaning = "The path does the same arithmetic for each of many independent elements, and the result can stay on the GPU. A compute shader runs many elements at once and leaves the processor free."
+causes = PackedStringArray("The script steps each element of a large array in a loop.", "The result goes to the drawing, as the buffer of a MultiMesh does.", "No element needs the new state of another one.")
+first_checks = PackedStringArray("Check who reads the result: game logic that reads it on the same frame rules this out.", "Check that each element needs only its own state, or the last frame's.", "Check which renderers and platforms the project must run on.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])

@@ -1,0 +1,68 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+
+#include "modules/advisor/gubbins_advice.h"
+#include "modules/advisor/gubbins_calibration.h"
+#include "modules/advisor/gubbins_rewrite_rule.h"
+#include "modules/advisor/logic/sentence.h"
+#include "modules/advisor/logic/static_read.h"
+#include "modules/advisor/logic/verdict.h"
+
+namespace gubbins {
+
+class GubbinsHost;
+
+/// One hot path to judge: its cost scope's name, its place in the source where that is known, and what is known of it.
+struct HotPathReading {
+	std::string name;
+	std::string script_path;
+	advisor::LineRange lines;
+	/// The marks of its source, or nothing where it was not read.
+	std::optional<advisor::Marks> marks;
+	/// The other metrics known, by id: any of `hot.*`, and any that stands in for a mark or a host's budget.
+	std::vector<std::pair<std::string, double>> figures;
+	/// Where its figures and its marks come from.
+	std::vector<advisor::Sentence> sources;
+};
+
+/// The rewrite rules, the calibration and the host's budgets at work on one hot path at a time: it reads the packs (the
+/// core one, then those of `gubbins/advisor/packs`, with the overrides of `gubbins/advisor/overrides`) at the first
+/// judgement and keeps them until `reload`.
+class RewriteJudge {
+public:
+	/// The advice on `reading`, by the budgets of `host`. A figure no rule and no vocabulary knows is reported.
+	godot::Ref<GubbinsAdvice> judge(const HotPathReading &reading, const GubbinsHost &host);
+
+	/// Reads the packs, or its own rules, and the calibration again at the next judgement.
+	void reload() { loaded_ = false; }
+	/// The rules it judges by in place of the packs (none: the packs).
+	void set_rules(const godot::TypedArray<GubbinsRewriteRule> &rules);
+	const godot::TypedArray<GubbinsRewriteRule> &rules() const { return own_rules_; }
+	/// The calibration in place of the shipped one (null: the shipped one).
+	void set_calibration(const godot::Ref<GubbinsCalibration> &calibration);
+	const godot::Ref<GubbinsCalibration> &calibration() const { return own_calibration_; }
+
+	/// The ids of the rules loaded, in their order, and each fault of the load, one line each.
+	godot::PackedStringArray rule_ids();
+	godot::PackedStringArray problems();
+
+private:
+	void ensure_loaded();
+
+	godot::TypedArray<GubbinsRewriteRule> own_rules_;
+	godot::Ref<GubbinsCalibration> own_calibration_;
+	advisor::RewriteRules rules_;
+	std::vector<advisor::CalibrationEntry> calibration_;
+	godot::PackedStringArray problems_;
+	bool loaded_ = false;
+};
+
+} // namespace gubbins

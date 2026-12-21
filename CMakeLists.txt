@@ -392,6 +392,36 @@ gubbins_module(
         src/modules/counters/gubbins_counters.h
         src/modules/counters/platform/counters_platform.h
 )
+gubbins_module(
+    advisor
+    DEPENDS core diagnose guide
+    LIBRARIES gubbins_advisor_logic
+    SOURCES
+        src/modules/advisor/advisor_module.cpp
+        src/modules/advisor/advisor_settings.cpp
+        src/modules/advisor/advisor_settings.h
+        src/modules/advisor/gubbins_advice.cpp
+        src/modules/advisor/gubbins_advice.h
+        src/modules/advisor/gubbins_advisor.cpp
+        src/modules/advisor/gubbins_advisor.h
+        src/modules/advisor/gubbins_calibration.cpp
+        src/modules/advisor/gubbins_calibration.h
+        src/modules/advisor/gubbins_rewrite_evidence.cpp
+        src/modules/advisor/gubbins_rewrite_evidence.h
+        src/modules/advisor/gubbins_rewrite_prompt_builder.cpp
+        src/modules/advisor/gubbins_rewrite_prompt_builder.h
+        src/modules/advisor/gubbins_rewrite_rule.cpp
+        src/modules/advisor/gubbins_rewrite_rule.h
+        src/modules/advisor/gubbins_static_read.cpp
+        src/modules/advisor/gubbins_static_read.h
+        src/modules/advisor/hot_path_gauge.cpp
+        src/modules/advisor/hot_path_gauge.h
+        src/modules/advisor/rewrite_judge.cpp
+        src/modules/advisor/rewrite_judge.h
+        src/modules/advisor/scope_site_index.cpp
+        src/modules/advisor/scope_site_index.h
+        src/modules/advisor/sentence_text.h
+)
 gubbins_write_module_list()
 
 if(GUBBINS_BUILD_TESTS)
