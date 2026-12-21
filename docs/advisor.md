@@ -2,8 +2,8 @@
 
 The advisor looks at the hot path behind a finding and says what to change: do less work, fix the
 script, move the work to a compute, vertex or fragment shader, or move it to C++. It says why, how
-sure it is, what to do first, and why it did not choose the others. It can also say that no port is
-worth it. For each finding it advises on, it gives **a rewrite prompt** for a coding agent.
+sure it is, what to do first, and why it did not choose the others. It can also say that no change is
+worth it. With each change that it advises, it gives **a rewrite prompt** for a coding agent.
 Stability: **experimental** (its API may change before 1.0).
 
 The advisor needs Diagnose and Guide. With the Project Setting `gubbins/modules/advisor/enabled` off
@@ -40,7 +40,7 @@ The advisor weighs the targets in this order, because the first ones cost the le
 | Target | It fits | It does not fit |
 |---|---|---|
 | Do less work | Work for objects that are out of view, results that do not change, values that are a function of the time, work that could run less often. | Work that is all needed, each frame. |
-| Script fix | Variables with no type in a loop, node lookups in a loop, many engine calls, a search of every element for every element. | A script that is already lean. |
+| Script fix | Variables with no type in a loop, node lookups on the hot path, many engine calls, a search of every element for every element. | A script that is already lean. |
 | Compute shader | The same arithmetic for many independent elements, with a result that stays on the GPU. | Few elements, many branches, a result the script needs in the same frame. |
 | Vertex shader | Motion of each element that only the drawing needs, as a function of the time. | Positions that other code reads. |
 | Fragment shader | Work for each pixel of a picture. | Pixels that the script reads back. |
@@ -48,7 +48,8 @@ The advisor weighs the targets in this order, because the first ones cost the le
 
 A hot path can need more than one change. The advice then gives **steps**: first the ways to do less
 work, then the script fixes. After the steps it recommends one rewrite: the best shader that fits,
-else C++. Where no port fits, it recommends the step it is most sure of.
+else C++. Where no port fits, it recommends the step it is most sure of. It gives no advice whose
+confidence is below `gubbins/advisor/maybe_confidence`.
 
 **How strong the advice is:**
 
@@ -56,7 +57,7 @@ else C++. Where no port fits, it recommends the step it is most sure of.
 |---|---|
 | strong | The confidence is at least `gubbins/advisor/strong_confidence` (0.7). |
 | maybe | The confidence is at least `gubbins/advisor/maybe_confidence` (0.4). |
-| not worth it | No port fits, or the hot path spends its time in the engine's own calls. |
+| not worth it | No port and no step fits. The reason is often that the hot path spends its time in the engine's own calls. The advice then has no rewrite prompt. |
 
 For each target that was not chosen, the advice gives the reason: what blocks it (a read-back that
 would stall the frame, too few elements), that nothing in the evidence calls for it, or that it
@@ -66,10 +67,15 @@ ranks after the one chosen.
 
 Each advice lists what it rests on.
 
-**1. The cost scopes.** While it gathers, the advisor reads the figures of the game's scopes for one
-window: the time and calls a frame, the share of calls that were for unseen objects or gave an
-unchanged result, the elements, and how the time grows with them. It takes the scopes that cost the
-most, and advises on the first. Then it lets go of the figures.
+**1. The cost scopes.** The advisor measures for one window of 5 seconds. In the first second it
+ranks the game's scopes by their time alone. Then it measures the costliest few in full: the time and
+calls a frame, the share of calls that were for unseen objects or gave an unchanged result, the
+elements, and how the time grows with them. It advises on the costliest one, and lets go of the
+figures. For a processor finding it takes only scopes that the process step can run. For a physics
+finding it takes only scopes that the physics step can run.
+
+It can only find a scope whose name is written in a GDScript file, as text or as a constant. It does
+not advise on a scope that is named while the game runs, or that is begun in C++.
 
 **2. A reading of the script.** It finds the scope in the project's GDScript files (not in
 `addons/`), and reads the lines inside it and the functions of the same script that they call. It
@@ -86,7 +92,8 @@ it: the editor handles the profiler's messages itself and hands plugins only the
 not know. Each advice says this. Scopes are the way to name a hot path.
 
 **When there is no advice.** The view says why: no scope covers a hot path (put one around the
-work), Capture is off, or the source cannot be read. The advisor does not guess.
+work), no scope that fits the finding ran, Capture is off, or the source cannot be read. The advisor
+does not guess.
 
 ## The gain
 
@@ -121,7 +128,7 @@ The figures a rule may read:
 
 | Figures | What they are |
 |---|---|
-| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its time and calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, how its time grows with them, and its share of the process step. |
+| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its time and calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, how its time grows with them, and its share of the process step (of the physics step, for a hot path that only that step runs). |
 | `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_call_share` or `static.pixel_loop`. |
 | `calibration.ratio` | The measured ratio for the rule's shape, target and platform. |
 | `budget.*` | The game's budgets. |
@@ -142,8 +149,8 @@ by default.
 finding's own prompt: the same preview, size cap, cut order, redaction and evidence bundle (see
 [guide.md](guide.md#the-prompt)). There is one shipped template a target, in
 `addons/gubbins/prompts/rewrite/`: `do_less_work`, `script_fix`, `gpu_compute`, `gpu_vertex`,
-`gpu_fragment` and `native_cpp`. The Project Setting `gubbins/advisor/templates` names a project's
-own.
+`gpu_fragment` and `native_cpp`. The Project Setting `gubbins/advisor/templates` is a
+dictionary from a target's name to a template file of your own.
 
 Each prompt tells the agent to do this, in order:
 
@@ -174,7 +181,8 @@ source.set_prepared(finding, GubbinsEvidence.gather(finding), my_builder)
 source.uninstall() # the source it replaced is back
 ```
 
-The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`, and the lists are `steps`,
+Give `STATE_NOT_WORTH_IT` for advice that no change is worth making: the view shows it, and offers no
+prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`, and the lists are `steps`,
 `why_not` and `sources`. They are shown as they are, so give them in the player's language.
 
 ## The proofs
@@ -203,6 +211,6 @@ The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`, and th
 
 What the advisor costs a game is **not yet measured** for this version. Off, or on with no findings
 view shown, it does nothing. With one shown and no finding it advises on, it holds nothing. For such
-a finding it holds the scope figures for one window, so the game's scopes record in that time; then
+a finding it holds scope figures for one window, so the game's scopes record in that time; then
 it lets go. It reads the project's scripts on the engine's worker threads, once at the first ask, and
 again only the files that changed.

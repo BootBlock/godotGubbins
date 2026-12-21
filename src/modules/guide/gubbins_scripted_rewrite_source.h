@@ -31,6 +31,8 @@ public:
 		STATE_GATHERING = static_cast<int>(AdviceState::GATHERING), ///< The hot paths are being measured.
 		STATE_READY = static_cast<int>(AdviceState::READY), ///< The advice stands.
 		STATE_UNKNOWN = static_cast<int>(AdviceState::UNKNOWN), ///< There can be none: the text `reason` says why.
+		/// The advice stands, and is that no change is worth making: there is no prompt.
+		STATE_NOT_WORTH_IT = static_cast<int>(AdviceState::NOT_WORTH_IT),
 	};
 
 	/// Gives `finding` the advice `state` with its `texts`, and emits `advice_changed`. The texts are the fields of

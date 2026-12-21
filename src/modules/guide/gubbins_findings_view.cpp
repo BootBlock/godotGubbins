@@ -587,6 +587,7 @@ void GubbinsFindingsView::show_advice() {
 			summary = host.translate("The hot paths of this finding are being measured.");
 			break;
 		case Advised::READY:
+		case Advised::NOT_WORTH_IT:
 			add_line(summary, host.translate("Recommended:"), advice.recommended);
 			add_line(summary, host.translate("Strength:"), advice.strength);
 			add_line(summary, host.translate("Hot path:"), advice.hot_path);
@@ -597,11 +598,11 @@ void GubbinsFindingsView::show_advice() {
 			break;
 	}
 	shown.summary->set_text(summary);
-	const bool ready = advice.state == Advised::READY;
+	const bool stands = advice.state == Advised::READY || advice.state == Advised::NOT_WORTH_IT;
 	const std::array<const godot::PackedStringArray *, ADVICE_LISTS> lists{ &advice.steps, &advice.why_not,
 		&advice.sources };
 	for (std::size_t list = 0; list < lists.size(); ++list) {
-		const bool given = ready && !lists[list]->is_empty();
+		const bool given = stands && !lists[list]->is_empty();
 		shown.headings[list]->set_visible(given);
 		shown.texts[list]->set_visible(given);
 		// The texts are the source's, in the host's language already. Only the steps have an order.

@@ -404,6 +404,11 @@ func _check_rewrite_advice(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(_advice_list(view, 1), "- C++: it ranks after the GPU.\n", "then why the others were not chosen")
 	checks.expect_eq(_advice_list(view, 2), "- The scope swarm.step.\n- The script's source.\n",
 			"then what it rests on")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_NOT_WORTH_IT, _ready_advice())
+	checks.expect(not gpu_action.visible and summary.text.begins_with("Recommended: ") and
+			not _advice_list(view, 1).is_empty() and not _advice_list(view, 2).is_empty(),
+			"advice that no change is worth it is shown with its reasons, and offers no prompt")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
 	view.select_finding(script)
 	checks.expect(not box.visible, "another finding does not show it")
 	view.select_finding(gpu)

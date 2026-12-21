@@ -44,6 +44,7 @@ void GubbinsScriptedRewriteSource::_bind_methods() {
 	BIND_ENUM_CONSTANT(STATE_GATHERING);
 	BIND_ENUM_CONSTANT(STATE_READY);
 	BIND_ENUM_CONSTANT(STATE_UNKNOWN);
+	BIND_ENUM_CONSTANT(STATE_NOT_WORTH_IT);
 }
 
 GubbinsScriptedRewriteSource::Entry &GubbinsScriptedRewriteSource::entry_of(const godot::Ref<GubbinsFinding> &finding) {

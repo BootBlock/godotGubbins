@@ -22,16 +22,6 @@ namespace gubbins {
 
 namespace {
 
-/// `lines`, already in the host's language, as a list: numbered where their order matters.
-godot::String list_of(const godot::PackedStringArray &lines, bool numbered) {
-	godot::String list;
-	for (int64_t index = 0; index < lines.size(); ++index) {
-		list += (numbered ? godot::String::num_int64(index + 1) + godot::String(". ") : godot::String("- ")) +
-				lines[index] + godot::String("\n");
-	}
-	return list;
-}
-
 /// `lines` as a fenced block of GDScript.
 godot::String code_block(const godot::String &lines) {
 	return godot::String("```gdscript\n") + lines.trim_suffix("\n") + godot::String("\n```\n");
@@ -103,8 +93,8 @@ std::vector<guide::PromptBlock> GubbinsRewritePromptBuilder::blocks_of(
 	writer.add("recommended", advice.get_recommended() + godot::String(". ") + advice.get_why());
 	writer.add("strength", advice.get_strength_text());
 	writer.add("confidence", advice.get_confidence_text());
-	writer.add("steps", list_of(advice.get_steps(), true));
-	writer.add("why_not", list_of(advice.get_why_not(), false));
+	writer.add("steps", worded_list(advice.get_steps(), true));
+	writer.add("why_not", worded_list(advice.get_why_not(), false));
 	writer.add("gain", advice.get_gain());
 	const godot::Ref<GubbinsGuidance> costs = guidance(advice.get_guidance_id());
 	writer.add("target_costs",
@@ -112,7 +102,7 @@ std::vector<guide::PromptBlock> GubbinsRewritePromptBuilder::blocks_of(
 							   writer.tr("No guidance is installed for this rewrite."));
 	writer.add("signals", figure_table(writer, advice, "hot."));
 	writer.add("static_read", figure_table(writer, advice, "static."));
-	writer.add("sources", list_of(advice.get_sources(), false));
+	writer.add("sources", worded_list(advice.get_sources(), false));
 	writer.add("public_api",
 			rewrite.get_public_api().is_empty() ?
 					writer.tr("The script declares no public API of its own.") :
