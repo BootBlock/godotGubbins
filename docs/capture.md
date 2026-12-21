@@ -60,7 +60,8 @@ func think(enemy: Enemy, neighbours: Array[Enemy]) -> void:
 
 The figures `scope.<name>.unseen`, `.unchanged`, `.elements` and `.scaling` read the notes (see
 [Scope and hitch figures](#scope-and-hitch-figures)). While nothing holds the recording, each of
-these calls tests the same switch and returns: no hash is taken.
+these calls tests the same switch and returns: no hash is taken. The [advisor](advisor.md) reads these
+figures to say which rewrite a scope's work needs.
 
 **While recording**, each name is interned once into a table of 255 names (every later name is
 counted under one shared name, `(other scopes)`, and the first is reported). Each thread is given,

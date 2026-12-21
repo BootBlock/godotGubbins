@@ -4,7 +4,7 @@ A native optimisation suite for Godot 4.8: it measures your game, says what limi
 tells you what to check first and how to fix it, and can hand the finding to a coding agent as a
 ready-made prompt.
 
-> **Status: early development.** Redline, Diagnose, Guide, Capture and Counters are built and experimental:
+> **Status: early development.** Redline, Diagnose, Guide, Capture, Counters and the advisor are built and experimental:
 > their APIs may change before 1.0.
 > The other modules are still to come.
 
@@ -46,12 +46,16 @@ ready-made prompt.
   resident memory, the whole machine's processor use, the GPU's load, and the video memory used,
   budgeted and in total, on Windows (PDH, DXGI) and Linux (`/proc`, `/sys`); a figure the platform
   cannot give says why rather than guessing. See [docs/counters.md](docs/counters.md).
+- **Advisor** (built, experimental), which rewrite a finding's hot path needs: do less work, fix the
+  script, a compute, vertex or fragment shader, or C++ in a GDExtension, or that no port is worth it.
+  It reads the game's cost scopes and the script's source, puts the cheaper changes first, says why
+  the others were not chosen, and gives a step-by-step rewrite prompt for a coding agent. It states no
+  gain that is not measured, and none is measured yet. See [docs/advisor.md](docs/advisor.md).
 
 ## What it will do
 
 - **The rest of the core rule pack.**
-- **GDExtension advisor.** From measured evidence, whether moving a script to native code would
-  pay off (and when a cheaper GDScript fix comes first), with a step-by-step rewrite prompt.
+- **Measured gains** for the advisor, from the sample project's calibration pairs on each platform.
 
 Rules, guidance, prompt templates, layouts and themes are data you can extend, and your own
 `Performance` custom monitors can drive the rules.
