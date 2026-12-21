@@ -33,9 +33,14 @@ public:
 	void set_source_lines(const godot::String &source) { source_lines_ = source; }
 	godot::String get_source_lines() const { return source_lines_; }
 	/// The script's signals, methods and exported properties, one a line, each as GDScript declares it. A name that
-	/// starts with `_` is private, and left out.
-	void set_public_api(const godot::PackedStringArray &api) { public_api_ = api; }
+	/// starts with `_` is private, and left out. To set it says that it is known, an empty one too.
+	void set_public_api(const godot::PackedStringArray &api) {
+		public_api_ = api;
+		public_api_known_ = true;
+	}
 	godot::PackedStringArray get_public_api() const { return public_api_; }
+	/// Native: whether the public API is known, so that an empty one says that there is none.
+	bool is_public_api_known() const { return public_api_known_; }
 
 	/// The public API of `script`, as `get_public_api` lists it.
 	static godot::PackedStringArray api_of(const godot::Ref<godot::Script> &script);
@@ -46,6 +51,7 @@ private:
 	godot::Ref<GubbinsAdvice> advice_;
 	godot::String source_lines_;
 	godot::PackedStringArray public_api_;
+	bool public_api_known_ = false;
 };
 
 } // namespace gubbins

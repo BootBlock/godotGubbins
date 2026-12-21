@@ -104,7 +104,9 @@ std::vector<guide::PromptBlock> GubbinsRewritePromptBuilder::blocks_of(
 	writer.add("static_read", figure_table(writer, advice, "static."));
 	writer.add("sources", worded_list(advice.get_sources(), false));
 	writer.add("public_api",
-			rewrite.get_public_api().is_empty() ?
+			!rewrite.is_public_api_known() ?
+					writer.tr("The public API was not read. List it from the script before you change it.") :
+					rewrite.get_public_api().is_empty() ?
 					writer.tr("The script declares no public API of its own.") :
 					code_block(godot::String("\n").join(rewrite.get_public_api())));
 	return writer.take();

@@ -163,7 +163,7 @@ godot::Ref<GubbinsAdvice> RewriteJudge::judge(const HotPathReading &reading, con
 	content.gain = verdict.gain;
 	content.sources = reading.sources;
 	if (!reading.unread.empty()) {
-		content.sources.push_back({ "Not read: {calls}. The code is another script's or an extension's. Put a cost "
+		content.sources.push_back({ "Not read: {calls}. This script does not show the code that these run. Put a cost "
 									"scope there to see its time.",
 				{ { "calls", reading.unread } } });
 	}

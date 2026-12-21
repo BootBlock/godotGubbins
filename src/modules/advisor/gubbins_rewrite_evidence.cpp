@@ -92,10 +92,10 @@ godot::Ref<GubbinsRewriteEvidence> GubbinsRewriteEvidence::gather_rewrite(
 	if (advice->get_script_path().is_empty()) {
 		return evidence;
 	}
-	// The script runs already, so this answers the resource in use, which only the main thread may read.
-	const godot::Ref<godot::Script> script = load_if_exists<godot::Script>(advice->get_script_path());
+	// Only a script in use is asked, and only the main thread may ask it: to load one here would compile it.
+	const godot::Ref<godot::Script> script = cached_or_null<godot::Script>(advice->get_script_path());
 	if (script.is_valid()) {
-		evidence->public_api_ = api_of(script);
+		evidence->set_public_api(api_of(script));
 	}
 	return evidence;
 }

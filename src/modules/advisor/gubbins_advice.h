@@ -40,7 +40,7 @@ public:
 		STRENGTH_NOT_WORTH_IT = static_cast<int>(advisor::Strength::NOT_WORTH_IT),
 		STRENGTH_MAYBE = static_cast<int>(advisor::Strength::MAYBE),
 		STRENGTH_STRONG = static_cast<int>(advisor::Strength::STRONG),
-		/// Nothing is advised, since the path calls code that was not read: `get_why` says which.
+		/// Nothing is advised, and nothing shows that no change is worth it: `get_why` says what was not read or measured.
 		STRENGTH_NOT_KNOWN = static_cast<int>(advisor::Strength::NOT_KNOWN),
 	};
 

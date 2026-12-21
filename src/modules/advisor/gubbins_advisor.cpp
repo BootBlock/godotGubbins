@@ -6,9 +6,11 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -74,17 +76,35 @@ std::string area_of(const GubbinsFinding &finding) {
 	return rule.is_valid() ? utf8_of(godot::String(rule->get_area())) : std::string();
 }
 
+/// How often `read` begins a scope of that name.
+std::size_t times_begun(const advisor::StaticRead &read, const std::string &name) {
+	const std::span<const advisor::ScopeSite> scopes = read.scopes();
+	return static_cast<std::size_t>(std::count_if(
+			scopes.begin(), scopes.end(), [&name](const advisor::ScopeSite &scope) { return scope.name == name; }));
+}
+
+/// Says in `reading` that `count` places begin its scope, so that none of them is read as the one measured.
+void leave_unread(HotPathReading &reading, std::size_t count) {
+	reading.sources.push_back({ "The scripts begin the scope {name} at {count} places, and its figures are of all of them. "
+								"No source is read. Give each place a name of its own.",
+			{ { "name", reading.name }, { "count", std::to_string(count) } } });
+}
+
 /// Reads the hot path that `reading` names from the script at `path`: its lines, its marks and what they call unread,
-/// from `read`, and its text from `source`, which `read` is the reading of. False, with nothing changed, where the
-/// script does not begin a scope of that name.
-bool read_path(HotPathReading &reading, const std::string &path, const std::string &source,
+/// from `read`, and its text from `source`, which `read` is the reading of. The script must begin a scope of that name
+/// once: with none or more, nothing is read, and more are said.
+void read_path(HotPathReading &reading, const std::string &path, const std::string &source,
 		const advisor::StaticRead &read) {
+	const std::size_t times = times_begun(read, reading.name);
+	if (times != 1) {
+		if (times > 1) {
+			leave_unread(reading, times);
+		}
+		return;
+	}
 	const std::span<const advisor::ScopeSite> scopes = read.scopes();
 	const auto site = std::find_if(scopes.begin(), scopes.end(),
 			[&reading](const advisor::ScopeSite &scope) { return scope.name == reading.name; });
-	if (site == scopes.end()) {
-		return false;
-	}
 	reading.script_path = path;
 	reading.lines = site->lines;
 	const auto scope = static_cast<std::size_t>(site - scopes.begin());
@@ -95,7 +115,23 @@ bool read_path(HotPathReading &reading, const std::string &path, const std::stri
 								"that they call, less the cost scopes inside it.",
 			{ { "path", path }, { "first", std::to_string(site->lines.first) },
 					{ "last", std::to_string(site->lines.last) } } });
-	return true;
+}
+
+/// A script's text and its reading, and whether they are the index's own of its file.
+struct ScriptReading {
+	std::string path;
+	std::string source;
+	std::shared_ptr<const advisor::StaticRead> read;
+	bool as_indexed = true;
+};
+
+/// The reading of the text `source` of the script that `place` is in, the index's own where the text is the same.
+ScriptReading reading_at(const ScopePlace &place, std::string source) {
+	const bool same = source_mark(source) == place.source;
+	std::shared_ptr<const advisor::StaticRead> read = same ?
+			place.read :
+			std::make_shared<const advisor::StaticRead>(advisor::StaticRead::of(source));
+	return { place.script_path, std::move(source), std::move(read), same };
 }
 
 } // namespace
@@ -371,34 +407,58 @@ HotPathReading GubbinsAdvisor::reading_of(const MeasuredPath &path) const {
 				advisor::hot_figure_name(static_cast<advisor::HotFigure>(figure)), path.figures[figure]);
 	}
 	reading.sources.push_back({ "The cost scope {name}, measured in this run.", { { "name", reading.name } } });
-	const std::vector<ScopePlace> places = index_.places_of(reading.name);
-	read_source(reading, places);
-	if (places.size() > 1) {
-		reading.sources.push_back({ "The scripts begin a scope of this name at {count} places. The first is read.",
-				{ { "count", std::to_string(places.size()) } } });
-	}
+	read_source(reading, index_.places_of(reading.name));
 	return reading;
 }
 
 void GubbinsAdvisor::read_source(HotPathReading &reading, const std::vector<ScopePlace> &places) const {
+	// What was measured is a script in use, whose text an edit of its file leaves behind. One that the game never loaded
+	// is not what ran, and to load it here would compile it.
+	std::vector<ScriptReading> in_use;
+	std::vector<const ScopePlace *> on_disk;
+	std::size_t begun = 0;
+	const std::string *last = nullptr;
 	for (const ScopePlace &place : places) {
-		// The index read the file. What was measured is the script in use, whose text an edit of the file leaves
-		// behind.
-		const godot::Ref<godot::Script> script = load_if_exists<godot::Script>(string_of(place.script_path));
+		// The places of one script follow each other.
+		if (last != nullptr && *last == place.script_path) {
+			continue;
+		}
+		last = &place.script_path;
+		const godot::Ref<godot::Script> script = cached_or_null<godot::Script>(string_of(place.script_path));
 		if (script.is_null()) {
+			on_disk.push_back(&place);
 			continue;
 		}
-		const std::string source = utf8_of(script->get_source_code());
-		const bool same = source_mark(source) == place.source;
-		const std::shared_ptr<const advisor::StaticRead> read =
-				same ? place.read : GubbinsStaticRead::read(script)->reading();
-		if (read == nullptr || !read_path(reading, place.script_path, source, *read)) {
-			continue;
+		ScriptReading used = reading_at(place, utf8_of(script->get_source_code()));
+		if (const std::size_t times = times_begun(*used.read, reading.name); times > 0) {
+			begun += times;
+			in_use.push_back(std::move(used));
 		}
-		if (!same) {
+	}
+	if (begun > 1) {
+		leave_unread(reading, begun);
+		return;
+	}
+	if (begun == 1) {
+		const ScriptReading &used = in_use.front();
+		read_path(reading, used.path, used.source, *used.read);
+		if (!used.as_indexed) {
 			reading.sources.push_back({ "The running script {path} differs from its file. The running one is read.",
-					{ { "path", place.script_path } } });
+					{ { "path", used.path } } });
 		}
+		return;
+	}
+	if (on_disk.size() > 1) {
+		leave_unread(reading, on_disk.size());
+		return;
+	}
+	if (on_disk.size() == 1) {
+		const ScopePlace &place = *on_disk.front();
+		const ScriptReading file =
+				reading_at(place, utf8_of(godot::FileAccess::get_file_as_string(string_of(place.script_path))));
+		read_path(reading, file.path, file.source, *file.read);
+		reading.sources.push_back({ "The script {path} is not in use now, so its file is read. What ran may differ.",
+				{ { "path", file.path } } });
 		return;
 	}
 	reading.sources.push_back({ "No running script shows where the scope {name} begins, so no source is read.",

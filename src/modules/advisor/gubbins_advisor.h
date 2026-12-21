@@ -152,7 +152,9 @@ private:
 	void announce(const std::vector<godot::Ref<GubbinsFinding>> &findings);
 	/// What is known of one measured path, for the judge.
 	HotPathReading reading_of(const MeasuredPath &path) const;
-	/// Reads where the path begins into `reading`: from the first script of `places` whose running source shows it.
+	/// Reads where the path begins into `reading`: from the one script in use whose source begins a scope of its name,
+	/// or, with none in use, from the one file of `places` as text. With more than one, nothing says which was measured,
+	/// and none is read. No script is loaded for it.
 	void read_source(HotPathReading &reading, const std::vector<ScopePlace> &places) const;
 
 	static godot::Ref<GubbinsAdvisor> shared_;

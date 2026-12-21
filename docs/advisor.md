@@ -40,7 +40,7 @@ The advisor weighs the targets in this order, because the first ones cost the le
 | Target | It fits | It does not fit |
 |---|---|---|
 | Do less work | Work for objects that are out of view, results that do not change, values that are a function of the time, work that could run less often. | Work that is all needed, each frame. |
-| Script fix | Variables with no type in a loop, node lookups on the hot path, many engine calls, a search of every element for every element. | A script that is already lean. |
+| Script fix | Variables with no type in a loop, node lookups on the hot path, many engine calls in a loop, a loop over a list inside a loop over the same list. | A script that is already lean. |
 | Compute shader | The same arithmetic for many independent elements, with a result that stays on the GPU. | Few elements, many branches, a result the script needs in the same frame, the Compatibility renderer (it has no compute shaders). |
 | Vertex shader | Motion of each element that only the drawing needs, as a function of the time. | Positions that other code reads. |
 | Fragment shader | Work for each pixel of a picture. | Pixels that the script reads back. |
@@ -58,7 +58,7 @@ confidence is below `gubbins/advisor/maybe_confidence`.
 | strong | The confidence is at least `gubbins/advisor/strong_confidence` (0.7). |
 | maybe | The confidence is at least `gubbins/advisor/maybe_confidence` (0.4). |
 | not worth it | No port and no step fits. The reason is often that the hot path spends its time in the engine's own calls. The advice then has no rewrite prompt. |
-| not known | No port and no step fits, but the hot path calls code that the advisor did not read. The view then shows which calls these are. Put a cost scope in that code, then measure again. |
+| not known | No port and no step fits, but nothing shows that no change is worth it. The advice says why: the source was not read, the hot path calls code that the advisor did not read, or figures are not measured. It names these calls and figures. Put a cost scope in that code, or note what each call works on, then measure again. |
 
 For each target that was not chosen, the advice gives the reason: what blocks it (a read-back that
 would stall the frame, too few elements, a measured ratio below 1.5), that the game's renderer cannot
@@ -78,8 +78,8 @@ ranks the game's scopes by their own time alone. A scope's own time is the time 
 less the time of the scopes inside it. So a scope around your whole update is not taken for the hot
 path, and a scope that runs only on worker threads is passed over. Then it measures the costliest few
 in full: the own time and calls a frame, the share of calls that were for unseen objects or gave an
-unchanged result, the elements, and how the time grows with them. It advises on the costliest one, and lets go of the
-figures. For a processor finding it takes only scopes that the process step can run. For a physics
+unchanged result, the elements, and how the own time grows with them. It advises on the costliest one,
+and lets go of the figures. For a processor finding it takes only scopes that the process step can run. For a physics
 finding it takes only scopes that the physics step can run.
 
 It can only find a scope whose name is written in a GDScript file, as text or as a constant. It does
@@ -88,21 +88,39 @@ not advise on a scope that is named while the game runs, or that is begun in C++
 **2. A reading of the script.** It finds the scope in the project's GDScript files (not in
 `addons/`), and reads the lines inside it and the functions of the same script that they call. It
 runs nothing. It counts what costs time there: untyped variables in loops, containers of any type,
-text building, engine calls, calls that it cannot read, node lookups, loops inside loops, allocations,
-pixels read and written, and the share of arithmetic and of branches.
+text building, engine calls, what may be an engine call, calls that it cannot read, node lookups, loops,
+loops inside loops, allocations, pixels read and written, and the share of arithmetic and of branches.
 
 It reads the script that runs, not the file on the disk. If the two differ, the advice says so. The
-lines in the rewrite prompt are the lines that the advisor read.
+lines in the rewrite prompt are the lines that the advisor read. The advisor never loads a script. If no
+script in use begins the scope, it reads the file as text and says that what ran may differ. Give each
+scope a name of its own: if two places begin a scope of one name, the advisor reads neither.
 
 The reading has limits. It reads GDScript only, and one script at a time: it does not follow a call
 into another script.
 
-It takes a call for the engine's only where the script shows it: a call on the script itself, on a class
-of the engine (`PhysicsServer3D`), or on an object whose type is an engine class that has the method. The
-type can be declared (`var sprite: Sprite2D`, `Array[Node3D]`), inferred (`:=`) or given by the engine
-(`mesh_instance.multimesh`). Any other call, such as `enemy.update()`, is an **unread call**: the advice
-names it, and never says that the path is the engine's own work because of it. Give your variables types,
-and the advisor reads more.
+**It states only what the script shows.** It takes a call for the engine's only on a class of the engine
+(`PhysicsServer3D`), on an object whose type is an engine class that has the method, or on the script
+itself where that extends such a class. The type can be declared (`var sprite: Sprite2D`,
+`Array[Node3D]`), inferred (`:=`) or given by the engine (`mesh_instance.multimesh`). It knows a value, such
+as a vector or an array, in the same way. Each other call is an **unread call**, and the advice names it:
+
+- a call on an object with no known type, or of another script's class, such as `enemy.update()`;
+- a call on the script itself, where it extends another script and does not declare the function;
+- a call that runs any code, such as `call()`, `call_group()`, `emit()`, or `map()` with a callable;
+- a read or a write of a variable that has a `set` or a `get`.
+
+With an unread call, the advice never says that the path is the engine's own work, or that no change is
+worth it. The marks for node lookups, pixels, `MultiMesh` writes and moved nodes count known engine calls
+only. Give your variables types, and the advisor reads more.
+
+It takes a value for a function of the time only where the script shows that nothing else changes it: the
+step always runs, and its amount rests on the frame's delta, on constants and on variables that only
+`_init`, `_enter_tree` or `_ready` set. A step towards a target is no function of the time.
+
+These limits stay. An inner class or a script that extends the one read can have its own version of a
+function. A function that steps a value may itself be called only at times. The reading does not follow a
+second name of the same list or object.
 
 It leaves out the lines of a cost scope inside the hot path, and the functions that only those lines
 call, because the hot path's own time leaves them out too. Each scope is a hot path of its own.
@@ -154,8 +172,8 @@ The figures a rule may read:
 
 | Figures | What they are |
 |---|---|
-| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.elements_a_frame`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, the elements a frame (a call that notes none counts as one), how its time grows with them, and its share of the process step (of the physics step, for a hot path that only that step runs). The share is not known where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
-| `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_call_share`, `static.unread_calls`, `static.public_results` or `static.pixel_loop`. |
+| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.elements_a_frame`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, the elements a frame, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). A call that notes no elements counts as one, but only where the script was read and shows no loop and no unread call. If not, the elements a frame are not known. The share is not known for a hot path that both steps can run, nor where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
+| `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_calls_in_loop` (known engine calls), `static.possible_engine_calls_in_loop` (what may be one), `static.unread_calls`, `static.public_results`, `static.loops` or `static.pixel_loop`. |
 | `calibration.ratio` | The measured ratio for the rule's shape, target and platform. |
 | `budget.*` | The game's budgets. |
 
@@ -218,15 +236,17 @@ prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`
 
 - The reading of a script (`tests/native/test_gdscript_reader.cpp`, `test_static_read.cpp`), on the
   source of each scene below among others. Among its cases: a call is the engine's only where the script
-  shows it, and a scope inside the hot path is left out.
+  shows it, a call that runs any code is not read, a step towards a target is no function of the time, and
+  a scope inside the hot path is left out.
 - The verdict on fed figures (`tests/native/test_verdict.cpp`): the target of each kind of hot path,
   a blocked port that does not win, a loop of engine calls that is not worth a port, a loop of unread
-  calls that is not known, a compute shader not advised for the Compatibility renderer, a port not
+  calls, a source not read and figures not measured that are not known, a compute shader not advised for the Compatibility renderer, a port not
   advised where its ratio is too small, and an empty calibration that gives no number.
 - The seven scenes of [`project/advisor/`](../project/advisor/README.md), each with a hot path that
   needs one kind of advice, run headless with fed times (`project/tests/check_advisor_scenes.gd`).
 - The module (`project/tests/check_advisor.gd`): its classes and settings, the prompt it builds, the
-  hot path it takes among nested scopes and a worker's, the running script read in place of its file,
+  hot path it takes among nested scopes and a worker's, the running script read in place of its file, a
+  script that the game never loaded left alone,
   and, run with the advisor switched off, that it makes and installs nothing.
 - The findings view with a scripted source (`project/tests/check_findings_view.gd`): the action, the
   order of the advice, that it is asked for again only when it changes, that a hidden view has

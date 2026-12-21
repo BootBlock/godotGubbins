@@ -8,7 +8,9 @@
 ## not run, that goes on holding a figure or a frame signal once it has answered, or that measures again what stands; a
 ## path of another script's code given up as the engine's; a compute shader advised for a renderer that cannot run one;
 ## a scope around another, or a worker's, taken for the hot path; lines counted in the file but cut from the running
-## script; and the switched-off module, which must install and do nothing.
+## script; a script that the game never loaded, loaded for the advice or taken for the running one; a hot path called not
+## worth it whose source was not read; one of two scopes of one name taken for the other; and the switched-off module,
+## which must install and do nothing.
 ## Run with `-- --advisor-off` (and `gubbins/modules/advisor/enabled=false` in override.cfg) to check the switched-off
 ## module instead; with `-- --diagnose-off` or `-- --guide-off` the advisor is off too (it needs both).
 extends RefCounted
@@ -18,6 +20,9 @@ const Guide := preload("res://tests/check_guide.gd")
 const HOT_SCENE := "res://advisor/do_less_work/do_less_work.tscn"
 const HOT_SCOPE := &"props.turn"
 const HOT_SCRIPT := "res://advisor/do_less_work/do_less_work.gd"
+## The script of this check, whose `Nest` is measured, and one that begins a scope of the same name and is never loaded.
+const OWN_SCRIPT := "res://tests/check_advisor.gd"
+const UNUSED_SCRIPT := "res://tests/advisor_unused.gd"
 const ENGINE_SCRIPT := "res://advisor/engine_bound/engine_bound.gd"
 const COMPUTE_SCRIPT := "res://advisor/gpu_compute/gpu_compute.gd"
 const SECOND := 1_000_000
@@ -94,6 +99,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_check_calibration(checks)
 	_check_figures(checks)
 	_check_unread(checks)
+	_check_no_source(checks)
 	_check_renderer(checks)
 	_check_api(checks)
 	_check_prompt(checks)
@@ -243,6 +249,23 @@ func _check_unread(checks: Checks) -> void:
 			"the call is counted as unread, and as no engine call (%s)" % marks)
 	checks.expect(Array(advice.get_sources()).any(func(line: String) -> bool: return line.begins_with("Not read: ")),
 			"its sources say so too (%s)" % advice.get_sources())
+
+
+## Without a source, or with two scopes of the name in it, nothing says that no change is worth it.
+func _check_no_source(checks: Checks) -> void:
+	var figures := {"hot.ms": 6.0, "hot.calls": 1.0, "hot.elements": 200.0, "budget.process_ms": 4.0}
+	var advisor := GubbinsAdvisor.get_shared()
+	var advice := advisor.advise_figures(&"a.path", figures)
+	checks.expect(not advice.has_rewrite() and advice.get_strength() == GubbinsAdvice.STRENGTH_NOT_KNOWN and
+			advice.get_why().contains("was not read"),
+			"a path whose source was not read is not known, never not worth it (%s)" % advice.get_why())
+	var script := GDScript.new()
+	script.source_code = "extends RefCounted\n\n\nfunc one() -> void:\n\tGubbinsScope.begin(&\"a.path\")\n" + \
+			"\tGubbinsScope.end()\n\n\nfunc two() -> void:\n\tGubbinsScope.begin(&\"a.path\")\n\tGubbinsScope.end()\n"
+	var either := advisor.advise_figures(&"a.path", figures, script)
+	checks.expect(either.get_first_line() == 0 and either.get_strength() == GubbinsAdvice.STRENGTH_NOT_KNOWN and
+			Array(either.get_sources()).any(func(line: String) -> bool: return line.contains("at 2 places")),
+			"of two scopes of one name neither is read for the other (%s)" % either.get_sources())
 
 
 ## A renderer with no RenderingDevice cannot run a compute shader.
@@ -437,6 +460,10 @@ func _check_ranking(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(advice != null and advice.get_hot_path() == "check.advisor_inner",
 			"the hot path is the scope whose own time on the main thread is the most (%s)" %
 			(advice.get_place() if advice != null else advisor.get_reason(diagnosis.get_findings()[0])))
+	checks.expect(FileAccess.file_exists(UNUSED_SCRIPT) and not ResourceLoader.has_cached(UNUSED_SCRIPT),
+			"no script that the game never loaded is loaded for the advice")
+	checks.expect(advice != null and advice.get_script_path() == OWN_SCRIPT, "nor taken for the one that ran (%s)" %
+			(advice.get_place() if advice != null else ""))
 	advisor.unwatch(diagnosis)
 	nest.free()
 	Engine.max_fps = max_fps_before
