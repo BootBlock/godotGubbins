@@ -9,8 +9,9 @@
 ## keeps its old clauses; the redactor's binding, its counts by kind, and the paths and the system's host name it is
 ## told for this game; a prompt over its cap, with a cut it does not name, with a character count or token estimate that
 ## is not its own, or with a name the redactor should have taken, or cut labels left untranslated; a template fault not
-## reported; an evidence bundle not written to its folder by its file name, written unredacted, or not announced (waited
-## for or not); and the switched-off module, which must do nothing.
+## reported, or a finding's template that takes a rewrite's placeholder; an evidence bundle not written to its
+## folder by its file name, written unredacted, or not announced (waited for or not); and the switched-off module, which
+## must do nothing.
 ## Run with `-- --guide-off` (and `gubbins/modules/guide/enabled=false` in override.cfg) to check the switched-off
 ## module instead; with `-- --diagnose-off`, Guide is off too (it needs Diagnose).
 extends RefCounted
@@ -406,6 +407,36 @@ func _check_template(checks: Checks) -> void:
 			"text, line 2, column 5: no placeholder is named 'rule_name'",
 			"cut_order: 'cut_notice' is not a placeholder that can be cut",
 	]), "a template's faults are reported by line and column")
+
+	# A rewrite's placeholders are a rewrite's alone: nothing fills them in a finding's prompt.
+	var rewrite := GubbinsPromptTemplate.new()
+	rewrite.text = "Do {{steps}} for {{rule_id}}"
+	rewrite.cut_order = PackedStringArray(["steps"])
+	checks.expect_eq(rewrite.kind, GubbinsPromptTemplate.KIND_FINDING, "a template is a finding's unless it says so")
+	checks.expect_eq(rewrite.get_problems(), PackedStringArray([
+			"text, line 1, column 4: only a rewrite's template may name 'steps'",
+			"cut_order: 'steps' is not a placeholder that can be cut",
+	]), "a finding's template refuses a rewrite's placeholder")
+	rewrite.kind = GubbinsPromptTemplate.KIND_REWRITE
+	checks.expect(rewrite.get_problems().is_empty(), "a rewrite's template takes it, and a finding's too (%s)" %
+			rewrite.get_problems())
+	var physics: GubbinsRule = null
+	for rule in _core_rules():
+		if rule.id == "PHYS-COST-001":
+			physics = rule
+	var values := CoreRules.CLEAN.duplicate()
+	values["physics.mean"] = 6.0
+	var finding := _finding_of(physics, values, "Physics: 6.0 of 9.0 ms")
+	checks.expect(finding != null, "PHYS-COST-001 raises for the template's kind")
+	var builder := GubbinsPromptBuilder.new()
+	builder.redactor = fixed_redactor()
+	builder.prompt_template = rewrite
+	checks.expect(finding == null or builder.build(fixed_evidence(finding)) == null,
+			"a finding's prompt is not built from a rewrite's template")
+	checks.expect(ClassDB.class_exists("GubbinsRewriteSource") and
+			not ClassDB.can_instantiate("GubbinsRewriteSource") and
+			ClassDB.class_has_signal("GubbinsRewriteSource", "advice_changed"),
+			"the seam a module gives rewrite advice through is registered")
 
 
 func _check_evidence(checks: Checks, tree: SceneTree) -> void:

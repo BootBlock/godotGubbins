@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,18 +12,31 @@
 
 namespace gubbins::guide {
 
-/// Every placeholder a prompt template may name, the one list: the builder fills each, and a template that names any
+/// What a template's prompt asks for, which decides the placeholders it may name.
+enum class TemplateKind : std::uint8_t {
+	FINDING, ///< Fix a finding: `FINDING_PLACEHOLDERS`.
+	REWRITE, ///< Rewrite a finding's hot path: `REWRITE_PLACEHOLDERS` too.
+};
+
+/// Every placeholder a prompt template of either kind may name: the builder fills each, and a template that names any
 /// other is at fault. `cut_notice` is the builder's own (what was cut to fit the cap); the rest come from the finding,
 /// its rule, its guidance and the evidence.
-inline constexpr std::array<std::string_view, 20> PLACEHOLDERS{ "rule_id", "rule_title", "severity", "area", "cost",
+inline constexpr std::array<std::string_view, 20> FINDING_PLACEHOLDERS{ "rule_id", "rule_title", "severity", "area", "cost",
 	"verdict", "trigger", "guidance_id", "measurements", "environment", "scene", "evidence_file", "meaning", "causes",
 	"first_checks", "fixes", "links", "verify", "rule_version", "cut_notice" };
+
+/// The placeholders only a rewrite's template may name, for only its evidence holds them: the hot path and its source,
+/// the rewrite advised with its strength, confidence, steps, gain and costs, why the others were not, the numbers and
+/// the static reading it rests on, their sources, and the public API to keep.
+inline constexpr std::array<std::string_view, 13> REWRITE_PLACEHOLDERS{ "hot_path", "source_lines", "recommended",
+	"strength", "confidence", "steps", "why_not", "gain", "target_costs", "signals", "static_read", "sources",
+	"public_api" };
 
 /// The placeholder the builder fills with what it cut.
 inline constexpr std::string_view CUT_NOTICE = "cut_notice";
 
-/// Whether `name` is one of `PLACEHOLDERS`.
-bool is_placeholder(std::string_view name);
+/// Whether a template of the kind `kind` may name the placeholder `name`.
+bool is_placeholder(std::string_view name, TemplateKind kind);
 
 /// One run of a template: literal text, or a placeholder's name.
 struct TemplatePart {
@@ -46,10 +60,11 @@ struct TemplateFault {
 	std::string message() const;
 };
 
-/// Parses `text` into `parsed` and lists its faults in `faults`: a `{{` with no `}}` on its line, a placeholder name
-/// that is empty or not one of `PLACEHOLDERS`. A faulty placeholder is kept as literal text, so a template with a
-/// fault still builds.
-void parse_template(std::string_view text, ParsedTemplate &parsed, std::vector<TemplateFault> &faults);
+/// Parses `text`, a template of the kind `kind`, into `parsed` and lists its faults in `faults`: a `{{` with no `}}` on
+/// its line, a placeholder name that is empty or not one its kind may name. A faulty placeholder is kept as literal text,
+/// so a template with a fault still builds.
+void parse_template(
+		std::string_view text, TemplateKind kind, ParsedTemplate &parsed, std::vector<TemplateFault> &faults);
 
 /// A placeholder's content for one prompt, and the label that names it when it is cut ("documentation links").
 struct PromptBlock {

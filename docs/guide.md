@@ -171,9 +171,27 @@ placeholders, `{{name}}`, and a `cut_order`. The shipped template is
 | `meaning`, `causes`, `first_checks`, `fixes`, `links`, `verify` | The guidance's, as Markdown. |
 | `cut_notice` | What was cut to fit the cap, or nothing. |
 
-A placeholder no one fills, or a `{{` with no `}}` on its line, is a fault, listed by
-`get_problems()` with its line and column (and printed once by a builder); it stays as literal text.
-A placeholder left empty leaves no gap: a run of blank lines becomes one.
+**The kind.** A template's `kind` says what its prompt asks for. `KIND_FINDING` (the default) is the
+prompt to fix a finding. `KIND_REWRITE` is a prompt to rewrite the finding's hot path. A template of
+that kind may also name these placeholders:
+
+| Placeholder | What it holds |
+|---|---|
+| `hot_path`, `source_lines` | The hot path, and its lines of source. |
+| `recommended`, `strength`, `confidence` | The rewrite advised, how strongly, and how sure the advice is. |
+| `steps` | What to do before the rewrite, in order. |
+| `why_not` | Why each other rewrite was not chosen. |
+| `gain`, `target_costs` | What the rewrite gains, and what it costs. |
+| `signals`, `static_read`, `sources` | The measured numbers, the reading of the source, and where each came from. |
+| `public_api` | The script's public API, which the rewrite keeps. |
+
+A template of the kind `KIND_FINDING` that names one of them has a fault. `GubbinsPromptBuilder`
+builds the prompt of a finding: with a template of the kind `KIND_REWRITE` it reports an error and
+builds nothing. No module of this version gives rewrite advice.
+
+A placeholder the template's kind does not have, or a `{{` with no `}}` on its line, is a fault,
+listed by `get_problems()` with its line and column (and printed once by a builder); it stays as
+literal text. A placeholder left empty leaves no gap: a run of blank lines becomes one.
 
 ### The size cap and the cut
 

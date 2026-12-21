@@ -98,10 +98,9 @@ godot_native_warnings(gubbins_guide_logic)
 
 # The capture module's logic that needs no engine (the cost scopes' intern table, the threads' places, each thread's
 # stack and ring, a
-# frame's totals and the figures' windows, what a scope's calls noted, a capture's record, its CSV, JSON and Chrome trace text, and the hitch
-# recorder's detection and log): a static
-# library of its own, over the core's (rolling statistics, the frame split), linked into the extension when the module
-# is built and always into the native tests.
+# frame's totals and the figures' windows, what a scope's calls noted, a capture's record, its CSV, JSON and Chrome
+# trace text, and the hitch recorder's detection and log): a static library of its own, over the core's (rolling
+# statistics, the frame split), linked into the extension when the module is built and always into the native tests.
 add_library(
     gubbins_capture_logic STATIC
     src/modules/capture/logic/capture_csv.cpp
@@ -313,6 +312,10 @@ gubbins_module(
         src/modules/guide/gubbins_prompt_preview.h
         src/modules/guide/gubbins_prompt_template.cpp
         src/modules/guide/gubbins_prompt_template.h
+        src/modules/guide/gubbins_rewrite_source.cpp
+        src/modules/guide/gubbins_rewrite_source.h
+        src/modules/guide/prompt_blocks.cpp
+        src/modules/guide/prompt_blocks.h
 )
 gubbins_module(
     capture

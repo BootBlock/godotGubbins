@@ -11,6 +11,10 @@ constexpr std::string_view OPEN = "{{";
 constexpr std::string_view CLOSE = "}}";
 constexpr std::size_t NO_BLOCK = static_cast<std::size_t>(-1);
 
+bool is_one_of(std::span<const std::string_view> names, std::string_view name) {
+	return std::find(names.begin(), names.end(), name) != names.end();
+}
+
 bool in_name(char c) {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
@@ -118,15 +122,17 @@ std::size_t last_block_start(std::string_view text, std::size_t limit) {
 
 } // namespace
 
-bool is_placeholder(std::string_view name) {
-	return std::find(PLACEHOLDERS.begin(), PLACEHOLDERS.end(), name) != PLACEHOLDERS.end();
+bool is_placeholder(std::string_view name, TemplateKind kind) {
+	return is_one_of(FINDING_PLACEHOLDERS, name) ||
+			(kind == TemplateKind::REWRITE && is_one_of(REWRITE_PLACEHOLDERS, name));
 }
 
 std::string TemplateFault::message() const {
 	return "line " + std::to_string(line) + ", column " + std::to_string(column) + ": " + reason;
 }
 
-void parse_template(std::string_view text, ParsedTemplate &parsed, std::vector<TemplateFault> &faults) {
+void parse_template(
+		std::string_view text, TemplateKind kind, ParsedTemplate &parsed, std::vector<TemplateFault> &faults) {
 	parsed.parts.clear();
 	std::string literal;
 	std::size_t line = 1;
@@ -161,8 +167,11 @@ void parse_template(std::string_view text, ParsedTemplate &parsed, std::vector<T
 		const std::size_t end = close + CLOSE.size();
 		if (name.empty() || !std::all_of(name.begin(), name.end(), in_name)) {
 			faults.push_back(TemplateFault{ line, column, "'" + std::string(name) + "' is not a placeholder's name" });
-		} else if (!is_placeholder(name)) {
-			faults.push_back(TemplateFault{ line, column, "no placeholder is named '" + std::string(name) + "'" });
+		} else if (!is_placeholder(name, kind)) {
+			faults.push_back(TemplateFault{ line, column,
+					is_one_of(REWRITE_PLACEHOLDERS, name) ?
+							"only a rewrite's template may name '" + std::string(name) + "'" :
+							"no placeholder is named '" + std::string(name) + "'" });
 		} else {
 			flush();
 			parsed.parts.push_back(TemplatePart{ true, std::string(name) });

@@ -1,13 +1,15 @@
 // Pins the prompt's template, its fill and its cut to the size cap. The regressions each catches: a placeholder left
 // unfilled or filled with another's block; an unknown placeholder, an empty one or a `{{` with no `}}` that passes in
-// silence, or whose fault names the wrong line or column; an empty block that leaves a run of blank lines; a prompt
-// over its cap; a cut that takes part of a table, or blocks out of the template's order, or a block that was not
+// silence, or whose fault names the wrong line or column; a finding's template that takes a rewrite's
+// placeholder, which nothing would fill, or a rewrite's that refuses one of either; an empty block that leaves a run of
+// blank lines; a prompt over its cap; a cut that takes part of a table, or blocks out of the template's order, or a block that was not
 // needed; a last-resort cut that lands inside a table, a list or a code block; a cut that the prompt does not name;
 // redaction that runs on the blocks alone rather than the whole text, or whose counts are lost; a length counted in
 // bytes rather than characters; and a token estimate that is not characters / 4 rounded up.
 #include <doctest/doctest.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/logic/redactor.h"
@@ -21,6 +23,7 @@ using gubbins::guide::ParsedTemplate;
 using gubbins::guide::PromptBlock;
 using gubbins::guide::PromptWording;
 using gubbins::guide::TemplateFault;
+using gubbins::guide::TemplateKind;
 using gubbins::guide::token_estimate;
 using gubbins::logic::RedactionInputs;
 using gubbins::logic::RedactionKind;
@@ -31,7 +34,7 @@ namespace {
 ParsedTemplate parsed(const std::string &text) {
 	ParsedTemplate result;
 	std::vector<TemplateFault> faults;
-	parse_template(text, result, faults);
+	parse_template(text, TemplateKind::FINDING, result, faults);
 	REQUIRE(faults.empty());
 	return result;
 }
@@ -68,7 +71,7 @@ const std::string TEMPLATE = "# Fix {{rule_id}}\n\n{{cut_notice}}\n\n## Measured
 TEST_CASE("a template parses into its runs and placeholders, and reports each fault by line and column") {
 	ParsedTemplate result;
 	std::vector<TemplateFault> faults;
-	parse_template("A {{rule_id}} b {not one} {{severity}}", result, faults);
+	parse_template("A {{rule_id}} b {not one} {{severity}}", TemplateKind::FINDING, result, faults);
 	CHECK(faults.empty());
 	REQUIRE(result.parts.size() == 4);
 	CHECK(result.parts[1].placeholder);
@@ -76,7 +79,7 @@ TEST_CASE("a template parses into its runs and placeholders, and reports each fa
 	CHECK(result.parts[2].text == " b {not one} ");
 	CHECK(result.parts[3].text == "severity");
 
-	parse_template("Line one\nx {{nope}} and {{ }}\n{{rule_id\n}}", result, faults);
+	parse_template("Line one\nx {{nope}} and {{ }}\n{{rule_id\n}}", TemplateKind::FINDING, result, faults);
 	REQUIRE(faults.size() == 3);
 	CHECK(faults[0].message() == "line 2, column 3: no placeholder is named 'nope'");
 	CHECK(faults[1].message() == "line 2, column 16: ' ' is not a placeholder's name");
@@ -84,6 +87,27 @@ TEST_CASE("a template parses into its runs and placeholders, and reports each fa
 	// A faulty placeholder stays as literal text.
 	CHECK(result.parts.size() == 1);
 	CHECK(result.parts[0].text == "Line one\nx {{nope}} and {{ }}\n{{rule_id\n}}");
+}
+
+TEST_CASE("each kind of template takes its own placeholders, and a rewrite's a finding's too") {
+	ParsedTemplate result;
+	std::vector<TemplateFault> faults;
+	const std::string text = "{{rule_id}}\n{{steps}} {{cut_notice}}";
+	parse_template(text, TemplateKind::FINDING, result, faults);
+	REQUIRE(faults.size() == 1);
+	CHECK(faults[0].message() == "line 2, column 1: only a rewrite's template may name 'steps'");
+	faults.clear();
+	parse_template(text, TemplateKind::REWRITE, result, faults);
+	CHECK(faults.empty());
+	REQUIRE(result.parts.size() == 5);
+	CHECK(result.parts[2].placeholder);
+	CHECK(result.parts[2].text == "steps");
+
+	for (const std::string_view name : gubbins::guide::REWRITE_PLACEHOLDERS) {
+		CHECK_FALSE(gubbins::guide::is_placeholder(name, TemplateKind::FINDING)); // so no name is in both lists
+		CHECK(gubbins::guide::is_placeholder(name, TemplateKind::REWRITE));
+	}
+	CHECK_FALSE(gubbins::guide::is_placeholder("nope", TemplateKind::REWRITE));
 }
 
 TEST_CASE("a prompt under its cap is filled whole, with no gap where a block is empty") {
