@@ -26,7 +26,7 @@ godot::Panel *EasedLayer::build(godot::Control &parent, const godot::StringName 
 	layer_->set_theme_type_variation(variation);
 	layer_->set_mouse_filter(godot::Control::MOUSE_FILTER_IGNORE);
 	layer_->set_focus_mode(godot::Control::FOCUS_NONE);
-	layer_->set_show_behind_parent(behind);
+	layer_->set_draw_behind_parent(behind);
 	layer_->set_modulate(godot::Color(1.0f, 1.0f, 1.0f, 0.0f));
 	if (godot::Object::cast_to<godot::Container>(&parent) == nullptr) {
 		layer_->set_anchors_and_offsets_preset(godot::Control::PRESET_FULL_RECT);

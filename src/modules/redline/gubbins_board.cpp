@@ -926,12 +926,11 @@ void GubbinsBoard::scroll_graphs() {
 	if (sampler == nullptr) {
 		return;
 	}
-	const std::int64_t newest = sampler->totals().frames;
+	if (!graphs_.set_newest(sampler->totals().frames)) {
+		return;
+	}
 	for (const std::uint32_t index : graph_rows_) {
-		Row &row = rows_[index];
-		if (row.in_view) {
-			row.graph.scroll_to(newest);
-		}
+		rows_[index].graph.resend_drawn();
 	}
 }
 

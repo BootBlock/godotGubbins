@@ -209,7 +209,7 @@ protected:
 	/// The space between its edge and what it draws, at its UI scale: the left content margin of its type's `panel`
 	/// style box in the theme (one margin for every side), else `default_padding`.
 	float padding() const { return scaled(padding_); }
-	/// Scrolls each graph in view on by the samples taken since it was drawn (one instance parameter a graph).
+	/// Scrolls each graph on by the samples taken since it was drawn: one parameter of the graphs' shared material.
 	void scroll_graphs();
 	/// Just before the board starts working: a subclass sets its items (`set_items`), so the first build is the only one.
 	virtual void on_activating() {}

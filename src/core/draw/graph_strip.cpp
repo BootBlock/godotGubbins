@@ -35,7 +35,8 @@ instance uniform float budget = 0.0;
 instance uniform vec3 grid = vec3(0.0);
 instance uniform vec2 size_px = vec2(1.0);
 instance uniform int lag = 0;
-instance uniform int scroll = 0;
+instance uniform int drawn_at = 0;
+uniform int newest_count = 0;
 uniform vec4 series_colours[3] : source_color;
 uniform vec4 fill_colour : source_color;
 uniform vec4 budget_colour : source_color;
@@ -82,11 +83,11 @@ float coverage(float y, float low, float high) {
 }
 
 void fragment() {
-	// The graph shows `width - lag` samples, `scroll` of the held-back newest ones in: one more each frame between
-	// two draws, so it moves on smoothly rather than by every sample since the last draw at once.
+	// The graph shows `width - lag` samples, scrolled into the held-back newest ones by the samples taken since its
+	// draw: one more each frame between two draws, so it moves on smoothly rather than by every sample at once.
 	int width = textureSize(samples, 0).x;
 	int shown = max(width - lag, 1);
-	int shift = clamp(scroll, 0, lag);
+	int shift = clamp(newest_count - drawn_at, 0, lag);
 	float per_px = float(shown) / max(size_px.x, 1.0);
 	float x_px = UV.x * size_px.x;
 	float column = floor(x_px);
@@ -211,7 +212,8 @@ struct GraphShader {
 	godot::StringName grid{ "grid" };
 	godot::StringName size_px{ "size_px" };
 	godot::StringName lag{ "lag" };
-	godot::StringName scroll{ "scroll" };
+	godot::StringName drawn_at{ "drawn_at" };
+	godot::StringName newest_count{ "newest_count" };
 	godot::StringName series_colours{ "series_colours" };
 	godot::StringName fill_colour{ "fill_colour" };
 	godot::StringName budget_colour{ "budget_colour" };
@@ -258,6 +260,7 @@ void GraphMaterial::set_layers(std::size_t count) {
 		material_ = server->material_create();
 		server->material_set_shader(material_, graph_shader().acquire().shader);
 		send_look();
+		send_newest();
 	}
 	if (count == layers_.size()) {
 		return;
@@ -309,6 +312,28 @@ void GraphMaterial::send_look() {
 	look_sent_ = true;
 }
 
+bool GraphMaterial::set_newest(std::int64_t newest) {
+	constexpr std::int64_t MOST_RELATIVE = std::int64_t{ 1 } << 30;
+	newest_ = newest;
+	const bool rebase = newest < epoch_ || newest - epoch_ > MOST_RELATIVE;
+	if (rebase) {
+		epoch_ = newest;
+		newest_sent_ = -1;
+	}
+	send_newest();
+	return rebase;
+}
+
+void GraphMaterial::send_newest() {
+	const std::int64_t relative_newest = relative(newest_);
+	if (!material_.is_valid() || relative_newest == newest_sent_) {
+		return;
+	}
+	godot::RenderingServer::get_singleton()->material_set_param(material_, graph_shader().get().newest_count,
+			relative_newest);
+	newest_sent_ = relative_newest;
+}
+
 void GraphMaterial::upload(std::uint32_t layer) {
 	godot::RenderingServer::get_singleton()->texture_2d_update(texture_, layers_[layer], static_cast<int32_t>(layer));
 }
@@ -326,7 +351,6 @@ void GraphStrip::create(const godot::RID &parent, std::int32_t draw_index, Graph
 	drawn_ = false;
 	drawn_newest_ = 0;
 	lag_ = 0;
-	scroll_ = 0;
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_set_draw_index(item_.rid(), draw_index);
 	server->canvas_item_set_material(item_.rid(), material.rid());
@@ -416,21 +440,22 @@ void GraphStrip::draw(const GraphFrame &frame) {
 		lag_ = static_cast<std::int32_t>(std::min(between + between / 4 + 1, MOST_LAG));
 		server->canvas_item_set_instance_shader_parameter(item, names.lag, static_cast<int64_t>(lag_));
 	}
-	scroll_ = -1;
-	scroll_to(frame.newest);
+	resend_drawn();
 }
 
-void GraphStrip::scroll_to(std::int64_t newest) {
+void GraphStrip::resend_drawn() {
 	if (!item_.exists() || !drawn_) {
 		return;
 	}
-	const auto scroll = static_cast<std::int32_t>(std::clamp<std::int64_t>(newest - drawn_newest_, 0, lag_));
-	if (scroll == scroll_) {
-		return;
-	}
-	scroll_ = scroll;
 	godot::RenderingServer::get_singleton()->canvas_item_set_instance_shader_parameter(item_.rid(),
-			graph_shader().get().scroll, static_cast<int64_t>(scroll_));
+			graph_shader().get().drawn_at, material_->relative(drawn_newest_));
+}
+
+std::int32_t GraphStrip::scroll() const {
+	if (!drawn_) {
+		return 0;
+	}
+	return static_cast<std::int32_t>(std::clamp<std::int64_t>(material_->newest() - drawn_newest_, 0, lag_));
 }
 
 } // namespace gubbins::draw

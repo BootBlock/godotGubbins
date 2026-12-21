@@ -24,13 +24,13 @@ namespace gubbins {
 
 namespace {
 
-const char *const KEY_ROLE = "role";
-const char *const KEY_MIX = "mix";
-const char *const KEY_AMOUNT = "amount";
-const char *const KEY_LIFT = "lift";
-const char *const KEY_ALPHA = "alpha";
-const char *const KEY_LIGHT = "light";
-const char *const KEY_HIGH_CONTRAST = "high_contrast";
+constexpr const char *KEY_ROLE = "role";
+constexpr const char *KEY_MIX = "mix";
+constexpr const char *KEY_AMOUNT = "amount";
+constexpr const char *KEY_LIFT = "lift";
+constexpr const char *KEY_ALPHA = "alpha";
+constexpr const char *KEY_LIGHT = "light";
+constexpr const char *KEY_HIGH_CONTRAST = "high_contrast";
 
 /// The keys a recipe or one of its variants may hold.
 constexpr std::array<const char *, 5> COLOUR_KEYS{ KEY_ROLE, KEY_MIX, KEY_AMOUNT, KEY_LIFT, KEY_ALPHA };

@@ -88,14 +88,27 @@ public:
 	/// Sends the samples of `layer`, and only them.
 	void upload(std::uint32_t layer);
 
+	/// Moves every graph of the view on to `newest` samples taken: one material parameter for the view whatever its
+	/// graphs, sent only when it changed, and each graph's shader scrolls by the samples taken since its own draw.
+	/// Answers true when the material starts a new epoch (a count relative to the old one would pass 2^30, or the
+	/// count went back): each graph then sends its draw's count again (`GraphStrip::resend_drawn`).
+	bool set_newest(std::int64_t newest);
+	std::int64_t newest() const { return newest_; }
+	/// A sample count as the shader holds it: relative to the material's epoch, so it fits a 32-bit int.
+	std::int64_t relative(std::int64_t count) const { return count - epoch_; }
+
 private:
 	void send_look();
+	void send_newest();
 
 	godot::RID material_;
 	godot::RID texture_;
 	std::vector<godot::Ref<godot::Image>> layers_;
 	GraphLook look_{};
 	bool look_sent_ = false;
+	std::int64_t newest_ = 0;
+	std::int64_t epoch_ = 0;
+	std::int64_t newest_sent_ = -1;
 };
 
 /// A graph in one canvas item of its own, redrawn only when its view asks (at the graph's rate, while it is shown).
@@ -135,13 +148,15 @@ public:
 	void set_top(float top);
 	/// Sets its grid and budget lines (one instance parameter each, sent only when it changed).
 	void set_guides(const GraphGuides &guides);
-	/// Scrolls the graph on to `newest` samples taken, one sample a frame between draws, by an instance parameter of
-	/// its item alone: nothing is uploaded or recorded again. The graph shows its samples `lag` behind the newest, so
-	/// it has samples to scroll into until its next draw; a draw that comes later than that holds it at the newest.
-	void scroll_to(std::int64_t newest);
-	/// How many of the newest samples it holds back, and how far it has scrolled into them since its last draw.
+	/// Sends the samples taken at its last draw again, relative to its material's new epoch.
+	void resend_drawn();
+	/// How many of the newest samples it holds back. The graph shows its samples `lag` behind the newest, so it has
+	/// samples to scroll into, one a frame, until its next draw; a draw that comes later than that holds it at the
+	/// newest. Its shader scrolls it by its material's newest count (`GraphMaterial::set_newest`): nothing is
+	/// uploaded or recorded again between draws, and nothing is sent for the graph alone.
 	std::int32_t lag() const { return lag_; }
-	std::int32_t scroll() const { return scroll_; }
+	/// How far it has scrolled into the held-back samples since its last draw, as its shader draws it.
+	std::int32_t scroll() const;
 
 private:
 	CanvasItem item_;
@@ -158,11 +173,10 @@ private:
 	bool guides_sent_ = false;
 	/// Whether it has been drawn since it was made: only then does it scroll.
 	bool drawn_ = false;
-	/// The samples taken when it was last drawn; its lag (grown to the most samples seen between two draws, plus a
-	/// quarter); and its scroll, each as last sent.
+	/// The samples taken when it was last drawn, and its lag (grown to the most samples seen between two draws, plus a
+	/// quarter), each as last sent.
 	std::int64_t drawn_newest_ = 0;
 	std::int32_t lag_ = 0;
-	std::int32_t scroll_ = 0;
 	bool visible_ = true;
 };
 

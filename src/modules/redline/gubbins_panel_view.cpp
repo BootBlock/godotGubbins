@@ -632,7 +632,7 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64
 	}
 	// The dot after a pinned row's label says what it means here.
 	if (hovered.kind() != FigureKind::HEADING && get_pins()->has(hovered.id)) {
-		return hovered.figure->tooltip + "\n\n" + host()->translate("Pinned to the overlay. Right-click to unpin it.");
+		return hovered.figure->tooltip + godot::String("\n\n") + host()->translate("Pinned to the overlay. Right-click to unpin it.");
 	}
 	return hovered.figure->tooltip;
 }
