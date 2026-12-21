@@ -4,8 +4,9 @@
 // lines that lose the functions they call, or count a line twice; a scope that ends at an early exit's end, or at
 // another scope's; a mark whose name and place part company; a recursion that never ends; and each advisor scene of the
 // sample project no longer showing the marks that its verdict needs; another script's method taken for the engine's, or
-// not named; a step towards a target taken for a function of the time; and a result that other scripts may read not
-// counted.
+// not named; an object's class not known where the script says it, or a call that only shares an engine method's name
+// counted in the engine's share; a hot path that takes in the work of a scope inside it; a step towards a target taken
+// for a function of the time; and a result that other scripts may read not counted.
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -15,10 +16,11 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "advisor_scene.h"
-#include "modules/advisor/logic/engine_methods.h"
+#include "modules/advisor/logic/engine_api.h"
 #include "modules/advisor/logic/static_read.h"
 
 using gubbins::advisor::LineRange;
@@ -274,15 +276,148 @@ TEST_CASE("the engine's methods are in order, each once, so that each is found")
 
 TEST_CASE("a call of another script's code is an unread call, and no engine call") {
 	const std::string_view body = "for enemy in ant:\n\tenemy.think(1)\n\tant[0].think(2)\n\tenemy.show()";
-	CHECK(in_function("ant", body, Mark::UNREAD_CALLS) == 2);
-	CHECK(in_function("ant", body, Mark::ENGINE_CALLS_IN_LOOP) == 1);
-	CHECK(in_function("ant", body, Mark::ENGINE_CALL_SHARE) == doctest::Approx(100.0 / 3.0));
+	const std::string_view nodes = "ant: Array[Node2D]";
+	CHECK(in_function(nodes, body, Mark::UNREAD_CALLS) == 2);
+	CHECK(in_function(nodes, body, Mark::ENGINE_CALLS_IN_LOOP) == 1);
+	CHECK(in_function(nodes, body, Mark::ENGINE_CALL_SHARE) == doctest::Approx(100.0 / 3.0));
 	// A function of the script it extends, and `super`; but not an engine's, a value's or the script's own.
 	CHECK(in_function("ant", "forage(ant)\nsuper()\nsuper.forage()\nsuper.queue_free()", Mark::UNREAD_CALLS) == 3);
 	CHECK(in_function("ant", "f(ant)\nant.append(sqrt(2))\nadd_child(ant)\nAnt.new()", Mark::UNREAD_CALLS) == 0);
 	// The script has a `think` of its own, but the call is another object's.
 	CHECK(whole("func f(ant):\n\tant.think()\nfunc think():\n\tpass\n", Mark::UNREAD_CALLS) == 1);
 	CHECK(whole("func f(ant):\n\tself.think()\nfunc think():\n\tpass\n", Mark::UNREAD_CALLS) == 0);
+}
+
+TEST_CASE("the engine's API gives a class its methods, its bases' and what they give") {
+	using gubbins::advisor::engine_class;
+	using gubbins::advisor::engine_class_has;
+	using gubbins::advisor::engine_result;
+	const auto instance = engine_class("MultiMeshInstance3D");
+	REQUIRE(instance.has_value());
+	CHECK(engine_class_has(*instance, "set_multimesh"));
+	CHECK(engine_class_has(*instance, "look_at")); // Node3D's
+	CHECK(engine_class_has(*instance, "free")); // Object's
+	CHECK_FALSE(engine_class_has(*instance, "body_get_state"));
+	CHECK_FALSE(engine_class_has(*instance, "think"));
+	const auto mesh = engine_result(*instance, "multimesh");
+	REQUIRE(mesh.has_value());
+	CHECK(mesh->type == engine_class("MultiMesh"));
+	CHECK_FALSE(mesh->elements);
+	const auto children = engine_result(*instance, "get_children");
+	REQUIRE(children.has_value());
+	CHECK(children->type == engine_class("Node"));
+	CHECK(children->elements);
+	CHECK_FALSE(engine_result(*instance, "position").has_value());
+	CHECK(engine_class("PhysicsServer3D").has_value());
+	CHECK_FALSE(engine_class("Enemy").has_value());
+	CHECK_FALSE(engine_class("").has_value());
+}
+
+TEST_CASE("a call is the engine's where the script says that the engine has it") {
+	const auto of_engine = [](const std::string &before, const std::string &call) {
+		const std::string source = before + "func f():\n\t" + call + "\n";
+		CAPTURE(source);
+		const gubbins::advisor::Marks marks = StaticRead::of(source).marks(WHOLE);
+		const bool engine = marks[Mark::ENGINE_CALL_SHARE] > 0;
+		CHECK(engine != (marks[Mark::UNREAD_CALLS] > 0));
+		return engine;
+	};
+	// By the script itself, by a class of the engine, and by a declared, an inferred and a given type.
+	CHECK(of_engine("", "queue_redraw()"));
+	CHECK(of_engine("", "self.queue_redraw()"));
+	CHECK(of_engine("", "RenderingServer.free_rid(a)"));
+	CHECK(of_engine("var a: ImageTexture\n", "a.update(b)"));
+	CHECK(of_engine("var a: ImageTexture\n", "self.a.update(b)"));
+	CHECK(of_engine("@onready var a := $B as Sprite2D\n", "a.set_frame(1)"));
+	CHECK(of_engine("var a := Timer.new()\n", "a.start()"));
+	CHECK(of_engine("var a := b()\nfunc b() -> Timer:\n\tpass\n", "a.start()"));
+	CHECK(of_engine("var a: Array[Timer] = []\n", "a[0].start()"));
+	CHECK(of_engine("var a: Array[Timer] = []\n", "for b in a: b.start()"));
+	CHECK(of_engine("var a: Array[Timer] = []\n", "a.back().start()"));
+	CHECK(of_engine("var a: Dictionary[int, Timer] = {}\n", "a[1].start()"));
+	CHECK(of_engine("var a: MultiMeshInstance3D\n", "a.multimesh.set_instance_color(1, b)"));
+	CHECK(of_engine("extends Node\n", "for b in get_children(): b.queue_free()"));
+	CHECK(of_engine("extends MultiMeshInstance3D\n", "multimesh.set_instance_color(1, b)"));
+	CHECK(of_engine("class_name A extends Node\n", "(get_node(b) as Sprite2D).set_frame(1)"));
+	CHECK(of_engine("", "var a := $B as Timer; a.start()"));
+	// By a type that is not the engine's, one whose class has no such method, or none known.
+	CHECK_FALSE(of_engine("var a: Enemy\n", "a.update(b)"));
+	CHECK_FALSE(of_engine("var a: Enemy\n", "a.queue_free()"));
+	CHECK_FALSE(of_engine("var a := Enemy.new()\n", "a.update(b)"));
+	CHECK_FALSE(of_engine("", "Autoload.update(b)"));
+	CHECK_FALSE(of_engine("var a: Timer\n", "a.update(b)"));
+	CHECK_FALSE(of_engine("var a\n", "a.update(b)"));
+	CHECK_FALSE(of_engine("var a = Timer.new()\n", "a.start()"));
+	CHECK_FALSE(of_engine("var a: Array = []\n", "a[0].step()"));
+	CHECK_FALSE(of_engine("var a: Timer\n", "a.owner.b.step()"));
+}
+
+TEST_CASE("a call that may be the engine's counts where it suggests a step, not in the engine's share") {
+	const std::string_view body = "for b in ant:\n\tb.update(1)\n\tb.position = c\n\tb.set_position(c)";
+	CHECK(in_function("ant", body, Mark::ENGINE_CALLS_IN_LOOP) == 3);
+	CHECK(in_function("ant", body, Mark::ENGINE_CALL_SHARE) == 0);
+	CHECK(in_function("ant", body, Mark::NODE_PER_ELEMENT) == 1);
+	CHECK(in_function("ant", body, Mark::UNREAD_CALLS) == 2);
+	// Known to be a script's, a call is none of the engine's; and a node's own transform is.
+	CHECK(in_function("ant: Array[Enemy]", "for b in ant:\n\tb.update(1)", Mark::ENGINE_CALLS_IN_LOOP) == 0);
+	CHECK(in_function("ant: Array[Node3D]", "for b in ant:\n\tb.position = c", Mark::ENGINE_CALL_SHARE) ==
+			doctest::Approx(100.0));
+}
+
+TEST_CASE("a cost scope's marks leave out the scopes inside it, with what only they call") {
+	const StaticRead read = StaticRead::of("var state := 0\n"
+										   "func _process(delta):\n"
+										   "\tGubbinsScope.begin(&\"outer\")\n"
+										   "\tfor a in 3:\n"
+										   "\t\tstate = a\n"
+										   "\t\tGubbinsScope.begin(&\"inner\")\n"
+										   "\t\tonly_inner()\n"
+										   "\t\tshared()\n"
+										   "\t\tuse(state)\n"
+										   "\t\tGubbinsScope.end()\n"
+										   "\t\tshared()\n"
+										   "\tGubbinsScope.end()\n"
+										   "func only_inner():\n"
+										   "\tenemy.think()\n"
+										   "func shared():\n"
+										   "\tadd_child(b)\n"
+										   "\tGubbinsScope.begin(&\"called\")\n"
+										   "\tenemy.fly()\n"
+										   "\tGubbinsScope.end()\n");
+	REQUIRE(read.scopes().size() == 3);
+	// The whole of its lines has the three calls, and the engine's once.
+	CHECK(unread_text(read.unread_calls(read.scopes()[0].lines)) ==
+			"use (line 9), enemy.think (line 14), enemy.fly (line 18)");
+	const gubbins::advisor::Marks outer = read.marks_of_scope(0);
+	CHECK(read.unread_calls_of_scope(0).empty());
+	CHECK(outer[Mark::UNREAD_CALLS] == 0);
+	CHECK(outer[Mark::ENGINE_CALLS_IN_LOOP] == 1);
+	// What the scope inside it reads is read outside its own work.
+	CHECK(outer[Mark::CPU_READS_RESULT] == 1);
+	CHECK(unread_text(read.unread_calls_of_scope(1)) == "use (line 9), enemy.think (line 14)");
+	CHECK(unread_text(read.unread_calls_of_scope(2)) == "enemy.fly (line 18)");
+
+	// Two ways to begin the same work are not one inside the other.
+	const StaticRead either = StaticRead::of("func f():\n"
+											 "\tif ant:\n"
+											 "\t\tGubbinsScope.begin(&\"ant\")\n"
+											 "\telse:\n"
+											 "\t\tGubbinsScope.begin(&\"bee\")\n"
+											 "\tenemy.think()\n"
+											 "\tGubbinsScope.end()\n");
+	REQUIRE(either.scopes().size() == 2);
+	CHECK(either.marks_of_scope(0)[Mark::UNREAD_CALLS] == 1);
+	CHECK(either.marks_of_scope(1)[Mark::UNREAD_CALLS] == 1);
+}
+
+TEST_CASE("each advisor scene but the script to fix reads whole, its engine calls known for what they are") {
+	using Case = std::pair<std::string, std::string>;
+	for (const Case &it : { Case{ "do_less_work", "props.turn" }, Case{ "gpu_compute", "particles.step" },
+				 Case{ "gpu_vertex", "grass.sway" }, Case{ "gpu_fragment", "picture.ripple" },
+				 Case{ "native_cpp", "foragers.live" }, Case{ "engine_bound", "bodies.sync" } }) {
+		CAPTURE(it.first);
+		CHECK(scene(it.first, it.second).marks[Mark::UNREAD_CALLS] == 0);
+	}
 }
 
 TEST_CASE("the unread calls of a hot path are named with those of what it calls, each name once") {
@@ -316,7 +451,7 @@ TEST_CASE("the shares are of the operations in the loops, or of all where there 
 	// In the loop: one engine call, one other call, two arithmetic operators (the unary minus is none), one branch.
 	const std::string_view body =
 			"ant.show()\nant.show()\nfor idx in 3:\n\tif idx:\n\t\tant.show(Vector2(-idx, idx * 2 + 1))";
-	CHECK(in_function("ant", body, Mark::ENGINE_CALL_SHARE) == doctest::Approx(20.0));
+	CHECK(in_function("ant: Node2D", body, Mark::ENGINE_CALL_SHARE) == doctest::Approx(20.0));
 	CHECK(in_function("ant", body, Mark::ARITHMETIC_SHARE) == doctest::Approx(40.0));
 	CHECK(in_function("ant", body, Mark::BRANCH_SHARE) == doctest::Approx(20.0));
 	CHECK(in_function("ant", "ant.show()\nb = 1 if ant else 2", Mark::BRANCH_SHARE) == doctest::Approx(50.0));
@@ -456,7 +591,7 @@ TEST_CASE("a hot path takes in what it calls, each line once") {
 										   "\tfor b in 3:\n"
 										   "\t\tg(ant)\n"
 										   "\tg(ant)\n"
-										   "func g(ant):\n"
+										   "func g(ant: Node2D):\n"
 										   "\tant.show()\n"
 										   "\tif ant:\n"
 										   "\t\tg(ant)\n"

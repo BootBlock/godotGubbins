@@ -242,7 +242,7 @@ TEST_CASE("a path that calls code not read is not known, and says where to put a
 	VerdictContext context = context_of();
 	context.hot_path = "enemies.think";
 	context.unread = "enemy.think (line 12)";
-	const Marks marks = StaticRead::of("func f(enemies, delta):\n"
+	const Marks marks = StaticRead::of("func f(enemies: Array[Node2D], delta):\n"
 									   "\tfor enemy in enemies:\n"
 									   "\t\tenemy.think(delta)\n"
 									   "\t\tenemy.show()\n"
@@ -266,6 +266,30 @@ TEST_CASE("a path that calls code not read is not known, and says where to put a
 	const Verdict read = rules.judge(values, context);
 	CHECK(read.strength == Strength::NOT_WORTH_IT);
 	CHECK(read.why.english().find("are engine calls") != std::string::npos);
+}
+
+TEST_CASE("a loop of methods that only share the engine's names is never the engine's own time") {
+	RewriteRules rules = core_rules();
+	VerdictContext context = context_of();
+	const auto strength = [&rules, &context](std::string_view type) {
+		const StaticRead read = StaticRead::of("func f(enemies" + std::string(type) +
+				", delta):\n\tfor enemy in enemies:\n\t\tenemy.update(delta)\n");
+		const LineRange lines{ 1, 3 };
+		const std::string unread = unread_text(read.unread_calls(lines));
+		context.unread = unread;
+		const Marks marks = read.marks(lines);
+		std::vector<double> values = values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &marks);
+		// The missing type has a step of its own.
+		values[HotPathMetrics::slot_of(Mark::UNTYPED_IN_LOOP)] = 0;
+		const Verdict verdict = rules.judge(values, context);
+		CHECK_FALSE(verdict.recommended.has_value());
+		CHECK((verdict.why.english().find("enemy.update (line 3)") != std::string::npos) ==
+				(verdict.strength == Strength::NOT_KNOWN));
+		return verdict.strength;
+	};
+	CHECK(strength("") == Strength::NOT_KNOWN);
+	CHECK(strength(": Array[Enemy]") == Strength::NOT_KNOWN);
+	CHECK(strength(": Array[ImageTexture]") == Strength::NOT_WORTH_IT);
 }
 
 TEST_CASE("a path whose calls are its elements is judged by its calls") {

@@ -16,9 +16,9 @@
 namespace gubbins {
 
 /// What a GDScript file says of its own cost without being run: its functions and which run every frame, its loops, its
-/// cost scopes, and the `static.*` marks over a range of its lines. Read with `read` from a script or `read_text` from a
-/// source. An exported game holds no source, so a read there has the reason `REASON_SOURCE_UNAVAILABLE` and nothing else:
-/// never a reading of what is not there.
+/// cost scopes, and the `static.*` marks over a range of its lines. Read with `read` from a script or `read_text` from
+/// a source. An exported game holds no source, so a read there has the reason `REASON_SOURCE_UNAVAILABLE` and nothing
+/// else: never a reading of what is not there.
 class GubbinsStaticRead : public godot::RefCounted {
 	GDCLASS(GubbinsStaticRead, godot::RefCounted)
 
@@ -45,11 +45,12 @@ public:
 	godot::TypedArray<godot::Dictionary> get_functions() const;
 	/// Its loops: `iterated`, `first_line`, `last_line`, `depth` (from 1) and `function`, the function's name.
 	godot::TypedArray<godot::Dictionary> get_loops() const;
-	/// Its cost scopes: `name` (empty where the script works it out), `name_text`, `subject`, `first_line`, `last_line`,
-	/// `function`, `in_loop` and `closed`.
+	/// Its cost scopes: `name` (empty where the script works it out), `name_text`, `subject`, `first_line`,
+	/// `last_line`, `function`, `in_loop` and `closed`.
 	godot::TypedArray<godot::Dictionary> get_scopes() const;
-	/// The marks of the hot path on these lines (both included, from 1) and of what it calls in the script, by metric id
-	/// (`static.untyped_in_loop`); empty with no reading.
+	/// The marks of the hot path on these lines (both included, from 1) and of what it calls in the script, by metric
+	/// id (`static.untyped_in_loop`); empty with no reading. For the lines of a cost scope, those of the scopes inside
+	/// it are left out, as its own time leaves them out.
 	godot::Dictionary get_marks(int64_t first_line, int64_t last_line) const;
 
 	/// Native: the reading, or null.

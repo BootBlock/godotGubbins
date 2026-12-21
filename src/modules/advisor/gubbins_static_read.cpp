@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <span>
 
 #include <godot_cpp/core/class_db.hpp>
 
@@ -123,7 +124,14 @@ godot::Dictionary GubbinsStaticRead::get_marks(int64_t first_line, int64_t last_
 	if (read_ == nullptr) {
 		return marks;
 	}
-	const advisor::Marks counted = read_->marks(advisor::LineRange{ line_of(first_line), line_of(last_line) });
+	const advisor::LineRange lines{ line_of(first_line), line_of(last_line) };
+	const std::span<const advisor::ScopeSite> scopes = read_->scopes();
+	const auto scope = std::find_if(scopes.begin(), scopes.end(), [&lines](const advisor::ScopeSite &site) {
+		return site.lines.first == lines.first && site.lines.last == lines.last;
+	});
+	const advisor::Marks counted = scope != scopes.end() ?
+			read_->marks_of_scope(static_cast<std::size_t>(scope - scopes.begin())) :
+			read_->marks(lines);
 	for (std::size_t index = 0; index < advisor::MARK_COUNT; ++index) {
 		const auto mark = static_cast<advisor::Mark>(index);
 		marks[string_of(advisor::mark_name(mark))] = counted[mark];

@@ -31,19 +31,25 @@ struct LineRange {
 ///   its declaration names no type and infers none (`var x`, `var x = 1`, a parameter `x`), or names `Variant`; a loop
 ///   variable, when it has no type and runs over an untyped variable or a plain container. A **plain container** is a
 ///   variable that is an `Array` or a `Dictionary` with no element type, named or inferred from `[]` or `{}`.
-/// - **An engine call**: a call of a method that a class of the engine has, by its name (`is_engine_method`). That
-///   leaves out the functions the script declares, the global functions and constructors (`sqrt()`, `range()`,
-///   `Vector3()`), the methods of the built-in value types by name (`length()`, `append()`, `emit()`) and `new()`.
-///   `$Path`, `%Name`, an assignment to another object's `buffer` and one to its **transform property** each count as
-///   one. A transform property is `position`, `rotation`, `rotation_degrees`, `scale` and `transform`, each with or
-///   without `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`, less any that the script declares as a
-///   variable of its own.
-/// - **An unread call**: a call whose body is code that this script does not show and the engine does not have: a
-///   method of another script (`enemy.think()`), a function of the script it extends, `super()`, or an extension's
-///   method.
-/// - **An operation**: an engine call; any other call; an arithmetic operator between two operands (`+ - * / % **`, the
-///   bitwise ones and their assignment forms) or a call of a global maths function; or a branch. The three shares are
-///   of the operations in a loop where the hot path has any there, else of all its operations.
+/// - **What a call is made on**: the script itself for `f()` and `self.f()`; a class of the engine
+///   (`PhysicsServer3D.f()`); or an object, whose class is **known** where its type is declared (`var a: Node`,
+///   `Array[Node]`, `-> Node`), inferred (`:=`, a loop variable, a constant) or given by a property or a method of the
+///   engine (`mesh_instance.multimesh`, `get_viewport()`). A path is a `Node`.
+/// - **An engine call**: a call of a method that the engine has, made on the script itself (which does not declare it),
+///   on a class of the engine that has it, or on an object whose known class has it. A method of an engine name on
+///   anything else **may be one**. That leaves out the functions the script declares, the global functions and
+///   constructors (`sqrt()`, `range()`, `Vector3()`), the methods of the built-in value types by name (`length()`,
+///   `append()`, `emit()`) and `new()`. `$Path` and `%Name` are engine calls. An assignment to another object's
+///   `buffer` or to its **transform property** is one where the object's known class has it, and may be one elsewhere.
+///   A transform property is `position`, `rotation`, `rotation_degrees`, `scale` and `transform`, each with or without
+///   `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`, less any that the script declares as a variable
+///   of its own.
+/// - **An unread call**: a call whose body may be code that this script does not show: a method of another script
+///   (`enemy.think()`), any on an object whose known class is not the engine's (`enemy.update()`), a call that may be
+///   an engine call, a function of the script it extends, `super()`, or an extension's method.
+/// - **An operation**: an engine call, or what may be one; any other call; an arithmetic operator between two operands
+///   (`+ - * / % **`, the bitwise ones and their assignment forms) or a call of a global maths function; or a branch.
+///   The three shares are of the operations in a loop where the hot path has any there, else of all its operations.
 ///
 /// Nothing between the brackets of a `GubbinsScope` call counts, nor does a function's own `func` line, nor code
 /// outside a function.
@@ -59,9 +65,10 @@ enum class Mark : std::uint8_t {
 	/// each `str()`, and each call of `format`, `join`, `num`, `num_int64`, `pad_decimals`, `pad_zeros`, `path_join` or
 	/// `repeat`.
 	STRING_BUILDING,
-	/// Engine calls in a loop.
+	/// Engine calls in a loop, with what may be one.
 	ENGINE_CALLS_IN_LOOP,
-	/// Engine calls, as a percentage of the operations; NAN with no operation.
+	/// Engine calls, as a percentage of the operations; NAN with no operation. What only may be one is not among them,
+	/// so the share never says more than the script shows.
 	ENGINE_CALL_SHARE,
 	/// Look-ups of nodes in the tree: each `$Path` and `%Name`, and each call of `get_node`, `get_node_or_null`,
 	/// `find_child`, `find_children`, `find_parent`, `get_nodes_in_group` or `get_first_node_in_group`.
@@ -218,8 +225,14 @@ public:
 	Marks marks(LineRange lines) const;
 	/// The marks of `lines` alone.
 	Marks marks_of_lines(LineRange lines) const;
-	/// The unread calls of the hot path that starts on `lines`, each name once, at its first line.
+	/// The marks of the cost scope at `scope` in `scopes`: those of its lines and of what they call, less the lines of
+	/// every scope that runs inside it, there or in a function it calls, and less what only those lines call. So they
+	/// are of the work that the scope's own time is of.
+	Marks marks_of_scope(std::size_t scope) const;
+	/// The unread calls of the hot path that starts on `lines`, or of the scope at `scope` (`marks_of_scope`), each
+	/// name once, at its first line.
 	std::vector<UnreadCall> unread_calls(LineRange lines) const;
+	std::vector<UnreadCall> unread_calls_of_scope(std::size_t scope) const;
 
 private:
 	friend class StaticReader;
@@ -230,6 +243,10 @@ private:
 		CONTAINER,
 		STRING,
 		ENGINE_CALL,
+		/// A call that may be the engine's: an unread call too.
+		NAMED_CALL,
+		/// An assignment that may be a call into the engine.
+		NAMED_WRITE,
 		OTHER_CALL,
 		UNREAD_CALL,
 		ARITHMETIC,
@@ -285,18 +302,35 @@ private:
 	/// How a hot path runs a function: not at all, once for each run of its own, or in a loop.
 	enum class Reached : std::uint8_t { NO, ONCE, IN_LOOP };
 
+	/// A hot path: its lines, those that are not its own work, and the functions it reaches.
+	struct Path {
+		LineRange lines;
+		/// Apart from each other, in order.
+		std::vector<LineRange> left_out;
+		/// One entry a function.
+		std::vector<Reached> reached;
+
+		bool leaves_out(std::uint32_t line) const;
+		/// Whether what is on `line` of the function at `function` is its work.
+		bool holds(std::uint32_t line, std::uint32_t function) const;
+	};
+
 	/// Events counted, out of a loop and in one.
 	using Tally = std::array<std::array<std::uint32_t, 2>, EVENT_COUNT>;
 
-	/// Follows the calls on `lines` into `reached`, one entry a function.
-	void follow(LineRange lines, bool in_loop, std::vector<Reached> &reached) const;
-	Marks marks_of(LineRange lines, const std::vector<Reached> &reached) const;
-	/// Whether the hot path of `lines` and the functions `reached` holds `use`.
-	static bool holds(LineRange lines, const std::vector<Reached> &reached, const Use &use);
-	/// The variables written on `lines` or in a reached function and read elsewhere.
-	std::size_t results_read(LineRange lines, const std::vector<Reached> &reached) const;
+	/// The path of `lines` that reaches nothing.
+	Path path_alone(LineRange lines) const;
+	/// The path of `lines`, and that of the scope at `scope`, each with the functions it reaches.
+	Path path_from(LineRange lines) const;
+	Path path_of_scope(std::size_t scope) const;
+	/// Follows the calls on `lines` into what `path` reaches.
+	void follow(LineRange lines, Path &path) const;
+	Marks marks_of(const Path &path) const;
+	std::vector<UnreadCall> unread_on(const Path &path) const;
+	/// The variables written on `path` and read elsewhere.
+	std::size_t results_read(const Path &path) const;
 	/// The variables written there that other scripts may read.
-	std::size_t results_shared(LineRange lines, const std::vector<Reached> &reached) const;
+	std::size_t results_shared(const Path &path) const;
 
 	std::vector<ScriptFunction> functions_;
 	std::vector<ScriptLoop> loops_;

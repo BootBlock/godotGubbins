@@ -77,8 +77,8 @@ Each advice lists what it rests on.
 ranks the game's scopes by their own time alone. A scope's own time is the time on the main thread,
 less the time of the scopes inside it. So a scope around your whole update is not taken for the hot
 path, and a scope that runs only on worker threads is passed over. Then it measures the costliest few
-in full: the own time and calls a frame, the share of calls that were for unseen objects or gave an unchanged result, the
-elements, and how the time grows with them. It advises on the costliest one, and lets go of the
+in full: the own time and calls a frame, the share of calls that were for unseen objects or gave an
+unchanged result, the elements, and how the time grows with them. It advises on the costliest one, and lets go of the
 figures. For a processor finding it takes only scopes that the process step can run. For a physics
 finding it takes only scopes that the physics step can run.
 
@@ -95,10 +95,19 @@ It reads the script that runs, not the file on the disk. If the two differ, the 
 lines in the rewrite prompt are the lines that the advisor read.
 
 The reading has limits. It reads GDScript only, and one script at a time: it does not follow a call
-into another script. It tells an engine call by its name, from the methods of Godot 4.8. A call of any
-other method, such as `enemy.think()`, is an **unread call**: the advice names it and never takes it for
-the engine's work. A method of your own with the name of an engine method, such as `update`, is taken for
-the engine's. An exported game holds no readable source, so there the advice is unknown, and
+into another script.
+
+It takes a call for the engine's only where the script shows it: a call on the script itself, on a class
+of the engine (`PhysicsServer3D`), or on an object whose type is an engine class that has the method. The
+type can be declared (`var sprite: Sprite2D`, `Array[Node3D]`), inferred (`:=`) or given by the engine
+(`mesh_instance.multimesh`). Any other call, such as `enemy.update()`, is an **unread call**: the advice
+names it, and never says that the path is the engine's own work because of it. Give your variables types,
+and the advisor reads more.
+
+It leaves out the lines of a cost scope inside the hot path, and the functions that only those lines
+call, because the hot path's own time leaves them out too. Each scope is a hot path of its own.
+
+An exported game holds no readable source, so there the advice is unknown, and
 says so.
 
 **The editor's script profiler is not a source.** Godot 4.8 has no public way for a plugin to read
@@ -208,7 +217,8 @@ prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`
 ## The proofs
 
 - The reading of a script (`tests/native/test_gdscript_reader.cpp`, `test_static_read.cpp`), on the
-  source of each scene below among others.
+  source of each scene below among others. Among its cases: a call is the engine's only where the script
+  shows it, and a scope inside the hot path is left out.
 - The verdict on fed figures (`tests/native/test_verdict.cpp`): the target of each kind of hot path,
   a blocked port that does not win, a loop of engine calls that is not worth a port, a loop of unread
   calls that is not known, a compute shader not advised for the Compatibility renderer, a port not

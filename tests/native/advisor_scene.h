@@ -32,7 +32,7 @@ inline Scene scene(const std::string &name, std::string_view scope) {
 	REQUIRE(out.scope.name == scope);
 	REQUIRE(out.scope.closed);
 	CHECK(out.read.functions()[out.scope.function].per_frame);
-	out.marks = out.read.marks(out.scope.lines);
+	out.marks = out.read.marks_of_scope(0);
 	return out;
 }
 

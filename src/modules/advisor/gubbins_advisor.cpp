@@ -1,6 +1,7 @@
 #include "modules/advisor/gubbins_advisor.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <optional>
@@ -86,11 +87,12 @@ bool read_path(HotPathReading &reading, const std::string &path, const std::stri
 	}
 	reading.script_path = path;
 	reading.lines = site->lines;
-	reading.marks = read.marks(site->lines);
-	reading.unread = advisor::unread_text(read.unread_calls(site->lines));
+	const auto scope = static_cast<std::size_t>(site - scopes.begin());
+	reading.marks = read.marks_of_scope(scope);
+	reading.unread = advisor::unread_text(read.unread_calls_of_scope(scope));
 	reading.source_lines = advisor::source_lines(source, site->lines, MAX_SOURCE_LINES);
 	reading.sources.push_back({ "A reading of {path}, lines {first} to {last}, and of the functions of that script "
-								"that they call.",
+								"that they call, less the cost scopes inside it.",
 			{ { "path", path }, { "first", std::to_string(site->lines.first) },
 					{ "last", std::to_string(site->lines.last) } } });
 	return true;
