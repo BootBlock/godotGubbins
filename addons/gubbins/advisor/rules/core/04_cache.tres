@@ -7,5 +7,5 @@ title = &"Keep the last result"
 step = 4
 when = "hot.unchanged >= 75"
 confidence = "min(0.95, hot.unchanged / 100)"
-why = "{hot.unchanged} of its calls give the result of the frame before. Keep the result, and work it out again only when its inputs change."
+why = "{hot.unchanged} of its calls give the same result as before. Keep the result, and work it out again only when its inputs change."
 guidance_id = &"guide.advisor.do_less_work"

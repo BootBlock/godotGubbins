@@ -17,8 +17,8 @@
 
 namespace gubbins::test {
 
-/// One `[...]` section of a text resource: its heading, and its properties as written, a text's quotes and escapes taken
-/// away. Enough of the format for the rewrite rules, whose every property is on a line of its own.
+/// One `[...]` section of a text resource: its heading, and its properties as written, a text's quotes and escapes
+/// taken away. Enough of the format for the rewrite rules, whose every property is on a line of its own.
 struct ResourceSection {
 	std::string heading;
 	std::map<std::string, std::string> properties;
@@ -48,6 +48,19 @@ inline std::string unquoted(std::string_view value) {
 	return text;
 }
 
+/// The texts of an array written on one line: `PackedStringArray("a", "b")`.
+inline std::vector<std::string> texts_of(const std::string &written) {
+	std::vector<std::string> texts;
+	std::size_t open = written.find('"');
+	while (open != std::string::npos) {
+		const std::size_t close = written.find('"', open + 1);
+		REQUIRE(close != std::string::npos);
+		texts.push_back(written.substr(open + 1, close - open - 1));
+		open = written.find('"', close + 1);
+	}
+	return texts;
+}
+
 inline std::vector<ResourceSection> read_resource(const std::filesystem::path &path) {
 	std::ifstream file(path);
 	REQUIRE(file.good());
@@ -65,8 +78,8 @@ inline std::vector<ResourceSection> read_resource(const std::filesystem::path &p
 	return sections;
 }
 
-/// The shipped core pack's rewrite rules, in its files' order, read without an engine: a test judges by the rules a game
-/// gets, never by a copy of them. Each rule's blockers are its file's sub-resources, in their order.
+/// The shipped core pack's rewrite rules, in its files' order, read without an engine: a test judges by the rules a
+/// game gets, never by a copy of them. Each rule's blockers are its file's sub-resources, in their order.
 inline std::vector<advisor::RewriteRuleSpec> core_rewrite_rules() {
 	std::vector<std::filesystem::path> files;
 	for (const std::filesystem::directory_entry &entry :
@@ -88,6 +101,8 @@ inline std::vector<advisor::RewriteRuleSpec> core_rewrite_rules() {
 				spec.title = section.text("title");
 				spec.target = static_cast<advisor::Target>(section.number("target"));
 				spec.step = static_cast<advisor::Step>(section.number("step"));
+				spec.targets.renderers = texts_of(section.text("renderers"));
+				spec.renderer_reason = section.text("renderer_reason");
 				spec.when = section.text("when");
 				spec.confidence = section.text("confidence");
 				spec.not_held_reason = section.text("not_held_reason");

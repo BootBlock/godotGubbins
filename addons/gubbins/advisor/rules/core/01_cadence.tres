@@ -12,5 +12,5 @@ step = 1
 when = "hot.unchanged >= 25"
 confidence = "min(0.8, 0.3 + hot.unchanged / 100)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
-why = "{hot.unchanged} of its calls give the result of the frame before. Run it a few times a second, or a part of the objects each frame."
+why = "{hot.unchanged} of its calls give the same result as before. Run it a few times a second, or a part of the objects each frame."
 guidance_id = &"guide.advisor.do_less_work"

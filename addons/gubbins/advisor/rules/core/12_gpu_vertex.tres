@@ -10,15 +10,19 @@ reason = "{hot.unseen} of its calls are for objects out of sight. Skip those cal
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
 when = "hot.unchanged >= 50"
-reason = "{hot.unchanged} of its calls give the result of the frame before. Skip those calls first, then measure again."
+reason = "{hot.unchanged} of its calls give the same result as before. Skip those calls first, then measure again."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_4"]
-when = "hot.elements < 1000"
-reason = "It works on {hot.elements} elements, too few to pay for a shader of its own."
+when = "hot.elements_a_frame < 1000"
+reason = "It works on {hot.elements_a_frame} elements a frame, too few to pay for a shader of its own. A call that notes no elements counts as one."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_5"]
 when = "hot.ms < budget.process_ms * 0.1"
 reason = "It takes only {hot.ms} a frame, so a rewrite would not show."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_6"]
+when = "calibration.ratio < 1.5"
+reason = "By the calibration, a vertex shader runs this shape of work only {calibration.ratio} times as fast."
 
 [resource]
 id = "REWRITE-GPU-VERTEX"
@@ -26,9 +30,9 @@ version = 1
 title = &"Vertex shader"
 target = 3
 when = "static.time_stepped > 0 and (static.instance_writes > 0 or static.node_per_element > 0)"
-confidence = "0.85"
-blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5")])
+confidence = "0.6 + 0.25 * min(1, static.instance_writes) - 0.16 * min(1, static.public_results) - 0.16 * min(1, static.unread_calls)"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5"), SubResource("blocker_6")])
 not_held_reason = "It does not move drawn elements by the time alone."
-why = "It moves each of {hot.elements} drawn elements by the time, and only the drawing reads the result."
+why = "It moves drawn elements by the time, and nothing found in this script reads their places back. Check that no other script reads them."
 gain_shape = "per_element_motion"
 guidance_id = &"guide.advisor.gpu_vertex"

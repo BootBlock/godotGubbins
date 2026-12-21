@@ -12,7 +12,10 @@ namespace {
 
 /// How a rule came out for one hot path.
 struct Outcome {
-	/// Whether its signals hold; `known` is false where one of them is not measured.
+	/// Whether its change can run where the game does. Where it cannot, nothing else of it is worked out.
+	bool applies = false;
+	/// Whether its signals hold; `known` is false where one of them, or a figure that its `why` states, is not
+	/// measured.
 	bool held = false;
 	bool known = false;
 	/// The first blocker that holds, or null.
@@ -31,6 +34,18 @@ std::string percent_text(double share) {
 	return std::to_string(std::lround(share * 100.0)) + " %";
 }
 
+/// Why nothing can be said of a path whose time may be in code that was not read.
+Sentence unread_reason(const VerdictContext &context) {
+	if (context.unread.empty()) {
+		return { "Its time may be in code of another script that was not read. Put a cost scope there, then measure "
+				 "again.",
+			{} };
+	}
+	return { "The time of {path} may be in code that was not read: {calls}. Put a cost scope in that code, then "
+			 "measure again.",
+		{ { "path", std::string(context.hot_path) }, { "calls", std::string(context.unread) } } };
+}
+
 } // namespace
 
 Sentence gain_of(double hot_ms, std::string_view shape, const CalibrationEntry *calibration) {
@@ -42,6 +57,11 @@ Sentence gain_of(double hot_ms, std::string_view shape, const CalibrationEntry *
 	}
 	if (std::isnan(hot_ms)) {
 		return { "Not yet measured: the hot path's own time is not known.", {} };
+	}
+	if (calibration->low < 1.0) {
+		return { "It may be slower: the calibration of {shape} ran {low} to {high} times as fast.",
+			{ { "shape", std::string(shape) }, { "low", metric_text(CALIBRATION_RATIO, calibration->low) },
+					{ "high", metric_text(CALIBRATION_RATIO, calibration->high) } } };
 	}
 	const std::string_view ms = hot_figure_name(HotFigure::MS);
 	return { "{low} to {high} a frame, by the calibration of {shape}.",
@@ -104,9 +124,15 @@ bool RewriteRules::compile_rule(const RewriteRuleSpec &spec, Rule &rule) {
 	rule.step = spec.step;
 	rule.gain_shape = spec.gain_shape;
 	rule.guidance_id = spec.guidance_id;
+	rule.targets = spec.targets;
+	if (const std::optional<std::string> problem = diagnose::targets_problem(spec.targets)) {
+		problems_.push_back({ spec.id, "targets", 0, *problem });
+		return false;
+	}
 	if (!compile_expression(spec.id, "when", spec.when, rule.when) ||
 			!compile_expression(spec.id, "confidence", spec.confidence, rule.confidence) ||
 			!compile_text(spec.id, "why", spec.why, rule.why) ||
+			!compile_text(spec.id, "renderer_reason", spec.renderer_reason, rule.renderer_reason) ||
 			!compile_text(spec.id, "not_held_reason", spec.not_held_reason, rule.not_held_reason)) {
 		return false;
 	}
@@ -164,6 +190,7 @@ Sentence RewriteRules::fill(const Text &text, std::span<const double> values) co
 
 Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &context) {
 	values.resize(metrics_.slot_count(), std::numeric_limits<double>::quiet_NaN());
+	HotPathMetrics::derive(values);
 	const Thresholds &thresholds = context.thresholds;
 	const double hot_ms = values[HotPathMetrics::slot_of(HotFigure::MS)];
 
@@ -184,6 +211,10 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 	for (std::size_t index = 0; index < rules_.size(); ++index) {
 		Rule &rule = rules_[index];
 		Outcome &outcome = outcomes[index];
+		outcome.applies = diagnose::applies(rule.targets, context.environment);
+		if (!outcome.applies) {
+			continue;
+		}
 		outcome.calibration = calibration_for(context.calibration, rule.gain_shape, rule.target, context.platform);
 		calibrate(outcome);
 		const double when = evaluate(rule.when, values);
@@ -206,7 +237,10 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 		}
 		const double confidence = evaluate(rule.confidence, values);
 		outcome.confidence = std::isnan(confidence) ? 0.0 : std::clamp(confidence, 0.0, 1.0);
-		outcome.stands = outcome.blocker == nullptr && outcome.confidence >= thresholds.maybe;
+		// A `why` never states a figure that nothing measured, so a rule that would do so is not judged.
+		outcome.known = std::none_of(rule.why.slots.begin(), rule.why.slots.end(),
+				[&values](std::uint32_t slot) { return std::isnan(values[slot]); });
+		outcome.stands = outcome.known && outcome.blocker == nullptr && outcome.confidence >= thresholds.maybe;
 	}
 
 	Verdict verdict;
@@ -250,9 +284,14 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 			verdict.gain = { "Not estimated: measure the hot path before and after the change.", {} };
 		}
 	} else {
-		verdict.why = engine_bound.has_value() ?
-				filled(*engine_bound, engine_blocker->reason) :
-				Sentence{ "No signal of this hot path calls for a rewrite.", {} };
+		if (engine_bound.has_value()) {
+			verdict.why = filled(*engine_bound, engine_blocker->reason);
+		} else if (values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)] > 0.0) {
+			verdict.strength = Strength::NOT_KNOWN;
+			verdict.why = unread_reason(context);
+		} else {
+			verdict.why = { "No signal of this hot path calls for a rewrite.", {} };
+		}
 		verdict.gain = { "None: no rewrite is advised.", {} };
 	}
 
@@ -263,13 +302,16 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 			continue;
 		}
 		Sentence reason;
-		if (!outcome.known) {
+		if (!outcome.applies) {
+			reason = rule.renderer_reason.key.empty() ? Sentence{ "It does not run where this game does.", {} } :
+														filled(index, rule.renderer_reason);
+		} else if (outcome.blocker != nullptr) {
+			reason = filled(index, outcome.blocker->reason);
+		} else if (!outcome.known) {
 			reason = { "Not judged: a figure that it needs is not measured.", {} };
 		} else if (!outcome.held) {
 			reason = rule.not_held_reason.key.empty() ? Sentence{ "Its signals do not hold.", {} } :
 														filled(index, rule.not_held_reason);
-		} else if (outcome.blocker != nullptr) {
-			reason = filled(index, outcome.blocker->reason);
 		} else if (!outcome.stands) {
 			reason = { "The evidence for it is weak (confidence {confidence}).",
 				{ { "confidence", percent_text(outcome.confidence) } } };
@@ -279,6 +321,9 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 		}
 		verdict.lost.push_back({ index, std::move(reason) });
 	}
+	// The slot was each rule's own in turn.
+	values[HotPathMetrics::CALIBRATION_SLOT] = std::numeric_limits<double>::quiet_NaN();
+	verdict.values = std::move(values);
 	return verdict;
 }
 

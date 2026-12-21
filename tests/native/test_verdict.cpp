@@ -1,9 +1,13 @@
-// Pins the rewrite rules' verdict, on the shipped core pack and the sample project's own advisor scenes. The regressions
-// each catches: a core rule that does not compile, or a target with no rule; a scene's shape that is given another
-// target, or other steps before it; a port that wins though a blocker of its own holds; C++ weighed before the GPU; an
-// engine-bound path advised a rewrite; a gain that shows a number no calibration measured, or a range worked out wrongly;
-// an unmeasured figure that makes a rule or a blocker hold; a lost target with no reason or another's; a rule's fault not
-// reported, or one that takes the rest down with it; and an override or a later rule of an id that is not applied.
+// Pins the rewrite rules' verdict, on the shipped core pack and the sample project's own advisor scenes. The
+// regressions each catches: a core rule that does not compile, or a target with no rule; a scene's shape that is given
+// another target, or other steps before it; a port that wins though a blocker of its own holds; C++ weighed before the
+// GPU; an engine-bound path advised a rewrite; a gain that shows a number no calibration measured, or a range worked
+// out wrongly; an unmeasured figure that makes a rule or a blocker hold; a lost target with no reason or another's; a
+// rule's fault not reported, or one that takes the rest down with it; an override or a later rule of an id that is not
+// applied; a path of unread code called engine-bound or not worth it; a port advised for too few elements since nothing
+// counted them; a compute shader advised strongly with nothing that shows who reads the result, or for a renderer that
+// cannot run one; a text that states a figure nothing measured; and a rewrite that ran no faster advised, or its loss
+// written as a gain.
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -54,6 +58,13 @@ RewriteRules core_rules() {
 	RewriteRules rules;
 	rules.load(core_rewrite_rules(), {});
 	return rules;
+}
+
+/// The context of a game that runs with `renderer`, with no calibration.
+VerdictContext context_of(const std::string &renderer = "forward_plus") {
+	VerdictContext context;
+	context.environment.renderer = renderer;
+	return context;
 }
 
 /// The steps' names, in order, parted by spaces.
@@ -162,7 +173,7 @@ TEST_CASE("each advisor scene is given the change that its shape needs") {
 		for (const auto &[id, value] : it.figures) {
 			values[*rules.metrics().find(id)] = value;
 		}
-		const Verdict verdict = rules.judge(values, {});
+		const Verdict verdict = rules.judge(values, context_of());
 		CHECK(target_of(rules, verdict) == it.target);
 		CHECK(verdict.strength == it.strength);
 		CHECK(steps_of(rules, verdict) == it.steps);
@@ -185,7 +196,7 @@ TEST_CASE("the core pack says what ruled each other target out") {
 	RewriteRules rules = core_rules();
 	const auto judge = [&rules](const std::string &name, std::string_view scope, Figures figures) {
 		const Marks marks = scene(name, scope).marks;
-		return rules.judge(values_of(rules, figures, &marks), {});
+		return rules.judge(values_of(rules, figures, &marks), context_of());
 	};
 	const Verdict native = judge("native_cpp", "foragers.live", { { "hot.ms", 6 }, { "hot.elements", 2000 } });
 	CHECK(lost_reason(rules, native, Target::GPU_COMPUTE).find("wait for the GPU to send it back") != std::string::npos);
@@ -217,13 +228,167 @@ TEST_CASE("the core pack says what ruled each other target out") {
 
 TEST_CASE("with nothing measured no rule holds") {
 	RewriteRules rules = core_rules();
-	const Verdict verdict = rules.judge(rules.metrics().unmeasured(), {});
+	const Verdict verdict = rules.judge(rules.metrics().unmeasured(), context_of());
 	CHECK_FALSE(verdict.recommended.has_value());
 	CHECK(verdict.strength == Strength::NOT_WORTH_IT);
 	CHECK(std::isnan(verdict.confidence));
 	CHECK(verdict.steps.empty());
 	CHECK(verdict.lost.size() == 4);
 	CHECK(verdict.lost[0].reason.english() == "Not judged: a figure that it needs is not measured.");
+}
+
+TEST_CASE("a path that calls code not read is not known, and says where to put a scope") {
+	RewriteRules rules = core_rules();
+	VerdictContext context = context_of();
+	context.hot_path = "enemies.think";
+	context.unread = "enemy.think (line 12)";
+	const Marks marks = StaticRead::of("func f(enemies, delta):\n"
+									   "\tfor enemy in enemies:\n"
+									   "\t\tenemy.think(delta)\n"
+									   "\t\tenemy.show()\n"
+									   "\t\tenemy.queue_redraw()\n"
+									   "\t\tenemy.hide()\n")
+								.marks({ 1, 6 });
+	CHECK(marks[Mark::ENGINE_CALL_SHARE] == doctest::Approx(75.0));
+	std::vector<double> values = values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &marks);
+	// Nothing but the calls: the untyped loop and its engine calls have steps of their own.
+	values[HotPathMetrics::slot_of(Mark::UNTYPED_IN_LOOP)] = 0;
+	values[HotPathMetrics::slot_of(Mark::ENGINE_CALLS_IN_LOOP)] = 1;
+	const Verdict unread = rules.judge(values, context);
+	CHECK_FALSE(unread.recommended.has_value());
+	CHECK(unread.strength == Strength::NOT_KNOWN);
+	CHECK(unread.why.english() == "The time of enemies.think may be in code that was not read: enemy.think (line 12). "
+								  "Put a cost scope in that code, then measure again.");
+	CHECK(lost_reason(rules, unread, Target::NATIVE_CPP).find("engine calls") == std::string::npos);
+
+	// The same calls of the engine with nothing unread are the engine's own time.
+	values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)] = 0;
+	const Verdict read = rules.judge(values, context);
+	CHECK(read.strength == Strength::NOT_WORTH_IT);
+	CHECK(read.why.english().find("are engine calls") != std::string::npos);
+}
+
+TEST_CASE("a path whose calls are its elements is judged by its calls") {
+	RewriteRules rules = core_rules();
+	const Marks marks = scene("gpu_vertex", "grass.sway").marks;
+	const Verdict few = rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 40 } }, &marks), context_of());
+	CHECK(target_of(rules, few) != "gpu_vertex");
+	CHECK(lost_reason(rules, few, Target::GPU_VERTEX).starts_with("It works on 40 elements a frame, too few"));
+	CHECK(lost_reason(rules, few, Target::GPU_COMPUTE).starts_with("It works on 40 elements a frame, too few"));
+	const Verdict many =
+			rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 5000 } }, &marks), context_of());
+	CHECK(target_of(rules, many) == "gpu_vertex");
+
+	const auto a_frame = [&rules](Figures figures) {
+		return rules.judge(values_of(rules, figures), context_of())
+				.values[HotPathMetrics::slot_of(HotFigure::ELEMENTS_A_FRAME)];
+	};
+	CHECK(a_frame({ { "hot.calls", 10 }, { "hot.elements", 30 } }) == 300);
+	CHECK(a_frame({ { "hot.calls", 0.25 }, { "hot.elements", 30 } }) == 30);
+	CHECK(a_frame({ { "hot.elements", 30 } }) == 30);
+	CHECK(std::isnan(a_frame({ { "hot.ms", 6 } })));
+}
+
+TEST_CASE("no text that advises states a figure that nothing measured") {
+	RewriteRules rules = core_rules();
+	const std::vector<std::pair<std::string, std::string>> scenes{ { "do_less_work", "props.turn" },
+		{ "script_fix", "units.nearest" }, { "gpu_compute", "particles.step" }, { "gpu_vertex", "grass.sway" },
+		{ "gpu_fragment", "picture.ripple" }, { "native_cpp", "foragers.live" } };
+	for (const std::pair<std::string, std::string> &it : scenes) {
+		CAPTURE(it.first);
+		const Marks marks = scene(it.first, it.second).marks;
+		for (std::uint32_t missing = 0; missing <= HOT_FIGURE_COUNT; ++missing) {
+			CAPTURE(missing);
+			std::vector<double> values = values_of(rules,
+					{ { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 65536 }, { "hot.unseen", 0 },
+							{ "hot.unchanged", 30 }, { "hot.scaling", 2 }, { "hot.share_of_process", 80 } },
+					&marks);
+			if (missing < HOT_FIGURE_COUNT) {
+				values[missing] = std::numeric_limits<double>::quiet_NaN();
+			}
+			const Verdict verdict = rules.judge(values, context_of());
+			CHECK(verdict.why.english().find("not measured") == std::string::npos);
+			for (const AdvisedStep &step : verdict.steps) {
+				CHECK(step.why.english().find("not measured") == std::string::npos);
+			}
+		}
+	}
+	// A pack's rule that would state one is not judged.
+	RewriteRuleSpec native = rule_of("CPP", Target::NATIVE_CPP, "0.9");
+	native.why = "It grows by {hot.scaling}";
+	const std::vector<RewriteRuleSpec> specs{ native };
+	rules.load(specs, {});
+	const Verdict unstated = rules.judge(values_of(rules, { { "hot.ms", 6 } }), {});
+	CHECK_FALSE(unstated.recommended.has_value());
+	CHECK(lost_reason(rules, unstated, Target::NATIVE_CPP) == "Not judged: a figure that it needs is not measured.");
+	const Verdict stated = rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.scaling", 2 } }), {});
+	CHECK(target_of(rules, stated) == "native_cpp");
+}
+
+TEST_CASE("a shader is advised strongly only where the script shows that the drawing alone takes the result") {
+	RewriteRules rules = core_rules();
+	const auto strength = [&rules](const std::string &name, std::string_view scope, Figures changed) {
+		const Marks marks = scene(name, scope).marks;
+		std::vector<double> values =
+				values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 65536 } }, &marks);
+		for (const auto &[id, value] : changed) {
+			values[*rules.metrics().find(id)] = value;
+		}
+		const Verdict verdict = rules.judge(values, context_of());
+		CHECK(target_of(rules, verdict) == name);
+		return verdict.strength;
+	};
+	CHECK(strength("gpu_compute", "particles.step", {}) == Strength::STRONG);
+	CHECK(strength("gpu_compute", "particles.step", { { "static.instance_writes", 0 } }) == Strength::MAYBE);
+	CHECK(strength("gpu_compute", "particles.step", { { "static.public_results", 1 } }) == Strength::MAYBE);
+	CHECK(strength("gpu_vertex", "grass.sway", {}) == Strength::STRONG);
+	CHECK(strength("gpu_vertex", "grass.sway", { { "static.public_results", 1 } }) == Strength::MAYBE);
+	CHECK(strength("gpu_vertex", "grass.sway",
+				  { { "static.instance_writes", 0 }, { "static.node_per_element", 1 } }) == Strength::MAYBE);
+	CHECK(strength("gpu_fragment", "picture.ripple", {}) == Strength::STRONG);
+	CHECK(strength("gpu_fragment", "picture.ripple", { { "static.public_results", 1 } }) == Strength::MAYBE);
+}
+
+TEST_CASE("a compute shader is not advised for a renderer that cannot run one") {
+	RewriteRules rules = core_rules();
+	const Marks marks = scene("gpu_compute", "particles.step").marks;
+	const std::vector<double> values =
+			values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 65536 } }, &marks);
+	CHECK(target_of(rules, rules.judge(values, context_of("mobile"))) == "gpu_compute");
+	const Verdict verdict = rules.judge(values, context_of("gl_compatibility"));
+	CHECK(target_of(rules, verdict) == "native_cpp");
+	CHECK(lost_reason(rules, verdict, Target::GPU_COMPUTE).find("RenderingDevice") != std::string::npos);
+	// A vertex shader runs with every renderer.
+	const Marks grass = scene("gpu_vertex", "grass.sway").marks;
+	CHECK(target_of(rules, rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.elements", 10000 } }, &grass),
+								  context_of("gl_compatibility"))) == "gpu_vertex");
+}
+
+TEST_CASE("no port of the core pack is advised where the calibration found it no faster") {
+	RewriteRules rules = core_rules();
+	const std::vector<CalibrationEntry> entries{
+		{ "per_element_motion", Target::GPU_COMPUTE, "linux", 1.2, 3, "4.8", "2026-12-21", "how" },
+		{ "per_element_motion", Target::GPU_VERTEX, "linux", 0.5, 3, "4.8", "2026-12-21", "how" },
+	};
+	VerdictContext context = context_of();
+	context.platform = "linux";
+	const auto judge = [&rules, &context](const std::string &name, std::string_view scope) {
+		const Marks marks = scene(name, scope).marks;
+		return rules.judge(
+				values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 65536 } }, &marks), context);
+	};
+	CHECK(target_of(rules, judge("gpu_compute", "particles.step")) == "gpu_compute");
+	CHECK(target_of(rules, judge("gpu_vertex", "grass.sway")) == "gpu_vertex");
+	context.calibration = entries;
+	const Verdict compute = judge("gpu_compute", "particles.step");
+	CHECK(target_of(rules, compute) != "gpu_compute");
+	CHECK(lost_reason(rules, compute, Target::GPU_COMPUTE).find("only 1.2 times as fast") != std::string::npos);
+	const Verdict vertex = judge("gpu_vertex", "grass.sway");
+	CHECK(target_of(rules, vertex) != "gpu_vertex");
+	CHECK(lost_reason(rules, vertex, Target::GPU_VERTEX).find("only 0.5 times as fast") != std::string::npos);
+	// Nor is a loss written as a gain where a rule of a pack has no such blocker.
+	CHECK(gain_of(6, "per_element_motion", &entries[1]).english() ==
+			"It may be slower: the calibration of per_element_motion ran 0.5 to 3.0 times as fast.");
 }
 
 TEST_CASE("the GPU is weighed before C++, the most confident first, and a step only after both") {
@@ -348,17 +513,20 @@ TEST_CASE("a faulty rule is left out alone, its fault named by its field") {
 	text.why = "It takes {hot.nope}";
 	RewriteRuleSpec step = rule_of("STEP", Target::NATIVE_CPP, "0.9");
 	step.step = Step::TYPING;
+	RewriteRuleSpec engine = rule_of("ENGINE", Target::NATIVE_CPP, "0.9");
+	engine.targets.min_engine = "four";
 	RewriteRuleSpec blocker = rule_of("BLOCKER", Target::NATIVE_CPP, "0.9");
 	blocker.blockers.push_back({ "hot.ms > 1", "", false });
-	const std::vector<RewriteRuleSpec> specs{ metric, timed, text, step, blocker,
+	const std::vector<RewriteRuleSpec> specs{ metric, timed, text, step, blocker, engine,
 		rule_of("GOOD", Target::NATIVE_CPP, "0.9") };
 	rules.load(specs, {});
-	REQUIRE(rules.problems().size() == 5);
+	REQUIRE(rules.problems().size() == 6);
 	CHECK(rules.problems()[0].message() == "METRIC: when, column 10: unknown metric 'hot.nope'");
 	CHECK(rules.problems()[1].field == "when");
 	CHECK(rules.problems()[2].message() == "TEXT: why: unknown metric 'hot.nope'");
 	CHECK(rules.problems()[3].message() == "STEP: step: 'typing' is not a step of native_cpp");
 	CHECK(rules.problems()[4].message() == "BLOCKER: blockers: a blocker needs a reason");
+	CHECK(rules.problems()[5].field == "targets");
 	REQUIRE(rules.rules().size() == 1);
 	CHECK(rules.rules()[0].id == "GOOD");
 }

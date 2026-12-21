@@ -1,7 +1,7 @@
 [gd_resource type="GubbinsRewriteRule" format=3]
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
-when = "static.engine_call_share >= 60"
+when = "static.engine_call_share >= 60 and static.unread_calls == 0"
 reason = "{static.engine_call_share} of its operations are engine calls, which take the same time from any language."
 engine_bound = true
 
@@ -15,7 +15,7 @@ reason = "{hot.unseen} of its calls are for objects out of sight. Skip those cal
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_4"]
 when = "hot.unchanged >= 50"
-reason = "{hot.unchanged} of its calls give the result of the frame before. Skip those calls first, then measure again."
+reason = "{hot.unchanged} of its calls give the same result as before. Skip those calls first, then measure again."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_5"]
 when = "calibration.ratio < 1.5"
@@ -30,8 +30,8 @@ id = "REWRITE-NATIVE-CPP"
 version = 1
 title = &"C++ in a GDExtension"
 target = 5
-when = "static.arithmetic_share + static.branch_share >= 50 or static.engine_call_share >= 60"
-confidence = "min(0.9, 0.5 + 0.004 * (static.arithmetic_share + static.branch_share))"
+when = "static.arithmetic_share + static.branch_share >= 50 or (static.engine_call_share >= 60 and static.unread_calls == 0)"
+confidence = "min(0.9, 0.5 + 0.004 * (static.arithmetic_share + static.branch_share)) - 0.2 * min(1, static.unread_calls)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5"), SubResource("blocker_6")])
 not_held_reason = "Too little of it is arithmetic and branches, the work that GDScript is slow at."
 why = "Arithmetic is {static.arithmetic_share} of its operations and branches are {static.branch_share}: work that GDScript interprets one step at a time."

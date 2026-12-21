@@ -14,6 +14,7 @@
 #include "modules/advisor/logic/rewrite_target.h"
 #include "modules/advisor/logic/sentence.h"
 #include "modules/diagnose/logic/rule_engine.h"
+#include "modules/diagnose/logic/rule_filter.h"
 #include "modules/diagnose/logic/trigger_evaluator.h"
 #include "modules/diagnose/logic/trigger_program.h"
 
@@ -23,8 +24,8 @@ namespace gubbins::advisor {
 struct BlockerSpec {
 	std::string when;
 	std::string reason;
-	/// Whether it says that the path's time is the engine's own, which no language takes away: where no port and no step
-	/// is left, that is why a rewrite is not worth it.
+	/// Whether it says that the path's time is the engine's own, which no language takes away: where no port and no
+	/// step is left, that is why a rewrite is not worth it.
 	bool engine_bound = false;
 };
 
@@ -36,12 +37,16 @@ struct RewriteRuleSpec {
 	Target target = Target::DO_LESS_WORK;
 	Step step = Step::NONE;
 	bool enabled = true;
+	/// Where its change can run at all, as a finding's rule says where it applies.
+	diagnose::RuleTargets targets;
+	/// Why the target is not advised where the game runs with a renderer that `targets` does not list.
+	std::string renderer_reason;
 	std::string when;
 	std::string confidence;
 	std::vector<BlockerSpec> blockers;
 	/// Why the target is not advised where `when` does not hold.
 	std::string not_held_reason;
-	/// Why it is advised.
+	/// Why it is advised. Where a metric that it names is not measured, the rule is not judged.
 	std::string why;
 	/// The calibration shape that its gain is taken from, or empty for none.
 	std::string gain_shape;
@@ -53,6 +58,8 @@ enum class Strength : std::uint8_t {
 	NOT_WORTH_IT,
 	MAYBE,
 	STRONG,
+	/// Nothing is advised, but the path calls code that was not read, so nothing says that no change is worth it.
+	NOT_KNOWN,
 };
 
 /// The confidence from which advice is strong, and from which it is given at all.
@@ -84,8 +91,8 @@ struct Verdict {
 	double confidence = std::numeric_limits<double>::quiet_NaN();
 	/// Why it is advised, or why nothing is.
 	Sentence why;
-	/// Every step whose rule holds, do less work first, each target's in the rules' order. The recommended rule is among
-	/// them where it is a step itself.
+	/// Every step whose rule holds, do less work first, each target's in the rules' order. The recommended rule is
+	/// among them where it is a step itself.
 	std::vector<AdvisedStep> steps;
 	/// Every port that is not recommended, in the rules' order.
 	std::vector<LostPort> lost;
@@ -93,25 +100,32 @@ struct Verdict {
 	Sentence gain;
 	/// The calibration entry the gain rests on, or null.
 	const CalibrationEntry *calibration = nullptr;
+	/// The values it was judged over, with what was worked out from those given.
+	std::vector<double> values;
 };
 
-/// What a verdict is given besides the hot path's values: the calibration entries and the platform, and the thresholds.
+/// What a verdict is given besides the hot path's values: its name and the calls in it that were not read
+/// (`unread_text`), the calibration entries and the platform, where the game runs, and the thresholds.
 struct VerdictContext {
+	std::string_view hot_path;
+	std::string_view unread;
 	std::span<const CalibrationEntry> calibration;
 	std::string_view platform;
+	diagnose::Environment environment;
 	Thresholds thresholds;
 };
 
 /// The gain of a rewrite of work of the shape `shape` that takes `hot_ms` a frame, with `calibration` the entry that
-/// fits it (null for none): a range, `hot_ms * (1 - 1 / ratio)`, or that it is not yet measured. Never a guess.
+/// fits it (null for none): a range, `hot_ms * (1 - 1 / ratio)`, or that it is not yet measured, or, where the least
+/// ratio is below 1, that it may be slower. Never a guess, and never a loss written as a gain.
 Sentence gain_of(double hot_ms, std::string_view shape, const CalibrationEntry *calibration);
 
 /// The rewrite rules loaded, and the judgement of a hot path by them, in this order: do less work, a cheaper script
-/// fix, the GPU, then C++. The first two give the steps; the rewrite advised is the GPU port of the most confidence whose
-/// rule holds with no blocker, else the C++ one, else the step of the most confidence.
+/// fix, the GPU, then C++. The first two give the steps; the rewrite advised is the GPU port of the most confidence
+/// whose rule holds with no blocker, else the C++ one, else the step of the most confidence.
 ///
-/// An expression over a figure that is not measured is unknown, so it never holds: neither a rule nor a blocker rests on
-/// what nothing measured.
+/// An expression over a figure that is not measured is unknown, so it never holds: neither a rule nor a blocker rests
+/// on what nothing measured.
 class RewriteRules {
 public:
 	/// A rule's text with the metrics it names.
@@ -141,10 +155,12 @@ public:
 		Text why;
 		std::string gain_shape;
 		std::string guidance_id;
+		diagnose::RuleTargets targets;
+		Text renderer_reason;
 	};
 
-	/// Compiles `specs` in order: a later one of an id already loaded takes its place, and `overrides` turn one off or on.
-	/// A rule with a fault is left out, and the fault listed in `problems`.
+	/// Compiles `specs` in order: a later one of an id already loaded takes its place, and `overrides` turn one off or
+	/// on. A rule with a fault is left out, and the fault listed in `problems`.
 	void load(std::span<const RewriteRuleSpec> specs, const diagnose::RuleOverrides &overrides);
 
 	std::span<const Rule> rules() const { return rules_; }

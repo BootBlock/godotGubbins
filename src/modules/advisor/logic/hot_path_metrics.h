@@ -17,11 +17,14 @@ namespace gubbins::advisor {
 /// What is measured of a hot path, each a metric `hot.<name>` (`hot_figure_name`). Any of them is NAN while it is not
 /// measured.
 enum class HotFigure : std::uint8_t {
-	MS, ///< Its time a frame, in milliseconds.
+	MS, ///< Its own time a frame on the main thread, in milliseconds: less that of the scopes nested in it.
 	CALLS, ///< Its calls a frame.
 	UNSEEN, ///< The percentage of its calls made for an object out of sight.
-	UNCHANGED, ///< The percentage of its calls that ended with the result of the frame before.
+	UNCHANGED, ///< The percentage of its calls that ended with the result they had before.
 	ELEMENTS, ///< The elements a call works on.
+	/// The elements a frame, a call that notes none counted as one: its elements for each of its calls, or its calls
+	/// alone where its elements are not known. Worked out from the two (`HotPathMetrics::derive`).
+	ELEMENTS_A_FRAME,
 	SCALING, ///< How its time grows with its elements: 1 in line with them, 2 with their square.
 	SHARE_OF_PROCESS, ///< Its time as a percentage of the step it runs in: the process step's, or the physics step's.
 	COUNT,
@@ -32,8 +35,8 @@ inline constexpr std::size_t HOT_FIGURE_COUNT = static_cast<std::size_t>(HotFigu
 /// The figure's name as a metric: `hot.unseen`.
 std::string_view hot_figure_name(HotFigure figure);
 
-/// What names the figure of a cost scope after `scope.<name>` in the figure catalogue (empty for its time), or nothing
-/// for one that no scope figure gives (`SHARE_OF_PROCESS`).
+/// What names the figure of a cost scope after `scope.<name>` in the figure catalogue (`.own` for its time), or nothing
+/// for one that no scope figure gives (`ELEMENTS_A_FRAME`, `SHARE_OF_PROCESS`).
 std::optional<std::string_view> scope_figure_suffix(HotFigure figure);
 
 /// The metric of a calibration's ratio, for the rule being judged: how many times faster its target ran than GDScript.
@@ -70,6 +73,9 @@ public:
 	std::vector<double> unmeasured() const;
 	/// Writes the static read's `marks` into `values`.
 	static void put(const Marks &marks, std::span<double> values);
+
+	/// Works out `HotFigure::ELEMENTS_A_FRAME` in `values` where it is not given.
+	static void derive(std::span<double> values);
 
 	/// Forgets every budget named.
 	void clear() { budgets_.clear(); }
