@@ -174,3 +174,19 @@ TEST_CASE("a pair and a renderer's point of one name are two passes") {
 	REQUIRE(table.passes().size() == 2);
 	CHECK(table.passes()[0].renderer != table.passes()[1].renderer);
 }
+
+TEST_CASE("PassTable: each run of each pass is kept where a reader asks for them") {
+	PassTable table;
+	const Frame frame{ { "Frame Begin", 0 }, { "> Shadows", 10 }, { "Cascade", 20 }, { "a|begin", 25 }, { "a|end", 30 },
+		{ "< Shadows", 40 }, { "a|begin", 50 }, { "a|end", 60 }, { "b|begin", 65 }, { "Frame End", 70 } };
+	read(table, frame);
+	CHECK(table.spans().empty());
+	table.keep_spans();
+	read(table, frame);
+	std::vector<std::string> runs;
+	for (const gubbins::gpu_passes::PassSpan &span : table.spans()) {
+		runs.push_back(table.path_of(span.pass) + ' ' + std::to_string(span.begin_nsec) + '-' + std::to_string(span.end_nsec));
+	}
+	// The pass that never ends has no run.
+	CHECK(runs == std::vector<std::string>{ "Frame Begin 0-10", "a 25-30", "Shadows/Cascade 20-40", "Shadows 10-40", "a 50-60" });
+}

@@ -36,6 +36,8 @@ struct Pass {
 	std::string name;
 	/// Whether it is one of the renderer's own (a point or a group of points) rather than a pair of marks.
 	bool renderer = false;
+	/// Whether marks time it itself, rather than only the passes under it.
+	bool timed = false;
 };
 
 /// What one frame's marks say of a pass.
@@ -53,6 +55,13 @@ struct PassTime {
 	bool own_known = false;
 };
 
+/// One run of a pass, or of a group of the renderer's, on the GPU's clock.
+struct PassSpan {
+	PassId pass = NO_PASS;
+	std::uint64_t begin_nsec = 0;
+	std::uint64_t end_nsec = 0;
+};
+
 /// Reads the timestamps of one frame after another into the time of each pass. A pass is a pair of marks, or one of the
 /// renderer's points, which lasts until the next point, group or viewport edge; a pair inside a point does not end it.
 ///
@@ -66,6 +75,12 @@ public:
 
 	/// Reads a frame's marks: `times` answers for it from then on.
 	void read(std::span<const Mark> marks);
+
+	/// Keeps each run of each pass too (`spans`), for a reader that draws them.
+	void keep_spans() { keeps_spans_ = true; }
+	/// The runs of the last frame read, in the order they ended: those whose start and end were both marked, on a clock
+	/// that did not run backwards.
+	const std::vector<PassSpan> &spans() const { return spans_; }
 
 	/// Every pass seen so far, by its id.
 	const std::vector<Pass> &passes() const { return passes_; }
@@ -94,6 +109,12 @@ private:
 		/// The pairs open now of it and of every pass under it.
 		std::uint32_t covers = 0;
 		std::uint64_t since = 0;
+		/// Since when its own pairs have been open.
+		std::uint64_t own_since = 0;
+	};
+	struct Group {
+		PassId pass = NO_PASS;
+		std::uint64_t since = 0;
 	};
 
 	PassId pass_under(PassId parent, std::string_view name, bool renderer);
@@ -105,6 +126,9 @@ private:
 	void end_point(std::uint64_t now);
 	/// The time any pair has covered in this frame up to `now`.
 	std::uint64_t paired_until(std::uint64_t now) const;
+	/// Closes the group named `text` and every group left open inside it; nothing where none is open.
+	void close_group(const std::string &text, std::uint64_t now);
+	void keep_span(PassId pass, std::uint64_t begin, std::uint64_t end);
 	/// Marks `pass` and every level above it seen, and unknown where `known` is false.
 	void see(PassId pass, bool known);
 
@@ -119,7 +143,9 @@ private:
 	std::vector<PassTime> times_;
 	std::vector<Open> open_;
 	/// The groups open now, outermost first.
-	std::vector<PassId> groups_;
+	std::vector<Group> groups_;
+	bool keeps_spans_ = false;
+	std::vector<PassSpan> spans_;
 	PassId point_ = NO_PASS;
 	std::uint64_t point_since_ = 0;
 	/// What `paired_until` gave as the open point began.

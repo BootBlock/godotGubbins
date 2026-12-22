@@ -149,6 +149,8 @@ bool MarkFeed::take_own_mark(GpuFrame &frame) const {
 	if (own == frame.names.end()) {
 		return false;
 	}
+	// What a game marks before the frame is drawn comes before the feed's own mark, in the same frame.
+	frame.start_nsec = frame.gpu_nsec.front();
 	frame.gpu_nsec.erase(frame.gpu_nsec.begin() + (own - frame.names.begin()));
 	frame.names.erase(own);
 	return true;
@@ -165,6 +167,9 @@ void MarkFeed::read_on_render_thread() {
 	for (std::uint32_t index = 0; index < count; ++index) {
 		frame.names[index] = device.get_captured_timestamp_name(index);
 		frame.gpu_nsec[index] = device.get_captured_timestamp_gpu_time(index);
+		if (frame.names[index] == feed.written_mark_) {
+			frame.written_usec = static_cast<std::int64_t>(device.get_captured_timestamp_cpu_time(index));
+		}
 	}
 	feed.queue_.push(frame);
 	const std::uint64_t start = feed.starts_;

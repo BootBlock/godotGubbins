@@ -54,6 +54,25 @@ bool CaptureRecord::add_frame(
 	return true;
 }
 
+void CaptureRecord::reserve_gpu() {
+	gpu_frames_.reserve(max_frames_);
+	gpu_spans_.reserve(max_spans_);
+}
+
+bool CaptureRecord::add_gpu_frame(std::int64_t written_usec, std::span<const GpuPassSpan> spans) {
+	if (ended_ != CaptureEnd::RECORDING) {
+		return false;
+	}
+	if (gpu_frames_.size() == max_frames_ || spans.size() > max_spans_ - gpu_spans_.size()) {
+		++gpu_dropped_;
+		return false;
+	}
+	gpu_frames_.push_back({ written_usec, static_cast<std::uint32_t>(gpu_spans_.size()),
+			static_cast<std::uint32_t>(spans.size()) });
+	gpu_spans_.insert(gpu_spans_.end(), spans.begin(), spans.end());
+	return true;
+}
+
 void CaptureRecord::end(CaptureEnd why) {
 	if (ended_ != CaptureEnd::RECORDING || why == CaptureEnd::RECORDING) {
 		return;
@@ -66,6 +85,10 @@ void CaptureRecord::restart() {
 	frames_.clear();
 	spans_.clear();
 	counters_.clear();
+	gpu_frames_.clear();
+	gpu_spans_.clear();
+	gpu_names_.clear();
+	gpu_dropped_ = 0;
 	open_frame_spans_ = 0;
 	threads_ = 0;
 	spans_overflowed_ = false;

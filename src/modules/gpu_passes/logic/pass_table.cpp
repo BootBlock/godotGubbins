@@ -18,6 +18,9 @@ MarkId PassTable::intern(std::string_view name) {
 		for (const std::string_view level : read.levels) {
 			entry.pass = pass_under(entry.pass, level, false);
 		}
+		if (entry.pass != NO_PASS) {
+			passes_[entry.pass].timed = true;
+		}
 	} else if (!read.levels.empty()) {
 		entry.text = read.levels.back();
 	}
@@ -33,7 +36,7 @@ PassId PassTable::pass_under(PassId parent, std::string_view name, bool renderer
 		return found->second;
 	}
 	const auto pass = static_cast<PassId>(passes_.size());
-	passes_.push_back({ parent, std::string(name), renderer });
+	passes_.push_back({ parent, std::string(name), renderer, false });
 	times_.emplace_back();
 	open_.emplace_back();
 	places_.emplace(std::move(place), pass);
@@ -41,7 +44,7 @@ PassId PassTable::pass_under(PassId parent, std::string_view name, bool renderer
 }
 
 PassId PassTable::renderer_pass(MarkId name) {
-	const PassId group = groups_.empty() ? NO_PASS : groups_.back();
+	const PassId group = groups_.empty() ? NO_PASS : groups_.back().pass;
 	const std::pair<PassId, MarkId> place(group, name);
 	if (const auto found = renderer_passes_.find(place); found != renderer_passes_.end()) {
 		return found->second;
@@ -55,6 +58,7 @@ void PassTable::read(std::span<const Mark> marks) {
 	std::fill(times_.begin(), times_.end(), PassTime{});
 	std::fill(open_.begin(), open_.end(), Open{});
 	groups_.clear();
+	spans_.clear();
 	point_ = NO_PASS;
 	any_pairs_ = 0;
 	any_nsec_ = 0;
@@ -84,18 +88,12 @@ void PassTable::read(std::span<const Mark> marks) {
 				break;
 			case MarkKind::GROUP_OPEN:
 				end_point(mark.gpu_nsec);
-				groups_.push_back(renderer_pass(mark.name));
+				groups_.push_back({ renderer_pass(mark.name), mark.gpu_nsec });
 				break;
-			case MarkKind::GROUP_CLOSE: {
+			case MarkKind::GROUP_CLOSE:
 				end_point(mark.gpu_nsec);
-				const auto same = [this, &name](PassId group) { return passes_[group].name == name.text; };
-				// Closes the groups left open inside it too; a close with no open changes nothing.
-				const auto opened = std::find_if(groups_.rbegin(), groups_.rend(), same);
-				if (opened != groups_.rend()) {
-					groups_.erase(std::next(opened).base(), groups_.end());
-				}
+				close_group(name.text, mark.gpu_nsec);
 				break;
-			}
 			case MarkKind::EDGE:
 				end_point(mark.gpu_nsec);
 				break;
@@ -119,7 +117,9 @@ void PassTable::read(std::span<const Mark> marks) {
 
 void PassTable::begin_pair(PassId pass, std::uint64_t now) {
 	see(pass, true);
-	++open_[pass].pairs;
+	if (open_[pass].pairs++ == 0) {
+		open_[pass].own_since = now;
+	}
 	for (PassId level = pass; level != NO_PASS; level = passes_[level].parent) {
 		if (open_[level].covers++ == 0) {
 			open_[level].since = now;
@@ -135,7 +135,9 @@ void PassTable::end_pair(PassId pass, std::uint64_t now) {
 		see(pass, false);
 		return;
 	}
-	--open_[pass].pairs;
+	if (--open_[pass].pairs == 0) {
+		keep_span(pass, open_[pass].own_since, now);
+	}
 	for (PassId level = pass; level != NO_PASS; level = passes_[level].parent) {
 		Open &open = open_[level];
 		if (--open.covers > 0) {
@@ -155,6 +157,7 @@ void PassTable::end_pair(PassId pass, std::uint64_t now) {
 
 void PassTable::begin_point(PassId pass, std::uint64_t now) {
 	see(pass, true);
+	passes_[pass].timed = true;
 	point_ = pass;
 	point_since_ = now;
 	point_paired_ = paired_until(now);
@@ -172,9 +175,30 @@ void PassTable::end_point(std::uint64_t now) {
 		return;
 	}
 	const std::uint64_t lasted = now - point_since_;
+	keep_span(pass, point_since_, now);
 	for (PassId level = pass; level != NO_PASS; level = passes_[level].parent) {
 		times_[level].nsec += lasted;
 		times_[level].own_nsec += lasted - paired;
+	}
+}
+
+void PassTable::close_group(const std::string &text, std::uint64_t now) {
+	const auto same = [this, &text](const Group &group) { return passes_[group.pass].name == text; };
+	const auto opened = std::find_if(groups_.rbegin(), groups_.rend(), same);
+	if (opened == groups_.rend()) {
+		return;
+	}
+	const auto first = std::next(opened).base();
+	for (auto group = groups_.end(); group != first;) {
+		--group;
+		keep_span(group->pass, group->since, now);
+	}
+	groups_.erase(first, groups_.end());
+}
+
+void PassTable::keep_span(PassId pass, std::uint64_t begin, std::uint64_t end) {
+	if (keeps_spans_ && end >= begin) {
+		spans_.push_back({ pass, begin, end });
 	}
 }
 

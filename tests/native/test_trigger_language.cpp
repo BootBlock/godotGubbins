@@ -4,7 +4,8 @@
 // a trigger's end; a comparison with an unmeasured (NAN) figure that comes out true, directly or through `not`; a
 // stack sized too small for a nested expression; a slope that answers before its window is full, at the wrong scale,
 // or through an unmeasured value; a snapshot that takes a `for` clause or a slope, which one reading can never answer,
-// or that refuses the rest of the language; and a metric looked up at evaluation rather than once at compile.
+// or that refuses the rest of the language; a metric looked up at evaluation rather than once at compile;
+// and a quoted id cut at a space, read as a keyword or a function, or left without its closing quote in silence.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -121,6 +122,23 @@ TEST_CASE("a metric is resolved once at compile and read from its slot at each e
 	scripted.set("gpu", 13.0);
 	CHECK_FALSE(holds(evaluate(program, state, scripted.values(), SECOND)));
 	CHECK(scripted.resolved() == 3);
+}
+
+TEST_CASE("a metric id in quotes holds any character but its own quote") {
+	ScriptedMetrics scripted{ "pass.Render Shadows/SpotLight (Parallel).p95", "water-blur", "max", "for", "the game's" };
+	scripted.set("pass.Render Shadows/SpotLight (Parallel).p95", 4.0);
+	scripted.set("water-blur", 3.0);
+	scripted.set("max", 2.0);
+	scripted.set("for", 5.0);
+	scripted.set("the game's", 6.0);
+	CHECK(value_of("'pass.Render Shadows/SpotLight (Parallel).p95' > 3 for 2s", scripted) == 1.0);
+	CHECK(value_of("'water-blur'*2", scripted) == 6.0);
+	CHECK(value_of("max('max', 1) + 'for'", scripted) == 7.0);
+	CHECK(value_of("\"the game's\" - 1", scripted) == 5.0);
+	check_fault("gpu > 'gpu", 7, "no closing quote");
+	check_fault("gpu > ''", 7, "is empty");
+	check_fault("'gpu'(1, 2)", 6, "expected an operator or the end");
+	check_fault("'no such' > 1", 1, "unknown metric 'no such'");
 }
 
 TEST_CASE("an unmeasured figure is unknown, and unknown is never true") {

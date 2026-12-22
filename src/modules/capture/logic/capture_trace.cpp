@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "modules/capture/logic/export_text.h"
+#include "modules/capture/logic/gpu_track.h"
 
 namespace gubbins::capture {
 
@@ -20,6 +21,7 @@ enum class Kind : std::uint8_t {
 	DRAW,
 	PHYSICS,
 	SCOPE,
+	GPU,
 	COUNTER,
 };
 
@@ -27,7 +29,7 @@ struct Event {
 	std::int64_t ts = 0;
 	std::int64_t dur = 0;
 	Kind kind = Kind::FRAME;
-	/// The frame's index (a frame's part, a counter) or the span's (a scope).
+	/// The frame's index (a frame's part, a counter) or the span's (a scope, a GPU pass).
 	std::uint32_t index = 0;
 	/// A counter's place among the counters.
 	std::uint32_t counter = 0;
@@ -93,7 +95,8 @@ std::string capture_trace(const CaptureRecord &record, const CaptureNames &names
 	const std::int64_t origin = record.origin_usec();
 
 	std::vector<Event> events;
-	events.reserve(frames.size() * (4 + record.counter_count()) + spans.size());
+	const std::vector<GpuEvent> passes = gpu_events(record);
+	events.reserve(frames.size() * (4 + record.counter_count()) + spans.size() + passes.size());
 	for (std::size_t index = 0; index < frames.size(); ++index) {
 		const CapturedFrame &frame = frames[index];
 		const logic::FrameMarks &marks = frame.marks;
@@ -123,6 +126,13 @@ std::string capture_trace(const CaptureRecord &record, const CaptureNames &names
 		events.push_back(Event{ span.start_usec - origin, span.end_usec - span.start_usec, Kind::SCOPE,
 				static_cast<std::uint32_t>(index), 0 });
 	}
+	std::uint32_t gpu_lanes = 0;
+	for (std::size_t index = 0; index < passes.size(); ++index) {
+		const GpuEvent &pass = passes[index];
+		events.push_back(Event{ pass.start_usec - origin, pass.end_usec - pass.start_usec, Kind::GPU,
+				static_cast<std::uint32_t>(index), 0 });
+		gpu_lanes = std::max(gpu_lanes, pass.lane + 1);
+	}
 	std::stable_sort(events.begin(), events.end(), before);
 
 	std::string trace = "{\"displayTimeUnit\":\"ms\",\"otherData\":";
@@ -144,6 +154,11 @@ std::string capture_trace(const CaptureRecord &record, const CaptureNames &names
 		const std::string name =
 				thread < names.threads.size() ? names.threads[thread] : "Thread " + std::to_string(thread);
 		metadata(trace, "thread_name", tid, "name", name, 0);
+		metadata(trace, "thread_sort_index", tid, "sort_index", {}, tid);
+	}
+	for (std::uint32_t lane = 0; lane < gpu_lanes; ++lane) {
+		const std::int64_t tid = TRACE_GPU_THREAD + lane;
+		metadata(trace, "thread_name", tid, "name", lane == 0 ? "GPU" : "GPU " + std::to_string(lane + 1), 0);
 		metadata(trace, "thread_sort_index", tid, "sort_index", {}, tid);
 	}
 
@@ -172,6 +187,18 @@ std::string capture_trace(const CaptureRecord &record, const CaptureNames &names
 				append_integer(trace, event.dur);
 				trace += ",\"args\":{\"depth\":";
 				append_integer(trace, kept.span.depth);
+				trace += "}}";
+				break;
+			}
+			case Kind::GPU: {
+				const GpuEvent &pass = passes[event.index];
+				const std::string_view name =
+						pass.name < names.gpu_passes.size() ? std::string_view(names.gpu_passes[pass.name]) : "";
+				open_event(trace, name, "gpu", 'X', event.ts, TRACE_GPU_THREAD + pass.lane);
+				trace += ",\"dur\":";
+				append_integer(trace, event.dur);
+				trace += ",\"args\":{\"ms\":";
+				append_fixed(trace, static_cast<double>(pass.nsec) / 1'000'000.0, 6);
 				trace += "}}";
 				break;
 			}

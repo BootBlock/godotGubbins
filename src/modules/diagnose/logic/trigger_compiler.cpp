@@ -51,6 +51,8 @@ struct Token {
 	/// A number's value, its unit applied.
 	double value = 0.0;
 	Measure measure = Measure::PLAIN;
+	/// Whether an identifier was written in quotes, so it names a metric and never a function.
+	bool quoted = false;
 };
 
 struct Unit {
@@ -118,6 +120,9 @@ public:
 		const char character = text_[at_];
 		if (is_digit(character)) {
 			return number(token, error);
+		}
+		if (character == '\'' || character == '"') {
+			return quoted(token, error);
 		}
 		if (is_identifier_start(character)) {
 			while (at_ < text_.size() && is_identifier_part(text_[at_])) {
@@ -190,6 +195,23 @@ private:
 		error.column = column;
 		error.reason = std::move(reason);
 		return false;
+	}
+
+	/// Reads a metric id written in quotes, which may hold any character but its own quote.
+	bool quoted(Token &token, CompileError &error) {
+		const std::size_t start = at_ + 1;
+		const std::size_t end = text_.find(text_[at_], start);
+		if (end == std::string_view::npos) {
+			return fail(error, token.column, "the quoted metric id has no closing quote");
+		}
+		if (end == start) {
+			return fail(error, token.column, "the quoted metric id is empty");
+		}
+		token.kind = TokenKind::IDENTIFIER;
+		token.quoted = true;
+		token.text = text_.substr(start, end - start);
+		at_ = end + 1;
+		return true;
 	}
 
 	bool number(Token &token, CompileError &error) {
@@ -436,7 +458,7 @@ private:
 				if (!advance()) {
 					return false;
 				}
-				if (current_.kind == TokenKind::OPEN) {
+				if (current_.kind == TokenKind::OPEN && !token.quoted) {
 					return call(token);
 				}
 				return metric(token);

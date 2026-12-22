@@ -165,7 +165,9 @@ tighter than `and`: `not a > b` is `not (a > b)`.
 ### Metrics
 
 A metric id is any figure id of the figure catalogue (`GubbinsFigures.get_ids()` lists them; the
-panel and the rules read the one catalogue):
+panel and the rules read the one catalogue). Write an id in quotes where it has a character other than
+letters, digits, `_`, `.` and `/`: `'gpu_renderer_pass.Render Shadows.p95' > 3`. Single and double quotes
+do the same. An id that has one of them goes in the other. The `evidence` list takes ids without quotes.
 
 | Family | Ids | Read as |
 |---|---|---|
@@ -177,6 +179,7 @@ panel and the rules read the one catalogue):
 | Pipeline compilations | `compiles_canvas`, `compiles_mesh`, `compiles_surface`, `compiles_draw`, `compiles_specialisation` | Counts since the game started, at the window's end (`slope` gives a rate). |
 | Machine memory | `machine_in_use`, `machine_available` | In bytes, read once a second on a worker thread. |
 | Counters, while it runs | `counter.process_cpu`, `counter.machine_cpu`, `counter.process_private`, `counter.process_resident`, `counter.gpu_load`, `counter.video_memory_used`, `counter.video_memory_budget`, `counter.video_memory_total` | Read once a second on a worker thread while a rule holds one; unknown where the platform gives none ([counters.md](counters.md)). |
+| GPU passes, while it runs | `gpu_pass.<path>` and `gpu_renderer_pass.<path>`, with `.median`, `.p95`, `.p99`, `.worst` or `.share` | The GPU time of a pass over the last 1,200 frames; unknown where the pass did not run or the renderer has no rendering device ([gpu_passes.md](gpu_passes.md)). |
 | Engine settings | `physics_interpolation` (1 or 0), `physics_ticks`, `max_physics_steps`, `max_fps`, `vsync` (1 or 0), `frame_cap` (ms) | At the window's end. |
 | The census of the tree | `nodes_processing`, `nodes_physics_processing`, `shadow_lights`, `voxel_gi` | The counts of the last whole walk of the tree (below); unmeasured until the first walk ends. |
 | Render passes | `visible_draw_calls`, `visible_primitives`, `shadow_draw_calls`, `shadow_primitives` | The main view's last frame, by pass (`RenderingServer.viewport_get_render_info`), at the window's end. |
@@ -186,7 +189,7 @@ panel and the rules read the one catalogue):
 | Hitches | `hitches` | The hitches the hitch recorder recorded in the last 60 seconds, at the window's end; unmeasured while no Redline panel or overlay holds the recorder (reading it holds nothing). Capture's family. |
 | Budgets | `budget.<figure>`, such as `budget.frame_ms`, `budget.gpu_ms`, `budget.draw_calls` | The host's budget at the tier in force (read again when the host changes), written as the figure it budgets is (`budget.draw_calls` as a count, 2,000). |
 | Your sources | `<source key>/<row>` | A millisecond row is sampled at its rate and meaned over the window; any other row is its last value. |
-| Your custom monitors | the monitor's name, such as `game/enemies` | `Performance.get_custom_monitor` at the window's end (a time monitor in milliseconds). A name with a character outside letters, digits, `_`, `.` and `/` cannot be named in a trigger. |
+| Your custom monitors | the monitor's name, such as `game/enemies` | `Performance.get_custom_monitor` at the window's end (a time monitor in milliseconds). |
 
 **The census of the tree.** No engine monitor counts the nodes that process, so a census walks the
 whole tree, every node with its internal children, once every two seconds (the walk rate, 0.5 Hz),

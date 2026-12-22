@@ -20,6 +20,10 @@ struct GpuFrame {
 	/// The feed's own number of it: one more for each frame drawn, so a gap is a frame whose marks were lost. The
 	/// engine's number does not serve: it is the main thread's count, which the render thread may meet twice or miss.
 	std::uint64_t number = 0;
+	/// When the render thread began to draw it (`Time.get_ticks_usec`), and the GPU's clock at its first mark, which a
+	/// game may write before that.
+	std::int64_t written_usec = 0;
+	std::uint64_t start_nsec = 0;
 	std::vector<godot::String> names;
 	std::vector<std::uint64_t> gpu_nsec;
 };
@@ -41,6 +45,8 @@ public:
 
 	void read(const GpuFrame &frame);
 	const PassTable &table() const { return table_; }
+	/// Keeps each run of each pass in the table too (`PassTable::spans`).
+	void keep_spans() { table_.keep_spans(); }
 
 private:
 	PassTable table_;

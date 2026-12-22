@@ -114,6 +114,8 @@ add_library(
     src/modules/capture/logic/capture_trace.h
     src/modules/capture/logic/export_text.cpp
     src/modules/capture/logic/export_text.h
+    src/modules/capture/logic/gpu_track.cpp
+    src/modules/capture/logic/gpu_track.h
     src/modules/capture/logic/frame_table.h
     src/modules/capture/logic/hitch_detector.cpp
     src/modules/capture/logic/hitch_detector.h
@@ -173,6 +175,10 @@ add_library(
     src/modules/gpu_passes/logic/pass_run.h
     src/modules/gpu_passes/logic/pass_table.cpp
     src/modules/gpu_passes/logic/pass_table.h
+    src/modules/gpu_passes/logic/pass_window.cpp
+    src/modules/gpu_passes/logic/pass_window.h
+    src/modules/gpu_passes/logic/ratio_histogram.cpp
+    src/modules/gpu_passes/logic/ratio_histogram.h
 )
 target_include_directories(gubbins_gpu_passes_logic PUBLIC src)
 target_link_libraries(gubbins_gpu_passes_logic PUBLIC gubbins_logic)
@@ -283,6 +289,8 @@ gubbins_module(
         src/core/gubbins_source.h
         src/core/hitch_marks.cpp
         src/core/hitch_marks.h
+        src/core/gpu_pass_track.cpp
+        src/core/gpu_pass_track.h
         src/core/host_tooltip.h
         src/core/load_resource.h
         src/core/machine_names.cpp
@@ -440,6 +448,12 @@ gubbins_module(
         src/modules/gpu_passes/gubbins_gpu_passes.h
         src/modules/gpu_passes/mark_feed.cpp
         src/modules/gpu_passes/mark_feed.h
+        src/modules/gpu_passes/pass_figures.cpp
+        src/modules/gpu_passes/pass_figures.h
+        src/modules/gpu_passes/pass_meter.cpp
+        src/modules/gpu_passes/pass_meter.h
+        src/modules/gpu_passes/pass_track.cpp
+        src/modules/gpu_passes/pass_track.h
 )
 gubbins_module(
     advisor

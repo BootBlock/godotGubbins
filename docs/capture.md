@@ -229,6 +229,13 @@ the probes its counters read and the recording, only while it records. Each fram
   `nodes_processing` comes from the census's walk of the tree every two seconds;
 - every scope span finished in the frame, on any thread, with its thread.
 
+Set `gpu_passes` (or the Project Setting `gubbins/capture/gpu_passes`, off by default) to keep each run
+of each pass on the GPU too, at most `max_spans` of them, where the renderer has a rendering device and
+the GPU passes module runs (see [gpu_passes.md](gpu_passes.md)). `get_gpu_frame_count()` gives the
+frames that have them. The GPU's times come two or three frames late, so the last frames of a capture
+have none. A frame whose passes do not fit is left out and counted (`get_dropped_gpu_frames()`), and the
+capture goes on.
+
 When either store is full the capture stops itself, emits `stopped(reason)`, warns once and keeps the
 reason (`get_stop_reason()`: `STOP_FRAMES_FULL` or `STOP_SPANS_FULL`; `STOP_ASKED` after `stop()`). A
 frame whose spans do not fit is not kept, so every frame a capture keeps is whole. `stop()` ends it
@@ -350,7 +357,8 @@ capture has) and `frames`, one object a frame, oldest first: `frame`, `time_s`, 
 `environment` (the engine's version, the renderer, the platform, and the hardware as classes: the
 processor's vendor and logical cores, the graphics adapter's vendor and whether it is integrated, the
 memory's tier; never a model, a serial or a machine's name) and `capture` (`frames`, `spans`,
-`max_frames`, `max_spans`, `stopped`, `dropped_spans`, `threads`, `scopes` and `counters`).
+`max_frames`, `max_spans`, `stopped`, `dropped_spans`, `threads`, `scopes`, `counters`,
+`gpu_frames`, `dropped_gpu_frames` and `gpu_passes`).
 
 ### Chrome trace (`.trace.json`)
 
@@ -365,11 +373,17 @@ The Trace Event Format's JSON object form: `traceEvents`, `displayTimeUnit` (`ms
 | `Frame` | `X` | A frame, on the `Frames` thread, with `dur` and its index in `args.frame`. |
 | `Process`, `Draw`, `Physics` | `X` | The frame's parts within it, on the same thread; a part the frame did not have is left out. |
 | A scope's name | `X` | A span, on its thread, `cat` `scope`, with `dur` and its depth in `args.depth`. |
+| A GPU pass's path | `X` | One run of the pass, `cat` `gpu`, on the `GPU` thread (`tid` 1000), with `dur` and its exact length in milliseconds in `args.ms`. A run that overlaps another without lying inside it is on `GPU 2`, and so on. |
 | A counter's id | `C` | The counter's value at the frame's start, in `args.value`; left out where it was not read. |
 
 The metadata comes first; then every event in `ts` order, and at one `ts` the longer `X` event first,
 then the counters. On one thread an `X` event inside another ends no later than it. The frame's parts
 are drawn on a thread of their own, so a scope that spans a frame's end never breaks their nesting.
+
+The GPU's clock and the processor's do not count from the same moment. The runs of a frame therefore
+start where the render thread began to draw the frame, or where the runs of the frame before end,
+whichever is later. Inside a frame each run is where the GPU timed it.
+
 `tools/trace_check.py <file>` checks a trace against all of this.
 
 ### Redaction
