@@ -119,6 +119,7 @@ godot::Dictionary GubbinsEvidence::to_dictionary() const {
 			measured[ids[index]] = number_or_null(static_cast<double>(values[ids[index]]));
 		}
 		finding["evidence"] = measured;
+		finding["places"] = finding_->get_places();
 	}
 	const RunEnvironment environment{ engine_, renderer_, platform_, cpu_, gpu_, memory_ };
 	godot::Dictionary scene;

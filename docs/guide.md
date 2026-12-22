@@ -141,9 +141,9 @@ The findings view's own action does all of this for a finding: `copy_prompt(find
 evidence, builds the prompt and previews it, or copies it at once with the preview off (see
 [The preview](#the-preview)).
 
-**The evidence** (`GubbinsEvidence`) is the finding (its rule, severity, cost, its measured values
-and the verdict), where the game ran (the engine's version, the renderer, the platform, and the
-hardware as classes: the processor's vendor and logical cores, the graphics adapter's vendor and
+**The evidence** (`GubbinsEvidence`) is the finding (its rule, severity, cost, its measured values,
+the places that it names and the verdict), where the game ran (the engine's version, the renderer,
+the platform, and the hardware as classes: the processor's vendor and logical cores, the graphics adapter's vendor and
 whether it is integrated, the physical memory's tier, such as "32 GiB class"; never a model, a
 serial, a machine's name or a user's), the scene and node paths, and the file name of an exported
 bundle. `gather` reads it from the running game; a tool sets each field itself.
@@ -165,7 +165,7 @@ placeholders, `{{name}}`, and a `cut_order`. The shipped template is
 | `cost` | What the finding costs ("2.00 ms a frame over its budget", "none in frame time", "not measured"). |
 | `verdict` | The "Bound by" verdict as the finding was raised. |
 | `trigger` | The rule's trigger. |
-| `measurements` | A table of the evidence's metrics, values and how each was read. |
+| `measurements` | A table of the evidence's metrics, values and how each was read, then the places that the finding names. |
 | `environment` | A list of the engine, renderer, platform and hardware classes. |
 | `scene` | The scene and the node paths. |
 | `evidence_file` | A sentence naming the exported bundle by its file name, or nothing. |

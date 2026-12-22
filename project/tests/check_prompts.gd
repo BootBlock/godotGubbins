@@ -89,6 +89,10 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 		evidence.node_paths = PackedStringArray(["/root/" + String(scenes[id]).get_file().get_basename().to_pascal_case()])
 		evidence.evidence_file = "%s-20261218-120000.json" % id
 		var prompt := builder.build(evidence)
+		var places := PackedStringArray(case.get("places", []))
+		checks.expect_eq(evidence.to_dictionary()["finding"]["places"], places, "%s's bundle holds its places" % id)
+		for place in places:
+			checks.expect(prompt.get_text().contains(place), "%s's prompt names the place %s" % [id, place])
 		_check_golden(checks, id, prompt, GOLDEN.path_join(id + ".md"), update)
 	if GubbinsModules.is_enabled("advisor"):
 		_check_rewrite_prompts(checks, rules["CPU-SCRIPT-001"], update)
@@ -172,6 +176,7 @@ static func _raised(rule: GubbinsRule, case: Dictionary, verdict: String) -> Gub
 	var cause: Callable = case.get("cause", func(_window: int) -> Dictionary: return level)
 	var diagnosis := CheckGuide._diagnosis_of([rule] as Array[GubbinsRule], CoreRules.CLEAN)
 	diagnosis.metrics.verdict = verdict
+	diagnosis.metrics.places = PackedStringArray(case.get("places", []))
 	for window in range(1, int(case["raises_at"]) + 1):
 		CoreRules._feed(diagnosis, window, cause.call(window))
 	return diagnosis.get_findings()[0] if not diagnosis.get_findings().is_empty() else null

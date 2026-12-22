@@ -194,6 +194,13 @@ void add_finding_blocks(
 			table += "| " + markdown_code(id) + " | " +
 					writer.value(id, static_cast<double>(measured[ids[index]])) + " | " + writer.reading(id) + " |\n";
 		}
+		const godot::PackedStringArray places = finding.get_places();
+		if (!places.is_empty()) {
+			table += "\n" + writer.tr("Where it comes from:") + "\n";
+			for (const godot::String &place : places) {
+				table += "- " + markdown_code(place) + "\n";
+			}
+		}
 		writer.add("measurements", table);
 	}
 

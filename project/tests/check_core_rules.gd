@@ -58,7 +58,8 @@ static func cases() -> Array[Dictionary]:
 			"cause": func(window: int) -> Dictionary: return {"orphan_nodes": 10 + window},
 			"spike": func(window: int) -> Dictionary: return {"orphan_nodes": 210 if window == SPIKE_WINDOW else 10},
 			"after": func(_window: int) -> Dictionary: return {"orphan_nodes": 10 + 25}},
-		{"id": "CPU-LOG-001", "level": {"log.per_second": 30.0, "log.per_frame": 0.5}, "raises_at": 5, "cost": 0.0},
+		{"id": "CPU-LOG-001", "level": {"log.per_second": 30.0, "log.per_frame": 0.5}, "raises_at": 5, "cost": 0.0,
+				"places": ["res://spawner.gd:12: about 80% of the messages", "res://enemy.gd:40: about 20% of the messages"]},
 	]
 
 

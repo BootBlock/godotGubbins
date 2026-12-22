@@ -1054,6 +1054,7 @@ void GubbinsFindingsView::show_detail() {
 		lines.push_back(godot::String(metrics[index]) + "  " + evidence_text(evidence[metrics[index]]));
 	}
 	lines.sort();
+	lines.append_array(finding->get_places());
 	detail_.evidence->set_text(godot::String("\n").join(lines));
 	detail_.evidence_heading->set_visible(!lines.is_empty());
 	detail_.evidence->set_visible(!lines.is_empty());
