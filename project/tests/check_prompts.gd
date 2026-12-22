@@ -20,7 +20,8 @@ const GOLDEN := "res://tests/prompts"
 const SECOND := 1_000_000
 const REWRITE_TEMPLATES := "res://addons/gubbins/prompts/rewrite"
 ## The rewrite advice's targets, each with its template.
-const TARGETS: PackedStringArray = ["do_less_work", "script_fix", "native_cpp"]
+const TARGETS: PackedStringArray = ["do_less_work", "script_fix", "native_cpp", "worker_thread", "compute_shader",
+		"vertex_shader", "fragment_shader"]
 ## What every rewrite's prompt states.
 const REWRITE_PLACEHOLDERS: PackedStringArray = ["hot_path", "source_lines", "recommended", "strength", "confidence",
 		"steps", "why_not", "gain", "target_costs", "signals", "static_read", "sources", "public_api", "rule_id",
@@ -33,6 +34,13 @@ const HOT_PATHS := {
 	"do_less_work": ["props.turn", {"hot.calls": 400.0, "hot.unseen": 90.0, "hot.unchanged": 90.0}],
 	"script_fix": ["units.nearest", {"hot.calls": 1.0, "hot.unchanged": 0.0, "hot.elements": 40.0, "hot.scaling": 2.0}],
 	"native_cpp": ["foragers.live", {"hot.calls": 1.0, "hot.unchanged": 0.0, "hot.elements": 2000.0}],
+	"worker_thread": ["balls.bounce", {"hot.calls": 1.0, "hot.elements": 3000.0, "hot.scaling": 1.0, "proof.worker": 1.0}],
+	"compute_shader": ["sparks.fly", {"hot.calls": 1.0, "hot.elements": 12000.0, "hot.scaling": 1.0, "proof.worker": 1.0,
+			"proof.compute": 1.0}],
+	"vertex_shader": ["reeds.sway", {"hot.calls": 1.0, "hot.elements": 2000.0, "hot.scaling": 1.0, "proof.worker": 1.0,
+			"proof.compute": 1.0, "proof.vertex": 1.0}],
+	"fragment_shader": ["sign.paint", {"hot.calls": 1.0, "hot.elements": 9216.0, "hot.scaling": 1.0,
+			"proof.fragment": 1.0}],
 }
 const HOT_COST := {"hot.ms": 6.0, "hot.share_of_process": 80.0, "budget.process_ms": 4.0}
 
@@ -48,6 +56,7 @@ const VERDICTS := {
 	"PHYS-JITTER-001": "Waiting: work 3.0 of 6.9 ms",
 	"PHYS-COST-001": "Physics: 6.0 of 9.0 ms",
 	"MEM-LEAK-001": "Waiting: work 4.0 of 16.7 ms",
+	"CPU-LOG-001": "Game logic: 3.0 of 6.0 ms",
 }
 
 

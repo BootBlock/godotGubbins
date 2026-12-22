@@ -39,6 +39,7 @@ var _settings := {
 	"gubbins/advisor/overrides": {},
 	"gubbins/advisor/strong_confidence": 0.7,
 	"gubbins/advisor/maybe_confidence": 0.4,
+	"gubbins/advisor/read_types": false,
 	"gubbins/advisor/templates": {},
 }
 
@@ -138,7 +139,7 @@ func _check_rules(checks: Checks) -> void:
 	checks.expect(advisor != null, "the shared advisor exists while the module runs")
 	checks.expect(advisor.get_problems().is_empty(), "the core rewrite rules load with no fault (%s)" %
 			advisor.get_problems())
-	checks.expect_eq(advisor.get_rule_ids().size(), 10, "each rule of the core pack is loaded")
+	checks.expect_eq(advisor.get_rule_ids().size(), 14, "each rule of the core pack is loaded")
 
 	# Its own rules, one of them faulty, in place of the packs.
 	var good := GubbinsRewriteRule.new()
@@ -210,13 +211,14 @@ func _check_figures(checks: Checks) -> void:
 			advice.get_last_line() > advice.get_first_line(), "it says where the hot path is (%s)" % advice.get_place())
 	checks.expect(advice.get_gain().begins_with("Not yet measured") and digits.search(advice.get_gain()) == null,
 			"with no calibration the gain is not yet measured, and no number is given (%s)" % advice.get_gain())
-	checks.expect(advice.get_why_not().is_empty(), "no other port is left to say why it was not chosen")
+	checks.expect_eq(advice.get_why_not().size(), 4, "each other port says why it was not chosen")
+	checks.expect(is_nan(advice.get_figures()["proof.worker"]), "with no proof the figure is not measured, never 0")
 	var figures := advice.get_figures()
 	checks.expect(figures["hot.elements"] == 2000.0 and figures["static.cpu_reads_result"] == 1.0 and
 			is_nan(figures["hot.unseen"]), "it holds the figures it rests on, one not given not measured")
 
 	var engine := _advice(&"bodies.sync", ENGINE_SCRIPT, 256.0)
-	checks.expect_eq(engine.get_why_not().size(), 1, "a port that is not advised says why")
+	checks.expect_eq(engine.get_why_not().size(), 5, "a port that is not advised says why")
 	checks.expect(not engine.has_rewrite() and engine.get_target() == GubbinsAdvice.NO_TARGET and
 			engine.get_strength() == GubbinsAdvice.STRENGTH_NOT_WORTH_IT and engine.get_steps().is_empty(),
 			"a path of engine calls is not worth a rewrite (%s)" % engine.get_why())

@@ -127,7 +127,7 @@ TEST_CASE("the core pack compiles, and weighs every target") {
 	for (const gubbins::diagnose::LoadProblem &problem : rules.problems()) {
 		CHECK_MESSAGE(false, problem.message());
 	}
-	CHECK(rules.rules().size() == 10);
+	CHECK(rules.rules().size() == 14);
 	for (std::size_t index = 0; index < static_cast<std::size_t>(Target::COUNT); ++index) {
 		const Target target = static_cast<Target>(index);
 		CAPTURE(std::string(target_name(target)));
@@ -172,7 +172,7 @@ TEST_CASE("each advisor scene is given the change that its shape needs") {
 		CHECK_FALSE(verdict.gain.empty());
 		// Each port that is not the one advised says why.
 		const bool port = verdict.recommended.has_value() && is_port(rules.rules()[*verdict.recommended].target);
-		CHECK(verdict.lost.size() == (port ? 0 : 1));
+		CHECK(verdict.lost.size() == (port ? 4 : 5));
 		for (const LostPort &lost : verdict.lost) {
 			const std::string reason = lost.reason.english();
 			CAPTURE(reason);
@@ -181,6 +181,53 @@ TEST_CASE("each advisor scene is given the change that its shape needs") {
 			CHECK(reason.find("not measured") == std::string::npos);
 		}
 	}
+}
+
+TEST_CASE("a port that rests on a proof is advised only with it, and before C++") {
+	RewriteRules rules = core_rules();
+	const auto judge = [&rules](Figures proofs, double elements, TypeGap types = TypeGap::NONE) {
+		const Marks marks = scene("native_cpp", "foragers.live").marks;
+		std::vector<double> values = values_of(rules, proofs, &marks);
+		for (const auto &[id, value] : { std::pair("hot.ms", 6.0), std::pair("budget.process_ms", 4.0),
+					 std::pair("hot.elements", elements), std::pair("hot.scaling", 1.0) }) {
+			values[*rules.metrics().find(id)] = value;
+		}
+		VerdictContext context = context_of();
+		context.types = types;
+		return rules.judge(values, context);
+	};
+	const Figures vertex{ { "proof.worker", 1 }, { "proof.compute", 1 }, { "proof.vertex", 1 } };
+	CHECK(target_of(rules, judge(vertex, 9000)) == "vertex_shader");
+	CHECK(target_of(rules, judge({ { "proof.worker", 1 }, { "proof.compute", 1 } }, 9000)) == "compute_shader");
+	CHECK(target_of(rules, judge({ { "proof.worker", 1 }, { "proof.compute", 1 } }, 2000)) == "worker_thread");
+	CHECK(target_of(rules, judge({ { "proof.fragment", 1 } }, 9000)) == "fragment_shader");
+	// Too few elements to pay, and no proof.
+	CHECK(target_of(rules, judge(vertex, 10)) == "native_cpp");
+	CHECK(target_of(rules, judge({}, 9000)) == "native_cpp");
+	// No gain is measured, so none of them is strong.
+	CHECK(judge(vertex, 9000).strength == Strength::MAYBE);
+	CHECK(lost_reason(rules, judge(vertex, 9000), Target::NATIVE_CPP) == "It fits, but ranks after A vertex shader.");
+	CHECK(lost_reason(rules, judge({}, 9000), Target::WORKER_THREAD).starts_with("Nothing proves that its turns"));
+	CHECK(lost_reason(rules, judge({}, 9000, TypeGap::NOT_ASKED), Target::WORKER_THREAD).starts_with("Not proven: the types"));
+}
+
+TEST_CASE("a missing proof is no gap in the measurement, but missing types are one") {
+	RewriteRules rules;
+	RewriteRuleSpec spec = rule_of("PROOF", Target::WORKER_THREAD, "0.5");
+	spec.when = "proof.worker >= 1";
+	const std::vector<RewriteRuleSpec> specs{ spec };
+	rules.load(specs, {});
+	REQUIRE(rules.problems().empty());
+	const std::vector<double> values = values_of(rules, { { "hot.ms", 6.0 }, { "static.unread_calls", 0 } });
+	CHECK(rules.judge(values, context_of()).strength == Strength::NOT_WORTH_IT);
+	VerdictContext context = context_of();
+	for (const TypeGap gap : { TypeGap::NOT_ASKED, TypeGap::NOT_ANSWERED, TypeGap::NOT_TYPED }) {
+		context.types = gap;
+		const Verdict verdict = rules.judge(values, context);
+		CHECK(verdict.strength == Strength::NOT_KNOWN);
+		CHECK(verdict.why.english().find(type_gap_text(gap)) != std::string::npos);
+	}
+	CHECK(type_gap_text(TypeGap::NOT_ASKED).find("gubbins/advisor/read_types") != std::string_view::npos);
 }
 
 TEST_CASE("the core pack says what ruled C++ out") {

@@ -70,6 +70,8 @@ godot_native_warnings(gubbins_logic)
 # always into the native tests.
 add_library(
     gubbins_diagnose_logic STATIC
+    src/modules/diagnose/logic/log_tally.cpp
+    src/modules/diagnose/logic/log_tally.h
     src/modules/diagnose/logic/rule_engine.cpp
     src/modules/diagnose/logic/rule_engine.h
     src/modules/diagnose/logic/rule_filter.cpp
@@ -215,20 +217,32 @@ add_library(
     src/modules/advisor/logic/engine_api.cpp
     src/modules/advisor/logic/engine_api.h
     src/modules/advisor/logic/engine_api_table.inc
+    src/modules/advisor/logic/expression.cpp
+    src/modules/advisor/logic/expression.h
     src/modules/advisor/logic/gdscript_names.cpp
     src/modules/advisor/logic/gdscript_names.h
     src/modules/advisor/logic/gdscript_reader.cpp
     src/modules/advisor/logic/gdscript_reader.h
     src/modules/advisor/logic/hot_path_metrics.cpp
     src/modules/advisor/logic/hot_path_metrics.h
+    src/modules/advisor/logic/idle_hook.cpp
+    src/modules/advisor/logic/idle_hook.h
+    src/modules/advisor/logic/kernel_check.cpp
+    src/modules/advisor/logic/kernel_check.h
+    src/modules/advisor/logic/path_proof.cpp
+    src/modules/advisor/logic/path_proof.h
     src/modules/advisor/logic/mark_proof.h
     src/modules/advisor/logic/rewrite_target.h
+    src/modules/advisor/logic/scope_flow.cpp
+    src/modules/advisor/logic/scope_flow.h
     src/modules/advisor/logic/script_facts.cpp
     src/modules/advisor/logic/script_facts.h
     src/modules/advisor/logic/sentence.cpp
     src/modules/advisor/logic/sentence.h
     src/modules/advisor/logic/static_read.cpp
     src/modules/advisor/logic/static_read.h
+    src/modules/advisor/logic/type_probe.cpp
+    src/modules/advisor/logic/type_probe.h
     src/modules/advisor/logic/verdict.cpp
     src/modules/advisor/logic/verdict.h
 )
@@ -376,6 +390,10 @@ gubbins_module(
         src/modules/diagnose/gubbins_verify_source.h
         src/modules/diagnose/live_metrics.cpp
         src/modules/diagnose/live_metrics.h
+        src/modules/diagnose/log_figures.cpp
+        src/modules/diagnose/log_figures.h
+        src/modules/diagnose/log_meter.cpp
+        src/modules/diagnose/log_meter.h
         src/modules/diagnose/metric_feed.h
         src/modules/diagnose/rule_packs.cpp
         src/modules/diagnose/rule_packs.h
@@ -521,6 +539,8 @@ gubbins_module(
         src/modules/advisor/scope_site_index.cpp
         src/modules/advisor/scope_site_index.h
         src/modules/advisor/sentence_text.h
+        src/modules/advisor/type_reader.cpp
+        src/modules/advisor/type_reader.h
 )
 gubbins_module(
     benchmark

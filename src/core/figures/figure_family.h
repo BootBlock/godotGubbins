@@ -55,6 +55,9 @@ public:
 	virtual double text_band_value(const Figure &figure) const = 0;
 	/// What `figure`, a table of the family, shows now; null for any other figure.
 	virtual const FigureTable *table(const Figure & /*figure*/) const { return nullptr; }
+	/// Adds a line, in the language of `host`, for each place in the project that its figures come from, the greatest
+	/// first, for a finding that rests on them. None by default.
+	virtual void add_places(godot::PackedStringArray & /*places*/, const GubbinsHost & /*host*/) const {}
 
 private:
 	const FigureFamily *family_;

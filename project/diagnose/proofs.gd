@@ -30,6 +30,7 @@ const PROOFS: Array[Dictionary] = [
 	{"scene": "res://diagnose/physics_jitter.tscn", "fires": ["PHYS-JITTER-001"], "headless": true},
 	{"scene": "res://diagnose/physics_cost.tscn", "fires": ["PHYS-COST-001"], "headless": false},
 	{"scene": "res://diagnose/leak.tscn", "fires": ["MEM-LEAK-001"], "headless": true},
+	{"scene": "res://diagnose/log_volume.tscn", "fires": ["CPU-LOG-001"], "headless": true},
 ]
 
 ## Each render info figure and the pass and kind of count it reads of the main view.
@@ -51,8 +52,8 @@ const SHADOWS := "res://diagnose/shadows.tscn"
 ## clean scene's "nothing") covers every rule on every scene. The last is MEM-LEAK-001: its slope over 5 s needs six
 ## windows' values, so it is first known at window 6, and it must then hold for 20 windows (6 to 25), so a cause present
 ## from the start raises it at window 25; every other core rule is raised by window 3 (a 3 s sustain window, or a 1 s
-## slope held for 2 s), and the census's walk (every 2 s) and "Bound by" (2.5 s) are read well before. Three windows
-## more allow for the scene's start.
+## slope held for 2 s) or, for CPU-LOG-001, by window 7, and the census's walk (every 2 s) and "Bound by" (2.5 s) are
+## read well before. Three windows more allow for the scene's start.
 const HORIZON_SECONDS := 28.0
 
 

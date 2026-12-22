@@ -110,13 +110,25 @@ struct ScopeNotes {
 	bool result = false;
 };
 
+/// Why the types that alone keep the hot path from a proof (`KernelProof::lacks_types`) are not known.
+enum class TypeGap : std::uint8_t {
+	NONE, ///< No type is all that is missing.
+	NOT_ASKED, ///< The project does not let the advisor ask the engine.
+	NOT_ANSWERED, ///< The engine could not be asked, or gave no sure answer.
+	NOT_TYPED, ///< The engine answered, and has no type for a value either.
+};
+
+/// What to tell the player of `gap`: an English source string, empty for none.
+std::string_view type_gap_text(TypeGap gap);
+
 /// What a verdict is given besides the hot path's values: its name, the calls in it that were not read
-/// (`unread_text`), what its scope notes, the calibration entries and the platform, where the game runs, and the
+/// (`unread_text`), what its scope notes, the types it lacks for a proof, the calibration entries and the platform, where the game runs, and the
 /// thresholds.
 struct VerdictContext {
 	std::string_view hot_path;
 	std::string_view unread;
 	ScopeNotes notes;
+	TypeGap types = TypeGap::NONE;
 	std::span<const CalibrationEntry> calibration;
 	std::string_view platform;
 	Thresholds thresholds;
@@ -128,11 +140,12 @@ struct VerdictContext {
 Sentence gain_of(double hot_ms, std::string_view shape, const CalibrationEntry *calibration);
 
 /// The rewrite rules loaded, and the judgement of a hot path by them, in this order: do less work, a cheaper script
-/// fix, then C++. The first two give the steps; the rewrite advised is the port of the most confidence whose rule holds
-/// with no blocker, else the step of the most confidence.
+/// fix, then the ports. The first two give the steps. The rewrite advised is the port of the most confidence whose rule
+/// holds with no blocker, one that rests on a proof before one that rests on counts, else the step of the most
+/// confidence.
 ///
 /// An expression over a figure that is not measured is unknown, so it never holds: neither a rule nor a blocker rests
-/// on what nothing measured.
+/// on what nothing measured. A missing proof is no gap in what was measured: a rule that needs it does not hold.
 class RewriteRules {
 public:
 	/// A rule's text with the metrics it names.

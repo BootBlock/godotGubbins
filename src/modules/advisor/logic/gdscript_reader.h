@@ -68,6 +68,10 @@ ScriptText read_gdscript(std::string_view source);
 /// The place in `tokens` of the statement's first token past its annotations and their arguments, or its end.
 std::uint32_t statement_head(const std::vector<Token> &tokens, const Statement &statement);
 
+/// Whether the block that `statement` opens is the body of a lambda in it, and not its own: `var run := func(a):`, and
+/// `if any(func(a):`, whose own `:` comes after that body.
+bool opens_lambda(const std::vector<Token> &tokens, const Statement &statement);
+
 /// The text between the quotes of the STRING `token`, its escapes left as written.
 std::string_view string_content(const Token &token);
 

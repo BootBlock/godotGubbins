@@ -44,7 +44,7 @@ private:
 ///
 /// Unlike a `GubbinsRule`, it judges one reading of one hot path, once. Its expressions are those of the trigger
 /// language with no `for` and no `slope`, over the metrics `hot.*` (the path's cost scope), `static.*` (the reading of
-/// its source), `calibration.ratio` and `budget.*`. A figure that is not measured never makes one hold, and a rule
+/// its source), `proof.*` (what it is proven to allow, 1 or not measured), `calibration.ratio` and `budget.*`. A figure that is not measured never makes one hold, and a rule
 /// whose `why` names one is not judged. A pack is a
 /// folder of these; a fault leaves its rule out, reported with the id, the field and the column.
 class GubbinsRewriteRule : public godot::Resource {
@@ -54,11 +54,15 @@ protected:
 	static void _bind_methods();
 
 public:
-	/// What it advises, in the order the advisor weighs them. The same order as `advisor::Target`.
+	/// What it advises. The same order as `advisor::Target`.
 	enum Target {
 		TARGET_DO_LESS_WORK = static_cast<int>(advisor::Target::DO_LESS_WORK),
 		TARGET_SCRIPT_FIX = static_cast<int>(advisor::Target::SCRIPT_FIX),
 		TARGET_NATIVE_CPP = static_cast<int>(advisor::Target::NATIVE_CPP),
+		TARGET_WORKER_THREAD = static_cast<int>(advisor::Target::WORKER_THREAD),
+		TARGET_COMPUTE_SHADER = static_cast<int>(advisor::Target::COMPUTE_SHADER),
+		TARGET_VERTEX_SHADER = static_cast<int>(advisor::Target::VERTEX_SHADER),
+		TARGET_FRAGMENT_SHADER = static_cast<int>(advisor::Target::FRAGMENT_SHADER),
 	};
 
 	/// Which step of doing less work, or of a cheaper script; `STEP_NONE` for a port. The same order as

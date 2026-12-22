@@ -28,6 +28,7 @@ const CLEAN := {
 	"physics.mean": 0.5, "budget.physics_ms": 4.0, "physics_3d_active": 5, "physics_3d_pairs": 10,
 	"physics_3d_islands": 3, "physics_2d_active": 0, "physics_2d_pairs": 0,
 	"orphan_nodes": 10, "resources": 500, "objects": 5000, "nodes": 300,
+	"log.per_second": 1.0, "log.per_frame": 0.1,
 }
 
 
@@ -57,6 +58,7 @@ static func cases() -> Array[Dictionary]:
 			"cause": func(window: int) -> Dictionary: return {"orphan_nodes": 10 + window},
 			"spike": func(window: int) -> Dictionary: return {"orphan_nodes": 210 if window == SPIKE_WINDOW else 10},
 			"after": func(_window: int) -> Dictionary: return {"orphan_nodes": 10 + 25}},
+		{"id": "CPU-LOG-001", "level": {"log.per_second": 30.0, "log.per_frame": 0.5}, "raises_at": 5, "cost": 0.0},
 	]
 
 
@@ -85,7 +87,7 @@ static func _core_rules(checks: Checks) -> Dictionary:
 					"%s has its version, a cost and a guidance id" % rule.id)
 			rules[rule.id] = rule
 	checks.expect_eq(PackedStringArray(rules.keys()), Proofs.rule_ids(false),
-			"the core pack holds the ten rules, in order")
+			"the core pack holds the eleven rules, in order")
 	return rules
 
 
@@ -166,5 +168,6 @@ func _check_verdict(checks: Checks) -> void:
 	checks.expect(not extra["passed"] and extra["false_fires"] == PackedStringArray(["C"]) and
 			extra["missed"].is_empty(),
 			"a clean scene that fired a rule fails, naming the rule once")
-	checks.expect_eq(Proofs.rule_ids(true), PackedStringArray(["CPU-NODES-001", "PHYS-JITTER-001", "MEM-LEAK-001"]),
+	checks.expect_eq(Proofs.rule_ids(true), PackedStringArray(["CPU-NODES-001", "PHYS-JITTER-001", "MEM-LEAK-001",
+			"CPU-LOG-001"]),
 			"the headless proofs are those of the rules that read only counts and settings")

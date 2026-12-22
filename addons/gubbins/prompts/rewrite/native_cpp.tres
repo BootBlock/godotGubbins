@@ -44,8 +44,6 @@ Where the evidence comes from:
 
 ## Why not another rewrite
 
-The advisor does not weigh a shader or a worker thread yet. Check whether one of them fits this work.
-
 {{why_not}}
 
 ## What this rewrite costs

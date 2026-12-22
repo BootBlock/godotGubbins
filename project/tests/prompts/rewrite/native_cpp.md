@@ -5,7 +5,7 @@
 godotGubbins, a performance suite that runs inside this Godot project, raised the finding **CPU-SCRIPT-001** (warning, area cpu): Scripts and nodes take longer than their budget. It then measured the hot path behind it and advises this rewrite. Move the hot path to a C++ class in a GDExtension, keep the script's public API, and show by measurement what it gained.
 
 - Hot path: foragers.live (res://advisor/native_cpp/native_cpp.gd, lines 67 to 71)
-- Advice: C++ in a GDExtension. Of its operations that were read, arithmetic is 61.5 % and branches are 30.8 %: work that GDScript interprets one step at a time. The share of arithmetic may be too high, because some joins of texts count as arithmetic.
+- Advice: C++ in a GDExtension. Of its operations that were read, arithmetic is 61.5 % and branches are 30.8 %: work that GDScript interprets one step at a time.
 - Strength: strong
 - Confidence: 87 %
 - Expected gain: Not yet measured: the calibration pairs are not timed on this platform.
@@ -81,8 +81,6 @@ Where the evidence comes from:
 - The editor's script profiler is not reachable from an editor plugin in Godot 4.8, so this advice does not use it.
 
 ## Why not another rewrite
-
-The advisor does not weigh a shader or a worker thread yet. Check whether one of them fits this work.
 
 ## What this rewrite costs
 

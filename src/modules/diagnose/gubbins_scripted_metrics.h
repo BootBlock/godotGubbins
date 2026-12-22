@@ -8,6 +8,7 @@
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include "modules/diagnose/metric_feed.h"
@@ -34,12 +35,16 @@ public:
 	/// The "Bound by" verdict a finding raised over these metrics captures.
 	void set_verdict(const godot::String &verdict) { verdict_ = verdict; }
 	godot::String get_verdict() const { return verdict_; }
+	/// The places a finding raised over these metrics captures.
+	void set_places(const godot::PackedStringArray &places) { places_ = places; }
+	godot::PackedStringArray get_places() const { return places_; }
 
 	std::optional<std::uint32_t> resolve(std::string_view id) override;
 	void clear_slots() override { slots_.clear(); }
 	std::size_t slot_count() const override { return slots_.size(); }
 	void read(std::span<double> values, std::int64_t now_usec) override;
 	godot::String verdict() const override { return verdict_; }
+	godot::PackedStringArray places(const godot::PackedStringArray & /*ids*/) const override { return places_; }
 
 private:
 	// Scripted values need nothing held and no sampling between windows: these are the feed's, never the class's own.
@@ -48,6 +53,7 @@ private:
 
 	godot::Dictionary values_;
 	godot::String verdict_;
+	godot::PackedStringArray places_;
 	/// The id of each slot, as a key of `values_`.
 	std::vector<godot::String> slots_;
 };

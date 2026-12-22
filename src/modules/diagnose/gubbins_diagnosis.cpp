@@ -309,7 +309,8 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 				evidence[ids[static_cast<int64_t>(slot)]] = rule.evidence_values[slot];
 			}
 			findings_[event.rule] = GubbinsFinding::raised(string_of(rule.id), resource,
-					static_cast<GubbinsRule::Severity>(rule.severity), rule.cost_ms, evidence, metrics.verdict(), now);
+					static_cast<GubbinsRule::Severity>(rule.severity), rule.cost_ms, evidence, metrics.verdict(),
+					metrics.places(ids), now);
 			// Raised again before its fix was verified: the earlier finding is never verified.
 			verifying_[event.rule].unref();
 			emitted.emplace_back(SIGNAL_RAISED, findings_[event.rule]);

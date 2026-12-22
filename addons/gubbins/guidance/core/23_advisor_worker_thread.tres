@@ -1,0 +1,34 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Give parts of the loop to a group task of the WorkerThreadPool, and wait for it on the same frame."
+trade_off = "Each task costs time to start, so a short loop becomes slower."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Start the work early in the frame, and take the result late."
+trade_off = "No code may use the arrays in between."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Keep nodes and most engine objects out of the tasks."
+trade_off = "Code that needs them must stay on the main thread."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Keep the loop on one thread for few elements."
+trade_off = "Two ways to run the loop must be tested."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Using multiple threads"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multiple_threads.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Thread-safe APIs"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/thread_safe_apis.html"
+
+[resource]
+id = &"guide.advisor.worker_thread"
+title = "Share the loop among worker threads"
+meaning = "Each turn of the loop reads and writes only its own elements. The engine's worker threads can each take a part of the turns, while the main thread waits for less time or does other work."
+causes = PackedStringArray("A loop works on many elements of packed arrays, one after the other.", "No turn needs the result of another turn.", "The game's logic needs the result on the same frame.")
+first_checks = PackedStringArray("Check that no other code writes the same arrays while the tasks run.", "Count the processor cores of the slowest computer that the game supports.", "Check that the web export, if there is one, has threads.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2")])

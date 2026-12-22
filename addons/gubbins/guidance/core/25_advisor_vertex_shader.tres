@@ -1,0 +1,34 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Move the function into vertex(), with INSTANCE_ID as the number of the turn."
+trade_off = "A shader works with 32-bit floats, so large times and places lose precision."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Give the shared values as uniforms, once a frame."
+trade_off = "Each material that uses the shader needs them."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Set a custom AABB on the node that draws the instances."
+trade_off = "A box that is too large is drawn when nothing of it is in view."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Check the picture with temporal antialiasing."
+trade_off = "The engine makes motion vectors from the places it knows, so motion in a shader can leave trails."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Spatial shaders"
+url = "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/spatial_shader.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Animating thousands of fish"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/vertex_animation/animating_thousands_of_fish.html"
+
+[resource]
+id = &"guide.advisor.vertex_shader"
+title = "A vertex shader"
+meaning = "The script works out where each instance is from its number and a few shared values, such as the time. A vertex shader has the same number and can get the same values, so it needs no buffer from the script."
+causes = PackedStringArray("The script fills the buffer of a MultiMesh on each frame.", "Each place is a function of the time and of the instance's number.", "No game logic reads the result.")
+first_checks = PackedStringArray("Check that no other script reads the places of the instances.", "List the shared values: each becomes a uniform.", "Check whether the project uses temporal antialiasing.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2")])

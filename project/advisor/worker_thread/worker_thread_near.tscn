@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://advisor/worker_thread/worker_thread_near.gd" id="1_script"]
+
+[node name="WorkerThreadNear" type="Node3D"]
+script = ExtResource("1_script")

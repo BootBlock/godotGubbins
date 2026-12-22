@@ -12,6 +12,7 @@
 #include "modules/advisor/logic/gdscript_names.h"
 #include "modules/advisor/logic/gdscript_reader.h"
 #include "modules/advisor/logic/mark_proof.h"
+#include "modules/advisor/logic/scope_flow.h"
 #include "modules/advisor/logic/script_facts.h"
 
 namespace gubbins::advisor {
@@ -78,9 +79,17 @@ constexpr std::array<std::string_view, 18> DISPATCHES{ "call", "callv", "call_de
 	"notify_deferred_thread_group", "notify_group", "notify_group_flags", "notify_thread_safe", "propagate_call",
 	"propagate_notification", "rpc", "rpc_id" };
 
-/// The calls of a container that work on one element of it, or on none; any other may go over them all.
-constexpr std::array<std::string_view, 12> SINGLE_METHODS{ "append", "back", "front", "get", "get_or_add", "is_empty",
-	"is_read_only", "pick_random", "pop_back", "push_back", "set", "size" };
+/// The calls of a container that work on one element of it, or on none; any other may go over them all. The ones that
+/// read or write a number in a `PackedByteArray` are among them, since no other container has them.
+constexpr std::array<std::string_view, 40> SINGLE_METHODS{ "append", "back", "decode_double", "decode_float",
+	"decode_half", "decode_s16", "decode_s32", "decode_s64", "decode_s8", "decode_u16", "decode_u32", "decode_u64",
+	"decode_u8", "encode_double", "encode_float", "encode_half", "encode_s16", "encode_s32", "encode_s64", "encode_s8",
+	"encode_u16", "encode_u32", "encode_u64", "encode_u8", "front", "get", "get_or_add", "is_empty", "is_read_only",
+	"is_same_typed", "is_same_typed_key", "is_same_typed_value", "is_typed", "is_typed_key", "is_typed_value",
+	"pick_random", "pop_back", "push_back", "set", "size" };
+
+/// Those that work on one element of a dictionary, which finds it by its key, and go over the elements of an array.
+constexpr std::array<std::string_view, 2> KEYED_METHODS{ "erase", "has" };
 
 /// The calls of a container that run a callable for its elements.
 constexpr std::array<std::string_view, 9> ELEMENT_DISPATCHES{ "all", "any", "bsearch_custom", "filter", "find_custom",
@@ -440,14 +449,6 @@ private:
 		bool writes_node = false;
 	};
 
-	struct OpenScope {
-		std::uint32_t site = 0;
-		std::uint32_t indent = 0;
-		/// The last deeper end after it: its line, 0 for none, and which end it is.
-		std::uint32_t early_end = 0;
-		std::uint32_t early = NOT_FOUND;
-	};
-
 	/// A name that a declaration hides until the statement `statement` or the token `token`, and what it stood for.
 	struct Hidden {
 		std::uint32_t id = 0;
@@ -598,6 +599,16 @@ private:
 		if (on.kind == TypeKind::VALUE) {
 			if (called && is_one_of(LIST_GIVING, text)) {
 				return ANY_CONTAINER;
+			}
+			// An enumeration is a dictionary of its names, which are texts, and their numbers.
+			if (on.number && called && text == "keys") {
+				return ANY_CONTAINER;
+			}
+			if (on.number && called && text == "values") {
+				return NUMBER_ARRAY;
+			}
+			if (on.number && called && text == "find_key") {
+				return Type{};
 			}
 			if (on.number && !(called && text == "to_html")) {
 				// A part of a vector, or what a method makes of one.
@@ -834,7 +845,8 @@ private:
 				const bool gives_value = is_one_of(VALUE_OPERATORS, here.text);
 				value = value || gives_value;
 				percent = percent || here.is("%");
-				number = number || (gives_value && !here.is("%") && at > first && ends_operand(token(at - 1)));
+				// A power may be what a `%` formats, so it does not say what the whole gives.
+				number = number || (gives_value && !here.is("%") && !here.is("**") && at > first && ends_operand(token(at - 1)));
 				adds = adds || here.is("+");
 			}
 		}
@@ -1163,13 +1175,7 @@ private:
 			close_loop();
 		}
 		end_locals(NOT_FOUND);
-		for (const OpenScope &open : open_scopes_) {
-			ScopeSite &site = out_.scopes_[open.site];
-			site.closed = open.early_end != 0;
-			site.end = open.early;
-			site.lines.last = site.closed ? open.early_end : out_.functions_[index].lines.last;
-		}
-		open_scopes_.clear();
+		scope_flow_.settle(text_, header + 1, end, out_.functions_[index].lines.last, out_.scopes_);
 	}
 
 	/// Declares the local at `name`, whose value is of the tokens from `value` up to `value_end`, until the statement
@@ -1899,7 +1905,7 @@ private:
 			} else if (here.kind == TokenKind::NAME) {
 				if (here.is(SCOPE_CLASS) && is_at(at + 1, end, ".") && is_at(at + 3, end, "(")) {
 					const std::uint32_t past = past_brackets(at + 3, end);
-					read_scope_call(statement, at + 2, past);
+					read_scope_call(at + 2, past);
 					at = past - 1;
 				} else if (is_at(at + 1, end, "(")) {
 					// A named lambda's name is no call.
@@ -2117,12 +2123,7 @@ private:
 	/// The type of what is beside the operator at `at`: `left` of it, or right.
 	Type operand_type(std::uint32_t at, std::uint32_t first, std::uint32_t end, bool left) const {
 		if (left) {
-			const std::uint32_t start = at > first ? chain_start(at - 1, first) : NOT_FOUND;
-			if (start == NOT_FOUND) {
-				return Type{};
-			}
-			const bool product = start > first && is_one_of(NUMBER_OPERATORS, token(start - 1).text);
-			return product ? A_NUMBER : chain_type(start, at, 0);
+			return left_type(at, first);
 		}
 		const std::uint32_t start = at + 1;
 		if (is_at(start, end, "-")) {
@@ -2133,6 +2134,40 @@ private:
 			return Type{};
 		}
 		return past < end && is_one_of(NUMBER_OPERATORS, token(past).text) ? A_NUMBER : chain_type(start, past, 0);
+	}
+
+	/// The type of the operand that ends before the operator at `at`, with what binds to it more tightly than a `+`
+	/// does. A `%` gives what its own left operand is: a text for a format, whatever it is given.
+	Type left_type(std::uint32_t at, std::uint32_t first) const {
+		std::uint32_t end = at;
+		bool power = false;
+		bool remainder = false;
+		for (std::size_t link = 0; link < MOST_LINKS; ++link) {
+			const std::uint32_t chain = end > first ? chain_start(end - 1, first) : NOT_FOUND;
+			if (chain == NOT_FOUND) {
+				return Type{};
+			}
+			std::uint32_t start = chain;
+			while (start > first && (token(start - 1).is("-") || token(start - 1).is("~")) &&
+					(start - 1 == first || !ends_operand(token(start - 2)))) {
+				--start;
+			}
+			const std::string_view before = start > first ? token(start - 1).text : std::string_view();
+			if (before == "%") {
+				// What it is given says nothing of what it gives.
+				remainder = true;
+				power = false;
+			} else if (before == "**") {
+				power = true;
+			} else if (power || start != chain || is_one_of(NUMBER_OPERATORS, before)) {
+				return A_NUMBER;
+			} else {
+				const Type type = chain_type(chain, end, 0);
+				return remainder && !type.is_number() ? Type{} : type;
+			}
+			end = start - 1;
+		}
+		return Type{};
 	}
 
 	/// The place past the chain of members, calls and indices that starts at `first`, or `first` where it is longer than
@@ -2386,7 +2421,8 @@ private:
 			return;
 		}
 		add_operation(Event::OTHER_CALL, line);
-		if (on.elements && !is_one_of(SINGLE_METHODS, name)) {
+		const bool single = is_one_of(SINGLE_METHODS, name) || (on.keyed && is_one_of(KEYED_METHODS, name));
+		if (on.elements && !single) {
 			add_event(Event::LOOP, line);
 		}
 		if (is_one_of(TEXT_METHODS, name)) {
@@ -2405,14 +2441,14 @@ private:
 	}
 
 	/// Reads a call on `GubbinsScope`: its method is at `method`, and `past` is just past its brackets.
-	void read_scope_call(const Statement &statement, std::uint32_t method, std::uint32_t past) {
+	void read_scope_call(std::uint32_t method, std::uint32_t past) {
 		const Token &called = token(method);
 		if (called.is("end") || called.is("end_with")) {
-			end_scope(method, statement.indent, called.is("end_with"));
+			scope_flow_.end(statement_, method, called.line, called.is("end_with"));
 			return;
 		}
 		if (called.is("elements")) {
-			note_scopes(statement.indent, &ScopeSite::notes_elements);
+			scope_flow_.elements(statement_);
 			return;
 		}
 		if (!called.is("begin") && !called.is("begin_for")) {
@@ -2448,44 +2484,8 @@ private:
 				}
 			}
 		}
-		open_scopes_.push_back(
-				OpenScope{ static_cast<std::uint32_t>(out_.scopes_.size()), statement.indent, 0, NOT_FOUND });
+		scope_flow_.begin(statement_, static_cast<std::uint32_t>(out_.scopes_.size()));
 		out_.scopes_.push_back(std::move(site));
-	}
-
-	/// Notes on the innermost open scope that a statement so deep gives it something, and with it on each other deeper
-	/// one, since those are alternatives.
-	void note_scopes(std::uint32_t indent, bool ScopeSite::*note) {
-		bool innermost = true;
-		for (auto open = open_scopes_.rbegin(); open != open_scopes_.rend() && (innermost || open->indent > indent);
-				++open, innermost = false) {
-			out_.scopes_[open->site].*note = true;
-		}
-	}
-
-	/// The end whose method is at `method` closes the innermost open scope where that is no less deep, and with a deeper
-	/// one every other deeper one, since those are alternatives. Past a scope that is less deep, it is an early exit.
-	void end_scope(std::uint32_t method, std::uint32_t indent, bool with_result) {
-		if (open_scopes_.empty()) {
-			return;
-		}
-		if (with_result) {
-			note_scopes(indent, &ScopeSite::notes_result);
-		}
-		const std::uint32_t line = token(method).line;
-		if (open_scopes_.back().indent < indent) {
-			open_scopes_.back().early_end = line;
-			open_scopes_.back().early = method;
-			return;
-		}
-		const bool deeper = open_scopes_.back().indent > indent;
-		do {
-			ScopeSite &site = out_.scopes_[open_scopes_.back().site];
-			site.lines.last = line;
-			site.closed = true;
-			site.end = method;
-			open_scopes_.pop_back();
-		} while (deeper && !open_scopes_.empty() && open_scopes_.back().indent > indent);
 	}
 
 	// The whole script.
@@ -2648,7 +2648,7 @@ private:
 	std::vector<Local> locals_;
 	std::vector<Hidden> hidden_;
 	std::vector<OpenLoop> open_loops_;
-	std::vector<OpenScope> open_scopes_;
+	ScopeFlow scope_flow_;
 };
 
 StaticRead StaticRead::of(std::string_view source) {

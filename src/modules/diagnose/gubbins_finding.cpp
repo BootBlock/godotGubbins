@@ -16,13 +16,14 @@ void GubbinsFinding::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_resolved"), &GubbinsFinding::is_resolved);
 	ClassDB::bind_method(D_METHOD("get_resolved_usec"), &GubbinsFinding::get_resolved_usec);
 	ClassDB::bind_method(D_METHOD("get_verdict"), &GubbinsFinding::get_verdict);
+	ClassDB::bind_method(D_METHOD("get_places"), &GubbinsFinding::get_places);
 	ClassDB::bind_method(D_METHOD("is_verified"), &GubbinsFinding::is_verified);
 	ClassDB::bind_method(D_METHOD("get_verified_usec"), &GubbinsFinding::get_verified_usec);
 }
 
 godot::Ref<GubbinsFinding> GubbinsFinding::raised(const godot::String &rule_id, const godot::Ref<GubbinsRule> &rule,
 		GubbinsRule::Severity severity, double cost_ms, const godot::Dictionary &evidence, const godot::String &verdict,
-		int64_t raised_usec) {
+		const godot::PackedStringArray &places, int64_t raised_usec) {
 	godot::Ref<GubbinsFinding> finding;
 	finding.instantiate();
 	finding->rule_id_ = rule_id;
@@ -31,6 +32,7 @@ godot::Ref<GubbinsFinding> GubbinsFinding::raised(const godot::String &rule_id, 
 	finding->cost_ms_ = cost_ms;
 	finding->evidence_ = evidence;
 	finding->verdict_ = verdict;
+	finding->places_ = places;
 	finding->raised_usec_ = raised_usec;
 	return finding;
 }

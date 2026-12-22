@@ -31,6 +31,10 @@ constexpr std::array<HotEntry, HOT_FIGURE_COUNT> HOT_ENTRIES{ {
 		{ "hot.share_of_process", std::nullopt, ValueUnit::PERCENT, 1 },
 } };
 
+/// By `Kernel`.
+constexpr std::array<std::string_view, KERNEL_COUNT> PROOF_NAMES{ "proof.worker", "proof.compute", "proof.vertex",
+	"proof.fragment" };
+
 struct Written {
 	ValueUnit unit = ValueUnit::COUNT;
 	int precision = 0;
@@ -63,6 +67,10 @@ std::string_view hot_figure_name(HotFigure figure) {
 	return HOT_ENTRIES[static_cast<std::size_t>(figure)].name;
 }
 
+std::string_view proof_name(Kernel kernel) {
+	return PROOF_NAMES[static_cast<std::size_t>(kernel)];
+}
+
 std::optional<std::string_view> scope_figure_suffix(HotFigure figure) {
 	return HOT_ENTRIES[static_cast<std::size_t>(figure)].suffix;
 }
@@ -86,6 +94,11 @@ std::optional<std::uint32_t> HotPathMetrics::find(std::string_view id) const {
 	}
 	if (const std::optional<Mark> mark = mark_named(id)) {
 		return slot_of(*mark);
+	}
+	for (std::size_t index = 0; index < KERNEL_COUNT; ++index) {
+		if (PROOF_NAMES[index] == id) {
+			return slot_of(static_cast<Kernel>(index));
+		}
 	}
 	if (id == CALIBRATION_RATIO) {
 		return CALIBRATION_SLOT;
@@ -113,6 +126,9 @@ std::string_view HotPathMetrics::name_of(std::uint32_t slot) const {
 	if (slot < HOT_FIGURE_COUNT) {
 		return HOT_ENTRIES[slot].name;
 	}
+	if (is_proof(slot)) {
+		return proof_name(static_cast<Kernel>(slot - slot_of(Kernel{})));
+	}
 	if (slot < CALIBRATION_SLOT) {
 		return mark_name(static_cast<Mark>(slot - HOT_FIGURE_COUNT));
 	}
@@ -127,6 +143,15 @@ void HotPathMetrics::put(const Marks &marks, std::span<double> values) {
 	for (std::size_t index = 0; index < MARK_COUNT; ++index) {
 		const Mark mark = static_cast<Mark>(index);
 		values[slot_of(mark)] = marks[mark];
+	}
+}
+
+void HotPathMetrics::put(const KernelProof &proof, std::span<double> values) {
+	for (std::size_t index = 0; index < KERNEL_COUNT; ++index) {
+		const Kernel kernel = static_cast<Kernel>(index);
+		if (proof[kernel]) {
+			values[slot_of(kernel)] = 1.0;
+		}
 	}
 }
 

@@ -27,6 +27,7 @@ void declare_advisor_settings() {
 	declare_setting(ADVISOR_OVERRIDES_SETTING, godot::Dictionary(), false);
 	declare_setting(STRONG_CONFIDENCE_SETTING, DEFAULTS.strong, false, godot::PROPERTY_HINT_RANGE, "0,1,0.01");
 	declare_setting(MAYBE_CONFIDENCE_SETTING, DEFAULTS.maybe, false, godot::PROPERTY_HINT_RANGE, "0,1,0.01");
+	declare_setting(READ_TYPES_SETTING, false, false);
 	declare_setting(REWRITE_TEMPLATES_SETTING, godot::Dictionary(), false);
 }
 
