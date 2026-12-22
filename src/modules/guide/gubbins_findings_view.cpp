@@ -33,8 +33,10 @@ namespace gubbins {
 namespace {
 
 const char *const SIGNAL_COPIED = "prompt_copied";
+const char *const SIGNAL_REWRITE_COPIED = "rewrite_prompt_copied";
 const char *const SIGNALS_OF_A_FINDING[] = { "finding_raised", "finding_resolved", "finding_verified" };
 const char *const SIGNAL_COSTS = "costs_changed";
+const char *const SIGNAL_ADVICE = "advice_changed";
 
 /// What joins the parts of a metadata line: the line breaks only here, never inside a part.
 const char32_t *const META_SEPARATOR = U"  \u00b7  ";
@@ -70,6 +72,11 @@ constexpr int EVIDENCE_PRECISION = 3;
 enum Section : std::uint8_t { SECTION_MEANING, SECTION_CAUSES, SECTION_CHECKS, SECTION_FIXES, SECTION_VERIFY };
 constexpr std::array<const char *, 5> SECTION_HEADINGS{ "What it means", "Likely causes", "Check first",
 	"Fixes and their trade-offs", "Verify the fix" };
+
+/// Each list of the rewrite advice: its heading, in `AdviceDetail::headings` order.
+enum AdviceList : std::uint8_t { ADVICE_STEPS, ADVICE_WHY_NOT, ADVICE_SOURCES };
+constexpr std::array<const char *, 3> ADVICE_HEADINGS{ "Do this first", "Why not the other rewrites",
+	"What the advice rests on" };
 
 godot::Label *new_label(const godot::String &name) {
 	godot::Label *label = memnew(godot::Label);
@@ -144,6 +151,13 @@ godot::String evidence_text(const godot::Variant &value) {
 	}
 }
 
+/// Adds the line "`heading` `text`" to `lines` where there is a text.
+void add_line(godot::String &lines, const godot::String &heading, const godot::String &text) {
+	if (!text.is_empty()) {
+		lines += (lines.is_empty() ? godot::String() : godot::String("\n")) + heading + " " + text;
+	}
+}
+
 } // namespace
 
 void GubbinsFindingsView::_bind_methods() {
@@ -166,6 +180,7 @@ void GubbinsFindingsView::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_selected_finding"), &GubbinsFindingsView::get_selected_finding);
 	ClassDB::bind_method(D_METHOD("get_shown_guidance"), &GubbinsFindingsView::get_shown_guidance);
 	ClassDB::bind_method(D_METHOD("copy_prompt", "finding"), &GubbinsFindingsView::copy_prompt);
+	ClassDB::bind_method(D_METHOD("copy_rewrite_prompt", "finding"), &GubbinsFindingsView::copy_rewrite_prompt);
 	ClassDB::bind_method(D_METHOD("get_preview"), &GubbinsFindingsView::get_preview);
 	ClassDB::bind_method(D_METHOD("get_status"), &GubbinsFindingsView::get_status);
 
@@ -177,10 +192,12 @@ void GubbinsFindingsView::_bind_methods() {
 			"set_guidebook", "get_guidebook");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_background"), "set_show_background", "get_show_background");
 
-	ADD_SIGNAL(godot::MethodInfo(SIGNAL_COPIED,
-			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding"),
-			PropertyInfo(Variant::STRING, "text"), PropertyInfo(Variant::BOOL, "to_clipboard"),
-			PropertyInfo(Variant::BOOL, "previewed")));
+	for (const char *signal : { SIGNAL_COPIED, SIGNAL_REWRITE_COPIED }) {
+		ADD_SIGNAL(godot::MethodInfo(signal,
+				PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding"),
+				PropertyInfo(Variant::STRING, "text"), PropertyInfo(Variant::BOOL, "to_clipboard"),
+				PropertyInfo(Variant::BOOL, "previewed")));
+	}
 }
 
 GubbinsFindingsView::GubbinsFindingsView() {
@@ -189,6 +206,9 @@ GubbinsFindingsView::GubbinsFindingsView() {
 }
 
 GubbinsFindingsView::~GubbinsFindingsView() {
+	if (rewrites_.is_valid()) {
+		rewrites_->unwatch(shown_);
+	}
 	if (holding_ && shown_.is_valid()) {
 		shown_->release();
 	}
@@ -280,10 +300,25 @@ void GubbinsFindingsView::start() {
 	}
 	shown_->connect(SIGNAL_COSTS, callable_mp(this, &GubbinsFindingsView::on_costs_changed));
 	holding_ = shown_->acquire();
+	// What advises now watches the findings from here on, and the rows read its advice afresh.
+	rewrites_ = GubbinsRewriteSource::get_installed();
+	if (rewrites_.is_valid() && !rewrites_->serves()) {
+		rewrites_.unref();
+	}
+	++advice_;
+	if (rewrites_.is_valid()) {
+		rewrites_->connect(SIGNAL_ADVICE, callable_mp(this, &GubbinsFindingsView::on_advice_changed));
+		rewrites_->watch(shown_);
+	}
 	resync();
 }
 
 void GubbinsFindingsView::stop() {
+	if (rewrites_.is_valid()) {
+		rewrites_->disconnect(SIGNAL_ADVICE, callable_mp(this, &GubbinsFindingsView::on_advice_changed));
+		rewrites_->unwatch(shown_);
+		rewrites_.unref();
+	}
 	if (shown_.is_valid()) {
 		for (const char *signal : SIGNALS_OF_A_FINDING) {
 			shown_->disconnect(signal, callable_mp(this, &GubbinsFindingsView::on_finding));
@@ -304,6 +339,7 @@ void GubbinsFindingsView::finish_motion_all() {
 		// The pointer is not over a hidden view's rows: their hovers go, at once.
 		row.hover.set_shown(false, motion::Kind::HOVER_IN, motion::Kind::HOVER_OUT, false);
 		row.copy_hover.set_shown(false, motion::Kind::HOVER_IN, motion::Kind::HOVER_OUT, false);
+		row.rewrite_hover.set_shown(false, motion::Kind::HOVER_IN, motion::Kind::HOVER_OUT, false);
 		row.selected.finish();
 		motion::finish(row.severity_motion);
 		motion::finish(row.state_motion);
@@ -368,6 +404,7 @@ void GubbinsFindingsView::build() {
 	detail_.meta = new_text("Meta");
 	detail_.meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
 	detail_.head->add_child(detail_.meta);
+	build_advice(*detail_.body);
 	static_assert(SECTION_HEADINGS.size() == SECTIONS);
 	for (std::size_t section = 0; section < SECTION_HEADINGS.size(); ++section) {
 		if (section == SECTION_VERIFY) {
@@ -423,6 +460,29 @@ void GubbinsFindingsView::retheme() {
 void GubbinsFindingsView::share_theme() {
 	if (preview_ != nullptr) {
 		preview_->set_theme_inherited(theme_.overridden(*this, *GubbinsHost::get_installed().ptr()));
+	}
+}
+
+void GubbinsFindingsView::build_advice(godot::VBoxContainer &parent) {
+	AdviceDetail &advice = detail_.advice;
+	advice.box = new_column("Rewrite");
+	advice.box->hide();
+	parent.add_child(advice.box);
+	advice.heading = new_label("Heading");
+	advice.heading->set_theme_type_variation(GubbinsUiTheme::TYPE_TITLE);
+	advice.box->add_child(advice.heading);
+	advice.summary = new_text("Summary");
+	advice.summary->set_theme_type_variation(GubbinsUiTheme::TYPE_COPY);
+	advice.box->add_child(advice.summary);
+	static_assert(ADVICE_HEADINGS.size() == ADVICE_LISTS);
+	for (std::size_t list = 0; list < ADVICE_HEADINGS.size(); ++list) {
+		const godot::String number = godot::String::num_int64(static_cast<int64_t>(list));
+		advice.headings[list] = new_label("Heading" + number);
+		advice.headings[list]->set_theme_type_variation(GubbinsUiTheme::TYPE_SECTION);
+		advice.box->add_child(advice.headings[list]);
+		advice.lists[list].box = new_column("Text" + number);
+		advice.lists[list].box->set_theme_type_variation(GubbinsUiTheme::TYPE_LIST);
+		advice.box->add_child(advice.lists[list].box);
 	}
 }
 
@@ -501,7 +561,7 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.unit->set_theme_type_variation(GubbinsUiTheme::TYPE_UNIT);
 	figure->add_child(row.unit);
 
-	// Line 2: the state, the metadata on one line, and Copy prompt for an agent at the right edge.
+	// Line 2: the state, the metadata on one line, and the finding's actions at the right edge.
 	godot::HBoxContainer *footer = new_line("Footer");
 	body->add_child(footer);
 	row.state = new_badge("State", SIZE_SHRINK_CENTER);
@@ -512,21 +572,33 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.meta->set_h_size_flags(SIZE_EXPAND_FILL);
 	row.meta->set_v_size_flags(SIZE_SHRINK_CENTER);
 	footer->add_child(row.meta);
-	row.copy = memnew(godot::Button);
-	row.copy->set_name("Copy");
-	row.copy->set_theme_type_variation(GubbinsUiTheme::TYPE_GHOST_BUTTON);
-	row.copy->set_mouse_filter(MOUSE_FILTER_PASS);
-	row.copy->set_v_size_flags(SIZE_SHRINK_CENTER);
-	row.copy->connect("pressed", callable_mp(this, &GubbinsFindingsView::on_copy_pressed).bind(index));
-	row.copy->connect("mouse_entered",
-			callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, static_cast<int64_t>(HOVER_COPY)));
-	row.copy->connect("mouse_entered", callable_mp(this, &GubbinsFindingsView::on_copy_entered).bind(index));
-	row.copy->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_unhover));
-	row.copy->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_copy_exited).bind(index));
-	row.copy_hover.build(*row.copy, GubbinsUiTheme::TYPE_GHOST_HIGHLIGHT, "Hover", true);
-	footer->add_child(row.copy);
+	row.copy = add_action(*footer, row.copy_hover, "Copy", HOVER_COPY,
+			callable_mp(this, &GubbinsFindingsView::on_copy_pressed), index);
+	row.rewrite = add_action(*footer, row.rewrite_hover, "Rewrite", HOVER_REWRITE,
+			callable_mp(this, &GubbinsFindingsView::on_rewrite_pressed), index);
+	row.rewrite->hide();
 	fit_slot(row);
 	return row;
+}
+
+godot::Button *GubbinsFindingsView::add_action(godot::Control &parent, EasedLayer &hover, const godot::String &name,
+		HoverPart part, const godot::Callable &pressed, int64_t index) {
+	const auto which = static_cast<int64_t>(part);
+	godot::Button *button = memnew(godot::Button);
+	button->set_name(name);
+	button->set_theme_type_variation(GubbinsUiTheme::TYPE_GHOST_BUTTON);
+	button->set_mouse_filter(MOUSE_FILTER_PASS);
+	button->set_v_size_flags(SIZE_SHRINK_CENTER);
+	button->connect("pressed", pressed.bind(index));
+	button->connect("mouse_entered", callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, which));
+	button->connect("mouse_entered",
+			callable_mp(this, &GubbinsFindingsView::on_action_hovered).bind(index, which, true));
+	button->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_unhover));
+	button->connect("mouse_exited",
+			callable_mp(this, &GubbinsFindingsView::on_action_hovered).bind(index, which, false));
+	hover.build(*button, GubbinsUiTheme::TYPE_GHOST_HIGHLIGHT, "Hover", true);
+	parent.add_child(button);
+	return button;
 }
 
 void GubbinsFindingsView::write_list(BulletList &list, const godot::PackedStringArray &items, bool numbered) {
@@ -566,6 +638,13 @@ void GubbinsFindingsView::write_list(BulletList &list, const godot::PackedString
 		}
 		mark->set_text(numbered ? godot::String::num_int64(static_cast<int64_t>(index) + 1) + "." : godot::String(BULLET));
 		text->set_text(items[static_cast<int64_t>(index)]);
+	}
+}
+
+void GubbinsFindingsView::colour_list(const BulletList &list) {
+	for (const auto &[mark, text] : list.items) {
+		colour_text(*mark, TYPE_HINT, ROLE_TEXT_MUTED);
+		colour_text(*text, GubbinsUiTheme::TYPE_COPY, ROLE_TEXT);
 	}
 }
 
@@ -618,10 +697,16 @@ void GubbinsFindingsView::reword() {
 		if (detail_.texts[section] != nullptr) {
 			colour_text(*detail_.texts[section], GubbinsUiTheme::TYPE_COPY, ROLE_TEXT);
 		}
-		for (const auto &[mark, text] : detail_.lists[section].items) {
-			colour_text(*mark, TYPE_HINT, ROLE_TEXT_MUTED);
-			colour_text(*text, GubbinsUiTheme::TYPE_COPY, ROLE_TEXT);
-		}
+		colour_list(detail_.lists[section]);
+	}
+	AdviceDetail &advice = detail_.advice;
+	advice.heading->set_text(host.translate("Rewrite advice"));
+	colour_text(*advice.heading, GubbinsUiTheme::TYPE_TITLE, ROLE_TEXT);
+	colour_text(*advice.summary, GubbinsUiTheme::TYPE_COPY, ROLE_TEXT);
+	for (std::size_t list = 0; list < ADVICE_HEADINGS.size(); ++list) {
+		advice.headings[list]->set_text(host.translate(ADVICE_HEADINGS[list]));
+		colour_text(*advice.headings[list], GubbinsUiTheme::TYPE_SECTION, ROLE_TEXT_MUTED);
+		colour_list(advice.lists[list]);
 	}
 	detail_.links_heading->set_text(host.translate("Documentation"));
 	detail_.evidence_heading->set_text(host.translate("Evidence when raised"));
@@ -736,9 +821,13 @@ void GubbinsFindingsView::refresh() {
 	empty_->set_visible(listed_.empty());
 	if (get_selected_finding() != detail_finding_) {
 		show_detail();
-	} else if (detail_finding_.is_valid() && state_of(**detail_finding_) != detail_state_) {
+	}
+	if (detail_finding_.is_valid() && state_of(**detail_finding_) != detail_state_) {
 		// Of what the detail shows, only the metadata line changes with the finding's state.
 		write_detail_meta();
+	}
+	if (detail_advice_ != advice_) {
+		show_advice();
 	}
 }
 
@@ -790,7 +879,8 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 	const double cost = finding->get_cost_ms();
 	const int64_t cost_key = logic::quantise(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
 	const bool same_finding = row.shown == finding && row.shown_wording == wording_;
-	if (same_finding && row.shown_state == state && row.shown_cost == cost_key) {
+	const bool same_advice = same_finding && row.shown_advice == advice_;
+	if (same_advice && row.shown_state == state && row.shown_cost == cost_key) {
 		return;
 	}
 	const GubbinsHost &host = *host_.ptr();
@@ -810,9 +900,12 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		colour_text(*row.unit, GubbinsUiTheme::TYPE_UNIT, ROLE_TEXT_MUTED);
 		colour_text(*row.meta, GubbinsUiTheme::TYPE_META, ROLE_TEXT_MUTED);
 		row.copy->set_text(host.translate("Copy prompt for an agent"));
-		row.copy->set_button_icon(has_theme_icon("copy", GubbinsUiTheme::TYPE_ICONS) ?
-						get_theme_icon("copy", GubbinsUiTheme::TYPE_ICONS) :
-						godot::Ref<godot::Texture2D>());
+		const godot::Ref<godot::Texture2D> icon = has_theme_icon("copy", GubbinsUiTheme::TYPE_ICONS) ?
+				get_theme_icon("copy", GubbinsUiTheme::TYPE_ICONS) :
+				godot::Ref<godot::Texture2D>();
+		row.copy->set_button_icon(icon);
+		row.rewrite->set_button_icon(icon);
+		row.rewrite->set_text(host.translate("Copy rewrite prompt"));
 	}
 	if (!same_finding || row.shown_cost != cost_key) {
 		// The figure and its unit apart, as the one formatter writes them ("5.00 ms"; "---" has no unit).
@@ -834,10 +927,65 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		// The moments it shows change with its state.
 		row.meta->set_text(meta_text(**finding));
 	}
+	if (!same_advice) {
+		write_rewrite(row, finding);
+	}
 	row.shown = finding;
 	row.shown_state = state;
 	row.shown_cost = cost_key;
 	row.shown_wording = wording_;
+	row.shown_advice = advice_;
+}
+
+GubbinsRewriteSource::Advice GubbinsFindingsView::advice_of(const godot::Ref<GubbinsFinding> &finding) const {
+	return rewrites_.is_valid() ? rewrites_->advice_for(finding) : GubbinsRewriteSource::Advice{};
+}
+
+void GubbinsFindingsView::write_rewrite(Row &row, const godot::Ref<GubbinsFinding> &finding) {
+	row.rewrite->set_visible(advice_of(finding).state == GubbinsRewriteSource::AdviceState::READY);
+}
+
+void GubbinsFindingsView::show_advice() {
+	using Advised = GubbinsRewriteSource::AdviceState;
+	detail_advice_ = advice_;
+	if (detail_finding_.is_null()) {
+		return;
+	}
+	const GubbinsHost &host = *host_.ptr();
+	const GubbinsRewriteSource::Advice advice = advice_of(detail_finding_);
+	AdviceDetail &shown = detail_.advice;
+	shown.box->set_visible(advice.state != Advised::NONE);
+	godot::String summary;
+	switch (advice.state) {
+		case Advised::NONE:
+			break;
+		case Advised::GATHERING:
+			summary = host.translate("The hot paths of this finding are being measured.");
+			break;
+		case Advised::READY:
+		case Advised::NOT_WORTH_IT:
+			add_line(summary, host.translate("Recommended:"), advice.recommended);
+			add_line(summary, host.translate("Strength:"), advice.strength);
+			add_line(summary, host.translate("Hot path:"), advice.hot_path);
+			add_line(summary, host.translate("Expected gain:"), advice.gain);
+			break;
+		case Advised::UNKNOWN:
+			summary = advice.reason;
+			break;
+	}
+	shown.summary->set_text(summary);
+	const bool stands = advice.state == Advised::READY || advice.state == Advised::NOT_WORTH_IT;
+	const std::array<const godot::PackedStringArray *, ADVICE_LISTS> lists{ &advice.steps, &advice.why_not,
+		&advice.sources };
+	for (std::size_t list = 0; list < lists.size(); ++list) {
+		const bool given = stands && !lists[list]->is_empty();
+		shown.headings[list]->set_visible(given);
+		shown.lists[list].box->set_visible(given);
+		if (given) {
+			// The texts are the source's, in the host's language already. Only the steps have an order.
+			write_list(shown.lists[list], *lists[list], list == ADVICE_STEPS);
+		}
+	}
 }
 
 godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) const {
@@ -884,6 +1032,7 @@ void GubbinsFindingsView::show_detail() {
 	if (finding.is_null()) {
 		return;
 	}
+	show_advice();
 	const GubbinsHost &host = *host_.ptr();
 	const godot::Ref<GubbinsRule> rule = finding->get_rule();
 	const godot::Ref<GubbinsGuidebook> book = guidebook();
@@ -1041,10 +1190,28 @@ void GubbinsFindingsView::on_copy_pressed(int64_t row) {
 	}
 }
 
-void GubbinsFindingsView::copy_prompt(const godot::Ref<GubbinsFinding> &finding) {
-	if (!module_on_ || finding.is_null()) {
+void GubbinsFindingsView::on_rewrite_pressed(int64_t row) {
+	if (row >= 0 && static_cast<std::size_t>(row) < listed_.size()) {
+		copy_rewrite_prompt(listed_[static_cast<std::size_t>(row)]);
+	}
+}
+
+void GubbinsFindingsView::on_advice_changed(const godot::Ref<GubbinsFinding> &finding) {
+	if (finding.is_null()) {
 		return;
 	}
+	for (Row &row : rows_) {
+		if (row.shown == finding) {
+			write_rewrite(row, finding);
+			break;
+		}
+	}
+	if (detail_finding_ == finding) {
+		show_advice();
+	}
+}
+
+void GubbinsFindingsView::ensure_ready() {
 	if (content_ == nullptr) {
 		build();
 	}
@@ -1052,15 +1219,48 @@ void GubbinsFindingsView::copy_prompt(const godot::Ref<GubbinsFinding> &finding)
 		host_ = GubbinsHost::get_installed();
 		colours_ = host_->role_colours();
 	}
-	const godot::Ref<GubbinsEvidence> evidence = GubbinsEvidence::gather(finding);
-	const godot::Ref<GubbinsPrompt> prompt = builder_->build(evidence);
+}
+
+void GubbinsFindingsView::copy_prompt(const godot::Ref<GubbinsFinding> &finding) {
+	if (!module_on_ || finding.is_null()) {
+		return;
+	}
+	ensure_ready();
+	copy_built(finding, GubbinsEvidence::gather(finding), builder_, SIGNAL_COPIED);
+}
+
+void GubbinsFindingsView::copy_rewrite_prompt(const godot::Ref<GubbinsFinding> &finding) {
+	if (!module_on_ || finding.is_null()) {
+		return;
+	}
+	ensure_ready();
+	const GubbinsRewriteSource::Prepared prepared =
+			rewrites_.is_valid() ? rewrites_->prepare(finding) : GubbinsRewriteSource::Prepared{};
+	if (prepared.evidence.is_null() || prepared.builder.is_null()) {
+		set_status(host_->translate("There is no rewrite advice for this finding, so no prompt was built."),
+				ROLE_WARNING);
+		return;
+	}
+	if (guidebook_.is_valid()) {
+		prepared.builder->set_guidebook(guidebook_);
+	}
+	copy_built(finding, prepared.evidence, prepared.builder, SIGNAL_REWRITE_COPIED);
+}
+
+void GubbinsFindingsView::copy_built(const godot::Ref<GubbinsFinding> &finding,
+		const godot::Ref<GubbinsEvidence> &evidence, const godot::Ref<GubbinsPromptBuilder> &builder,
+		const char *signal) {
+	const godot::Ref<GubbinsPrompt> prompt = builder->build(evidence);
 	if (prompt.is_null()) {
 		set_status(host_->translate("The prompt could not be built: no prompt template was found."), ROLE_BAD);
 		return;
 	}
 	previewed_ = finding;
+	previewed_signal_ = signal;
 	if (read_setting(PROMPT_PREVIEW_SETTING, true)) {
 		set_status(godot::String(), ROLE_TEXT_MUTED);
+		// The preview builds the prompt again once a bundle is written, with what built it.
+		get_preview()->set_builder(builder);
 		get_preview()->open(evidence, prompt);
 		return;
 	}
@@ -1070,14 +1270,14 @@ void GubbinsFindingsView::copy_prompt(const godot::Ref<GubbinsFinding> &finding)
 											   "(gubbins/prompt/preview is off).") :
 							  host_->translate("This display has no clipboard: the prompt was not copied."),
 			to_clipboard ? ROLE_GOOD : ROLE_WARNING);
-	emit_signal(SIGNAL_COPIED, finding, text, to_clipboard, false);
+	emit_signal(signal, finding, text, to_clipboard, false);
 }
 
 void GubbinsFindingsView::on_copied(const godot::String &text, bool to_clipboard) {
 	set_status(to_clipboard ? host_->translate("Copied the prompt for an agent.") :
 							  host_->translate("This display has no clipboard: the prompt was not copied."),
 			to_clipboard ? ROLE_GOOD : ROLE_WARNING);
-	emit_signal(SIGNAL_COPIED, previewed_, text, to_clipboard, true);
+	emit_signal(previewed_signal_ != nullptr ? previewed_signal_ : SIGNAL_COPIED, previewed_, text, to_clipboard, true);
 }
 
 GubbinsPromptPreview *GubbinsFindingsView::get_preview() {
@@ -1114,12 +1314,17 @@ void GubbinsFindingsView::on_hover(int64_t row, int64_t part) {
 		return;
 	}
 	const Row &hovered = rows_[static_cast<std::size_t>(row)];
-	godot::Control *control = part == HOVER_SELECT ? static_cast<godot::Control *>(hovered.select) : hovered.copy;
+	godot::Button *control = hovered.copy;
 	godot::String text;
 	if (part == HOVER_SELECT) {
+		control = hovered.select;
 		const godot::Ref<GubbinsRule> rule = hovered.shown->get_rule();
 		text = hovered.shown->get_rule_id() +
 				(rule.is_valid() ? "\n" + host_->translate("Raised when:") + " " + rule->get_trigger() : godot::String());
+	} else if (part == HOVER_REWRITE) {
+		control = hovered.rewrite;
+		text = host_->translate("Build a prompt that asks a coding agent to rewrite this finding's hot path as advised, "
+								"to see before it is copied.");
 	} else {
 		text = host_->translate("Build a prompt for a coding agent from this finding's evidence, to see before it is "
 								"copied.");
@@ -1144,15 +1349,10 @@ void GubbinsFindingsView::on_row_exited(int64_t row) {
 	}
 }
 
-void GubbinsFindingsView::on_copy_entered(int64_t row) {
+void GubbinsFindingsView::on_action_hovered(int64_t row, int64_t part, bool hovered) {
 	if (row >= 0 && static_cast<std::size_t>(row) < rows_.size()) {
-		rows_[static_cast<std::size_t>(row)].copy_hover.hover(true);
-	}
-}
-
-void GubbinsFindingsView::on_copy_exited(int64_t row) {
-	if (row >= 0 && static_cast<std::size_t>(row) < rows_.size()) {
-		rows_[static_cast<std::size_t>(row)].copy_hover.hover(false);
+		Row &over = rows_[static_cast<std::size_t>(row)];
+		(part == HOVER_REWRITE ? over.rewrite_hover : over.copy_hover).hover(hovered);
 	}
 }
 

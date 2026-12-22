@@ -32,6 +32,7 @@
 #include "modules/guide/gubbins_guidance.h"
 #include "modules/guide/gubbins_guidebook.h"
 #include "modules/guide/gubbins_prompt_builder.h"
+#include "modules/guide/gubbins_rewrite_source.h"
 
 namespace gubbins {
 
@@ -71,6 +72,12 @@ class GubbinsPromptPreview;
 /// **Copy prompt for an agent** gathers the finding's evidence (`GubbinsEvidence.gather`), builds the prompt
 /// (`GubbinsPromptBuilder`) and shows it in the preview (`GubbinsPromptPreview`) before anything is copied; with the
 /// Project Setting `gubbins/prompt/preview` off it copies at once and says so in its status line.
+///
+/// **Rewrite advice.** Where a module that advises runs (`GubbinsRewriteSource`), the view has it watch the diagnosis
+/// while it is shown. A finding whose advice stands has a second action, **Copy rewrite prompt**, which takes the same
+/// way through the preview, and the selected finding's advice stands above its guidance: what is recommended first,
+/// then the steps before it, why each other rewrite was not chosen, and what the advice rests on. The view asks for a
+/// finding's advice again only when the source says it changed (`advice_changed`). With no source it shows none of this.
 class GubbinsFindingsView : public godot::Control {
 	GDCLASS(GubbinsFindingsView, godot::Control)
 
@@ -115,6 +122,9 @@ public:
 
 	/// "Copy prompt for an agent" for `finding`: previewed first unless `gubbins/prompt/preview` is off.
 	void copy_prompt(const godot::Ref<GubbinsFinding> &finding);
+	/// "Copy rewrite prompt" for `finding`, the same way. While the finding's advice is not ready (or the view is not
+	/// shown, so nothing advises for it) it only says so in the status line.
+	void copy_rewrite_prompt(const godot::Ref<GubbinsFinding> &finding);
 	/// The preview it shows prompts in, made at its first use.
 	GubbinsPromptPreview *get_preview();
 	/// What its status line says (a copy made without the preview, or a prompt that could not be built).
@@ -124,7 +134,7 @@ private:
 	/// A finding's place in the list: standing, then resolved, then verified.
 	enum State : std::uint8_t { STATE_STANDING, STATE_RESOLVED, STATE_VERIFIED, STATE_NONE };
 	/// The part of a row a tooltip is for.
-	enum HoverPart : std::uint8_t { HOVER_SELECT, HOVER_COPY };
+	enum HoverPart : std::uint8_t { HOVER_SELECT, HOVER_COPY, HOVER_REWRITE };
 
 	/// One row of the pool and what it shows now, so a row is written only when that changes.
 	struct Row {
@@ -145,7 +155,10 @@ private:
 		/// The finding's metadata: its rule, area, moments, evidence and verdict, on one line.
 		godot::Label *meta = nullptr;
 		godot::Button *copy = nullptr;
+		/// Shown only while the finding's rewrite advice is ready.
+		godot::Button *rewrite = nullptr;
 		EasedLayer copy_hover;
+		EasedLayer rewrite_hover;
 		godot::Ref<godot::Tween> severity_motion;
 		godot::Ref<godot::Tween> state_motion;
 		godot::Ref<godot::Tween> reveal_fade;
@@ -156,6 +169,7 @@ private:
 		State shown_state = STATE_NONE;
 		int64_t shown_cost = 0;
 		uint64_t shown_wording = 0;
+		uint64_t shown_advice = 0;
 	};
 
 	/// A list of the guidance: one line an item, its mark (a bullet or a number) hanging in a column of its own.
@@ -169,6 +183,19 @@ private:
 	/// The sections of the guidance shown, each a heading and a text or a list (the links are apart).
 	static constexpr std::size_t SECTIONS = 5;
 
+	/// The parts of the rewrite advice that are lists, each under a heading.
+	static constexpr std::size_t ADVICE_LISTS = 3;
+
+	/// The rewrite advice of the selected finding, above its guidance.
+	struct AdviceDetail {
+		godot::VBoxContainer *box = nullptr;
+		godot::Label *heading = nullptr;
+		/// What is recommended; or that the hot paths are being measured, or why there is no advice.
+		godot::Label *summary = nullptr;
+		std::array<godot::Label *, ADVICE_LISTS> headings{};
+		std::array<BulletList, ADVICE_LISTS> lists{};
+	};
+
 	/// The guidance below the list.
 	struct Detail {
 		godot::Label *hint = nullptr;
@@ -178,6 +205,7 @@ private:
 		godot::Label *title = nullptr;
 		/// The selected finding's metadata, as its row shows it.
 		godot::Label *meta = nullptr;
+		AdviceDetail advice;
 		/// The evidence captured when it was raised: its heading and one line a metric.
 		godot::Label *evidence_heading = nullptr;
 		godot::Label *evidence = nullptr;
@@ -198,9 +226,16 @@ private:
 	void start();
 	void stop();
 	void build();
+	/// Makes the labels of the rewrite advice in `parent`.
+	void build_advice(godot::VBoxContainer &parent);
 	Row &add_row();
+	/// Makes an action of the row at `index` in `parent`: a quiet button that calls `pressed`, whose hover is `hover`.
+	godot::Button *add_action(godot::Control &parent, EasedLayer &hover, const godot::String &name, HoverPart part,
+			const godot::Callable &pressed, int64_t index);
 	/// Writes `items` into `list`, each after its bullet or (when `numbered`) its number; "None given." for none.
 	void write_list(BulletList &list, const godot::PackedStringArray &items, bool numbered);
+	/// Colours the marks and texts that `list` has so far, as `write_list` colours a new one.
+	void colour_list(const BulletList &list);
 	void read_host();
 	/// Writes every text of its own again (a new host, language or theme), then its rows and detail.
 	void reword();
@@ -242,6 +277,18 @@ private:
 	void show_detail();
 	/// Writes the metadata line of the finding the detail shows.
 	void write_detail_meta();
+	/// The rewrite advice on `finding` now: of the state `NONE` where nothing advises.
+	GubbinsRewriteSource::Advice advice_of(const godot::Ref<GubbinsFinding> &finding) const;
+	/// Shows the row's rewrite action only while the advice on `finding` is ready.
+	void write_rewrite(Row &row, const godot::Ref<GubbinsFinding> &finding);
+	/// Writes the rewrite advice of the finding the detail shows.
+	void show_advice();
+	/// Makes the controls and reads the host, for a prompt copied before the view was ever shown.
+	void ensure_ready();
+	/// Builds the prompt of `evidence`, then previews it, or copies it at once with the preview off; `signal` is what
+	/// the view emits once it is copied.
+	void copy_built(const godot::Ref<GubbinsFinding> &finding, const godot::Ref<GubbinsEvidence> &evidence,
+			const godot::Ref<GubbinsPromptBuilder> &builder, const char *signal);
 	/// The guidebook in force: its own, else the shared one.
 	godot::Ref<GubbinsGuidebook> guidebook() const;
 	void set_status(const godot::String &text, PaletteRole role);
@@ -251,12 +298,13 @@ private:
 	void on_host_changed();
 	void on_select_pressed(int64_t row);
 	void on_copy_pressed(int64_t row);
+	void on_rewrite_pressed(int64_t row);
+	void on_advice_changed(const godot::Ref<GubbinsFinding> &finding);
 	void on_hover(int64_t row, int64_t part);
 	void on_unhover();
 	void on_row_entered(int64_t row);
 	void on_row_exited(int64_t row);
-	void on_copy_entered(int64_t row);
-	void on_copy_exited(int64_t row);
+	void on_action_hovered(int64_t row, int64_t part, bool hovered);
 	void on_row_resized(int64_t row);
 	void on_copied(const godot::String &text, bool to_clipboard);
 	void on_content_resized();
@@ -267,6 +315,8 @@ private:
 	godot::Ref<GubbinsGuidebook> guidebook_;
 	godot::Ref<GubbinsHost> host_;
 	godot::Ref<GubbinsPromptBuilder> builder_;
+	/// What advises on rewrites while the view is shown, or null.
+	godot::Ref<GubbinsRewriteSource> rewrites_;
 	std::array<godot::Color, ROLE_MAX> colours_{};
 
 	/// The findings listed, one a rule, in their rows' order after each refresh.
@@ -293,11 +343,17 @@ private:
 	GubbinsPromptPreview *preview_ = nullptr;
 	/// The finding whose prompt the preview shows.
 	godot::Ref<GubbinsFinding> previewed_;
+	/// What it emits once the prompt shown is copied.
+	const char *previewed_signal_ = nullptr;
 	HostTooltip tooltip_;
 	UiThemeSlot theme_;
 
 	/// Changes whenever the texts must be written again (the host, its language or the theme changed).
 	uint64_t wording_ = 1;
+	/// Changes each time the view is shown, since advice may have changed while it did not listen; the advice the
+	/// detail shows was read at `detail_advice_`.
+	uint64_t advice_ = 1;
+	uint64_t detail_advice_ = 0;
 	int64_t refreshes_ = 0;
 	PaletteRole status_role_ = ROLE_TEXT_MUTED;
 	bool module_on_ = false;

@@ -199,7 +199,7 @@ void GubbinsDiagnosis::reload() {
 		}
 	}
 	problems_ = std::move(collected.problems);
-	const diagnose::RuleOverrides overrides = configured_overrides(problems_);
+	const diagnose::RuleOverrides overrides = configured_overrides(OVERRIDES_SETTING, problems_);
 	std::vector<diagnose::RuleSpec> specs;
 	specs.reserve(collected.rules.size());
 	for (const godot::Ref<GubbinsRule> &rule : collected.rules) {

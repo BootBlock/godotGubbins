@@ -260,6 +260,7 @@ public:
 			lexer_(text), metrics_(metrics), program_(program), error_(error) {}
 
 	bool parse(ExpressionKind kind) {
+		kind_ = kind;
 		program_ = Program{};
 		if (!advance()) {
 			return false;
@@ -271,7 +272,7 @@ public:
 			return false;
 		}
 		if (current_.kind == TokenKind::FOR) {
-			if (kind != ExpressionKind::TRIGGER) {
+			if (kind_ != ExpressionKind::TRIGGER) {
 				return fail(current_.column, "only a trigger has a 'for' clause");
 			}
 			if (!advance()) {
@@ -474,6 +475,9 @@ private:
 			return fail(name.column, "unknown function '" + std::string(name.text) + "'; the functions are slope, "
 																					 "min and max");
 		}
+		if (function->code == OpCode::SLOPE && kind_ == ExpressionKind::SNAPSHOT) {
+			return fail(name.column, "a snapshot is one reading, so it has no slope");
+		}
 		if (!advance() || !disjunction()) {
 			return false;
 		}
@@ -513,6 +517,7 @@ private:
 	MetricResolver &metrics_;
 	Program &program_;
 	CompileError &error_;
+	ExpressionKind kind_ = ExpressionKind::TRIGGER;
 	Token current_;
 	std::size_t depth_ = 0;
 };

@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <godot_cpp/variant/char_string.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include "core/logic/clock_format.h"
@@ -23,6 +25,16 @@ inline std::string utf8_of(const godot::String &text) {
 /// The engine string of the UTF-8 `text`.
 inline godot::String string_of(std::string_view text) {
 	return godot::String::utf8(text.data(), static_cast<int64_t>(text.size()));
+}
+
+/// Each text of `list` as its UTF-8 bytes.
+inline std::vector<std::string> strings_of(const godot::PackedStringArray &list) {
+	std::vector<std::string> strings;
+	strings.reserve(static_cast<std::size_t>(list.size()));
+	for (const godot::String &item : list) {
+		strings.push_back(utf8_of(item));
+	}
+	return strings;
 }
 
 /// `value` written as a view writes it in `unit` with `precision` decimal places (`logic::format`): "2.00 ms",

@@ -14,9 +14,9 @@ namespace gubbins {
 /// engine's counters (`draw_calls`, `video_memory`) and settings (`physics_interpolation`), the machine's memory, the
 /// host's budgets (`budget.frame_ms`), the graphs (`graph.frame`), the headings (`heading.timing`), the figures a
 /// running module adds (Diagnose's "Bound by" verdict, `bound_by`, and its causes, `bound_by.gpu`; Capture's cost
-/// scopes, `scope.<name>` and `scope.<name>.calls`, and its hitch recorder's `hitches`; Counters' machine and process
-/// counters, `counter.<id>`), the rows of every source a game registers (`<key>/<row id>`) and the project's custom
-/// monitors (by name). A layout, a pin or a rule names a figure by its id.
+/// scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitch recorder's `hitches`; Counters' machine
+/// and process counters, `counter.<id>`), the rows of every source a game registers (`<key>/<row id>`) and the
+/// project's custom monitors (by name). A layout, a pin or a rule names a figure by its id.
 class GubbinsFigures : public godot::Object {
 	GDCLASS(GubbinsFigures, godot::Object)
 

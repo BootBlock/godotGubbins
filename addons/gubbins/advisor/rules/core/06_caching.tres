@@ -1,0 +1,12 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[resource]
+id = "REWRITE-SCRIPT-CACHING"
+version = 1
+title = &"Keep what it looks up"
+target = 1
+step = 6
+when = "static.node_lookups > 0 or static.allocations_in_loop > 0"
+confidence = "0.7"
+why = "It looks nodes up in the tree at {static.node_lookups} places and makes new objects in a loop at {static.allocations_in_loop}. Look each up or make it once, and keep it."
+guidance_id = &"guide.advisor.script_fix"

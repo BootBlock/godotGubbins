@@ -1,0 +1,38 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Stop the work for what is out of sight: a VisibleOnScreenNotifier3D, a distance, or a list of the active objects."
+trade_off = "An object must catch up when it comes back into sight."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Keep the result, and work it out again only when a signal or a setter says that an input changed."
+trade_off = "A change that nobody announces leaves an old result in use."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Run the path a few times a second, or for a part of the objects on each frame."
+trade_off = "The result is late by up to that interval: wrong for input, and for motion that the player follows."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Work the value out from the time where it is drawn, in place of a step on every frame."
+trade_off = "The value cannot take in events between two draws."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "CPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/cpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Idle and physics processing"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "VisibleOnScreenNotifier3D"
+url = "https://docs.godotengine.org/en/stable/classes/class_visibleonscreennotifier3d.html"
+
+[resource]
+id = &"guide.advisor.do_less_work"
+title = "Do less work"
+meaning = "The hot path does work that nobody needs: for objects out of sight, for a result that stays the same, or for a value that the time alone gives. Taking that work away costs no new code path, and it comes before every rewrite."
+causes = PackedStringArray("The path runs for every object on every frame, also for those that are hidden, far away or behind the camera.", "The result seldom changes, but the path works it out again on every frame.", "A value is stepped by the frame's time, though a formula over the time gives it at once.")
+first_checks = PackedStringArray("Read the scope's unseen and unchanged calls.", "Find who reads the result, and how often it must be fresh.", "Check whether the value at one time depends on the value before it.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])

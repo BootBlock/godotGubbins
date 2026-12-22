@@ -9,19 +9,20 @@ namespace gubbins {
 
 namespace {
 
-/// `lines` one a line, each after its mark ("- ", or "1. " when `numbered`); "None given." for none.
+/// `lines` as `worded_list` writes them; "None given." for none.
 godot::String marked_lines(const GubbinsHost &host, const godot::PackedStringArray &lines, bool numbered) {
-	if (lines.is_empty()) {
-		return host.translate(GUIDANCE_NONE);
-	}
-	godot::String out;
-	for (int64_t index = 0; index < lines.size(); ++index) {
-		out += (numbered ? godot::String::num_int64(index + 1) + ". " : godot::String("- ")) + lines[index] + "\n";
-	}
-	return out;
+	return lines.is_empty() ? host.translate(GUIDANCE_NONE) : worded_list(lines, numbered);
 }
 
 } // namespace
+
+godot::String worded_list(const godot::PackedStringArray &items, bool numbered) {
+	godot::String out;
+	for (int64_t index = 0; index < items.size(); ++index) {
+		out += (numbered ? godot::String::num_int64(index + 1) + ". " : godot::String("- ")) + items[index] + "\n";
+	}
+	return out;
+}
 
 godot::PackedStringArray guidance_items(const GubbinsHost &host, const godot::PackedStringArray &items) {
 	godot::PackedStringArray out;

@@ -14,6 +14,8 @@
 #include "modules/guide/gubbins_prompt_builder.h"
 #include "modules/guide/gubbins_prompt_preview.h"
 #include "modules/guide/gubbins_prompt_template.h"
+#include "modules/guide/gubbins_rewrite_source.h"
+#include "modules/guide/gubbins_scripted_rewrite_source.h"
 
 namespace {
 
@@ -29,6 +31,8 @@ void register_guide_classes() {
 	GDREGISTER_CLASS(gubbins::GubbinsPrompt);
 	GDREGISTER_CLASS(gubbins::GubbinsPromptBuilder);
 	GDREGISTER_CLASS(gubbins::GubbinsEvidenceWriter);
+	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsRewriteSource);
+	GDREGISTER_CLASS(gubbins::GubbinsScriptedRewriteSource);
 	GDREGISTER_CLASS(gubbins::GubbinsPromptPreview);
 	GDREGISTER_CLASS(gubbins::GubbinsFindingsView);
 	gubbins::declare_guide_settings();
@@ -40,6 +44,7 @@ void start_guide() {
 }
 
 void unload_guide() {
+	gubbins::GubbinsRewriteSource::install(godot::Ref<gubbins::GubbinsRewriteSource>());
 	gubbins::GubbinsVerifySource::install(godot::Ref<gubbins::GubbinsVerifySource>());
 	gubbins::GubbinsGuidebook::free_shared();
 }

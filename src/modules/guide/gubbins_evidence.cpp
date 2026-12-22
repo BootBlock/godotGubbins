@@ -70,22 +70,26 @@ void GubbinsEvidence::_bind_methods() {
 godot::Ref<GubbinsEvidence> GubbinsEvidence::gather(const godot::Ref<GubbinsFinding> &finding) {
 	godot::Ref<GubbinsEvidence> evidence;
 	evidence.instantiate();
-	evidence->finding_ = finding;
+	evidence->gather_facts(finding);
+	return evidence;
+}
+
+void GubbinsEvidence::gather_facts(const godot::Ref<GubbinsFinding> &finding) {
+	finding_ = finding;
 	const RunEnvironment environment = RunEnvironment::gather(*GubbinsHost::get_installed().ptr());
-	evidence->engine_ = environment.engine;
-	evidence->renderer_ = environment.renderer;
-	evidence->platform_ = environment.platform;
-	evidence->cpu_ = environment.cpu;
-	evidence->gpu_ = environment.gpu;
-	evidence->memory_ = environment.memory;
+	engine_ = environment.engine;
+	renderer_ = environment.renderer;
+	platform_ = environment.platform;
+	cpu_ = environment.cpu;
+	gpu_ = environment.gpu;
+	memory_ = environment.memory;
 
 	if (godot::SceneTree *tree = running_tree()) {
 		if (godot::Node *scene = tree->get_current_scene()) {
-			evidence->scene_path_ = scene->get_scene_file_path();
-			evidence->node_paths_.push_back(godot::String(scene->get_path()));
+			scene_path_ = scene->get_scene_file_path();
+			node_paths_.push_back(godot::String(scene->get_path()));
 		}
 	}
-	return evidence;
 }
 
 godot::Dictionary GubbinsEvidence::to_dictionary() const {

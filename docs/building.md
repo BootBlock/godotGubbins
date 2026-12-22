@@ -50,8 +50,11 @@ module that is on needs one that is off. The core cannot be left out. A project 
 built module off at run time with the Project Setting `gubbins/modules/<name>/enabled` (a restart
 applies it). The sample project's checks prove a switched-off module does nothing: write
 `[gubbins]` and `modules/<name>/enabled=false` to `project/override.cfg`, run the checks with
-`-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off`, `--capture-off` or
-`--counters-off`), then delete the file.
+`-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off`, `--capture-off`,
+`--counters-off` or `--advisor-off`), then delete the file.
+
+The advisor (`-DGUBBINS_MODULE_ADVISOR=OFF` to leave it out) needs Diagnose and Guide: to build
+without one of them, leave the advisor out too.
 
 Counters (`-DGUBBINS_MODULE_COUNTERS=OFF` to leave it out) reads the machine through one file a
 platform, which the build chooses: `counters_windows.cpp`, `counters_linux.cpp`, or, on any other
@@ -59,6 +62,34 @@ platform, a reader that answers that the platform has none. On Windows the libra
 library: it loads `pdh.dll` and `dxgi.dll` from the system folder only, at the first read that needs
 one, so a system without one still loads the library and its counters say why they have no value.
 On Linux it needs no library past the C library: it reads `/proc` and `/sys`.
+
+## The calibration pairs
+
+`project/calibration/native/` is a small C++ extension of its own, with its own CMake project. The
+main build does not build it, and the package does not hold it. It is written as a project outside
+this repository is, so it is also the example that the advisor's C++ prompt follows. It needs the
+same compilers as the main build, and takes the same `GODOTCPP_TARGET` and `CMAKE_BUILD_TYPE`.
+
+1. Stage the addon in the sample project (step 4 above).
+2. Configure and build the pairs. The library is written to `project/calibration/bin/`, which Git
+   ignores.
+
+   ```
+   cmake -S project/calibration/native -B <other build folder> -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGODOTCPP_TARGET=template_debug
+   cmake --build <other build folder> --parallel <jobs>
+   ```
+
+3. Import the project, then check that the versions agree:
+
+   ```
+   godot --headless --path project --import
+   godot --headless --path project --script res://calibration/run_parity.gd
+   ```
+
+The check compares results, not times: no version is timed yet. To build the pairs outside this
+repository, set `CALIBRATION_GODOT_NATIVE` (the path of `GodotNative.cmake`), `CALIBRATION_GODOT_CPP`
+(the godot-cpp folder) and `CALIBRATION_OUTPUT_DIR`. [The pairs' own page](../project/calibration/README.md)
+lists the shapes and what each version leaves out.
 
 ## Reusing the build rules
 

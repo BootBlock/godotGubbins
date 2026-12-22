@@ -7,6 +7,8 @@ endif()
 
 add_executable(
     gubbins_native_tests
+    advisor_scene.h
+    core_rewrite_rules.h
     main.cpp
     scripted_metrics.h
     test_adapter_kind.cpp
@@ -19,6 +21,7 @@ add_executable(
     test_cpu_share.cpp
     test_fixed_ring.cpp
     test_frame_split.cpp
+    test_gdscript_reader.cpp
     test_gpu_engine_instances.cpp
     test_graph_guides.cpp
     test_graph_lag.cpp
@@ -41,22 +44,29 @@ add_executable(
     test_rolling_stats.cpp
     test_rule_engine.cpp
     test_scope_names.cpp
+    test_scope_notes.cpp
     test_scope_totals.cpp
     test_run_stats.cpp
     test_self_time.cpp
+    test_static_read.cpp
     test_thread_places.cpp
     test_thread_scopes.cpp
     test_trigger_language.cpp
     test_value_format.cpp
+    test_verdict.cpp
     test_worker_reading.cpp
 )
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
     gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic
-    gubbins_counters_logic)
+    gubbins_counters_logic gubbins_advisor_logic)
 # doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
 # printing needs.
 target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+# The advisor's tests read the sample project's own advisor scenes and the shipped rewrite rules.
+target_compile_definitions(
+    gubbins_native_tests PRIVATE GUBBINS_PROJECT_DIR="${PROJECT_SOURCE_DIR}/project"
+    GUBBINS_ADDON_DIR="${PROJECT_SOURCE_DIR}/addons/gubbins")
 godot_native_cxx(gubbins_native_tests)
 godot_native_warnings(gubbins_native_tests)
 

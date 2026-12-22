@@ -8,9 +8,11 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/string_name.hpp>
 
 #include "core/gubbins_redactor.h"
 #include "modules/guide/gubbins_evidence.h"
+#include "modules/guide/gubbins_guidance.h"
 #include "modules/guide/gubbins_guidebook.h"
 #include "modules/guide/gubbins_prompt_template.h"
 #include "modules/guide/logic/prompt.h"
@@ -65,6 +67,9 @@ private:
 /// runs its `redactor` (null: `GubbinsRedactor.for_this_game()`, made once) on the whole text after the fill. The
 /// guidance comes from its `guidebook` (null: the shared one). Every text of its own and of the guidance passes the
 /// host's `translate`. With the guide module off it builds nothing (null).
+///
+/// A native subclass builds another kind of prompt through the same cap, cut and redaction: it says which kind of
+/// template it fills, which template it takes by default, and what fills it.
 class GubbinsPromptBuilder : public godot::RefCounted {
 	GDCLASS(GubbinsPromptBuilder, godot::RefCounted)
 
@@ -73,8 +78,8 @@ protected:
 
 public:
 	/// The prompt of `evidence`'s finding, or null (with nothing done) while the guide module is off, or with no
-	/// finding or template.
-	godot::Ref<GubbinsPrompt> build(const godot::Ref<GubbinsEvidence> &evidence);
+	/// finding or template, or (with an error) with a template of another kind.
+	virtual godot::Ref<GubbinsPrompt> build(const godot::Ref<GubbinsEvidence> &evidence);
 
 	void set_prompt_template(const godot::Ref<GubbinsPromptTemplate> &prompt_template) {
 		prompt_template_ = prompt_template;
@@ -89,11 +94,18 @@ public:
 	void set_max_characters(int64_t characters) { max_characters_ = characters; }
 	int64_t get_max_characters() const { return max_characters_; }
 
-private:
-	/// Each placeholder's block for `evidence` and its `guidance` (null for none).
-	static std::vector<guide::PromptBlock> blocks_of(const GubbinsEvidence &evidence,
-			const godot::Ref<GubbinsGuidance> &guidance, const GubbinsHost &host);
+protected:
+	/// The kind of template it fills.
+	virtual guide::TemplateKind template_kind() const { return guide::TemplateKind::FINDING; }
+	/// The template of a prompt for `evidence` where it has none of its own (null, with an error, for none): the
+	/// project's.
+	virtual godot::Ref<GubbinsPromptTemplate> default_template(const GubbinsEvidence &evidence);
+	/// Each placeholder's block for `evidence`, whose finding is set, in the language of `host`.
+	virtual std::vector<guide::PromptBlock> blocks_of(const GubbinsEvidence &evidence, const GubbinsHost &host) const;
+	/// The guidance `id` of its guidebook, or null.
+	godot::Ref<GubbinsGuidance> guidance(const godot::StringName &id) const;
 
+private:
 	godot::Ref<GubbinsPromptTemplate> prompt_template_;
 	godot::Ref<GubbinsGuidebook> guidebook_;
 	godot::Ref<GubbinsRedactor> redactor_;

@@ -1,16 +1,17 @@
-## Guide: guidance, verified findings, the redactor, prompts and evidence bundles. The regressions each check catches: a
-## class or a Project Setting not registered, or a setting with the wrong default; a core rule whose guidance does not
-## resolve, lacks a part (meaning, causes, first checks, fixes with trade-offs, links to Godot's documentation, a verify
-## clause), or whose verify clause does not compile over the metrics; a guidance pack not read in order, a project
-## guidance that does not replace the shipped one of its id in its place, or a missing folder or a file that is not a
-## guidance passing in silence; a rule naming no guidance, or a faulty verify clause, not reported (or failing the
-## rule); a resolved finding never verified, verified before its clause has held, or verified after its rule was raised
-## again, and a core rule whose fix is never verified once its cause goes; a guidebook changed under a diagnosis that
-## keeps its old clauses; the redactor's binding, its counts by kind, and the paths and the system's host name it is
-## told for this game; a prompt over its cap, with a cut it does not name, with a character count or token estimate that
-## is not its own, or with a name the redactor should have taken, or cut labels left untranslated; a template fault not
-## reported; an evidence bundle not written to its folder by its file name, written unredacted, or not announced (waited
-## for or not); and the switched-off module, which must do nothing.
+## Guide: guidance, verified findings, the redactor, prompts and evidence bundles. The regressions each check catches:
+## a class or a Project Setting not registered, or a setting with the wrong default; a core rule or a rewrite rule
+## whose guidance does not resolve, a guidance no rule names, or one that lacks a part (meaning, causes, first checks,
+## fixes with trade-offs, links to Godot's documentation, a verify clause), or whose verify clause does not compile
+## over the metrics; a guidance pack not read in order, a project guidance that does not replace the shipped one of its
+## id in its place, or a missing folder or a file that is not a guidance passing in silence; a rule naming no guidance,
+## or a faulty verify clause, not reported (or failing the rule); a resolved finding never verified, verified before
+## its clause has held, or verified after its rule was raised again, and a core rule whose fix is never verified once
+## its cause goes; a guidebook changed under a diagnosis that keeps its old clauses; the redactor's binding, its counts
+## by kind, and the paths and the system's host name it is told for this game; a prompt over its cap, with a cut it
+## does not name, with a character count or token estimate that is not its own, or with a name the redactor should have
+## taken, or cut labels left untranslated; a template fault not reported, or a finding's template that takes a
+## rewrite's placeholder; an evidence bundle not written to its folder by its file name, written unredacted, or not
+## announced (waited for or not); and the switched-off module, which must do nothing.
 ## Run with `-- --guide-off` (and `gubbins/modules/guide/enabled=false` in override.cfg) to check the switched-off
 ## module instead; with `-- --diagnose-off`, Guide is off too (it needs Diagnose).
 extends RefCounted
@@ -18,6 +19,7 @@ extends RefCounted
 const Checks := preload("res://tests/checks.gd")
 const CoreRules := preload("res://tests/check_core_rules.gd")
 const CORE_PACK := "res://addons/gubbins/rules/core"
+const REWRITE_PACK := "res://addons/gubbins/advisor/rules/core"
 const PACK := "res://tests/guidance"
 const PACKS_SETTING := "gubbins/guidance/packs"
 const MAX_SETTING := "gubbins/prompt/max_characters"
@@ -116,6 +118,22 @@ static func _core_rules() -> Array[GubbinsRule]:
 	return rules
 
 
+## The guidance id of each rule of the shipped rewrite pack, each once.
+static func _rewrite_guidance_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for file in ResourceLoader.list_directory(REWRITE_PACK):
+		var id := String(load(REWRITE_PACK.path_join(file)).get("guidance_id"))
+		if not ids.has(id):
+			ids.append(id)
+	return ids
+
+
+## Whether `guidance` says what a finding means, its causes, checks and fixes, and where to read more.
+static func _is_whole(guidance: GubbinsGuidance) -> bool:
+	return not guidance.title.is_empty() and not guidance.meaning.is_empty() and guidance.causes.size() >= 3 and \
+			guidance.first_checks.size() >= 3 and guidance.fixes.size() >= 3 and guidance.links.size() >= 3
+
+
 func _check_core_guidance(checks: Checks) -> void:
 	var guidebook := GubbinsGuidebook.get_shared()
 	checks.expect(guidebook != null, "the shared guidebook exists while Guide runs")
@@ -124,16 +142,21 @@ func _check_core_guidance(checks: Checks) -> void:
 	checks.expect(guidebook.get_problems().is_empty(), "the core guidance loads with no fault (%s)" %
 			guidebook.get_problems())
 	var rules := _core_rules()
-	checks.expect_eq(guidebook.get_ids().size(), rules.size(), "the core pack holds a guidance for each core rule")
+	# Each rule of either kind has its guidance, and no guidance is without a rule.
+	var named := _rewrite_guidance_ids()
 	for rule in rules:
 		var guidance := guidebook.get_guidance(rule.guidance_id)
-		checks.expect(guidance != null, "%s's guidance %s resolves" % [rule.id, rule.guidance_id])
-		if guidance == null:
-			continue
-		var whole := not guidance.title.is_empty() and not guidance.meaning.is_empty() and \
-				guidance.causes.size() >= 3 and guidance.first_checks.size() >= 3 and guidance.fixes.size() >= 3 and \
-				guidance.links.size() >= 3 and not guidance.verify.is_empty()
-		checks.expect(whole, "%s has every part" % guidance.id)
+		checks.expect(guidance != null and not guidance.verify.is_empty(),
+				"%s's guidance %s resolves, and says how its fix is verified" % [rule.id, rule.guidance_id])
+		if not named.has(rule.guidance_id):
+			named.append(rule.guidance_id)
+	named.sort()
+	var held := guidebook.get_ids()
+	held.sort()
+	checks.expect_eq(held, named, "the core guidance is that which the rules and the rewrite rules name")
+	for id in held:
+		var guidance := guidebook.get_guidance(id)
+		checks.expect(_is_whole(guidance), "%s has every part" % guidance.id)
 		for fix: GubbinsGuidanceFix in guidance.fixes:
 			checks.expect(not fix.action.is_empty() and not fix.trade_off.is_empty(),
 					"each of %s's fixes states its trade-off" % guidance.id)
@@ -406,6 +429,36 @@ func _check_template(checks: Checks) -> void:
 			"text, line 2, column 5: no placeholder is named 'rule_name'",
 			"cut_order: 'cut_notice' is not a placeholder that can be cut",
 	]), "a template's faults are reported by line and column")
+
+	# A rewrite's placeholders are a rewrite's alone: nothing fills them in a finding's prompt.
+	var rewrite := GubbinsPromptTemplate.new()
+	rewrite.text = "Do {{steps}} for {{rule_id}}"
+	rewrite.cut_order = PackedStringArray(["steps"])
+	checks.expect_eq(rewrite.kind, GubbinsPromptTemplate.KIND_FINDING, "a template is a finding's unless it says so")
+	checks.expect_eq(rewrite.get_problems(), PackedStringArray([
+			"text, line 1, column 4: only a rewrite's template may name 'steps'",
+			"cut_order: 'steps' is not a placeholder that can be cut",
+	]), "a finding's template refuses a rewrite's placeholder")
+	rewrite.kind = GubbinsPromptTemplate.KIND_REWRITE
+	checks.expect(rewrite.get_problems().is_empty(), "a rewrite's template takes it, and a finding's too (%s)" %
+			rewrite.get_problems())
+	var physics: GubbinsRule = null
+	for rule in _core_rules():
+		if rule.id == "PHYS-COST-001":
+			physics = rule
+	var values := CoreRules.CLEAN.duplicate()
+	values["physics.mean"] = 6.0
+	var finding := _finding_of(physics, values, "Physics: 6.0 of 9.0 ms")
+	checks.expect(finding != null, "PHYS-COST-001 raises for the template's kind")
+	var builder := GubbinsPromptBuilder.new()
+	builder.redactor = fixed_redactor()
+	builder.prompt_template = rewrite
+	checks.expect(finding == null or builder.build(fixed_evidence(finding)) == null,
+			"a finding's prompt is not built from a rewrite's template")
+	checks.expect(ClassDB.class_exists("GubbinsRewriteSource") and
+			not ClassDB.can_instantiate("GubbinsRewriteSource") and
+			ClassDB.class_has_signal("GubbinsRewriteSource", "advice_changed"),
+			"the seam a module gives rewrite advice through is registered")
 
 
 func _check_evidence(checks: Checks, tree: SceneTree) -> void:

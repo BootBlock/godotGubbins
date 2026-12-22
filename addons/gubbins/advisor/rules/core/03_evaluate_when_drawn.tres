@@ -1,0 +1,16 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
+when = "static.cpu_reads_result > 0"
+reason = "The script reads what it works out elsewhere, returns a value or emits one."
+
+[resource]
+id = "REWRITE-LESS-EVALUATE-WHEN-DRAWN"
+version = 1
+title = &"Work it out from the time"
+step = 3
+when = "static.time_stepped > 0"
+confidence = "0.6"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
+why = "It steps a variable of its own by the frame's time each time that it runs, and nothing found in this script changes that variable otherwise. Work the value out from the time instead, and only where it is drawn. Check that no animation and no other script sets it."
+guidance_id = &"guide.advisor.do_less_work"

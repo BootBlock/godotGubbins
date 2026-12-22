@@ -78,6 +78,9 @@ public:
 	~GubbinsBoard() override;
 
 	void _process(double p_delta) override;
+	/// Does a frame's work at `now_usec` (a `Time.get_ticks_usec` reading) for a frame that lasted `frame_usec`:
+	/// `_process` calls it, and a test calls it with times it chooses. Nothing while the board is not shown.
+	void work_at(int64_t now_usec, int64_t frame_usec);
 
 	/// Whether it is shown and working.
 	bool is_active() const { return active_; }

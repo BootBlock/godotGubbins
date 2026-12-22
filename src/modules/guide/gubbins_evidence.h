@@ -56,8 +56,13 @@ public:
 	void set_evidence_file(const godot::String &file) { evidence_file_ = file; }
 	godot::String get_evidence_file() const { return evidence_file_; }
 
-	/// Everything it holds as plain data, as a bundle's JSON writes it: an unmeasured value is null.
-	godot::Dictionary to_dictionary() const;
+	/// Everything it holds as plain data, as a bundle's JSON writes it: an unmeasured value is null. A native subclass
+	/// that holds more adds it here, so its bundle holds it too.
+	virtual godot::Dictionary to_dictionary() const;
+
+protected:
+	/// Fills it with `finding` and the running game's facts, as `gather` does: a subclass's own gathering starts here.
+	void gather_facts(const godot::Ref<GubbinsFinding> &finding);
 
 private:
 	godot::Ref<GubbinsFinding> finding_;

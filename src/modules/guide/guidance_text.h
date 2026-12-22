@@ -11,7 +11,10 @@ namespace gubbins {
 class GubbinsHost;
 
 /// The text of a guidance's parts as a prompt and the findings view both write them, every item through the host's
-/// `translate`, so the two never word a guidance differently.
+/// `translate`, so the two never word a guidance differently, and of a list both lay out alike.
+
+/// `items`, already in the host's language, one a line, each "- item" or, when `numbered`, "1. item"; empty for none.
+godot::String worded_list(const godot::PackedStringArray &items, bool numbered);
 
 /// What a list of guidance says when it has no item.
 inline constexpr const char *GUIDANCE_NONE = "None given.";

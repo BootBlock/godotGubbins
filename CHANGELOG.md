@@ -115,3 +115,30 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
     `GubbinsHost.motion` (System, Full or Reduced) sets how much they move. The findings view
     hangs real bullets in its guidance, keeps each metadata fact on one line and fits its list to
     its rows; the prompt preview groups its facts on a card. The icons are from Lucide (ISC).
+- A scope's notes (experimental): `GubbinsScope.begin_for(name, subject)`, `elements(count)`,
+  `end_with(result)` and `end_with_hash(result_hash)`, and their forms in the native helper, say what
+  a call worked on; the figures `scope.<name>.unseen`, `.unchanged`, `.elements` and `.scaling` read
+  them. Not held, each costs one branch past the engine's call. A span takes 40 bytes, and the new
+  fault `notes_overflowed` says that a frame had more notes than there is room for ([docs/capture.md](docs/capture.md)).
+- The advisor (experimental): which rewrite the hot path of a processor or physics finding needs. It
+  weighs doing less work, a script fix and C++, but no shader and no worker thread yet, from the
+  game's cost scopes and a reading of the GDScript source (`GubbinsAdvisor`, `GubbinsAdvice`,
+  `GubbinsStaticRead`). Its rules are data (`GubbinsRewriteRule`, packs in `gubbins/advisor/packs`).
+  The hot path is the scope with the most time of its own on the main thread. A call that may run code which the
+  script does not show is named as not read, and one that only shares the name of an engine method is
+  never counted as the engine's. A hot path whose source was not read, that calls such code, or that
+  lacks a figure which a note in the script would give is not known, never not worth it.
+  It states the steps to do first, why the other targets were not chosen and its sources, and says
+  that a gain is not yet measured while `GubbinsCalibration` holds no ratio: it ships empty. The
+  editor's script profiler is not a source, because a plugin cannot read it in Godot 4.8. The sample
+  project gains a scene for each kind of advice (`project/advisor/`). What the advisor costs a game is
+  not yet measured for this version ([docs/advisor.md](docs/advisor.md)).
+- Rewrite prompts: `GubbinsPromptTemplate.kind` (`KIND_FINDING`, `KIND_REWRITE`) with the placeholders
+  of a rewrite, and a shipped template for each target (`addons/gubbins/prompts/rewrite/`). The
+  findings view shows a finding's rewrite advice and gains **Copy rewrite prompt**
+  (`copy_rewrite_prompt`, `rewrite_prompt_copied`), through the same preview.
+  `GubbinsScriptedRewriteSource` gives a test or a tool's advice to the view.
+- The calibration pairs (`project/calibration/`): four shapes of work in GDScript and C++, checked in
+  CI to agree. None is timed yet. Their
+  C++ project is an example of an extension built on `GodotNative.cmake`
+  ([docs/building.md](docs/building.md)).

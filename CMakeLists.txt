@@ -100,10 +100,9 @@ godot_native_warnings(gubbins_guide_logic)
 
 # The capture module's logic that needs no engine (the cost scopes' intern table, the threads' places, each thread's
 # stack and ring, a
-# frame's totals and the figures' windows, a capture's record, its CSV, JSON and Chrome trace text, and the hitch
-# recorder's detection and log): a static
-# library of its own, over the core's (rolling statistics, the frame split), linked into the extension when the module
-# is built and always into the native tests.
+# frame's totals and the figures' windows, what a scope's calls noted, a capture's record, its CSV, JSON and Chrome
+# trace text, and the hitch recorder's detection and log): a static library of its own, over the core's (rolling
+# statistics, the frame split), linked into the extension when the module is built and always into the native tests.
 add_library(
     gubbins_capture_logic STATIC
     src/modules/capture/logic/capture_csv.cpp
@@ -117,15 +116,23 @@ add_library(
     src/modules/capture/logic/capture_trace.h
     src/modules/capture/logic/export_text.cpp
     src/modules/capture/logic/export_text.h
+    src/modules/capture/logic/frame_table.h
     src/modules/capture/logic/hitch_detector.cpp
     src/modules/capture/logic/hitch_detector.h
     src/modules/capture/logic/hitch_log.cpp
     src/modules/capture/logic/hitch_log.h
+    src/modules/capture/logic/own_time.h
+    src/modules/capture/logic/pending_watches.h
+    src/modules/capture/logic/scaling_fit.cpp
+    src/modules/capture/logic/scaling_fit.h
     src/modules/capture/logic/scope_names.h
+    src/modules/capture/logic/scope_notes.cpp
+    src/modules/capture/logic/scope_notes.h
     src/modules/capture/logic/scope_span.h
     src/modules/capture/logic/scope_totals.cpp
     src/modules/capture/logic/scope_totals.h
     src/modules/capture/logic/span_ring.h
+    src/modules/capture/logic/sum_window.h
     src/modules/capture/logic/thread_places.cpp
     src/modules/capture/logic/thread_places.h
     src/modules/capture/logic/thread_scopes.cpp
@@ -155,6 +162,39 @@ target_include_directories(gubbins_counters_logic PUBLIC src)
 target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_counters_logic LIBRARY)
 godot_native_warnings(gubbins_counters_logic)
+
+# The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, the static read of a
+# script with its marks, the metrics of a hot path, the calibration's entries and the rewrite rules' verdict): a static
+# library of its own, over the core's (value text) and the diagnose module's (the trigger language, overrides and load
+# problems), linked into the extension when the module is built and always into the native tests.
+add_library(
+    gubbins_advisor_logic STATIC
+    src/modules/advisor/logic/calibration.cpp
+    src/modules/advisor/logic/calibration.h
+    src/modules/advisor/logic/engine_api.cpp
+    src/modules/advisor/logic/engine_api.h
+    src/modules/advisor/logic/engine_api_table.inc
+    src/modules/advisor/logic/gdscript_names.cpp
+    src/modules/advisor/logic/gdscript_names.h
+    src/modules/advisor/logic/gdscript_reader.cpp
+    src/modules/advisor/logic/gdscript_reader.h
+    src/modules/advisor/logic/hot_path_metrics.cpp
+    src/modules/advisor/logic/hot_path_metrics.h
+    src/modules/advisor/logic/mark_proof.h
+    src/modules/advisor/logic/rewrite_target.h
+    src/modules/advisor/logic/script_facts.cpp
+    src/modules/advisor/logic/script_facts.h
+    src/modules/advisor/logic/sentence.cpp
+    src/modules/advisor/logic/sentence.h
+    src/modules/advisor/logic/static_read.cpp
+    src/modules/advisor/logic/static_read.h
+    src/modules/advisor/logic/verdict.cpp
+    src/modules/advisor/logic/verdict.h
+)
+target_include_directories(gubbins_advisor_logic PUBLIC src)
+target_link_libraries(gubbins_advisor_logic PUBLIC gubbins_logic gubbins_diagnose_logic)
+godot_native_cxx(gubbins_advisor_logic LIBRARY)
+godot_native_warnings(gubbins_advisor_logic)
 
 # The counters' reader of the platform: one file a platform, the only place its calls are made.
 if(WIN32)
@@ -319,6 +359,12 @@ gubbins_module(
         src/modules/guide/gubbins_prompt_preview.h
         src/modules/guide/gubbins_prompt_template.cpp
         src/modules/guide/gubbins_prompt_template.h
+        src/modules/guide/gubbins_rewrite_source.cpp
+        src/modules/guide/gubbins_rewrite_source.h
+        src/modules/guide/gubbins_scripted_rewrite_source.cpp
+        src/modules/guide/gubbins_scripted_rewrite_source.h
+        src/modules/guide/prompt_blocks.cpp
+        src/modules/guide/prompt_blocks.h
 )
 gubbins_module(
     capture
@@ -326,6 +372,8 @@ gubbins_module(
     LIBRARIES gubbins_capture_logic
     SOURCES
         addons/gubbins/include/gubbins_scope.hpp
+        src/modules/capture/canvas_look.cpp
+        src/modules/capture/canvas_look.h
         src/modules/capture/capture_counters.cpp
         src/modules/capture/capture_counters.h
         src/modules/capture/capture_module.cpp
@@ -343,12 +391,15 @@ gubbins_module(
         src/modules/capture/gubbins_scope.h
         src/modules/capture/hitch_figures.cpp
         src/modules/capture/hitch_figures.h
+        src/modules/capture/name_key.h
         src/modules/capture/scope_calls.h
         src/modules/capture/scope_figures.cpp
         src/modules/capture/scope_figures.h
         src/modules/capture/scope_helper_check.cpp
         src/modules/capture/scope_recorder.cpp
         src/modules/capture/scope_recorder.h
+        src/modules/capture/scope_sight.cpp
+        src/modules/capture/scope_sight.h
 )
 gubbins_module(
     counters
@@ -365,6 +416,36 @@ gubbins_module(
         src/modules/counters/gubbins_counters.cpp
         src/modules/counters/gubbins_counters.h
         src/modules/counters/platform/counters_platform.h
+)
+gubbins_module(
+    advisor
+    DEPENDS core diagnose guide
+    LIBRARIES gubbins_advisor_logic
+    SOURCES
+        src/modules/advisor/advisor_module.cpp
+        src/modules/advisor/advisor_settings.cpp
+        src/modules/advisor/advisor_settings.h
+        src/modules/advisor/gubbins_advice.cpp
+        src/modules/advisor/gubbins_advice.h
+        src/modules/advisor/gubbins_advisor.cpp
+        src/modules/advisor/gubbins_advisor.h
+        src/modules/advisor/gubbins_calibration.cpp
+        src/modules/advisor/gubbins_calibration.h
+        src/modules/advisor/gubbins_rewrite_evidence.cpp
+        src/modules/advisor/gubbins_rewrite_evidence.h
+        src/modules/advisor/gubbins_rewrite_prompt_builder.cpp
+        src/modules/advisor/gubbins_rewrite_prompt_builder.h
+        src/modules/advisor/gubbins_rewrite_rule.cpp
+        src/modules/advisor/gubbins_rewrite_rule.h
+        src/modules/advisor/gubbins_static_read.cpp
+        src/modules/advisor/gubbins_static_read.h
+        src/modules/advisor/hot_path_gauge.cpp
+        src/modules/advisor/hot_path_gauge.h
+        src/modules/advisor/rewrite_judge.cpp
+        src/modules/advisor/rewrite_judge.h
+        src/modules/advisor/scope_site_index.cpp
+        src/modules/advisor/scope_site_index.h
+        src/modules/advisor/sentence_text.h
 )
 gubbins_write_module_list()
 
