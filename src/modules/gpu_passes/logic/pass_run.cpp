@@ -32,18 +32,29 @@ void PassRun::start(std::size_t frames, std::size_t warm_up) {
 	frame_ms_.reserve(frames);
 }
 
-bool PassRun::add(const PassTable &table, std::uint64_t number, std::size_t marks) {
+bool PassRun::advance(std::uint64_t number) {
 	if (full() || (last_number_.has_value() && number <= *last_number_)) {
 		return false;
 	}
 	const std::uint64_t passed_over = last_number_.has_value() ? number - *last_number_ - 1 : 0;
 	last_number_ = number;
+	// A gap before the run's first frame lies in the warm-up.
+	missed_ += rows_ > 0 ? passed_over : 0;
+	return true;
+}
+
+bool PassRun::leave_out(std::uint64_t number) {
+	return advance(number);
+}
+
+bool PassRun::add(const PassTable &table, std::uint64_t number, std::size_t marks) {
+	if (!advance(number)) {
+		return false;
+	}
 	if (warm_up_left_ > 0) {
 		--warm_up_left_;
 		return true;
 	}
-	// A gap before the run's first frame lies in the warm-up.
-	missed_ += rows_ > 0 ? passed_over : 0;
 	most_marks_ = std::max(most_marks_, marks);
 	renderer_rows_ += table.has_renderer_marks() ? 1 : 0;
 	const std::optional<std::uint64_t> frame = table.frame_nsec();

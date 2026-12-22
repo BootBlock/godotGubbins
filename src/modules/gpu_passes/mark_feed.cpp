@@ -6,6 +6,7 @@
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
+#include "core/logic/headset_state.h"
 #include "core/text.h"
 
 namespace gubbins::gpu_passes {
@@ -15,6 +16,8 @@ namespace {
 const char *const SIGNAL_PRE_DRAW = "frame_pre_draw";
 /// The engine's profiler of its own passes, which turns their marks on.
 const char *const VISUAL_PROFILER = "visual";
+/// The feed's second mark, in a frame drawn while a headset is not in use.
+const char *const UNUSED_MARK = "gubbins headset unused";
 
 /// The feed's own mark for its start number `start`.
 godot::String own_mark_of(std::uint64_t start) {
@@ -126,8 +129,9 @@ void MarkFeed::frame_drawn() {
 	// Asked before the frame draws: the device has moved to this frame's place and read back what that place held, so
 	// each frame drawn gives its marks once.
 	asked_ = true;
-	godot::RenderingServer::get_singleton()->call_on_render_thread(
-			callable_mp_static(&MarkFeed::read_on_render_thread));
+	godot::RenderingServer::get_singleton()->call_on_render_thread(logic::headset_unused() ?
+					callable_mp_static(&MarkFeed::read_unused_on_render_thread) :
+					callable_mp_static(&MarkFeed::read_on_render_thread));
 	while (!held_.empty() && queue_.pop(frame_)) {
 		if (!take_own_mark(frame_)) {
 			if (++lost_ == LOST_IN_A_ROW) {
@@ -149,8 +153,13 @@ bool MarkFeed::take_own_mark(GpuFrame &frame) const {
 	if (own == frame.names.end()) {
 		return false;
 	}
-	frame.gpu_nsec.erase(frame.gpu_nsec.begin() + (own - frame.names.begin()));
-	frame.names.erase(own);
+	// The second mark, where there is one, is written right after the first.
+	const auto after = own + 1;
+	frame.measured = after == frame.names.end() || *after != UNUSED_MARK;
+	const auto last = frame.measured ? after : after + 1;
+	const auto first_time = frame.gpu_nsec.begin() + (own - frame.names.begin());
+	frame.gpu_nsec.erase(first_time, first_time + (last - own));
+	frame.names.erase(own, last);
 	return true;
 }
 
@@ -173,6 +182,11 @@ void MarkFeed::read_on_render_thread() {
 		feed.written_mark_ = own_mark_of(start);
 	}
 	device.capture_timestamp(feed.written_mark_);
+}
+
+void MarkFeed::read_unused_on_render_thread() {
+	read_on_render_thread();
+	shared().device_->capture_timestamp(UNUSED_MARK);
 }
 
 bool MarkFeed::settle(const GpuFrame &frame) {

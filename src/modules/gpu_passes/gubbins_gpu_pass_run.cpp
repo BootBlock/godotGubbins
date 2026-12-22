@@ -105,6 +105,9 @@ bool GubbinsGpuPassRun::add_frame(
 }
 
 bool GubbinsGpuPassRun::take(const gpu_passes::GpuFrame &frame) {
+	if (!frame.measured) {
+		return measured_.run.leave_out(frame.number);
+	}
 	reader_.read(frame);
 	const bool taken = measured_.run.add(reader_.table(), frame.number, frame.names.size());
 	if (measured_.run.full()) {

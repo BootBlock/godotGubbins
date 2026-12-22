@@ -20,6 +20,8 @@ struct GpuFrame {
 	/// The feed's own number of it: one more for each frame drawn, so a gap is a frame whose marks were lost. The
 	/// engine's number does not serve: it is the main thread's count, which the render thread may meet twice or miss.
 	std::uint64_t number = 0;
+	/// Whether it is a measure of the game: not where it was drawn while a headset is not in use.
+	bool measured = true;
 	std::vector<godot::String> names;
 	std::vector<std::uint64_t> gpu_nsec;
 };
@@ -55,6 +57,8 @@ private:
 /// It writes a mark of its own as each frame begins, new for each time the feed starts, and takes it out again before it
 /// tells the frame. A frame without it was drawn before the feed started, or lost its marks to a read back from the GPU
 /// (the engine starts the frame's marks again there): neither is told, and the second leaves a gap in the numbers.
+/// A frame drawn while a headset is not in use gets a second mark, so what is read back later still says so
+/// (`GpuFrame::measured`).
 ///
 /// The renderer marks its own passes only while the engine profiles the GPU. Where it does not, and a debugger is
 /// active, the feed turns the engine's visual profiler on until its last listener lets go; it tells no frame until
@@ -87,9 +91,12 @@ private:
 	static constexpr int SETTLING_FRAMES = 16;
 
 	static void on_pre_draw();
+	/// The render thread's, for a frame that is a measure of the game and for one that is not: a function each, so that
+	/// the state goes with the call and binds nothing.
 	static void read_on_render_thread();
+	static void read_unused_on_render_thread();
 	void frame_drawn();
-	/// Takes the feed's own mark out of `frame`; false where it has none.
+	/// Takes the feed's own marks out of `frame` and sets whether it is measured; false where it has none.
 	bool take_own_mark(GpuFrame &frame) const;
 	/// Whether the renderer's marks are there or known not to come, from the frame just read.
 	bool settle(const GpuFrame &frame);

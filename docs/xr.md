@@ -78,7 +78,8 @@ the headset's interval is shorter than the project's `frame_ms`, each part of th
 
 While a dashboard is open or the headset is off the head, the game's frames say nothing about the
 game. Such a frame stays in a capture and on a graph. It is left out of the sampler's statistics, of
-"Bound by" and of a benchmark's run. The hitch recorder judges no hitch by it, and no headset figure
+"Bound by" and of a benchmark's run. A GPU pass run leaves it out too, warm-up included, so such a run
+waits until the headset is in use again or `stop()` ends it. The hitch recorder judges no hitch by it, and no headset figure
 counts it. Diagnose neither raises nor resolves a finding.
 
 ## The session and the foveation
