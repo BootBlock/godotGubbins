@@ -40,6 +40,12 @@ bool same_cost(double first, double second) {
 	return first == second || (std::isnan(first) && std::isnan(second));
 }
 
+/// Whether a headset's session runs without the player's focus, so what the game does now is no measure of it.
+bool headset_unused() {
+	const HeadsetLink *headset = headset_link();
+	return headset != nullptr && headset->out_of_focus();
+}
+
 } // namespace
 
 void GubbinsDiagnosis::_bind_methods() {
@@ -152,7 +158,10 @@ void GubbinsDiagnosis::on_host_changed() {
 void GubbinsDiagnosis::on_frame() {
 	const int64_t now = now_usec();
 	ensure_loaded();
-	feed().tick(now);
+	if (!headset_unused()) {
+		// No sample taken now is a measure of the game either.
+		feed().tick(now);
+	}
 	if (schedule_.due(now)) {
 		evaluate(now);
 	}
@@ -293,14 +302,14 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	if (window_start_usec_ < 0) {
 		window_start_usec_ = now - INTERVAL_USEC;
 	}
-	const HeadsetLink *headset = headset_link();
-	if (headset != nullptr && headset->out_of_focus()) {
-		// What the game does while nobody wears the headset raises nothing and resolves nothing.
+	MetricFeed &metrics = feed();
+	metrics.read(values_, now);
+	if (headset_unused()) {
+		// What the game does while nobody wears the headset raises nothing and resolves nothing. The read above ends the
+		// metrics' window too, so none of it reaches the first evaluation after.
 		window_start_usec_ = now;
 		return;
 	}
-	MetricFeed &metrics = feed();
-	metrics.read(values_, now);
 	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
 	window_start_usec_ = now;
 	// The state changes first, then the signals, so a listener that reloads or lets go finds it whole.

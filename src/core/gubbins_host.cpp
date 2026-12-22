@@ -12,6 +12,7 @@
 #include "core/changed_signal.h"
 #include "core/headset_link.h"
 #include "core/load_resource.h"
+#include "core/logic/frame_budget.h"
 #include "core/logic/frame_cap.h"
 #include "core/text.h"
 
@@ -116,13 +117,15 @@ double GubbinsHost::budget(const godot::StringName &figure, const godot::StringN
 	if (GDVIRTUAL_CALL(_budget, figure, tier, result)) {
 		return result;
 	}
-	// A headset's refresh is the frame's budget while its session runs.
-	const double interval_ms = headset_interval_ms();
-	if (interval_ms > 0.0 && figure == godot::StringName("frame_ms")) {
-		return interval_ms;
-	}
 	const godot::Ref<GubbinsBudget> budgets = get_budgets();
-	return budgets.is_valid() ? budgets->get_budget(figure, tier) : std::numeric_limits<double>::quiet_NaN();
+	const auto limit_of = [&](const godot::StringName &name) {
+		return budgets.is_valid() ? budgets->get_budget(name, tier) : std::numeric_limits<double>::quiet_NaN();
+	};
+	const double limit = limit_of(figure);
+	// While a headset's session runs, its refresh is the frame's budget, and the frame's parts follow it.
+	const double interval_ms = headset_interval_ms();
+	return interval_ms > 0.0 ? logic::headset_budget(utf8_of(godot::String(figure)), limit, limit_of("frame_ms"), interval_ms) :
+							   limit;
 }
 
 GubbinsBudget::Band GubbinsHost::band_of(const godot::StringName &figure, double value, bool higher_is_worse) const {

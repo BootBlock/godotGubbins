@@ -69,14 +69,16 @@ rule holds a figure now.
 ## The budget and the cap
 
 While a session runs, `GubbinsHost.budget("frame_ms", …)` and `frame_cap_ms()` give the headset's
-interval, and "Bound by" names the headset as what holds the frame. A game's own `_budget`,
+interval, and "Bound by" names the headset as what holds the frame. The budget of `fps` follows it. Where
+the headset's interval is shorter than the project's `frame_ms`, each part of the frame (`gpu_ms`,
+`work_ms` and the others) keeps its share of the frame. A game's own `_budget`,
 `_frame_cap_ms` and `_frame_cap_name` still win. The host emits `changed` when the interval changes.
 
 ## A session without focus
 
 While a dashboard is open or the headset is off the head, the game's frames say nothing about the
-game. Such a frame stays in a capture and on a graph. It is left out of the sampler's statistics, the
-hitch recorder judges no hitch by it, no headset figure counts it, and Diagnose neither raises nor
+game. Such a frame stays in a capture and on a graph. It is left out of the sampler's statistics, of
+"Bound by" and of a benchmark's run, the hitch recorder judges no hitch by it, no headset figure counts it, and Diagnose neither raises nor
 resolves a finding.
 
 ## The session and the foveation
@@ -98,6 +100,14 @@ source and are not yet confirmed on a headset:
 - On Direct3D 12 the engine does not ask the runtime for foveation. Only Godot's own pattern applies.
 - Compatibility takes the runtime's foveation without `vrs_mode`, and has no pattern of its own.
 - Forward+ does not take the runtime's density map, so the runtime's foveation may not apply there.
+
+## A warning from the engine
+
+The first time a headset frame is read, Godot 4.8 prints "OpenXR: Next frame timing called, verify this
+is intended." once. XR causes it: `xr.period`, and the interval where the runtime reports no refresh
+rate, come from that call, and the engine offers no other. The warning does not mean that your game has
+a fault. The engine prints it once in each run, so it does not appear again if your own code makes the
+same call.
 
 ## Its cost
 

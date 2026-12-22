@@ -19,6 +19,7 @@ add_executable(
     test_counter_reading.cpp
     test_cpu_share.cpp
     test_fixed_ring.cpp
+    test_frame_budget.cpp
     test_frame_cap.cpp
     test_frame_queue.cpp
     test_frame_split.cpp
@@ -30,6 +31,7 @@ add_executable(
     test_hitch_log.cpp
     test_id_set.cpp
     test_listener_list.cpp
+    test_measured_frame.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
     test_part_figures.cpp

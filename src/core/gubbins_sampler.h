@@ -14,6 +14,7 @@
 #include "core/logic/frame_split.h"
 #include "core/logic/frame_totals.h"
 #include "core/logic/listener_list.h"
+#include "core/logic/measured_frame.h"
 #include "core/logic/part_figures.h"
 #include "core/logic/rolling_stats.h"
 
@@ -93,7 +94,7 @@ public:
 	/// The part's history, oldest first; a new array each call, so a reader calls it at its own rate.
 	godot::PackedFloat32Array get_history(Part part) const;
 
-	/// Adds every frame's `part` to `run` until it is detached (a benchmark, a fly-through, a runtime guard).
+	/// Adds every measured frame's `part` to `run` until it is detached (a benchmark, a fly-through, a runtime guard).
 	void attach_run(Part part, const godot::Ref<GubbinsRunStats> &run);
 	void detach_run(const godot::Ref<GubbinsRunStats> &run);
 
@@ -114,8 +115,13 @@ public:
 	const logic::RollingStats &rolling(Part part) const { return figures(part).rolling; }
 	const logic::FixedRing &history(Part part) const { return figures(part).history; }
 	const logic::FrameParts &last() const { return split_.last(); }
-	/// The running totals of every frame it has timed since it was made (never cleared), from which a reader takes the
-	/// means of the frames since a mark of its own (`logic::FrameTotals::means_since`).
+	/// The number of the frame timed last, from 1: it counts every frame since the sampler was made and is never cleared.
+	std::int64_t frame_number() const { return frame_number_; }
+	/// Whether the last frame is a measure of the game: one drawn while a headset is not in use is timed, numbered and kept
+	/// on the graph, and left out of every figure, total and run.
+	bool last_measured() const { return last_measured_; }
+	/// The running totals of the measured frames since it was made (never cleared), from which a reader takes the means of
+	/// the frames since a mark of its own (`logic::FrameTotals::means_since`).
 	const logic::FrameTotals &totals() const { return totals_; }
 
 private:
@@ -154,6 +160,9 @@ private:
 	godot::ObjectID tree_id_;
 	bool running_ = false;
 	int64_t frames_timed_ = 0;
+	std::int64_t frame_number_ = 0;
+	logic::MeasuredFrame measured_;
+	bool last_measured_ = true;
 };
 
 } // namespace gubbins

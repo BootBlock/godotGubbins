@@ -131,6 +131,10 @@ void GubbinsSampler::on_post_draw() {
 
 void GubbinsSampler::mark(Mark kind, int64_t usec) {
 	ERR_FAIL_INDEX(static_cast<int>(kind), 4);
+	if (kind == MARK_PROCESS) {
+		const HeadsetLink *headset = headset_link();
+		last_measured_ = measured_.turn(headset == nullptr || !headset->out_of_focus());
+	}
 	if (split_.mark(static_cast<logic::FrameSplit::Mark>(kind), usec)) {
 		record(split_.last());
 		tell_listeners();
@@ -139,16 +143,16 @@ void GubbinsSampler::mark(Mark kind, int64_t usec) {
 }
 
 void GubbinsSampler::record(const logic::FrameParts &frame) {
-	// A frame drawn while the headset is not in use stays in the history, and is no measure of the game's.
-	const HeadsetLink *headset = headset_link();
-	const bool measured = headset == nullptr || !headset->out_of_focus();
 	for (std::size_t index = 0; index < parts_.size(); ++index) {
-		parts_[index].push(static_cast<float>(part_of(frame, static_cast<Part>(index))), measured);
+		parts_[index].push(static_cast<float>(part_of(frame, static_cast<Part>(index))), last_measured_);
 	}
-	for (const AttachedRun &attached : runs_) {
-		attached.run->run().add(static_cast<float>(part_of(frame, attached.part)));
+	if (last_measured_) {
+		for (const AttachedRun &attached : runs_) {
+			attached.run->run().add(static_cast<float>(part_of(frame, attached.part)));
+		}
+		totals_.add(frame);
 	}
-	totals_.add(frame);
+	++frame_number_;
 	++frames_timed_;
 }
 

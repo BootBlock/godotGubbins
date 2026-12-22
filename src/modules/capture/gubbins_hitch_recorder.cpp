@@ -11,7 +11,6 @@
 #include "core/gubbins_host.h"
 #include "core/gubbins_modules.h"
 #include "core/gubbins_probes.h"
-#include "core/headset_link.h"
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
@@ -146,11 +145,9 @@ void GubbinsHitchRecorder::Sink::scope_span(const capture::ScopeSpan &span, std:
 void GubbinsHitchRecorder::Sink::scope_frame(
 		const logic::FrameParts &frame, const logic::FrameMarks &marks, const capture::ScopeTotals &totals) {
 	GubbinsHitchRecorder &owner = *recorder_;
-	const HeadsetLink *headset = headset_link();
-	const bool judged = headset == nullptr || !headset->out_of_focus();
 	// The sampler tells its listeners after it counts the frame, so its count is this frame's number.
 	const capture::HitchLog::Closed closed = owner.log_->add_frame(
-			frame, marks, owner.counters_.read(), totals, owner.sampler_->totals().frames, judged);
+			frame, marks, owner.counters_.read(), totals, owner.sampler_->frame_number(), owner.sampler_->last_measured());
 	if (closed.opened) {
 		owner.scene_of(owner.log_->opened()) = current_scene_path();
 	}

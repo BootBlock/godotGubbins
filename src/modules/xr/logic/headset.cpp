@@ -97,7 +97,12 @@ std::uint64_t Headset::wait_ends(WaitResult result) {
 		interval_.offer_period(result.period_ns);
 		settling_ -= settling_ > 0 ? 1 : 0;
 	}
-	return held() ? log_.wait_ends(result, interval_.nanoseconds()) : 0;
+	if (!held()) {
+		return 0;
+	}
+	// Each frame, for the queue has room for a few frames and a reader may sum them once a second.
+	take_submissions();
+	return log_.wait_ends(result, interval_.nanoseconds());
 }
 
 bool Headset::take_interval_change() {
@@ -107,11 +112,15 @@ bool Headset::take_interval_change() {
 	return changed;
 }
 
-FrameSummary Headset::summarise(std::int64_t now_usec) {
+void Headset::take_submissions() {
 	SubmitTime time;
 	while (submits_.pop(time)) {
 		log_.submitted(time);
 	}
+}
+
+FrameSummary Headset::summarise(std::int64_t now_usec) {
+	take_submissions();
 	return log_.summarise(now_usec, SPAN_USEC);
 }
 

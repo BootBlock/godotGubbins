@@ -106,6 +106,8 @@ public:
 
 private:
 	void settle();
+	/// Gives every submission that came to its frame.
+	void take_submissions();
 
 	LoadState load_ = LoadState::MODULE_OFF;
 	SessionState state_ = SessionState::NONE;

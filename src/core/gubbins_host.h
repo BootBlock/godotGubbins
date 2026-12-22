@@ -77,7 +77,8 @@ public:
 
 	/// The budget of `figure` (such as `frame_ms`) at the graphics tier `tier`, or NAN for none. Default: the host's
 	/// `budgets`, which the default host reads from `DEFAULT_BUDGETS_PATH` at its first ask; while a
-	/// headset's session runs, the budget of `frame_ms` is the headset's refresh interval.
+	/// headset's session runs, the budget of `frame_ms` is the headset's refresh interval, and those of `fps` and of the
+	/// frame's parts follow it (`logic::headset_budget`).
 	double budget(const godot::StringName &figure, const godot::StringName &tier) const;
 
 	/// The graphics tier in force, the key of `budget`. Default: `default`.

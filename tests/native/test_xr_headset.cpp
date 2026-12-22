@@ -1,7 +1,7 @@
 // Pins the headset's state, its figures and their reasons. The regressions each catches: frames recorded while no reader
 // holds the headset; a budget taken from a session that ended, or its change told at every frame; a runtime with no
 // refresh rate whose interval is never found, or searched for ever; a figure that shows a number where it knows none, or
-// the wrong reason; an old hold's frames in a new hold's figures; and foveation said to apply where the engine drops it.
+// the wrong reason; submissions lost between two readings; an old hold's frames in a new hold's figures; and foveation said to apply where the engine drops it.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -136,6 +136,20 @@ TEST_CASE("each figure has its value, or its own reason for none") {
 	headset.session(SessionState::VISIBLE, 90.0);
 	CHECK(headset.read(FigureId::WAIT, summary).reason == Reason::NOT_FOCUSED);
 	CHECK(headset.read(FigureId::REFRESH, summary).available());
+}
+
+TEST_CASE("every submission of a second counts, however seldom the figures are read") {
+	Headset headset;
+	start(headset, 90.0);
+	headset.hold();
+	constexpr std::int64_t FRAMES = 60;
+	static_assert(FRAMES > static_cast<std::int64_t>(SubmitQueue::ROOM));
+	for (std::int64_t frame = 0; frame < FRAMES; ++frame) {
+		// The first half is slow: a mean of the newest frames alone would hide it.
+		headset.submits().push({ give_frame(headset, frame), frame < FRAMES / 2 ? 20'000 : 4'000 });
+	}
+	const FrameSummary summary = headset.summarise(time_of(FRAMES - 1));
+	CHECK(headset.read(FigureId::RENDER_SUBMIT, summary).value == doctest::Approx(12.0));
 }
 
 TEST_CASE("a runtime that converts no times gives no lead") {
