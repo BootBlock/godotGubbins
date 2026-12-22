@@ -6,6 +6,7 @@
 
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/json.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 
 #include "core/gubbins_host.h"
@@ -123,13 +124,47 @@ godot::String table_text(const godot::String &text) {
 	return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ");
 }
 
+godot::Variant redacted(const godot::Variant &value, GubbinsRedactor &redactor, const godot::String &key) {
+	switch (value.get_type()) {
+		case godot::Variant::NIL:
+		case godot::Variant::BOOL:
+			return value;
+		case godot::Variant::DICTIONARY: {
+			const godot::Dictionary fields = value;
+			const godot::Array keys = fields.keys();
+			godot::Dictionary out;
+			for (int64_t index = 0; index < keys.size(); ++index) {
+				out[keys[index]] = redacted(fields[keys[index]], redactor, godot::String(keys[index]));
+			}
+			return out;
+		}
+		case godot::Variant::ARRAY: {
+			const godot::Array items = value;
+			godot::Array out;
+			for (int64_t index = 0; index < items.size(); ++index) {
+				out.push_back(redacted(items[index], redactor, key));
+			}
+			return out;
+		}
+		default:
+			break;
+	}
+	const bool text = value.get_type() == godot::Variant::STRING;
+	const godot::String clean = text ? redactor.redact(value) : godot::JSON::stringify(value);
+	// The redactor knows a secret by the name before it.
+	if (!key.is_empty() && !clean.is_empty() && !redactor.redact(key + ": " + clean).ends_with(clean)) {
+		return "<token>";
+	}
+	return text ? godot::Variant(clean) : value;
+}
+
 godot::Error write_text(const godot::String &path, const godot::String &text) {
 	const godot::Error made = godot::DirAccess::make_dir_recursive_absolute(path.get_base_dir());
 	ERR_FAIL_COND_V_MSG(made != godot::OK, made, "GubbinsBenchmark: the folder of " + path + " could not be made.");
 	const godot::Ref<godot::FileAccess> file = godot::FileAccess::open(path, godot::FileAccess::WRITE);
 	ERR_FAIL_COND_V_MSG(file.is_null(), godot::FileAccess::get_open_error(),
 			"GubbinsBenchmark: " + path + " could not be written.");
-	const bool stored = file->store_string(GubbinsRedactor::for_this_game()->redact(text));
+	const bool stored = file->store_string(text);
 	file->close();
 	ERR_FAIL_COND_V_MSG(!stored, godot::ERR_FILE_CANT_WRITE, "GubbinsBenchmark: " + path + " could not be written.");
 	return godot::OK;

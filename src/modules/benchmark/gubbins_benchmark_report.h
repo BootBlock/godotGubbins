@@ -10,6 +10,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include "core/baseline_list.h"
+#include "core/gubbins_redactor.h"
 #include "modules/benchmark/gubbins_benchmark.h"
 #include "modules/benchmark/logic/judgement.h"
 
@@ -27,8 +28,10 @@ protected:
 	static void _bind_methods();
 
 public:
-	/// An empty report of `benchmark`, with its limits; null, with an error, for one at fault.
-	static godot::Ref<GubbinsBenchmarkReport> make(const godot::Ref<GubbinsBenchmark> &benchmark);
+	/// An empty report of `benchmark` for runs of `conditions` (all of them where empty), with the limits that hold for
+	/// those; null, with an error, for a benchmark at fault or a condition it does not have.
+	static godot::Ref<GubbinsBenchmarkReport> make(
+			const godot::Ref<GubbinsBenchmark> &benchmark, const godot::PackedStringArray &conditions);
 	/// The report or baseline at `path`; null, with an error, where there is none or it is of another form.
 	static godot::Ref<GubbinsBenchmarkReport> load(const godot::String &path);
 	/// The baseline `name` of the project's folder of them (`gubbins/benchmark/baselines`); null where there is none.
@@ -38,12 +41,12 @@ public:
 	/// The path of the baseline `name`, whether or not there is one; empty for a name that no file can have.
 	static godot::String get_baseline_path(const godot::String &name);
 
-	/// Adds `run` as part of the round `round` (from 1): the runs of one round are compared with each other. False, with
+	/// Adds `run`, the texts it ran under redacted as an evidence bundle's are, as part of the round `round` (from 1): the runs of one round are compared with each other. False, with
 	/// an error, for a run of another form or benchmark, and for a second run of one condition in one round.
 	bool add_run(const godot::Dictionary &run, int64_t round);
 
 	/// What the caller calls the version of the game it measured; the suite never asks for it. A whole commit hash is
-	/// kept as its first 12 digits.
+	/// kept as its first 12 digits, any other text is redacted.
 	void set_commit(const godot::String &commit);
 	godot::String get_commit() const { return data_.get("commit", godot::String()); }
 	/// The baseline's name, empty for a report that is not one.
@@ -65,7 +68,7 @@ public:
 	godot::String to_json() const;
 	/// The limits, or with none each condition's frame, as a Markdown table.
 	godot::String to_markdown() const;
-	/// Writes the JSON to `path`, redacted as an evidence bundle is.
+	/// Writes the JSON to `path`.
 	godot::Error save(const godot::String &path) const;
 	/// Writes it as the baseline `name`, in place of the last of that name. An error for a report with no runs.
 	godot::Error save_baseline(const godot::String &name) const;
@@ -74,7 +77,7 @@ public:
 	static std::vector<BaselineNote> read_baselines();
 
 	/// Native: a statistic of a figure over the runs of `condition`, one value a run in the order of the rounds, or why
-	/// there are none.
+	/// there are none. A scope or a GPU pass that another run of the report has cost 0 in a run that it is not in.
 	benchmark::RunValues values_of(
 			const godot::String &condition, const godot::String &figure, const godot::String &statistic) const;
 	/// Native: the rounds of `condition`, in the order of its values.
@@ -91,11 +94,16 @@ public:
 private:
 	benchmark::Verdict verdict() const;
 	benchmark::LimitJudgement judgement_of(const godot::Dictionary &limit) const;
+	/// `figure` of the first run that has it, or an empty dictionary.
+	godot::Dictionary first_entry(const godot::String &figure) const;
+	/// The redactor of this game, made at its first use.
+	GubbinsRedactor &redactor();
 	/// The runs of `condition`, in the order of their rounds.
 	godot::Array runs_of(const godot::String &condition) const;
 
 	/// The report as it is written, but for what is judged from it.
 	godot::Dictionary data_;
+	godot::Ref<GubbinsRedactor> redactor_;
 };
 
 } // namespace gubbins

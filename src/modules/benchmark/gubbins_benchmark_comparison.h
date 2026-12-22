@@ -44,6 +44,9 @@ public:
 	godot::Array get_comparisons() const { return data_["comparisons"]; }
 	/// Whether a figure is higher, for a script that must fail when a change costs more.
 	bool has_higher() const { return has_verdict("higher"); }
+	/// The rounds that conditions compared round by round need, so that a change in one of as many figures as this
+	/// compares can stand the correction for their count: 6 to 30.
+	int64_t get_rounds_needed() const;
 	/// 1 where a figure is higher, else 2 where one has no result, else 0.
 	int64_t get_exit_code() const;
 
@@ -52,7 +55,7 @@ public:
 	/// A short table for each pair: the figures that changed or have no result, and how many did not change. With `all`,
 	/// every figure.
 	godot::String to_markdown(bool all) const;
-	/// Writes the JSON to `path`, redacted as an evidence bundle is.
+	/// Writes the JSON to `path`.
 	godot::Error save(const godot::String &path) const;
 
 private:

@@ -41,6 +41,9 @@ double rank_sum_p(std::span<const double> before, std::span<const double> after)
 /// The least p value the tests can give: for `rounds` paired rounds, and for two sets of runs.
 double least_signed_rank_p(std::size_t rounds);
 double least_rank_sum_p(std::size_t before, std::size_t after);
+/// The fewest paired rounds that can show a change in one of `tests` figures after Holm's correction, `MAX_RUNS` at
+/// most.
+std::size_t rounds_for(std::size_t tests);
 
 /// Holm's correction of `p_values` for their count, each in its own place: a value at or under `SIGNIFICANCE` is a
 /// change even though so many figures were looked at.

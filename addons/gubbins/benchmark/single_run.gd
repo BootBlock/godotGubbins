@@ -30,8 +30,10 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 		var found := benchmark.find_condition(condition)
 		var options: Dictionary = found.options.duplicate(true) if found != null else {}
 		var said: Variant = await starter.call(&"start", tree, recorder, options)
-		if said is Dictionary:
-			recorder.host_settings = said
+		# A script error ends the method with null, and the work it did not start must not be measured.
+		if said is not Dictionary:
+			return _fail("the starter's start method did not return a Dictionary")
+		recorder.host_settings = said
 	if not recorder.record(benchmark, condition):
 		return _fail("the run did not start. Turn the benchmark module on")
 	var measured: Dictionary = await recorder.finished

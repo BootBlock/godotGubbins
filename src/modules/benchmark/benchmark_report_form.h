@@ -11,6 +11,7 @@
 namespace gubbins {
 
 class GubbinsHost;
+class GubbinsRedactor;
 
 } // namespace gubbins
 
@@ -52,8 +53,11 @@ godot::String cell(const godot::Dictionary &fields, const char *key, const godot
 /// `text` as a cell of a Markdown table: on one line, and with no bar that would end the cell.
 godot::String table_text(const godot::String &text);
 
-/// Writes `text`, redacted as an evidence bundle is, to `path`, whose folder is made. An error, printed, where it
-/// cannot.
+/// `value`, as JSON gives it, with each text in it redacted as an evidence bundle is, and each value whose key names a
+/// secret taken out. The keys stay: two reports are compared by them, and the redactor's words depend on the machine.
+godot::Variant redacted(const godot::Variant &value, GubbinsRedactor &redactor, const godot::String &key = {});
+
+/// Writes `text` to `path`, whose folder is made. An error, printed, where it cannot.
 godot::Error write_text(const godot::String &path, const godot::String &text);
 
 } // namespace gubbins::benchmark_form

@@ -1,5 +1,6 @@
 #include "modules/benchmark/gubbins_benchmark.h"
 
+#include <godot_cpp/classes/resource_uid.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 #include "modules/gpu_passes/gubbins_gpu_pass_run.h"
@@ -13,6 +14,20 @@ static_assert(static_cast<int>(benchmark::RunStatistic::P99) == GubbinsBenchmark
 static_assert(static_cast<int>(benchmark::RunStatistic::WORST) == GubbinsBenchmarkLimit::STATISTIC_WORST);
 static_assert(static_cast<int>(benchmark::RunStatistic::LOW_1) == GubbinsBenchmarkLimit::STATISTIC_LOW_1);
 static_assert(static_cast<int>(benchmark::RunStatistic::LOW_01) == GubbinsBenchmarkLimit::STATISTIC_LOW_01);
+
+namespace {
+
+/// The `res://` path of a scene named by its `uid://`, which is how a finding names it; any other name as it is.
+godot::String scene_path(const godot::String &scene) {
+	if (!scene.begins_with("uid://")) {
+		return scene;
+	}
+	godot::ResourceUID *ids = godot::ResourceUID::get_singleton();
+	const int64_t id = ids->text_to_id(scene);
+	return id != godot::ResourceUID::INVALID_ID && ids->has_id(id) ? ids->get_id_path(id) : scene;
+}
+
+} // namespace
 
 void GubbinsBenchmarkCondition::_bind_methods() {
 	using godot::ClassDB;
@@ -190,7 +205,7 @@ godot::Dictionary GubbinsBenchmark::to_dictionary() const {
 	godot::Dictionary fields;
 	fields["id"] = id_;
 	fields["version"] = version_;
-	fields["scene"] = scene_;
+	fields["scene"] = scene_path(scene_);
 	fields["warm_up"] = warm_up_;
 	fields["frames"] = frames_;
 	fields["random_seed"] = random_seed_;

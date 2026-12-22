@@ -40,8 +40,9 @@ func start(tree: SceneTree, run: GubbinsBenchmarkRun, options: Dictionary) -> Di
 	return {"quality": options["quality"]}
 ```
 
-It may await. The run starts when it returns. The dictionary it returns is written in the report, and
-is compared with the one of a baseline. A starter that extends `Node` is added to the tree. To measure
+It may await. The run starts when it returns. The dictionary it returns, which may be empty, is written
+in the report, and is compared with the one of a baseline. A starter that returns no dictionary, or that
+a script error stops, ends the script with exit code 3. A starter that extends `Node` is added to the tree. To measure
 something of your own, call `run.add_sample("name", value, "ms")` on the main thread: the figure is
 `host.name`.
 
@@ -62,7 +63,8 @@ and the `conditions` it holds for (all of them when empty).
 | `draw_calls`, `nodes`, `video_memory`... | The benchmark's `figures`. |
 | `host.<name>` | Your own samples. |
 
-A scope or a pass that did not run in a frame has 0 for that frame.
+A scope or a pass that did not run in a frame has 0 for that frame. One that did not run at all in a run,
+but did in another run of the report, has 0 for that run.
 
 ## Run it
 
@@ -75,8 +77,8 @@ falls on each of them. Close other programs, and do not use the machine while it
 
 | Argument | What it does |
 |---|---|
-| `--runs=<count>` | The runs of each condition: 9 by default, 30 at most. Fewer than 6 give no verdict. |
-| `--conditions=<id>,<id>` | Runs only these conditions. |
+| `--runs=<count>` | The runs of each condition: 9 by default, 30 at most. Fewer than 6 give no verdict. Without it, `--base` does as many more as the count of the figures needs. |
+| `--conditions=<id>,<id>` | Runs only these conditions, and judges only their limits. |
 | `--windowed-runs` | Gives each run a window although the script has none. |
 | `--commit=<text>` | Writes the version of your game in the report. |
 | `--report=<file>` | Where to write the JSON (`user://gubbins/benchmark/<id>.json` by default). |
@@ -119,9 +121,11 @@ each run and leaves the samples out, so it is small enough to keep under version
 
 A baseline is good only for the machine and settings it was taken on. Before it compares a figure, the
 suite compares the engine, the renderer, the hardware, the driver, the window, the quality settings,
-the options and the benchmark's version. Each difference is named, and gives no result unless
+the options, the engine arguments and the benchmark's version. Each difference is named, and gives no result unless
 `--allow` names it. The file holds the hardware by class, and a short code that tells two graphics
-cards, drivers or processors apart without naming them. It passes the suite's redaction.
+cards, drivers or processors apart without naming them. The suite redacts the texts that the runs ran under, such as your options, and what
+you give to `--commit`. The names that you chose for conditions, figures and settings stay as you wrote
+them, because two reports are compared by them.
 
 A prompt that the suite makes for a coding agent names the baselines of the finding's scene, or says
 how to save one (see [guide.md](guide.md)).
@@ -169,8 +173,10 @@ This measures the running game as it is. It loads no scene and calls no starter.
 interval, so its limits have no result.
 
 `GubbinsBenchmarkReport` also has `load`, `save_baseline`, `load_baseline`, `get_baselines`,
-`get_limits`, `get_verdict`, `get_exit_code` and `to_markdown`. `GubbinsBenchmarkComparison` has
-`with_baseline(baseline, report, allowed, figures)` and `of_conditions(report, base, figures)`.
+`get_limits`, `get_verdict`, `get_exit_code` and `to_markdown`. `make(benchmark, conditions)` judges only
+the limits of those conditions. `GubbinsBenchmarkComparison` has
+`with_baseline(baseline, report, allowed, figures)`, `of_conditions(report, base, figures)` and
+`get_rounds_needed()`.
 
 ## The JSON
 
@@ -180,7 +186,7 @@ interval, so its limits have no result.
 | `name`, `commit` | The baseline's name, and what `--commit` gave (the first 12 digits of a whole hash). |
 | `benchmark`, `resource` | What two reports must share, and the benchmark's path. |
 | `asked` | The limits, one for each condition. |
-| `where` | For each condition: `options`, `environment`, `machine`, `settings`, `host_settings`, and `runs_differ`. |
+| `where` | For each condition: `options`, `engine_arguments`, `environment`, `machine`, `settings`, `host_settings`, and `runs_differ`. |
 | `runs` | Each run: `condition`, `round`, `frames_measured`, `gpu_frames_missed`, `unmeasured`, and `figures`. |
 | `limits` | The limits judged: `verdict`, `reason`, `reason_text`, `estimate`, `low` and `high`. |
 | `verdict`, `exit_code` | `pass`, `fail` or `no_result`, and the exit code of the limits. |
@@ -196,7 +202,7 @@ Each figure of a run has its `unit`, its `reason` (null when it is known), its `
 - The checks (`project/tests/check_benchmark.gd`): a short run, its scopes and its reasons; the limits;
   a baseline saved, loaded and refused under other settings; and the switched-off module.
 - The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,
-  and a condition that works 3 ms a frame against one that works 0.2 ms.
+  and a condition that works 3 ms a frame, which fails the gate against one that works 0.2 ms.
 - Not yet proven: a run with a window on a real GPU.
 
 ## Its cost

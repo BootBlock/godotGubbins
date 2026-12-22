@@ -117,6 +117,15 @@ TEST_CASE("the least p value is the one of runs wholly apart") {
 	CHECK(least_signed_rank_p(0) == 1.0);
 }
 
+TEST_CASE("the rounds for a set of figures are the fewest whose least p value stands the correction") {
+	CHECK(rounds_for(0) == MIN_ROUNDS);
+	CHECK(rounds_for(1) == 6); // 2/64
+	CHECK(rounds_for(2) == 7); // 4/64 is above 0.05, 4/128 is not
+	CHECK(rounds_for(12) == 9);
+	CHECK(rounds_for(17) == 10);
+	CHECK(rounds_for(std::size_t{ 1 } << 40) == MAX_RUNS);
+}
+
 TEST_CASE("Holm's correction multiplies the least by the count, the next by one fewer, and never falls") {
 	const std::vector<double> corrected = holm(std::vector<double>{ 0.04, 0.01, 0.03, 0.9 });
 	CHECK(corrected[1] == doctest::Approx(0.04));

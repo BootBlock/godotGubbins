@@ -121,6 +121,7 @@ void GubbinsBenchmarkComparison::_bind_methods() {
 			&GubbinsBenchmarkComparison::of_conditions, DEFVAL(godot::PackedStringArray()));
 	ClassDB::bind_method(D_METHOD("get_comparisons"), &GubbinsBenchmarkComparison::get_comparisons);
 	ClassDB::bind_method(D_METHOD("has_higher"), &GubbinsBenchmarkComparison::has_higher);
+	ClassDB::bind_method(D_METHOD("get_rounds_needed"), &GubbinsBenchmarkComparison::get_rounds_needed);
 	ClassDB::bind_method(D_METHOD("get_exit_code"), &GubbinsBenchmarkComparison::get_exit_code);
 	ClassDB::bind_method(D_METHOD("to_dictionary"), &GubbinsBenchmarkComparison::to_dictionary);
 	ClassDB::bind_method(D_METHOD("to_json"), &GubbinsBenchmarkComparison::to_json);
@@ -246,6 +247,23 @@ bool GubbinsBenchmarkComparison::has_verdict(const godot::String &verdict) const
 		}
 	}
 	return false;
+}
+
+int64_t GubbinsBenchmarkComparison::get_rounds_needed() const {
+	std::size_t tests = 0;
+	const godot::Array comparisons = get_comparisons();
+	for (int64_t index = 0; index < comparisons.size(); ++index) {
+		const godot::Array changes = static_cast<godot::Dictionary>(comparisons[index])["changes"];
+		for (int64_t place = 0; place < changes.size(); ++place) {
+			const godot::Variant reason = static_cast<godot::Dictionary>(changes[place])["reason"];
+			// A figure with runs too few to judge is judged once there are more; any other reason stays.
+			tests += reason.get_type() == godot::Variant::NIL ||
+							reason == godot::Variant(string_of(benchmark::REASON_TOO_FEW_RUNS)) ?
+					1 :
+					0;
+		}
+	}
+	return static_cast<int64_t>(benchmark::rounds_for(tests));
 }
 
 int64_t GubbinsBenchmarkComparison::get_exit_code() const {

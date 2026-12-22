@@ -1,7 +1,8 @@
 ## Benchmark: runs, limits, baselines and the report of a change. The regressions each check catches: a class or a method
 ## not registered; a run that leaves out a frame, a scope or a host's value, that never finishes, or that leaves a probe
 ## held behind it; a GPU figure that reads 0 where there is no GPU; a limit that passes with nothing measured, or on too
-## few runs; runs of other settings judged together; a baseline that holds every sample, or is compared although the
+## few runs, or one of a condition left out; a scope that a run did not need read as unknown; a source of the game's that is
+## never polled; spans lost in the warm-up that spoil the run; runs of other settings judged together; a baseline that holds every sample, or is compared although the
 ## game ran under other conditions; a change told with the wrong sign, or one told where nothing changed; and a report
 ## that a file does not give back.
 ## Run with `-- --benchmark-off` (and `gubbins/modules/benchmark/enabled=false` in override.cfg) to check the
@@ -23,6 +24,23 @@ const FRAMES := 5
 const WARM_UP := 2
 ## The frames a run may take to finish.
 const FRAMES_TO_FINISH := 60
+## More spans than a thread's ring has room for (16384).
+const TOO_MANY_SPANS := 20_000
+
+
+## Rows of a game's own, sampled every frame.
+class CountedSource extends GubbinsSource:
+	func _get_rows() -> Array[GubbinsRowSpec]:
+		var row := GubbinsRowSpec.new()
+		row.id = &"polls"
+		row.unit = GubbinsRowSpec.UNIT_COUNT
+		return [row]
+
+	func _get_rate_hz() -> float:
+		return 1000.0
+
+	func _sample(_now_usec: int) -> PackedFloat64Array:
+		return PackedFloat64Array([3.0])
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
@@ -42,8 +60,11 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		return
 	await _check_stopped(checks, tree)
 	_check_limits(checks, measured)
+	_check_absent_scope(checks, measured)
 	_check_runs_differ(checks, measured)
+	_check_scene_path(checks)
 	_check_baseline(checks, measured)
+	_check_redacted(checks, measured)
 	_check_conditions(checks, measured)
 
 
@@ -89,7 +110,13 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 	recorder.host_settings = {"quality": "high"}
 	var runs: Array[Dictionary] = []
 	recorder.finished.connect(func(measured: Dictionary) -> void: runs.append(measured))
-	checks.expect(recorder.record(_benchmark(), "a"), "a run starts")
+	GubbinsFigures.register_source(&"bench", CountedSource.new())
+	var benchmark := _benchmark()
+	benchmark.figures = PackedStringArray(["nodes", "no_such_figure", "bench/polls"])
+	checks.expect(recorder.record(benchmark, "a"), "a run starts")
+	for span in TOO_MANY_SPANS:
+		GubbinsScope.begin(&"benchmark.check")
+		GubbinsScope.end()
 	checks.expect(not recorder.record(_benchmark(), "a"), "and does not start again while it records")
 	for frame in FRAMES_TO_FINISH:
 		if not runs.is_empty():
@@ -99,6 +126,7 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 			GubbinsScope.end()
 		recorder.add_sample("score", 7.0, "count")
 		await tree.process_frame
+	GubbinsFigures.unregister_source(&"bench")
 	checks.expect_eq(runs.size(), 1, "it finishes once")
 	if runs.is_empty():
 		return {}
@@ -111,11 +139,14 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 		checks.expect(figures.has(id) and figures[id]["samples"].size() == FRAMES and figures[id]["reason"] == null,
 				"%s has a sample a frame" % id)
 	checks.expect(figures["nodes"]["statistics"]["median"] > 0.0, "a figure of the catalogue is read")
+	checks.expect(figures["bench/polls"]["reason"] == null and figures["bench/polls"]["statistics"]["median"] == 3.0,
+			"a source of the game's is polled (%s)" % [figures["bench/polls"]])
 	checks.expect_eq(figures["no_such_figure"]["reason"], "unknown_figure", "an unknown figure says so")
 	checks.expect_eq(figures["hitches"]["reason"], "warm_up_too_short", "hitches are not judged after a short warm-up")
 	checks.expect(figures.has("host.score") and figures["host.score"]["statistics"]["median"] == 7.0,
 			"the host's values are taken")
 	if GubbinsModules.is_enabled("capture"):
+		checks.expect_eq(figures["scope.benchmark.check"]["reason"], null, "spans lost in the warm-up spoil nothing")
 		var calls: Array = figures["scope.benchmark.check.calls"]["samples"]
 		checks.expect(calls.size() == FRAMES and calls.has(0.0) and calls.has(1.0),
 				"a scope that did not run in a frame has 0 there (%s)" % [calls])
@@ -136,6 +167,8 @@ func _check_stopped(checks: Checks, tree: SceneTree) -> void:
 	recorder.stop()
 	var measured: Dictionary = await recorder.finished
 	checks.expect_eq(measured["figures"]["frame"]["reason"], "frames_missing", "a run stopped early says what it lacks")
+	if GubbinsModules.is_enabled("capture"):
+		checks.expect_eq(measured["unmeasured"].get("scope"), "frames_missing", "of a scope it did not meet too")
 
 
 ## `measured` as a run of `condition`, with the median of `frame` and `scope.x` set by hand.
@@ -175,12 +208,67 @@ func _check_limits(checks: Checks, measured: Dictionary) -> void:
 	checks.expect_eq(limits[2]["reason"], measured["unmeasured"].get("gpu_pass", "not_measured"),
 			"an unknown GPU pass gives the reason")
 	checks.expect(not String(limits[2]["reason_text"]).is_empty(), "in words too")
-	checks.expect_eq(limits[3]["reason"], "not_measured", "a scope that no run has is not measured")
+	checks.expect_eq(limits[3]["reason"], measured["unmeasured"].get("scope", "not_measured"),
+			"a scope that no run has is not measured")
 	var few := _report(measured, [_limit("scope.x", 3.0, [])], 0.0, 0.5, 5)
 	checks.expect_eq([few.get_exit_code(), few.get_limits()[0]["reason"]], [2, "too_few_runs"], "five runs are too few")
 	checks.expect_eq(GubbinsBenchmarkReport.make(_benchmark()).get_exit_code(), 2, "a report with no runs is no pass")
 	checks.expect(passing.to_markdown().contains("| a | `scope.x` median | 2.0"), "the limits make a table (%s)" %
 			passing.to_markdown())
+
+
+func _check_absent_scope(checks: Checks, measured: Dictionary) -> void:
+	var benchmark := _benchmark()
+	benchmark.limits = [_limit("scope.x", 3.0, [])] as Array[GubbinsBenchmarkLimit]
+	var one := GubbinsBenchmarkReport.make(benchmark, ["a"])
+	checks.expect_eq(one.get_limits().size(), 1, "the limits of a condition that is left out are left out")
+	if measured["unmeasured"].has("scope"):
+		return
+	for index in RUNS:
+		var made := _made(measured, "a", 10.0, 2.0)
+		if index == 0:
+			made["figures"].erase("scope.x")
+		one.add_run(made, index + 1)
+	checks.expect_eq(one.get_verdict(), "pass", "a run that the scope did not run in is one that it cost nothing")
+
+
+func _check_scene_path(checks: Checks) -> void:
+	var id := ResourceUID.create_id()
+	ResourceUID.add_id(id, "res://no_such_level.tscn")
+	var benchmark := _benchmark()
+	benchmark.scene = ResourceUID.id_to_text(id)
+	checks.expect_eq(GubbinsBenchmarkReport.make(benchmark).to_dictionary()["benchmark"]["scene"],
+			"res://no_such_level.tscn", "a scene is named by its path, as a finding names it")
+	ResourceUID.remove_id(id)
+
+
+## A user whose name is a word of the suite's own keys: the names stay, and what holds the name of the user does not.
+func _check_redacted(checks: Checks, measured: Dictionary) -> void:
+	var folder: Variant = ProjectSettings.get_setting(BASELINES_SETTING)
+	ProjectSettings.set_setting(BASELINES_SETTING, FOLDER)
+	var user := OS.get_environment("LOGNAME")
+	OS.set_environment("LOGNAME", "max")
+	var made := measured.duplicate(true)
+	made["host_settings"] = {"profile": "max", "password": "swordfish"}
+	checks.expect_eq(_report(made, [], 0.0, 0.5).save_baseline("redacted"), OK, "a baseline is saved")
+	var baseline := GubbinsBenchmarkReport.load_baseline("redacted")
+	var path := GubbinsBenchmarkReport.get_baseline_path("redacted")
+	var text := FileAccess.get_file_as_string(path)
+	checks.expect(text.contains("max_fps"), "a key keeps its name")
+	checks.expect(not text.contains("\"max\"") and not text.contains("swordfish"), "the user and the secret are taken out")
+	if baseline != null:
+		var same := GubbinsBenchmarkComparison.with_baseline(baseline, _report(made, [], 0.0, 0.5))
+		checks.expect_eq(same.get_comparisons()[0]["mismatches"], [], "and it compares with a new report")
+		made["engine_arguments"] = ["--render-thread", "separate"]
+		var other := GubbinsBenchmarkComparison.with_baseline(baseline, _report(made, [], 0.0, 0.5))
+		checks.expect_eq(other.get_comparisons()[0]["mismatches"].map(func(found: Dictionary) -> String: return found["key"]),
+				["engine_arguments"], "other engine arguments are other conditions")
+	if user.is_empty():
+		OS.unset_environment("LOGNAME")
+	else:
+		OS.set_environment("LOGNAME", user)
+	DirAccess.remove_absolute(path)
+	ProjectSettings.set_setting(BASELINES_SETTING, folder)
 
 
 func _check_runs_differ(checks: Checks, measured: Dictionary) -> void:
@@ -243,6 +331,10 @@ func _check_conditions(checks: Checks, measured: Dictionary) -> void:
 	checks.expect_eq(comparison.get_comparisons().size(), 1, "each other condition is compared with the base")
 	checks.expect_eq(_change(comparison, 0, "scope.x")["verdict"], "higher", "the heavier condition is told")
 	checks.expect_eq(_change(comparison, 0, "frame")["verdict"], "no_change", "and what it did not change")
+	var all := GubbinsBenchmarkComparison.of_conditions(_report(measured, [], 0.0, 0.5, 1), "a")
+	checks.expect(all.get_rounds_needed() > RUNS, "many figures need more rounds (%d)" % all.get_rounds_needed())
+	var few := GubbinsBenchmarkComparison.of_conditions(_report(measured, [], 0.0, 0.5, 1), "a", ["scope.x"])
+	checks.expect_eq(few.get_rounds_needed(), 6, "one figure needs the fewest")
 	report.add_run(_made(measured, "a", 10.0, 2.0), RUNS + 1)
 	var uneven := GubbinsBenchmarkComparison.of_conditions(report, "a", ["scope.x"])
 	checks.expect_eq(_change(uneven, 0, "scope.x")["reason"], "rounds_differ", "unlike rounds are not paired")

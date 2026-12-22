@@ -65,17 +65,20 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 		OS.low_processor_usage_mode = true
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 
-	var report := GubbinsBenchmarkReport.make(_benchmark)
+	var report := GubbinsBenchmarkReport.make(_benchmark, conditions)
 	report.commit = arguments.get("commit", "")
-	if not await _run_rounds(report, path, conditions, runs):
+	if not await _run_rounds(report, path, conditions, runs, arguments):
 		return EXIT_NOT_RUN
 	return _conclude(report, baseline, arguments)
 
 
-## Runs the rounds, the conditions in a turned order each round, so that none always runs first.
-func _run_rounds(report: GubbinsBenchmarkReport, path: String, conditions: PackedStringArray, runs: int) -> bool:
+## Runs the rounds, the conditions in a turned order each round, so that none always runs first. Without --runs, conditions
+## that are compared get the rounds that the count of their figures needs, which only a round can tell.
+func _run_rounds(report: GubbinsBenchmarkReport, path: String, conditions: PackedStringArray, runs: int,
+		arguments: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(RUNS_FOLDER)
-	for round_index in runs:
+	var round_index := 0
+	while round_index < runs:
 		for turn in conditions.size():
 			var condition := conditions[(turn + round_index) % conditions.size()]
 			print("benchmark: round %d of %d, %s" % [round_index + 1, runs, condition])
@@ -83,6 +86,16 @@ func _run_rounds(report: GubbinsBenchmarkReport, path: String, conditions: Packe
 			if measured.is_empty() or not report.add_run(measured, round_index + 1):
 				_fail("the run of %s in round %d failed" % [condition, round_index + 1])
 				return false
+		round_index += 1
+		if arguments.has("base") and conditions.size() > 1:
+			var needed := GubbinsBenchmarkComparison.of_conditions(report, arguments["base"],
+					_list(arguments.get("figures", ""))).get_rounds_needed()
+			if needed > runs and not arguments.has("runs"):
+				print("benchmark: %d rounds, which this many figures need" % needed)
+				runs = needed
+			elif needed > runs and round_index == 1:
+				print("benchmark: this many figures need %d rounds to show a change. Name fewer with --figures, or raise --runs"
+						% needed)
 	return true
 
 

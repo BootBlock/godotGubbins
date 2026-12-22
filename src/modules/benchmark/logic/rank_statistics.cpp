@@ -192,6 +192,14 @@ double least_rank_sum_p(std::size_t before, std::size_t after) {
 	return std::min(1.0, 2.0 / ways);
 }
 
+std::size_t rounds_for(std::size_t tests) {
+	std::size_t rounds = MIN_ROUNDS;
+	while (rounds < MAX_RUNS && least_signed_rank_p(rounds) * static_cast<double>(tests) > SIGNIFICANCE) {
+		++rounds;
+	}
+	return rounds;
+}
+
 std::vector<double> holm(std::span<const double> p_values) {
 	std::vector<std::size_t> order(p_values.size());
 	std::iota(order.begin(), order.end(), std::size_t{ 0 });

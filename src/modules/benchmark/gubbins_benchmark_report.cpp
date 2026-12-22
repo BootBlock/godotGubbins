@@ -26,7 +26,8 @@ namespace {
 const char *const BASELINE_EXTENSION = ".json";
 
 /// The parts of a run that say where and how it ran, which every run of one condition must share.
-constexpr std::array<const char *, 5> WHERE_PARTS{ "options", "environment", "machine", "settings", "host_settings" };
+constexpr std::array<const char *, 6> WHERE_PARTS{ "options", "engine_arguments", "environment", "machine", "settings",
+	"host_settings" };
 
 /// `value` as JSON gives it back, so that a run just made and one read from a file compare alike.
 godot::Variant as_json(const godot::Variant &value) {
@@ -38,6 +39,11 @@ godot::String family_of(const godot::String &id) {
 	return id.get_slice(".", 0);
 }
 
+/// Whether a figure of `family` is a piece of work, which costs a run nothing where it does not run.
+bool is_work(const godot::String &family) {
+	return family == "scope" || family == "gpu_pass" || family == "gpu_renderer_pass";
+}
+
 } // namespace
 
 void GubbinsBenchmarkReport::_bind_methods() {
@@ -46,7 +52,8 @@ void GubbinsBenchmarkReport::_bind_methods() {
 	using godot::PropertyInfo;
 	using godot::Variant;
 	const godot::StringName type = get_class_static();
-	ClassDB::bind_static_method(type, D_METHOD("make", "benchmark"), &GubbinsBenchmarkReport::make);
+	ClassDB::bind_static_method(type, D_METHOD("make", "benchmark", "conditions"), &GubbinsBenchmarkReport::make,
+			DEFVAL(godot::PackedStringArray()));
 	ClassDB::bind_static_method(type, D_METHOD("load", "path"), &GubbinsBenchmarkReport::load);
 	ClassDB::bind_static_method(type, D_METHOD("load_baseline", "name"), &GubbinsBenchmarkReport::load_baseline);
 	ClassDB::bind_static_method(type, D_METHOD("get_baselines"), &GubbinsBenchmarkReport::get_baselines);
@@ -68,10 +75,16 @@ void GubbinsBenchmarkReport::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "commit"), "set_commit", "get_commit");
 }
 
-godot::Ref<GubbinsBenchmarkReport> GubbinsBenchmarkReport::make(const godot::Ref<GubbinsBenchmark> &benchmark) {
+godot::Ref<GubbinsBenchmarkReport> GubbinsBenchmarkReport::make(
+		const godot::Ref<GubbinsBenchmark> &benchmark, const godot::PackedStringArray &conditions) {
 	ERR_FAIL_COND_V_MSG(benchmark.is_null(), {}, "GubbinsBenchmarkReport: make needs a benchmark.");
 	const godot::PackedStringArray problems = benchmark->get_problems();
 	ERR_FAIL_COND_V_MSG(!problems.is_empty(), {}, "GubbinsBenchmarkReport: " + godot::String(" ").join(problems));
+	const godot::PackedStringArray known = benchmark->get_condition_ids();
+	for (const godot::String &condition : conditions) {
+		ERR_FAIL_COND_V_MSG(!known.has(condition), {},
+				godot::vformat("GubbinsBenchmarkReport: the benchmark has no condition %s.", condition));
+	}
 	godot::Ref<GubbinsBenchmarkReport> report;
 	report.instantiate();
 	godot::Dictionary data;
@@ -86,7 +99,10 @@ godot::Ref<GubbinsBenchmarkReport> GubbinsBenchmarkReport::make(const godot::Ref
 	for (int64_t index = 0; index < limits.size(); ++index) {
 		const godot::Ref<GubbinsBenchmarkLimit> limit = limits[index];
 		const godot::PackedStringArray held = limit->get_conditions();
-		for (const godot::String &condition : held.is_empty() ? benchmark->get_condition_ids() : held) {
+		for (const godot::String &condition : held.is_empty() ? known : held) {
+			if (!conditions.is_empty() && !conditions.has(condition)) {
+				continue;
+			}
 			godot::Dictionary entry;
 			entry["figure"] = limit->get_figure();
 			entry["statistic"] =
@@ -178,7 +194,7 @@ bool GubbinsBenchmarkReport::add_run(const godot::Dictionary &run, int64_t round
 					static_cast<int64_t>(benchmark::MAX_RUNS)));
 	godot::Dictionary where;
 	for (const char *part : WHERE_PARTS) {
-		where[part] = given[part];
+		where[part] = benchmark_form::redacted(given[part], redactor(), part);
 	}
 	godot::Dictionary places = data_["where"];
 	if (!places.has(condition)) {
@@ -221,12 +237,19 @@ godot::Array GubbinsBenchmarkReport::runs_of(const godot::String &condition) con
 	return ordered;
 }
 
+GubbinsRedactor &GubbinsBenchmarkReport::redactor() {
+	if (redactor_.is_null()) {
+		redactor_ = GubbinsRedactor::for_this_game();
+	}
+	return *redactor_.ptr();
+}
+
 void GubbinsBenchmarkReport::set_commit(const godot::String &commit) {
 	// A whole hash reads as a secret to the redactor, which would take it out of the file; its start names it as well.
 	constexpr int64_t WHOLE_HASH = 32;
 	constexpr int64_t SHORT_HASH = 12;
 	const bool whole = commit.length() >= WHOLE_HASH && commit.is_valid_hex_number();
-	data_["commit"] = whole ? commit.left(SHORT_HASH) : commit;
+	data_["commit"] = whole ? commit.left(SHORT_HASH) : redactor().redact(commit);
 }
 
 godot::PackedStringArray GubbinsBenchmarkReport::get_condition_ids() const {
@@ -271,15 +294,19 @@ godot::PackedStringArray GubbinsBenchmarkReport::figures_of(const godot::String 
 	return ids;
 }
 
-godot::String GubbinsBenchmarkReport::unit_of(const godot::String &figure) const {
+godot::Dictionary GubbinsBenchmarkReport::first_entry(const godot::String &figure) const {
 	const godot::Array runs = data_.get("runs", godot::Array());
 	for (int64_t index = 0; index < runs.size(); ++index) {
 		const godot::Dictionary figures = static_cast<godot::Dictionary>(runs[index])["figures"];
 		if (figures.has(figure)) {
-			return static_cast<godot::Dictionary>(figures[figure])["unit"];
+			return figures[figure];
 		}
 	}
-	return "number";
+	return {};
+}
+
+godot::String GubbinsBenchmarkReport::unit_of(const godot::String &figure) const {
+	return first_entry(figure).get("unit", "number");
 }
 
 benchmark::RunValues GubbinsBenchmarkReport::values_of(
@@ -301,7 +328,12 @@ benchmark::RunValues GubbinsBenchmarkReport::values_of(
 		const godot::Dictionary unmeasured = run.get("unmeasured", godot::Dictionary());
 		godot::Variant reason = entry.get("reason", godot::Variant());
 		if (entry.is_empty()) {
-			reason = unmeasured.get(family_of(figure), string_of(benchmark::REASON_NOT_MEASURED));
+			const godot::String family = family_of(figure);
+			if (!unmeasured.has(family) && is_work(family) && !first_entry(figure).is_empty()) {
+				result.values.push_back(0.0);
+				continue;
+			}
+			reason = unmeasured.get(family, string_of(benchmark::REASON_NOT_MEASURED));
 		}
 		if (reason.get_type() != godot::Variant::NIL) {
 			result.reason = utf8_of(reason);

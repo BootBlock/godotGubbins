@@ -191,6 +191,7 @@ void GubbinsBenchmarkRun::release_holds() {
 	} else if (capture::ScopeRecorder *recorder = capture::ScopeRecorder::get()) {
 		recorder->remove_sink(&listener_);
 		if (recorder->dropped_spans() > dropped_at_start_) {
+			unmeasured_["scope"] = "spans_dropped";
 			for (const ScopeRow &row : scopes_) {
 				if (row.ms != nullptr) {
 					row.ms->reason = "spans_dropped";
@@ -213,7 +214,10 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 		take_scopes(*totals, measuring);
 	}
 	if (!measuring) {
-		--warm_up_left_;
+		if (--warm_up_left_ == 0 && totals != nullptr) {
+			// What the warm-up dropped is no loss of the frames measured.
+			dropped_at_start_ = capture::ScopeRecorder::get()->dropped_spans();
+		}
 		return;
 	}
 	hitches_ += hitch ? 1 : 0;
@@ -221,10 +225,14 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 		table_.write(*parts_[part],
 				static_cast<float>(GubbinsSampler::part_of(frame, static_cast<GubbinsSampler::Part>(part))));
 	}
+	const auto now = static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+	// The sources first, so that a feed that reads their rows reads this frame's.
+	for (const godot::Ref<GubbinsSource> &source : hold_.sources()) {
+		source->poll(now);
+	}
 	const FigureContext context = hold_.context();
 	if (!context.feeds.empty()) {
 		const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-		const auto now = static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 		for (const std::unique_ptr<FigureFeed> &feed : context.feeds) {
 			feed->sample(now, context, *host.ptr());
 		}
@@ -313,6 +321,9 @@ void GubbinsBenchmarkRun::finish() {
 	hitches.samples.push_back(static_cast<float>(hitches_));
 	if (!table_.full()) {
 		hitches.reason = benchmark::REASON_FRAMES_MISSING;
+		if (!unmeasured_.has("scope")) {
+			unmeasured_["scope"] = string_of(benchmark::REASON_FRAMES_MISSING);
+		}
 	} else if (benchmark_->get_warm_up() < static_cast<int64_t>(capture::HitchDetector::WINDOW_FRAMES)) {
 		// No frame is judged before the detector has its window.
 		hitches.reason = "warm_up_too_short";
@@ -336,6 +347,13 @@ void GubbinsBenchmarkRun::add_gpu(const GubbinsGpuPassResult &result) {
 	if (!static_cast<bool>(renderer["available"])) {
 		unmeasured_["gpu_renderer_pass"] = renderer["reason"];
 		unmeasured_["gpu_frame"] = renderer["reason"];
+	}
+	if (short_run) {
+		for (const char *family : { "gpu_pass", "gpu_renderer_pass", "gpu_frame" }) {
+			if (!unmeasured_.has(family)) {
+				unmeasured_[family] = string_of(benchmark::REASON_FRAMES_MISSING);
+			}
+		}
 	}
 	const auto add = [&](const std::string &id, const godot::Array &samples, const godot::String &states) {
 		Samples &figure = table_.figure(id, "ms");
@@ -368,6 +386,7 @@ godot::Dictionary GubbinsBenchmarkRun::to_dictionary() const {
 	run["condition"] = condition_;
 	const godot::Ref<GubbinsBenchmarkCondition> condition = benchmark_->find_condition(condition_);
 	run["options"] = condition.is_valid() ? condition->get_options().duplicate(true) : godot::Dictionary();
+	run["engine_arguments"] = condition.is_valid() ? condition->get_engine_arguments() : godot::PackedStringArray();
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
 	run["environment"] = RunEnvironment::gather(*host.ptr()).to_dictionary();
 	run["machine"] = machine_now();
