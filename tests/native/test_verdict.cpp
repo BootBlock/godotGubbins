@@ -194,7 +194,8 @@ TEST_CASE("the core pack says what ruled C++ out") {
 			"90.0 % of its calls that name an object are for one out of sight. Skip those calls first, then measure "
 			"again.");
 	const Verdict script = judge("script_fix", "units.nearest", { { "hot.ms", 6 }, { "hot.elements", 40 } });
-	CHECK(lost_reason(rules, script, Target::NATIVE_CPP).starts_with("Too little of it"));
+	CHECK(lost_reason(rules, script, Target::NATIVE_CPP) ==
+			"Nothing that was read calls for it, but the hot path calls code that was not read.");
 	const Verdict engine = judge("engine_bound", "bodies.sync", { { "hot.ms", 6 }, { "hot.elements", 256 } });
 	CHECK(engine.why.english() ==
 			"75.0 % of its operations are engine calls, which take the same time from any language. "
