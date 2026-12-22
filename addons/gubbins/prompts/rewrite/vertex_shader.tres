@@ -75,7 +75,7 @@ Do these steps in this order, before the rewrite. Measure again after each one. 
 5. Delete the loop and the buffer from the script.
 6. Set `custom_aabb` on the node, around every place that the instances can reach. The engine does not see where the shader puts them.
 
-The proof does not check that the loop writes each element of the buffer. An element that it leaves out is 0: keep that in the shader.
+The proof does not check that the loop writes each element of the buffer. One that it leaves out is 0, or the value that `fill` gave it: keep that value in the shader.
 
 Documentation: [Spatial shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/spatial_shader.html), [Animating thousands of fish](https://docs.godotengine.org/en/stable/tutorials/performance/vertex_animation/animating_thousands_of_fish.html).
 

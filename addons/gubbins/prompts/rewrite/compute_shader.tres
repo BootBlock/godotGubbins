@@ -88,7 +88,7 @@ Code, scenes and saved data outside this script rely on it. Keep every name, typ
 
 ## 5. Check that it behaves the same
 
-In a test only, read the shader's buffer back with `buffer_get_data`, and compare it with the old loop's on the same fixed inputs. A shader has 32-bit floats, so state the tolerance. Test one instance, a number that the group size does not divide, and many. An element that the old loop does not write must keep its value: the proof does not check that all are written.
+In a test only, read the shader's buffer back with `buffer_get_data`, and compare it with the old loop's on the same fixed inputs. A shader has 32-bit floats, so state the tolerance. Test one instance, a number that the group size does not divide, and many. The proof does not check that the loop writes each element. One that it leaves out is 0, or the value that `fill` gave it: write that value in the shader.
 
 ## 6. Keep a way back
 
