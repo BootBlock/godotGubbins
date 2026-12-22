@@ -2239,14 +2239,6 @@ private:
 		return Callee{};
 	}
 
-	/// What the call at `at` runs, as far as the script shows the class it is made on.
-	Callee callee_of(std::uint32_t at, std::uint32_t first) const {
-		if (!is_before(at, 1, first, ".") || is_own(at, first)) {
-			return own_callee(at, first);
-		}
-		return callee_on(is_before(at, 2, first, "super") ? bases_[owner_] : receiver_type(at, first), at);
-	}
-
 	void add_call(std::uint32_t callee, std::uint32_t line) {
 		out_.calls_.push_back(StaticRead::Call{ line, callee, !open_loops_.empty() });
 	}

@@ -46,8 +46,6 @@ public:
 
 	/// Starts bringing the index up to date, unless it is on its way.
 	void refresh();
-	/// Whether a refresh is under way, or done and not yet collected.
-	bool is_refreshing() const { return job_ != nullptr; }
 	/// Takes the result of a refresh that is done: true where none is under way any more.
 	bool collect();
 	/// Stops a refresh, and forgets what it found.
