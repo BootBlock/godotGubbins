@@ -51,10 +51,11 @@ built module off at run time with the Project Setting `gubbins/modules/<name>/en
 applies it). The sample project's checks prove a switched-off module does nothing: write
 `[gubbins]` and `modules/<name>/enabled=false` to `project/override.cfg`, run the checks with
 `-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off`, `--capture-off`,
-`--counters-off`, `--gpu-passes-off` or `--advisor-off`), then delete the file.
+`--counters-off`, `--gpu-passes-off`, `--benchmark-off` or `--advisor-off`), then delete the file.
 
 The advisor (`-DGUBBINS_MODULE_ADVISOR=OFF` to leave it out) needs Diagnose and Guide: to build
-without one of them, leave the advisor out too.
+without one of them, leave the advisor out too. Benchmark (`-DGUBBINS_MODULE_BENCHMARK=OFF`) needs
+Capture and GPU passes in the same way. At run time it works with either switched off.
 
 Counters (`-DGUBBINS_MODULE_COUNTERS=OFF` to leave it out) reads the machine through one file a
 platform, which the build chooses: `counters_windows.cpp`, `counters_linux.cpp`, or, on any other

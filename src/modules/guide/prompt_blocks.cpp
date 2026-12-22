@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "core/baseline_list.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/value_format.h"
@@ -126,6 +127,35 @@ void BlockWriter::add(std::string_view name, const godot::String &text) {
 			guide::PromptBlock{ std::string(name), utf8_of(tr(string_of(label_of(name)))), utf8_of(text) });
 }
 
+namespace {
+
+/// The baselines to compare a change with: those taken in `scene`, or that there is none, and how to take one.
+godot::String baseline_text(const BlockWriter &writer, const godot::String &scene) {
+	const ReadBaselines read = baseline_reader();
+	if (read == nullptr) {
+		return writer.tr("The project does not run godotGubbins' Benchmark module, so it has no baseline. Record the "
+						 "figures above before you change anything.");
+	}
+	godot::String list;
+	for (const BaselineNote &note : read()) {
+		if (!scene.is_empty() && note.scene == scene) {
+			list += "- " + writer.tr("{name}, of the benchmark {benchmark}",
+								   { { "name", markdown_code(note.name) }, { "benchmark", markdown_code(note.benchmark) } }) +
+					"\n";
+		}
+	}
+	if (list.is_empty()) {
+		return writer.tr("There is no baseline of this scene. Before you change anything, write a benchmark of it (a "
+						 "{type} resource) and save a baseline:",
+					   { { "type", markdown_code("GubbinsBenchmark") } }) +
+				"\n\n`godot --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=<path> "
+				"--save-baseline=<name>`";
+	}
+	return writer.tr("Compare your change with a baseline of this scene:") + "\n\n" + list;
+}
+
+} // namespace
+
 void add_finding_blocks(
 		BlockWriter &writer, const GubbinsEvidence &evidence, const godot::Ref<GubbinsGuidance> &guidance) {
 	const GubbinsFinding &finding = **evidence.get_finding();
@@ -187,6 +217,8 @@ void add_finding_blocks(
 					writer.tr("The developer will attach the evidence bundle {file} (JSON, with the frame times beside it "
 							  "as CSV of the same name).",
 							{ { "file", markdown_code(evidence.get_evidence_file()) } }));
+
+	writer.add("baseline", baseline_text(writer, evidence.get_scene_path()));
 
 	if (guidance.is_null()) {
 		const godot::String none = writer.tr("No guidance is installed for this rule.");

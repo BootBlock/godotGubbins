@@ -4,7 +4,7 @@ A native optimisation suite for Godot 4.8: it measures your game, says what limi
 tells you what to check first and how to fix it, and can hand the finding to a coding agent as a
 ready-made prompt.
 
-> **Status: early development.** Redline, Diagnose, Guide, Capture, Counters and the advisor are built and experimental:
+> **Status: early development.** Redline, Diagnose, Guide, Capture, Counters, Benchmark and the advisor are built and experimental:
 > their APIs may change before 1.0.
 > The other modules are still to come.
 
@@ -50,6 +50,11 @@ ready-made prompt.
   and the renderer's own, over a run of a fixed number of frames: every sample, the median, the 95th
   and 99th percentiles and the worst, from a script as a dictionary or JSON. A time that is not known
   says why rather than reading 0. See [docs/gpu_passes.md](docs/gpu_passes.md).
+- **Benchmark** (built, experimental), a fixed work measured the same way each time, from the command
+  line: each run in a process of its own, limits you set for any figure, and an exit code for a build
+  server; named baselines with the conditions they were taken under; and a before-and-after report, as
+  a Markdown table and JSON, that says whether a change is beyond the noise of the runs. See
+  [docs/benchmark.md](docs/benchmark.md).
 - **Advisor** (built, experimental), which rewrite a finding's hot path needs: do less work, fix the
   script, or C++ in a GDExtension, or that no change is worth it.
   It reads the game's cost scopes and the script's source, puts the cheaper changes first, says why

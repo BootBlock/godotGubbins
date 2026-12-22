@@ -201,6 +201,7 @@ jobs:
           - capture-off
           - counters-off
           - gpu-passes-off
+          - benchmark-off
           - advisor-off
           - expect-stale
     env:

@@ -1,0 +1,212 @@
+# Benchmark: limits, baselines and the report of a change
+
+Benchmark measures one piece of your game the same way each time. You say what runs, for how many
+frames, and the most that a figure may be. A script runs it, tells you what passed, and ends with an
+exit code that a build server can read. Save a run as a baseline, and a later run tells you what your
+change gained or cost, and whether that is beyond the noise. Stability: **experimental** (its API may
+change before 1.0).
+
+With the Project Setting `gubbins/modules/benchmark/enabled` off, no run starts.
+
+## Write a benchmark
+
+A benchmark is a `GubbinsBenchmark` resource. Make one in the editor and save it as a text resource.
+
+| Property | What it is |
+|---|---|
+| `id` | Its name, which can name a file. |
+| `version` | Raise it when you change the work. Runs of two versions are not compared. |
+| `scene` | The scene to load, or nothing. |
+| `starter` | A script that starts the work: see below. |
+| `warm_up`, `frames` | The frames to leave out (120), then the frames to measure (600). |
+| `conditions` | The ways to run it, each a `GubbinsBenchmarkCondition`. |
+| `limits` | The most that a figure may be, each a `GubbinsBenchmarkLimit`. |
+| `figures` | Further figures to read each frame, by their ids (`GubbinsFigures.get_ids()`). |
+| `random_seed` | The seed of the engine's random numbers, set before the scene loads. |
+| `fixed_fps` | Above 0, each frame moves the game by the same step, so every run plays the same frames. |
+| `max_fps` | The frame cap of its runs. The vertical sync is always off. |
+| `renderer_passes` | Measures the renderer's own GPU passes and the GPU's frame. The engine then profiles the GPU, which has a cost of its own. |
+| `time_limit_s` | The most seconds one run may take, its start included. |
+
+The **starter** puts the game in the state you want to measure:
+
+```gdscript
+extends RefCounted
+
+func start(tree: SceneTree, run: GubbinsBenchmarkRun, options: Dictionary) -> Dictionary:
+	var level: Node = tree.current_scene
+	level.set_quality(options["quality"])
+	await level.ready_to_play
+	return {"quality": options["quality"]}
+```
+
+It may await. The run starts when it returns. The dictionary it returns, which may be empty, is written
+in the report, and is compared with the one of a baseline. A starter that returns no dictionary, or that
+a script error stops, ends the script with exit code 3. A starter that extends `Node` is added to the tree. To measure
+something of your own, call `run.add_sample("name", value, "ms")` on the main thread: the figure is
+`host.name`.
+
+A **condition** has an `id`, the `options` that your starter gets (the suite never reads them), and
+the `engine_arguments` of its runs, such as `--rendering-method` and `mobile`. Use conditions to
+compare levels, or to switch off one system at a time.
+
+A **limit** has a `figure`, a `statistic` of the run's frames, a `maximum` in the figure's own unit,
+and the `conditions` it holds for (all of them when empty).
+
+| Figure | What it is |
+|---|---|
+| `frame`, `work`, `physics`, `process`, `draw` | The frame and its parts, in milliseconds. `work` leaves out the wait. |
+| `scope.<name>`, `scope.<name>.calls` | A cost scope's time and calls a frame, on every thread (see [capture.md](capture.md)). |
+| `gpu_pass.<path>` | The GPU time of a pass that your game marks (see [gpu_passes.md](gpu_passes.md)). |
+| `gpu_renderer_pass.<path>`, `gpu_frame` | The renderer's own passes and the GPU's frame. They need `renderer_passes`. |
+| `hitches` | The hitches in the run. It needs a warm-up of 120 frames or more. |
+| `draw_calls`, `nodes`, `video_memory`... | The benchmark's `figures`. |
+| `host.<name>` | Your own samples. |
+
+A scope or a pass that did not run in a frame has 0 for that frame. One that did not run at all in a run,
+but did in another run of the report, has 0 for that run.
+
+## Run it
+
+```
+godot --headless --path <project> --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/harbour.tres
+```
+
+Each run is a process of its own. The conditions take turns, so that a drift of the machine's load
+falls on each of them. Close other programs, and do not use the machine while it runs.
+
+| Argument | What it does |
+|---|---|
+| `--runs=<count>` | The runs of each condition: 9 by default, 30 at most. Fewer than 6 give no verdict. Without it, `--base` does as many more as the count of the figures needs. |
+| `--conditions=<id>,<id>` | Runs only these conditions, and judges only their limits. |
+| `--windowed-runs` | Gives each run a window although the script has none. |
+| `--commit=<text>` | Writes the version of your game in the report. |
+| `--report=<file>` | Where to write the JSON (`user://gubbins/benchmark/<id>.json` by default). |
+| `--markdown=<file>` | Writes the tables to a file too. |
+| `--save-baseline=<name>` | Saves the report as a baseline. |
+| `--baseline=<name>` | Compares the report with a baseline. |
+| `--allow=<key>,<key>` | Compares although these conditions differ, such as `settings.window_width`. |
+| `--base=<id>` | Compares each other condition with this one. |
+| `--figures=<id>,<id>` | Compares only these figures. |
+| `--gate` | Fails when a compared figure is higher, and gives no pass when one has no result. |
+
+**The GPU needs a window.** A headless run gives the processor's figures only. For GPU figures, add
+`--windowed-runs`, or leave `--headless` out.
+
+| Exit code | When |
+|---|---|
+| 0 | Every limit passed, or there is none. |
+| 1 | A limit failed, or with `--gate` a figure is higher. |
+| 2 | No certain result. |
+| 3 | The benchmark could not run. The reason is printed. When a run failed, the script names the log that has its errors. |
+
+**A result that is not certain is never a pass.** The suite takes the statistic of each run, then the
+95 % interval of those values. A limit passes when the whole interval is at or below the maximum, and
+fails when the whole interval is above it. Otherwise it has no result, and says why:
+
+| Reason | What to do |
+|---|---|
+| `interval_spans_limit` | The runs lie on both sides of the limit. Do more runs, or make them steadier. |
+| `too_few_runs` | Do 6 runs or more. When you compare many figures, do more, or name fewer with `--figures`. |
+| `not_measured` | No run has the figure. Check its name, and that the code with the scope runs. |
+| `frames_missing`, `samples_unknown` | A run ended early, or the figure was not known in some frames. |
+| `runs_differ` | The runs of one condition had different settings, such as another window size. |
+| `module_off`, `no_rendering_device`, `no_renderer_marks` | Turn on what measures the figure. |
+
+## Baselines
+
+`--save-baseline=<name>` writes `<name>.json` in the folder of the Project Setting
+`gubbins/benchmark/baselines` (`res://benchmarks/baselines` by default). It holds the statistics of
+each run and leaves the samples out, so it is small enough to keep under version control.
+
+A baseline is good only for the machine and settings it was taken on. Before it compares a figure, the
+suite compares the engine, the renderer, the hardware, the driver, the window, the quality settings,
+the options, the engine arguments and the benchmark's version. Each difference is named, and gives no result unless
+`--allow` names it. The file holds the hardware by class, and a short code that tells two graphics
+cards, drivers or processors apart without naming them. The suite redacts the texts that the runs ran under, such as your options, and what
+you give to `--commit`. The names that you chose for conditions, figures and settings stay as you wrote
+them, because two reports are compared by them.
+
+A prompt that the suite makes for a coding agent names the baselines of the finding's scene, or says
+how to save one (see [guide.md](guide.md)).
+
+## The report of a change
+
+```
+godot --headless --path <project> --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/harbour.tres --baseline=before
+```
+
+It prints a table that you can paste in a commit or an issue, and writes the whole comparison beside
+the report as JSON. This table shows the form, not a measurement:
+
+| Figure | Before | After | Change | Verdict |
+|---|---:|---:|---:|---|
+| `frame` median | 8.120 ms | 7.310 ms | -0.810 ms (-10.0 %) | Faster |
+| `scope.crowd` median | 2.040 ms | 1.220 ms | -0.820 ms (-40.2 %) | Faster |
+
+The frame is compared by its mean, median, 95th and 99th percentiles, and 1 % and 0.1 % lows (the mean
+of its slowest frames). Each other figure is compared by its median. The table leaves out the other
+figures that did not change, and counts them.
+
+- **Against a baseline** the runs are two separate sets. The change is the Hodges-Lehmann shift, tested
+  by the exact rank-sum test. A drift of the machine between the two sessions is not in the interval.
+  When you can, take the baseline just before the change is measured.
+- **Between conditions** (`--base`) the runs of one round are a pair, so the machine's drift cancels.
+  The test is the exact signed-rank test.
+- **Many figures** would show a false change now and then. The suite corrects for their count (Holm),
+  so all the figures of an unchanged game together show one in at most 5 % of reports. The interval of
+  each figure is for that figure alone, so it can leave out 0 where the verdict is "no significant change".
+
+## From a script
+
+```gdscript
+var benchmark: GubbinsBenchmark = load("res://benchmarks/harbour.tres")
+var run := GubbinsBenchmarkRun.new()
+run.record(benchmark, "high")
+var measured: Dictionary = await run.finished
+var report := GubbinsBenchmarkReport.make(benchmark)
+report.add_run(measured, 1)
+report.save("user://harbour.json")
+```
+
+This measures the running game as it is. It loads no scene and calls no starter. One run has no
+interval, so its limits have no result.
+
+`GubbinsBenchmarkReport` also has `load`, `save_baseline`, `load_baseline`, `get_baselines`,
+`get_limits`, `get_verdict`, `get_exit_code` and `to_markdown`. `make(benchmark, conditions)` judges only
+the limits of those conditions. `GubbinsBenchmarkComparison` has
+`with_baseline(baseline, report, allowed, figures)`, `of_conditions(report, base, figures)` and
+`get_rounds_needed()`.
+
+## The JSON
+
+| Field of the report | What it is |
+|---|---|
+| `format`, `version` | `gubbins_benchmark`, and the version of the form. |
+| `name`, `commit` | The baseline's name, and what `--commit` gave (the first 12 digits of a whole hash). |
+| `benchmark`, `resource` | What two reports must share, and the benchmark's path. |
+| `asked` | The limits, one for each condition. |
+| `where` | For each condition: `options`, `engine_arguments`, `environment`, `machine`, `settings`, `host_settings`, and `runs_differ`. |
+| `runs` | Each run: `condition`, `round`, `frames_measured`, `gpu_frames_missed`, `unmeasured`, and `figures`. |
+| `limits` | The limits judged: `verdict`, `reason`, `reason_text`, `estimate`, `low` and `high`. |
+| `verdict`, `exit_code` | `pass`, `fail` or `no_result`, and the exit code of the limits. |
+
+Each figure of a run has its `unit`, its `reason` (null when it is known), its `statistics` (`mean`,
+`median`, `p95`, `p99`, `worst`, `low_1`, `low_01`) and its `samples`, to a ten-thousandth.
+
+## The proofs
+
+- The statistics against published tables, the p values, the correction for many figures (200 sets of
+  20 figures with no change), ties, a wild run, too few runs, and the verdict of a limit and of a
+  change (`tests/native/test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
+- The checks (`project/tests/check_benchmark.gd`): a short run, its scopes and its reasons; the limits;
+  a baseline saved, loaded and refused under other settings; and the switched-off module.
+- The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,
+  and a condition that works 3 ms a frame, which fails the gate against one that works 0.2 ms.
+- Not yet proven: a run with a window on a real GPU.
+
+## Its cost
+
+What a run costs the frames it measures is **not yet measured** for this version. While it records, it
+holds the frame sampler, the cost scopes, the GPU timestamps and what the benchmark's `figures` need.
+A run is compared with runs that have the same cost. While nothing records, it holds nothing.

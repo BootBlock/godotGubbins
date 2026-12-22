@@ -95,6 +95,12 @@ Repeat the capture of step 1: the same scene, actions, settings, machine and kin
 
 {{verify}}
 
+## The before-and-after report
+
+{{baseline}}
+
+After the change, run that benchmark again the same way with `--baseline=<name>` in place of `--save-baseline`, and give the table it prints. Say so where it shows no significant change.
+
 ## Constraints
 
 - State no gain that you did not measure.

@@ -1,0 +1,9 @@
+[gd_resource type="GubbinsBenchmark" format=3]
+
+[ext_resource type="Script" path="res://tests/benchmark_no_answer.gd" id="1"]
+
+[resource]
+id = "no_answer"
+starter = ExtResource("1")
+warm_up = 20
+frames = 60

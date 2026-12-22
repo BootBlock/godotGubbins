@@ -169,6 +169,7 @@ placeholders, `{{name}}`, and a `cut_order`. The shipped template is
 | `scene` | The scene and the node paths. |
 | `evidence_file` | A sentence naming the exported bundle by its file name, or nothing. |
 | `meaning`, `causes`, `first_checks`, `fixes`, `links`, `verify` | The guidance's, as Markdown. |
+| `baseline` | The baselines taken in the finding's scene, or how to save one (see [benchmark.md](benchmark.md)). |
 | `cut_notice` | What was cut to fit the cap, or nothing. |
 
 **The kind.** A template's `kind` says what its prompt asks for. `KIND_FINDING` (the default) is the
