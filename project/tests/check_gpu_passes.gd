@@ -5,8 +5,9 @@
 ## missing in silence; JSON that does not parse, that writes an unknown time as a number, or that leaves out the host's
 ## conditions; a renderer's pass given without the renderer's marks; and the switched-off module, which must measure
 ## nothing and say why; the figures of a pass missing from the catalogue or read while no board shows them; the table's
-## row missing from a panel, or written again while nothing changed; and a capture that asks for the GPU's passes and
-## does not record without them, or that leaves out a pass marked before the frame is drawn.
+## row missing from a panel, or written again while nothing changed; a tooltip that stays on a line of the table after
+## the line shows something else; and a capture that asks for the GPU's passes and does not record without them, or that
+## leaves out a pass marked before the frame is drawn.
 ## Run with `-- --gpu-passes-off` (and `gubbins/modules/gpu_passes/enabled=false` in override.cfg) to check the
 ## switched-off module instead. A run on a real device needs a window (docs/gpu_passes.md, "The proofs").
 extends RefCounted
@@ -23,6 +24,18 @@ const SETTINGS := ["begin_suffix", "end_suffix", "separators", "prefix"]
 const NSEC_PER_MSEC := 1_000_000
 ## The frames a run that measures nothing may take to say so.
 const FRAMES_TO_FINISH := 10
+
+
+## A host that shows the panels' tooltips itself, and keeps the one it shows.
+class TooltipHost extends GubbinsHost:
+	var shown := ""
+
+	func _show_tooltip(text: String, _rect: Rect2) -> bool:
+		shown = text
+		return true
+
+	func _hide_tooltip() -> void:
+		shown = ""
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
@@ -212,6 +225,41 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(panel.get_text_writes() - writes <= 6, "a table that does not change writes no text")
 	panel.free()
 	checks.expect(not GubbinsGpuPasses.is_reading(), "nothing is read once the panel is gone")
+	if RenderingServer.get_rendering_device() == null:
+		await _check_table_tooltip(checks, tree, layout)
+
+
+## The host's tooltip over a line of the table follows what the line shows while the pointer rests: the note that the
+## narrow panel cuts is told whole, and the wide panel, which cuts nothing, shows the table's own tooltip instead.
+func _check_table_tooltip(checks: Checks, tree: SceneTree, layout: GubbinsLayout) -> void:
+	var host_before := GubbinsHost.get_installed()
+	var host := TooltipHost.new()
+	GubbinsHost.install(host)
+	var panel := GubbinsPanelView.new()
+	panel.layout = layout
+	panel.size = Vector2(440, 640)
+	tree.root.add_child(panel)
+	await Checks.frames(tree, 2)
+	var own: String = GubbinsFigures.describe("gpu_passes").get("tooltip", "")
+	var note := ""
+	var at := Vector2(100, 0)
+	while note.is_empty() and at.y < panel.size.y:
+		at.y += 4
+		var text := panel.get_tooltip(at)
+		if text.begins_with("This renderer gives no GPU timestamps."):
+			note = text
+	checks.expect(not note.is_empty(), "the narrow table cuts its note, and its tooltip tells it whole")
+	checks.expect(not own.is_empty() and own != note, "the table has a tooltip of its own")
+	var motion := InputEventMouseMotion.new()
+	motion.position = panel.global_position + at
+	motion.global_position = motion.position
+	tree.root.push_input(motion, true)
+	checks.expect_eq(host.shown, note, "the host shows the whole note under the pointer")
+	panel.size = Vector2(2000, 640)
+	await Checks.frames(tree, 4)
+	checks.expect_eq(host.shown, own, "and the table's own tooltip once the note fits, with the pointer at rest")
+	panel.free()
+	GubbinsHost.install(host_before)
 
 
 ## A capture that asks for the GPU's passes records its frames where there are none to read.
