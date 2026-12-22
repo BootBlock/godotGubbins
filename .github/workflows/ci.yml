@@ -188,7 +188,15 @@ jobs:
       matrix:
         platform: [windows, linux]
         # <module>-off proves that the module, switched off, does nothing; expect-stale, that a stale library is reported.
-        mode: [redline-off, diagnose-off, guide-off, capture-off, counters-off, advisor-off, expect-stale]
+        mode:
+          - redline-off
+          - diagnose-off
+          - guide-off
+          - capture-off
+          - counters-off
+          - gpu-passes-off
+          - advisor-off
+          - expect-stale
     env:
       MODE: ${{ matrix.mode }}
     steps:

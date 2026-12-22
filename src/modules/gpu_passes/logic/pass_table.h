@@ -19,6 +19,8 @@ using MarkId = std::uint32_t;
 /// A pass, or a level that holds passes, as `PassTable` numbers it.
 using PassId = std::uint32_t;
 inline constexpr PassId NO_PASS = static_cast<PassId>(-1);
+/// The mark the engine opens a frame with while the renderer marks its own passes, and only then.
+inline constexpr const char *FRAME_BEGIN = "Frame Begin";
 
 /// One timestamp of a frame: its name, and the GPU's clock at it in nanoseconds.
 struct Mark {

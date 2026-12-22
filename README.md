@@ -46,6 +46,10 @@ ready-made prompt.
   resident memory, the whole machine's processor use, the GPU's load, and the video memory used,
   budgeted and in total, on Windows (PDH, DXGI) and Linux (`/proc`, `/sys`); a figure the platform
   cannot give says why rather than guessing. See [docs/counters.md](docs/counters.md).
+- **GPU passes** (built, experimental), the GPU time of each pass of a frame, those your game marks
+  and the renderer's own, over a run of a fixed number of frames: every sample, the median, the 95th
+  and 99th percentiles and the worst, from a script as a dictionary or JSON. A time that is not known
+  says why rather than reading 0. See [docs/gpu_passes.md](docs/gpu_passes.md).
 - **Advisor** (built, experimental), which rewrite a finding's hot path needs: do less work, fix the
   script, or C++ in a GDExtension, or that no change is worth it.
   It reads the game's cost scopes and the script's source, puts the cheaper changes first, says why

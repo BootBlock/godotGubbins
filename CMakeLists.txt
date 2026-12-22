@@ -162,9 +162,11 @@ godot_native_cxx(gubbins_counters_logic LIBRARY)
 godot_native_warnings(gubbins_counters_logic)
 
 # The gpu_passes module's logic that needs no engine (the timestamps' names, a frame's passes and a bounded run of
-# frames): a static library of its own, over the core's (run statistics), linked always into the native tests.
+# frames, and the queue between the threads): a static library of its own, over the core's (run statistics), linked into
+# the extension when the module is built and always into the native tests.
 add_library(
     gubbins_gpu_passes_logic STATIC
+    src/modules/gpu_passes/logic/frame_queue.h
     src/modules/gpu_passes/logic/pass_grammar.cpp
     src/modules/gpu_passes/logic/pass_grammar.h
     src/modules/gpu_passes/logic/pass_run.cpp
@@ -421,6 +423,23 @@ gubbins_module(
         src/modules/counters/gubbins_counters.cpp
         src/modules/counters/gubbins_counters.h
         src/modules/counters/platform/counters_platform.h
+)
+gubbins_module(
+    gpu_passes
+    DEPENDS core
+    LIBRARIES gubbins_gpu_passes_logic
+    SOURCES
+        src/modules/gpu_passes/gpu_passes_module.cpp
+        src/modules/gpu_passes/gpu_passes_settings.cpp
+        src/modules/gpu_passes/gpu_passes_settings.h
+        src/modules/gpu_passes/gubbins_gpu_pass_result.cpp
+        src/modules/gpu_passes/gubbins_gpu_pass_result.h
+        src/modules/gpu_passes/gubbins_gpu_pass_run.cpp
+        src/modules/gpu_passes/gubbins_gpu_pass_run.h
+        src/modules/gpu_passes/gubbins_gpu_passes.cpp
+        src/modules/gpu_passes/gubbins_gpu_passes.h
+        src/modules/gpu_passes/mark_feed.cpp
+        src/modules/gpu_passes/mark_feed.h
 )
 gubbins_module(
     advisor

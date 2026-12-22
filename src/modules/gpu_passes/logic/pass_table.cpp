@@ -5,13 +5,6 @@
 
 namespace gubbins::gpu_passes {
 
-namespace {
-
-/// The mark the engine opens a frame with while the renderer marks its own passes, and only then.
-constexpr std::string_view FRAME_BEGIN = "Frame Begin";
-
-} // namespace
-
 MarkId PassTable::intern(std::string_view name) {
 	if (const auto found = ids_.find(name); found != ids_.end()) {
 		return found->second;
