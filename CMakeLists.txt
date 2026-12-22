@@ -206,6 +206,8 @@ add_library(
     src/modules/advisor/logic/sentence.h
     src/modules/advisor/logic/static_read.cpp
     src/modules/advisor/logic/static_read.h
+    src/modules/advisor/logic/type_probe.cpp
+    src/modules/advisor/logic/type_probe.h
     src/modules/advisor/logic/verdict.cpp
     src/modules/advisor/logic/verdict.h
 )

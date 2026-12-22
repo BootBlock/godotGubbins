@@ -52,6 +52,7 @@ add_executable(
     test_thread_places.cpp
     test_thread_scopes.cpp
     test_trigger_language.cpp
+    test_type_probe.cpp
     test_value_format.cpp
     test_verdict.cpp
     test_worker_reading.cpp
