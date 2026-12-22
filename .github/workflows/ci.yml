@@ -19,6 +19,7 @@ jobs:
   checks:
     name: Personal-data scan and tool tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +37,8 @@ jobs:
   build:
     name: Build ${{ matrix.platform }} ${{ matrix.compiler }} ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
+    # A few minutes with a filled compiler cache; a new branch may start with an empty one, and has then taken an hour.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -116,6 +119,7 @@ jobs:
   api:
     name: Pinned API matches Godot 4.8
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,6 +136,7 @@ jobs:
     name: Sample project on ${{ matrix.platform }}
     needs: build
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -140,24 +145,11 @@ jobs:
           - { platform: linux, runner: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: bin-${{ matrix.platform }}-*
-          path: ${{ runner.temp }}/bin
-          merge-multiple: true
-      - name: Stage the addon
-        shell: bash
-        run: python tools/stage_project.py --bin "$RUNNER_TEMP/bin"
-      - name: Download Godot
-        shell: bash
-        run: python tools/fetch_godot.py --version "$GODOT_VERSION" --platform ${{ matrix.platform }} --out "$RUNNER_TEMP/godot" --github-env
-      - name: Import the sample project
-        shell: bash
+      - name: Prepare the sample project
         timeout-minutes: 10
-        run: '"$GODOT_BIN" --headless --path project --import'
+        uses: ./.github/actions/sample-project
+        with:
+          platform: ${{ matrix.platform }}
       - name: Run the sample project's checks
         shell: bash
         # The headless scene proofs run four scenes for the proof horizon (28 s each), plus the other checks.
@@ -180,48 +172,6 @@ jobs:
             "$GODOT_BIN" --headless --path project res://bench/bench.tscn -- --duration=2 --warm-up=0.5 --redline=$condition --report="$RUNNER_TEMP/bench-$condition.json"
             python -c "import json,sys; r=json.load(open(sys.argv[1]))['redline']; print(r); sys.exit(0 if r['active'] and r['rows'] > 0 else 1)" "$RUNNER_TEMP/bench-$condition.json"
           done
-      - name: Prove a switched-off module does nothing
-        shell: bash
-        timeout-minutes: 8
-        run: |
-          printf '[gubbins]\n\nmodules/redline/enabled=false\n' > project/override.cfg
-          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --redline-off
-          rm project/override.cfg
-      - name: Prove a switched-off Diagnose does nothing
-        shell: bash
-        timeout-minutes: 5
-        run: |
-          printf '[gubbins]\n\nmodules/diagnose/enabled=false\n' > project/override.cfg
-          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --diagnose-off
-          rm project/override.cfg
-      - name: Prove a switched-off Guide does nothing
-        shell: bash
-        timeout-minutes: 8
-        run: |
-          printf '[gubbins]\n\nmodules/guide/enabled=false\n' > project/override.cfg
-          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --guide-off
-          rm project/override.cfg
-      - name: Prove a switched-off Capture does nothing
-        shell: bash
-        timeout-minutes: 8
-        run: |
-          printf '[gubbins]\n\nmodules/capture/enabled=false\n' > project/override.cfg
-          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --capture-off
-          rm project/override.cfg
-      - name: Prove a switched-off Counters does nothing
-        shell: bash
-        timeout-minutes: 8
-        run: |
-          printf '[gubbins]\n\nmodules/counters/enabled=false\n' > project/override.cfg
-          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --counters-off
-          rm project/override.cfg
-      - name: Prove a switched-off advisor does nothing
-        shell: bash
-        timeout-minutes: 8
-        run: |
-          printf '[gubbins]\n\nmodules/advisor/enabled=false\n' > project/override.cfg
-          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --advisor-off
-          rm project/override.cfg
       - name: Download the calibration pairs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -232,18 +182,58 @@ jobs:
         shell: bash
         timeout-minutes: 5
         run: '"$GODOT_BIN" --headless --path project --script res://calibration/run_parity.gd'
-      - name: Prove a stale library is reported
+
+  # One job for each mode of the checks, so a mode that fails is named and hides no other.
+  modes:
+    name: Check ${{ matrix.mode }} on ${{ matrix.platform }}
+    needs: build
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows, linux]
+        # <module>-off proves that the module, switched off, does nothing; expect-stale, that a stale library is reported.
+        mode:
+          - redline-off
+          - diagnose-off
+          - guide-off
+          - capture-off
+          - counters-off
+          - gpu-passes-off
+          - advisor-off
+          - expect-stale
+    env:
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare the sample project
+        timeout-minutes: 10
+        uses: ./.github/actions/sample-project
+        with:
+          platform: ${{ matrix.platform }}
+      - name: Switch the module off
+        if: endsWith(matrix.mode, '-off')
         shell: bash
-        timeout-minutes: 8
+        run: |
+          module="${MODE%-off}"
+          printf '[gubbins]\n\nmodules/%s/enabled=false\n' "${module//-/_}" > project/override.cfg
+      - name: Make the library stale
+        if: matrix.mode == 'expect-stale'
+        shell: bash
         run: |
           zeros=$(printf '0%.0s' $(seq 64))
           sed -i -E "s/\"[0-9a-f]{64}\"/\"$zeros\"/" project/addons/gubbins/gubbins.gdextension
-          "$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --expect-stale
+      - name: Run the checks
+        shell: bash
+        timeout-minutes: 8
+        run: '"$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- "--$MODE"'
 
   package:
     name: Package
-    needs: [checks, build, api, sample-project]
+    needs: [checks, build, api, sample-project, modes]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:

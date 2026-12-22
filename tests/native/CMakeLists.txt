@@ -19,6 +19,7 @@ add_executable(
     test_counter_reading.cpp
     test_cpu_share.cpp
     test_fixed_ring.cpp
+    test_frame_queue.cpp
     test_frame_split.cpp
     test_gdscript_reader.cpp
     test_gpu_engine_instances.cpp
@@ -30,6 +31,8 @@ add_executable(
     test_listener_list.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
+    test_pass_run.cpp
+    test_pass_table.cpp
     test_probe_counts.cpp
     test_proc_text.cpp
     test_prompt.cpp
@@ -56,7 +59,7 @@ add_executable(
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
     gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic
-    gubbins_counters_logic gubbins_advisor_logic)
+    gubbins_counters_logic gubbins_gpu_passes_logic gubbins_advisor_logic)
 # doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
 # printing needs.
 target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
