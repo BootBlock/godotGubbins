@@ -62,6 +62,7 @@ add_library(
     src/core/logic/sampled_frames.h
     src/core/logic/self_time.cpp
     src/core/logic/self_time.h
+    src/core/logic/unused_limit.h
     src/core/logic/value_format.cpp
     src/core/logic/value_format.h
     src/core/logic/worker_reading.h

@@ -7,6 +7,7 @@
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
+#include "core/logic/unused_limit.h"
 #include "modules/gpu_passes/gubbins_gpu_pass_result.h"
 #include "modules/gpu_passes/logic/pass_run.h"
 #include "modules/gpu_passes/mark_feed.h"
@@ -82,6 +83,8 @@ private:
 
 	void prepare(int64_t frames, int64_t warm_up);
 	bool take(const gpu_passes::GpuFrame &frame);
+	/// Ends it with the frames it holds, for `reason` where it holds none.
+	void give_up(GubbinsGpuPassResult::Reason reason);
 	/// Ends it after the call that filled or stopped it, never inside the feed's own telling, so a script that stops a
 	/// run may await it next.
 	void finish_later();
@@ -95,6 +98,8 @@ private:
 	GubbinsGpuPassResult::Measured measured_;
 	gpu_passes::MarkReader reader_;
 	gpu_passes::GpuFrame fed_;
+	/// How long the game's own frames were drawn with the headset not in use.
+	logic::UnusedLimit unused_;
 	godot::Dictionary conditions_;
 	godot::Ref<GubbinsGpuPassResult> result_;
 };

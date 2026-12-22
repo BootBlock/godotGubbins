@@ -53,6 +53,8 @@ ReasonText text_of(GubbinsGpuPassResult::Reason reason) {
 			return { "timestamps_lost",
 				"The game reads data back from the GPU in every frame, which drops the frame's timestamps. Stop that "
 				"while you measure." };
+		case GubbinsGpuPassResult::REASON_HEADSET_UNUSED:
+			return { "headset_unused", "Nobody used the headset while the run waited. Put it on, and record again." };
 		case GubbinsGpuPassResult::REASON_AVAILABLE:
 			break;
 	}
@@ -124,6 +126,7 @@ void GubbinsGpuPassResult::_bind_methods() {
 	BIND_ENUM_CONSTANT(REASON_NO_FRAMES);
 	BIND_ENUM_CONSTANT(REASON_NO_RENDERER_MARKS);
 	BIND_ENUM_CONSTANT(REASON_MARKS_LOST);
+	BIND_ENUM_CONSTANT(REASON_HEADSET_UNUSED);
 }
 
 godot::Ref<GubbinsGpuPassResult> GubbinsGpuPassResult::make(Measured measured) {
