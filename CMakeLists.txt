@@ -192,6 +192,8 @@ add_library(
     src/modules/advisor/logic/engine_api.cpp
     src/modules/advisor/logic/engine_api.h
     src/modules/advisor/logic/engine_api_table.inc
+    src/modules/advisor/logic/expression.cpp
+    src/modules/advisor/logic/expression.h
     src/modules/advisor/logic/gdscript_names.cpp
     src/modules/advisor/logic/gdscript_names.h
     src/modules/advisor/logic/gdscript_reader.cpp

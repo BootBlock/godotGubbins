@@ -74,6 +74,15 @@ TEST_CASE("a statement on the line of another has its question on that line") {
 			"static func f():\n\tif ant: bee(); var __gubbins_0: AABB = (1); var __gubbins_1: AABB = (cow); return cow\n");
 }
 
+TEST_CASE("the operands of an elif are asked for before its if") {
+	Asked asked("func f():\n\tcow()\n\tif ant:\n\t\tcow()\n\telif bee:\n\t\tcow()\n\telif dog:\n\t\tcow()\n");
+	CHECK(asked.ask("dog") == 1);
+	CHECK(asked.ask("bee") == 2);
+	CHECK(asked.probe.copy() ==
+			"func f():\n\tcow()\n\tvar __gubbins_0: AABB = (1)\n\tvar __gubbins_1: AABB = (dog)\n"
+			"\tvar __gubbins_2: AABB = (bee)\n\tif ant:\n\t\tcow()\n\telif bee:\n\t\tcow()\n\telif dog:\n\t\tcow()\n");
+}
+
 TEST_CASE("an operand that a line before its statement cannot hold is not asked for") {
 	const auto takes = [](const char *body, std::string_view word, std::size_t nth = 0) {
 		CAPTURE(body);
@@ -84,7 +93,6 @@ TEST_CASE("an operand that a line before its statement cannot hold is not asked 
 	CHECK(takes("\tif ant:\n\t\tpass\n", "ant"));
 	CHECK(takes("\tfor bee in bee:\n\t\tpass\n", "bee", 1));
 	CHECK(takes("\tmatch ant:\n\t\t1:\n\t\t\tcow()\n", "cow"));
-	CHECK_FALSE(takes("\tif bee:\n\t\tpass\n\telif ant:\n\t\tpass\n", "ant"));
 	CHECK_FALSE(takes("\tfor bee in bee:\n\t\tpass\n", "bee", 0));
 	CHECK_FALSE(takes("\tmatch ant:\n\t\tcow:\n\t\t\tpass\n", "cow"));
 	CHECK_FALSE(takes("\tvar run := func(x):\n\t\treturn x\n", "x", 2));

@@ -21,6 +21,7 @@ add_executable(
     test_fixed_ring.cpp
     test_frame_queue.cpp
     test_frame_split.cpp
+    test_expression.cpp
     test_gdscript_reader.cpp
     test_gpu_engine_instances.cpp
     test_graph_scale.cpp

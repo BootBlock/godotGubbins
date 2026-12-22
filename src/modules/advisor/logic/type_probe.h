@@ -31,8 +31,7 @@ public:
 	TypeProbe(std::string_view source, const ScriptText &text);
 
 	/// Asks for the type of the tokens from `first` up to `end`, an operand of the statement `statement`. The number says
-	/// which operand it is, or `NOT_ASKED`: outside a function, in a lambda or a pattern of a `match`, in the condition of
-	/// an `elif`, where it holds an `await`, and in a script that did not read whole.
+	/// which operand it is, or `NOT_ASKED`: outside a function, in a lambda or a pattern of a `match`, where it holds an `await`, and in a script that did not read whole.
 	std::uint32_t ask(std::uint32_t statement, std::uint32_t first, std::uint32_t end);
 
 	/// The copy of the script with every operand asked for, or an empty text where there is none.
@@ -59,6 +58,9 @@ private:
 	};
 
 	bool can_hold(std::uint32_t statement, std::uint32_t first, std::uint32_t end) const;
+	/// The statement before which the operands of `statement` are asked for: itself, or for an `elif` the `if` it is of,
+	/// which has the same names. A line between the two would part them.
+	std::uint32_t line_for(std::uint32_t statement) const;
 	std::size_t place_of(const Token &token) const;
 
 	std::string_view source_;

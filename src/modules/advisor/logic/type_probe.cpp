@@ -46,7 +46,7 @@ bool TypeProbe::can_hold(std::uint32_t statement, std::uint32_t first, std::uint
 	}
 	const auto head_of = [&](const Statement &of) { return statement_head(text_.tokens, of); };
 	const std::uint32_t head = head_of(in);
-	if (head >= in.end || first < head || text_.tokens[head].is("elif") || text_.tokens[head].is("else")) {
+	if (head >= in.end || first < head || text_.tokens[head].is("else")) {
 		return false;
 	}
 	bool iterates = !text_.tokens[head].is("for");
@@ -86,6 +86,20 @@ bool TypeProbe::can_hold(std::uint32_t statement, std::uint32_t first, std::uint
 	return false;
 }
 
+std::uint32_t TypeProbe::line_for(std::uint32_t statement) const {
+	const std::uint32_t indent = text_.statements[statement].indent;
+	std::uint32_t at = statement;
+	while (at > 0) {
+		const Statement &here = text_.statements[at];
+		const std::uint32_t head = statement_head(text_.tokens, here);
+		if (here.indent == indent && !here.continuation && head < here.end && !text_.tokens[head].is("elif")) {
+			break;
+		}
+		--at;
+	}
+	return at;
+}
+
 std::uint32_t TypeProbe::ask(std::uint32_t statement, std::uint32_t first, std::uint32_t end) {
 	const auto key = std::make_tuple(statement, first, end);
 	if (const auto known = known_.find(key); known != known_.end()) {
@@ -97,7 +111,7 @@ std::uint32_t TypeProbe::ask(std::uint32_t statement, std::uint32_t first, std::
 	const std::size_t from = place_of(text_.tokens[first]);
 	const Token &last = text_.tokens[end - 1];
 	const auto number = static_cast<std::uint32_t>(answers_.size());
-	questions_.push_back({ place_of(text_.tokens[text_.statements[statement].first]),
+	questions_.push_back({ place_of(text_.tokens[text_.statements[line_for(statement)].first]),
 			source_.substr(from, place_of(last) + last.text.size() - from), number });
 	answers_.emplace_back();
 	known_.emplace(key, number);
