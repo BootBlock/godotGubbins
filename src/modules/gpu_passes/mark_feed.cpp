@@ -18,7 +18,7 @@ const char *const VISUAL_PROFILER = "visual";
 
 /// The feed's own mark for its start number `start`.
 godot::String own_mark_of(std::uint64_t start) {
-	return "gubbins frame " + godot::String::num_uint64(start);
+	return "gubbins frame " + godot::String::num_int64(static_cast<int64_t>(start));
 }
 
 } // namespace
