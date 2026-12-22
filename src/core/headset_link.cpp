@@ -10,6 +10,7 @@ HeadsetLink *registered = nullptr;
 
 void set_headset_link(HeadsetLink *link) {
 	registered = link;
+	logic::set_headset_state(link);
 }
 
 HeadsetLink *headset_link() {

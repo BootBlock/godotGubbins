@@ -4,6 +4,8 @@
 #include <array>
 #include <string_view>
 
+#include "core/logic/headset_state.h"
+
 namespace gubbins::logic {
 
 /// The budget of `figure` while a headset refreshes each `interval_ms`, from the project's own `limit` for it and for the
@@ -24,6 +26,15 @@ inline double headset_budget(std::string_view figure, double limit, double frame
 		return limit * interval_ms / frame_ms;
 	}
 	return limit;
+}
+
+/// The budget in force where the project's own is `limit`: `headset_budget` while the headset's interval is known.
+/// `figure()` gives the budget's name and `frame_limit()` the project's budget of the whole frame, each asked for
+/// only then.
+template <typename Figure, typename FrameLimit>
+double budget_in_force(double limit, Figure &&figure, FrameLimit &&frame_limit) {
+	const double interval_ms = headset_interval_ms();
+	return interval_ms > 0.0 ? headset_budget(figure(), limit, frame_limit(), interval_ms) : limit;
 }
 
 } // namespace gubbins::logic

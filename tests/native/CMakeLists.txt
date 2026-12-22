@@ -27,6 +27,7 @@ add_executable(
     test_gpu_engine_instances.cpp
     test_graph_scale.cpp
     test_hardware_class.cpp
+    test_headset_wiring.cpp
     test_hitch_detector.cpp
     test_hitch_log.cpp
     test_id_set.cpp

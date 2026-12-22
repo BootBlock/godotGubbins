@@ -38,6 +38,8 @@ add_library(
     src/core/logic/graph_scale.h
     src/core/logic/hardware_class.cpp
     src/core/logic/hardware_class.h
+    src/core/logic/headset_state.cpp
+    src/core/logic/headset_state.h
     src/core/logic/id_set.h
     src/core/logic/listener_list.h
     src/core/logic/measured_frame.h
@@ -56,6 +58,8 @@ add_library(
     src/core/logic/rolling_stats.h
     src/core/logic/run_stats.cpp
     src/core/logic/run_stats.h
+    src/core/logic/sampled_frames.cpp
+    src/core/logic/sampled_frames.h
     src/core/logic/self_time.cpp
     src/core/logic/self_time.h
     src/core/logic/value_format.cpp

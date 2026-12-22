@@ -10,23 +10,12 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/changed_signal.h"
-#include "core/headset_link.h"
 #include "core/load_resource.h"
 #include "core/logic/frame_budget.h"
 #include "core/logic/frame_cap.h"
 #include "core/text.h"
 
 namespace gubbins {
-
-namespace {
-
-/// The headset's refresh interval in milliseconds, or 0 while no session runs.
-double headset_interval_ms() {
-	const HeadsetLink *headset = headset_link();
-	return headset != nullptr ? headset->interval_ms() : 0.0;
-}
-
-} // namespace
 
 godot::Ref<GubbinsHost> GubbinsHost::installed_;
 
@@ -121,11 +110,9 @@ double GubbinsHost::budget(const godot::StringName &figure, const godot::StringN
 	const auto limit_of = [&](const godot::StringName &name) {
 		return budgets.is_valid() ? budgets->get_budget(name, tier) : std::numeric_limits<double>::quiet_NaN();
 	};
-	const double limit = limit_of(figure);
 	// While a headset's session runs, its refresh is the frame's budget, and the frame's parts follow it.
-	const double interval_ms = headset_interval_ms();
-	return interval_ms > 0.0 ? logic::headset_budget(utf8_of(godot::String(figure)), limit, limit_of("frame_ms"), interval_ms) :
-							   limit;
+	return logic::budget_in_force(
+			limit_of(figure), [&] { return utf8_of(godot::String(figure)); }, [&] { return limit_of("frame_ms"); });
 }
 
 GubbinsBudget::Band GubbinsHost::band_of(const godot::StringName &figure, double value, bool higher_is_worse) const {
@@ -190,16 +177,11 @@ namespace {
 
 /// The engine's own caps. The screen is asked for nothing while a headset shows the game.
 logic::FrameCaps engine_caps() {
-	logic::FrameCaps caps;
-	const int32_t max_fps = godot::Engine::get_singleton()->get_max_fps();
-	caps.fps_cap_ms = max_fps > 0 ? 1000.0 / static_cast<double>(max_fps) : 0.0;
-	caps.headset_ms = headset_interval_ms();
-	godot::DisplayServer *display = godot::DisplayServer::get_singleton();
-	if (caps.headset_ms <= 0.0 && display->window_get_vsync_mode() != godot::DisplayServer::VSYNC_DISABLED) {
-		const double refresh_hz = display->screen_get_refresh_rate();
-		caps.screen_ms = refresh_hz > 0.0 ? 1000.0 / refresh_hz : 0.0;
-	}
-	return caps;
+	return logic::caps_in_force(godot::Engine::get_singleton()->get_max_fps(), [] {
+		godot::DisplayServer *display = godot::DisplayServer::get_singleton();
+		const bool synchronised = display->window_get_vsync_mode() != godot::DisplayServer::VSYNC_DISABLED;
+		return synchronised ? static_cast<double>(display->screen_get_refresh_rate()) : 0.0;
+	});
 }
 
 } // namespace

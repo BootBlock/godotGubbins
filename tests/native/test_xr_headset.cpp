@@ -1,7 +1,8 @@
 // Pins the headset's state, its figures and their reasons. The regressions each catches: frames recorded while no reader
 // holds the headset; a budget taken from a session that ended, or its change told at every frame; a runtime with no
 // refresh rate whose interval is never found, or searched for ever; a figure that shows a number where it knows none, or
-// the wrong reason; submissions lost between two readings; an old hold's frames in a new hold's figures; and foveation said to apply where the engine drops it.
+// the wrong reason; submissions lost between two readings; an old hold's frames in a new hold's figures; and foveation
+// said to apply where the engine drops it.
 #include <doctest/doctest.h>
 
 #include <cmath>

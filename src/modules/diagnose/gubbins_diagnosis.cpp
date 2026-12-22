@@ -16,7 +16,7 @@
 #include "core/changed_signal.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_modules.h"
-#include "core/headset_link.h"
+#include "core/logic/headset_state.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/rule_packs.h"
@@ -38,12 +38,6 @@ int64_t now_usec() {
 /// Whether two costs are the same, an unmeasured one (NAN) the same as another.
 bool same_cost(double first, double second) {
 	return first == second || (std::isnan(first) && std::isnan(second));
-}
-
-/// Whether a headset's session runs without the player's focus, so what the game does now is no measure of it.
-bool headset_unused() {
-	const HeadsetLink *headset = headset_link();
-	return headset != nullptr && headset->out_of_focus();
 }
 
 } // namespace
@@ -158,7 +152,7 @@ void GubbinsDiagnosis::on_host_changed() {
 void GubbinsDiagnosis::on_frame() {
 	const int64_t now = now_usec();
 	ensure_loaded();
-	if (!headset_unused()) {
+	if (!logic::headset_unused()) {
 		// No sample taken now is a measure of the game either.
 		feed().tick(now);
 	}
@@ -304,7 +298,7 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	}
 	MetricFeed &metrics = feed();
 	metrics.read(values_, now);
-	if (headset_unused()) {
+	if (logic::headset_unused()) {
 		// What the game does while nobody wears the headset raises nothing and resolves nothing. The read above ends the
 		// metrics' window too, so none of it reaches the first evaluation after.
 		window_start_usec_ = now;
