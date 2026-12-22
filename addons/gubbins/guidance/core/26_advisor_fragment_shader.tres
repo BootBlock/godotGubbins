@@ -24,6 +24,10 @@ url = "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference
 title = "CanvasItem shaders"
 url = "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html"
 
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "GPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html"
+
 [resource]
 id = &"guide.advisor.fragment_shader"
 title = "A fragment shader"
@@ -31,4 +35,4 @@ meaning = "The script sets each pixel of an image and sends the image to a textu
 causes = PackedStringArray("The script fills an Image on each frame with set_pixel().", "Each pixel is a function of its place and of a few shared values.", "No game logic reads the image.")
 first_checks = PackedStringArray("Find each material and each node that uses the texture.", "List the shared values: each becomes a uniform.", "Check how much of the screen the texture covers.")
 fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
-links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])

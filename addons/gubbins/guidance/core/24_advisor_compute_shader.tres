@@ -21,8 +21,12 @@ title = "Using compute shaders"
 url = "https://docs.godotengine.org/en/stable/tutorials/shaders/compute_shaders.html"
 
 [sub_resource type="GubbinsGuidanceLink" id="link_2"]
-title = "Optimization using MultiMeshes"
+title = "Optimisation using MultiMeshes"
 url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "RenderingDevice"
+url = "https://docs.godotengine.org/en/stable/classes/class_renderingdevice.html"
 
 [resource]
 id = &"guide.advisor.compute_shader"
@@ -31,4 +35,4 @@ meaning = "The loop fills a buffer that only the drawing reads. A compute shader
 causes = PackedStringArray("The script fills the buffer of a MultiMesh on each frame.", "Each instance needs data that the script keeps for it.", "No game logic reads the result.")
 first_checks = PackedStringArray("Check that no other script reads the buffer or the arrays.", "Check that the project uses the Forward+ or the Mobile renderer.", "Find which inputs change on each frame. The other ones are sent once.")
 fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
-links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])

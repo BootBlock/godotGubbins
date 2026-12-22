@@ -24,6 +24,10 @@ url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multip
 title = "Thread-safe APIs"
 url = "https://docs.godotengine.org/en/stable/tutorials/performance/thread_safe_apis.html"
 
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "WorkerThreadPool"
+url = "https://docs.godotengine.org/en/stable/classes/class_workerthreadpool.html"
+
 [resource]
 id = &"guide.advisor.worker_thread"
 title = "Share the loop among worker threads"
@@ -31,4 +35,4 @@ meaning = "Each turn of the loop reads and writes only its own elements. The eng
 causes = PackedStringArray("A loop works on many elements of packed arrays, one after the other.", "No turn needs the result of another turn.", "The game's logic needs the result on the same frame.")
 first_checks = PackedStringArray("Check that no other code writes the same arrays while the tasks run.", "Count the processor cores of the slowest computer that the game supports.", "Check that the web export, if there is one, has threads.")
 fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
-links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])

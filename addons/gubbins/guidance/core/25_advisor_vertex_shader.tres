@@ -24,6 +24,10 @@ url = "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference
 title = "Animating thousands of fish"
 url = "https://docs.godotengine.org/en/stable/tutorials/performance/vertex_animation/animating_thousands_of_fish.html"
 
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Optimisation using MultiMeshes"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html"
+
 [resource]
 id = &"guide.advisor.vertex_shader"
 title = "A vertex shader"
@@ -31,4 +35,4 @@ meaning = "The script works out where each instance is from its number and a few
 causes = PackedStringArray("The script fills the buffer of a MultiMesh on each frame.", "Each place is a function of the time and of the instance's number.", "No game logic reads the result.")
 first_checks = PackedStringArray("Check that no other script reads the places of the instances.", "List the shared values: each becomes a uniform.", "Check whether the project uses temporal antialiasing.")
 fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
-links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])
