@@ -56,7 +56,7 @@ ready-made prompt.
   a Markdown table and JSON, that says whether a change is beyond the noise of the runs. See
   [docs/benchmark.md](docs/benchmark.md).
 - **Advisor** (built, experimental), which rewrite a finding's hot path needs: do less work, fix the
-  script, or C++ in a GDExtension, or that no change is worth it.
+  script, move the work to C++, to worker threads or to a shader, or that no change is worth it.
   It reads the game's cost scopes and the script's source, puts the cheaper changes first, says why
   the others were not chosen, and gives a step-by-step rewrite prompt for a coding agent. It states no
   gain that is not measured, and none is measured yet. See [docs/advisor.md](docs/advisor.md).

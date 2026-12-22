@@ -77,7 +77,8 @@ While Guide runs, a resolved finding whose guidance has a verify clause is watch
 (`finding_verified`; see [guide.md](guide.md)).
 
 Held like a probe (`acquire`, `release`), a diagnosis does no work at all until it is held or after
-its last holder lets go: no frame signal, no probe, no source shown. Held, it holds only what its
+its last holder lets go: no frame signal, no probe, no source shown. There is one exception: after the first hold
+of a log figure, each printed message still costs one call and one check. Held, it holds only what its
 rules' metrics need (the sampler, the render-time probe, the sources it reads). With the Project
 Setting `gubbins/modules/diagnose/enabled` off it cannot be acquired and does nothing.
 
@@ -294,7 +295,8 @@ real GPU, and run in the deferred measurement block.
 
 ## Its cost
 
-What Diagnose costs a game is **not yet measured** for this version. Unheld it does nothing. Held,
+What Diagnose costs a game is **not yet measured** for this version. Unheld it does nothing, except for the
+one call and one check for each printed message after the first hold of a log figure. Held,
 it runs on the scene tree's process frame, and each frame it reads the clock, checks that its module
 runs and that its rules are current (two flags and a comparison of the catalogue's revision), and
 asks two rate clocks whether they are due. Four times a second it polls the sources its rules read,
