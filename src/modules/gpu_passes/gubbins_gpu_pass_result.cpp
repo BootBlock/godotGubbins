@@ -120,10 +120,14 @@ godot::Ref<GubbinsGpuPassResult> GubbinsGpuPassResult::make(Measured measured) {
 }
 
 GubbinsGpuPassResult::Reason GubbinsGpuPassResult::reason() const {
-	if (measured_.reason != REASON_AVAILABLE) {
-		return measured_.reason;
+	if (measured_.run.frames() > 0) {
+		return REASON_AVAILABLE;
 	}
-	return measured_.run.frames() > 0 ? REASON_AVAILABLE : REASON_NO_FRAMES;
+	return measured_.reason != REASON_AVAILABLE ? measured_.reason : REASON_NO_FRAMES;
+}
+
+std::string_view GubbinsGpuPassResult::gave_up_for() const {
+	return measured_.reason != REASON_AVAILABLE ? text_of(measured_.reason).name : std::string_view();
 }
 
 godot::String GubbinsGpuPassResult::get_reason() const {

@@ -46,7 +46,8 @@ device.capture_timestamp("water/blur|end")
 - The engine does not take a timestamp inside a draw or compute list that has drawn or dispatched.
 - A frame has room for `debug/settings/profiler/max_timestamp_query_elements` timestamps (256 by
   default), the renderer's among them. The result gives the most that a frame held, and the limit.
-  While a run records, the suite writes one more, which the result does not count.
+  While a run records, the suite writes one more, or two in a frame drawn while a headset is not in use.
+  The result does not count them.
 
 ## The renderer's passes
 
@@ -117,7 +118,8 @@ While the game runs, each pass is a figure of the catalogue. A layout, a pin or 
 | `gpu_renderer_pass.<path>`, with the same endings | The same figures of one of the renderer's own passes. |
 
 `<path>` is the pass's levels, parted by `/`, as the result of a run names it
-(`gpu_pass.water/blur.p95`). Each figure is of the last 1,200 frames. A percentile is within 1 part in
+(`gpu_pass.water/blur.p95`). Each figure is of the last 1,200 frames, without those
+drawn while a headset is not in use. A percentile is within 1 part in
 128 of the exact one. A pass that did not run, or whose time is not known, shows `---`, and a rule
 reads it as unknown. `GubbinsFigures.get_ids()` lists the passes met since a reader last started.
 

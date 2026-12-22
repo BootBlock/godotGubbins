@@ -200,6 +200,8 @@ Each figure of a run has its `unit`, its `reason` (null when it is known), its `
 - The statistics against published tables, the p values, the correction for many figures (200 sets of
   20 figures with no change), ties, a wild run, too few runs, and the verdict of a limit and of a
   change (`tests/native/test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
+- Which frames a run leaves out for a headset not in use, and when it gives up
+  (`test_benchmark_frame_gate.cpp`).
 - The checks (`project/tests/check_benchmark.gd`): a short run, its scopes and its reasons; the limits;
   a baseline saved, loaded and refused under other settings; and the switched-off module.
 - The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,

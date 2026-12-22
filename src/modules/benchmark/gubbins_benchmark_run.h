@@ -14,9 +14,9 @@
 #include "core/figures/figure_catalogue.h"
 #include "core/figures/figure_hold.h"
 #include "core/gubbins_sampler.h"
-#include "core/logic/unused_limit.h"
 #include "modules/benchmark/gubbins_benchmark.h"
 #include "modules/benchmark/logic/figure_samples.h"
+#include "modules/benchmark/logic/frame_gate.h"
 #include "modules/benchmark/logic/judgement.h"
 #include "modules/capture/logic/hitch_detector.h"
 #include "modules/capture/scope_recorder.h"
@@ -96,6 +96,8 @@ private:
 	void release_holds();
 	void take(const logic::FrameParts &frame, const capture::ScopeTotals *totals);
 	void take_scopes(const capture::ScopeTotals &totals, bool measuring);
+	/// Ends it with the frames it holds; the GPU's run gives `reason` where that is not `REASON_AVAILABLE`.
+	void end(GubbinsGpuPassResult::Reason reason);
 	void gpu_finished(const godot::Ref<GubbinsGpuPassResult> &result);
 	void add_gpu(const GubbinsGpuPassResult &result);
 	void finish_later();
@@ -107,14 +109,13 @@ private:
 	bool recording_ = false;
 	bool holding_ = false;
 	bool frames_done_ = false;
-	int64_t warm_up_left_ = 0;
+	/// Which frames it measures, and which it leaves out.
+	benchmark::FrameGate gate_;
 	/// Whether its frames come from the cost scopes, rather than from the sampler alone.
 	bool on_scopes_ = false;
-	/// How long the frames were drawn with a headset not in use, and why a run that ended early did.
-	logic::UnusedLimit unused_;
+	/// Why a run that ended early did.
 	std::string_view short_reason_ = benchmark::REASON_FRAMES_MISSING;
 	int64_t hitches_ = 0;
-	uint64_t dropped_at_start_ = 0;
 
 	godot::Ref<GubbinsBenchmark> benchmark_;
 	godot::String condition_;

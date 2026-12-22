@@ -205,6 +205,7 @@ add_library(
     gubbins_benchmark_logic STATIC
     src/modules/benchmark/logic/figure_samples.cpp
     src/modules/benchmark/logic/figure_samples.h
+    src/modules/benchmark/logic/frame_gate.h
     src/modules/benchmark/logic/judgement.cpp
     src/modules/benchmark/logic/judgement.h
     src/modules/benchmark/logic/rank_statistics.cpp

@@ -59,6 +59,9 @@ public:
 	/// Native: starts it on the game's rendering device. It always emits `finished`, on a later frame, with the reason
 	/// where it cannot measure. It keeps itself until then, so a script may await it and hold nothing.
 	void record(int64_t frames, int64_t warm_up);
+	/// Native: ends it now with the frames it holds, for `reason`, which its result gives where it holds none; nothing
+	/// where it does not record.
+	void give_up(GubbinsGpuPassResult::Reason reason);
 	/// Native: lets every run that records go, with no signal; the module calls it as the library unloads.
 	static void drop_all();
 
@@ -83,8 +86,6 @@ private:
 
 	void prepare(int64_t frames, int64_t warm_up);
 	bool take(const gpu_passes::GpuFrame &frame);
-	/// Ends it with the frames it holds, for `reason` where it holds none.
-	void give_up(GubbinsGpuPassResult::Reason reason);
 	/// Ends it after the call that filled or stopped it, never inside the feed's own telling, so a script that stops a
 	/// run may await it next.
 	void finish_later();

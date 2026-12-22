@@ -132,18 +132,16 @@ void GubbinsGpuPassRun::Listener::gpu_frames_lost() {
 }
 
 void GubbinsGpuPassRun::give_up(GubbinsGpuPassResult::Reason reason) {
-	if (measured_.run.frames() == 0) {
-		measured_.reason = reason;
-	}
-	stop();
-}
-
-void GubbinsGpuPassRun::stop() {
 	if (state_ != State::RECORDING) {
 		return;
 	}
+	measured_.reason = reason;
 	measured_.stopped = true;
 	finish_later();
+}
+
+void GubbinsGpuPassRun::stop() {
+	give_up(GubbinsGpuPassResult::REASON_AVAILABLE);
 }
 
 void GubbinsGpuPassRun::finish_later() {

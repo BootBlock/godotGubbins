@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/binder_common.hpp>
@@ -46,6 +47,7 @@ public:
 		std::int64_t warm_up = 0;
 		/// Whether it ended before it was full.
 		bool stopped = false;
+		/// Why it could not start or gave up, `REASON_AVAILABLE` for a run that filled or that its host stopped.
 		Reason reason = REASON_AVAILABLE;
 		/// The host's own account of the run, written as it is given.
 		godot::Dictionary conditions;
@@ -56,6 +58,9 @@ public:
 
 	/// Native: `reason` in the player's language, empty for `REASON_AVAILABLE`.
 	static godot::String reason_text(Reason reason);
+
+	/// Native: why the run gave up before it was full, as the JSON names a reason; empty where it did not.
+	std::string_view gave_up_for() const;
 
 	/// Whether it holds a frame; `get_reason_code` and `get_reason` say why not.
 	bool is_available() const { return reason() == REASON_AVAILABLE; }

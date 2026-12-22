@@ -13,6 +13,7 @@ add_executable(
     scripted_metrics.h
     test_adapter_kind.cpp
     test_bands.cpp
+    test_benchmark_frame_gate.cpp
     test_benchmark_judgement.cpp
     test_benchmark_statistics.cpp
     test_bound_by.cpp
