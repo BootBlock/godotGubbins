@@ -54,10 +54,11 @@ constexpr std::array<Measure, 6> MEASURES{ {
 } // namespace
 
 std::optional<Figure> PassFamily::resolve(std::string_view id, const GubbinsHost &host) const {
-	if (!in_family(id, ROOT) || id.size() <= ROOT.size() + 1) {
+	const std::size_t prefix = root().size() + 1;
+	if (!in_family(id, root()) || id.size() <= prefix) {
 		return std::nullopt;
 	}
-	std::string_view path = id.substr(ROOT.size() + 1);
+	std::string_view path = id.substr(prefix);
 	std::size_t index = 0;
 	for (std::size_t suffixed = 1; suffixed < MEASURES.size(); ++suffixed) {
 		const std::string_view suffix = MEASURES[suffixed].suffix;
@@ -83,20 +84,29 @@ std::optional<Figure> PassFamily::resolve(std::string_view id, const GubbinsHost
 }
 
 void PassFamily::list_ids(godot::PackedStringArray &ids) const {
-	const godot::String prefix = string_of(ROOT) + ".";
-	for (const godot::StringName &path : PassMeter::shared().paths()) {
+	const godot::String prefix = string_of(root()) + ".";
+	const PassMeter &meter = PassMeter::shared();
+	for (PassId pass = 0; pass < meter.paths().size(); ++pass) {
+		if (meter.table().passes()[pass].renderer != renderer_) {
+			continue;
+		}
 		for (const Measure &measure : MEASURES) {
-			ids.push_back(prefix + godot::String(path) + string_of(measure.suffix));
+			ids.push_back(prefix + godot::String(meter.paths()[pass]) + string_of(measure.suffix));
 		}
 	}
 }
 
 std::unique_ptr<FigureFeed> PassFamily::make_feed(const GubbinsHost & /*host*/) const {
-	return std::make_unique<PassFeed>(*this);
+	return std::make_unique<PassFeed>(*this, renderer_);
 }
 
 const PassFamily &pass_family() {
-	static const PassFamily family;
+	static const PassFamily family(false);
+	return family;
+}
+
+const PassFamily &renderer_pass_family() {
+	static const PassFamily family(true);
 	return family;
 }
 
@@ -131,7 +141,7 @@ double PassFeed::value(const Figure &figure) const {
 		return NOT_MEASURED;
 	}
 	const PassMeter &meter = PassMeter::shared();
-	const std::optional<PassId> pass = meter.find(figure.name);
+	const std::optional<PassId> pass = meter.find(figure.name, renderer_);
 	if (!pass.has_value()) {
 		return NOT_MEASURED;
 	}

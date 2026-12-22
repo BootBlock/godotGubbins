@@ -18,7 +18,8 @@ namespace gubbins::gpu_passes {
 /// The decimal places of a pass's milliseconds: many take a few hundredths of one.
 inline constexpr std::int32_t PASS_MS_PRECISION = 3;
 
-/// The GPU time of a pass as figures: `gpu_pass.<path>`, its mean time (ms) over the last
+/// The GPU time of a pass as figures: `gpu_pass.<path>` of a pair of marks and `gpu_renderer_pass.<path>` of one of the
+/// renderer's own, which may have the same path. The id alone is the mean time (ms) over the last
 /// `GubbinsSampler.WINDOW_FRAMES` frames that know it, and `.median`, `.p95`, `.p99`, `.worst` (ms) and `.share` (its
 /// percent of the frames' GPU time) after the path. The path is a pass's levels, parted by `/`, as a run's result names
 /// it. A figure reads NAN while its pass has not run, or where nothing can be measured. Naming one changes nothing;
@@ -26,18 +27,23 @@ inline constexpr std::int32_t PASS_MS_PRECISION = 3;
 /// before it.
 class PassFamily : public FigureFamily {
 public:
-	/// The root of its ids, reserved for the module in `MODULE_FIGURE_FAMILIES`.
-	static constexpr std::string_view ROOT = "gpu_pass";
+	/// The figures of the renderer's own passes, or of the pairs of marks.
+	explicit PassFamily(bool renderer) : renderer_(renderer) {}
 
-	std::string_view root() const override { return ROOT; }
+	/// The root of its ids, reserved for the module in `MODULE_FIGURE_FAMILIES`.
+	std::string_view root() const override { return renderer_ ? "gpu_renderer_pass" : "gpu_pass"; }
 	std::optional<Figure> resolve(std::string_view id, const GubbinsHost &host) const override;
 	void list_ids(godot::PackedStringArray &ids) const override;
 	FamilyNeeds needs() const override { return {}; }
 	std::unique_ptr<FigureFeed> make_feed(const GubbinsHost &host) const override;
+
+private:
+	bool renderer_;
 };
 
-/// The one pass family the module registers.
+/// The two pass families the module registers: the pairs of marks, and the renderer's own passes.
 const PassFamily &pass_family();
+const PassFamily &renderer_pass_family();
 
 /// What the figures of one reader that read the meter have in common: the meter, held while the reader holds them.
 class PassMeterFeed : public FigureFeed {
@@ -66,8 +72,11 @@ private:
 
 class PassFeed : public PassMeterFeed {
 public:
-	using PassMeterFeed::PassMeterFeed;
+	PassFeed(const PassFamily &family, bool renderer) : PassMeterFeed(family), renderer_(renderer) {}
 	double value(const Figure &figure) const override;
+
+private:
+	bool renderer_;
 };
 
 } // namespace gubbins::gpu_passes

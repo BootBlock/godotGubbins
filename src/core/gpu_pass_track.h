@@ -7,7 +7,7 @@
 
 namespace gubbins {
 
-/// One run of a pass on the GPU, in nanoseconds of the GPU's clock from the start of its frame.
+/// One run of a pass on the GPU, in nanoseconds of the GPU's clock from the first mark of its frame.
 struct GpuPassSpan {
 	/// The pass, as `GpuPassTrack::names` lists it.
 	std::uint32_t name = 0;
@@ -19,7 +19,7 @@ struct GpuPassSpan {
 class GpuPassListener {
 public:
 	virtual ~GpuPassListener() = default;
-	/// The frame that the render thread began to write at `written_usec` (`Time.get_ticks_usec`). The spans are the
+	/// The frame that the render thread began to draw at `written_usec` (`Time.get_ticks_usec`). The spans are the
 	/// call's alone.
 	virtual void gpu_passes(std::int64_t written_usec, std::span<const GpuPassSpan> spans) = 0;
 };

@@ -381,7 +381,7 @@ then the counters. On one thread an `X` event inside another ends no later than 
 are drawn on a thread of their own, so a scope that spans a frame's end never breaks their nesting.
 
 The GPU's clock and the processor's do not count from the same moment. The runs of a frame therefore
-start where the render thread began to write the frame, or where the runs of the frame before end,
+start where the render thread began to draw the frame, or where the runs of the frame before end,
 whichever is later. Inside a frame each run is where the GPU timed it.
 
 `tools/trace_check.py <file>` checks a trace against all of this.

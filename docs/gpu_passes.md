@@ -113,11 +113,15 @@ While the game runs, each pass is a figure of the catalogue. A layout, a pin or 
 | `gpu_pass.<path>` | The mean GPU time of the pass a frame, in milliseconds. |
 | `gpu_pass.<path>.median`, `.p95`, `.p99`, `.worst` | The median, the 95th and 99th percentiles and the longest time. |
 | `gpu_pass.<path>.share` | Its part of the frames' GPU time, in percent. It needs the renderer's own marks. |
+| `gpu_renderer_pass.<path>`, with the same endings | The same figures of one of the renderer's own passes. |
 
 `<path>` is the pass's levels, parted by `/`, as the result of a run names it
 (`gpu_pass.water/blur.p95`). Each figure is of the last 1,200 frames. A percentile is within 1 part in
 128 of the exact one. A pass that did not run, or whose time is not known, shows `---`, and a rule
 reads it as unknown. `GubbinsFigures.get_ids()` lists the passes met since a reader last started.
+
+The renderer's names have spaces, so a rule's trigger writes the id in quotes:
+`'gpu_renderer_pass.Render Shadows.p95' > 3`.
 
 The marks are read only while an open panel or overlay, or a rule, holds one of these figures.
 

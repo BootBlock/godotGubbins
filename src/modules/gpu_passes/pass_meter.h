@@ -35,8 +35,9 @@ public:
 	const PassTable &table() const { return reader_.table(); }
 	/// The path of each pass it has met, by its id.
 	const std::vector<godot::StringName> &paths() const { return paths_; }
-	/// The pass at `path`, while it is held and has met it.
-	std::optional<PassId> find(const godot::StringName &path) const;
+	/// The pass at `path`, one of the renderer's own or not (a pass of each may have one path), while it is held and has
+	/// met it.
+	std::optional<PassId> find(const godot::StringName &path, bool renderer) const;
 
 	/// Why it has no times, or `REASON_AVAILABLE` while it has some; `REASON_NO_FRAMES` while it waits for the first.
 	GubbinsGpuPassResult::Reason reason() const;

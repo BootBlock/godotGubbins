@@ -163,12 +163,13 @@ struct ModuleFigureFamily {
 /// The families the library's modules add, known to the catalogue whether or not their module is built or runs, so
 /// an id of one whose module does not run is told apart from an id no one knows (`figure_missing_module`). A module
 /// registers its family only under a root reserved for it here.
-inline constexpr std::array<ModuleFigureFamily, 5> MODULE_FIGURE_FAMILIES{ {
+inline constexpr std::array<ModuleFigureFamily, 6> MODULE_FIGURE_FAMILIES{ {
 		{ "bound_by", "diagnose" },
 		{ "scope", "capture" },
 		{ "hitches", "capture" },
 		{ "counter", "counters" },
 		{ "gpu_pass", "gpu_passes" },
+		{ "gpu_renderer_pass", "gpu_passes" },
 } };
 
 /// Whether `id` is at the root `root`: the root itself, or `<root>.<member>`.
@@ -181,8 +182,9 @@ bool in_family(std::string_view id, std::string_view root);
 /// (`heading.timing`, and a module's, `heading.counters`, only while its family is registered); a module's family
 /// adds its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its causes, `bound_by.gpu`; Capture's cost
 /// scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitches in the last minute, `hitches`;
-/// Counters' machine and process counters, `counter.process_cpu`; GPU passes' times, `gpu_pass.<path>`); a registered source's row is `<source key>/<row
-/// id>`, and a project's custom monitor is its name (`game/enemies`).
+/// Counters' machine and process counters, `counter.process_cpu`; GPU passes' times, `gpu_pass.<path>` and
+/// `gpu_renderer_pass.<path>`); a registered source's row is `<source key>/<row id>`, and a project's custom
+/// monitor is its name (`game/enemies`).
 std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host);
 
 /// The module that adds the figure `id` while it runs, where that module is not running (switched off, or not built):

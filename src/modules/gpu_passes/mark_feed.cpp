@@ -149,7 +149,8 @@ bool MarkFeed::take_own_mark(GpuFrame &frame) const {
 	if (own == frame.names.end()) {
 		return false;
 	}
-	frame.start_nsec = frame.gpu_nsec[static_cast<std::size_t>(own - frame.names.begin())];
+	// What a game marks before the frame is drawn comes before the feed's own mark, in the same frame.
+	frame.start_nsec = frame.gpu_nsec.front();
 	frame.gpu_nsec.erase(frame.gpu_nsec.begin() + (own - frame.names.begin()));
 	frame.names.erase(own);
 	return true;

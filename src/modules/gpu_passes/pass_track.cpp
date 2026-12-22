@@ -60,7 +60,7 @@ void PassTrack::gpu_frame(const GpuFrame &frame) {
 	reader_.read(frame);
 	spans_.clear();
 	for (const PassSpan &span : reader_.table().spans()) {
-		// The feed's own mark opens the frame: a time before it is of a clock that ran backwards.
+		// A time before the frame's first mark is of a clock that ran backwards.
 		if (span.begin_nsec >= frame.start_nsec) {
 			spans_.push_back({ span.pass, span.begin_nsec - frame.start_nsec, span.end_nsec - frame.start_nsec });
 		}

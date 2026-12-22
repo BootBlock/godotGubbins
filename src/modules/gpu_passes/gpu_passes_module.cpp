@@ -30,11 +30,13 @@ void register_gpu_passes_classes() {
 /// reader holds one.
 void start_gpu_passes() {
 	gubbins::register_figure_family(gubbins::GPU_PASSES_MODULE, gubbins::gpu_passes::pass_family());
+	gubbins::register_figure_family(gubbins::GPU_PASSES_MODULE, gubbins::gpu_passes::renderer_pass_family());
 	gubbins::set_gpu_pass_track(&gubbins::gpu_passes::PassTrack::shared());
 }
 
 void unload_gpu_passes() {
 	gubbins::set_gpu_pass_track(nullptr);
+	gubbins::unregister_figure_family(gubbins::gpu_passes::renderer_pass_family());
 	gubbins::unregister_figure_family(gubbins::gpu_passes::pass_family());
 	gubbins::GubbinsGpuPassRun::drop_all();
 	gubbins::gpu_passes::PassMeter::shared().shut_down();

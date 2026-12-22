@@ -24,7 +24,7 @@ struct GpuEvent {
 /// given.
 ///
 /// The GPU's clock and the processor's do not count from the same moment, so nothing says when the GPU began a frame.
-/// Each frame's runs start where the render thread began to write it, or where the runs of the frame before end,
+/// Each frame's runs start where the render thread began to draw it, or where the runs of the frame before end,
 /// whichever is later: the GPU does neither sooner. Inside a frame, every run is where the GPU timed it.
 std::vector<GpuEvent> gpu_events(const CaptureRecord &record);
 

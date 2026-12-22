@@ -5,8 +5,8 @@
 ## missing in silence; JSON that does not parse, that writes an unknown time as a number, or that leaves out the host's
 ## conditions; a renderer's pass given without the renderer's marks; and the switched-off module, which must measure
 ## nothing and say why; the figures of a pass missing from the catalogue or read while no board shows them; and a
-## capture that asks for the GPU's passes and
-## does not record without them.
+## capture that asks for the GPU's passes and does not record without them, or that leaves out a pass marked before the
+## frame is drawn.
 ## Run with `-- --gpu-passes-off` (and `gubbins/modules/gpu_passes/enabled=false` in override.cfg) to check the
 ## switched-off module instead. A run on a real device needs a window (docs/gpu_passes.md, "The proofs").
 extends RefCounted
@@ -180,12 +180,15 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(str(figure.get("label")).begins_with("water/blur "), "%s names its pass" % suffix)
 	checks.expect_eq(GubbinsFigures.describe("gpu_pass.a.share").get("unit"), GubbinsRowSpec.UNIT_PERCENT,
 			"a share is a percent")
-	checks.expect(not GubbinsFigures.has("gpu_pass"), "the family's root alone names nothing")
+	for root: String in ["gpu_pass", "gpu_renderer_pass"]:
+		checks.expect(not GubbinsFigures.has(root), "the root %s alone names nothing" % root)
+	checks.expect_eq(GubbinsFigures.describe("gpu_renderer_pass.Render Shadows.p95").get("kind"), "value",
+			"a pass of the renderer's has figures of its own")
 	if not GubbinsModules.is_enabled("redline"):
 		return
 	var tab := GubbinsLayoutTab.new()
 	tab.title_key = &"GPU"
-	tab.items = ["gpu_pass.water/blur", "gpu_pass.water/blur.share"]
+	tab.items = ["gpu_pass.water/blur", "gpu_renderer_pass.Tonemap", "gpu_pass.water/blur.share"]
 	var tabs: Array[GubbinsLayoutTab] = [tab]
 	var layout := GubbinsLayout.new()
 	layout.tabs = tabs
@@ -194,7 +197,7 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 	panel.size = Vector2(440, 640)
 	tree.root.add_child(panel)
 	await Checks.frames(tree, 2)
-	checks.expect_eq(panel.get_row_count(), 2, "the panel shows the figures")
+	checks.expect_eq(panel.get_row_count(), 3, "the panel shows the figures")
 	checks.expect_eq(GubbinsGpuPasses.is_reading(), RenderingServer.get_rendering_device() != null,
 			"a shown figure reads the marks only where there is a device")
 	if RenderingServer.get_rendering_device() == null:
@@ -226,6 +229,34 @@ func _check_capture(checks: Checks, tree: SceneTree) -> void:
 	if RenderingServer.get_rendering_device() == null:
 		checks.expect_eq(capture.get_gpu_frame_count(), 0, "and none kept where there is no device")
 	checks.expect(not GubbinsGpuPasses.is_reading(), "a stopped capture lets the marks go")
+	if RenderingServer.get_rendering_device() != null:
+		await _check_early_pass(checks, tree)
+
+
+## A pass that a game records before the frame is drawn is in the trace, and no run of the trace starts before 0.
+func _check_early_pass(checks: Checks, tree: SceneTree) -> void:
+	var capture := GubbinsCapture.new()
+	capture.gpu_passes = true
+	capture.start()
+	for frame in FRAMES_TO_FINISH * 2:
+		RenderingServer.call_on_render_thread(_mark_early)
+		await tree.process_frame
+	capture.stop()
+	var writer := GubbinsCaptureWriter.new()
+	var name := writer.write(capture)
+	writer.wait()
+	var folder := "user://gubbins/captures"
+	var trace: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(name + ".trace.json")))
+	var runs: Array = trace["traceEvents"].filter(func(event: Dictionary) -> bool:
+		return event.get("cat") == "gpu" and event["name"] == "early")
+	checks.expect(not runs.is_empty(), "a pass marked before the frame is drawn is in the trace")
+	checks.expect(runs.all(func(event: Dictionary) -> bool: return event["ts"] >= 0.0), "and starts in the capture")
+
+
+func _mark_early() -> void:
+	var device := RenderingServer.get_rendering_device()
+	device.capture_timestamp("early|begin")
+	device.capture_timestamp("early|end")
 
 
 func _names(with_pair: bool) -> PackedStringArray:
