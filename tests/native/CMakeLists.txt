@@ -28,6 +28,7 @@ add_executable(
     test_hitch_detector.cpp
     test_hitch_log.cpp
     test_id_set.cpp
+    test_idle_hook.cpp
     test_listener_list.cpp
     test_log_tally.cpp
     test_memory_reading.cpp
