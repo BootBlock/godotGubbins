@@ -21,8 +21,9 @@ FileAccess.open("user://gpu_passes.json", FileAccess.WRITE).store_string(result.
 
 `record(frames, warm_up)` leaves the first `warm_up` frames out (120 by default), then keeps `frames`
 frames (600 by default). It always emits `finished(result)`, on a later frame, also where nothing can
-be measured. You can await it without another reference to the run. `stop()` ends a run early, and
-the result then holds the frames measured so far.
+be measured. You can await it without another reference to the run. `stop()` ends a run early:
+`finished` still comes after the call, and the result holds the frames measured so far. A run has
+100,000 frames at most.
 
 Start the game with `--gpu-profile` to measure the renderer's own passes too (see "The renderer's
 passes" below).
@@ -45,6 +46,7 @@ device.capture_timestamp("water/blur|end")
 - The engine does not take a timestamp inside a draw or compute list that has drawn or dispatched.
 - A frame has room for `debug/settings/profiler/max_timestamp_query_elements` timestamps (256 by
   default), the renderer's among them. The result gives the most that a frame held, and the limit.
+  While a run records, the suite writes one more, which the result does not count.
 
 ## The renderer's passes
 
@@ -89,7 +91,7 @@ passes that the renderer runs at the same time: it has one time, which cannot be
 | `samples_ms`, `states` | A value and a letter for each frame: `k` known, `u` unknown, `a` absent. The value is null unless known. |
 | `own_samples_ms` | Of a renderer's pass: its time outside every pair of timestamps. |
 
-A time is not known where a begin has no end, an end has no begin, or the GPU's clock ran backwards.
+A pass's time, or the frame's, is not known where a begin has no end, an end has no begin, or the GPU's clock ran backwards.
 
 The JSON names no graphics adapter, driver or machine. To compare runs of one machine, write what you
 need in `conditions`.
@@ -100,6 +102,7 @@ need in `conditions`.
 | `no_rendering_device` | The game runs headless, or with the Compatibility renderer. |
 | `no_frames` | The run ended before it measured a frame. |
 | `no_renderer_marks` | A frame had no marks of the renderer's own passes. |
+| `timestamps_lost` | Every frame lost its timestamps. |
 
 ## A device of your own
 
@@ -117,8 +120,10 @@ run.add_frame(number, names, gpu_nsec)
 
 While a run records, the main thread asks the render thread for the timestamps once a frame drawn,
 and takes them on a later frame. The engine gives a frame's timestamps two or three frames late. Each
-frame counts once, by its number, and a number that is passed over counts as missed. While nothing
-records, nothing is connected and the render thread is asked for nothing.
+frame counts once. A frame that loses its timestamps counts as missed: the engine drops them when the
+game reads data back from the GPU in the middle of a frame (`get_image()` on a viewport's texture,
+for example). A run ends early when 120 frames in a row lose them. While nothing records, nothing is
+connected and the render thread is asked for nothing.
 
 ## The proofs
 

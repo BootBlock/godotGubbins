@@ -1,7 +1,7 @@
 // Pins PassRun, the bounded run a GPU pass recording keeps. The regressions each catches: a frame's marks counted twice
 // when the device gives them again, a frame passed over in silence, warm-up frames in the figures, a pass that did not
-// run given as 0 ms in its statistics or as unknown, an unknown time counted as 0, a pass met late lined up with the
-// wrong frames, and a share given where the marks do not span the frame.
+// run given as 0 ms in its statistics or as unknown, an unknown time of a pass or of a frame
+// counted as 0, a pass met late lined up with the wrong frames, and a share given where the marks do not span the frame.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -74,6 +74,22 @@ TEST_CASE("a pass that did not run is absent, one that could not be told is unkn
 	CHECK(recording.run.count(0, SampleState::UNKNOWN) == 1);
 	CHECK(recording.run.stats(0).count() == 1);
 	CHECK(recording.run.stats(0).mean() == doctest::Approx(4.0));
+}
+
+TEST_CASE("a frame whose clock ran back has no time, and leaves the figures alone") {
+	Recording recording;
+	recording.run.start(3, 0);
+	recording.frame(1, { { "Frame Begin", 0 }, { "Sky", 4 }, { "End", 10 } });
+	recording.frame(2, { { "Frame Begin", 50 }, { "Sky", 54 }, { "End", 10 } });
+	recording.frame(3, { { "Frame Begin", 0 }, { "Sky", 4 }, { "End", 10 } });
+	REQUIRE(recording.run.frame_samples().size() == 3);
+	CHECK(std::isnan(recording.run.frame_samples()[1]));
+	CHECK(recording.run.frame_samples()[2] == doctest::Approx(10.0));
+	CHECK(recording.run.frame_stats().count() == 2);
+	CHECK(recording.run.frame_stats().mean() == doctest::Approx(10.0));
+	const gubbins::gpu_passes::PassId sky = recording.table.passes()[0].name == "Sky" ? 0 : 1;
+	REQUIRE(recording.run.share(sky).has_value());
+	CHECK(*recording.run.share(sky) == doctest::Approx(0.6));
 }
 
 TEST_CASE("a share needs the renderer's marks in every frame, and counts the frames a pass did not run in") {

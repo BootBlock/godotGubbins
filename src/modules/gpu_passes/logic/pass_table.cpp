@@ -60,7 +60,10 @@ void PassTable::read(std::span<const Mark> marks) {
 	any_nsec_ = 0;
 	renderer_marks_ = false;
 	const bool spans = marks.size() > 1 && marks.back().gpu_nsec >= marks.front().gpu_nsec;
-	frame_nsec_ = spans ? marks.back().gpu_nsec - marks.front().gpu_nsec : 0;
+	frame_nsec_.reset();
+	if (spans) {
+		frame_nsec_ = marks.back().gpu_nsec - marks.front().gpu_nsec;
+	}
 	for (std::size_t index = 0; index < marks.size(); ++index) {
 		const Mark &mark = marks[index];
 		const Name &name = names_[mark.name];

@@ -25,7 +25,13 @@ protected:
 	static void _bind_methods();
 
 public:
+	/// The most frames a run holds: half an hour at 60 frames a second, and about a megabyte for each pass.
+	static constexpr int64_t MAX_FRAMES = 100'000;
+
 	~GubbinsGpuPassRun() override;
+
+	/// Whether a run may have `frames` frames; an error says why not.
+	static bool is_length(int64_t frames);
 
 	/// Starts a run of `frames` frames after `warm_up`, which the host feeds: true when it records, false with the
 	/// module off or while it records already.
@@ -34,7 +40,8 @@ public:
 	/// order written. True when the run took it; false once it is full, for a number it has met, or while it does not
 	/// record a host's frames.
 	bool add_frame(int64_t number, const godot::PackedStringArray &names, const godot::PackedInt64Array &gpu_nsec);
-	/// Ends it now with the frames it holds; nothing where it does not record.
+	/// Ends it with the frames it holds: no frame is added from now on, and `finished` comes later in the frame. Nothing
+	/// where it does not record.
 	void stop();
 
 	bool is_recording() const { return state_ == State::RECORDING; }
@@ -58,7 +65,7 @@ private:
 	enum class State : std::uint8_t {
 		IDLE,
 		RECORDING,
-		/// Full, or unable to start; `finish` is on its way.
+		/// Full, stopped or unable to start; `finish` is on its way.
 		ENDING,
 	};
 
@@ -67,6 +74,7 @@ private:
 	public:
 		explicit Listener(GubbinsGpuPassRun &run) : run_(&run) {}
 		void gpu_frame(const gpu_passes::GpuFrame &frame) override;
+		void gpu_frames_lost() override;
 
 	private:
 		GubbinsGpuPassRun *run_;
@@ -74,7 +82,8 @@ private:
 
 	void prepare(int64_t frames, int64_t warm_up);
 	bool take(const gpu_passes::GpuFrame &frame);
-	/// Ends it after the call that filled it, never inside the feed's own telling.
+	/// Ends it after the call that filled or stopped it, never inside the feed's own telling, so a script that stops a
+	/// run may await it next.
 	void finish_later();
 	static void finish_deferred(uint64_t run_id);
 	void finish();

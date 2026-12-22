@@ -49,6 +49,10 @@ ReasonText text_of(GubbinsGpuPassResult::Reason reason) {
 			return { "no_renderer_marks",
 				"The renderer did not mark its own passes. Start the game with --gpu-profile, or run it with the "
 				"debugger." };
+		case GubbinsGpuPassResult::REASON_MARKS_LOST:
+			return { "timestamps_lost",
+				"The game reads data back from the GPU in every frame, which drops the frame's timestamps. Stop that "
+				"while you measure." };
 		case GubbinsGpuPassResult::REASON_AVAILABLE:
 			break;
 	}
@@ -119,6 +123,7 @@ void GubbinsGpuPassResult::_bind_methods() {
 	BIND_ENUM_CONSTANT(REASON_NO_RENDERING_DEVICE);
 	BIND_ENUM_CONSTANT(REASON_NO_FRAMES);
 	BIND_ENUM_CONSTANT(REASON_NO_RENDERER_MARKS);
+	BIND_ENUM_CONSTANT(REASON_MARKS_LOST);
 }
 
 godot::Ref<GubbinsGpuPassResult> GubbinsGpuPassResult::make(Measured measured) {
@@ -224,8 +229,8 @@ godot::Dictionary GubbinsGpuPassResult::to_dictionary() const {
 		godot::Dictionary frame;
 		write_stats(frame, run.frame_stats());
 		godot::Array samples;
-		for (const float ms : run.frame_stats().times()) {
-			samples.push_back(ms);
+		for (const float ms : run.frame_samples()) {
+			samples.push_back(std::isnan(ms) ? godot::Variant() : godot::Variant(ms));
 		}
 		frame["samples_ms"] = samples;
 		whole = frame;

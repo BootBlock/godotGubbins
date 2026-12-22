@@ -32,6 +32,8 @@ public:
 		REASON_NO_FRAMES,
 		/// A frame of the run had no marks of the renderer's own passes.
 		REASON_NO_RENDERER_MARKS,
+		/// Every frame lost its timestamps to a read back from the GPU.
+		REASON_MARKS_LOST,
 	};
 
 	/// How a run ended, before it is a result.
@@ -40,7 +42,7 @@ public:
 		gpu_passes::PassTable table = gpu_passes::PassTable();
 		gpu_passes::PassGrammar grammar;
 		std::int64_t warm_up = 0;
-		/// Whether `stop` ended it before it was full.
+		/// Whether it ended before it was full.
 		bool stopped = false;
 		Reason reason = REASON_AVAILABLE;
 		/// The host's own account of the run, written as it is given.

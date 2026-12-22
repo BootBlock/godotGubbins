@@ -24,7 +24,8 @@ public:
 
 	/// Starts a run of `frames` frames after a warm-up of `warm_up`. It always emits `finished(result)`, on a later
 	/// frame, and where nothing can be measured the result says why. `await GubbinsGpuPasses.record().finished` needs no
-	/// other hold on the run. Null, with an error, for fewer frames than one.
+	/// other hold on the run. Null, with an error, for a length no run may
+	/// have (`GubbinsGpuPassRun::MAX_FRAMES`).
 	static godot::Ref<GubbinsGpuPassRun> record(int64_t frames, int64_t warm_up);
 	/// Whether the game's timestamps are read now.
 	static bool is_reading();

@@ -39,9 +39,6 @@ std::vector<std::string_view> levels_of(std::string_view label, std::string_view
 } // namespace
 
 MarkName PassGrammar::read(std::string_view name) const {
-	if (name.starts_with(VIEWPORT_MARK)) {
-		return { MarkKind::EDGE, {} };
-	}
 	for (const auto &[suffix, kind] : { std::pair(std::string_view(begin), MarkKind::BEGIN),
 				 std::pair(std::string_view(end), MarkKind::END) }) {
 		if (suffix.empty() || name.size() <= suffix.size() || !name.ends_with(suffix)) {
@@ -52,6 +49,9 @@ MarkName PassGrammar::read(std::string_view name) const {
 			label.remove_prefix(prefix.size());
 		}
 		return { kind, levels_of(label, separators) };
+	}
+	if (name.starts_with(VIEWPORT_MARK)) {
+		return { MarkKind::EDGE, {} };
 	}
 	if (name.starts_with(GROUP_OPENS)) {
 		return { MarkKind::GROUP_OPEN, { group_name(name) } };

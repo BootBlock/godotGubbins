@@ -16,6 +16,11 @@ const char *const SIGNAL_PRE_DRAW = "frame_pre_draw";
 /// The engine's profiler of its own passes, which turns their marks on.
 const char *const VISUAL_PROFILER = "visual";
 
+/// The feed's own mark for its start number `start`.
+godot::String own_mark_of(std::uint64_t start) {
+	return "gubbins frame " + godot::String::num_uint64(start);
+}
+
 } // namespace
 
 void MarkReader::read(const GpuFrame &frame) {
@@ -77,6 +82,9 @@ void MarkFeed::start() {
 	queue_.clear();
 	settled_ = false;
 	profiling_ = false;
+	waiting_ = false;
+	lost_ = 0;
+	own_mark_ = own_mark_of(++starts_);
 	godot::RenderingServer::get_singleton()->connect(SIGNAL_PRE_DRAW, callable_mp_static(&MarkFeed::on_pre_draw));
 }
 
@@ -104,6 +112,9 @@ void MarkFeed::shut_down() {
 	queue_.clear();
 	frame_ = {};
 	reading_ = {};
+	own_mark_ = godot::String();
+	written_mark_ = godot::String();
+	marked_start_ = 0;
 	device_ = nullptr;
 }
 
@@ -118,6 +129,14 @@ void MarkFeed::frame_drawn() {
 	godot::RenderingServer::get_singleton()->call_on_render_thread(
 			callable_mp_static(&MarkFeed::read_on_render_thread));
 	while (!held_.empty() && queue_.pop(frame_)) {
+		if (!take_own_mark(frame_)) {
+			if (++lost_ == LOST_IN_A_ROW) {
+				lost_ = 0;
+				listeners_.tell([](GpuFrameListener &listener) { listener.gpu_frames_lost(); });
+			}
+			continue;
+		}
+		lost_ = 0;
 		settled_ = settled_ || settle(frame_);
 		if (settled_) {
 			listeners_.tell([this](GpuFrameListener &listener) { listener.gpu_frame(frame_); });
@@ -125,12 +144,22 @@ void MarkFeed::frame_drawn() {
 	}
 }
 
+bool MarkFeed::take_own_mark(GpuFrame &frame) const {
+	const auto own = std::find(frame.names.begin(), frame.names.end(), own_mark_);
+	if (own == frame.names.end()) {
+		return false;
+	}
+	frame.gpu_nsec.erase(frame.gpu_nsec.begin() + (own - frame.names.begin()));
+	frame.names.erase(own);
+	return true;
+}
+
 void MarkFeed::read_on_render_thread() {
 	MarkFeed &feed = shared();
-	const godot::RenderingDevice &device = *feed.device_;
+	godot::RenderingDevice &device = *feed.device_;
 	GpuFrame &frame = feed.reading_;
 	const std::uint32_t count = device.get_captured_timestamps_count();
-	frame.number = device.get_captured_timestamps_frame();
+	frame.number = ++feed.reads_;
 	frame.names.resize(count);
 	frame.gpu_nsec.resize(count);
 	for (std::uint32_t index = 0; index < count; ++index) {
@@ -138,6 +167,12 @@ void MarkFeed::read_on_render_thread() {
 		frame.gpu_nsec[index] = device.get_captured_timestamp_gpu_time(index);
 	}
 	feed.queue_.push(frame);
+	const std::uint64_t start = feed.starts_;
+	if (feed.marked_start_ != start) {
+		feed.marked_start_ = start;
+		feed.written_mark_ = own_mark_of(start);
+	}
+	device.capture_timestamp(feed.written_mark_);
 }
 
 bool MarkFeed::settle(const GpuFrame &frame) {
@@ -145,15 +180,19 @@ bool MarkFeed::settle(const GpuFrame &frame) {
 	if (std::any_of(frame.names.begin(), frame.names.end(), opens)) {
 		return true;
 	}
-	if (profiling_) {
+	if (waiting_) {
 		return --settling_ <= 0;
 	}
+	// The frame was drawn since the feed started, so the engine does not profile, or began to only just now.
 	godot::EngineDebugger *debugger = godot::EngineDebugger::get_singleton();
-	if (!debugger->is_active() || !debugger->has_profiler(VISUAL_PROFILER) || debugger->is_profiling(VISUAL_PROFILER)) {
+	if (!debugger->is_active() || !debugger->has_profiler(VISUAL_PROFILER)) {
 		return true;
 	}
-	debugger->profiler_enable(VISUAL_PROFILER, true);
-	profiling_ = true;
+	if (!debugger->is_profiling(VISUAL_PROFILER)) {
+		debugger->profiler_enable(VISUAL_PROFILER, true);
+		profiling_ = true;
+	}
+	waiting_ = true;
 	settling_ = SETTLING_FRAMES;
 	return false;
 }

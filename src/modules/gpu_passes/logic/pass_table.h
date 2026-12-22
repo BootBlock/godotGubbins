@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -70,8 +71,9 @@ public:
 	const std::vector<Pass> &passes() const { return passes_; }
 	/// What the last frame read says of each pass, by its id.
 	const std::vector<PassTime> &times() const { return times_; }
-	/// The last frame's time from its first mark to its last, 0 with fewer than two marks or a clock that ran backwards.
-	std::uint64_t frame_nsec() const { return frame_nsec_; }
+	/// The last frame's time from its first mark to its last; nothing with fewer than two marks or a clock that ran
+	/// backwards.
+	std::optional<std::uint64_t> frame_nsec() const { return frame_nsec_; }
 	/// Whether the last frame held the renderer's own marks; without them its passes are unknown, not free.
 	bool has_renderer_marks() const { return renderer_marks_; }
 	/// The pass's levels from the outermost, parted by `/`.
@@ -126,7 +128,7 @@ private:
 	std::uint32_t any_pairs_ = 0;
 	std::uint64_t any_since_ = 0;
 	std::uint64_t any_nsec_ = 0;
-	std::uint64_t frame_nsec_ = 0;
+	std::optional<std::uint64_t> frame_nsec_;
 	bool renderer_marks_ = false;
 };
 

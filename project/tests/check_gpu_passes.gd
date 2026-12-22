@@ -41,7 +41,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		await _check_unmeasured(checks, tree, GubbinsGpuPassResult.REASON_NO_RENDERING_DEVICE, "no_rendering_device")
 	await _check_fed(checks, tree)
 	await _check_without_renderer(checks, tree)
-	_check_stopped(checks)
+	await _check_stopped(checks, tree)
 
 
 ## A run that can measure nothing still finishes, on a later frame, with no hold on it, and says why.
@@ -144,17 +144,21 @@ func _check_without_renderer(checks: Checks, tree: SceneTree) -> void:
 
 
 ## A run stopped early keeps what it has; one stopped before a frame has none, and says so.
-func _check_stopped(checks: Checks) -> void:
+func _check_stopped(checks: Checks, tree: SceneTree) -> void:
 	var run := GubbinsGpuPassRun.new()
 	run.begin(3)
 	run.add_frame(0, _names(false), _times([0, 1, 9, 10]))
 	run.stop()
-	checks.expect(run.get_result() != null and run.get_result().is_available(), "a stopped run has a result at once")
+	checks.expect(run.get_result() == null, "a stopped run does not finish inside the call, so a script may await it")
+	checks.expect(not run.add_frame(1, _names(false), _times([0, 1, 9, 10])), "but takes no more frames")
+	await run.finished
+	checks.expect(run.get_result() != null and run.get_result().is_available(), "a stopped run has a result")
 	if run.get_result() != null:
 		checks.expect_eq(run.get_result().to_dictionary()["frames"]["stopped_early"], true, "and says it stopped early")
 	checks.expect(run.begin(3), "a run that finished starts again")
 	checks.expect(run.get_result() == null, "and lets the last result go")
 	run.stop()
+	await run.finished
 	checks.expect(run.get_result() != null and
 			run.get_result().get_reason_code() == GubbinsGpuPassResult.REASON_NO_FRAMES, "a run with no frame says so")
 

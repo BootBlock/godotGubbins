@@ -28,6 +28,7 @@ void PassRun::start(std::size_t frames, std::size_t warm_up) {
 	*this = PassRun();
 	wanted_ = frames;
 	warm_up_left_ = warm_up;
+	frame_stats_.reserve(frames);
 	frame_ms_.reserve(frames);
 }
 
@@ -45,7 +46,10 @@ bool PassRun::add(const PassTable &table, std::uint64_t number, std::size_t mark
 	missed_ += rows_ > 0 ? passed_over : 0;
 	most_marks_ = std::max(most_marks_, marks);
 	renderer_rows_ += table.has_renderer_marks() ? 1 : 0;
-	frame_ms_.add(msec_of(table.frame_nsec()));
+	const std::optional<std::uint64_t> frame = table.frame_nsec();
+	frame_ms_.push_back(frame.has_value() ? msec_of(*frame) : std::numeric_limits<float>::quiet_NaN());
+	// Refuses a time that is not known.
+	frame_stats_.add(frame_ms_.back());
 	const std::vector<PassTime> &times = table.times();
 	while (samples_.size() < times.size()) {
 		samples_.push_back({ rows_, {} });
@@ -89,7 +93,7 @@ std::optional<double> PassRun::share(PassId pass) const {
 	double whole = 0.0;
 	for (std::size_t index = 0; index < rows_; ++index) {
 		const PassSample at = sample(pass, index);
-		const float frame = frame_ms_.times()[index];
+		const float frame = frame_ms_[index];
 		// A frame the pass did not run in counts: it took none of it.
 		if (at.state != SampleState::UNKNOWN && frame > 0.0f) {
 			taken += static_cast<double>(at.ms);

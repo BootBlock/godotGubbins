@@ -56,8 +56,10 @@ public:
 	std::size_t count(PassId pass, SampleState state) const;
 	/// The pass's known times in order, for its statistics.
 	logic::RunStats stats(PassId pass) const;
-	/// Each frame's time from its first mark to its last, in milliseconds.
-	const logic::RunStats &frame_stats() const { return frame_ms_; }
+	/// The known times of the frames, each from its first mark to its last, in milliseconds, for their statistics.
+	const logic::RunStats &frame_stats() const { return frame_stats_; }
+	/// Each frame's own, NAN where it is unknown.
+	const std::vector<float> &frame_samples() const { return frame_ms_; }
 	/// The pass's time as a share of the frames' (0 to 1), over the frames that know both; nothing without the
 	/// renderer's marks in every frame, since the marks then do not span the frame.
 	std::optional<double> share(PassId pass) const;
@@ -76,7 +78,8 @@ private:
 		std::vector<PassSample> samples;
 	};
 	std::vector<Column> samples_;
-	logic::RunStats frame_ms_;
+	logic::RunStats frame_stats_;
+	std::vector<float> frame_ms_;
 };
 
 } // namespace gubbins::gpu_passes

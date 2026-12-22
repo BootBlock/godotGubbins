@@ -56,8 +56,16 @@ void GubbinsGpuPassRun::prepare(int64_t frames, int64_t warm_up) {
 	result_.unref();
 }
 
+bool GubbinsGpuPassRun::is_length(int64_t frames) {
+	ERR_FAIL_COND_V_MSG(frames < 1 || frames > MAX_FRAMES, false,
+			godot::vformat("GubbinsGpuPassRun: a run has 1 to %d frames (%d asked).", MAX_FRAMES, frames));
+	return true;
+}
+
 bool GubbinsGpuPassRun::begin(int64_t frames, int64_t warm_up) {
-	ERR_FAIL_COND_V_MSG(frames < 1, false, "GubbinsGpuPassRun: a run has at least one frame.");
+	if (!is_length(frames)) {
+		return false;
+	}
 	if (state_ != State::IDLE || !GubbinsModules::is_active(GPU_PASSES_MODULE)) {
 		return false;
 	}
@@ -109,12 +117,20 @@ void GubbinsGpuPassRun::Listener::gpu_frame(const gpu_passes::GpuFrame &frame) {
 	run_->take(frame);
 }
 
+void GubbinsGpuPassRun::Listener::gpu_frames_lost() {
+	// A game that reads back from the GPU in every frame leaves nothing to measure: the run ends with what it has.
+	if (run_->measured_.run.frames() == 0) {
+		run_->measured_.reason = GubbinsGpuPassResult::REASON_MARKS_LOST;
+	}
+	run_->stop();
+}
+
 void GubbinsGpuPassRun::stop() {
 	if (state_ != State::RECORDING) {
 		return;
 	}
 	measured_.stopped = true;
-	finish();
+	finish_later();
 }
 
 void GubbinsGpuPassRun::finish_later() {

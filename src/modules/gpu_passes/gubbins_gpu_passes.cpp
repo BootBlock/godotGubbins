@@ -1,7 +1,6 @@
 #include "modules/gpu_passes/gubbins_gpu_passes.h"
 
 #include <godot_cpp/core/class_db.hpp>
-#include <godot_cpp/core/error_macros.hpp>
 
 #include "modules/gpu_passes/mark_feed.h"
 
@@ -16,7 +15,9 @@ void GubbinsGpuPasses::_bind_methods() {
 }
 
 godot::Ref<GubbinsGpuPassRun> GubbinsGpuPasses::record(int64_t frames, int64_t warm_up) {
-	ERR_FAIL_COND_V_MSG(frames < 1, godot::Ref<GubbinsGpuPassRun>(), "GubbinsGpuPasses: a run has at least one frame.");
+	if (!GubbinsGpuPassRun::is_length(frames)) {
+		return {};
+	}
 	godot::Ref<GubbinsGpuPassRun> run;
 	run.instantiate();
 	run->record(frames, warm_up);

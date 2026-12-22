@@ -86,7 +86,7 @@ TEST_CASE("a level's time is the union of the passes under it") {
 	CHECK(known_nsec(table, "Fog/b") == 10);
 	CHECK(known_nsec(table, "Fog/c") == 15);
 	CHECK(known_nsec(table, "Fog") == 50);
-	CHECK(table.frame_nsec() == 60);
+	CHECK(table.frame_nsec().value_or(0) == 60);
 	CHECK_FALSE(table.has_renderer_marks());
 }
 
@@ -138,13 +138,21 @@ TEST_CASE("a pass without its end or its start is unknown, and so is what holds 
 	CHECK_FALSE(time_of(table, "Opaque").own_known);
 }
 
+TEST_CASE("a pair may be named as the engine names a viewport's marks") {
+	PassTable table;
+	read(table, { { "Frame Begin", 0 }, { "Opaque", 10 }, { "vp_blur|begin", 20 }, { "vp_blur|end", 25 },
+						{ "Last", 40 } });
+	CHECK(known_nsec(table, "vp_blur") == 5);
+	CHECK(known_nsec(table, "Opaque") == 30);
+}
+
 TEST_CASE("a clock that runs back leaves the pass unknown") {
 	PassTable table;
 	read(table, { { "Fog|begin", 100 }, { "Fog|end", 40 }, { "Sky", 90 }, { "Opaque", 80 }, { "Last", 95 } });
 	CHECK_FALSE(time_of(table, "Fog").known);
 	CHECK_FALSE(time_of(table, "Sky").known);
 	CHECK(known_nsec(table, "Opaque") == 15);
-	CHECK(table.frame_nsec() == 0);
+	CHECK_FALSE(table.frame_nsec().has_value());
 }
 
 TEST_CASE("each frame starts anew and keeps the ids") {
@@ -157,7 +165,7 @@ TEST_CASE("each frame starts anew and keeps the ids") {
 	CHECK(known_nsec(table, "Glow") == 7);
 	read(table, {});
 	CHECK_FALSE(time_of(table, "Glow").seen);
-	CHECK(table.frame_nsec() == 0);
+	CHECK_FALSE(table.frame_nsec().has_value());
 }
 
 TEST_CASE("a pair and a renderer's point of one name are two passes") {
