@@ -151,8 +151,18 @@ TEST_CASE("foveation applies only where the engine keeps it") {
 	CHECK(foveation_of({}) == Foveation::NOT_ASKED);
 	CHECK(foveation_of({ .level = 2 }) == Foveation::RUNTIME_WITHOUT);
 	CHECK(foveation_of({ .level = 2, .viewport = true }) == Foveation::ENGINE_PATTERN);
-	CHECK(foveation_of({ .level = 2, .runtime = true, .vulkan = true }) == Foveation::VIEWPORT_OFF);
-	CHECK(foveation_of({ .level = 2, .runtime = true, .viewport = true, .vulkan = true, .forward_plus = true }) ==
-			Foveation::FORWARD_PLUS);
-	CHECK(foveation_of({ .level = 2, .runtime = true, .viewport = true, .vulkan = true }) == Foveation::APPLIED);
+	CHECK(foveation_of({ .level = 2, .runtime = true }) == Foveation::VIEWPORT_OFF);
+	CHECK(foveation_of({ .level = 2, .runtime = true, .viewport = true, .forward_plus = true }) == Foveation::FORWARD_PLUS);
+	CHECK(foveation_of({ .level = 2, .runtime = true, .viewport = true }) == Foveation::APPLIED);
+}
+
+TEST_CASE("foveation follows what each renderer can take") {
+	constexpr FoveationDriver OPENGL = FoveationDriver::OPENGL;
+	constexpr FoveationDriver OTHER = FoveationDriver::OTHER;
+	// OpenGL needs no viewport setting, and has no pattern of Godot's to fall back on.
+	CHECK(foveation_of({ .level = 2, .runtime = true, .driver = OPENGL }) == Foveation::APPLIED);
+	CHECK(foveation_of({ .level = 2, .viewport = true, .driver = OPENGL }) == Foveation::RUNTIME_WITHOUT);
+	// Direct3D 12 never takes the runtime's, whatever the runtime offers.
+	CHECK(foveation_of({ .level = 2, .runtime = true, .driver = OTHER }) == Foveation::RUNTIME_WITHOUT);
+	CHECK(foveation_of({ .level = 2, .runtime = true, .viewport = true, .driver = OTHER }) == Foveation::ENGINE_PATTERN);
 }

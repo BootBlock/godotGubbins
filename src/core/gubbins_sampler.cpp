@@ -143,11 +143,7 @@ void GubbinsSampler::record(const logic::FrameParts &frame) {
 	const HeadsetLink *headset = headset_link();
 	const bool measured = headset == nullptr || !headset->out_of_focus();
 	for (std::size_t index = 0; index < parts_.size(); ++index) {
-		const float value = static_cast<float>(part_of(frame, static_cast<Part>(index)));
-		parts_[index].history.push(value);
-		if (measured) {
-			parts_[index].rolling.push(value);
-		}
+		parts_[index].push(static_cast<float>(part_of(frame, static_cast<Part>(index))), measured);
 	}
 	for (const AttachedRun &attached : runs_) {
 		attached.run->run().add(static_cast<float>(part_of(frame, attached.part)));
@@ -214,9 +210,8 @@ void GubbinsSampler::tell_listeners() {
 }
 
 void GubbinsSampler::clear() {
-	for (PartFigures &figures : parts_) {
-		figures.history.clear();
-		figures.rolling.clear();
+	for (logic::PartFigures &figures : parts_) {
+		figures.clear();
 	}
 	frames_timed_ = 0;
 }

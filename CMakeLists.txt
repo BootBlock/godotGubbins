@@ -18,7 +18,7 @@ add_subdirectory(extern/godot-cpp SYSTEM)
 # The worker readings, the cost scopes' rings and the intern table's lock are the standard library's threads.
 find_package(Threads REQUIRED)
 
-# The core's logic that needs no engine (rings, statistics, the frame split and its totals, the "Bound by" verdict,
+# The core's logic that needs no engine (rings, statistics, the frame split, its totals and its cap, the "Bound by" verdict,
 # probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets,
 # adapter kinds, hardware classes, the redactor and the worker reading): one static
 # library, linked into the extension and into the native tests, so both run the same code.
@@ -29,6 +29,7 @@ add_library(
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
     src/core/logic/fixed_ring.h
+    src/core/logic/frame_cap.h
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
     src/core/logic/frame_totals.h
@@ -41,6 +42,7 @@ add_library(
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
+    src/core/logic/part_figures.h
     src/core/logic/probe_counts.h
     src/core/logic/quad_layers.h
     src/core/logic/quad_slots.h

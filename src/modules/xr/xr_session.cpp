@@ -24,14 +24,23 @@ constexpr std::array<const char *, 8> STATE_NAMES{ "none", "idle", "ready", "syn
 constexpr std::array<const char *, 6> FOVEATION_KEYS{
 	"The project asks for no foveation.",
 	"The runtime's foveation is on.",
-	"Godot's own foveation pattern is on; the foveation level does nothing on this runtime.",
+	"Godot's own foveation pattern is on. The foveation level does nothing here.",
 	"Foveation is off: set the headset viewport's vrs_mode to VRS_XR.",
-	"Foveation is off: this runtime offers none, and the headset viewport's vrs_mode is not VRS_XR.",
+	"Foveation is off: the runtime offers none for this renderer. Godot's own pattern needs Forward+ or Mobile, and the "
+	"headset viewport's vrs_mode set to VRS_XR.",
 	"Foveation may be off: Forward+ does not take the runtime's foveation.",
 };
 
 godot::Ref<godot::OpenXRInterface> openxr_interface() {
 	return godot::XRServer::get_singleton()->find_interface("OpenXR");
+}
+
+/// How the engine's rendering driver `name` can take foveation.
+FoveationDriver foveation_driver(const godot::String &name) {
+	if (name == "vulkan") {
+		return FoveationDriver::VULKAN;
+	}
+	return name.begins_with("opengl3") ? FoveationDriver::OPENGL : FoveationDriver::OTHER;
 }
 
 /// The main window's viewport, where it draws the headset.
@@ -103,9 +112,11 @@ std::optional<Foveation> foveation_now() {
 	godot::RenderingServer *rendering = godot::RenderingServer::get_singleton();
 	FoveationAsk ask;
 	ask.level = static_cast<std::int32_t>(openxr->get_foveation_level());
-	ask.runtime = openxr->is_foveation_supported();
+	const godot::String driver = rendering->get_current_rendering_driver_name();
+	// The engine asks for a foveated swapchain on these two alone (not on OpenGL ES or ANGLE), whatever it says it supports.
+	ask.runtime = openxr->is_foveation_supported() && (driver == "vulkan" || driver == "opengl3");
 	ask.viewport = viewport->get_vrs_mode() == godot::Viewport::VRS_XR;
-	ask.vulkan = rendering->get_current_rendering_driver_name() == "vulkan";
+	ask.driver = foveation_driver(driver);
 	ask.forward_plus = rendering->get_current_rendering_method() == "forward_plus";
 	return foveation_of(ask);
 }

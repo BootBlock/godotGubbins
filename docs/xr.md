@@ -95,6 +95,8 @@ source and are not yet confirmed on a headset:
 - On Vulkan, no foveation applies unless the headset viewport's `vrs_mode` is `VRS_XR`.
 - `xr/openxr/foveation_level` acts only where the runtime offers `XR_FB_foveation`. Elsewhere
   `VRS_XR` uses Godot's own pattern, and the level does nothing.
+- On Direct3D 12 the engine does not ask the runtime for foveation. Only Godot's own pattern applies.
+- Compatibility takes the runtime's foveation without `vrs_mode`, and has no pattern of its own.
 - Forward+ does not take the runtime's density map, so the runtime's foveation may not apply there.
 
 ## Its cost

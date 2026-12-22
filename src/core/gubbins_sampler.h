@@ -14,6 +14,7 @@
 #include "core/logic/frame_split.h"
 #include "core/logic/frame_totals.h"
 #include "core/logic/listener_list.h"
+#include "core/logic/part_figures.h"
 #include "core/logic/rolling_stats.h"
 
 namespace gubbins {
@@ -132,11 +133,12 @@ private:
 	void record(const logic::FrameParts &frame);
 	void tell_listeners();
 
-	struct PartFigures {
-		logic::FixedRing history{ static_cast<std::size_t>(HISTORY_FRAMES) };
-		logic::RollingStats rolling{ static_cast<std::size_t>(WINDOW_FRAMES) };
+	/// A part's figures at the sampler's own sizes.
+	struct SampledPart : logic::PartFigures {
+		SampledPart() :
+				PartFigures(static_cast<std::size_t>(HISTORY_FRAMES), static_cast<std::size_t>(WINDOW_FRAMES)) {}
 	};
-	const PartFigures &figures(Part part) const { return parts_[static_cast<std::size_t>(part)]; }
+	const logic::PartFigures &figures(Part part) const { return parts_[static_cast<std::size_t>(part)]; }
 
 	struct AttachedRun {
 		Part part;
@@ -145,7 +147,7 @@ private:
 
 	logic::FrameSplit split_;
 	logic::FrameTotals totals_;
-	std::array<PartFigures, PART_MAX> parts_;
+	std::array<SampledPart, PART_MAX> parts_;
 	std::vector<AttachedRun> runs_;
 	logic::ListenerList<FrameListener> listeners_;
 	// The tree it is connected to, by id, so a tree freed first is never touched.

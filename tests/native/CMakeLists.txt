@@ -19,6 +19,7 @@ add_executable(
     test_counter_reading.cpp
     test_cpu_share.cpp
     test_fixed_ring.cpp
+    test_frame_cap.cpp
     test_frame_queue.cpp
     test_frame_split.cpp
     test_gdscript_reader.cpp
@@ -31,6 +32,7 @@ add_executable(
     test_listener_list.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
+    test_part_figures.cpp
     test_pass_run.cpp
     test_pass_table.cpp
     test_probe_counts.cpp

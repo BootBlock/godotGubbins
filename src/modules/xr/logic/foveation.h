@@ -4,6 +4,17 @@
 
 namespace gubbins::xr {
 
+/// How the renderer in force can take foveation.
+enum class FoveationDriver : std::uint8_t {
+	/// The runtime's density map, or Godot's own pattern, through the viewport's `vrs_mode`.
+	VULKAN,
+	/// The runtime scales the swapchain itself; the renderer has no variable rate shading of its own.
+	OPENGL,
+	/// Direct3D 12 and Metal: Godot's own pattern alone. The engine asks the runtime for no foveated swapchain there, and
+	/// still says that foveation is supported.
+	OTHER,
+};
+
 /// What the project asks of foveation and what it draws with.
 struct FoveationAsk {
 	/// `OpenXRInterface.foveation_level` (0: off).
@@ -12,8 +23,8 @@ struct FoveationAsk {
 	bool runtime = false;
 	/// Whether the headset's viewport has `vrs_mode` set to `VRS_XR`.
 	bool viewport = false;
-	/// Whether the renderer draws with Vulkan, and whether it is Forward+.
-	bool vulkan = false;
+	FoveationDriver driver = FoveationDriver::VULKAN;
+	/// Whether the renderer is Forward+.
 	bool forward_plus = false;
 };
 
@@ -26,7 +37,7 @@ enum class Foveation : std::uint8_t {
 	ENGINE_PATTERN,
 	/// On Vulkan nothing applies while the viewport's `vrs_mode` is not `VRS_XR`.
 	VIEWPORT_OFF,
-	/// The runtime offers no foveation and the viewport asks for none.
+	/// The runtime offers none for this renderer, and Godot's own pattern is not asked for or not possible.
 	RUNTIME_WITHOUT,
 	/// Forward+ takes no density map of the runtime's, so the asked level may not apply.
 	FORWARD_PLUS,
@@ -37,16 +48,20 @@ constexpr Foveation foveation_of(const FoveationAsk &ask) {
 	if (ask.level <= 0 && !ask.viewport) {
 		return Foveation::NOT_ASKED;
 	}
-	if (!ask.runtime) {
-		return ask.viewport ? Foveation::ENGINE_PATTERN : Foveation::RUNTIME_WITHOUT;
+	if (!ask.runtime || ask.driver == FoveationDriver::OTHER) {
+		return ask.viewport && ask.driver != FoveationDriver::OPENGL ? Foveation::ENGINE_PATTERN :
+																	   Foveation::RUNTIME_WITHOUT;
 	}
 	if (ask.level <= 0) {
 		return Foveation::NOT_ASKED;
 	}
-	if (ask.vulkan && !ask.viewport) {
+	if (ask.driver == FoveationDriver::OPENGL) {
+		return Foveation::APPLIED;
+	}
+	if (!ask.viewport) {
 		return Foveation::VIEWPORT_OFF;
 	}
-	return ask.vulkan && ask.forward_plus ? Foveation::FORWARD_PLUS : Foveation::APPLIED;
+	return ask.forward_plus ? Foveation::FORWARD_PLUS : Foveation::APPLIED;
 }
 
 } // namespace gubbins::xr
