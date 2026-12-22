@@ -1,7 +1,6 @@
 #pragma once
 
-#include <array>
-#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include <godot_cpp/classes/ref.hpp>
@@ -14,7 +13,9 @@
 #include "core/logic/frame_split.h"
 #include "core/logic/frame_totals.h"
 #include "core/logic/listener_list.h"
+#include "core/logic/part_figures.h"
 #include "core/logic/rolling_stats.h"
+#include "core/logic/sampled_frames.h"
 
 namespace gubbins {
 
@@ -68,8 +69,8 @@ public:
 	};
 
 	/// The samples each part's history keeps for a graph, and the frames each rolling window spans.
-	static constexpr int64_t HISTORY_FRAMES = 600;
-	static constexpr int64_t WINDOW_FRAMES = 1200;
+	static constexpr int64_t HISTORY_FRAMES = logic::SampledFrames::HISTORY_FRAMES;
+	static constexpr int64_t WINDOW_FRAMES = logic::SampledFrames::WINDOW_FRAMES;
 
 	GubbinsSampler();
 	~GubbinsSampler() override;
@@ -92,7 +93,7 @@ public:
 	/// The part's history, oldest first; a new array each call, so a reader calls it at its own rate.
 	godot::PackedFloat32Array get_history(Part part) const;
 
-	/// Adds every frame's `part` to `run` until it is detached (a benchmark, a fly-through, a runtime guard).
+	/// Adds every measured frame's `part` to `run` until it is detached (a benchmark, a fly-through, a runtime guard).
 	void attach_run(Part part, const godot::Ref<GubbinsRunStats> &run);
 	void detach_run(const godot::Ref<GubbinsRunStats> &run);
 
@@ -112,10 +113,15 @@ public:
 	/// Native readers, without a call through the binding.
 	const logic::RollingStats &rolling(Part part) const { return figures(part).rolling; }
 	const logic::FixedRing &history(Part part) const { return figures(part).history; }
-	const logic::FrameParts &last() const { return split_.last(); }
-	/// The running totals of every frame it has timed since it was made (never cleared), from which a reader takes the
-	/// means of the frames since a mark of its own (`logic::FrameTotals::means_since`).
-	const logic::FrameTotals &totals() const { return totals_; }
+	const logic::FrameParts &last() const { return frames_.last(); }
+	/// The number of the frame timed last, from 1: it counts every frame since the sampler was made and is never cleared.
+	std::int64_t frame_number() const { return frames_.number(); }
+	/// Whether the last frame is a measure of the game: one drawn while a headset is not in use is timed, numbered and kept
+	/// on the graph, and left out of every figure, total and run.
+	bool last_measured() const { return frames_.last_measured(); }
+	/// The running totals of the measured frames since it was made (never cleared), from which a reader takes the means of
+	/// the frames since a mark of its own (`logic::FrameTotals::means_since`).
+	const logic::FrameTotals &totals() const { return frames_.totals(); }
 
 private:
 	friend class GubbinsProbes;
@@ -129,23 +135,16 @@ private:
 	void on_process();
 	void on_pre_draw();
 	void on_post_draw();
-	void record(const logic::FrameParts &frame);
 	void tell_listeners();
 
-	struct PartFigures {
-		logic::FixedRing history{ static_cast<std::size_t>(HISTORY_FRAMES) };
-		logic::RollingStats rolling{ static_cast<std::size_t>(WINDOW_FRAMES) };
-	};
-	const PartFigures &figures(Part part) const { return parts_[static_cast<std::size_t>(part)]; }
+	const logic::PartFigures &figures(Part part) const { return frames_.figures(static_cast<logic::SampledPart>(part)); }
 
 	struct AttachedRun {
 		Part part;
 		godot::Ref<GubbinsRunStats> run;
 	};
 
-	logic::FrameSplit split_;
-	logic::FrameTotals totals_;
-	std::array<PartFigures, PART_MAX> parts_;
+	logic::SampledFrames frames_;
 	std::vector<AttachedRun> runs_;
 	logic::ListenerList<FrameListener> listeners_;
 	// The tree it is connected to, by id, so a tree freed first is never touched.

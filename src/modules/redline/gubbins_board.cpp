@@ -849,7 +849,7 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	}
 	mark_hitches(row, *sampler, frame.series_count > 0 ? frame.series[0]->count() : 0);
 	frame.marks = mark_ago_;
-	frame.newest = sampler->totals().frames;
+	frame.newest = sampler->frame_number();
 	frame.smooth = !GubbinsHost::get_installed()->is_motion_reduced();
 	row.graph.draw(frame);
 }
@@ -947,7 +947,7 @@ void GubbinsBoard::place_guides(Row &row) {
 void GubbinsBoard::mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held) {
 	mark_ago_.clear();
 	row.marks.clear();
-	row.marks_newest = sampler.totals().frames;
+	row.marks_newest = sampler.frame_number();
 	// The recorder counts frames by the shared sampler: a board reading another (a test's) marks nothing.
 	if (hitches_ == nullptr || hitches_->sampler() != &sampler) {
 		return;
@@ -970,7 +970,7 @@ void GubbinsBoard::scroll_graphs() {
 	if (sampler == nullptr) {
 		return;
 	}
-	if (!graphs_.set_newest(sampler->totals().frames)) {
+	if (!graphs_.set_newest(sampler->frame_number())) {
 		return;
 	}
 	for (const std::uint32_t index : graph_rows_) {

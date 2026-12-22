@@ -144,8 +144,9 @@ public:
 	void add_span(const ScopeSpan &span, std::uint8_t thread);
 	/// Closes the frame being recorded: its parts, where they lay, one value a counter (NAN for one unread), its scopes'
 	/// totals (every span, those not kept too) and its number (`HitchSummary::frame_number`).
+	/// A frame that is not `judged` is kept, and is neither a hitch nor a part of the median the next is judged against.
 	Closed add_frame(const logic::FrameParts &parts, const logic::FrameMarks &marks, std::span<const double> counters,
-			const ScopeTotals &totals, std::int64_t frame_number);
+			const ScopeTotals &totals, std::int64_t frame_number, bool judged = true);
 
 	/// Starts afresh as the recording stops: a hitch still open is recorded as it is (answered true), the pre-roll and
 	/// the median are forgotten. The hitches kept stay.

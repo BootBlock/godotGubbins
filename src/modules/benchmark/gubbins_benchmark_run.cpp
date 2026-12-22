@@ -15,6 +15,7 @@
 #include "core/display_settings.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_modules.h"
+#include "core/logic/headset_state.h"
 #include "core/project_setting.h"
 #include "core/run_environment.h"
 #include "core/text.h"
@@ -127,9 +128,9 @@ bool GubbinsBenchmarkRun::record(const godot::Ref<GubbinsBenchmark> &benchmark, 
 	benchmark_ = benchmark;
 	condition_ = condition;
 	table_ = Table(static_cast<std::size_t>(benchmark->get_frames()));
-	warm_up_left_ = benchmark->get_warm_up();
 	hitches_ = 0;
 	frames_done_ = false;
+	short_reason_ = benchmark::REASON_FRAMES_MISSING;
 	unmeasured_ = godot::Dictionary();
 	gpu_result_.unref();
 	recording_ = true;
@@ -167,15 +168,18 @@ void GubbinsBenchmarkRun::hold_figures() {
 		figures_.push_back({ *figure, &table_.figure(key, unit_name(figure->unit)) });
 	}
 	hold_.hold(main_viewport());
-	if (capture::ScopeRecorder *recorder = capture::ScopeRecorder::get()) {
+	// Held in both cases: it says whether a frame is a measure of the game.
+	sampler_ = GubbinsProbes::get_shared()->acquire_sampler();
+	capture::ScopeRecorder *const recorder = capture::ScopeRecorder::get();
+	on_scopes_ = recorder != nullptr;
+	if (on_scopes_) {
 		recorder->acquire();
 		recorder->add_sink(&listener_);
-		dropped_at_start_ = recorder->dropped_spans();
 	} else {
 		unmeasured_["scope"] = "module_off";
-		sampler_ = GubbinsProbes::get_shared()->acquire_sampler();
 		sampler_->add_frame_listener(&listener_);
 	}
+	gate_ = benchmark::FrameGate(benchmark_->get_warm_up(), on_scopes_ ? recorder->dropped_spans() : 0);
 	holding_ = true;
 }
 
@@ -184,13 +188,11 @@ void GubbinsBenchmarkRun::release_holds() {
 		return;
 	}
 	holding_ = false;
-	if (sampler_.is_valid()) {
+	if (!on_scopes_) {
 		sampler_->remove_frame_listener(&listener_);
-		sampler_.unref();
-		GubbinsProbes::get_shared()->release_sampler();
 	} else if (capture::ScopeRecorder *recorder = capture::ScopeRecorder::get()) {
 		recorder->remove_sink(&listener_);
-		if (recorder->dropped_spans() > dropped_at_start_) {
+		if (gate_.spans_lost()) {
 			unmeasured_["scope"] = "spans_dropped";
 			for (const ScopeRow &row : scopes_) {
 				if (row.ms != nullptr) {
@@ -201,6 +203,8 @@ void GubbinsBenchmarkRun::release_holds() {
 		}
 		recorder->release();
 	}
+	sampler_.unref();
+	GubbinsProbes::get_shared()->release_sampler();
 	hold_.release();
 }
 
@@ -208,16 +212,23 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 	if (frames_done_) {
 		return;
 	}
+	const auto now = static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+	const benchmark::FrameGate::Frame place = gate_.take(
+			sampler_->last_measured(), now, totals != nullptr ? capture::ScopeRecorder::get()->dropped_spans() : 0);
+	if (place == benchmark::FrameGate::Frame::GIVE_UP) {
+		short_reason_ = benchmark::REASON_HEADSET_UNUSED;
+		end(GubbinsGpuPassResult::REASON_HEADSET_UNUSED);
+		return;
+	}
+	if (place == benchmark::FrameGate::Frame::LEFT_OUT) {
+		return;
+	}
 	const bool hitch = hitch_detector_.judge(frame);
-	const bool measuring = warm_up_left_ == 0;
+	const bool measuring = place == benchmark::FrameGate::Frame::MEASURED;
 	if (totals != nullptr) {
 		take_scopes(*totals, measuring);
 	}
 	if (!measuring) {
-		if (--warm_up_left_ == 0 && totals != nullptr) {
-			// What the warm-up dropped is no loss of the frames measured.
-			dropped_at_start_ = capture::ScopeRecorder::get()->dropped_spans();
-		}
 		return;
 	}
 	hitches_ += hitch ? 1 : 0;
@@ -225,7 +236,6 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 		table_.write(*parts_[part],
 				static_cast<float>(GubbinsSampler::part_of(frame, static_cast<GubbinsSampler::Part>(part))));
 	}
-	const auto now = static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 	// The sources first, so that a feed that reads their rows reads this frame's.
 	for (const godot::Ref<GubbinsSource> &source : hold_.sources()) {
 		source->poll(now);
@@ -264,7 +274,7 @@ void GubbinsBenchmarkRun::take_scopes(const capture::ScopeTotals &totals, bool m
 }
 
 void GubbinsBenchmarkRun::add_sample(const godot::String &id, double value, const godot::String &unit) {
-	if (!recording_ || frames_done_ || warm_up_left_ > 0) {
+	if (!recording_ || frames_done_ || gate_.warming_up() || logic::headset_unused()) {
 		return;
 	}
 	std::string_view known = "number";
@@ -277,12 +287,15 @@ void GubbinsBenchmarkRun::add_sample(const godot::String &id, double value, cons
 }
 
 void GubbinsBenchmarkRun::stop() {
-	if (!recording_) {
-		return;
+	if (recording_) {
+		end(GubbinsGpuPassResult::REASON_AVAILABLE);
 	}
+}
+
+void GubbinsBenchmarkRun::end(GubbinsGpuPassResult::Reason reason) {
 	frames_done_ = true;
 	if (gpu_run_.is_valid()) {
-		gpu_run_->stop();
+		gpu_run_->give_up(reason);
 	}
 	finish_later();
 }
@@ -320,16 +333,16 @@ void GubbinsBenchmarkRun::finish() {
 	hitches.per_frame = false;
 	hitches.samples.push_back(static_cast<float>(hitches_));
 	if (!table_.full()) {
-		hitches.reason = benchmark::REASON_FRAMES_MISSING;
+		hitches.reason = short_reason_;
 		if (!unmeasured_.has("scope")) {
-			unmeasured_["scope"] = string_of(benchmark::REASON_FRAMES_MISSING);
+			unmeasured_["scope"] = string_of(short_reason_);
 		}
 	} else if (benchmark_->get_warm_up() < static_cast<int64_t>(capture::HitchDetector::WINDOW_FRAMES)) {
 		// No frame is judged before the detector has its window.
 		hitches.reason = "warm_up_too_short";
 	}
 	add_gpu(*gpu_result_.ptr());
-	table_.finish();
+	table_.finish(short_reason_);
 	const godot::Dictionary run = to_dictionary();
 	table_ = Table();
 	gpu_result_.unref();
@@ -341,6 +354,9 @@ void GubbinsBenchmarkRun::add_gpu(const GubbinsGpuPassResult &result) {
 	const godot::Dictionary fields = result.to_dictionary();
 	const godot::Dictionary renderer = fields["renderer_passes"];
 	const bool short_run = result.get_frame_count() < benchmark_->get_frames();
+	// The GPU's frames come later than the run's own, so its run may end for a reason that the frames never met.
+	const std::string_view gave_up = result.gave_up_for();
+	const std::string_view short_reason = gave_up.empty() ? short_reason_ : gave_up;
 	if (!result.is_available()) {
 		unmeasured_["gpu_pass"] = fields["reason"];
 	}
@@ -351,7 +367,7 @@ void GubbinsBenchmarkRun::add_gpu(const GubbinsGpuPassResult &result) {
 	if (short_run) {
 		for (const char *family : { "gpu_pass", "gpu_renderer_pass", "gpu_frame" }) {
 			if (!unmeasured_.has(family)) {
-				unmeasured_[family] = string_of(benchmark::REASON_FRAMES_MISSING);
+				unmeasured_[family] = string_of(short_reason);
 			}
 		}
 	}
@@ -364,7 +380,7 @@ void GubbinsBenchmarkRun::add_gpu(const GubbinsGpuPassResult &result) {
 			figure.samples.push_back(absent ? 0.0f : static_cast<float>(number_or_nan(samples[index])));
 		}
 		if (short_run) {
-			figure.reason = benchmark::REASON_FRAMES_MISSING;
+			figure.reason = short_reason;
 		}
 	};
 	if (fields["frame"].get_type() == godot::Variant::DICTIONARY) {

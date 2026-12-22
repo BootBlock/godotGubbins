@@ -110,6 +110,7 @@ fails when the whole interval is above it. Otherwise it has no result, and says 
 | `too_few_runs` | Do 6 runs or more. When you compare many figures, do more, or name fewer with `--figures`. |
 | `not_measured` | No run has the figure. Check its name, and that the code with the scope runs. |
 | `frames_missing`, `samples_unknown` | A run ended early, or the figure was not known in some frames. |
+| `headset_unused` | A headset's session ran, and nobody used the headset for a minute. A frame drawn meanwhile is not measured. |
 | `runs_differ` | The runs of one condition had different settings, such as another window size. |
 | `module_off`, `no_rendering_device`, `no_renderer_marks` | Turn on what measures the figure. |
 
@@ -199,6 +200,8 @@ Each figure of a run has its `unit`, its `reason` (null when it is known), its `
 - The statistics against published tables, the p values, the correction for many figures (200 sets of
   20 figures with no change), ties, a wild run, too few runs, and the verdict of a limit and of a
   change (`tests/native/test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
+- Which frames a run leaves out for a headset not in use, and when it gives up
+  (`test_benchmark_frame_gate.cpp`).
 - The checks (`project/tests/check_benchmark.gd`): a short run, its scopes and its reasons; the limits;
   a baseline saved, loaded and refused under other settings; and the switched-off module.
 - The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,

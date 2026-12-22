@@ -15,6 +15,7 @@ namespace gubbins::benchmark {
 /// (that its module is off, say), which a judgement passes on.
 inline constexpr std::string_view REASON_NOT_MEASURED = "not_measured";
 inline constexpr std::string_view REASON_FRAMES_MISSING = "frames_missing";
+inline constexpr std::string_view REASON_HEADSET_UNUSED = "headset_unused";
 inline constexpr std::string_view REASON_SAMPLES_UNKNOWN = "samples_unknown";
 inline constexpr std::string_view REASON_TOO_FEW_RUNS = "too_few_runs";
 inline constexpr std::string_view REASON_SPANS_LIMIT = "interval_spans_limit";

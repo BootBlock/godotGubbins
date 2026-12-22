@@ -10,6 +10,7 @@
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_machine_memory.h"
+#include "core/headset_link.h"
 #include "core/logic/hardware_class.h"
 #include "core/text.h"
 
@@ -60,6 +61,9 @@ RunEnvironment RunEnvironment::gather(const GubbinsHost &host) {
 	const std::optional<int> tier = logic::memory_tier_gib(physical);
 	environment.memory = tier.has_value() ? host.translate_filled("{size} GiB class", { { "size", *tier } }) :
 											host.translate("unknown");
+	if (const HeadsetLink *headset = headset_link()) {
+		environment.headset = headset->describe(host);
+	}
 	return environment;
 }
 
@@ -71,6 +75,9 @@ godot::Dictionary RunEnvironment::to_dictionary() const {
 	fields["cpu"] = cpu;
 	fields["gpu"] = gpu;
 	fields["memory"] = memory;
+	if (!headset.is_empty()) {
+		fields["headset"] = headset;
+	}
 	return fields;
 }
 

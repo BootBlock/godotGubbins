@@ -8,6 +8,8 @@
 #include <string_view>
 #include <vector>
 
+#include "modules/benchmark/logic/judgement.h"
+
 namespace gubbins::benchmark {
 
 /// The statistics of a figure over the frames of one run, in the order a report writes them.
@@ -60,7 +62,7 @@ public:
 
 	/// Fills each figure of a frame to the frames closed, and gives each that lacks frames or has an unknown sample its
 	/// reason. Called once, as the run ends.
-	void finish();
+	void finish(std::string_view short_reason = REASON_FRAMES_MISSING);
 
 	/// Every figure, by id.
 	const std::map<std::string, FigureSamples, std::less<>> &figures() const { return figures_; }

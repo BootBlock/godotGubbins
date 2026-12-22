@@ -36,6 +36,9 @@ public:
 	void start(std::size_t frames, std::size_t warm_up);
 	/// Adds what `table` says of the frame `number`; false once the run is full, or for a frame it has met.
 	bool add(const PassTable &table, std::uint64_t number, std::size_t marks);
+	/// Leaves out the frame `number`, which is no measure of the game: it counts neither for the run, nor for its
+	/// warm-up, nor as missed. False as for `add`.
+	bool leave_out(std::uint64_t number);
 
 	bool full() const { return rows_ == wanted_; }
 	/// The frames held.
@@ -65,6 +68,9 @@ public:
 	std::optional<double> share(PassId pass) const;
 
 private:
+	/// Moves on to the frame `number` and counts those passed over; false as for `add`.
+	bool advance(std::uint64_t number);
+
 	std::size_t wanted_ = 0;
 	std::size_t warm_up_left_ = 0;
 	std::size_t rows_ = 0;

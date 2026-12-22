@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
@@ -53,6 +54,7 @@ void GubbinsGpuPassRun::prepare(int64_t frames, int64_t warm_up) {
 	measured_.warm_up = std::max<int64_t>(warm_up, 0);
 	measured_.run.start(static_cast<std::size_t>(frames), static_cast<std::size_t>(measured_.warm_up));
 	reader_ = gpu_passes::MarkReader(measured_.grammar);
+	unused_ = {};
 	result_.unref();
 }
 
@@ -105,6 +107,9 @@ bool GubbinsGpuPassRun::add_frame(
 }
 
 bool GubbinsGpuPassRun::take(const gpu_passes::GpuFrame &frame) {
+	if (!frame.measured) {
+		return measured_.run.leave_out(frame.number);
+	}
 	reader_.read(frame);
 	const bool taken = measured_.run.add(reader_.table(), frame.number, frame.names.size());
 	if (measured_.run.full()) {
@@ -115,22 +120,28 @@ bool GubbinsGpuPassRun::take(const gpu_passes::GpuFrame &frame) {
 
 void GubbinsGpuPassRun::Listener::gpu_frame(const gpu_passes::GpuFrame &frame) {
 	run_->take(frame);
+	if (run_->unused_.reached(
+				frame.measured, static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec()))) {
+		run_->give_up(GubbinsGpuPassResult::REASON_HEADSET_UNUSED);
+	}
 }
 
 void GubbinsGpuPassRun::Listener::gpu_frames_lost() {
 	// A game that reads back from the GPU in every frame leaves nothing to measure: the run ends with what it has.
-	if (run_->measured_.run.frames() == 0) {
-		run_->measured_.reason = GubbinsGpuPassResult::REASON_MARKS_LOST;
-	}
-	run_->stop();
+	run_->give_up(GubbinsGpuPassResult::REASON_MARKS_LOST);
 }
 
-void GubbinsGpuPassRun::stop() {
+void GubbinsGpuPassRun::give_up(GubbinsGpuPassResult::Reason reason) {
 	if (state_ != State::RECORDING) {
 		return;
 	}
+	measured_.reason = reason;
 	measured_.stopped = true;
 	finish_later();
+}
+
+void GubbinsGpuPassRun::stop() {
+	give_up(GubbinsGpuPassResult::REASON_AVAILABLE);
 }
 
 void GubbinsGpuPassRun::finish_later() {

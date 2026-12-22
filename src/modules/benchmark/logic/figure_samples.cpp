@@ -53,7 +53,7 @@ void SampleTable::write(FigureSamples &figure, float value) {
 	figure.samples[closed_] = value;
 }
 
-void SampleTable::finish() {
+void SampleTable::finish(std::string_view short_reason) {
 	for (auto &[id, figure] : figures_) {
 		if (figure.per_frame) {
 			figure.samples.resize(closed_, 0.0f);
@@ -62,7 +62,7 @@ void SampleTable::finish() {
 			continue;
 		}
 		if (figure.per_frame && closed_ < frames_) {
-			figure.reason = REASON_FRAMES_MISSING;
+			figure.reason = short_reason;
 		} else if (figure.samples.empty()) {
 			figure.reason = REASON_NOT_MEASURED;
 		} else if (std::any_of(figure.samples.begin(), figure.samples.end(), [](float ms) { return std::isnan(ms); })) {

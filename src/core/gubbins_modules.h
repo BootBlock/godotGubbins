@@ -31,6 +31,11 @@ public:
 	/// Native code's test of a module, without a string conversion.
 	static bool is_active(std::string_view name);
 
+	/// Whether a module needs the library loaded at the core level; the library asks before any level begins.
+	static bool loads_early();
+	/// Starts at the core level each module that needs it; the library calls it there.
+	static void start_early();
+
 	/// Registers each module's classes and settings and decides which run; the library calls it as it loads.
 	static void load();
 	/// Lets each module's shared state go, in the reverse order; the library calls it as it unloads.

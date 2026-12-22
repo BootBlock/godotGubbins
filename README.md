@@ -55,6 +55,10 @@ ready-made prompt.
   server; named baselines with the conditions they were taken under; and a before-and-after report, as
   a Markdown table and JSON, that says whether a change is beyond the noise of the runs. See
   [docs/benchmark.md](docs/benchmark.md).
+- **XR** (in development, not yet run with a headset), a headset's frames as the game and its OpenXR
+  runtime time them: the wait, the submission, the prediction, the late frames, and the headset's
+  refresh as the frame's budget. It is off unless the project turns it on. See
+  [docs/xr.md](docs/xr.md).
 - **Advisor** (built, experimental), which rewrite a finding's hot path needs: do less work, fix the
   script, move the work to C++, to worker threads or to a shader, or that no change is worth it.
   It reads the game's cost scopes and the script's source, puts the cheaper changes first, says why

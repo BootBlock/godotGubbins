@@ -12,6 +12,11 @@
 namespace gubbins {
 
 void initialise_module(godot::ModuleInitializationLevel p_level) {
+	// The core level begins only for a library that asked for it (`gubbins_library_init`).
+	if (p_level == godot::MODULE_INITIALIZATION_LEVEL_CORE) {
+		GubbinsModules::start_early();
+		return;
+	}
 	if (p_level != godot::MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
@@ -42,7 +47,15 @@ GDExtensionBool GDE_EXPORT gubbins_library_init(GDExtensionInterfaceGetProcAddre
 	init_object.register_initializer(gubbins::initialise_module);
 	init_object.register_terminator(gubbins::uninitialise_module);
 	init_object.set_minimum_library_initialization_level(godot::MODULE_INITIALIZATION_LEVEL_SCENE);
-	return init_object.init();
+	if (init_object.init() == 0) {
+		return 0;
+	}
+	// The engine's calls are ready now, and it reads the level after this returns. Every project keeps the scene level, so
+	// the editor can reload the library, but one whose module needs the core level for this run.
+	if (gubbins::GubbinsModules::loads_early()) {
+		r_initialization->minimum_initialization_level = GDEXTENSION_INITIALIZATION_CORE;
+	}
+	return 1;
 }
 
 } // extern "C"

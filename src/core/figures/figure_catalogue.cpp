@@ -289,7 +289,7 @@ struct HeadingEntry {
 	std::string_view family;
 };
 
-constexpr std::array<HeadingEntry, 10> HEADINGS{ {
+constexpr std::array<HeadingEntry, 11> HEADINGS{ {
 		{ "heading.timing", "Timing", {} },
 		{ "heading.rendering", "Rendering", {} },
 		{ "heading.memory", "Memory", {} },
@@ -300,6 +300,7 @@ constexpr std::array<HeadingEntry, 10> HEADINGS{ {
 		{ "heading.machine", "Machine", {} },
 		{ "heading.counters", "Counters", "counter" },
 		{ "heading.gpu_passes", "GPU passes", "gpu_passes" },
+		{ "heading.xr", "Headset", "xr" },
 } };
 
 /// The registered sources, in the order they were registered.
