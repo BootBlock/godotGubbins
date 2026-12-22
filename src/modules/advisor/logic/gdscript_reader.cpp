@@ -485,10 +485,10 @@ bool opens_lambda(const std::vector<Token> &tokens, const Statement &statement) 
 	}
 	std::uint32_t at = statement.first;
 	if (!statement.continuation) {
-		// The `func` that a function starts with is no lambda's.
+		// The `func` that a function starts with is no lambda's. A lambda's has no name after it there.
 		at = statement_head(tokens, statement);
 		at += at < statement.end && tokens[at].is("static") ? 1U : 0U;
-		at += at < statement.end && tokens[at].is("func") ? 1U : 0U;
+		at += at + 1 < statement.end && tokens[at].is("func") && tokens[at + 1].kind == TokenKind::NAME ? 1U : 0U;
 	}
 	// From the end, so that a `:` at the depth of the last one is found before the `func` it belongs to.
 	std::uint32_t depth = 0;
