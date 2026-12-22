@@ -112,10 +112,16 @@ void read_path(HotPathReading &reading, const std::string &path, const std::stri
 	reading.marks = read.marks_of_scope(scope);
 	reading.unread = advisor::unread_text(read.unread_calls_of_scope(scope));
 	reading.source_lines = advisor::source_lines(source, site->lines, MAX_SOURCE_LINES);
+	reading.proof = std::make_shared<advisor::PathProof>(source, site->lines);
 	reading.sources.push_back({ "A reading of {path}, lines {first} to {last}, and of the functions of that script "
 								"that they call, less the cost scopes inside it.",
 			{ { "path", path }, { "first", std::to_string(site->lines.first) },
 					{ "last", std::to_string(site->lines.last) } } });
+}
+
+/// What the engine must be asked for the proof of `reading`; with no copy where the types could change nothing.
+TypeReader::Question question_of(const HotPathReading &reading) {
+	return { reading.script_path, reading.proof != nullptr ? reading.proof->copy() : std::string() };
 }
 
 /// A script's text and its reading, and whether they are the index's own of its file.
@@ -359,6 +365,11 @@ void GubbinsAdvisor::stop_work() {
 	tree_id_ = godot::ObjectID();
 	index_.cancel();
 	gauge_.stop();
+	types_.cancel();
+	readings_.clear();
+	for (Case &held : cases_) {
+		held.reading = NO_READING;
+	}
 }
 
 void GubbinsAdvisor::on_frame() {
@@ -366,7 +377,11 @@ void GubbinsAdvisor::on_frame() {
 		if (index_.collect()) {
 			measure();
 		}
-	} else if (phase_ == Phase::MEASURING && gauge_.tick(now_usec())) {
+	} else if (phase_ == Phase::MEASURING) {
+		if (gauge_.tick(now_usec())) {
+			read_paths();
+		}
+	} else if (phase_ == Phase::READING_TYPES && types_.collect(now_usec())) {
 		judge_paths();
 	}
 }
@@ -467,40 +482,109 @@ void GubbinsAdvisor::read_source(HotPathReading &reading, const std::vector<Scop
 			{ { "name", reading.name } } });
 }
 
-void GubbinsAdvisor::judge_paths() {
-	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+void GubbinsAdvisor::read_paths() {
+	// A listener that is told of the advice may let go of the last reference to this advisor.
+	const godot::Ref<GubbinsAdvisor> kept(this);
 	const std::span<const MeasuredPath> paths = gauge_.measured();
-	// Two findings behind the same path share its one judgement.
-	std::map<std::size_t, godot::Ref<GubbinsAdvice>> judged;
-	std::vector<godot::Ref<GubbinsFinding>> changed;
+	// Two findings behind the same path share its one reading.
+	std::map<std::size_t, std::size_t> read;
+	std::vector<TypeReader::Question> questions;
+	std::vector<godot::Ref<GubbinsFinding>> unanswered;
 	for (Case &held : cases_) {
 		if (held.state != AdviceState::GATHERING) {
 			continue;
 		}
-		changed.push_back(held.finding);
 		const std::string area = area_of(**held.finding);
 		const auto hottest = std::find_if(paths.begin(), paths.end(),
 				[&area](const MeasuredPath &path) { return can_be_behind(path.candidate, area); });
 		if (hottest == paths.end()) {
 			held.state = AdviceState::UNKNOWN;
 			held.reason = { NOTHING_RAN, {} };
+			unanswered.push_back(held.finding);
 			continue;
 		}
-		godot::Ref<GubbinsAdvice> &advice = judged[static_cast<std::size_t>(hottest - paths.begin())];
-		if (advice.is_null()) {
-			advice = judge_.judge(reading_of(*hottest), **host);
+		const auto [place, is_new] = read.emplace(static_cast<std::size_t>(hottest - paths.begin()), readings_.size());
+		if (is_new) {
+			readings_.push_back(reading_of(*hottest));
+			questions.push_back(question_of(readings_.back()));
 		}
-		held.advice = advice;
-		if (advice->has_rewrite()) {
+		held.reading = place->second;
+	}
+	phase_ = Phase::READING_TYPES;
+	types_.ask(questions, now_usec());
+	if (types_.collect(now_usec())) {
+		judge_paths();
+	}
+	announce(unanswered);
+}
+
+void GubbinsAdvisor::finish_proof(HotPathReading &reading) const {
+	if (reading.proof == nullptr) {
+		return;
+	}
+	advisor::PathProof &path = *reading.proof;
+	if (path.proof().lacks_types) {
+		const TypeReader::Answer *answer = types_.answer_to(question_of(reading));
+		if (answer != nullptr) {
+			path.hear(*answer);
+		}
+		if (path.proof().lacks_types) {
+			reading.types = path.knows_types() ? advisor::TypeGap::NOT_TYPED :
+					TypeReader::is_allowed()   ? advisor::TypeGap::NOT_ANSWERED :
+												 advisor::TypeGap::NOT_ASKED;
+		}
+	}
+	const advisor::KernelProof &proof = path.proof();
+	if (proof.lacks_types) {
+		reading.sources.push_back({ std::string(advisor::type_gap_text(reading.types)), {} });
+	} else if (std::find(proof.holds.begin(), proof.holds.end(), true) == proof.holds.end()) {
+		if (proof.line > 0) {
+			reading.sources.push_back({ "Nothing proves that the work can leave the main thread. The proof stops at line {line}.",
+					{ { "line", std::to_string(proof.line) } } });
+		} else {
+			reading.sources.push_back({ "Nothing proves that the work can leave the main thread.", {} });
+		}
+	} else {
+		if (proof.uses_members) {
+			reading.sources.push_back({ "The proof holds only while no other code uses the script's variables that the hot path "
+										"reads or writes.",
+					{} });
+		}
+		if (proof.calls_replaceable) {
+			reading.sources.push_back({ "The proof is of this script. A script that extends it can replace a function that "
+										"the hot path calls.",
+					{} });
+		}
+	}
+}
+
+void GubbinsAdvisor::judge_paths() {
+	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+	std::vector<godot::Ref<GubbinsAdvice>> judged;
+	judged.reserve(readings_.size());
+	for (HotPathReading &reading : readings_) {
+		finish_proof(reading);
+		judged.push_back(judge_.judge(reading, **host));
+	}
+	std::vector<godot::Ref<GubbinsFinding>> changed;
+	for (Case &held : cases_) {
+		if (held.state != AdviceState::GATHERING || held.reading == NO_READING) {
+			continue;
+		}
+		changed.push_back(held.finding);
+		held.advice = judged[held.reading];
+		if (held.advice->has_rewrite()) {
 			held.state = AdviceState::READY;
-		} else if (advice->content().strength == advisor::Strength::NOT_KNOWN) {
+		} else if (held.advice->content().strength == advisor::Strength::NOT_KNOWN) {
 			held.state = AdviceState::UNKNOWN;
-			held.reason = advice->content().why;
+			held.reason = held.advice->content().why;
 		} else {
 			held.state = AdviceState::NOT_WORTH_IT;
 		}
 	}
 	stop_work();
+	// Those that opened while the types were read have no measurement yet.
+	start_work();
 	announce(changed);
 }
 
@@ -584,8 +668,10 @@ godot::Ref<GubbinsAdvice> GubbinsAdvisor::advise_figures(const godot::StringName
 	reading.name = utf8_of(godot::String(hot_path));
 	reading.sources.push_back({ "Figures given for {name}, not measured by the advisor.", { { "name", reading.name } } });
 	const godot::Array ids = figures.keys();
+	bool proof_given = false;
 	for (int64_t index = 0; index < ids.size(); ++index) {
 		reading.figures.emplace_back(utf8_of(godot::String(ids[index])), number_or_nan(figures[ids[index]]));
+		proof_given = proof_given || reading.figures.back().first.starts_with(advisor::PROOF_PREFIX);
 	}
 	if (script.is_valid()) {
 		const godot::Ref<GubbinsStaticRead> source = GubbinsStaticRead::read(script);
@@ -595,6 +681,10 @@ godot::Ref<GubbinsAdvice> GubbinsAdvisor::advise_figures(const godot::StringName
 			read_path(reading, utf8_of(script->get_path()), utf8_of(script->get_source_code()), *source->reading());
 		}
 	}
+	if (proof_given) {
+		reading.proof.reset();
+	}
+	finish_proof(reading);
 	return judge_.judge(reading, **GubbinsHost::get_installed());
 }
 

@@ -1,0 +1,34 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Work out the colour in fragment(), from UV and the size of the image."
+trade_off = "The cost moves to the graphics card, for each pixel that the surface covers on the screen."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Give the shared values as uniforms, once a frame."
+trade_off = "Each material that uses the shader needs them."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Where many materials use the picture, draw it once in a SubViewport of the size of the image."
+trade_off = "The viewport has a cost of its own, and its picture can be one frame late."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Match the filter and the colour space of the old texture."
+trade_off = "A wrong one changes the look."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Shading language"
+url = "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/shading_language.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "CanvasItem shaders"
+url = "https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html"
+
+[resource]
+id = &"guide.advisor.fragment_shader"
+title = "A fragment shader"
+meaning = "The script sets each pixel of an image and sends the image to a texture. A fragment shader works out all pixels at the same time on the graphics card, and sends nothing."
+causes = PackedStringArray("The script fills an Image on each frame with set_pixel().", "Each pixel is a function of its place and of a few shared values.", "No game logic reads the image.")
+first_checks = PackedStringArray("Find each material and each node that uses the texture.", "List the shared values: each becomes a uniform.", "Check how much of the screen the texture covers.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2")])

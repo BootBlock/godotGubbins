@@ -1,0 +1,114 @@
+[gd_resource type="GubbinsPromptTemplate" format=3]
+
+[resource]
+kind = 1
+text = "# Move a hot path of this Godot project to a fragment shader
+
+{{cut_notice}}
+
+## Task
+
+godotGubbins, a performance suite that runs inside this Godot project, raised the finding **{{rule_id}}** ({{severity}}, area {{area}}): {{rule_title}}. It then measured the hot path behind it and advises this rewrite. Work out the picture in the fragment shader that draws it. Keep the script's public API, and show by measurement what it gained.
+
+- Hot path: {{hot_path}}
+- Advice: {{recommended}}
+- Strength: {{strength}}
+- Confidence: {{confidence}}
+- Expected gain: {{gain}}
+
+The advice rests on measurements and on a proof from the script and the engine's own types: each pixel comes only from its place and from values that all pixels share, the loops fill the whole image, and in this function only the drawing gets it. The proof sees this script only. Search the project for other readers and writers before you start. If the code shows that the advice is wrong, stop, say why, and change nothing.
+
+## The hot path
+
+{{source_lines}}
+
+## The evidence
+
+Bound by: {{verdict}}. Cost of the finding: {{cost}}.
+
+{{signals}}
+
+{{static_read}}
+
+{{measurements}}
+
+{{environment}}
+
+{{scene}}
+
+{{evidence_file}}
+
+Where the evidence comes from:
+
+{{sources}}
+
+## Why not another rewrite
+
+{{why_not}}
+
+## What this rewrite costs
+
+{{target_costs}}
+
+## 1. Measure first
+
+Do this before you change any code.
+
+1. Run the scene above with godotGubbins' Capture and Diagnose modules on (the Project Settings `gubbins/modules/capture/enabled` and `gubbins/modules/diagnose/enabled`).
+2. Record a capture of the hot path at work: `GubbinsCapture.start()`, the same actions for the same time, `stop()`, then `GubbinsCaptureWriter.write(capture)`.
+3. Write down the time and the calls a frame of the hot path's scope. Keep the capture: the last step repeats it.
+
+If the hot path is in no `GubbinsScope`, put one around it first, and keep it under the same name.
+
+## 2. Do less work first
+
+Do these steps in this order, before the rewrite. Measure again after each one. If the finding is gone, stop there and report it: the rewrite is then not needed. If no step is listed, go on.
+
+{{steps}}
+
+## 3. Write the fragment shader
+
+1. Find each material and node that uses the texture. For a 2D node, write a `canvas_item` shader. For a surface in 3D, write a `spatial` one.
+2. Write the body of the loops in `fragment()`. The place of the pixel is `floor(UV * size)`, with the size of the old image as a uniform. The first row of the image is at the top, where `UV.y` is 0.
+3. Each value that all pixels share becomes a uniform. Set it once a frame, with `set_shader_parameter`.
+4. Keep the look. The `floor` gives the hard pixels of a texture with the nearest filter. If the old texture was smoothed, leave the `floor` out. If the old shader read the texture as `source_color`, convert the colour from sRGB to linear.
+5. If more than one material uses the picture, or the surface covers much of the screen and the work for each pixel is long, draw the picture once in a `SubViewport` of the image's size. Give its texture to the materials.
+6. Delete the loops, the image and the texture's update from the script.
+
+Documentation: [Shading language](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/shading_language.html), [CanvasItem shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html).
+
+## 4. Keep the public API
+
+Code, scenes and saved data outside this script rely on it. Keep every name, type, default value, signal and exported property:
+
+{{public_api}}
+
+## 5. Check that it behaves the same
+
+Draw the new picture into a `SubViewport` of the image's size, and compare it with the old image at the same fixed times. State the tolerance: the old image rounds each colour to its format, and a shader has 32-bit floats. Compare the four corners first: they show a picture that is turned or moved by half a pixel.
+
+## 6. Keep a way back
+
+- Run the game in each renderer that it ships with.
+- Measure the frame time of the graphics card too: the work goes there.
+- Keep the old loops until the pictures agree, chosen in one place.
+
+## 7. Measure again
+
+Repeat the capture of step 1: the same scene, actions, settings, machine and kind of build. Report the scope's time and calls a frame before and after, side by side.
+
+{{verify}}
+
+## Constraints
+
+- State no gain that you did not measure.
+- Change only this hot path and what calls it. Report anything else you notice rather than changing it.
+
+## Definition of done
+
+- The script fills no image on a frame, and one line goes back to the old loops.
+- The comparison of step 5 passes on each platform that you could run. The others are named.
+- The numbers before and after are reported, taken the same way.
+- {{rule_id}} is no longer raised, or is marked verified. If it still is, say what the remaining cost is.
+"
+cut_order = PackedStringArray("sources", "why_not", "target_costs", "environment", "measurements", "static_read", "signals", "scene", "source_lines", "public_api")

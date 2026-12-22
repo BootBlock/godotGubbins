@@ -8,7 +8,7 @@
 
 namespace gubbins {
 
-static_assert(static_cast<int>(advisor::Target::COUNT) == GubbinsRewriteRule::TARGET_NATIVE_CPP + 1);
+static_assert(static_cast<int>(advisor::Target::COUNT) == GubbinsRewriteRule::TARGET_FRAGMENT_SHADER + 1);
 static_assert(static_cast<int>(advisor::Step::COUNT) == GubbinsRewriteRule::STEP_ALGORITHM + 1);
 
 void GubbinsRewriteBlocker::_bind_methods() {
@@ -65,7 +65,7 @@ void GubbinsRewriteRule::_bind_methods() {
 			"get_version");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "title"), "set_title", "get_title");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "target", godot::PROPERTY_HINT_ENUM,
-						 "Do less work,Script fix,Native C++"),
+						 "Do less work,Script fix,Native C++,Worker thread,Compute shader,Vertex shader,Fragment shader"),
 			"set_target", "get_target");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "step", godot::PROPERTY_HINT_ENUM,
 						 "None,Cadence,Visibility,Evaluate when drawn,Cache,Typing,Caching,Fewer engine calls,Server API,"
@@ -86,6 +86,10 @@ void GubbinsRewriteRule::_bind_methods() {
 	BIND_ENUM_CONSTANT(TARGET_DO_LESS_WORK);
 	BIND_ENUM_CONSTANT(TARGET_SCRIPT_FIX);
 	BIND_ENUM_CONSTANT(TARGET_NATIVE_CPP);
+	BIND_ENUM_CONSTANT(TARGET_WORKER_THREAD);
+	BIND_ENUM_CONSTANT(TARGET_COMPUTE_SHADER);
+	BIND_ENUM_CONSTANT(TARGET_VERTEX_SHADER);
+	BIND_ENUM_CONSTANT(TARGET_FRAGMENT_SHADER);
 	BIND_ENUM_CONSTANT(STEP_NONE);
 	BIND_ENUM_CONSTANT(STEP_CADENCE);
 	BIND_ENUM_CONSTANT(STEP_VISIBILITY);
@@ -99,7 +103,7 @@ void GubbinsRewriteRule::_bind_methods() {
 }
 
 void GubbinsRewriteRule::set_target(Target target) {
-	ERR_FAIL_COND_MSG(target < TARGET_DO_LESS_WORK || target > TARGET_NATIVE_CPP,
+	ERR_FAIL_COND_MSG(target < TARGET_DO_LESS_WORK || target > TARGET_FRAGMENT_SHADER,
 			"GubbinsRewriteRule: there is no such target.");
 	target_ = target;
 }

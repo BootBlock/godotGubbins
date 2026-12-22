@@ -18,6 +18,8 @@ struct Outcome {
 	/// measured.
 	bool held = false;
 	bool known = false;
+	/// Whether a proof that it needs is missing.
+	bool unproven = false;
 	/// The first blocker that holds, or null.
 	const RewriteRules::Blocker *blocker = nullptr;
 	double confidence = 0.0;
@@ -30,9 +32,46 @@ double evaluate(RewriteRules::Expression &expression, std::span<const double> va
 	return diagnose::evaluate(expression.program, expression.state, values, 0);
 }
 
+/// Whether `rule`'s signals name a proof, and whether one that they name is missing.
+bool reads_proof(const RewriteRules::Rule &rule) {
+	const std::vector<diagnose::Op> &ops = rule.when.program.ops;
+	return std::any_of(ops.begin(), ops.end(), [](const diagnose::Op &op) {
+		return op.code == diagnose::OpCode::METRIC && HotPathMetrics::is_proof(op.operand);
+	});
+}
+
+bool lacks_proof(const RewriteRules::Rule &rule, std::span<const double> values) {
+	const std::vector<diagnose::Op> &ops = rule.when.program.ops;
+	return std::any_of(ops.begin(), ops.end(), [&values](const diagnose::Op &op) {
+		return op.code == diagnose::OpCode::METRIC && HotPathMetrics::is_proof(op.operand) &&
+				std::isnan(values[op.operand]);
+	});
+}
+
 std::string percent_text(double share) {
 	return std::to_string(std::lround(share * 100.0)) + " %";
 }
+
+} // namespace
+
+std::string_view type_gap_text(TypeGap gap) {
+	switch (gap) {
+		case TypeGap::NOT_ASKED:
+			return "Some types in the script are not known, so nothing proves that the work can leave the main thread. Turn "
+				   "on the Project Setting gubbins/advisor/read_types to let the advisor ask the engine for them.";
+		case TypeGap::NOT_ANSWERED:
+			return "Some types in the script are not known, so nothing proves that the work can leave the main thread. The "
+				   "engine gave no answer about them.";
+		case TypeGap::NOT_TYPED:
+			return "Some values in the script have no type, so nothing proves that the work can leave the main thread. Give "
+				   "each variable, parameter and array a type.";
+		case TypeGap::NONE:
+			break;
+	}
+	return {};
+}
+
+namespace {
 
 /// Why nothing can be said of a path whose time may be in code that was not read.
 Sentence unread_reason(const VerdictContext &context) {
@@ -251,6 +290,11 @@ std::pair<Strength, Sentence> RewriteRules::no_advice(std::span<const double> va
 		}
 	}
 
+	if (context.types != TypeGap::NONE &&
+			std::any_of(rules_.begin(), rules_.end(), [](const Rule &rule) { return reads_proof(rule); })) {
+		add_once(gaps, type_gap_text(context.types));
+	}
+
 	const bool known = gaps.empty() && others.empty();
 	Sentence sentence{ known ? "No signal of this hot path is strong enough to call for a rewrite." :
 							   "Nothing that was measured calls for a change, but not all of it is known.",
@@ -296,8 +340,9 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 		outcome.calibration = calibration_for(context.calibration, rule.gain_shape, rule.target, context.platform);
 		calibrate(outcome);
 		const double when = evaluate(rule.when, values);
-		outcome.known = !std::isnan(when);
 		outcome.held = diagnose::holds(when);
+		outcome.unproven = !outcome.held && lacks_proof(rule, values);
+		outcome.known = outcome.unproven || !std::isnan(when);
 		if (!outcome.held) {
 			continue;
 		}
@@ -331,19 +376,23 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 	}
 
 	// The rule of the most confidence that stands and is `wanted`, the first of a tie.
-	const auto most_confident = [this, &outcomes](bool (*wanted)(Target)) {
+	const auto most_confident = [this, &outcomes](bool (*wanted)(const Rule &)) {
 		std::optional<std::size_t> best;
 		for (std::size_t index = 0; index < rules_.size(); ++index) {
-			if (outcomes[index].stands && wanted(rules_[index].target) &&
+			if (outcomes[index].stands && wanted(rules_[index]) &&
 					(!best.has_value() || outcomes[index].confidence > outcomes[*best].confidence)) {
 				best = index;
 			}
 		}
 		return best;
 	};
-	verdict.recommended = most_confident([](Target target) { return is_port(target); });
+	// What is proven goes before what the counts only suggest.
+	verdict.recommended = most_confident([](const Rule &rule) { return is_port(rule.target) && reads_proof(rule); });
 	if (!verdict.recommended.has_value()) {
-		verdict.recommended = most_confident([](Target target) { return !is_port(target); });
+		verdict.recommended = most_confident([](const Rule &rule) { return is_port(rule.target); });
+	}
+	if (!verdict.recommended.has_value()) {
+		verdict.recommended = most_confident([](const Rule &rule) { return !is_port(rule.target); });
 	}
 
 	if (verdict.recommended.has_value()) {
@@ -387,6 +436,8 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 		Sentence reason;
 		if (outcome.blocker != nullptr) {
 			reason = filled(index, outcome.blocker->reason);
+		} else if (outcome.unproven && context.types != TypeGap::NONE) {
+			reason = { "Not proven: the types of some values are not known.", {} };
 		} else if (!outcome.known) {
 			reason = { "Not judged: a figure that it needs is not measured.", {} };
 		} else if (!outcome.held && values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)] > 0.0) {

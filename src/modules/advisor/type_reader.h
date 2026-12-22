@@ -33,6 +33,8 @@ public:
 	TypeReader(const TypeReader &) = delete;
 	TypeReader &operator=(const TypeReader &) = delete;
 
+	/// Whether the project allows it.
+	static bool is_allowed();
 	/// Whether the project allows it, and this engine can: an editor build, on a system where it can start a process.
 	static bool can_ask();
 

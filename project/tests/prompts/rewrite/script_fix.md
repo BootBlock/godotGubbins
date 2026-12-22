@@ -94,8 +94,6 @@ Where the evidence comes from:
 
 ## Why not another rewrite
 
-The advisor does not weigh a shader or a worker thread yet.
-
 - C++ in a GDExtension: Nothing that was read calls for it, but the hot path calls code that was not read.
 
 ## What this rewrite costs

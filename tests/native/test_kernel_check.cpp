@@ -5,21 +5,28 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "modules/advisor/logic/gdscript_reader.h"
 #include "modules/advisor/logic/kernel_check.h"
+#include "modules/advisor/logic/path_proof.h"
+#include "modules/advisor/logic/static_read.h"
 #include "modules/advisor/logic/type_probe.h"
 
 using gubbins::advisor::check_kernel;
 using gubbins::advisor::Kernel;
 using gubbins::advisor::KernelProof;
 using gubbins::advisor::LineRange;
+using gubbins::advisor::PathProof;
 using gubbins::advisor::read_gdscript;
 using gubbins::advisor::ScriptText;
+using gubbins::advisor::StaticRead;
 using gubbins::advisor::TypeProbe;
 
 namespace {
@@ -37,6 +44,15 @@ const std::map<std::string, std::string, std::less<>> &types() {
 		};
 		put("int", "i j k x y count base wide high 4 8 points.size() out.size() count*2");
 		put("float", "time speed sum height wave(time) grow(time) delta v.x out[i]");
+		// Those of the sample project's scenes.
+		put("int", "size row i*STRIDE i%50 x-1 maxi(x-1,0) field.instance_count");
+		put("float", "lean time+i*0.1 i/50.0 floorf(i/50.0) home.x home.y home.z point.x point.y velocity.y FLOOR left.r _leans[i]");
+		put("Vector3", "home _homes[i] point velocity _points[i] _points[i-1] _speeds[i] velocity*delta");
+		put("Color", "left image.get_pixel(maxi(x-1,0),y)");
+		put("PackedVector3Array", "_homes _points _speeds");
+		put("PackedFloat32Array", "_leans _places");
+		put("MultiMesh", "field");
+		put("Image", "image");
 		put("bool", "on");
 		put("Vector3", "v point points[i] places[i] speeds[i]");
 		put("Color", "tint");
@@ -48,6 +64,26 @@ const std::map<std::string, std::string, std::less<>> &types() {
 		return made;
 	}();
 	return all;
+}
+
+/// The errors of the analyser on this copy of a script, one for each operand that `types` knows.
+std::vector<std::string> errors_of(const std::string &copy) {
+	std::vector<std::string> errors;
+	constexpr std::string_view START = "var __gubbins_";
+	for (std::size_t at = copy.find(START); at != std::string::npos; at = copy.find(START, at + 1)) {
+		const std::size_t number = at + START.size();
+		const std::string_view line = std::string_view(copy).substr(number, copy.find('\n', number) - number);
+		const std::string_view asks = line.substr(0, line.find(':'));
+		std::string operand(line.substr(line.find('(') + 1));
+		operand.pop_back();
+		std::erase(operand, ' ');
+		const auto type = types().find(operand);
+		if (asks == "0" || type != types().end()) {
+			errors.push_back("Cannot assign a value of type " + (asks == "0" ? "int" : type->second) +
+					" to variable \"__gubbins_" + std::string(asks) + "\" with specified type AABB.");
+		}
+	}
+	return errors;
 }
 
 /// The proof of the function `f` of the script, once the analyser has answered every question.
@@ -69,19 +105,8 @@ KernelProof proof_of(const std::string &source, bool answered = true) {
 		return asked;
 	}
 	const std::string copy = probe.copy();
-	constexpr std::string_view START = "var __gubbins_";
-	for (std::size_t at = copy.find(START); at != std::string::npos; at = copy.find(START, at + 1)) {
-		const std::size_t number = at + START.size();
-		const std::string_view line = std::string_view(copy).substr(number, copy.find('\n', number) - number);
-		const std::string_view asks = line.substr(0, line.find(':'));
-		std::string operand(line.substr(line.find('(') + 1));
-		operand.pop_back();
-		std::erase(operand, ' ');
-		const auto type = types().find(operand);
-		if (asks == "0" || type != types().end()) {
-			probe.hear("Cannot assign a value of type " + (asks == "0" ? "int" : type->second) + " to variable \"__gubbins_" +
-					std::string(asks) + "\" with specified type AABB.");
-		}
+	for (const std::string &error : errors_of(copy)) {
+		probe.hear(error);
 	}
 	const KernelProof proof = check_kernel(text, path, probe);
 	CHECK(probe.copy() == copy);
@@ -89,8 +114,7 @@ KernelProof proof_of(const std::string &source, bool answered = true) {
 }
 
 /// The kernels proven, a letter each: worker, compute, vertex, fragment; "types" where only types are missing.
-std::string kernels(const std::string &source) {
-	const KernelProof proof = proof_of(source);
+std::string letters(const KernelProof &proof) {
 	std::string out;
 	for (const auto &[kernel, letter] : { std::pair(Kernel::WORKER, 'w'), std::pair(Kernel::COMPUTE, 'c'),
 				 std::pair(Kernel::VERTEX, 'v'), std::pair(Kernel::FRAGMENT, 'f') }) {
@@ -99,6 +123,10 @@ std::string kernels(const std::string &source) {
 		}
 	}
 	return proof.lacks_types ? "types" : out;
+}
+
+std::string kernels(const std::string &source) {
+	return letters(proof_of(source));
 }
 
 /// A script with members, whose `f` is these lines.
@@ -260,4 +288,35 @@ TEST_CASE("without the types nothing is proven, and it says whether they are all
 	CHECK(proof_of(source).uses_members);
 	CHECK_FALSE(proof_of(turns("print(i)"), false).lacks_types);
 	CHECK(kernels(turns("points[i] = guess", "var guess = 1\n")) == "types");
+}
+
+TEST_CASE("each scene of the sample project is proven for its target, and its near copy is not") {
+	struct Case {
+		std::string name;
+		std::string_view scope;
+		std::string_view scene;
+		std::string_view near;
+	};
+	for (const Case &it : { Case{ "worker_thread", "balls.bounce", "w", "" }, Case{ "compute_shader", "sparks.fly", "wc", "w" },
+				 Case{ "vertex_shader", "reeds.sway", "wcv", "wc" }, Case{ "fragment_shader", "sign.paint", "f", "" } }) {
+		for (const auto &[file, proven] : { std::pair(it.name, it.scene), std::pair(it.name + "_near", it.near) }) {
+			CAPTURE(file);
+			std::ifstream stream(std::string(GUBBINS_PROJECT_DIR) + "/advisor/" + it.name + "/" + file + ".gd", std::ios::binary);
+			REQUIRE(stream.good());
+			const std::string source{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+			const StaticRead read = StaticRead::of(source);
+			REQUIRE(read.places_of(it.scope) == 1);
+			PathProof path(source, read.scopes()[0].lines);
+			CAPTURE(path.copy());
+			CAPTURE(path.proof().line);
+			// Without the types nothing holds, and a proof that they cannot save asks nothing.
+			CHECK(letters(path.proof()) == (path.copy().empty() ? "" : "types"));
+			CHECK_FALSE(path.knows_types());
+			if (!path.copy().empty()) {
+				path.hear(errors_of(path.copy()));
+				CHECK(path.knows_types());
+			}
+			CHECK(letters(path.proof()) == proven);
+		}
+	}
 }

@@ -110,6 +110,9 @@ godot::Ref<GubbinsAdvice> RewriteJudge::judge(const HotPathReading &reading, con
 	if (reading.marks.has_value()) {
 		advisor::HotPathMetrics::put(*reading.marks, values);
 	}
+	if (reading.proof != nullptr) {
+		advisor::HotPathMetrics::put(reading.proof->proof(), values);
+	}
 	const godot::StringName tier = host.tier_name();
 	for (std::size_t index = 0; index < metrics.budgets().size(); ++index) {
 		const std::string_view budget =
@@ -133,6 +136,7 @@ godot::Ref<GubbinsAdvice> RewriteJudge::judge(const HotPathReading &reading, con
 	context.hot_path = reading.name;
 	context.unread = reading.unread;
 	context.notes = reading.notes;
+	context.types = reading.types;
 	context.thresholds = configured_thresholds();
 	const advisor::Verdict verdict = rules_.judge(values, context);
 

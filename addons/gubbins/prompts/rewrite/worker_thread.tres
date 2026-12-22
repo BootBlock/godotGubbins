@@ -1,0 +1,116 @@
+[gd_resource type="GubbinsPromptTemplate" format=3]
+
+[resource]
+kind = 1
+text = "# Share a hot path of this Godot project among worker threads
+
+{{cut_notice}}
+
+## Task
+
+godotGubbins, a performance suite that runs inside this Godot project, raised the finding **{{rule_id}}** ({{severity}}, area {{area}}): {{rule_title}}. It then measured the hot path behind it and advises this rewrite. Share the loop among the engine's worker threads, keep the script's public API, and show by measurement what it gained.
+
+- Hot path: {{hot_path}}
+- Advice: {{recommended}}
+- Strength: {{strength}}
+- Confidence: {{confidence}}
+- Expected gain: {{gain}}
+
+The advice rests on measurements and on a proof from the script and the engine's own types: each turn of the loop reads and writes only its own elements, and calls nothing with another effect. The proof sees this script only. Search the project for other readers and writers before you start. If the code shows that the advice is wrong, stop, say why, and change nothing.
+
+## The hot path
+
+{{source_lines}}
+
+## The evidence
+
+Bound by: {{verdict}}. Cost of the finding: {{cost}}.
+
+{{signals}}
+
+{{static_read}}
+
+{{measurements}}
+
+{{environment}}
+
+{{scene}}
+
+{{evidence_file}}
+
+Where the evidence comes from:
+
+{{sources}}
+
+## Why not another rewrite
+
+{{why_not}}
+
+## What this rewrite costs
+
+{{target_costs}}
+
+## 1. Measure first
+
+Do this before you change any code.
+
+1. Run the scene above with godotGubbins' Capture and Diagnose modules on (the Project Settings `gubbins/modules/capture/enabled` and `gubbins/modules/diagnose/enabled`).
+2. Record a capture of the hot path at work: `GubbinsCapture.start()`, the same actions for the same time, `stop()`, then `GubbinsCaptureWriter.write(capture)`.
+3. Write down the time and the calls a frame of the hot path's scope. Keep the capture: the last step repeats it.
+
+If the hot path is in no `GubbinsScope`, put one around it first, and keep it under the same name.
+
+## 2. Do less work first
+
+Do these steps in this order, before the rewrite. Measure again after each one. If the finding is gone, stop there and report it: the rewrite is then not needed. If no step is listed, go on.
+
+{{steps}}
+
+## 3. Share the loop
+
+1. Move the loop's body into a function that takes the number of a part and runs the turns of that part. Do not make one task for each turn: a call costs more than a short turn. Start with about four parts for each processor core, and measure other numbers.
+2. Resize each output array on the main thread, before the tasks start. Then write one element of it there, so that no task has to copy storage that something else shares.
+3. Start the parts with `WorkerThreadPool.add_group_task(_run_part, parts)`. Wait with `WorkerThreadPool.wait_for_group_task_completion(id)` on the same frame, before any code uses the result. Wait for each group once, also when the node leaves the tree.
+4. Copy each value that all turns share into a member before the start, and do not change it until the wait is over.
+5. Use no node, no scene tree and no signal in a task. Add no element to an array there, and remove none.
+6. Keep the loop on the main thread below a number of elements. Find that number by measurement.
+
+Leave the scope around the start and the wait, on the main thread. Its time is then what the frame still pays.
+
+Documentation: [Using multiple threads](https://docs.godotengine.org/en/stable/tutorials/performance/using_multiple_threads.html), [Thread-safe APIs](https://docs.godotengine.org/en/stable/tutorials/performance/thread_safe_apis.html).
+
+## 4. Keep the public API
+
+Code, scenes and saved data outside this script rely on it. Keep every name, type, default value, signal and exported property:
+
+{{public_api}}
+
+## 5. Check that it behaves the same
+
+Run the old and the new loop on the same fixed inputs. The results must be equal, bit for bit: the same code runs on the same numbers. Test no element, one element, fewer elements than parts, and many elements. Repeat the test many times, because a race does not show on each run.
+
+## 6. Keep a way back
+
+- Each export has threads: a web export without thread support runs the tasks on the main thread.
+- Test on a computer with few cores.
+- Keep the old loop, chosen in one place.
+
+## 7. Measure again
+
+Repeat the capture of step 1: the same scene, actions, settings, machine and kind of build. Report the scope's time and calls a frame before and after, side by side.
+
+{{verify}}
+
+## Constraints
+
+- State no gain that you did not measure.
+- Change only this hot path and what calls it. Report anything else you notice rather than changing it.
+
+## Definition of done
+
+- The loop runs in parts on worker threads, and one line goes back to the old loop.
+- The comparison of step 5 passes on each platform that you could run. The others are named.
+- The numbers before and after are reported, taken the same way.
+- {{rule_id}} is no longer raised, or is marked verified. If it still is, say what the remaining cost is.
+"
+cut_order = PackedStringArray("sources", "why_not", "target_costs", "environment", "measurements", "static_read", "signals", "scene", "source_lines", "public_api")

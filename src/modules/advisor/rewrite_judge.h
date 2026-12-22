@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -13,6 +14,7 @@
 #include "modules/advisor/gubbins_advice.h"
 #include "modules/advisor/gubbins_calibration.h"
 #include "modules/advisor/gubbins_rewrite_rule.h"
+#include "modules/advisor/logic/path_proof.h"
 #include "modules/advisor/logic/sentence.h"
 #include "modules/advisor/logic/static_read.h"
 #include "modules/advisor/logic/verdict.h"
@@ -32,6 +34,9 @@ struct HotPathReading {
 	/// read (`advisor::unread_text`).
 	std::string source_lines;
 	std::string unread;
+	/// What that source is proven to allow, or null where it was not read, and why types are missing for it.
+	std::shared_ptr<advisor::PathProof> proof;
+	advisor::TypeGap types = advisor::TypeGap::NONE;
 	/// What its scope notes there.
 	advisor::ScopeNotes notes;
 	/// The other metrics known, by id: any of `hot.*`, and any that stands in for a mark or a host's budget.

@@ -39,10 +39,14 @@ TypeReader::~TypeReader() {
 	cancel();
 }
 
+bool TypeReader::is_allowed() {
+	return read_setting(READ_TYPES_SETTING, false);
+}
+
 bool TypeReader::can_ask() {
 	const godot::OS *os = godot::OS::get_singleton();
 	// Only an editor build has the analysis without a run, and these have no process to start.
-	return read_setting(READ_TYPES_SETTING, false) && os->has_feature("editor") && !os->has_feature("mobile") &&
+	return is_allowed() && os->has_feature("editor") && !os->has_feature("mobile") &&
 			!os->has_feature("web");
 }
 

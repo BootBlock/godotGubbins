@@ -81,8 +81,6 @@ Where the evidence comes from:
 
 ## Why not another rewrite
 
-The advisor does not weigh a shader or a worker thread yet.
-
 - C++ in a GDExtension: 90.0 % of its calls that name an object are for one out of sight. Skip those calls first, then measure again.
 
 ## What this rewrite costs

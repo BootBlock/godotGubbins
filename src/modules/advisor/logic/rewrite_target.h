@@ -8,11 +8,16 @@
 
 namespace gubbins::advisor {
 
-/// What a rewrite rule advises, in the order the advisor weighs them.
+/// What a rewrite rule advises. The steps are weighed before the ports. A pack stores the number, so a new target goes
+/// last.
 enum class Target : std::uint8_t {
 	DO_LESS_WORK, ///< Run the path less, or for fewer objects.
 	SCRIPT_FIX, ///< A cheaper way to write it in the same language.
 	NATIVE_CPP, ///< C++ in a GDExtension.
+	WORKER_THREAD, ///< The same loop, shared among the engine's worker threads.
+	COMPUTE_SHADER, ///< A compute shader that writes what the drawing reads.
+	VERTEX_SHADER, ///< A vertex shader that works out each instance as it is drawn.
+	FRAGMENT_SHADER, ///< A fragment shader that works out each pixel as it is drawn.
 	COUNT,
 };
 
@@ -34,7 +39,7 @@ enum class Step : std::uint8_t {
 };
 
 inline constexpr std::array<std::string_view, static_cast<std::size_t>(Target::COUNT)> TARGET_NAMES{ "do_less_work",
-	"script_fix", "native_cpp" };
+	"script_fix", "native_cpp", "worker_thread", "compute_shader", "vertex_shader", "fragment_shader" };
 
 inline constexpr std::array<std::string_view, static_cast<std::size_t>(Step::COUNT)> STEP_NAMES{ "none", "cadence",
 	"visibility", "evaluate_when_drawn", "cache", "typing", "caching", "fewer_engine_calls", "server_api",
@@ -61,7 +66,7 @@ constexpr std::string_view step_name(Step step) {
 
 /// Whether the target is a port: one that moves the path out of GDScript.
 constexpr bool is_port(Target target) {
-	return target == Target::NATIVE_CPP;
+	return target >= Target::NATIVE_CPP && target < Target::COUNT;
 }
 
 /// Whether `step` is one of `target`'s: a port has none, and each other target its own.

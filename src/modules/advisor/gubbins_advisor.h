@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "modules/advisor/logic/sentence.h"
 #include "modules/advisor/rewrite_judge.h"
 #include "modules/advisor/scope_site_index.h"
+#include "modules/advisor/type_reader.h"
 #include "modules/guide/gubbins_rewrite_source.h"
 
 namespace gubbins {
@@ -83,7 +85,7 @@ public:
 
 	/// The advice on the hot path of the cost scope `hot_path`, by `figures` alone (a metric id to a number: `hot.ms`,
 	/// `static.nested_same`, `budget.process_ms`), measuring nothing. With `script`, the marks of its source around that
-	/// scope stand for each `static.*` figure not given. Null while the module is off.
+	/// scope stand for each `static.*` figure not given, and what is proven of it stands where no `proof.*` is given. Null while the module is off.
 	godot::Ref<GubbinsAdvice> advise_figures(const godot::StringName &hot_path, const godot::Dictionary &figures,
 			const godot::Ref<godot::Script> &script);
 
@@ -104,6 +106,7 @@ private:
 		IDLE,
 		INDEXING, ///< The scripts are being read, on a worker.
 		MEASURING,
+		READING_TYPES, ///< The engine is asked for types, in a process of its own.
 	};
 
 	/// A diagnosis watched, and by how many.
@@ -122,7 +125,11 @@ private:
 		AdviceState state = AdviceState::GATHERING;
 		advisor::Sentence reason;
 		godot::Ref<GubbinsAdvice> advice;
+		/// The place of its hot path in `readings_`, or `NO_READING`.
+		std::size_t reading = NO_READING;
 	};
+	/// The reading of a case that opened after the hot paths were measured, and of one with no hot path.
+	static constexpr std::size_t NO_READING = static_cast<std::size_t>(-1);
 
 	const Case *case_of(const godot::Ref<GubbinsFinding> &finding) const;
 	/// Opens a case for `finding` of `diagnosis` where its area is one it advises on and it has none; answers whether.
@@ -139,8 +146,13 @@ private:
 	void on_frame();
 	/// Starts measuring the scopes the index found, or answers why it cannot.
 	void measure();
-	/// Judges what was measured for every case that gathers.
+	/// Reads the hot path of every case that gathers, and asks for the types that its proof lacks. A case that no measured
+	/// path fits is answered at once.
+	void read_paths();
+	/// Judges what was read for every case that it was read for.
 	void judge_paths();
+	/// Gives `reading`'s proof the types that the engine told, and says in `reading` what is proven or what is missing.
+	void finish_proof(HotPathReading &reading) const;
 	/// Answers every case that gathers with `reason`: there can be no advice.
 	void give_up(const advisor::Sentence &reason);
 	/// Tells whoever watches that the advice on each of `findings` changed; the state is whole before the first is
@@ -160,6 +172,9 @@ private:
 	RewriteJudge judge_;
 	ScopeSiteIndex index_;
 	HotPathGauge gauge_;
+	TypeReader types_;
+	/// Each hot path that is to be judged, once.
+	std::vector<HotPathReading> readings_;
 	/// What each prompt's builder redacts with, made at the first and kept.
 	godot::Ref<GubbinsRedactor> redactor_;
 	Phase phase_ = Phase::IDLE;

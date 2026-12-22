@@ -82,8 +82,6 @@ Where the evidence comes from:
 
 ## Why not another rewrite
 
-The advisor does not weigh a shader or a worker thread yet. Check whether one of them fits this work.
-
 ## What this rewrite costs
 
 1. Move the hot path alone into a class of a GDExtension, with the same methods and signals. Trade-off: The project needs a compiler, godot-cpp for the engine's version, and a build for each platform and architecture.
