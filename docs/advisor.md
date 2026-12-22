@@ -98,8 +98,8 @@ loops inside loops, allocations, and the share of arithmetic and of branches.
 It reads the script that runs, not the file on the disk. If the two differ, the advice says so. The
 lines in the rewrite prompt are the lines that the advisor read. The advisor never loads a script. If no
 script in use begins the scope, it reads the file as text and says that what ran may differ. Give each
-scope a name of its own: if two places run a scope of one name, the advisor reads neither. Two branches
-that begin a scope and share one `end` are one place.
+scope a name of its own: if two places run a scope of one name, the advisor reads neither. Branches that each
+begin a scope are one place if one `end` can close them all. An early `end` before a `return` changes nothing.
 
 The reading has limits. It reads GDScript only, and one script at a time: it does not follow a call
 into another script.
@@ -156,14 +156,8 @@ These limits stay. The advice says so where it matters:
 - An animation of a scene can set a variable of the script.
 - The reading does not follow a second name of the same list or object, so it can miss a reader or a writer.
 - A read or a write of another object's property can run code. The reading does not count it as an unread call.
-- Some calls that work on one element of a container count as a loop: `has()` and `erase()` of a `Dictionary`,
-  and `encode_*()` and `decode_*()` of a `PackedByteArray`. The advice then asks for the number of elements,
-  though each call works on one. Note it with `GubbinsScope.elements(1)`.
-- A scope that begins in two branches, and that also ends early inside an `if`, counts as two places. The
-  advisor then does not read its source.
-- Some joins of texts count as arithmetic: a name of an enumeration from `keys()` with a `+`, and a `+` after a
-  text format (`"%d" % count + suffix`). The share of arithmetic can then be too high, and with it the
-  confidence in C++.
+- `has()` and `erase()` go over an array, but find an entry of a `Dictionary` by its key. Where the script does not show
+  which of the two it is, the call counts as a loop. Give the variable a type.
 
 It leaves out the lines of a cost scope inside the hot path, and the functions that only those lines
 call, because the hot path's own time leaves them out too. Each scope is a hot path of its own.

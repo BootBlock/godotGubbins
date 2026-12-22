@@ -581,14 +581,16 @@ TEST_CASE("an operator is arithmetic where it can join no texts and no lists") {
 	const auto arithmetic = [](std::string_view expression) {
 		CAPTURE(std::string(expression));
 		return in_function("a, b, i: int, v: Vector2, s: String, l: Array[int]", "c = " + std::string(expression),
-				Mark::ARITHMETIC_SHARE);
+				Mark::ARITHMETIC_SHARE, "enum State { IDLE, RUN }\n");
 	};
 	for (const std::string_view numbers : { "a * b", "a - b", "a / b", "i + a", "a + i", "a + 1", "a * 2 + b", "a + b * 2",
-				 "a + -b", "v.x + a", "l[0] + a", "(a * b) + a", "i % a", "a + v.length()", "sqrt(a)" }) {
+				 "a + -b", "v.x + a", "l[0] + a", "(a * b) + a", "i % a", "a + v.length()", "sqrt(a)", "i % a + b", "-a + b",
+				 "a ** b + a", "State.IDLE + a", "State.values()[a] + b", "State.size() + a" }) {
 		CHECK(arithmetic(numbers) > 0);
 	}
 	for (const std::string_view either : { "a + b", "s + s", "a % b", "s % i", "l + l", "a + str(b)", "a + s.to_upper()",
-				 "\"a\" + \"b\"", "(\"%d\" % -i) + b" }) {
+				 "\"a\" + \"b\"", "(\"%d\" % -i) + b", "State.keys()[i] + a", "State.find_key(i) + a", "\"%d\" % i + a",
+				 "\"%d\" % -i + a", "\"%d\" % i ** 2 + a", "a % i + b", "(\"%d\" % i ** 2) + a" }) {
 		CHECK_FALSE(arithmetic(either) > 0);
 	}
 }
@@ -1013,6 +1015,81 @@ TEST_CASE("loops counts the loops that a hot path runs, not the one it is in") {
 	CHECK(in_function("a: Array[int], b: Dictionary", "a.sort()\na.fill(0)\nb.keys()\na.size()\na.append(1)", Mark::LOOPS) ==
 			3);
 	CHECK(in_function("", "$A.queue_free()\nVector2(1, 2).length()", Mark::LOOPS) == 0);
+}
+
+TEST_CASE("a call that works on one element of a container is no loop, and one that may go over them all is") {
+	const auto loops = [](std::string_view call) {
+		CAPTURE(std::string(call));
+		return in_function("d: Dictionary, t: Dictionary[int, Node], a: Array, n: Array[int], b: PackedByteArray, "
+						   "p: PackedInt32Array, x",
+				call, Mark::LOOPS);
+	};
+	for (const std::string_view one : { "d.has(1)", "d.erase(1)", "t.has(1)", "t.erase(1)", "b.encode_u8(0, 1)",
+				 "b.encode_double(0, 1.0)", "b.decode_s16(0)", "b.decode_half(0)", "a.set(0, 1)", "a.is_typed()" }) {
+		CHECK(loops(one) == 0);
+	}
+	for (const std::string_view all : { "a.has(1)", "a.erase(1)", "n.has(1)", "n.erase(1)", "p.has(1)", "b.erase(1)",
+				 "b.encode_var(0, x)", "b.decode_var(0)", "d.find_key(1)", "d.has_all(a)", "d.keys()", "a.insert(0, 1)",
+				 "a.remove_at(0)" }) {
+		CHECK(loops(all) == 1);
+	}
+}
+
+TEST_CASE("scopes that one end can close are one place, however many ends they have") {
+	const auto places = [](std::string_view body) {
+		CAPTURE(std::string(body));
+		return StaticRead::of("func f():\n" + indented(body)).places_of("m");
+	};
+	const std::string either = "if ant:\n\tGubbinsScope.begin(&\"m\")\nelse:\n\tGubbinsScope.begin(&\"m\")\n";
+	SUBCASE("two begins, an early end and a last one") {
+		const StaticRead read =
+				StaticRead::of("func f():\n" + indented(either + "if bee:\n\tGubbinsScope.end()\n\treturn\nc()\nGubbinsScope.end()"));
+		REQUIRE(read.scopes().size() == 2);
+		CHECK(read.places_of("m") == 1);
+		for (const std::size_t way : { 0U, 1U }) {
+			CHECK(read.scopes()[way].closed);
+			CHECK(read.scopes()[way].lines.last == 10);
+			CHECK(read.marks_of_scope(way)[Mark::UNREAD_CALLS] == 1);
+		}
+	}
+	SUBCASE("every way to begin and to end") {
+		CHECK(places(either + "GubbinsScope.end()") == 1);
+		CHECK(places(either + "if bee:\n\tGubbinsScope.end()\nelif cow:\n\tGubbinsScope.end()\nelse:\n\tGubbinsScope.end()") == 1);
+		CHECK(places("match ant:\n\t1:\n\t\tGubbinsScope.begin(&\"m\")\n\t_:\n\t\tGubbinsScope.begin(&\"m\")\nGubbinsScope.end()") == 1);
+		CHECK(places(either + "for index in 3:\n\tif index:\n\t\tGubbinsScope.end()\n\t\treturn\n\tif bee:\n\t\tbreak\nGubbinsScope.end()") == 1);
+		CHECK(places("if ant: GubbinsScope.begin(&\"m\")\nelse: GubbinsScope.begin(&\"m\")\nif bee: GubbinsScope.end(); return\n"
+					 "GubbinsScope.end()") == 1);
+	}
+	SUBCASE("two scopes of one name are two places") {
+		const std::string one = "GubbinsScope.begin(&\"m\")\nc()\nGubbinsScope.end()";
+		CHECK(places(one + "\n" + one) == 2);
+		CHECK(places("if ant:\n" + indented(one) + "else:\n" + indented(one)) == 2);
+		// The first returns, so its begin never comes to the last end.
+		CHECK(places("if ant:\n" + indented(one + "\nreturn") + one) == 2);
+		CHECK(places("if ant:\n\tGubbinsScope.begin(&\"m\")\n\tGubbinsScope.end()\n\treturn\nGubbinsScope.begin(&\"m\")\nif bee:\n"
+					 "\tGubbinsScope.end()\n\treturn\nGubbinsScope.end()") == 2);
+		CHECK(places("match ant:\n\t1:\n" + indented(indented(one)) + "\t_:\n" + indented(indented(one))) == 2);
+	}
+	SUBCASE("a lambda's scope is its own") {
+		const StaticRead read = StaticRead::of("func f():\n"
+											   "\tGubbinsScope.begin(&\"m\")\n"
+											   "\tvar run := func():\n"
+											   "\t\tGubbinsScope.begin(&\"n\")\n"
+											   "\t\tGubbinsScope.end()\n"
+											   "\t\treturn\n"
+											   "\tGubbinsScope.end()\n");
+		REQUIRE(read.scopes().size() == 2);
+		CHECK(read.scopes()[0].lines.last == 7);
+		CHECK(read.scopes()[1].lines.last == 5);
+		CHECK(read.scopes()[0].end != read.scopes()[1].end);
+	}
+	SUBCASE("more ways than are followed end in a reading") {
+		std::string body;
+		for (int branch = 0; branch < 200; ++branch) {
+			body += "if ant:\n\tGubbinsScope.begin(&\"m\")\n";
+		}
+		CHECK(StaticRead::of("func f():\n" + indented(body + "GubbinsScope.end()")).scopes().size() == 200);
+	}
 }
 
 TEST_CASE("a hot path takes in what it calls, each line once") {
