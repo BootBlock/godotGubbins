@@ -34,6 +34,8 @@ public:
 		REASON_NO_RENDERER_MARKS,
 		/// Every frame lost its timestamps to a read back from the GPU.
 		REASON_MARKS_LOST,
+		/// Nobody used the headset for the whole time a run waits for it.
+		REASON_HEADSET_UNUSED,
 	};
 
 	/// How a run ended, before it is a result.

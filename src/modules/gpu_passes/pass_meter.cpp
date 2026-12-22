@@ -61,6 +61,9 @@ GubbinsGpuPassResult::Reason PassMeter::reason() const {
 
 void PassMeter::gpu_frame(const GpuFrame &frame) {
 	lost_ = false;
+	if (!frame.measured) {
+		return;
+	}
 	reader_.read(frame);
 	const PassTable &table = reader_.table();
 	for (std::size_t pass = paths_.size(); pass < table.passes().size(); ++pass) {

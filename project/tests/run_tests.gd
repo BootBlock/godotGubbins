@@ -1,12 +1,15 @@
 ## Headless checks of the staged addon. Exit code 0 when every check passes, 1 otherwise.
 ## Run: godot --headless --path project --script res://tests/run_tests.gd [-- --expect-stale] [-- --redline-off]
 ## [-- --diagnose-off] [-- --guide-off] [-- --capture-off] [-- --counters-off] [-- --trace-out=<path>]
-## [-- --advisor-off] [-- --gpu-passes-off] [-- --benchmark-off] [-- --hitch-trace-out=<path>] [-- --update-golden]
+## [-- --advisor-off] [-- --gpu-passes-off] [-- --benchmark-off] [-- --xr-off] [-- --xr-on]
+## [-- --hitch-trace-out=<path>] [-- --update-golden]
 ## With --expect-stale, the library must report itself stale (CI runs it after corrupting the
 ## recorded hashes, to prove the check can fail). With --redline-off, Redline must be switched off (CI runs it with an
 ## override.cfg that turns its module off, to prove a switched-off module does nothing). With --diagnose-off, the same
 ## for Diagnose, with --guide-off for Guide, with --capture-off for Capture, with --counters-off for Counters, with
-## --gpu-passes-off for GPU passes, with --benchmark-off for Benchmark, and with --advisor-off for the advisor.
+## --gpu-passes-off for GPU passes, with --benchmark-off for Benchmark, with --xr-off for XR, and with --advisor-off for
+## the advisor. With --xr-on, the project measures a headset (an override.cfg turns gubbins/xr/enabled and
+## xr/openxr/enabled on) and none is there (the engine's own --xr-mode off).
 ## With --trace-out=<path>, the Chrome trace a capture check writes is also copied to <path>, for tools/trace_check.py,
 ## and with --hitch-trace-out=<path> the trace of the planted hitch. With --update-golden, the golden prompts
 ## (tests/prompts/) are written afresh rather than checked, for their diff to be reviewed.
@@ -41,6 +44,7 @@ const GROUPS := [
 	"res://tests/check_benchmark.gd",
 	"res://tests/check_benchmark_script.gd",
 	"res://tests/check_read_types.gd",
+	"res://tests/check_xr.gd",
 	"res://tests/check_advisor.gd",
 	"res://tests/check_advisor_scenes.gd",
 ]

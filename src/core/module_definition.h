@@ -17,6 +17,13 @@ struct ModuleDefinition {
 	/// Starts what the module adds to the core while it runs (its family of figures, say), once the library has decided
 	/// which modules run; never called for a module that does not run (null for none).
 	void (*start)() = nullptr;
+	/// Whether the module needs the library loaded at the engine's core level, before the engine makes the OpenXR instance
+	/// (null: never). Asked as the library loads, before any level begins, so it may read the project's settings and no
+	/// more.
+	bool (*loads_early)() = nullptr;
+	/// Starts what the module needs from the core level (null for none): called at that level, before `register_classes`,
+	/// and only where its `loads_early` said so.
+	void (*start_early)() = nullptr;
 };
 
 } // namespace gubbins

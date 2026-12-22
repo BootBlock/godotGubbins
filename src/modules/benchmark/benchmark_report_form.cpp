@@ -18,9 +18,10 @@ namespace gubbins::benchmark_form {
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, const char *>, 17> REASONS{ {
+constexpr std::array<std::pair<std::string_view, const char *>, 18> REASONS{ {
 		{ benchmark::REASON_NOT_MEASURED, "No run measured it. Check its name." },
 		{ benchmark::REASON_FRAMES_MISSING, "A run ended before it had every frame." },
+		{ benchmark::REASON_HEADSET_UNUSED, "Nobody used the headset while the run waited." },
 		{ benchmark::REASON_SAMPLES_UNKNOWN, "Its value was not known in some frames." },
 		{ benchmark::REASON_TOO_FEW_RUNS, "Too few runs. Run the benchmark with more." },
 		{ benchmark::REASON_SPANS_LIMIT, "The runs lie on both sides of the limit. Do more runs, or make them steadier." },

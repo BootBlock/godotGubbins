@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -13,8 +14,10 @@
 #include "core/figures/figure_catalogue.h"
 #include "core/figures/figure_hold.h"
 #include "core/gubbins_sampler.h"
+#include "core/logic/unused_limit.h"
 #include "modules/benchmark/gubbins_benchmark.h"
 #include "modules/benchmark/logic/figure_samples.h"
+#include "modules/benchmark/logic/judgement.h"
 #include "modules/capture/logic/hitch_detector.h"
 #include "modules/capture/scope_recorder.h"
 #include "modules/gpu_passes/gubbins_gpu_pass_result.h"
@@ -105,6 +108,11 @@ private:
 	bool holding_ = false;
 	bool frames_done_ = false;
 	int64_t warm_up_left_ = 0;
+	/// Whether its frames come from the cost scopes, rather than from the sampler alone.
+	bool on_scopes_ = false;
+	/// How long the frames were drawn with a headset not in use, and why a run that ended early did.
+	logic::UnusedLimit unused_;
+	std::string_view short_reason_ = benchmark::REASON_FRAMES_MISSING;
 	int64_t hitches_ = 0;
 	uint64_t dropped_at_start_ = 0;
 

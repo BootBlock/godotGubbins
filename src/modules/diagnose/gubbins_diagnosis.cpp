@@ -16,6 +16,7 @@
 #include "core/changed_signal.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_modules.h"
+#include "core/logic/headset_state.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/rule_packs.h"
@@ -151,7 +152,10 @@ void GubbinsDiagnosis::on_host_changed() {
 void GubbinsDiagnosis::on_frame() {
 	const int64_t now = now_usec();
 	ensure_loaded();
-	feed().tick(now);
+	if (!logic::headset_unused()) {
+		// No sample taken now is a measure of the game either.
+		feed().tick(now);
+	}
 	if (schedule_.due(now)) {
 		evaluate(now);
 	}
@@ -294,6 +298,12 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	}
 	MetricFeed &metrics = feed();
 	metrics.read(values_, now);
+	if (logic::headset_unused()) {
+		// What the game does while nobody wears the headset raises nothing and resolves nothing. The read above ends the
+		// metrics' window too, so none of it reaches the first evaluation after.
+		window_start_usec_ = now;
+		return;
+	}
 	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
 	window_start_usec_ = now;
 	// The state changes first, then the signals, so a listener that reloads or lets go finds it whole.

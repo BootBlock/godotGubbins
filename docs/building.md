@@ -10,7 +10,7 @@
 
 ## Steps
 
-1. Clone with the submodules (godot-cpp, and doctest for the native tests):
+1. Clone with the submodules (godot-cpp, the OpenXR headers, and doctest for the native tests):
    `git clone --recurse-submodules https://github.com/BootBlock/godotGubbins.git` (or run
    `git submodule update --init` in an existing clone).
 2. Configure into a folder outside the source tree. On Windows, run this from a
@@ -51,7 +51,12 @@ built module off at run time with the Project Setting `gubbins/modules/<name>/en
 applies it). The sample project's checks prove a switched-off module does nothing: write
 `[gubbins]` and `modules/<name>/enabled=false` to `project/override.cfg`, run the checks with
 `-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off`, `--capture-off`,
-`--counters-off`, `--gpu-passes-off`, `--benchmark-off` or `--advisor-off`), then delete the file.
+`--counters-off`, `--gpu-passes-off`, `--benchmark-off`, `--xr-off` or `--advisor-off`), then delete the file.
+
+XR (`-DGUBBINS_MODULE_XR=OFF` to leave it out) needs the `extern/openxr-sdk` submodule, for its
+headers alone. To check a project that measures a headset where none is, write `[gubbins]`,
+`xr/enabled=true`, `[xr]` and `openxr/enabled=true` to `project/override.cfg`, and run the checks with
+`--xr-mode off` before the `--` and `--xr-on` after it.
 
 The advisor (`-DGUBBINS_MODULE_ADVISOR=OFF` to leave it out) needs Diagnose and Guide: to build
 without one of them, leave the advisor out too. Benchmark (`-DGUBBINS_MODULE_BENCHMARK=OFF`) needs

@@ -103,6 +103,7 @@ need in `conditions`.
 | `no_frames` | The run ended before it measured a frame. |
 | `no_renderer_marks` | A frame had no marks of the renderer's own passes. |
 | `timestamps_lost` | Every frame lost its timestamps. |
+| `headset_unused` | A headset's session ran, and nobody used the headset for a minute. |
 
 ## The passes as figures
 

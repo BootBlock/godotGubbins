@@ -110,6 +110,7 @@ fails when the whole interval is above it. Otherwise it has no result, and says 
 | `too_few_runs` | Do 6 runs or more. When you compare many figures, do more, or name fewer with `--figures`. |
 | `not_measured` | No run has the figure. Check its name, and that the code with the scope runs. |
 | `frames_missing`, `samples_unknown` | A run ended early, or the figure was not known in some frames. |
+| `headset_unused` | A headset's session ran, and nobody used the headset for a minute. A frame drawn meanwhile is not measured. |
 | `runs_differ` | The runs of one condition had different settings, such as another window size. |
 | `module_off`, `no_rendering_device`, `no_renderer_marks` | Turn on what measures the figure. |
 

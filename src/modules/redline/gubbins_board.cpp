@@ -947,7 +947,7 @@ void GubbinsBoard::place_guides(Row &row) {
 void GubbinsBoard::mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held) {
 	mark_ago_.clear();
 	row.marks.clear();
-	row.marks_newest = sampler.totals().frames;
+	row.marks_newest = sampler.frame_number();
 	// The recorder counts frames by the shared sampler: a board reading another (a test's) marks nothing.
 	if (hitches_ == nullptr || hitches_->sampler() != &sampler) {
 		return;

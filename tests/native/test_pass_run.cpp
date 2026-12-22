@@ -1,7 +1,8 @@
 // Pins PassRun, the bounded run a GPU pass recording keeps. The regressions each catches: a frame's marks counted twice
 // when the device gives them again, a frame passed over in silence, warm-up frames in the figures, a pass that did not
 // run given as 0 ms in its statistics or as unknown, an unknown time of a pass or of a frame
-// counted as 0, a pass met late lined up with the wrong frames, and a share given where the marks do not span the frame.
+// counted as 0, a pass met late lined up with the wrong frames, a share given where the marks do not span the
+// frame, and a frame drawn while a headset is not in use counted for the run, for its warm-up or as missed.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -55,6 +56,27 @@ TEST_CASE("a frame counts once, after the warm-up, and one passed over is missed
 	CHECK(recording.run.stats(0).worst() == doctest::Approx(3.0));
 	CHECK(recording.run.stats(0).percentile(0.5) == doctest::Approx(2.0));
 	CHECK(recording.run.most_marks() == 2);
+}
+
+TEST_CASE("a frame left out counts neither for the run, nor for its warm-up, nor as missed") {
+	Recording recording;
+	recording.run.start(2, 1);
+	CHECK(recording.run.leave_out(1));
+	CHECK(recording.frame(2, { { "Fog|begin", 0 }, { "Fog|end", 90 } }));
+	CHECK(recording.run.frames() == 0);
+	CHECK(recording.frame(3, { { "Fog|begin", 0 }, { "Fog|end", 1 } }));
+	CHECK(recording.run.leave_out(4));
+	CHECK_FALSE(recording.run.leave_out(4));
+	CHECK(recording.run.missed() == 0);
+	// Frame 5 was lost, with no word of whether the headset was in use.
+	CHECK(recording.run.leave_out(6));
+	CHECK(recording.run.missed() == 1);
+	CHECK(recording.run.frames() == 1);
+	CHECK(recording.frame(7, { { "Fog|begin", 0 }, { "Fog|end", 3 } }));
+	CHECK(recording.run.full());
+	CHECK_FALSE(recording.run.leave_out(8));
+	CHECK(recording.run.missed() == 1);
+	CHECK(recording.run.stats(0).worst() == doctest::Approx(3.0));
 }
 
 TEST_CASE("a pass that did not run is absent, one that could not be told is unknown, and neither is 0 ms") {
