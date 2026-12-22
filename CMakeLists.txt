@@ -68,6 +68,8 @@ godot_native_warnings(gubbins_logic)
 # always into the native tests.
 add_library(
     gubbins_diagnose_logic STATIC
+    src/modules/diagnose/logic/log_tally.cpp
+    src/modules/diagnose/logic/log_tally.h
     src/modules/diagnose/logic/rule_engine.cpp
     src/modules/diagnose/logic/rule_engine.h
     src/modules/diagnose/logic/rule_filter.cpp

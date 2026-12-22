@@ -29,6 +29,7 @@ add_executable(
     test_hitch_log.cpp
     test_id_set.cpp
     test_listener_list.cpp
+    test_log_tally.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
     test_pass_run.cpp
