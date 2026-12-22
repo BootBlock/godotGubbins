@@ -139,8 +139,10 @@ void HotPathMetrics::derive(std::span<double> values) {
 	const double calls = values[slot_of(HotFigure::CALLS)];
 	const double elements = values[slot_of(HotFigure::ELEMENTS)];
 	if (std::isnan(elements)) {
-		// A loop may run over any number of elements, and so may code that was not read. A mark not counted is neither.
-		if (values[slot_of(Mark::LOOPS)] == 0.0 && values[slot_of(Mark::UNREAD_CALLS)] == 0.0) {
+		// A loop may run over any number of elements, and so may a function that calls itself and code that was not read. A
+		// mark not counted is none of them.
+		if (values[slot_of(Mark::LOOPS)] == 0.0 && values[slot_of(Mark::RECURSIVE_FUNCTIONS)] == 0.0 &&
+				values[slot_of(Mark::UNREAD_CALLS)] == 0.0) {
 			a_frame = calls;
 		}
 	} else {

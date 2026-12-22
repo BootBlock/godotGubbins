@@ -29,10 +29,10 @@ id = "REWRITE-GPU-VERTEX"
 version = 1
 title = &"Vertex shader"
 target = 3
-when = "static.time_stepped > 0 and (static.instance_writes > 0 or static.node_per_element > 0)"
+when = "static.time_placed > 0 and static.time_placed >= static.instance_writes + static.node_per_element"
 confidence = "0.6 + 0.25 * min(1, static.instance_writes) - 0.16 * min(1, static.public_results) - 0.16 * min(1, static.unread_calls)"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4"), SubResource("blocker_5"), SubResource("blocker_6")])
-not_held_reason = "It does not move drawn elements by the time alone."
-why = "It moves drawn elements by the time, {hot.elements_a_frame} a frame, and nothing found in this script reads their places back. Check that no other script reads them."
+not_held_reason = "Nothing found in it shows that it moves drawn elements by the time alone."
+why = "It moves drawn elements by the time, {hot.elements_a_frame} a frame, and nothing found in this script reads their places back. Check that no other script and no other name of the same list or object reads them: these were not checked."
 gain_shape = "per_element_motion"
 guidance_id = &"guide.advisor.gpu_vertex"

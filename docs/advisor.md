@@ -40,7 +40,7 @@ The advisor weighs the targets in this order, because the first ones cost the le
 
 | Target | It fits | It does not fit |
 |---|---|---|
-| Do less work | Work for objects that are out of view, results that do not change, values that are a function of the time, work that could run less often. | Work that is all needed, each frame. |
+| Do less work | Work for objects that are out of view, results that do not change, variables that are a function of the time, work that could run less often. | Work that is all needed, each frame. |
 | Script fix | Variables with no type in a loop, node lookups on the hot path, many engine calls in a loop, a loop over a list inside a loop over the same list. | A script that is already lean. |
 | Compute shader | The same arithmetic for many independent elements, with a result that stays on the GPU. | Few elements, many branches, a result the script needs in the same frame, the Compatibility renderer (it has no compute shaders). |
 | Vertex shader | Motion of each element that only the drawing needs, as a function of the time. | Positions that other code reads. |
@@ -59,14 +59,19 @@ confidence is below `gubbins/advisor/maybe_confidence`.
 | strong | The confidence is at least `gubbins/advisor/strong_confidence` (0.7). |
 | maybe | The confidence is at least `gubbins/advisor/maybe_confidence` (0.4). |
 | not worth it | No port and no step fits. The reason is often that the hot path spends its time in the engine's own calls. The advice then has no rewrite prompt. |
-| not known | No port and no step fits, but nothing shows that no change is worth it. The advice says why: the source was not read, the hot path calls code that the advisor did not read, or figures are not measured. It names these calls and figures. Put a cost scope in that code, or note what each call works on, then measure again. |
+| not known | No port and no step fits, but nothing shows that no change is worth it. The advice says why: the source was not read, the hot path calls code that the advisor did not read, or figures are not measured. It names these calls and figures, and says what to note. Put a cost scope in that code, or add the note, then measure again. |
 
 For each target that was not chosen, the advice gives the reason: what blocks it (a read-back that
 would stall the frame, too few elements, a measured ratio below 1.5), that the game's renderer cannot
 run it, that nothing in the evidence calls for it, or that it ranks after the one chosen.
 
+If the script already gives a note and the figure still cannot be measured, the advice does not ask for
+that note again. It says what stays unknown. For example, with a number of elements that never changes, no
+measurement can show how the time grows. The path can then be not worth a rewrite at that number.
+
 **Who else reads the result.** The advisor reads one script, so it cannot see whether another script
-reads what the hot path works out. A shader is advised strongly only where the script gives its result
+reads what the hot path works out. It also does not follow a second name of the same list or object. When
+it finds no reader, it says "nothing found in this script", and no more. A shader is advised strongly only where the script gives its result
 to a `MultiMesh` or a picture and keeps it in private variables (names that start with `_`). Check the
 other scripts before you follow a weaker advice.
 
@@ -95,7 +100,8 @@ loops inside loops, allocations, pixels read and written, and the share of arith
 It reads the script that runs, not the file on the disk. If the two differ, the advice says so. The
 lines in the rewrite prompt are the lines that the advisor read. The advisor never loads a script. If no
 script in use begins the scope, it reads the file as text and says that what ran may differ. Give each
-scope a name of its own: if two places begin a scope of one name, the advisor reads neither.
+scope a name of its own: if two places run a scope of one name, the advisor reads neither. Two branches
+that begin a scope and share one `end` are one place.
 
 The reading has limits. It reads GDScript only, and one script at a time: it does not follow a call
 into another script.
@@ -115,13 +121,47 @@ With an unread call, the advice never says that the path is the engine's own wor
 worth it. The marks for node lookups, pixels, `MultiMesh` writes and moved nodes count known engine calls
 only. Give your variables types, and the advisor reads more.
 
-It takes a value for a function of the time only where the script shows that nothing else changes it: the
-step always runs, and its amount rests on the frame's delta, on constants and on variables that only
-`_init`, `_enter_tree` or `_ready` set. A step towards a target is no function of the time.
+**It counts only what it can prove.** A mark that an advice rests on has a list of conditions
+(`src/modules/advisor/logic/mark_proof.h`). If the reading cannot prove one of them, it does not count the
+mark. So the reading can miss a problem that is there. The main conditions are these:
 
-These limits stay. An inner class or a script that extends the one read can have its own version of a
-function. A function that steps a value may itself be called only at times. The reading does not follow a
-second name of the same list or object.
+- **A step by the time** (`static.time_stepped`). A variable of the script is a function of the time only if
+  all of this is true:
+  - Its name starts with `_`, and it has no `set`, no `get` and no `static`. A position or a rotation of a
+    node never counts, because the engine, a parent or an animation can also move the node.
+  - The step is in `_process` or `_physics_process`, and nothing can skip it: no `if`, no earlier `return`
+    or `await`, and no `break` or `continue` in its loop. The script does not call that function itself, and
+    does not name what stops it, such as `set_process`.
+  - The amount is the frame's delta, times values that never change. These are numbers, constants and private,
+    typed variables that only `_init` or `_ready` set.
+  - No other line writes a variable of that name, and no text of the script holds the name.
+
+  A step towards a target is no function of the time.
+- **A place that comes from the time** (`static.time_placed`). Each value that the write names is such a
+  variable, a loop variable, or a value that never changes. The vertex shader rests on this.
+- **A list inside the same list** (`static.nested_same`). Both loops are in one function and run over one
+  variable that is a container. The inner loop runs whole each time, and nothing gives the variable another
+  list. A loop in a function that the outer loop calls does not count.
+- **Moved nodes, pixels and instances** (`static.node_per_element`, `static.pixel_loop`,
+  `static.instance_writes`). The loop's own variable says which node, pixel or instance is written. A function
+  that a loop calls does not count, because each call can get the same node.
+- **New objects** (`static.allocations_in_loop`). The script shows the class. A class name that the script does
+  not declare, and that is not the engine's, proves nothing.
+- **Arithmetic**. A `+` or a `%` counts only with a number or a vector that the reading knows.
+- **The code of a lambda** counts for none of these, because the hot path may never run it.
+
+Some marks work the other way. `static.cpu_reads_result`, `static.public_results`, `static.unread_calls`,
+`static.possible_engine_calls_in_loop`, `static.loops` and `static.recursive_functions` count what may be.
+A 0 there says that nothing was found in this script. It does not say that there is nothing.
+
+These limits stay. The advice says so where it matters:
+
+- An inner class or a script that extends the one read can have its own version of a function, and can write a
+  private variable or stop the frame's function. So can another script that uses a private name.
+- An animation of a scene can set a variable of the script.
+- The reading does not follow a second name of the same list or object, so it can miss a reader or a writer.
+- A read or a write of another object's property can run code. The reading counts it as what may be an engine
+  call, not as an unread call.
 
 It leaves out the lines of a cost scope inside the hot path, and the functions that only those lines
 call, because the hot path's own time leaves them out too. Each scope is a hot path of its own.
@@ -173,8 +213,8 @@ The figures a rule may read:
 
 | Figures | What they are |
 |---|---|
-| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.elements_a_frame`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, the elements a frame, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). A call that notes no elements counts as one, but only where the script was read and shows no loop and no unread call. If not, the elements a frame are not known. The share is not known for a hot path that both steps can run, nor where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
-| `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_calls_in_loop` (known engine calls), `static.possible_engine_calls_in_loop` (what may be one), `static.unread_calls`, `static.public_results`, `static.loops` or `static.pixel_loop`. |
+| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.elements_a_frame`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, the elements a frame, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). A call that notes no elements counts as one, but only where the script was read and shows no loop, no function that may call itself and no unread call. If not, the elements a frame are not known. The share is not known for a hot path that both steps can run, nor where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
+| `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_calls_in_loop` (known engine calls), `static.possible_engine_calls_in_loop` (what may be one), `static.unread_calls`, `static.public_results`, `static.loops`, `static.recursive_functions` (functions that may call themselves), `static.time_placed` or `static.pixel_loop`. |
 | `calibration.ratio` | The measured ratio for the rule's shape, target and platform. |
 | `budget.*` | The game's budgets. |
 
@@ -237,11 +277,12 @@ prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`
 
 - The reading of a script (`tests/native/test_gdscript_reader.cpp`, `test_static_read.cpp`), on the
   source of each scene below among others. Among its cases: a call is the engine's only where the script
-  shows it, a call that runs any code is not read, a step towards a target is no function of the time, and
-  a scope inside the hot path is left out.
+  shows it, a call that runs any code is not read, each mark is not counted where one of its conditions is
+  not proven, and a scope inside the hot path is left out.
 - The verdict on fed figures (`tests/native/test_verdict.cpp`): the target of each kind of hot path,
   a blocked port that does not win, a loop of engine calls that is not worth a port, a loop of unread
-  calls, a source not read and figures not measured that are not known, a compute shader not advised for the Compatibility renderer, a port not
+  calls, a source not read and figures not measured that are not known, a lean path whose elements do not
+  vary that is not worth it, a vertex shader only for places that come from the time, a compute shader not advised for the Compatibility renderer, a port not
   advised where its ratio is too small, and an empty calibration that gives no number.
 - The seven scenes of [`project/advisor/`](../project/advisor/README.md), each with a hot path that
   needs one kind of advice, run headless with fed times (`project/tests/check_advisor_scenes.gd`).

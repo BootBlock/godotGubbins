@@ -12,5 +12,5 @@ step = 3
 when = "static.time_stepped > 0"
 confidence = "0.6"
 blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1")])
-why = "It steps a value by the frame's time on every frame. Work the value out from the time instead, and only where it is drawn."
+why = "It steps a variable of its own by the frame's time each time that it runs, and nothing found in this script changes that variable otherwise. Work the value out from the time instead, and only where it is drawn. Check that no animation and no other script sets it."
 guidance_id = &"guide.advisor.do_less_work"

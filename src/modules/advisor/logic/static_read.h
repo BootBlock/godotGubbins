@@ -22,11 +22,19 @@ struct LineRange {
 /// What a static read counts over a hot path: the one list of the `static.*` metrics (`mark_name`). Each is a plain
 /// count of the text, so a person gets the same number by hand.
 ///
+/// A mark that an advice rests on counts only what is proven: `MARK_NEEDS` (mark_proof.h) lists the conditions of
+/// each, and a thing that misses one is not counted, though it may be there. `POSSIBLE_ENGINE_CALLS_IN_LOOP`,
+/// `CPU_READS_RESULT`, `UNREAD_CALLS`, `PUBLIC_RESULTS`, `LOOPS` and `RECURSIVE_FUNCTIONS` work the other way: they
+/// count what may be, so that a 0 says "nothing found in this script". It never says that there is nothing: another
+/// script, and another name of the same list or object, are not followed.
+///
 /// The words the definitions use:
 ///
 /// - **In a loop**: inside a `for` or `while` block of the same function, whether or not the hot path holds the loop's
 ///   own line. A `while`'s condition is in its loop; a `for`'s line is not. A function that the hot path calls from a
 ///   loop is in a loop as a whole.
+/// - **In a lambda**: the code of a lambda runs when something calls it, which the hot path may never do. So only the
+///   marks that count what may be count it.
 /// - **A variable**: a member, a parameter, a local or a loop variable declared in this script. One is **untyped** when
 ///   its declaration names no type and infers none (`var x`, `var x = 1`, a parameter `x`), or names `Variant`; a loop
 ///   variable, when it has no type and runs over an untyped variable or a plain container. A **plain container** is a
@@ -44,8 +52,9 @@ struct LineRange {
 ///   object's. `$Path` and `%Name` are engine calls, and so is an assignment to a `MultiMesh`'s `buffer` or to another
 ///   object's **transform property**, where the object's known class has it.
 /// - **What may be an engine call**: a call of a method of an engine's name on anything else that is no value, such an
-///   assignment, and any other read or write of a property of an object (`enemy.health`), or of a name that the script
-///   does not declare, but not a constant's.
+///   assignment, a method of a value that reaches an object (`button.pressed.connect()`), and any other read or write of
+///   a property of an object (`enemy.health`), or of a name that the script does not declare. A constant of the engine
+///   and the script's own enumerations are none.
 ///   A transform property is `position`, `rotation`, `rotation_degrees`, `scale` and `transform`, each with or without
 ///   `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`, less any that the script declares as a variable
 ///   of its own.
@@ -55,8 +64,10 @@ struct LineRange {
 ///   name does not say, whatever it is made on: `call()`, `call_group()`, `emit()` and their like, and a container's
 ///   `map()`, `filter()`, `sort_custom()` and their like. So are `super()`, a `new()` of a class whose `_init` is not
 ///   shown, and a read or a write of a variable of the script that has a `set` or a `get`.
-/// - **An operation**: an engine call, or what may be one; any other call; an arithmetic operator between two operands
+/// - **An operation**: an engine call, or what may be one; any other call; an operator between two operands
 ///   (`+ - * / % **`, the bitwise ones and their assignment forms) or a call of a global maths function; or a branch.
+///   An operator is **arithmetic** where it can join no texts and no lists: any but `+` and `%`, a `+` with an operand
+///   that is known for a number or a vector, and a `%` with one on its left.
 ///   The three shares are of the operations in a loop where the hot path has any there, else of all its operations.
 ///
 /// Nothing between the brackets of a `GubbinsScope` call counts, nor does a function's own `func` line, nor code
@@ -64,11 +75,11 @@ struct LineRange {
 enum class Mark : std::uint8_t {
 	/// Mentions of an untyped variable in a loop, its declaration there included.
 	UNTYPED_IN_LOOP,
-	/// Plain containers built or grown: each array or dictionary literal and each `Array()` or `Dictionary()`, less one
-	/// that is the whole value given to a typed container, or to what may be one: another object's property, an argument
-	/// of a call that is not read, the result of a function with a typed one; and each `append`, `append_array`, `push_back`,
-	/// `push_front`, `insert`, `merge` or `resize` called on a plain container by its name. The brackets of a `match`
-	/// arm are patterns and do not count.
+	/// Plain containers built or grown: each array or dictionary literal and each `Array()` or `Dictionary()` that is
+	/// the whole value given to a variable of the script with no element type or to an element of one, a whole argument
+	/// of a global function, of a constructor or of a value's method, the result of a function that gives no typed one,
+	/// or in another literal; and each `append`, `append_array`, `push_back`, `push_front`, `insert`, `merge` or `resize`
+	/// called on a plain container by its name. One anywhere else may be given a type, and a constant's is built once.
 	VARIANT_CONTAINERS,
 	/// Text built: each `%` after a string literal, each `+` beside one, each `+=` of one or to a `String` variable,
 	/// each `str()`, and each call on a value of `format`, `join`, `num`, `num_int64`, `pad_decimals`, `pad_zeros`,
@@ -84,61 +95,84 @@ enum class Mark : std::uint8_t {
 	/// Look-ups of nodes in the tree: each `$Path` and `%Name`, and each engine call of `get_node`, `get_node_or_null`,
 	/// `find_child`, `find_children`, `find_parent`, `get_nodes_in_group` or `get_first_node_in_group`.
 	NODE_LOOKUPS,
-	/// `for` loops over what an enclosing `for` loop already runs over, by the same words once `range()`, `len()`,
-	/// `.size()`, `.keys()`, `.values()`, `self.` and a final `- 1` are taken away (of a `range`, its end is compared).
-	/// The words must stand for the same variables, and for what the script shows to be a container: loops up to a
-	/// number are a grid's, and do not count. The enclosing loop may be one that calls the loop's function, the nearest
-	/// eight looked at.
+	/// `for` loops over what an enclosing `for` loop of the same function already runs over: one variable of the script
+	/// that is known for a container, by itself, once `range()`, `len()`, `.size()`, `.keys()`, `.values()`, `self.` and a
+	/// final `- 1` are taken away. A `range` may start at a number, or at the enclosing loop's variable or past it, and
+	/// has no step. Nothing in the enclosing loop gives the variable another value, and no call in it may. The inner loop
+	/// runs whole for each element: it is in no block but a `for`, neither loop has a `break`, a `return` or an `await`,
+	/// and the enclosing one has no `continue`. A loop up to a number is a grid's, and does not count, nor does a loop
+	/// in a function that the enclosing loop calls. The nearest eight loops are looked at.
 	NESTED_SAME,
-	/// Statements that step a value which is a function of time: `x += amount`, `x -= amount`, `x = x + amount`,
-	/// `x = x - amount`, either of the last two wrapped (`x = fmod(x + amount, 1.0)`, or `fposmod`, `wrap`, `wrapf`),
-	/// or an engine call of `rotate`, `translate` and their like. The step runs each time that its function does: it is
-	/// in no block but a `for`, and nothing before it may leave. The amount names the frame's delta, and rests on
-	/// nothing else that changes: it may name numbers, constants, maths functions, and variables that only the script's
-	/// `_init`, `_enter_tree` or `_ready` write, or locals whose value does. It names no `x`, no other object's property
-	/// and no parameter but the delta. `x` is written nowhere else but there, and is not a local that starts afresh. So
-	/// a step towards a target is none, in one statement (`x = lerp(x, target, delta)`) or in two
-	/// (`var way := target - x`, `x += way * delta`): it depends on where `x` was. The
-	/// delta is a parameter named `delta` or `_delta`, the parameter of `_process` or `_physics_process`,
-	/// `get_process_delta_time()` or `get_physics_process_delta_time()`.
+	/// Statements that step a variable of the script by the frame's time, so that its value is a function of the time:
+	/// `x += amount`, `x -= amount`, `x = x + amount`, `x = x - amount`, or either of the last two wrapped
+	/// (`x = fmod(x + amount, 1.0)`, or `fposmod`, `wrap`, `wrapf`). All of these are proven:
+	///
+	/// - `x` is a member of the class, by itself, an element of it by an index that never changes for the same turn of
+	///   its loops, or a part of a value. Its name starts with `_`, so other scripts leave it alone, and it has no `set`, no
+	///   `get` and no `static`. The place of a node is none: the engine, a parent or an animation may move it.
+	/// - The statement is in `_process` or `_physics_process`, in no block but a `for` (eight at most) over what never
+	///   changes, with nothing that leaves the function before it or that ends or skips those loops. The script neither calls that
+	///   function nor names what stops it (`set_process`, `process_mode`), and its class is not known for no node.
+	/// - The amount is the frame's delta, once, times or over factors that never change: numbers, constants, maths
+	///   functions of those, members as `x` is that only the script's setup (`_init`, `_ready`) writes, and locals that hold
+	///   such a value. The delta is that function's parameter or `get_process_delta_time()` and its like.
+	/// - No other statement writes a variable of the name `x`, but the setup; no text of the script names it, and no
+	///   property is written whose name the script works out as it runs. A container has no second holder.
+	///
+	/// So a step towards a target is none, in one statement (`x = lerp(x, target, delta)`) or in two
+	/// (`var way := target - x`, `x += way * delta`): it depends on where `x` was.
 	TIME_STEPPED,
 	/// Arithmetic, as a percentage of the operations; NAN with no operation.
 	ARITHMETIC_SHARE,
 	/// Branches, as a percentage of the operations: each `if` (a conditional expression's too), `elif` and arm of a
 	/// `match`; NAN with no operation.
 	BRANCH_SHARE,
-	/// Engine calls of `get_pixel`, `get_pixelv`, `set_pixel` or `set_pixelv` in a loop.
+	/// Engine calls of `get_pixel`, `get_pixelv`, `set_pixel` or `set_pixelv` in a loop that counts up to a number, where
+	/// the loop's variable says which pixel.
 	PIXEL_LOOP,
 	/// Writes of a `MultiMesh`'s instances: each engine call in a loop that sets one instance's transform, colour or custom
-	/// data (on the `MultiMesh` or through the `RenderingServer`), and each write of the whole buffer, in a loop or
-	/// not.
+	/// data (on the `MultiMesh` or through the `RenderingServer`), where the loop's variable says which, and each write
+	/// of the whole buffer, in a loop or not.
 	INSTANCE_WRITES,
-	/// Results of the hot path that the script's own logic reads: each variable that it writes and that the script
-	/// reads elsewhere (a member on any line outside the hot path, a local on a later line of its function), each
+	/// Results of the hot path that the script's own logic is found to read: each variable that it writes and that the script
+	/// reads elsewhere (a member on any line outside the hot path, those of a property's `set` or `get` and of a text
+	/// that is its name included; a local on a later line of its function), each
 	/// `return` of a value on the hot path's own lines, and each `emit()` or `emit_signal()` with a value for the
 	/// signal. A read in `_draw`, or in a statement that
 	/// writes a `MultiMesh`'s instances, is the drawing's and does not count. A write is a declaration, an assignment
 	/// to the variable, to an element, to a part of a vector, colour or transform (`x`, `origin`, `a`) or to a property
 	/// that the script declares, or a call on it that changes a container (`append`, `clear`, `sort`). A write to an
-	/// engine object's property is none, and a loop variable is no result.
+	/// engine object's property is none, and a loop variable is no result. 0 says that nothing was found in this script:
+	/// a second name of the same list or object is not followed, and another script is not read.
 	CPU_READS_RESULT,
-	/// Calls of `new`, and engine calls of `instantiate` or `duplicate`, in a loop.
+	/// Calls of `new` on a class of the engine, an inner class or a constant that a `preload` gives, and engine calls of
+	/// `instantiate` or `duplicate`, in a loop.
 	ALLOCATIONS_IN_LOOP,
-	/// Loops that place a node for each element: those that assign a transform property, or call its setter, `rotate`,
-	/// `translate`, `look_at` or their like, by an engine call, on a loop variable, on an indexed element or on a local
-	/// declared in a loop. The innermost loop counts, once. A function called from a loop counts once for its own such writes outside
-	/// its loops, where a parameter or any local is an element too.
+	/// Loops that place nodes one by one: those that assign a transform property, or call its setter, `rotate`,
+	/// `translate`, `look_at` or their like, by an engine call, on a node that is the loop's variable, a variable of the
+	/// script indexed by it (`props[index]`), or a local declared in the loop as either. The innermost loop counts, once.
+	/// A function that a loop calls does not count: its caller may give it the same node each time.
 	NODE_PER_ELEMENT,
 	/// Unread calls (`StaticRead::unread_calls` names them): work that no other mark sees.
 	UNREAD_CALLS,
-	/// Results of the hot path that another script may read: each member that it writes whose name does not start with
-	/// `_`, each variable that this script does not declare, each property of an object that is not known to be the
+	/// Results of the hot path that another script is found to be able to read: each member that it writes whose name
+	/// does not start with `_`, each variable that this script does not declare, each property of an object that is not known to be the
 	/// engine's, and each parameter whose elements it changes. A write is `CPU_READS_RESULT`'s, or a `set_pixel` or
-	/// `set_pixelv` on the member.
+	/// `set_pixelv` on the member. Of `node.owner.health`, `health` is what is written. 0 says that nothing was found in
+	/// this script, with the limits of `CPU_READS_RESULT`.
 	PUBLIC_RESULTS,
-	/// `for` and `while` loops that the hot path runs. With none, and no unread call, it works on what its call is for,
-	/// and on no more.
+	/// `for` and `while` loops that the hot path runs, and calls of a container that may go over all its elements
+	/// (`sort`, `fill`, `append_array`). With none, no recursive function and no unread call, it works on
+	/// what its call is for, and on no more.
 	LOOPS,
+	/// Functions that the hot path calls and that may call themselves, directly or through others: each may run any number
+	/// of times. One between two such functions counts too.
+	RECURSIVE_FUNCTIONS,
+	/// Writes of `INSTANCE_WRITES`, and loops of `NODE_PER_ELEMENT`, that give a place worked out from the time alone:
+	/// each value written names a variable that `TIME_STEPPED` proves, wherever in the script it is stepped, and nothing
+	/// else but the loop's variable and what never changes, as there. A loop counts where each of its writes to a node is
+	/// such an assignment, or a call of a transform property's setter.
+	TIME_PLACED,
 	COUNT,
 };
 
@@ -207,6 +241,12 @@ struct ScopeSite {
 	bool in_loop = false;
 	/// Whether an end was found.
 	bool closed = false;
+	/// Which end of the script it is: two scopes with one end are two ways to begin the same work. `NOT_FOUND` where it
+	/// has none.
+	std::uint32_t end = NOT_FOUND;
+	/// Whether the script gives it its elements (`GubbinsScope.elements`) or a result (`end_with`).
+	bool notes_elements = false;
+	bool notes_result = false;
 };
 
 /// A call whose body was not read (see "an unread call", beside `Mark`).
@@ -237,6 +277,10 @@ public:
 	std::span<const ScriptFunction> functions() const { return functions_; }
 	std::span<const ScriptLoop> loops() const { return loops_; }
 	std::span<const ScopeSite> scopes() const { return scopes_; }
+
+	/// At how many places the script runs a scope of that name. Scopes that share an end are one place, begun in one of
+	/// several ways.
+	std::size_t places_of(std::string_view name) const;
 
 	/// The place in `functions` of the one that holds `line`, or `NOT_FOUND`.
 	std::uint32_t function_at(std::uint32_t line) const;
@@ -277,10 +321,11 @@ private:
 		ARITHMETIC,
 		BRANCH,
 		NODE_LOOKUP,
+		/// An operator that may join texts or lists: an operation, but no arithmetic.
+		OPERATOR,
 		NESTED_SAME,
-		/// A loop over what a loop that calls its function runs over: counted only where that call is followed.
-		NESTED_SAME_CALLED,
 		TIME_STEP,
+		TIME_PLACE,
 		PIXEL,
 		INSTANCE,
 		INSTANCE_BUFFER,
@@ -360,7 +405,9 @@ private:
 	std::vector<ScriptFunction> functions_;
 	std::vector<ScriptLoop> loops_;
 	std::vector<ScopeSite> scopes_;
-	/// Each in the order of its lines.
+	/// By function: whether it may call itself, or runs between two that may.
+	std::vector<bool> recursive_;
+	/// Each in the order of its lines, but for the uses.
 	std::vector<EventAt> events_;
 	std::vector<Call> calls_;
 	std::vector<Use> uses_;

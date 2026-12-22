@@ -8,5 +8,5 @@ target = 1
 step = 10
 when = "static.nested_same > 0 or hot.scaling >= 1.5"
 confidence = "0.8"
-why = "Its time grows faster than its elements: a loop runs over a list inside a loop over the same list, or the measured times of its calls say so. Use a grid, a sorted list or a dictionary."
+why = "A loop runs over a list inside a loop over the same list, or the measured times of its calls grow faster than its elements. Use a grid, a sorted list or a dictionary."
 guidance_id = &"guide.advisor.script_fix"

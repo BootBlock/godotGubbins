@@ -207,8 +207,8 @@ std::vector<std::uint32_t> RewriteRules::missing(const Rule &rule, std::span<con
 	return slots;
 }
 
-std::pair<Strength, Sentence> RewriteRules::no_advice(
-		std::span<const double> values, const VerdictContext &context, const std::string &unjudged) {
+std::pair<Strength, Sentence> RewriteRules::no_advice(std::span<const double> values, const VerdictContext &context,
+		std::span<const std::uint32_t> unjudged) const {
 	const double unread = values[HotPathMetrics::slot_of(Mark::UNREAD_CALLS)];
 	if (std::isnan(unread)) {
 		return { Strength::NOT_KNOWN,
@@ -218,14 +218,66 @@ std::pair<Strength, Sentence> RewriteRules::no_advice(
 	if (unread > 0.0) {
 		return { Strength::NOT_KNOWN, unread_reason(context) };
 	}
-	if (!unjudged.empty()) {
-		return { Strength::NOT_KNOWN,
-			Sentence{ "Nothing that was measured calls for a change, but these figures are not measured: {figures}. Note "
-					  "what each call works on (GubbinsScope.begin_for, elements and end_with), then measure again.",
-					{ { "figures", unjudged } } } };
+	// What the player can still find out, and what stays unknown though all was done for it.
+	std::vector<std::string> gaps;
+	std::vector<std::string> limits;
+	std::string others;
+	const auto add_once = [](std::vector<std::string> &to, std::string_view text) {
+		if (std::find(to.begin(), to.end(), text) == to.end()) {
+			to.emplace_back(text);
+		}
+	};
+	const auto value = [&values](auto of) { return values[HotPathMetrics::slot_of(of)]; };
+	// Each call is then one element: neither their number nor how the time grows with it is missing.
+	const bool one_element = value(Mark::LOOPS) == 0.0 && value(Mark::RECURSIVE_FUNCTIONS) == 0.0;
+	const bool elements_known = !std::isnan(value(HotFigure::ELEMENTS));
+	for (const std::uint32_t slot : unjudged) {
+		if (slot == HotPathMetrics::slot_of(HotFigure::UNSEEN)) {
+			const bool noted = context.notes.subject;
+			add_once(noted ? limits : gaps,
+					noted ? "None of the objects that its calls name could be judged for sight." :
+							"No call names the object that it works for. Name it with GubbinsScope.begin_for, to see whether it "
+							"is out of sight.");
+		} else if (slot == HotPathMetrics::slot_of(HotFigure::UNCHANGED)) {
+			const bool noted = context.notes.result;
+			add_once(noted ? limits : gaps,
+					noted ? "None of the results that its calls note could be compared." :
+							"No call notes its result. Give it to GubbinsScope.end_with, to see whether it changes.");
+		} else if (slot == HotPathMetrics::slot_of(HotFigure::SCALING) && elements_known) {
+			add_once(limits, "How its time grows with its elements is not known: too few of its calls were measured, or "
+							 "their elements were too alike.");
+		} else if (slot == HotPathMetrics::slot_of(HotFigure::ELEMENTS) ||
+				slot == HotPathMetrics::slot_of(HotFigure::SCALING) ||
+				(slot == HotPathMetrics::slot_of(HotFigure::ELEMENTS_A_FRAME) && !one_element)) {
+			if (!one_element) {
+				add_once(gaps, context.notes.elements ?
+								"The script gives its elements to GubbinsScope.elements, but no call that was measured did so." :
+								"No call notes how many elements it works on. Give their number to GubbinsScope.elements.");
+			}
+		} else if (slot < HotPathMetrics::slot_of(Mark{}) || slot >= HotPathMetrics::CALIBRATION_SLOT) {
+			// A share of no operations is a mark that the source has nothing for.
+			others += (others.empty() ? "" : ", ") + std::string(metrics_.name_of(slot));
+		}
 	}
-	return { Strength::NOT_WORTH_IT,
-		Sentence{ "No signal of this hot path is strong enough to call for a rewrite.", {} } };
+
+	const bool known = gaps.empty() && others.empty();
+	Sentence sentence{ known ? "No signal of this hot path is strong enough to call for a rewrite." :
+							   "Nothing that was measured calls for a change, but not all of it is known.",
+		{} };
+	const auto add_texts = [&sentence](const std::vector<std::string> &texts, const std::string &name) {
+		for (std::size_t index = 0; index < texts.size(); ++index) {
+			const std::string placeholder = name + std::to_string(index + 1);
+			sentence.key += " {" + placeholder + "}";
+			sentence.values.push_back({ placeholder, texts[index], true });
+		}
+	};
+	add_texts(gaps, "gap_");
+	if (!others.empty()) {
+		sentence.key += " Not measured: {figures}.";
+		sentence.values.push_back({ "figures", others });
+	}
+	add_texts(limits, "limit_");
+	return { known ? Strength::NOT_WORTH_IT : Strength::NOT_KNOWN, std::move(sentence) };
 }
 
 Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &context) {
@@ -338,11 +390,7 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 					}
 				}
 			}
-			std::string names;
-			for (const std::uint32_t slot : unjudged) {
-				names += (names.empty() ? "" : ", ") + std::string(metrics_.name_of(slot));
-			}
-			std::tie(verdict.strength, verdict.why) = no_advice(values, context, names);
+			std::tie(verdict.strength, verdict.why) = no_advice(values, context, unjudged);
 		}
 		verdict.gain = { "None: no rewrite is advised.", {} };
 	}

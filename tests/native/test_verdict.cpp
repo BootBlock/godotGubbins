@@ -210,7 +210,7 @@ TEST_CASE("the core pack says what ruled each other target out") {
 
 	const Verdict vertex = judge("gpu_vertex", "grass.sway", { { "hot.ms", 6 }, { "hot.elements", 10000 } });
 	CHECK(lost_reason(rules, vertex, Target::NATIVE_CPP) == "It fits, but ranks after Vertex shader.");
-	CHECK(lost_reason(rules, vertex, Target::GPU_FRAGMENT) == "It does not work on the pixels of a picture.");
+	CHECK(lost_reason(rules, vertex, Target::GPU_FRAGMENT) == "Nothing found in it works on each pixel of a picture.");
 	// With the count of the elements not known, nothing says that a dispatch would pay.
 	const Verdict uncounted = judge("gpu_vertex", "grass.sway", { { "hot.ms", 6 } });
 	CHECK(lost_reason(rules, uncounted, Target::GPU_COMPUTE) == "Not judged: a figure that it needs is not measured.");
@@ -256,8 +256,17 @@ TEST_CASE("nothing is called not worth it that was not read, or not measured") {
 	const Marks lean = StaticRead::of("func f(ant: float) -> void:\n\tstr(ant)\n").marks({ 1, 2 });
 	const Verdict partly = rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &lean), context);
 	CHECK(partly.strength == Strength::NOT_KNOWN);
-	CHECK(partly.why.english().find("hot.unseen") != std::string::npos);
-	CHECK(partly.why.english().find("hot.ms") == std::string::npos);
+	// Each thing to note is named once, and what one call without a loop works on is no gap.
+	CHECK(partly.why.english() ==
+			"Nothing that was measured calls for a change, but not all of it is known. No call notes its result. Give it to "
+			"GubbinsScope.end_with, to see whether it changes. No call names the object that it works for. Name it with "
+			"GubbinsScope.begin_for, to see whether it is out of sight.");
+	VerdictContext noted = context;
+	noted.notes = { true, false, true };
+	const Verdict unjudgeable = rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 } }, &lean), noted);
+	CHECK(unjudgeable.strength == Strength::NOT_WORTH_IT);
+	CHECK(unjudgeable.why.english().find("None of the objects that its calls name could be judged") != std::string::npos);
+	CHECK(unjudgeable.why.english().find("begin_for") == std::string::npos);
 	const Verdict whole = rules.judge(
 			values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 10 }, { "hot.unseen", 0 },
 									 { "hot.unchanged", 0 }, { "hot.scaling", 1 } },
@@ -266,6 +275,54 @@ TEST_CASE("nothing is called not worth it that was not read, or not measured") {
 	CHECK_FALSE(whole.recommended.has_value());
 	CHECK(whole.strength == Strength::NOT_WORTH_IT);
 	CHECK(lost_reason(rules, whole, Target::NATIVE_CPP).starts_with("Too little of it"));
+}
+
+TEST_CASE("a lean path whose elements do not vary is not worth a change, and its growth is said to be not known") {
+	RewriteRules rules = core_rules();
+	const Marks loop = StaticRead::of("func f(ants: Array[int]) -> void:\n\tfor ant in ants:\n\t\tstr(ant)\n").marks({ 1, 3 });
+	VerdictContext context = context_of();
+	context.notes = { true, true, true };
+	std::vector<double> values = values_of(
+			rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.unseen", 0 }, { "hot.unchanged", 0 }, { "hot.elements", 400 } },
+			&loop);
+	const Verdict steady = rules.judge(values, context);
+	CHECK(steady.strength == Strength::NOT_WORTH_IT);
+	CHECK(steady.why.english().find("How its time grows with its elements is not known") != std::string::npos);
+	CHECK(steady.why.english().find("GubbinsScope") == std::string::npos);
+	// Without their number a loop is not known, and the text says whether the script gives it.
+	values[HotPathMetrics::slot_of(HotFigure::ELEMENTS)] = std::numeric_limits<double>::quiet_NaN();
+	const Verdict given = rules.judge(values, context);
+	CHECK(given.strength == Strength::NOT_KNOWN);
+	CHECK(given.why.english().find("no call that was measured did so") != std::string::npos);
+	context.notes.elements = false;
+	const Verdict missing = rules.judge(values, context);
+	CHECK(missing.strength == Strength::NOT_KNOWN);
+	CHECK(missing.why.english().find("Give their number to GubbinsScope.elements") != std::string::npos);
+	// A figure that no note gives is named.
+	values = values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 400 } }, &loop);
+	std::vector<RewriteRuleSpec> own{ rule_of("SHARE", Target::DO_LESS_WORK, "0.9") };
+	own[0].when = "hot.share_of_process > 50";
+	rules.load(own, {});
+	const Verdict share = rules.judge(values, context);
+	CHECK(share.strength == Strength::NOT_KNOWN);
+	CHECK(share.why.english().find("Not measured: hot.share_of_process.") != std::string::npos);
+}
+
+TEST_CASE("a vertex shader is advised only where the places written come from the time") {
+	RewriteRules rules = core_rules();
+	const auto target = [&rules](std::string_view place) {
+		const std::string source = "extends Node\nvar _time := 0.0\nvar _grass: MultiMesh\nvar _state := PackedFloat32Array()\n"
+								   "func _process(delta: float) -> void:\n\t_time += delta\n\tfor i in 5000:\n\t\t_state[i] *= 0.9\n"
+								   "\t\t_grass.set_instance_color(i, Color(0.0, 0.0, " +
+				std::string(place) + "))\n";
+		const Marks marks = StaticRead::of(source).marks({ 5, 10 });
+		REQUIRE(marks[Mark::TIME_STEPPED] == 1);
+		return target_of(rules,
+				rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 1 }, { "hot.elements", 5000 } }, &marks),
+						context_of()));
+	};
+	CHECK(target("sin(_time * 2.0 + 1.0)") == "gpu_vertex");
+	CHECK(target("_state[i] * 2.0 + 1.0") != "gpu_vertex");
 }
 
 TEST_CASE("calls that may be the engine's are neither stated as such nor taken for none") {
@@ -355,16 +412,17 @@ TEST_CASE("a loop of methods that only share the engine's names is never the eng
 
 TEST_CASE("a path whose calls are its elements is judged by its calls") {
 	RewriteRules rules = core_rules();
-	// Each call is one blade: the loop is around the scope.
+	// Each call is one blade, with a script of its own.
 	const Marks marks = StaticRead::of("extends Node3D\n"
 									   "var _time := 0.0\n"
-									   "var _roots := PackedVector3Array()\n"
-									   "func sway(blade: MultiMesh, index: int, delta: float) -> void:\n"
+									   "var _root := Vector3.ONE\n"
+									   "var _blade: MultiMesh\n"
+									   "func _process(delta: float) -> void:\n"
 									   "\t_time += delta\n"
-									   "\tvar root := _roots[index]\n"
+									   "\tvar root := _root\n"
 									   "\tvar lean := sin(_time * 1.7 + root.x) * 0.25\n"
-									   "\tblade.buffer = PackedFloat32Array([lean, root.x + lean])\n")
-								.marks({ 4, 8 });
+									   "\t_blade.buffer = PackedFloat32Array([lean, root.x + lean])\n")
+								.marks({ 5, 9 });
 	REQUIRE(marks[Mark::LOOPS] == 0);
 	REQUIRE(marks[Mark::UNREAD_CALLS] == 0);
 	const Verdict few = rules.judge(values_of(rules, { { "hot.ms", 6 }, { "hot.calls", 40 } }, &marks), context_of());
@@ -390,6 +448,9 @@ TEST_CASE("a path whose calls are its elements is judged by its calls") {
 	CHECK(std::isnan(a_frame({ { "hot.calls", 1 } }, &picture)));
 	const Marks unread = StaticRead::of("func f(ant):\n\tant.think()\n").marks({ 1, 2 });
 	CHECK(std::isnan(a_frame({ { "hot.calls", 1 } }, &unread)));
+	const Marks splits = StaticRead::of("func split(depth: int):\n\tif depth > 0: split(depth - 1)\n").marks({ 1, 2 });
+	REQUIRE(splits[Mark::LOOPS] == 0);
+	CHECK(std::isnan(a_frame({ { "hot.calls", 1 } }, &splits)));
 	// So a loop over each pixel that notes no elements is neither ruled out as one element nor advised for its size: the
 	// advice names the figure to note.
 	const Verdict pixels =

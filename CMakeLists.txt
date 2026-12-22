@@ -178,7 +178,10 @@ add_library(
     src/modules/advisor/logic/gdscript_reader.h
     src/modules/advisor/logic/hot_path_metrics.cpp
     src/modules/advisor/logic/hot_path_metrics.h
+    src/modules/advisor/logic/mark_proof.h
     src/modules/advisor/logic/rewrite_target.h
+    src/modules/advisor/logic/script_facts.cpp
+    src/modules/advisor/logic/script_facts.h
     src/modules/advisor/logic/sentence.cpp
     src/modules/advisor/logic/sentence.h
     src/modules/advisor/logic/static_read.cpp

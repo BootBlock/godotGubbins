@@ -106,11 +106,21 @@ struct Verdict {
 	std::vector<double> values;
 };
 
-/// What a verdict is given besides the hot path's values: its name and the calls in it that were not read
-/// (`unread_text`), the calibration entries and the platform, where the game runs, and the thresholds.
+/// What the script gives the hot path's cost scope beside its name: the object that it works for (`begin_for`), its
+/// elements and its result.
+struct ScopeNotes {
+	bool subject = false;
+	bool elements = false;
+	bool result = false;
+};
+
+/// What a verdict is given besides the hot path's values: its name, the calls in it that were not read
+/// (`unread_text`), what its scope notes, the calibration entries and the platform, where the game runs, and the
+/// thresholds.
 struct VerdictContext {
 	std::string_view hot_path;
 	std::string_view unread;
+	ScopeNotes notes;
 	std::span<const CalibrationEntry> calibration;
 	std::string_view platform;
 	diagnose::Environment environment;
@@ -184,9 +194,10 @@ private:
 	/// The metrics that `rule` needs to be judged, for its `when` and its `why`, and that `values` has not measured.
 	std::vector<std::uint32_t> missing(const Rule &rule, std::span<const double> values) const;
 	/// Why nothing is advised, with how strongly that is said (`Verdict::strength`), where no path of the engine's own
-	/// time explains it; `unjudged` are the metrics whose absence left a rule not judged.
-	static std::pair<Strength, Sentence> no_advice(
-			std::span<const double> values, const VerdictContext &context, const std::string &unjudged);
+	/// time explains it; `unjudged` are the slots whose absence left a rule not judged. For each it says what to note in
+	/// the script, or, where that is noted and still not measured, what stays unknown.
+	std::pair<Strength, Sentence> no_advice(std::span<const double> values, const VerdictContext &context,
+			std::span<const std::uint32_t> unjudged) const;
 	/// `text` with the values of the metrics it names.
 	Sentence fill(const Text &text, std::span<const double> values) const;
 
