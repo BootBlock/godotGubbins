@@ -179,6 +179,23 @@ target_link_libraries(gubbins_gpu_passes_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_gpu_passes_logic LIBRARY)
 godot_native_warnings(gubbins_gpu_passes_logic)
 
+# The benchmark module's logic that needs no engine (the exact rank statistics, the verdict of a limit and of a change,
+# and a run's samples): a static library of its own, over the core's (run statistics), linked into the extension when the
+# module is built and always into the native tests.
+add_library(
+    gubbins_benchmark_logic STATIC
+    src/modules/benchmark/logic/figure_samples.cpp
+    src/modules/benchmark/logic/figure_samples.h
+    src/modules/benchmark/logic/judgement.cpp
+    src/modules/benchmark/logic/judgement.h
+    src/modules/benchmark/logic/rank_statistics.cpp
+    src/modules/benchmark/logic/rank_statistics.h
+)
+target_include_directories(gubbins_benchmark_logic PUBLIC src)
+target_link_libraries(gubbins_benchmark_logic PUBLIC gubbins_logic)
+godot_native_cxx(gubbins_benchmark_logic LIBRARY)
+godot_native_warnings(gubbins_benchmark_logic)
+
 # The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, the static read of a
 # script with its marks, the metrics of a hot path, the calibration's entries and the rewrite rules' verdict): a static
 # library of its own, over the core's (value text) and the diagnose module's (the trigger language, overrides and load
@@ -237,9 +254,13 @@ gubbins_module(
     SOURCES
         src/core/background_writer.cpp
         src/core/background_writer.h
+        src/core/baseline_list.cpp
+        src/core/baseline_list.h
         src/core/changed_signal.h
         src/core/core_module.cpp
         src/core/default_palette.h
+        src/core/display_settings.cpp
+        src/core/display_settings.h
         src/core/draw/canvas_item.h
         src/core/draw/glyph_batch.cpp
         src/core/draw/glyph_batch.h
@@ -470,6 +491,25 @@ gubbins_module(
         src/modules/advisor/scope_site_index.cpp
         src/modules/advisor/scope_site_index.h
         src/modules/advisor/sentence_text.h
+)
+gubbins_module(
+    benchmark
+    DEPENDS core capture gpu_passes
+    LIBRARIES gubbins_benchmark_logic
+    SOURCES
+        src/modules/benchmark/benchmark_module.cpp
+        src/modules/benchmark/benchmark_report_form.cpp
+        src/modules/benchmark/benchmark_report_form.h
+        src/modules/benchmark/benchmark_settings.cpp
+        src/modules/benchmark/benchmark_settings.h
+        src/modules/benchmark/gubbins_benchmark.cpp
+        src/modules/benchmark/gubbins_benchmark.h
+        src/modules/benchmark/gubbins_benchmark_comparison.cpp
+        src/modules/benchmark/gubbins_benchmark_comparison.h
+        src/modules/benchmark/gubbins_benchmark_report.cpp
+        src/modules/benchmark/gubbins_benchmark_report.h
+        src/modules/benchmark/gubbins_benchmark_run.cpp
+        src/modules/benchmark/gubbins_benchmark_run.h
 )
 gubbins_write_module_list()
 

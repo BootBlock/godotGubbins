@@ -24,7 +24,7 @@ const TARGETS: PackedStringArray = ["do_less_work", "script_fix", "native_cpp"]
 ## What every rewrite's prompt states.
 const REWRITE_PLACEHOLDERS: PackedStringArray = ["hot_path", "source_lines", "recommended", "strength", "confidence",
 		"steps", "why_not", "gain", "target_costs", "signals", "static_read", "sources", "public_api", "rule_id",
-		"verify", "cut_notice"]
+		"verify", "baseline", "cut_notice"]
 ## The most a rewrite template may write of its own: the rest of the default cap is the evidence's.
 const REWRITE_TEXT_MAX := 7000
 const REWRITE_GOLDEN := "res://tests/prompts/rewrite"
@@ -63,6 +63,9 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 	var scenes := {}
 	for proof: Dictionary in Proofs.PROOFS:
 		scenes[proof["fires"][0]] = proof["scene"]
+	if not GubbinsModules.is_enabled("benchmark"):
+		# The golden prompts say how to save a baseline, which only the benchmark module can.
+		return
 	var builder := GubbinsPromptBuilder.new()
 	builder.redactor = CheckGuide.fixed_redactor()
 	builder.max_characters = 12000

@@ -1,0 +1,101 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/string.hpp>
+
+#include "core/baseline_list.h"
+#include "modules/benchmark/gubbins_benchmark.h"
+#include "modules/benchmark/logic/judgement.h"
+
+namespace gubbins {
+
+/// The runs of a benchmark, the limits judged over them, and what they come to: a pass, a failure or no result, with
+/// the script's exit code. A result that is not certain is never a pass.
+///
+/// `make` starts one for a benchmark and `add_run` gives it each run (`GubbinsBenchmarkRun.finished`); `load` reads one
+/// back. Saved as a baseline (`save_baseline`) it keeps the statistics of each run and leaves the samples out.
+class GubbinsBenchmarkReport : public godot::RefCounted {
+	GDCLASS(GubbinsBenchmarkReport, godot::RefCounted)
+
+protected:
+	static void _bind_methods();
+
+public:
+	/// An empty report of `benchmark`, with its limits; null, with an error, for one at fault.
+	static godot::Ref<GubbinsBenchmarkReport> make(const godot::Ref<GubbinsBenchmark> &benchmark);
+	/// The report or baseline at `path`; null, with an error, where there is none or it is of another form.
+	static godot::Ref<GubbinsBenchmarkReport> load(const godot::String &path);
+	/// The baseline `name` of the project's folder of them (`gubbins/benchmark/baselines`); null where there is none.
+	static godot::Ref<GubbinsBenchmarkReport> load_baseline(const godot::String &name);
+	/// The name of each baseline in that folder, in order.
+	static godot::PackedStringArray get_baselines();
+	/// The path of the baseline `name`, whether or not there is one; empty for a name that no file can have.
+	static godot::String get_baseline_path(const godot::String &name);
+
+	/// Adds `run` as part of the round `round` (from 1): the runs of one round are compared with each other. False, with
+	/// an error, for a run of another form or benchmark, and for a second run of one condition in one round.
+	bool add_run(const godot::Dictionary &run, int64_t round);
+
+	/// What the caller calls the version of the game it measured; the suite never asks for it. A whole commit hash is
+	/// kept as its first 12 digits.
+	void set_commit(const godot::String &commit);
+	godot::String get_commit() const { return data_.get("commit", godot::String()); }
+	/// The baseline's name, empty for a report that is not one.
+	godot::String get_name() const { return data_.get("name", godot::String()); }
+	godot::PackedStringArray get_condition_ids() const;
+	/// The runs of `condition`.
+	int64_t get_run_count(const godot::String &condition) const;
+
+	/// Each limit judged: `figure`, `statistic`, `maximum`, `condition`, `unit`, `verdict` ("pass", "fail" or
+	/// "no_result"), `reason`, `reason_text`, and the middle of the runs with its 95 % interval (`estimate`, `low`,
+	/// `high`).
+	godot::Array get_limits() const;
+	/// What the limits come to: "pass" (as for a report with no limits), "fail" or "no_result".
+	godot::String get_verdict() const;
+	/// 0 for a pass, 1 for a failure and 2 for no result.
+	int64_t get_exit_code() const;
+
+	godot::Dictionary to_dictionary() const;
+	godot::String to_json() const;
+	/// The limits, or with none each condition's frame, as a Markdown table.
+	godot::String to_markdown() const;
+	/// Writes the JSON to `path`, redacted as an evidence bundle is.
+	godot::Error save(const godot::String &path) const;
+	/// Writes it as the baseline `name`, in place of the last of that name. An error for a report with no runs.
+	godot::Error save_baseline(const godot::String &name) const;
+
+	/// Native: each baseline as a prompt names it (`set_baseline_reader`).
+	static std::vector<BaselineNote> read_baselines();
+
+	/// Native: a statistic of a figure over the runs of `condition`, one value a run in the order of the rounds, or why
+	/// there are none.
+	benchmark::RunValues values_of(
+			const godot::String &condition, const godot::String &figure, const godot::String &statistic) const;
+	/// Native: the rounds of `condition`, in the order of its values.
+	std::vector<int64_t> rounds_of(const godot::String &condition) const;
+	/// Native: the unit of `figure`, from the first run that has it.
+	godot::String unit_of(const godot::String &figure) const;
+	/// Native: every figure a run of `condition` has, in order.
+	godot::PackedStringArray figures_of(const godot::String &condition) const;
+	/// Native: what the runs of `condition` ran under, or an empty dictionary.
+	godot::Dictionary where_of(const godot::String &condition) const;
+	/// Native: the benchmark's own part.
+	godot::Dictionary benchmark_fields() const { return data_.get("benchmark", godot::Dictionary()); }
+
+private:
+	benchmark::Verdict verdict() const;
+	benchmark::LimitJudgement judgement_of(const godot::Dictionary &limit) const;
+	/// The runs of `condition`, in the order of their rounds.
+	godot::Array runs_of(const godot::String &condition) const;
+
+	/// The report as it is written, but for what is judged from it.
+	godot::Dictionary data_;
+};
+
+} // namespace gubbins

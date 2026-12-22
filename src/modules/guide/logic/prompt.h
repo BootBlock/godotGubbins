@@ -21,9 +21,9 @@ enum class TemplateKind : std::uint8_t {
 /// Every placeholder a prompt template of either kind may name: the builder fills each, and a template that names any
 /// other is at fault. `cut_notice` is the builder's own (what was cut to fit the cap); the rest come from the finding,
 /// its rule, its guidance and the evidence.
-inline constexpr std::array<std::string_view, 20> FINDING_PLACEHOLDERS{ "rule_id", "rule_title", "severity", "area", "cost",
+inline constexpr std::array<std::string_view, 21> FINDING_PLACEHOLDERS{ "rule_id", "rule_title", "severity", "area", "cost",
 	"verdict", "trigger", "guidance_id", "measurements", "environment", "scene", "evidence_file", "meaning", "causes",
-	"first_checks", "fixes", "links", "verify", "rule_version", "cut_notice" };
+	"first_checks", "fixes", "links", "verify", "baseline", "rule_version", "cut_notice" };
 
 /// The placeholders only a rewrite's template may name, for only its evidence holds them: the hot path and its source,
 /// the rewrite advised with its strength, confidence, steps, gain and costs, why the others were not, the numbers and

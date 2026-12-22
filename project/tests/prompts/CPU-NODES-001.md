@@ -78,6 +78,14 @@ To re-measure with the suite:
 2. Before the change, reproduce the situation until **CPU-NODES-001** is raised, and note its cost and the measurements above.
 3. After the change, run the same situation for at least as long. The fix holds when CPU-NODES-001 is not raised again, or, once it resolves, it is marked verified.
 
+## The before-and-after report
+
+There is no baseline of this scene. Before you change anything, write a benchmark of it (a `GubbinsBenchmark` resource) and save a baseline:
+
+`godot --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=<path> --save-baseline=<name>`
+
+After the change, run that benchmark again the same way with `--baseline=<name>` in place of `--save-baseline`, and give the table it prints. Say so where it shows no significant change.
+
 ## Constraints
 
 - Keep the project's public API: the names, signals, exported properties and scene paths that other code, scenes or saved data rely on.

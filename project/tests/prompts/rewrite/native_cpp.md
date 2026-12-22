@@ -159,6 +159,14 @@ Once the finding resolves, the suite marks it verified when this has held for it
 process.mean <= budget.process_ms * 0.9 for 5s
 ```
 
+## The before-and-after report
+
+There is no baseline of this scene. Before you change anything, write a benchmark of it (a `GubbinsBenchmark` resource) and save a baseline:
+
+`godot --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=<path> --save-baseline=<name>`
+
+After the change, run that benchmark again the same way with `--baseline=<name>` in place of `--save-baseline`, and give the table it prints. Say so where it shows no significant change.
+
 ## Constraints
 
 - State no gain that you did not measure.
