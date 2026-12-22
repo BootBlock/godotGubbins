@@ -2,8 +2,8 @@
 ## catches: an exit code that does not say what the limits came to, or a script that ends well where it could not run; a
 ## run's process that is not started, not waited for or not read; a limit of a condition left out that spoils the rest; a
 ## loss that the default count of rounds cannot show; work that did not start and is measured; a condition whose options
-## never reach the starter; and a report, a baseline or a table that is not written. The heavy condition works 3 ms a
-## frame and the light one 0.2, so no verdict here hangs on a machine's speed.
+## never reach the starter; a run that fails and leaves its reason nowhere; and a report, a baseline or a table that is not
+## written. The heavy condition works 3 ms a frame and the light one 0.2, so no verdict here hangs on a machine's speed.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -30,6 +30,10 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		[_start([OVER, "--runs=6", "--conditions=heavy"]), 1, "a limit that is passed fails"],
 	]
 	await _expect_codes(checks, tree, started)
+	var failed_log := "user://gubbins/benchmark/runs/%d.log" % started[3][0]
+	checks.expect(FileAccess.get_file_as_string(failed_log).contains("did not return a Dictionary"),
+			"the log of a failed run says why")
+	DirAccess.remove_absolute(failed_log)
 	started = [
 		[_start([SUMS, "--runs=6", "--conditions=light", "--report=" + LIGHT_REPORT]), 0,
 				"limits that hold pass, without the condition left out"],

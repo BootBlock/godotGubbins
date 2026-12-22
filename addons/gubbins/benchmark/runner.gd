@@ -84,7 +84,7 @@ func _run_rounds(report: GubbinsBenchmarkReport, path: String, conditions: Packe
 			print("benchmark: round %d of %d, %s" % [round_index + 1, runs, condition])
 			var measured := await _run_once(path, condition)
 			if measured.is_empty() or not report.add_run(measured, round_index + 1):
-				_fail("the run of %s in round %d failed" % [condition, round_index + 1])
+				_fail("the run of %s in round %d failed%s" % [condition, round_index + 1, _log_note()])
 				return false
 		round_index += 1
 		if arguments.has("base") and conditions.size() > 1:
@@ -101,9 +101,10 @@ func _run_rounds(report: GubbinsBenchmarkReport, path: String, conditions: Packe
 
 ## Runs `condition` in a process of its own and answers what it measured, empty where it failed.
 func _run_once(path: String, condition: String) -> Dictionary:
-	var out := RUNS_FOLDER.path_join("%d.json" % OS.get_process_id())
-	if FileAccess.file_exists(out):
-		DirAccess.remove_absolute(out)
+	var out := _run_file("json")
+	for path_left: String in [out, _run_file("log")]:
+		if FileAccess.file_exists(path_left):
+			DirAccess.remove_absolute(path_left)
 	var process := OS.create_process(OS.get_executable_path(), _process_arguments(path, condition, out))
 	if process <= 0:
 		_fail("the engine did not start")
@@ -119,11 +120,27 @@ func _run_once(path: String, condition: String) -> Dictionary:
 		return {}
 	var measured: Variant = JSON.parse_string(FileAccess.get_file_as_string(out))
 	DirAccess.remove_absolute(out)
-	return measured if measured is Dictionary else {}
+	if measured is not Dictionary:
+		return {}
+	DirAccess.remove_absolute(_run_file("log"))
+	return measured
+
+
+## The file of this process's present run, which another benchmark at the same time does not share.
+func _run_file(extension: String) -> String:
+	return RUNS_FOLDER.path_join("%d.%s" % [OS.get_process_id(), extension])
+
+
+## Where the errors of a failed run are. A run's own output does not reach a pipe on Windows, so a build server has only
+## this.
+func _log_note() -> String:
+	var path := _run_file("log")
+	return ". Its errors are in " + ProjectSettings.globalize_path(path) if FileAccess.file_exists(path) else ""
 
 
 func _process_arguments(path: String, condition: String, out: String) -> PackedStringArray:
-	var arguments: PackedStringArray = ["--quiet", "--path", ProjectSettings.globalize_path("res://")]
+	var arguments: PackedStringArray = ["--quiet", "--log-file", ProjectSettings.globalize_path(_run_file("log")),
+			"--path", ProjectSettings.globalize_path("res://")]
 	if not _windowed:
 		arguments.append("--headless")
 	if _benchmark.fixed_fps > 0:

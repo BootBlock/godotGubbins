@@ -98,7 +98,7 @@ falls on each of them. Close other programs, and do not use the machine while it
 | 0 | Every limit passed, or there is none. |
 | 1 | A limit failed, or with `--gate` a figure is higher. |
 | 2 | No certain result. |
-| 3 | The benchmark could not run. The reason is printed. |
+| 3 | The benchmark could not run. The reason is printed. When a run failed, the script names the log that has its errors. |
 
 **A result that is not certain is never a pass.** The suite takes the statistic of each run, then the
 95 % interval of those values. A limit passes when the whole interval is at or below the maximum, and
