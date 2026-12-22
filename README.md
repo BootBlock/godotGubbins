@@ -6,10 +6,11 @@ coding agent as a ready-made prompt, with the evidence to back it.
 
 <!-- Screenshot: Redline's panel, the findings view and the overlay over the sample project's broken scene, in the default theme (docs/images/redline-and-findings.png). -->
 
-> **Status: early development.** Redline, Diagnose, Guide and Capture are built and
-> experimental: their APIs may change before 1.0. There is no packaged release yet; build it from
-> source (below). What each module costs a game is being measured for this version, and each
-> module's page will state the figures once they are measured.
+> **Status: early development.** Redline, Diagnose, Guide, Capture, Counters, GPU passes, Benchmark
+> and the advisor are built and experimental: their APIs may change before 1.0. XR is in development
+> and has not yet run with a headset. There is no packaged release yet; build it from source (below).
+> What each module costs a game is not yet measured for this version. Each module's page will give the
+> figures once they are.
 
 ## Contents
 
@@ -33,13 +34,21 @@ and a hidden board, view or recorder does no work at all.
 
 | Module | What it gives you | Page |
 |---|---|---|
-| **Redline** | A live performance panel of tabs, figures and graphs, and a compact overlay of the figures you pin. Frame time with spikes against your budget, 1 % and 0.1 % lows, percentiles, engine counters, memory, your own figures and the project's `Performance` custom monitors, and the panel's own cost a frame. Layouts, pins, budgets and palettes are resources. | [docs/redline.md](docs/redline.md) |
-| **Diagnose** | A "Bound by" verdict, and a rules engine whose core rule pack recognises the ten most common performance problems, ranks the findings by what they cost, and raises and resolves them over sustain windows. | [docs/diagnose.md](docs/diagnose.md) |
+| **Redline** | A live performance panel of tabs, figures and graphs, and a compact overlay of the figures you pin. Frame time with spikes against your budget, 1 % and 0.1 % lows, percentiles, engine counters, memory, a table of the GPU passes that take the most time, your own figures and the project's `Performance` custom monitors, and the panel's own cost a frame. Layouts, pins, budgets and palettes are resources. | [docs/redline.md](docs/redline.md) |
+| **Diagnose** | A "Bound by" verdict, and a rules engine whose core rule pack recognises the eleven most common performance problems, ranks the findings by what they cost, and raises and resolves them over sustain windows. | [docs/diagnose.md](docs/diagnose.md) |
 | **Guide** | Guidance for each finding, a findings view, verified fixes, **Copy prompt for an agent** with a preview, a redactor, and an evidence bundle. | [docs/guide.md](docs/guide.md) |
 | **Capture** | Cost scopes for your own code (GDScript, C# and C++), captures of every frame on every thread, a hitch recorder, and export as CSV, JSON and a Chrome trace that opens in Perfetto. | [docs/capture.md](docs/capture.md) |
+| **Counters** | What the engine does not measure: the game's processor use and memory, the whole machine's processor use, the GPU's load, and video memory used, budgeted and in total. A worker thread reads them once a second, and only while a board or a rule needs them. | [docs/counters.md](docs/counters.md) |
+| **GPU passes** | The GPU time of each pass that your game marks and of each of the renderer's own: live figures for boards and rules, a recorded run of a fixed number of frames, and tracks in a capture's trace. | [docs/gpu_passes.md](docs/gpu_passes.md) |
+| **Benchmark** | A fixed piece of work measured the same way each time, from the command line: limits for any figure, an exit code for a build server, named baselines, and a before-and-after report that says whether a change is beyond the noise. | [docs/benchmark.md](docs/benchmark.md) |
+| **Advisor** | Which rewrite the hot path behind a finding needs, or that none fits, with its evidence and a step-by-step prompt for a coding agent. | [docs/advisor.md](docs/advisor.md) |
+| **XR** (in development) | A headset's frames as the game and its OpenXR runtime time them: the wait, the submission, the late frames, and the headset's refresh as the frame's budget. Off unless the project turns it on. Not yet run with a headset. | [docs/xr.md](docs/xr.md) |
 
-The suite ships a compact default theme, used whenever the game supplies none. See
-[docs/theme.md](docs/theme.md).
+A figure that the suite cannot read says why. It is never shown as 0 or guessed.
+
+The suite's controls have a default theme, used where the game gives them none. It is painted from the
+palette in force: dark by default, with a light and a high-contrast palette, or a palette of your own.
+See [docs/theme.md](docs/theme.md).
 
 Rules, guidance, prompt templates, layouts, budgets and themes are data. A project adds its own
 packs, and overrides a shipped rule by its id.
@@ -68,7 +77,8 @@ second. The core pack covers:
 - global illumination and volumetrics on weak hardware;
 - physics jitter without physics interpolation;
 - physics cost;
-- leaks (orphan nodes, objects and resources that keep growing).
+- leaks (orphan nodes, objects and resources that keep growing);
+- a log that never stops: messages written many times a second in normal play.
 
 Each finding states what it costs a frame against your budget, and the findings view lists the
 costliest first.
@@ -96,11 +106,40 @@ other GDExtensions can use a header-only helper). While nothing is recording, a 
 branch beyond the engine's call into it. Its time and calls a frame appear on Redline, and rules can
 read them as `scope.<name>`.
 
-### 6. Open it in other tools
+### 6. See which GPU pass is slow
+
+The GPU tab lists the passes that take the most GPU time, each with its mean, its 95th percentile and
+its share. Mark a pass of your own with two timestamps, and it appears beside the renderer's, which the
+engine marks only while it profiles the GPU. A rule can read a pass as `gpu_pass.<path>`. The times
+have not yet been compared with the engine's own table on a real GPU.
+
+### 7. Ask which rewrite the hot path needs
+
+While the findings view is shown, the advisor measures the cost scopes behind a processor or physics
+finding and reads the GDScript that they time. It puts the cheapest changes first: do less work, then
+fix the script. Only then does it weigh C++, worker threads, and a compute, vertex or fragment shader.
+It says how sure it is and why it did not choose the others. It states no gain that is not measured,
+and none is measured yet.
+
+### 8. Prove the gain
+
+Write a `GubbinsBenchmark` resource that says what runs, for how many frames, and the most that a figure
+may be. Save a baseline, make the change, and compare:
+
+```
+godot --headless --path <project> --script res://addons/gubbins/benchmark/run.gd -- --benchmark=<file> --save-baseline=before
+godot --headless --path <project> --script res://addons/gubbins/benchmark/run.gd -- --benchmark=<file> --baseline=before
+```
+
+The report is a Markdown table and JSON. A result that is not certain is never a pass. A headless run
+gives the processor's figures only; GPU figures need a window.
+
+### 9. Open it in other tools
 
 Export a capture or a hitch as CSV with PresentMon-style columns, as JSON, or as a Chrome trace that
 opens in [Perfetto](https://ui.perfetto.dev/): the frames and their parts on one track, and each
-thread's scope spans and the counters beside them.
+thread's scope spans and the counters beside them. With `gubbins/capture/gpu_passes` on, the GPU passes
+have tracks of their own.
 
 ## Working with a coding agent
 
@@ -108,7 +147,8 @@ Every finding has **Copy prompt for an agent**. The prompt is plain Markdown, wr
 agent in particular, so it works in any coding agent or chat. It states the task, what was measured
 and how, where the game ran (as hardware classes, never a model or a machine's name), the scene and
 node, the rule and its guidance, how to verify the fix and re-measure it with the suite, the
-constraints (keep the project's public API, measure before and after) and the definition of done.
+before-and-after report to give, the constraints (keep the project's public API, measure before and
+after) and the definition of done.
 
 - The prompt opens in a preview before anything reaches the clipboard. The preview shows the exact
   text, its size against the cap and an approximate token count, what was redacted and what was cut
@@ -122,6 +162,8 @@ constraints (keep the project's public API, measure before and after) and the de
   as CSV. The files are written on worker threads, so no frame waits on the disk, and the prompt
   then gives the bundle's file name so you can attach it.
 - The prompt is built from a template resource, and a project can supply its own.
+- Where the advisor recommends a change, **Copy rewrite prompt** gives a second prompt for that change
+  alone, with the lines of the script that it read and the steps to follow.
 
 <!-- Screenshot: the prompt preview, ready to copy, in the default theme (docs/images/prompt-preview.png). -->
 
@@ -224,6 +266,14 @@ To re-measure with the suite:
 2. Before the change, reproduce the situation until **CPU-NODES-001** is raised, and note its cost and the measurements above.
 3. After the change, run the same situation for at least as long. The fix holds when CPU-NODES-001 is not raised again, or, once it resolves, it is marked verified.
 
+## The before-and-after report
+
+There is no baseline of this scene. Before you change anything, write a benchmark of it (a `GubbinsBenchmark` resource) and save a baseline:
+
+`godot --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=<path> --save-baseline=<name>`
+
+After the change, run that benchmark again the same way with `--baseline=<name>` in place of `--save-baseline`, and give the table it prints. Say so where it shows no significant change.
+
 ## Constraints
 
 - Keep the project's public API: the names, signals, exported properties and scene paths that other code, scenes or saved data rely on.
@@ -276,7 +326,7 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 3. Keep the shader cache on, so a pipeline compiled on one run is loaded on the next. Trade-off: The first run on each machine and driver still compiles; the cache uses disk space.
 4. Load scenes before they are needed (ResourceLoader.load_threaded_request) and warm their materials at that time. Trade-off: More memory held while the scene waits to be used.
 
-[Trimmed here: "Documentation", "Verify the fix", "Constraints" and "Definition of done".]
+[Trimmed here: "Documentation", "Verify the fix", "The before-and-after report", "Constraints" and "Definition of done".]
 ````
 
 </details>
@@ -353,28 +403,23 @@ on Linux) and Python. See [docs/building.md](docs/building.md).
 
 These are not built yet. Each links to its issue, or to the roadmap it belongs to.
 
-- **The rest of the counters module:** process and machine counters through the operating system
-  (CPU, memory, video memory, GPU load), in release builds too, on Windows and Linux. Coming next.
 - **A two-way host seam** ([#1](https://github.com/BootBlock/godotGubbins/issues/1)): signals from
   the suite when it is shown, hidden or records, and when a finding is raised, resolved or verified;
   and markers and hints from the game (loading, streaming, a set piece), stored in captures, hitch
   records and the trace, so a spike is read against what caused it.
-- **A rewrite advisor** ([#2](https://github.com/BootBlock/godotGubbins/issues/2)): from measured
-  evidence, picks the most suitable change for a hot path, in order: do less work first (cadence,
-  visibility, cached results), then a cheaper script fix, then a compute, vertex or fragment shader,
-  and only then C++ through a GDExtension, with a step-by-step prompt for an agent.
-- **Find diagnostics left on in normal play**
-  ([#3](https://github.com/BootBlock/godotGubbins/issues/3)): a rule that finds prints, log writes,
-  debug overlays and per-frame hooks that run while their output is off, and advises putting each
-  behind a setting that is off by default.
-- **A before-and-after report against a baseline**
-  ([#4](https://github.com/BootBlock/godotGubbins/issues/4)): save a named baseline, measure the
-  change the same way, and get a report of the gain against the run-to-run noise, as a Markdown
-  table to paste and as JSON. Every agent prompt will ask for it.
-- **Later:** hotkeys; a benchmark runner with a headless CI gate (thresholds and an exit code); an
-  editor dock and a remote mode for a game running on another device; GPU time for each render pass;
-  frame pacing; a network strip; a bridge to Tracy and Perfetto for engines built with a profiler;
-  and a diff of two captures.
+- **More kinds of diagnostics left on in normal play**
+  ([#3](https://github.com/BootBlock/godotGubbins/issues/3)): the core pack finds a log that never
+  stops. Debug overlays and per-frame hooks that run while their output is off are still to come.
+- **Measured gains for the advisor** ([#2](https://github.com/BootBlock/godotGubbins/issues/2)), from
+  measured pairs of code before and after a rewrite, on each platform.
+- **More for headsets:** texel density ([#6](https://github.com/BootBlock/godotGubbins/issues/6)), the
+  size of UI text ([#7](https://github.com/BootBlock/godotGubbins/issues/7)), the active LOD
+  ([#8](https://github.com/BootBlock/godotGubbins/issues/8)), comfort
+  ([#9](https://github.com/BootBlock/godotGubbins/issues/9)) and a gaze heat map
+  ([#10](https://github.com/BootBlock/godotGubbins/issues/10)).
+- **Later:** hotkeys; an editor dock and a remote mode for a game running on another device; frame
+  pacing; a network strip; a bridge to Tracy and Perfetto for engines built with a profiler; and a
+  diff of two captures.
 
 ## Platforms
 
@@ -389,9 +434,13 @@ Godot 4.8. Windows x86_64 and Linux x86_64. Other platforms may follow later.
 - [docs/guide.md](docs/guide.md): guidance, verified fixes, the prompt and its template, the
   findings view, the preview, the redactor and the evidence bundle.
 - [docs/capture.md](docs/capture.md): cost scopes, captures, the hitch recorder and the export.
+- [docs/counters.md](docs/counters.md): the process, machine and GPU counters on each platform.
+- [docs/gpu_passes.md](docs/gpu_passes.md): marking a pass, recording a run, and the live figures.
+- [docs/benchmark.md](docs/benchmark.md): benchmarks, limits, baselines and the report of a change.
+- [docs/advisor.md](docs/advisor.md): the rewrites, the evidence behind each, and the rewrite prompt.
+- [docs/xr.md](docs/xr.md): a headset's figures, its session and its budget.
 - [docs/theme.md](docs/theme.md): the default theme.
 - [docs/building.md](docs/building.md): building from source, the native tests and module switches.
-- [CHANGELOG.md](CHANGELOG.md): what each version adds.
 
 ## Known issues
 

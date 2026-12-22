@@ -34,6 +34,11 @@ pass the suite's redaction before you see them, which removes local paths, user 
 email addresses, IP addresses and tokens. Check the preview and the files, and remove anything else
 you do not want to share.
 
+If the problem is a change that made your game slower or faster, a **benchmark report** helps too: the
+JSON file that the benchmark script writes, or the table it prints (see
+[docs/benchmark.md](docs/benchmark.md)). The suite redacts the texts in it, such as your options, but the
+names that you gave to conditions, figures and settings stay as you wrote them.
+
 Please describe hardware as classes (an 8-core desktop CPU, an 8 GB mid-range GPU), never serial
 numbers.
 
