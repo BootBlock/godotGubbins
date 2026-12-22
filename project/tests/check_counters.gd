@@ -23,11 +23,10 @@ const ADAPTER_IDS := ["counter.gpu_load", "counter.video_memory_used", "counter.
 const READ_PLATFORMS := ["Windows", "Linux"]
 const METHODS := ["get_ids", "is_available", "get_value", "get_reason_code", "get_reason", "private_bytes_now",
 		"read_process", "is_reader_running", "get_read_count"]
-## The longest a held counter is given to read (its reads are a second apart, the rates' first dropped): a span to
-## watch, never a timing.
-const WAIT_MSEC := 5_000
-## How long a let-go reader is given to finish the read in flight, and then watched for no more.
-const SETTLE_MSEC := 1_500
+## The longest a wait on the worker lasts before it counts as hung: the reads are a second apart, and a busy machine may
+## start the worker late. Each wait ends as soon as what it waits for comes, so the limit is never a timing.
+const HUNG_MSEC := 60_000
+## How long the count of reads must hold still to show that the reader let go: more than two reads' interval.
 const QUIET_MSEC := 2_500
 ## The most the resident memory may differ from the operating system's own tool's, as a share.
 const RESIDENT_TOLERANCE := 0.10
@@ -75,14 +74,14 @@ func _check_held(checks: Checks, tree: SceneTree) -> void:
 	var panel := Capture._panel_of(PackedStringArray(IDS))
 	tree.root.add_child(panel)
 	var started := Time.get_ticks_msec()
-	while not _all_settled(PROCESS_IDS) and Time.get_ticks_msec() - started < WAIT_MSEC:
+	while not _all_settled(PROCESS_IDS) and Time.get_ticks_msec() - started < HUNG_MSEC:
 		await tree.process_frame
 	checks.expect(GubbinsCounters.is_reader_running(), "holding a counter starts the worker")
 	checks.expect(GubbinsCounters.get_read_count() > 0, "a held counter is read")
 	var supported := READ_PLATFORMS.has(OS.get_name())
 	for id: String in PROCESS_IDS:
 		if supported:
-			checks.expect(GubbinsCounters.is_available(id), "%s is read within %d ms (%s)" % [id, WAIT_MSEC,
+			checks.expect(GubbinsCounters.is_available(id), "%s is read within %d ms (%s)" % [id, HUNG_MSEC,
 					GubbinsCounters.get_reason(id)])
 			checks.expect(GubbinsCounters.get_value(id) > 0.0, "%s reads above 0 (%s)" % [id,
 					GubbinsCounters.get_value(id)])
@@ -104,14 +103,7 @@ func _check_held(checks: Checks, tree: SceneTree) -> void:
 		_check_rebuild(checks, panel)
 
 	Capture._free_board(panel)
-	started = Time.get_ticks_msec()
-	while Time.get_ticks_msec() - started < SETTLE_MSEC:
-		await tree.process_frame
-	var count := GubbinsCounters.get_read_count()
-	started = Time.get_ticks_msec()
-	while Time.get_ticks_msec() - started < QUIET_MSEC:
-		await tree.process_frame
-	checks.expect_eq(GubbinsCounters.get_read_count(), count, "nothing is read once the last holder lets go")
+	checks.expect(await _reads_stop(tree), "nothing is read once the last holder lets go, but the read in flight")
 	for id: String in IDS:
 		checks.expect(is_nan(GubbinsCounters.get_value(id)), "%s shows no value once let go" % id)
 
@@ -140,6 +132,22 @@ static func _headless_reasons(id: String, supported: bool) -> Array:
 	if id == "counter.video_memory_budget":
 		return [GubbinsCounters.REASON_NOT_ON_PLATFORM]
 	return [GubbinsCounters.REASON_NO_RENDERING_ADAPTER, GubbinsCounters.REASON_NO_DRM_DEVICE]
+
+
+## Whether the count of reads comes to hold still for `QUIET_MSEC` (a read in flight may still end first).
+static func _reads_stop(tree: SceneTree) -> bool:
+	var started := Time.get_ticks_msec()
+	var count := GubbinsCounters.get_read_count()
+	var held_since := started
+	while Time.get_ticks_msec() - started < HUNG_MSEC:
+		await tree.process_frame
+		var now := GubbinsCounters.get_read_count()
+		if now != count:
+			count = now
+			held_since = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - held_since >= QUIET_MSEC:
+			return true
+	return false
 
 
 ## Whether each of `ids` has a value or a reason other than not read yet.

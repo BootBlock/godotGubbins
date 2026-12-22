@@ -54,6 +54,7 @@ void GubbinsBoard::_bind_methods() {
 	using godot::PropertyInfo;
 	using godot::Variant;
 	ClassDB::bind_method(D_METHOD("is_active"), &GubbinsBoard::is_active);
+	ClassDB::bind_method(D_METHOD("work_at", "now_usec", "frame_usec"), &GubbinsBoard::work_at);
 	ClassDB::bind_method(D_METHOD("get_self_time_mean_usec"), &GubbinsBoard::get_self_time_mean_usec);
 	ClassDB::bind_method(D_METHOD("get_self_time_worst_usec"), &GubbinsBoard::get_self_time_worst_usec);
 	ClassDB::bind_method(D_METHOD("get_last_self_time_usec"), &GubbinsBoard::get_last_self_time_usec);
@@ -353,34 +354,40 @@ void GubbinsBoard::resize_to(const godot::Vector2 &size) {
 void GubbinsBoard::_process(double p_delta) {
 	godot::Time *time = godot::Time::get_singleton();
 	const int64_t start = static_cast<int64_t>(time->get_ticks_usec());
+	work_at(start, static_cast<int64_t>(p_delta * 1'000'000.0));
+	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
+	last_self_usec_ = end - start;
+	self_time_.add(end, last_self_usec_);
+}
+
+void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
+	if (!active_) {
+		return;
+	}
 	if (catalogue_revision_ != figure_catalogue_revision()) {
 		rebuild();
 	}
-	const auto frame_usec = static_cast<int64_t>(p_delta * 1'000'000.0);
 	const FigureContext reading = hold_.context();
 	for (RateGroup &group : groups_) {
-		if (group.clock.due(start)) {
+		if (group.clock.due(now_usec)) {
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
-				source->poll(start);
+				source->poll(now_usec);
 			}
 			for (FigureFeed *feed : group.feeds) {
-				feed->sample(start, reading, *host_.ptr());
+				feed->sample(now_usec, reading, *host_.ptr());
 			}
 			const auto in_view = static_cast<std::size_t>(std::count_if(group.rows.begin(), group.rows.end(),
 					[this](std::uint32_t index) { return rows_[index].in_view; }));
-			group.spread.start(in_view, start, group.clock.interval());
+			group.spread.start(in_view, now_usec, group.clock.interval());
 		}
-		refresh_next(group, group.spread.take(start, frame_usec), reading);
+		refresh_next(group, group.spread.take(now_usec, frame_usec), reading);
 	}
-	on_worked(start, frame_usec);
+	on_worked(now_usec, frame_usec);
 	if (relayout_) {
 		relayout_ = false;
 		lay_out();
 	}
 	flush_text();
-	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
-	last_self_usec_ = end - start;
-	self_time_.add(end, last_self_usec_);
 }
 
 void GubbinsBoard::refresh_next(RateGroup &group, std::size_t count, const FigureContext &reading) {

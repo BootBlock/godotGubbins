@@ -38,8 +38,10 @@ const SPIKE_MSEC := 150
 const SPIKE_SCOPE := &"check.hitch"
 ## The scene the planted spike's hitch must name as current.
 const HITCH_SCENE := "res://tests/hitch_scene.tscn"
-## How long a graph is given to draw again (it draws at its rate, four times a second).
-const GRAPH_REDRAW_USEC := 600_000
+## The longest interval between two draws of a figure: a graph draws four times a second.
+const LONGEST_DUE_USEC := 1_000_000
+## A frame of the step the panel is worked at for its graph to draw again.
+const STEP_USEC := 10_000
 ## Each setting the module declares and its default.
 var _settings := {
 	"gubbins/capture/max_frames": 3600,
@@ -757,7 +759,7 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 				hitch.get_post_roll_frames(), "its frames are its pre-roll, its run and its post-roll")
 		checks.expect(["physics", "process", "draw", "wait"].has(hitch.get_largest_part()),
 				"it names its largest part (%s)" % hitch.get_largest_part())
-		await _check_hitch_marker(checks, tree, panel)
+		_check_hitch_marker(checks, panel)
 		await _check_hitch_export(checks, tree, hitch, hitch_trace_out)
 
 	_free_board(panel)
@@ -770,10 +772,11 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 
 
 ## The panel's frame graph marks the planted hitch: somewhere over the graph its tooltip names the hitch's scope.
-func _check_hitch_marker(checks: Checks, tree: SceneTree, panel: GubbinsPanelView) -> void:
-	var started := Time.get_ticks_usec()
-	while Time.get_ticks_usec() - started < GRAPH_REDRAW_USEC:
-		await tree.process_frame
+func _check_hitch_marker(checks: Checks, panel: GubbinsPanelView) -> void:
+	# Worked by hand at a time when every figure is due, so no frame's real length decides whether the graph draws.
+	var now := Time.get_ticks_usec() + LONGEST_DUE_USEC
+	for step in panel.get_row_count():
+		panel.work_at(now + step * STEP_USEC, STEP_USEC)
 	var marked := false
 	for y in range(0, int(panel.size.y), 4):
 		for x in range(0, int(panel.size.x)):

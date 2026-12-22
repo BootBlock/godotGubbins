@@ -26,11 +26,18 @@ const SOAK_SETTLE_BYTES := 4096
 ## system commits memory in, so a step the allocator took in either window is no failure but a board's allocating a
 ## frame is.
 const PRIVATE_PAGE_BYTES := 4096
+## The frames whose lowest reading counts as the engine's static memory at an end of a watched window. A deferred call
+## holds its memory until the queue runs it (the hitch recorder defers one for each hitch, and a busy machine makes
+## hitches), so one frame's reading may count it; memory that a board keeps is in every reading.
+const MEMORY_FRAMES := 8
 ## The wide source's rows and rate: few dues, many rows each, so a burst would show.
 const WIDE_ROWS := 12
 const WIDE_RATE_HZ := 4.0
-## Long enough for several dues at any frame rate.
-const SPREAD_SECONDS := 1.5
+## The spread check's fixed step: the frames in a due's interval, the dues it steps through, and the frames' time a
+## stalled frame lasts.
+const SPREAD_FRAMES := 10
+const SPREAD_DUES := 3
+const STALL_FRAMES := 4
 ## The sizes a restyle check scales a board to, ending at the size it started at.
 const RESTYLE_SCALES := [1.5, 2.0, 1.25, 1.0]
 ## The footer's label, and a translation of it far wider than any row's label.
@@ -108,7 +115,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_shared_source(checks, tree)
 	await _check_still(checks, tree)
 	await _check_soak(checks, tree)
-	await _check_spread(checks, tree)
+	_check_spread(checks, tree)
 	await _check_pins(checks, tree)
 	await _check_draw_items(checks, tree)
 	await _check_restyle(checks, tree)
@@ -126,6 +133,9 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	await tree.process_frame
 	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
 	var memory := OS.get_static_memory_usage()
+	for frame in MEMORY_FRAMES - 1:
+		await tree.process_frame
+		memory = mini(memory, OS.get_static_memory_usage())
 	var private_bytes := _private_bytes()
 	var started := Time.get_ticks_usec()
 	var moved_at := 0
@@ -136,11 +146,16 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 		if moved_at == 0 and Performance.get_monitor(Performance.OBJECT_COUNT) != objects:
 			moved_at = frames
 	var private_now := _private_bytes()
+	var objects_now := Performance.get_monitor(Performance.OBJECT_COUNT)
+	var memory_now := OS.get_static_memory_usage()
+	for frame in MEMORY_FRAMES - 1:
+		await tree.process_frame
+		memory_now = mini(memory_now, OS.get_static_memory_usage())
 	return {
 		"frames": frames,
 		"moved_at": moved_at,
-		"objects": Performance.get_monitor(Performance.OBJECT_COUNT) - objects,
-		"memory": OS.get_static_memory_usage() - memory,
+		"objects": objects_now - objects,
+		"memory": memory_now - memory,
 		"private": private_now - private_bytes,
 		"private_read": private_bytes >= 0 and private_now >= 0,
 	}
@@ -288,36 +303,46 @@ func _check_soak(checks: Checks, tree: SceneTree) -> void:
 	_hide_boards(boards, &"soak")
 
 
+## An overlay of a wide source, worked on a fixed step, so no frame's real length moves the count: each due's rows are
+## spread over the frames of its interval, and every one is written once.
 func _check_spread(checks: Checks, tree: SceneTree) -> void:
 	var source := WideSource.new()
 	GubbinsFigures.register_source(&"wide", source)
 	var overlay := _overlay_of(_wide_ids(&"wide", WIDE_ROWS))
 	tree.root.add_child(overlay)
-	await Checks.frames(tree, WARM_UP_FRAMES)
-	var samples := source.samples
-	var first_writes := overlay.get_text_writes()
-	var writes := first_writes
-	var most := 0
-	var started := Time.get_ticks_usec()
-	var frames := 0
-	while Time.get_ticks_usec() - started < SPREAD_SECONDS * 1_000_000.0:
-		await tree.process_frame
-		frames += 1
-		var now := overlay.get_text_writes()
-		most = maxi(most, now - writes)
-		writes = now
-	var seconds := (Time.get_ticks_usec() - started) / 1_000_000.0
-	var dues := source.samples - samples
-	var frames_a_due := maxf(1.0, floorf(frames / (seconds * WIDE_RATE_HZ)))
-	var share := int(ceilf(WIDE_ROWS / frames_a_due)) + 1
 	checks.expect_eq(overlay.get_row_count(), WIDE_ROWS, "the overlay shows every wide row")
-	if frames_a_due >= 2.0:
-		checks.expect(most <= share and most < WIDE_ROWS, "a due's rows are spread over its frames (%d in one frame, " %
-				most + "at most %d expected at %.0f frames a due)" % [share, frames_a_due])
-	# A due still being spread when the window ends has written only part of its rows, so one due is not counted.
-	var written := writes - first_writes
-	checks.expect(dues > 1 and written >= WIDE_ROWS * (dues - 1), "every row of every due is written (%d texts " %
-			written + "for %d dues of %d rows)" % [dues, WIDE_ROWS])
+	var interval := int(1_000_000.0 / WIDE_RATE_HZ)
+	var step := interval / SPREAD_FRAMES
+	# Later than any due so far by more than an interval, so the first step starts the schedule afresh.
+	var now := Time.get_ticks_usec() + 4 * interval
+	var share := ceili(float(WIDE_ROWS) / SPREAD_FRAMES)
+	for due in SPREAD_DUES:
+		var samples := source.samples
+		var due_writes := overlay.get_text_writes()
+		var most := 0
+		for frame in SPREAD_FRAMES:
+			var writes := overlay.get_text_writes()
+			overlay.work_at(now, step)
+			most = maxi(most, overlay.get_text_writes() - writes)
+			now += step
+		checks.expect_eq(source.samples - samples, 1, "a due samples the wide source once (due %d)" % due)
+		checks.expect_eq(most, share, "a due's rows are spread over its frames, the most in one (due %d)" % due)
+		checks.expect_eq(overlay.get_text_writes() - due_writes, WIDE_ROWS, "every row of a due is written once (due %d)"
+				% due)
+	# A frame that stalls writes the rows of the time it lasted, so the due still ends in time, and never the rest at once.
+	var stalled_writes := overlay.get_text_writes()
+	overlay.work_at(now, step)
+	now += STALL_FRAMES * step
+	var before := overlay.get_text_writes()
+	overlay.work_at(now, STALL_FRAMES * step)
+	var burst := overlay.get_text_writes() - before
+	var bound := ceili(float(WIDE_ROWS * STALL_FRAMES) / SPREAD_FRAMES)
+	checks.expect(burst > share and burst <= bound, "a stalled frame writes the rows of its own time (%d, at most %d)"
+			% [burst, bound])
+	for frame in SPREAD_FRAMES - STALL_FRAMES - 1:
+		now += step
+		overlay.work_at(now, step)
+	checks.expect_eq(overlay.get_text_writes() - stalled_writes, WIDE_ROWS, "a due with a stalled frame ends in time")
 	overlay.free()
 	GubbinsFigures.unregister_source(&"wide")
 
