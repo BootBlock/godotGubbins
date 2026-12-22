@@ -86,7 +86,12 @@ TEST_CASE("the estimate is the shift itself, and one wild run does not move it f
 	std::vector<double> differences(9, 0.1);
 	differences[0] = 90.0;
 	CHECK(centre_of(differences)->estimate == doctest::Approx(0.1));
-	CHECK(centre_of(differences)->high < 0.2);
+	// Nine rounds drop five means at each end, and the wild round is in nine of them: the interval must stay wide.
+	CHECK(centre_of(differences)->low == doctest::Approx(0.1));
+	CHECK(centre_of(differences)->high == doctest::Approx(45.05));
+	// Twelve rounds drop thirteen, more than the twelve means the wild round is in.
+	differences.resize(12, 0.1);
+	CHECK(centre_of(differences)->high == doctest::Approx(0.1));
 }
 
 TEST_CASE("the p values are exact") {
