@@ -33,6 +33,7 @@ add_executable(
     test_module_registry.cpp
     test_pass_run.cpp
     test_pass_table.cpp
+    test_pass_window.cpp
     test_probe_counts.cpp
     test_proc_text.cpp
     test_prompt.cpp

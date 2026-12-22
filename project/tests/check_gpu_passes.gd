@@ -4,7 +4,9 @@
 ## records; a host's own frames taken with a wrong count, time, share or state, a frame counted twice, or one that went
 ## missing in silence; JSON that does not parse, that writes an unknown time as a number, or that leaves out the host's
 ## conditions; a renderer's pass given without the renderer's marks; and the switched-off module, which must measure
-## nothing and say why.
+## nothing and say why; the figures of a pass missing from the catalogue or read while no board shows them; and a
+## capture that asks for the GPU's passes and
+## does not record without them.
 ## Run with `-- --gpu-passes-off` (and `gubbins/modules/gpu_passes/enabled=false` in override.cfg) to check the
 ## switched-off module instead. A run on a real device needs a window (docs/gpu_passes.md, "The proofs").
 extends RefCounted
@@ -34,6 +36,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(not GubbinsModules.is_enabled("gpu_passes"), "GPU passes is switched off")
 		await _check_unmeasured(checks, tree, GubbinsGpuPassResult.REASON_MODULE_OFF, "module_off")
 		checks.expect(not GubbinsGpuPassRun.new().begin(1), "a host's run does not start either")
+		for id: String in ["gpu_pass.water/blur"]:
+			checks.expect_eq(GubbinsFigures.get_missing_module(id), "gpu_passes", "%s names its module" % id)
+		await _check_capture(checks, tree)
 		return
 	checks.expect(GubbinsModules.is_enabled("gpu_passes"), "GPU passes runs by default")
 	checks.expect(not GubbinsGpuPasses.is_reading(), "nothing is read while nothing records")
@@ -42,6 +47,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_fed(checks, tree)
 	await _check_without_renderer(checks, tree)
 	await _check_stopped(checks, tree)
+	await _check_figures(checks, tree)
+	await _check_capture(checks, tree)
 
 
 ## A run that can measure nothing still finishes, on a later frame, with no hold on it, and says why.
@@ -161,6 +168,64 @@ func _check_stopped(checks: Checks, tree: SceneTree) -> void:
 	await run.finished
 	checks.expect(run.get_result() != null and
 			run.get_result().get_reason_code() == GubbinsGpuPassResult.REASON_NO_FRAMES, "a run with no frame says so")
+
+
+## The figures of a pass resolve before any pass ran, and a board that shows them reads nothing headless.
+func _check_figures(checks: Checks, tree: SceneTree) -> void:
+	var mean := GubbinsFigures.describe("gpu_pass.water/blur")
+	checks.expect_eq(mean.get("kind"), "value", "a pass's mean is a value")
+	checks.expect_eq(mean.get("unit"), GubbinsRowSpec.UNIT_MILLISECONDS, "in milliseconds")
+	for suffix: String in [".median", ".p95", ".p99", ".worst", ".share"]:
+		var figure := GubbinsFigures.describe("gpu_pass.water/blur" + suffix)
+		checks.expect(str(figure.get("label")).begins_with("water/blur "), "%s names its pass" % suffix)
+	checks.expect_eq(GubbinsFigures.describe("gpu_pass.a.share").get("unit"), GubbinsRowSpec.UNIT_PERCENT,
+			"a share is a percent")
+	checks.expect(not GubbinsFigures.has("gpu_pass"), "the family's root alone names nothing")
+	if not GubbinsModules.is_enabled("redline"):
+		return
+	var tab := GubbinsLayoutTab.new()
+	tab.title_key = &"GPU"
+	tab.items = ["gpu_pass.water/blur", "gpu_pass.water/blur.share"]
+	var tabs: Array[GubbinsLayoutTab] = [tab]
+	var layout := GubbinsLayout.new()
+	layout.tabs = tabs
+	var panel := GubbinsPanelView.new()
+	panel.layout = layout
+	panel.size = Vector2(440, 640)
+	tree.root.add_child(panel)
+	await Checks.frames(tree, 2)
+	checks.expect_eq(panel.get_row_count(), 2, "the panel shows the figures")
+	checks.expect_eq(GubbinsGpuPasses.is_reading(), RenderingServer.get_rendering_device() != null,
+			"a shown figure reads the marks only where there is a device")
+	if RenderingServer.get_rendering_device() == null:
+		var now := Time.get_ticks_usec()
+		panel.work_at(now + 1_000_000, 16_667)
+		var writes := panel.get_text_writes()
+		for frame in 60:
+			panel.work_at(now + 2_000_000 + frame * 16_667, 16_667)
+		# The panel's footer may write its own cost: its two cells, twice a second at most.
+		checks.expect(panel.get_text_writes() - writes <= 6, "a figure that does not change writes no text")
+	panel.free()
+	checks.expect(not GubbinsGpuPasses.is_reading(), "nothing is read once the panel is gone")
+
+
+## A capture that asks for the GPU's passes records its frames where there are none to read.
+func _check_capture(checks: Checks, tree: SceneTree) -> void:
+	checks.expect(ProjectSettings.has_setting("gubbins/capture/gpu_passes") or
+			not GubbinsModules.is_enabled("capture"), "a capture's GPU passes have a setting")
+	var capture := GubbinsCapture.new()
+	checks.expect(not capture.gpu_passes, "a capture leaves the GPU's passes out by default")
+	capture.gpu_passes = true
+	if not GubbinsModules.is_enabled("capture"):
+		return
+	checks.expect(capture.start(), "a capture with the GPU's passes starts")
+	await Checks.frames(tree, 4)
+	capture.stop()
+	checks.expect(capture.get_frame_count() > 0, "and keeps its frames")
+	checks.expect_eq(capture.get_dropped_gpu_frames(), 0, "with no frame of the GPU's dropped")
+	if RenderingServer.get_rendering_device() == null:
+		checks.expect_eq(capture.get_gpu_frame_count(), 0, "and none kept where there is no device")
+	checks.expect(not GubbinsGpuPasses.is_reading(), "a stopped capture lets the marks go")
 
 
 func _names(with_pair: bool) -> PackedStringArray:

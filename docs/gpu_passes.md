@@ -104,6 +104,29 @@ need in `conditions`.
 | `no_renderer_marks` | A frame had no marks of the renderer's own passes. |
 | `timestamps_lost` | Every frame lost its timestamps. |
 
+## The passes as figures
+
+While the game runs, each pass is a figure of the catalogue. A layout, a pin or a rule names it:
+
+| Id | What it is |
+|---|---|
+| `gpu_pass.<path>` | The mean GPU time of the pass a frame, in milliseconds. |
+| `gpu_pass.<path>.median`, `.p95`, `.p99`, `.worst` | The median, the 95th and 99th percentiles and the longest time. |
+| `gpu_pass.<path>.share` | Its part of the frames' GPU time, in percent. It needs the renderer's own marks. |
+
+`<path>` is the pass's levels, parted by `/`, as the result of a run names it
+(`gpu_pass.water/blur.p95`). Each figure is of the last 1,200 frames. A percentile is within 1 part in
+128 of the exact one. A pass that did not run, or whose time is not known, shows `---`, and a rule
+reads it as unknown. `GubbinsFigures.get_ids()` lists the passes met since a reader last started.
+
+The marks are read only while an open panel or overlay, or a rule, holds one of these figures.
+
+## The passes in a capture
+
+Set `gpu_passes` on a `GubbinsCapture` (or the Project Setting `gubbins/capture/gpu_passes`) to keep
+each run of each pass. The Chrome trace then draws them on lines of their own (see
+[capture.md](capture.md#chrome-trace-tracejson)).
+
 ## A device of your own
 
 A local rendering device keeps its own timestamps, which the suite does not read. Give them to a run
@@ -118,11 +141,11 @@ run.add_frame(number, names, gpu_nsec)
 
 ## How it reads
 
-While a run records, the main thread asks the render thread for the timestamps once a frame drawn,
+While a run records, a figure is read or a capture keeps the passes, the main thread asks the render thread for the timestamps once a frame drawn,
 and takes them on a later frame. The engine gives a frame's timestamps two or three frames late. Each
 frame counts once. A frame that loses its timestamps counts as missed: the engine drops them when the
 game reads data back from the GPU in the middle of a frame (`get_image()` on a viewport's texture,
-for example). A run ends early when 120 frames in a row lose them. While nothing records, nothing is
+for example). A run ends early when 120 frames in a row lose them. While nothing reads them, nothing is
 connected and the render thread is asked for nothing.
 
 ## The proofs
@@ -130,14 +153,18 @@ connected and the render thread is asked for nothing.
 - The names, the pairs, the groups, the time that passes share, a missing begin or end and a clock
   that runs backwards; the run's warm-up, missed and repeated frames, states and shares; and the queue
   between the two threads (`tests/native/test_pass_table.cpp`, `test_pass_run.cpp`, `test_frame_queue.cpp`).
+- The figures' window, its percentiles against the exact ones, and its shares (`test_pass_window.cpp`); the
+  runs a capture keeps, and the lines a trace draws them on (`test_pass_table.cpp`,
+  `test_capture_record.cpp`, `test_capture_export.cpp`).
 - The checks (`project/tests/check_gpu_passes.gd`), headless on Windows and Linux in CI: a run that
   can measure nothing finishes and says why; frames given by hand come out as the right JSON; and
-  with the module off nothing is measured.
+  with the module off nothing is measured. The figures resolve, and a capture that asks for the passes
+  records without them.
 - Not yet proven: a run on a real GPU, its passes against the engine's own `--gpu-profile` table. It
   needs a window.
 
 ## Its cost
 
-What GPU passes costs a game is **not yet measured** for this version. While nothing records it reads
-nothing. While a run records, each frame costs one call on the render thread, which copies the
+What GPU passes costs a game is **not yet measured** for this version. While nothing reads the passes it does
+nothing. While something does, each frame costs one call on the render thread, which copies the
 timestamps, and the sums on the main thread.

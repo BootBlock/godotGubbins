@@ -163,11 +163,12 @@ struct ModuleFigureFamily {
 /// The families the library's modules add, known to the catalogue whether or not their module is built or runs, so
 /// an id of one whose module does not run is told apart from an id no one knows (`figure_missing_module`). A module
 /// registers its family only under a root reserved for it here.
-inline constexpr std::array<ModuleFigureFamily, 4> MODULE_FIGURE_FAMILIES{ {
+inline constexpr std::array<ModuleFigureFamily, 5> MODULE_FIGURE_FAMILIES{ {
 		{ "bound_by", "diagnose" },
 		{ "scope", "capture" },
 		{ "hitches", "capture" },
 		{ "counter", "counters" },
+		{ "gpu_pass", "gpu_passes" },
 } };
 
 /// Whether `id` is at the root `root`: the root itself, or `<root>.<member>`.
@@ -180,7 +181,7 @@ bool in_family(std::string_view id, std::string_view root);
 /// (`heading.timing`, and a module's, `heading.counters`, only while its family is registered); a module's family
 /// adds its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its causes, `bound_by.gpu`; Capture's cost
 /// scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitches in the last minute, `hitches`;
-/// Counters' machine and process counters, `counter.process_cpu`); a registered source's row is `<source key>/<row
+/// Counters' machine and process counters, `counter.process_cpu`; GPU passes' times, `gpu_pass.<path>`); a registered source's row is `<source key>/<row
 /// id>`, and a project's custom monitor is its name (`game/enemies`).
 std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host);
 

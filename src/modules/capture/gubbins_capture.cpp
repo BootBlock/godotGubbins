@@ -45,6 +45,10 @@ void GubbinsCapture::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_max_frames"), &GubbinsCapture::get_max_frames);
 	ClassDB::bind_method(D_METHOD("set_max_spans", "spans"), &GubbinsCapture::set_max_spans);
 	ClassDB::bind_method(D_METHOD("get_max_spans"), &GubbinsCapture::get_max_spans);
+	ClassDB::bind_method(D_METHOD("set_gpu_passes", "keep"), &GubbinsCapture::set_gpu_passes);
+	ClassDB::bind_method(D_METHOD("get_gpu_passes"), &GubbinsCapture::get_gpu_passes);
+	ClassDB::bind_method(D_METHOD("get_gpu_frame_count"), &GubbinsCapture::get_gpu_frame_count);
+	ClassDB::bind_method(D_METHOD("get_dropped_gpu_frames"), &GubbinsCapture::get_dropped_gpu_frames);
 	ClassDB::bind_method(D_METHOD("get_frame_count"), &GubbinsCapture::get_frame_count);
 	ClassDB::bind_method(D_METHOD("get_span_count"), &GubbinsCapture::get_span_count);
 	ClassDB::bind_method(D_METHOD("get_stop_reason"), &GubbinsCapture::get_stop_reason);
@@ -57,6 +61,7 @@ void GubbinsCapture::_bind_methods() {
 			"set_max_frames", "get_max_frames");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_spans", godot::PROPERTY_HINT_RANGE, "1,100000000,1,or_greater"),
 			"set_max_spans", "get_max_spans");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "gpu_passes"), "set_gpu_passes", "get_gpu_passes");
 	ADD_SIGNAL(godot::MethodInfo(SIGNAL_STOPPED, PropertyInfo(Variant::INT, "reason")));
 	BIND_ENUM_CONSTANT(STOP_NONE);
 	BIND_ENUM_CONSTANT(STOP_ASKED);
@@ -66,7 +71,8 @@ void GubbinsCapture::_bind_methods() {
 
 GubbinsCapture::GubbinsCapture() :
 		max_frames_(read_setting(CAPTURE_MAX_FRAMES_SETTING, DEFAULT_CAPTURE_MAX_FRAMES)),
-		max_spans_(read_setting(CAPTURE_MAX_SPANS_SETTING, DEFAULT_CAPTURE_MAX_SPANS)) {}
+		max_spans_(read_setting(CAPTURE_MAX_SPANS_SETTING, DEFAULT_CAPTURE_MAX_SPANS)),
+		gpu_passes_(read_setting(CAPTURE_GPU_PASSES_SETTING, DEFAULT_CAPTURE_GPU_PASSES)) {}
 
 GubbinsCapture::~GubbinsCapture() {
 	release_holds();
@@ -80,6 +86,11 @@ void GubbinsCapture::set_max_frames(int64_t frames) {
 void GubbinsCapture::set_max_spans(int64_t spans) {
 	ERR_FAIL_COND_MSG(is_recording(), "GubbinsCapture: max_spans is set before start, never while it records.");
 	max_spans_ = std::max<int64_t>(spans, 1);
+}
+
+void GubbinsCapture::set_gpu_passes(bool keep) {
+	ERR_FAIL_COND_MSG(is_recording(), "GubbinsCapture: gpu_passes is set before start, never while it records.");
+	gpu_passes_ = keep;
 }
 
 godot::PackedStringArray GubbinsCapture::get_counter_ids() {
@@ -116,6 +127,10 @@ bool GubbinsCapture::start() {
 	dropped_at_start_ = recorder->dropped_spans();
 	dropped_ = 0;
 	holding_ = true;
+	if (GpuPassTrack *track = gpu_passes_ ? gpu_pass_track() : nullptr; track != nullptr && track->hold(gpu_listener_)) {
+		holding_gpu_ = true;
+		record_->reserve_gpu();
+	}
 	return true;
 }
 
@@ -139,6 +154,14 @@ void GubbinsCapture::release_holds() {
 		recorder->release();
 	}
 	counters_.release();
+	if (holding_gpu_) {
+		holding_gpu_ = false;
+		if (GpuPassTrack *track = gpu_pass_track()) {
+			// Read before the track may forget them with its last listener.
+			record_->set_gpu_names(track->names());
+			track->release(gpu_listener_);
+		}
+	}
 }
 
 void GubbinsCapture::announce_stop() {
@@ -181,6 +204,18 @@ void GubbinsCapture::Sink::scope_frame(
 	if (!owner.record_->add_frame(frame, marks, owner.counters_.read())) {
 		owner.ended_itself();
 	}
+}
+
+void GubbinsCapture::GpuListener::gpu_passes(std::int64_t written_usec, std::span<const GpuPassSpan> spans) {
+	capture_->record_->add_gpu_frame(written_usec, spans);
+}
+
+int64_t GubbinsCapture::get_gpu_frame_count() const {
+	return record_ != nullptr ? static_cast<int64_t>(record_->gpu_frames().size()) : 0;
+}
+
+int64_t GubbinsCapture::get_dropped_gpu_frames() const {
+	return record_ != nullptr ? static_cast<int64_t>(record_->gpu_frames_dropped()) : 0;
 }
 
 int64_t GubbinsCapture::get_frame_count() const {
