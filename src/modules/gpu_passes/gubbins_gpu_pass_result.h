@@ -52,6 +52,9 @@ public:
 	/// The result of `measured`, with the environment and the settings in force now.
 	static godot::Ref<GubbinsGpuPassResult> make(Measured measured);
 
+	/// Native: `reason` in the player's language, empty for `REASON_AVAILABLE`.
+	static godot::String reason_text(Reason reason);
+
 	/// Whether it holds a frame; `get_reason_code` and `get_reason` say why not.
 	bool is_available() const { return reason() == REASON_AVAILABLE; }
 	int64_t get_reason_code() const { return reason(); }

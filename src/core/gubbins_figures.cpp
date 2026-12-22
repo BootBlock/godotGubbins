@@ -22,6 +22,8 @@ const char *kind_name(FigureKind kind) {
 			return "heading";
 		case FigureKind::TEXT:
 			return "text";
+		case FigureKind::TABLE:
+			return "table";
 	}
 	return "value";
 }

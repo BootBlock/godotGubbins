@@ -74,6 +74,7 @@ void GubbinsPanelView::_notification(int p_what) {
 		tooltip_.hide();
 		hovered_row_ = -1;
 		hovered_mark_ = -1;
+		hovered_text_ = godot::String();
 	}
 }
 
@@ -253,6 +254,11 @@ void GubbinsPanelView::place_footer() {
 }
 
 void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
+	// A table puts its rows in a new order under a pointer that rests.
+	if (hovered_row_ >= 0 && hovered_row_ < static_cast<int64_t>(rows().size()) &&
+			rows()[static_cast<std::size_t>(hovered_row_)].kind() == FigureKind::TABLE) {
+		hover(hovered_at_);
+	}
 	if (footer_clock_.due(now_usec)) {
 		footer_spread_.start(FOOTER_CELLS, now_usec, footer_clock_.interval());
 	}
@@ -360,15 +366,21 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 	if (motion.is_null()) {
 		return;
 	}
+	hover(motion->get_position());
+}
+
+void GubbinsPanelView::hover(const godot::Vector2 &position) {
+	hovered_at_ = position;
 	int64_t row = -1;
 	int64_t mark = -1;
-	const godot::String text = tooltip_at(motion->get_position(), row, mark);
-	if (row == hovered_row_ && mark == hovered_mark_) {
+	const godot::String text = tooltip_at(position, row, mark);
+	if (row == hovered_row_ && mark == hovered_mark_ && text == hovered_text_) {
 		return;
 	}
 	tooltip_.hide();
 	hovered_row_ = row;
 	hovered_mark_ = mark;
+	hovered_text_ = text;
 	if (row < 0 || text.is_empty()) {
 		return;
 	}
@@ -386,6 +398,12 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64
 	}
 	const Row &hovered = rows()[static_cast<std::size_t>(row)];
 	const godot::Vector2 in_body = position - godot::Vector2(0.0f, body_top());
+	if (hovered.kind() == FigureKind::TABLE) {
+		// A text the table cuts short is told whole.
+		mark = hovered.table.line_at(in_body.y);
+		const godot::String whole = hovered.table.cut_text(mark);
+		return whole.is_empty() ? hovered.figure->tooltip : whole;
+	}
 	mark = mark_at(hovered, in_body);
 	if (mark >= 0) {
 		const godot::String marked = mark_tooltip(hovered, in_body);

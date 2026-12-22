@@ -24,13 +24,14 @@ class FigureFamily;
 class FigureFeed;
 class GubbinsHost;
 
-/// What a figure id names: a value a row shows, a graph, a heading over a block of rows, or a text a row shows (a
-/// verdict such as "Bound by").
+/// What a figure id names: a value a row shows, a graph, a heading over a block of rows, a text a row shows (a
+/// verdict such as "Bound by"), or a table (a family's, which its feed keeps: `FigureFeed::table`).
 enum class FigureKind : std::uint8_t {
 	VALUE,
 	GRAPH,
 	HEADING,
 	TEXT,
+	TABLE,
 };
 
 /// How a graph draws its series: each as a line, or stacked as filled areas (the parts of a frame).
@@ -117,6 +118,10 @@ struct Figure {
 	/// A graph's height, in the view's units before its scale.
 	float height = 0.0f;
 
+	/// A table's lines, its headings' and its note's among them, and its columns of values.
+	std::int32_t table_lines = 0;
+	std::int32_t table_columns = 0;
+
 	/// A source row's source and its index among the source's rows.
 	godot::Ref<GubbinsSource> source_object;
 	std::int32_t row = -1;
@@ -163,13 +168,14 @@ struct ModuleFigureFamily {
 /// The families the library's modules add, known to the catalogue whether or not their module is built or runs, so
 /// an id of one whose module does not run is told apart from an id no one knows (`figure_missing_module`). A module
 /// registers its family only under a root reserved for it here.
-inline constexpr std::array<ModuleFigureFamily, 6> MODULE_FIGURE_FAMILIES{ {
+inline constexpr std::array<ModuleFigureFamily, 7> MODULE_FIGURE_FAMILIES{ {
 		{ "bound_by", "diagnose" },
 		{ "scope", "capture" },
 		{ "hitches", "capture" },
 		{ "counter", "counters" },
 		{ "gpu_pass", "gpu_passes" },
 		{ "gpu_renderer_pass", "gpu_passes" },
+		{ "gpu_passes", "gpu_passes" },
 } };
 
 /// Whether `id` is at the root `root`: the root itself, or `<root>.<member>`.
@@ -183,8 +189,8 @@ bool in_family(std::string_view id, std::string_view root);
 /// adds its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its causes, `bound_by.gpu`; Capture's cost
 /// scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitches in the last minute, `hitches`;
 /// Counters' machine and process counters, `counter.process_cpu`; GPU passes' times, `gpu_pass.<path>` and
-/// `gpu_renderer_pass.<path>`); a registered source's row is `<source key>/<row id>`, and a project's custom
-/// monitor is its name (`game/enemies`).
+/// `gpu_renderer_pass.<path>`, and their table, `gpu_passes`); a registered source's row is `<source key>/<row id>`, and
+/// a project's custom monitor is its name (`game/enemies`).
 std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host);
 
 /// The module that adds the figure `id` while it runs, where that module is not running (switched off, or not built):

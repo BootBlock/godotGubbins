@@ -33,6 +33,8 @@ public:
 	std::size_t ran(PassId pass) const { return pass < columns_.size() ? columns_[pass].ran : 0; }
 
 	std::optional<double> mean_ms(PassId pass) const;
+	/// All its known times together: what it cost over the window, where its mean is of the frames it ran in alone.
+	std::optional<double> total_ms(PassId pass) const;
 	/// The time at `share` (0 to 1) of the known times in order, by the rank rule of `logic::RunStats`.
 	std::optional<double> percentile_ms(PassId pass, double share) const;
 	std::optional<double> worst_ms(PassId pass) const;

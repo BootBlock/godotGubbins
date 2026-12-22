@@ -32,7 +32,7 @@ public:
 	/// `diagnose` for `bound_by`: a layout or a pin that names such a figure leaves it out quietly. Empty for an id
 	/// that names a figure now, and for one no one knows.
 	static godot::String get_missing_module(const godot::String &id);
-	/// What `id` names, in the player's language: `kind` (`value`, `graph`, `heading` or `text`), `label`, `tooltip`, `unit`
+	/// What `id` names, in the player's language: `kind` (`value`, `graph`, `heading`, `text` or `table`), `label`, `tooltip`, `unit`
 	/// (a `GubbinsRowSpec.Unit`) and `budget` (the budget figure, or empty); empty for an id no one knows.
 	static godot::Dictionary describe(const godot::String &id);
 

@@ -1,0 +1,85 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/rect2.hpp>
+#include <godot_cpp/variant/string.hpp>
+
+#include "core/draw/glyph_batch.h"
+#include "core/draw/text_cell.h"
+#include "core/figures/figure_table.h"
+
+namespace gubbins {
+
+/// The text of one table a board shows (`FigureTable`): a line of headings, a line for each row, and the note on the line
+/// after them. Its cells are made once for the lines the figure takes, and each writes only when what it shows changed.
+class TableCells {
+public:
+	struct Colours {
+		godot::Color heading;
+		godot::Color name;
+		godot::Color value;
+		godot::Color note;
+	};
+
+	/// The font of its names, headings and note, and that of its values.
+	struct Styles {
+		const draw::TextStyle &text;
+		const draw::TextStyle &values;
+	};
+
+	/// The width of a column of values in the style `values`, and the least a name is given, in the board's units before its scale.
+	static constexpr float NAME_WIDTH = 150.0f;
+	static float column_width(const draw::TextStyle &values);
+
+	/// Makes the cells of a table of `lines` lines (its headings' and its note's among them) and `columns` columns of
+	/// values, which write into `batch`.
+	void create(draw::GlyphBatch &batch, std::size_t lines, std::size_t columns);
+	bool exists() const { return !lines_.empty(); }
+
+	/// Places the table in `rect`, each line `line_height` high.
+	void place(const godot::Rect2 &rect, float line_height);
+	void set_visible(bool visible);
+	/// Shows `table`, and answers the texts it wrote.
+	std::int64_t show(const FigureTable &table, const Styles &styles, const Colours &colours);
+
+	/// The line of a row or of the note at `y` (from the parent's top), or -1 for the headings and an empty line.
+	std::int64_t line_at(float y) const;
+	/// The whole text of the line `line_at` answered, where the table shows it cut short; else empty.
+	godot::String cut_text(std::int64_t line) const;
+
+	/// The cells that draw into a canvas item of their own.
+	std::int64_t own_items() const;
+
+private:
+	struct Line {
+		draw::TextCell name;
+		std::vector<draw::TextCell> values;
+		/// The name (or the note) as it was given, and as it fits.
+		godot::String whole;
+		godot::String fitted;
+		float fitted_to = -1.0f;
+		bool used = false;
+	};
+
+	/// Which end of a text too long for its place is cut: a path's end tells passes apart, a sentence's start is read.
+	enum class Cut : std::uint8_t { START, END };
+	/// `text`, or as much of it as fits `width`.
+	static godot::String fit(const godot::String &text, const draw::TextStyle &style, float width, Cut cut);
+	/// Shows `text` on `line`, cut to `width` where it is longer, and answers whether it wrote it.
+	static bool show_text(Line &line, const godot::String &text, const godot::Color &colour, const draw::TextStyle &style,
+			float width, Cut cut);
+	void use(Line &line, bool used, bool with_values);
+
+	std::vector<Line> lines_;
+	std::vector<draw::TextCell> headings_;
+	godot::Rect2 rect_;
+	float line_height_ = 0.0f;
+	std::size_t rows_ = 0;
+	bool visible_ = true;
+};
+
+} // namespace gubbins

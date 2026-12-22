@@ -28,6 +28,7 @@
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "core/logic/self_time.h"
+#include "modules/redline/table_cells.h"
 #include "modules/redline/gubbins_pins.h"
 
 namespace gubbins {
@@ -108,6 +109,7 @@ protected:
 		draw::TextCell label;
 		draw::TextCell value;
 		draw::GraphStrip graph;
+		TableCells table;
 		logic::GraphScale scale;
 		/// The figure's budget at the tier in force, read when the board is built or its host changes.
 		double budget = 0.0;
@@ -162,7 +164,14 @@ protected:
 	float line_height() const { return line_height_; }
 	/// The height `row` takes: a line, and a graph's own height at `graph_share` of its figure's.
 	float row_height(const Row &row, float graph_share = 1.0f) const {
-		return row.kind() == FigureKind::GRAPH ? line_height_ + scaled(row.figure->height * graph_share) : line_height_;
+		switch (row.kind()) {
+			case FigureKind::GRAPH:
+				return line_height_ + scaled(row.figure->height * graph_share);
+			case FigureKind::TABLE:
+				return line_height_ * static_cast<float>(row.figure->table_lines);
+			default:
+				return line_height_;
+		}
 	}
 	/// Draws the board's background over `size`, or none when not `shown`.
 	void draw_background(const godot::Vector2 &size, bool shown);
@@ -173,8 +182,8 @@ protected:
 	float widest_label() const;
 	/// The width a value takes at most, in the board's style.
 	float value_width() const { return value_width_; }
-	/// The width the value column needs: a value's, or the widest text a text row has shown (which only grows, so a
-	/// verdict that changes never makes the board jump back and forth).
+	/// The width the value column needs: a value's, the least a table takes, or the widest text a text row has shown
+	/// (which only grows, so a verdict that changes never makes the board jump back and forth).
 	float column_width() const { return std::max(value_width_, widest_text_); }
 	std::vector<Row> &rows() { return rows_; }
 	const std::vector<Row> &rows() const { return rows_; }
@@ -218,6 +227,8 @@ private:
 	/// The colour of a value in `band`, or that of `fallback` in none.
 	const godot::Color &band_colour(logic::Band band, PaletteRole fallback) const;
 	void refresh_graph(Row &row);
+	/// Shows a table row's table, as its family's feed keeps it.
+	void refresh_table(Row &row);
 	/// Writes the hitches the recorder keeps that `row`'s graph holds into its marks and `mark_ago_`.
 	void mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held);
 	/// Holds the hitch recorder while the board works, or lets it go.
