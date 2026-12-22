@@ -28,6 +28,8 @@ add_library(
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
+    src/core/logic/clock_format.cpp
+    src/core/logic/clock_format.h
     src/core/logic/fixed_ring.h
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
@@ -251,6 +253,8 @@ gubbins_module(
         src/core/draw/glyph_batch.h
         src/core/draw/glyph_set.cpp
         src/core/draw/glyph_set.h
+        src/core/draw/graph_guides.h
+        src/core/draw/graph_lag.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
         src/core/draw/shared_state.h
@@ -276,6 +280,8 @@ gubbins_module(
         src/core/gubbins_machine_memory.h
         src/core/gubbins_modules.cpp
         src/core/gubbins_modules.h
+        src/core/motion.cpp
+        src/core/motion.h
         src/core/gubbins_palette.cpp
         src/core/gubbins_palette.h
         src/core/gubbins_probes.cpp
@@ -288,6 +294,8 @@ gubbins_module(
         src/core/gubbins_sampler.h
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
+        src/core/gubbins_ui_theme.cpp
+        src/core/gubbins_ui_theme.h
         src/core/hitch_marks.cpp
         src/core/hitch_marks.h
         src/core/gpu_pass_track.cpp
@@ -304,6 +312,7 @@ gubbins_module(
         src/core/run_environment.h
         src/core/running_tree.h
         src/core/text.h
+        src/core/ui_theme_slot.h
         src/core/variant_number.h
 )
 gubbins_module(
@@ -356,6 +365,8 @@ gubbins_module(
     LIBRARIES gubbins_guide_logic
     SOURCES
         src/modules/guide/clipboard.h
+        src/modules/guide/eased_layer.cpp
+        src/modules/guide/eased_layer.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h
         src/modules/guide/guide_module.cpp

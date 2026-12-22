@@ -2,6 +2,8 @@
 
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/text_server_manager.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 
@@ -40,33 +42,70 @@ bool look_up_glyph(const godot::Ref<godot::TextServer> &server, const godot::RID
 	return true;
 }
 
-void GlyphSet::build(const godot::Ref<godot::Font> &font, std::int32_t size) {
+namespace {
+
+/// Shapes `character` alone in `font` (and its fallbacks) at `size`, with the font's OpenType features, into
+/// `shaped` (a shaped text kept for the purpose), and looks up the one glyph it shapes to. Shaping is what applies a
+/// feature such as tabular figures, which the font's character map alone does not. Answers false when the character
+/// shapes to anything but one drawable glyph of a font.
+bool shape_glyph(const godot::Ref<godot::TextServer> &server, const godot::RID &shaped,
+		const godot::Ref<godot::Font> &font, std::int32_t size, char character, GlyphImage &out) {
+	server->shaped_text_clear(shaped);
+	const godot::String text = godot::String::chr(static_cast<unsigned char>(character));
+	if (!server->shaped_text_add_string(shaped, text, font->get_rids(), size, font->get_opentype_features()) ||
+			!server->shaped_text_shape(shaped)) {
+		return false;
+	}
+	const godot::TypedArray<godot::Dictionary> glyphs = server->shaped_text_get_glyphs(shaped);
+	if (glyphs.size() != 1) {
+		return false;
+	}
+	const godot::Dictionary glyph = glyphs[0];
+	const godot::RID rid = glyph["font_rid"];
+	if (!rid.is_valid() ||
+			!look_up_glyph(server, rid, static_cast<std::int32_t>(static_cast<int64_t>(glyph["font_size"])),
+					static_cast<int64_t>(glyph["index"]), out)) {
+		return false;
+	}
+	// The shaped advance: the feature's glyph's own, with any spacing the font adds.
+	out.advance = static_cast<float>(glyph["advance"]);
+	return true;
+}
+
+} // namespace
+
+void GlyphSet::clear() {
 	complete_ = false;
 	place_.fill(NONE);
 	glyphs_.fill(GlyphImage{});
+	ascent_ = 0.0f;
+}
+
+void GlyphSet::build(const godot::Ref<godot::Font> &font, const godot::Ref<godot::Font> &unit_font, std::int32_t size,
+		float unit_gap) {
+	clear();
 	if (font.is_null()) {
 		return;
 	}
+	const godot::Ref<godot::Font> &units = unit_font.is_valid() ? unit_font : font;
 	const godot::Ref<godot::TextServer> server = godot::TextServerManager::get_singleton()->get_primary_interface();
-	const godot::TypedArray<godot::RID> fonts = font->get_rids();
 	ascent_ = font->get_ascent(size);
+	// One shaped text for every character, freed once the set is built.
+	const godot::RID shaped = server->create_shaped_text();
 	bool every = true;
 	for (std::size_t place = 0; place < logic::FORMAT_ALPHABET.size(); ++place) {
 		const char character = logic::FORMAT_ALPHABET[place];
 		place_[static_cast<unsigned char>(character)] = static_cast<std::uint8_t>(place);
-		bool found = false;
-		for (int64_t candidate = 0; candidate < fonts.size() && !found; ++candidate) {
-			const godot::RID rid = fonts[candidate];
-			if (!server->font_has_char(rid, character)) {
-				continue;
-			}
-			if (!look_up_glyph(server, rid, size, server->font_get_glyph_index(rid, size, character, 0), glyphs_[place])) {
-				break;
-			}
-			found = true;
+		if (character == UNIT_SEPARATOR) {
+			// Nothing drawn: the gap between a number and its unit.
+			glyphs_[place].advance = unit_gap;
+			continue;
 		}
-		every = every && found;
+		every = shape_glyph(server, shaped, is_unit_character(character) ? units : font, size, character,
+						glyphs_[place]) &&
+				every;
 	}
+	server->free_rid(shaped);
 	complete_ = every;
 }
 

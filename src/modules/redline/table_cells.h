@@ -22,6 +22,7 @@ public:
 		godot::Color heading;
 		godot::Color name;
 		godot::Color value;
+		godot::Color unit;
 		godot::Color note;
 	};
 
@@ -29,6 +30,13 @@ public:
 	struct Styles {
 		const draw::TextStyle &text;
 		const draw::TextStyle &values;
+	};
+
+	/// The height of its lines, and from the top of a line to the top of its text and of its values.
+	struct Rhythm {
+		float pitch = 0.0f;
+		float text_inset = 0.0f;
+		float value_inset = 0.0f;
 	};
 
 	/// The width of a column of values in the style `values`, and the least a name is given, in the board's units before its scale.
@@ -40,8 +48,8 @@ public:
 	void create(draw::GlyphBatch &batch, std::size_t lines, std::size_t columns);
 	bool exists() const { return !lines_.empty(); }
 
-	/// Places the table in `rect`, each line `line_height` high.
-	void place(const godot::Rect2 &rect, float line_height);
+	/// Places the table in `rect`, its lines in `rhythm`.
+	void place(const godot::Rect2 &rect, const Rhythm &rhythm);
 	void set_visible(bool visible);
 	/// Shows `table`, and answers the texts it wrote.
 	std::int64_t show(const FigureTable &table, const Styles &styles, const Colours &colours);
@@ -77,7 +85,7 @@ private:
 	std::vector<Line> lines_;
 	std::vector<draw::TextCell> headings_;
 	godot::Rect2 rect_;
-	float line_height_ = 0.0f;
+	Rhythm rhythm_;
 	std::size_t rows_ = 0;
 	bool visible_ = true;
 };

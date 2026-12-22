@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/changed_signal.h"
+#include "core/gubbins_ui_theme.h"
 #include "core/load_resource.h"
 #include "core/text.h"
 
@@ -30,6 +31,7 @@ void GubbinsHost::_bind_methods() {
 	GDVIRTUAL_BIND(_memory_pressure);
 	GDVIRTUAL_BIND(_frame_cap_ms);
 	GDVIRTUAL_BIND(_frame_cap_name);
+	GDVIRTUAL_BIND(_suite_theme);
 
 	ClassDB::bind_method(D_METHOD("colour", "role"), &GubbinsHost::colour);
 	ClassDB::bind_method(D_METHOD("show_tooltip", "text", "rect"), &GubbinsHost::show_tooltip);
@@ -40,6 +42,15 @@ void GubbinsHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("memory_pressure"), &GubbinsHost::memory_pressure);
 	ClassDB::bind_method(D_METHOD("frame_cap_ms"), &GubbinsHost::frame_cap_ms);
 	ClassDB::bind_method(D_METHOD("frame_cap_name"), &GubbinsHost::frame_cap_name);
+	ClassDB::bind_method(D_METHOD("suite_theme"), &GubbinsHost::suite_theme);
+	ClassDB::bind_method(D_METHOD("get_default_ui_theme"), &GubbinsHost::get_default_ui_theme);
+	ClassDB::bind_method(D_METHOD("set_ui_theme", "theme"), &GubbinsHost::set_ui_theme);
+	ClassDB::bind_method(D_METHOD("get_ui_theme"), &GubbinsHost::get_ui_theme);
+	ClassDB::bind_method(D_METHOD("set_use_project_theme", "use"), &GubbinsHost::set_use_project_theme);
+	ClassDB::bind_method(D_METHOD("get_use_project_theme"), &GubbinsHost::get_use_project_theme);
+	ClassDB::bind_method(D_METHOD("set_motion", "motion"), &GubbinsHost::set_motion);
+	ClassDB::bind_method(D_METHOD("get_motion"), &GubbinsHost::get_motion);
+	ClassDB::bind_method(D_METHOD("is_motion_reduced"), &GubbinsHost::is_motion_reduced);
 	ClassDB::bind_method(D_METHOD("band_of", "figure", "value", "higher_is_worse"), &GubbinsHost::band_of);
 	ClassDB::bind_method(D_METHOD("set_palette", "palette"), &GubbinsHost::set_palette);
 	ClassDB::bind_method(D_METHOD("get_palette"), &GubbinsHost::get_palette);
@@ -55,6 +66,15 @@ void GubbinsHost::_bind_methods() {
 	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::OBJECT, "budgets", godot::PROPERTY_HINT_RESOURCE_TYPE,
 						 "GubbinsBudget"),
 			"set_budgets", "get_budgets");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::OBJECT, "ui_theme", godot::PROPERTY_HINT_RESOURCE_TYPE, "Theme"),
+			"set_ui_theme", "get_ui_theme");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::BOOL, "use_project_theme"), "set_use_project_theme",
+			"get_use_project_theme");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::INT, "motion", godot::PROPERTY_HINT_ENUM, "System,Full,Reduced"),
+			"set_motion", "get_motion");
+	BIND_ENUM_CONSTANT(MOTION_SYSTEM);
+	BIND_ENUM_CONSTANT(MOTION_FULL);
+	BIND_ENUM_CONSTANT(MOTION_REDUCED);
 	ADD_SIGNAL(godot::MethodInfo("changed"));
 }
 
@@ -72,6 +92,59 @@ std::array<godot::Color, ROLE_MAX> GubbinsHost::role_colours() const {
 		colours[role] = colour(string_of(DEFAULT_PALETTE[role].role));
 	}
 	return colours;
+}
+
+godot::Ref<godot::Theme> GubbinsHost::suite_theme() const {
+	godot::Ref<godot::Theme> result;
+	if (GDVIRTUAL_CALL(_suite_theme, result)) {
+		return result;
+	}
+	if (ui_theme_.is_valid()) {
+		return ui_theme_;
+	}
+	return use_project_theme_ ? godot::Ref<godot::Theme>() : get_default_ui_theme();
+}
+
+godot::Ref<godot::Theme> GubbinsHost::get_default_ui_theme() const {
+	if (!default_ui_theme_painted_) {
+		default_ui_theme_painted_ = true;
+		default_ui_theme_ = GubbinsUiTheme::paint(load_if_exists<godot::Theme>(GubbinsUiTheme::DEFAULT_PATH),
+				godot::Ref<GubbinsHost>(const_cast<GubbinsHost *>(this)));
+		if (default_ui_theme_.is_valid()) {
+			default_ui_theme_->set_meta(GubbinsUiTheme::SHIPPED_META, true);
+		}
+	}
+	return default_ui_theme_;
+}
+
+void GubbinsHost::set_ui_theme(const godot::Ref<godot::Theme> &theme) {
+	if (theme != ui_theme_) {
+		ui_theme_ = theme;
+		notify_changed();
+	}
+}
+
+void GubbinsHost::set_use_project_theme(bool use) {
+	if (use != use_project_theme_) {
+		use_project_theme_ = use;
+		notify_changed();
+	}
+}
+
+void GubbinsHost::set_motion(Motion motion) {
+	if (motion != motion_) {
+		motion_ = motion;
+		notify_changed();
+	}
+}
+
+bool GubbinsHost::is_motion_reduced() const {
+	if (motion_ != MOTION_SYSTEM) {
+		return motion_ == MOTION_REDUCED;
+	}
+	// 1 when the system asks for less animation; 0 when it does not, -1 where it cannot say (full motion then).
+	const godot::DisplayServer *server = godot::DisplayServer::get_singleton();
+	return server != nullptr && server->accessibility_should_reduce_animation() == 1;
 }
 
 bool GubbinsHost::show_tooltip(const godot::String &text, const godot::Rect2 &rect) const {
@@ -146,6 +219,9 @@ godot::Ref<GubbinsBudget> GubbinsHost::get_budgets() const {
 }
 
 void GubbinsHost::notify_changed() {
+	// The shipped theme was painted from the colours that may have changed: it is painted again at the next ask.
+	default_ui_theme_.unref();
+	default_ui_theme_painted_ = false;
 	emit_signal("changed");
 }
 

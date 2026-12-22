@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
+#include "core/logic/clock_format.h"
 #include "core/logic/value_format.h"
 
 namespace gubbins {
@@ -43,6 +44,14 @@ inline godot::String value_text(double value, logic::ValueUnit unit, int precisi
 	std::array<char, logic::MAX_FORMATTED> text{};
 	const std::size_t length =
 			logic::format(logic::quantise(value, unit, precision), unit, precision, text.data(), text.size());
+	return godot::String::utf8(text.data(), static_cast<int64_t>(length));
+}
+
+/// `usec`, a moment of the run (`Time.get_ticks_usec`), as a clock reading (`logic::format_clock`): "0:07.4",
+/// "1:02:03.4", or "---" for a moment that has not come.
+inline godot::String clock_text(int64_t usec) {
+	std::array<char, logic::MAX_CLOCK_FORMATTED> text{};
+	const std::size_t length = logic::format_clock(usec, text.data(), text.size());
 	return godot::String::utf8(text.data(), static_cast<int64_t>(length));
 }
 

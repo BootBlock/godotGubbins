@@ -16,6 +16,7 @@ add_executable(
     test_bound_by.cpp
     test_capture_export.cpp
     test_capture_record.cpp
+    test_clock_format.cpp
     test_counter_reading.cpp
     test_cpu_share.cpp
     test_fixed_ring.cpp
@@ -23,6 +24,8 @@ add_executable(
     test_frame_split.cpp
     test_gdscript_reader.cpp
     test_gpu_engine_instances.cpp
+    test_graph_guides.cpp
+    test_graph_lag.cpp
     test_graph_scale.cpp
     test_hardware_class.cpp
     test_hitch_detector.cpp

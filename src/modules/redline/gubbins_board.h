@@ -8,7 +8,11 @@
 #include <vector>
 
 #include <godot_cpp/classes/control.hpp>
+#include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/style_box.hpp>
+#include <godot_cpp/classes/tween.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
@@ -16,6 +20,7 @@
 #include "core/default_palette.h"
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
+#include "core/draw/graph_guides.h"
 #include "core/draw/graph_strip.h"
 #include "core/draw/text_cell.h"
 #include "core/figures/figure_catalogue.h"
@@ -28,8 +33,9 @@
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "core/logic/self_time.h"
-#include "modules/redline/table_cells.h"
+#include "core/ui_theme_slot.h"
 #include "modules/redline/gubbins_pins.h"
+#include "modules/redline/table_cells.h"
 
 namespace gubbins {
 
@@ -40,6 +46,18 @@ namespace gubbins {
 ///
 /// While it is shown it holds the hitch recorder (where Capture runs and `gubbins/capture/hitches` is on) and marks each
 /// hitch it keeps on its graphs, at the hitch's frame.
+///
+/// Its type sets in the theme: labels in `font`, section headings in `heading_font` at `heading_font_size`, figures in
+/// `figure_font` (tabular figures; their units in `font`), a graph's scale in `font` with tabular figures at
+/// `small_font_size`, the constants `row_pitch`, `graph_height` and `section_gap`, and its frame, the `panel` style
+/// box. A theme without one of them leaves the board its own (`default_rhythm`, and `font` with tabular figures for
+/// figures).
+///
+/// It moves only when something changes, each change eased out (`motion`) by a tween of the board's that ends with the
+/// change: shown, it fades in and slides in from its edge; a graph whose scale changes eases to its new top. A tween's
+/// step sets one thing on the rendering server (an item's modulate or transform, a graph's instance parameter) and
+/// rebuilds nothing. Hidden, it drops every tween at its end state at once: a board that went on drawing a fade after
+/// it was hidden would have to keep working while hidden.
 ///
 /// While it is hidden, out of the tree, or its module is off, a board processes nothing, holds no probe and no
 /// sampler, polls no source and listens to no host: its only cost is its existence. Shown, each frame costs a clock
@@ -80,6 +98,13 @@ public:
 	/// A diagnostic: the canvas items it draws with now (its background, its glyph batches' layers, an item for each
 	/// piece of text a batch cannot draw, one a graph, and a subclass's own). Text that batches adds none.
 	int64_t get_draw_item_count() const;
+	/// A diagnostic: for each graph in view, how many of its newest samples it holds back and how far it has scrolled
+	/// into them since its last draw, as pairs (lag, scroll).
+	godot::PackedInt32Array get_graph_scrolls() const;
+	/// A diagnostic: whether one of its eased changes is running (none runs while it is still).
+	bool is_moving() const;
+	/// A diagnostic: the colour the value of row `row` is drawn in (its number's), or a clear colour for a row with none.
+	godot::Color get_value_colour(int64_t row) const;
 
 	/// The size of its text and spacing, as a share of the theme's.
 	void set_ui_scale(float scale);
@@ -99,6 +124,16 @@ protected:
 	static constexpr std::int32_t DRAW_GRAPHS = 1;
 	static constexpr std::int32_t DRAW_MARKERS = 2;
 
+	/// How a board spaces its rows, in its units before its scale: the theme's constants of its type, else these.
+	struct Rhythm {
+		/// The height of a row of text.
+		float row_pitch;
+		/// The height of a graph, under its label's row.
+		float graph_height;
+		/// The space above a section's heading (none above the first).
+		float section_gap;
+	};
+
 	/// One figure the board shows.
 	struct Row {
 		godot::String id;
@@ -111,6 +146,18 @@ protected:
 		draw::GraphStrip graph;
 		TableCells table;
 		logic::GraphScale scale;
+		/// A graph's guides (its grid and budget lines) for its axis's top, and their labels: the grid lines', then the
+		/// budget line's.
+		draw::GraphGuides guides;
+		std::array<draw::TextCell, draw::GraphGuides::MAX_GRID + 1> guide_labels;
+		/// A graph's axis top as drawn, which eases to `scale.top()` when that changes; the top its guides were chosen
+		/// for (the one it eases to); and the tween that eases it.
+		float shown_top = 0.0f;
+		float guides_top = 0.0f;
+		godot::Ref<godot::Tween> top_motion;
+		/// For a value that is one part of a graph of several series in its section (a part of a stacked frame): the
+		/// series' index, whose colour its swatch shows as the graph's legend; -1 for none.
+		std::int32_t swatch = -1;
 		/// The figure's budget at the tier in force, read when the board is built or its host changes.
 		double budget = 0.0;
 		/// Where it sits in its parent item, laid out by the board's subclass.
@@ -129,14 +176,46 @@ protected:
 	void set_items(const godot::PackedStringArray &ids);
 	const godot::PackedStringArray &items() const { return items_; }
 
-	/// The item the rows are made under; a board that scrolls or clips gives its own.
-	virtual godot::RID rows_parent() const { return get_canvas_item(); }
+	/// The item every item the board draws with is made under: it fades and slides the whole board as it opens.
+	const godot::RID &content_item() const { return content_.rid(); }
+	/// The item its background is drawn in, under every other: what a subclass draws under its text goes in an item
+	/// made under it (the engine draws an item's children after it, and before its later siblings).
+	const godot::RID &background_item() const { return background_.rid(); }
+	/// The item the rows are made under; a board that scrolls or clips gives its own (under `content_item`).
+	virtual godot::RID rows_parent() const { return content_.rid(); }
 	/// Lays out the rows (sets each one's `rect` and `in_view`, and moves its cells); called by `lay_out`.
 	virtual void place_rows() = 0;
 	/// Lays the board out (`place_rows`) and sends the text it moved: after a build, a resize, a restyle or a scroll.
 	void lay_out();
 	/// The canvas items a subclass draws with of its own, for `get_draw_item_count`.
 	virtual int64_t own_draw_item_count() const { return 0; }
+	/// The space inside its edge when the theme gives its type no `panel` style box.
+	virtual float default_padding() const = 0;
+	/// The spacing of its rows when the theme gives its type none.
+	virtual Rhythm default_rhythm() const = 0;
+	/// Reads what a subclass takes from the theme of its own, after the board read its own (and the host's colours).
+	virtual void read_own_theme() {}
+	/// The side it slides in from as it opens: 1 from the right, -1 from the left.
+	virtual float open_from() const { return 1.0f; }
+	/// Whether it marks the rows pinned to the overlay (a board that shows only pinned rows has no need).
+	virtual bool marks_pins() const { return false; }
+	/// Drops every eased change of the board at its end state at once: when it stops working, and before what it eases
+	/// is built again. A subclass that eases its own changes adds them, and calls this.
+	virtual void settle_motion();
+	/// Whether a subclass's own eased change runs, for `is_moving`.
+	virtual bool own_motion_running() const { return false; }
+	/// Whether `held` holds a tween that is running.
+	static bool running(const godot::Ref<godot::Tween> &held);
+	/// Whether a change repeated within `RETRIGGER_USEC` of the last (`last_usec`, which it moves on to now) is one a
+	/// user repeats so fast (a held key, a toggle hit twice) that it skips its motion.
+	static bool retriggered(std::int64_t &last_usec);
+	/// The time within which a repeated change skips its motion.
+	static constexpr std::int64_t RETRIGGER_USEC = 150'000;
+	/// The space between its edge and what it draws, at its UI scale: the left content margin of its type's `panel`
+	/// style box in the theme (one margin for every side), else `default_padding`.
+	float padding() const { return scaled(padding_); }
+	/// Scrolls each graph on by the samples taken since it was drawn: one parameter of the graphs' shared material.
+	void scroll_graphs();
 	/// Just before the board starts working: a subclass sets its items (`set_items`), so the first build is the only one.
 	virtual void on_activating() {}
 	/// After the rows are built: a subclass makes its own items.
@@ -149,36 +228,44 @@ protected:
 	/// When the pins change while the board works (and once when it is given new pins while it works).
 	virtual void on_pins_changed() {}
 
-	/// Moves a row's cells to its `rect` (label at the left, value right-aligned to the rect's right edge) and shows or
-	/// hides it; a row in view is read at once.
+	/// Moves a row's cells to its `rect` (label at the left, after its swatch; value right-aligned to the rect's right
+	/// edge; a graph under its label's row) and shows or hides it; a row in view is read at once.
 	void place_row(Row &row, bool in_view);
 	/// Reads and shows `row` now.
 	void refresh(Row &row);
 	/// Rebuilds the rows from `items()` now (when active).
 	void rebuild();
 
-	const draw::TextStyle &text_style() const { return style_; }
+	/// The board's text styles: labels, section headings, and figures.
+	const draw::TextStyle &label_style() const { return label_style_; }
+	const draw::TextStyle &figure_style() const { return figure_style_; }
 	const godot::Color &colour(PaletteRole role) const { return colours_[role]; }
 	float scaled(float units) const { return units * ui_scale_; }
-	/// The height of one line of text in the board's style.
-	float line_height() const { return line_height_; }
-	/// The height `row` takes: a line, and a graph's own height at `graph_share` of its figure's.
-	float row_height(const Row &row, float graph_share = 1.0f) const {
-		switch (row.kind()) {
-			case FigureKind::GRAPH:
-				return line_height_ + scaled(row.figure->height * graph_share);
-			case FigureKind::TABLE:
-				return line_height_ * static_cast<float>(row.figure->table_lines);
-			default:
-				return line_height_;
-		}
-	}
+	/// A font size of the theme at the board's scale.
+	std::int32_t scaled_size(std::int32_t size) const;
+	/// The theme's font `name` for the board's type, or `fallback` where the theme has none.
+	godot::Ref<godot::Font> font_or(const godot::StringName &name, const godot::Ref<godot::Font> &fallback) const;
+	/// The theme's constant `name` for the board's type at its scale, or `fallback` (in units) where the theme has none.
+	float constant_or(const godot::StringName &name, float fallback) const;
+	/// The theme's font size `name` for the board's type, or `fallback` where the theme has none.
+	std::int32_t font_size_or(const godot::StringName &name, std::int32_t fallback) const;
+	/// The height of a row of text, at the board's scale.
+	float row_pitch() const { return row_pitch_; }
+	/// From the top of a row to the top of its text, so a line of `style` sits centred in the row.
+	float text_inset(const draw::TextStyle &style) const;
+	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
+	float space_above(const Row &row, bool first) const;
+	/// The height `row` takes: a row's pitch, and as many as a table has lines; a heading's line and the space under it;
+	/// or a label's row, its graph and the space under that.
+	float row_height(const Row &row) const;
+	/// Where `row`'s graph is drawn, in the rows' parent's coordinates: under its label's row, as wide as the row.
+	godot::Rect2 graph_rect(const Row &row) const;
 	/// Draws the board's background over `size`, or none when not `shown`.
 	void draw_background(const godot::Vector2 &size, bool shown);
 	/// Sizes the board to `size` from its own layout (a board that fits its rows), without laying it out again for the
 	/// resize that causes.
 	void resize_to(const godot::Vector2 &size);
-	/// The widest label of the rows built.
+	/// The widest label of the rows built, with its swatch.
 	float widest_label() const;
 	/// The width a value takes at most, in the board's style.
 	float value_width() const { return value_width_; }
@@ -190,6 +277,8 @@ protected:
 	const godot::Ref<GubbinsHost> &host() const { return host_; }
 	/// Counts a text a subclass shaped of its own.
 	void count_text_write() { ++text_writes_; }
+	/// Draws the rows' swatches and, where the board marks them, the pins: after a lay out, and when the pins change.
+	void draw_row_marks();
 	/// The glyph batch for a subclass's own text, under the board's own item (unclipped, unscrolled).
 	draw::GlyphBatch &own_text() { return own_text_; }
 	/// The tooltip of the hitch marked on `row`'s graph at `position` (in the rows' parent's coordinates), within a few
@@ -217,6 +306,14 @@ private:
 	void update_activity(bool leaving = false);
 	void build();
 	void read_host();
+	/// Reads the theme's fonts, sizes, constants and frame for the board's type, at its scale: at the first build, and
+	/// after its theme, its host or its scale changed (so a build for new rows alone shapes nothing again).
+	void read_theme();
+	/// `font` with tabular figures, made once a font: the figure font for a theme that gives none, and the font of a
+	/// graph's scale.
+	godot::Ref<godot::Font> tabular(const godot::Ref<godot::Font> &font);
+	/// Gives each value that is a part of a graph of several series in its section that series' swatch.
+	void assign_swatches();
 	/// Holds what the rows read (`FigureHold`), the render time measured on the board's own viewport.
 	void hold_figures();
 	void on_host_changed();
@@ -224,11 +321,29 @@ private:
 	void refresh_value(Row &row, const FigureContext &context);
 	/// Shows a text row's text (a family's verdict, such as "Bound by"), right-aligned in its row.
 	void refresh_text(Row &row);
-	/// The colour of a value in `band`, or that of `fallback` in none.
-	const godot::Color &band_colour(logic::Band band, PaletteRole fallback) const;
+	/// The colour a value in `band` is drawn in: `text`, unless it is past its budget's warning share (`warning`) or its
+	/// budget (`bad`). A value within its budget is no news, so it takes no colour of its own.
+	const godot::Color &band_colour(logic::Band band) const;
 	void refresh_graph(Row &row);
 	/// Shows a table row's table, as its family's feed keeps it.
 	void refresh_table(Row &row);
+	/// Chooses `row`'s guides for its axis's top and sends them to its graph.
+	void update_guides(Row &row);
+	/// Eases `row`'s graph to its axis's new top, or sets it at once where it has none yet or motion is off.
+	void ease_top(Row &row);
+	/// Draws `row`'s graph at the axis top `top` and moves its guides' labels to their lines.
+	void show_top(Row &row, float top);
+	/// A step of a graph's top easing: `top`, for the row at `index`.
+	void step_top(double top, int64_t index);
+	/// Writes and places `row`'s guide labels for its axis top as drawn: each just above its line at the graph's right
+	/// edge (below it where the line is at the top), and hidden while its line is outside the graph.
+	void place_guides(Row &row);
+	/// Fades in and slides the board in from its edge as it starts working, unless it was shown or hidden a moment
+	/// ago, or opens in a window of its own (which the system animates).
+	void play_open();
+	/// The open's steps: the content's alpha, and its offset from its place.
+	void step_open_fade(double alpha);
+	void step_open_slide(double offset);
 	/// Writes the hitches the recorder keeps that `row`'s graph holds into its marks and `mark_ago_`.
 	void mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held);
 	/// Holds the hitch recorder while the board works, or lets it go.
@@ -238,6 +353,8 @@ private:
 
 	godot::PackedStringArray items_;
 	// The batches and the graph material outlive the rows (and a subclass's cells) that write into them.
+	/// Under the board's own item, and over every other item the board makes.
+	draw::CanvasItem content_;
 	draw::GlyphBatch rows_text_;
 	draw::GlyphBatch own_text_;
 	draw::GraphMaterial graphs_;
@@ -248,6 +365,8 @@ private:
 	mutable godot::Ref<GubbinsPins> pins_;
 	/// Under every other item the board makes.
 	draw::CanvasItem background_;
+	/// The rows' swatches and pin marks, over the rows' text.
+	draw::CanvasItem row_marks_;
 	/// What its rows read, held while it works.
 	FigureHold hold_;
 	/// The hitch recorder, while the board works and the project lets it hold one (else null).
@@ -255,14 +374,33 @@ private:
 	/// The marks of the graph being drawn, by how far before its newest sample each lies.
 	std::vector<std::uint32_t> mark_ago_;
 	std::int64_t catalogue_revision_ = -1;
+	/// The rows that are graphs, which scroll each frame.
+	std::vector<std::uint32_t> graph_rows_;
 
-	draw::TextStyle style_;
+	draw::TextStyle label_style_;
+	draw::TextStyle heading_style_;
+	draw::TextStyle figure_style_;
+	/// A graph's guide labels: the labels' font at the small size, with tabular figures.
+	draw::TextStyle scale_style_;
+	/// The font `tabular` last made a tabular one of, and that one.
+	godot::Ref<godot::Font> tabular_base_;
+	godot::Ref<godot::Font> tabular_font_;
 	std::array<godot::Color, ROLE_MAX> colours_{};
 	double warning_share_ = GubbinsBudget::DEFAULT_WARNING_SHARE;
 	float ui_scale_ = 1.0f;
-	float line_height_ = 0.0f;
+	float row_pitch_ = 0.0f;
+	float graph_height_ = 0.0f;
+	float section_gap_ = 0.0f;
+	/// Its type's `panel` style box in the theme, which draws its background (null: a flat background).
+	godot::Ref<godot::StyleBox> frame_;
+	float padding_ = 0.0f;
 	float value_width_ = 0.0f;
 	float widest_text_ = 0.0f;
+
+	/// The open's tweens, and when the board last started or stopped working.
+	godot::Ref<godot::Tween> open_fade_;
+	godot::Ref<godot::Tween> open_slide_;
+	std::int64_t last_toggle_usec_ = 0;
 
 	logic::SelfTime self_time_;
 	std::int64_t last_self_usec_ = 0;
@@ -272,9 +410,15 @@ private:
 	bool built_ = false;
 	// Set while `resize_to` resizes the board, so its own resize does not lay it out a second time.
 	bool resizing_self_ = false;
+	// The suite's theme it wears, unless the game gave it one.
+	UiThemeSlot theme_;
+	// Set while it gives itself the host's theme, so the theme change that makes does not build it a second time.
+	bool theming_self_ = false;
 	// Set when a text row grew past the column, so the board lays out again at the end of the frame.
 	bool relayout_ = false;
 	bool dirty_ = true;
+	// Set when the theme, the host or the scale changed, so the next build reads the theme again.
+	bool restyle_ = true;
 };
 
 } // namespace gubbins

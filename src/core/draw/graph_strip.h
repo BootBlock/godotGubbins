@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -13,51 +15,63 @@
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "core/draw/canvas_item.h"
+#include "core/draw/graph_guides.h"
+#include "core/draw/graph_lag.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/fixed_ring.h"
 
 namespace gubbins::draw {
 
-/// The colours a graph is drawn in: one a series, the area under a lone line, the budget line, the grid, and the
-/// marker at a marked sample.
-struct GraphColours {
+/// How a view's graphs look: a colour a series, the area under a lone line (its alpha at the line, fading to none at
+/// the base), the budget line, the grid, and the band behind a marked sample; and the view's scale, which sizes the
+/// lines, the dashes and the latest value's dot.
+struct GraphLook {
 	static constexpr std::size_t MAX_SERIES = 3;
 	std::array<godot::Color, MAX_SERIES> series{};
 	godot::Color fill;
 	godot::Color budget;
 	godot::Color grid;
-	godot::Color background;
 	godot::Color marker;
+	float scale = 1.0f;
 
-	bool operator==(const GraphColours &other) const = default;
+	bool operator==(const GraphLook &other) const = default;
 };
 
-/// What a graph draws: its series (rings of samples, oldest first, NaN a gap), stacked or as lines, against a top value
-/// and a budget line, and a marker at each marked sample (a hitch's frame, say).
+/// What a graph draws at each draw: its series (rings of samples, oldest first, NaN a gap), stacked or as lines, and a
+/// marker at each marked sample. Its axis and guides change far less often, and are set on their own
+/// (`GraphStrip::set_top`, `GraphStrip::set_guides`).
 struct GraphFrame {
-	std::array<const logic::FixedRing *, GraphColours::MAX_SERIES> series{};
+	std::array<const logic::FixedRing *, GraphLook::MAX_SERIES> series{};
 	std::size_t series_count = 0;
 	bool stacked = false;
-	float top = 1.0f;
-	/// The budget line's value, or NaN for none.
-	float budget = 0.0f;
-	/// The value between two grid lines, or 0 for none.
-	float grid_step = 0.0f;
 	/// The samples marked, each by how many samples before the newest it is (0 the newest); one past what the graph
 	/// holds is not drawn.
 	std::span<const std::uint32_t> marks;
+	/// How many samples the series had taken when these were read (the sampler's frame count), so the graph can
+	/// scroll on by one each frame until it is drawn again.
+	std::int64_t newest = 0;
+	/// Whether the graph scrolls on between its draws (full motion), or steps once a draw (reduced motion: no lag).
+	bool smooth = true;
 };
+
+/// The first sample the pixel column `column` of a graph `width_px` wide reads, of the `shown` samples it spreads
+/// across its width, `shift` of its held-back samples in: as the graph's shader reads them, so a hit test finds the
+/// sample under the pointer that the graph draws there.
+inline std::int32_t first_sample_of_column(float column, float width_px, std::int32_t shown, std::int32_t shift) {
+	const float per_px = static_cast<float>(shown) / std::max(width_px, 1.0f);
+	return static_cast<std::int32_t>(std::floor(column * per_px)) + shift;
+}
 
 /// The one material every graph of a view draws with, so the engine draws them in one batch: the samples of every
 /// graph in one float texture array (a layer a graph, a row a series and a last row of its marks, a texel a sample) and
-/// the view's graph colours.
-/// A graph's own values (its layer, series, scale and size) are instance parameters of its item.
+/// the view's graph look.
+/// A graph's own values (its layer, series, axis, guides and size) are instance parameters of its item.
 class GraphMaterial {
 public:
 	/// The samples a graph holds: the sampler's history.
 	static constexpr std::int32_t SAMPLES = static_cast<std::int32_t>(GubbinsSampler::HISTORY_FRAMES);
 	/// The row of a layer its marks are in (1 at a marked sample, else 0), after the series'.
-	static constexpr std::int32_t MARK_ROW = static_cast<std::int32_t>(GraphColours::MAX_SERIES);
+	static constexpr std::int32_t MARK_ROW = static_cast<std::int32_t>(GraphLook::MAX_SERIES);
 
 	GraphMaterial() = default;
 	~GraphMaterial();
@@ -68,8 +82,8 @@ public:
 	/// Holds a layer of samples for each of `count` graphs: a new texture array only when the count changed, none for
 	/// 0. The material is made with the first layer.
 	void set_layers(std::size_t count);
-	/// Draws every graph in `colours` (sent only when they changed).
-	void set_colours(const GraphColours &colours);
+	/// Draws every graph with `look` (sent only when it changed).
+	void set_look(const GraphLook &look);
 
 	const godot::RID &rid() const { return material_; }
 	/// The samples of `layer`, to write before `upload`.
@@ -77,21 +91,38 @@ public:
 	/// Sends the samples of `layer`, and only them.
 	void upload(std::uint32_t layer);
 
+	/// Moves every graph of the view on to `newest` samples taken: one material parameter for the view whatever its
+	/// graphs, sent only when it changed, and each graph's shader scrolls by the samples taken since its own draw.
+	/// Answers true when the material starts a new epoch (a count relative to the old one would pass 2^30, or the
+	/// count went back): each graph then sends its draw's count again (`GraphStrip::resend_drawn`).
+	bool set_newest(std::int64_t newest);
+	std::int64_t newest() const { return newest_; }
+	/// A sample count as the shader holds it: relative to the material's epoch, so it fits a 32-bit int.
+	std::int64_t relative(std::int64_t count) const { return count - epoch_; }
+
 private:
-	void send_colours();
+	void send_look();
+	void send_newest();
 
 	godot::RID material_;
 	godot::RID texture_;
 	std::vector<godot::Ref<godot::Image>> layers_;
-	GraphColours colours_{};
-	bool colours_sent_ = false;
+	GraphLook look_{};
+	bool look_sent_ = false;
+	std::int64_t newest_ = 0;
+	std::int64_t epoch_ = 0;
+	std::int64_t newest_sent_ = -1;
 };
 
 /// A graph in one canvas item of its own, redrawn only when its view asks (at the graph's rate, while it is shown).
 ///
 /// It writes the samples into its layer of the view's `GraphMaterial` and draws one untextured rect whose shader draws
-/// the lines, the stacked areas, the budget and the grid, so the CPU cost is a copy of the samples whatever the
-/// graph's size, and every graph of the view shares one material and is drawn in one batch.
+/// everything else: each series as a 1.5 pixel anti-aliased line over an area that fades from the fill colour at the
+/// line to nothing at the base (or stacked as translucent bands, each with a solid top edge and a pixel's gap above the
+/// band below), the least and the most sample of each pixel column (never smoothed: a spike is what a reader looks
+/// for), a dot at the newest value, the grid lines, the dashed budget line, and a band behind each marked sample. The
+/// CPU cost is a copy of the samples whatever the graph's size, and every graph of the view shares one material and is
+/// drawn in one batch.
 class GraphStrip {
 public:
 	/// Makes the graph's item under `parent`, at `draw_index` among its siblings, drawn with `material` from its
@@ -102,28 +133,57 @@ public:
 	void set_size(const godot::Vector2 &size) { size_ = size; }
 	const godot::Vector2 &size() const { return size_; }
 	void move_to(const godot::Vector2 &position) { item_.move_to(position); }
-	void set_visible(bool visible) { item_.set_visible(visible); }
+	void set_visible(bool visible) {
+		if (visible && !visible_) {
+			restart();
+		}
+		visible_ = visible;
+		item_.set_visible(visible);
+	}
+	/// Forgets when it was last drawn, so the samples taken while it was hidden or idle do not grow its lag.
+	void restart() {
+		drawn_newest_ = 0;
+		lag_.reset();
+	}
 	bool exists() const { return item_.exists(); }
 
 	/// Draws `frame`.
 	void draw(const GraphFrame &frame);
+	/// Sets the value at the top of its axis (one instance parameter, sent only when it changed), which a view may ease
+	/// from one top to the next.
+	void set_top(float top);
+	/// Sets its grid and budget lines (one instance parameter each, sent only when it changed).
+	void set_guides(const GraphGuides &guides);
+	/// Sends the samples taken at its last draw again, relative to its material's new epoch.
+	void resend_drawn();
+	/// How many of the newest samples it holds back. The graph shows its samples `lag` behind the newest, so it has
+	/// samples to scroll into, one a frame, until its next draw; a draw that comes later than that holds it at the
+	/// newest. Its shader scrolls it by its material's newest count (`GraphMaterial::set_newest`): nothing is
+	/// uploaded or recorded again between draws, and nothing is sent for the graph alone.
+	std::int32_t lag() const { return lag_.lag(); }
+	/// How far it has scrolled into the held-back samples since its last draw, as its shader draws it.
+	std::int32_t scroll() const;
 
 private:
 	CanvasItem item_;
 	GraphMaterial *material_ = nullptr;
 	std::uint32_t layer_ = 0;
 	godot::Vector2 size_;
-	// The instance parameters and the item's rect as last sent, so a draw sends only what changed.
-	struct ShownParams {
-		int64_t series_count = 0;
-		bool stacked = false;
-		float top = 0.0f;
-		float budget = 0.0f;
-		float grid_step = 0.0f;
-		godot::Vector2 size;
-		bool set = false;
-	};
-	ShownParams shown_{};
+	// The instance parameters and the item's rect as last sent, so each sends only when it changed; each starts at a
+	// value no graph sends.
+	std::int64_t shown_series_count_ = -1;
+	std::int8_t shown_stacked_ = -1;
+	godot::Vector2 shown_size_{ -1.0f, -1.0f };
+	float shown_top_ = -1.0f;
+	GraphGuides shown_guides_{};
+	bool guides_sent_ = false;
+	/// Whether it has been drawn since it was made: only then does it scroll.
+	bool drawn_ = false;
+	/// The samples taken when it was last drawn; its lag; and the lag as last sent.
+	std::int64_t drawn_newest_ = 0;
+	GraphLag lag_{ GraphMaterial::SAMPLES / 4 };
+	std::int32_t sent_lag_ = 0;
+	bool visible_ = true;
 };
 
 } // namespace gubbins::draw

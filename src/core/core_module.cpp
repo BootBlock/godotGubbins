@@ -14,6 +14,7 @@
 #include "core/gubbins_run_stats.h"
 #include "core/gubbins_sampler.h"
 #include "core/gubbins_source.h"
+#include "core/gubbins_ui_theme.h"
 #include "core/module_definition.h"
 
 namespace {
@@ -29,6 +30,7 @@ void register_core_classes() {
 	GDREGISTER_CLASS(gubbins::GubbinsProbes);
 	GDREGISTER_CLASS(gubbins::GubbinsPalette);
 	GDREGISTER_CLASS(gubbins::GubbinsBudget);
+	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsUiTheme);
 	GDREGISTER_CLASS(gubbins::GubbinsHost);
 	GDREGISTER_CLASS(gubbins::GubbinsRowSpec);
 	GDREGISTER_CLASS(gubbins::GubbinsSource);

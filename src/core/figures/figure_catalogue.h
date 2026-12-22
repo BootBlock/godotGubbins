@@ -115,8 +115,6 @@ struct Figure {
 	/// A graph's series, one bit a `GubbinsSampler::Part`, and how it draws them.
 	std::uint32_t series = 0;
 	GraphStyle style = GraphStyle::LINE;
-	/// A graph's height, in the view's units before its scale.
-	float height = 0.0f;
 
 	/// A table's lines, its headings' and its note's among them, and its columns of values.
 	std::int32_t table_lines = 0;

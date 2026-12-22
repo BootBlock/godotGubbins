@@ -239,7 +239,7 @@ link opens in the system's browser) and how the fix is verified. A rule whose gu
 installed says so.
 
 **Rewrite advice.** While the [advisor](advisor.md) runs, a finding whose hot path it has measured has
-a second action, **Copy rewrite prompt** (`copy_rewrite_prompt(finding)`). It takes the same way
+a second action on a line of its own, **Copy rewrite prompt** (`copy_rewrite_prompt(finding)`). It takes the same way
 through the preview. The selected finding shows the advice above its guidance: what is recommended
 first, with its strength, hot path and expected gain; then what to do before it; then why the other
 rewrites were not chosen; then what the advice rests on. While the hot paths are being measured, or
@@ -251,7 +251,7 @@ first time it is shown, and keeps it. Either way the view holds it (`acquire`) o
 shown, as a board holds what it shows, so a hidden view keeps no diagnosis working.
 
 **Built from standard controls.** The view is buttons, labels and scroll containers, so it is
-clickable, scrollable, reachable by keyboard and styled by the game's theme. The colours it sets
+clickable, scrollable, reachable by keyboard and themed ([theme](theme.md)). The colours it sets
 itself are the host's palette roles (`text`, `text_muted`, `accent`, `background`, and `good`,
 `warning` and `bad` for states and severities; `show_background` off leaves the background to the
 window); its tooltips go through the host's `show_tooltip` (Godot's own where the host shows none);

@@ -67,14 +67,14 @@ void TableCells::create(draw::GlyphBatch &batch, std::size_t lines, std::size_t 
 	rows_ = 0;
 }
 
-void TableCells::place(const godot::Rect2 &rect, float line_height) {
+void TableCells::place(const godot::Rect2 &rect, const Rhythm &rhythm) {
 	rect_ = rect;
-	line_height_ = line_height;
+	rhythm_ = rhythm;
 	for (std::size_t index = 0; index < lines_.size(); ++index) {
-		const godot::Vector2 at = rect.position + godot::Vector2(0.0f, line_height * static_cast<float>(index));
-		lines_[index].name.move_to(at);
+		const godot::Vector2 at = rect.position + godot::Vector2(0.0f, rhythm.pitch * static_cast<float>(index));
+		lines_[index].name.move_to(at + godot::Vector2(0.0f, rhythm.text_inset));
 		for (draw::TextCell &value : lines_[index].values) {
-			value.move_to(at);
+			value.move_to(at + godot::Vector2(0.0f, rhythm.value_inset));
 		}
 	}
 }
@@ -122,7 +122,8 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 	for (std::size_t index = 0; index < columns; ++index) {
 		draw::TextCell &heading = headings_[index];
 		written += heading.show_text(table.columns[index].heading, colours.heading, styles.text) ? 1 : 0;
-		heading.move_to(rect_.position + godot::Vector2(std::max(0.0f, right_of(index) - heading.width()), 0.0f));
+		heading.move_to(rect_.position +
+				godot::Vector2(std::max(0.0f, right_of(index) - heading.width()), rhythm_.text_inset));
 	}
 
 	// The last line is always the note's, so a full table still has room for it.
@@ -135,8 +136,7 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 		for (std::size_t value = 0; value < columns; ++value) {
 			const FigureTable::Column &shown = table.columns[value];
 			written += line.values[value].show_value(row.values[value], shown.unit, shown.precision, colours.value,
-							   styles.values,
-							   right_of(value)) ?
+							   colours.unit, styles.values, right_of(value)) ?
 					1 :
 					0;
 		}
@@ -152,10 +152,10 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 }
 
 std::int64_t TableCells::line_at(float y) const {
-	if (line_height_ <= 0.0f || y < rect_.position.y) {
+	if (rhythm_.pitch <= 0.0f || y < rect_.position.y) {
 		return -1;
 	}
-	const auto line = static_cast<std::size_t>(std::floor((y - rect_.position.y) / line_height_));
+	const auto line = static_cast<std::size_t>(std::floor((y - rect_.position.y) / rhythm_.pitch));
 	return line >= 1 && line < lines_.size() && lines_[line].used ? static_cast<std::int64_t>(line) : -1;
 }
 
