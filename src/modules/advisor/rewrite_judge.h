@@ -32,6 +32,8 @@ struct HotPathReading {
 	/// read (`advisor::unread_text`).
 	std::string source_lines;
 	std::string unread;
+	/// What its scope notes there.
+	advisor::ScopeNotes notes;
 	/// The other metrics known, by id: any of `hot.*`, and any that stands in for a mark or a host's budget.
 	std::vector<std::pair<std::string, double>> figures;
 	/// Where its figures and its marks come from.

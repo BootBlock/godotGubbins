@@ -9,7 +9,8 @@
 ## path of another script's code given up as the engine's; a compute shader advised for a renderer that cannot run one;
 ## a scope around another, or a worker's, taken for the hot path; lines counted in the file but cut from the running
 ## script; a script that the game never loaded, loaded for the advice or taken for the running one; a hot path called not
-## worth it whose source was not read; one of two scopes of one name taken for the other; and the switched-off module,
+## worth it whose source was not read; one of two scopes of one name taken for the other, or two ways to begin one scope
+## taken for two; a note asked for that the script gives; and the switched-off module,
 ## which must install and do nothing.
 ## Run with `-- --advisor-off` (and `gubbins/modules/advisor/enabled=false` in override.cfg) to check the switched-off
 ## module instead; with `-- --diagnose-off` or `-- --guide-off` the advisor is off too (it needs both).
@@ -266,6 +267,18 @@ func _check_no_source(checks: Checks) -> void:
 	checks.expect(either.get_first_line() == 0 and either.get_strength() == GubbinsAdvice.STRENGTH_NOT_KNOWN and
 			Array(either.get_sources()).any(func(line: String) -> bool: return line.contains("at 2 places")),
 			"of two scopes of one name neither is read for the other (%s)" % either.get_sources())
+	# Two branches that begin one scope, with one end: one place, and one hot path.
+	var branches := GDScript.new()
+	branches.source_code = "extends RefCounted\n\n\nfunc one(node: Node3D) -> void:\n\tif node != null:\n" + \
+			"\t\tGubbinsScope.begin_for(&\"a.path\", node)\n\telse:\n\t\tGubbinsScope.begin(&\"a.path\")\n" + \
+			"\tstr(1)\n\tGubbinsScope.end()\n"
+	var shared := advisor.advise_figures(&"a.path", figures, branches)
+	checks.expect(shared.get_first_line() == 6 and shared.get_last_line() == 10,
+			"two ways to begin one scope are one place, which is read (%s)" % shared.get_sources())
+	# The object is noted, so only the result is asked for.
+	checks.expect(shared.get_strength() == GubbinsAdvice.STRENGTH_NOT_KNOWN and
+			shared.get_why().contains("GubbinsScope.end_with") and not shared.get_why().contains("begin_for"),
+			"the advice asks only for the notes that the script does not give (%s)" % shared.get_why())
 
 
 ## A renderer with no RenderingDevice cannot run a compute shader.

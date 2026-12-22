@@ -76,13 +76,6 @@ std::string area_of(const GubbinsFinding &finding) {
 	return rule.is_valid() ? utf8_of(godot::String(rule->get_area())) : std::string();
 }
 
-/// How often `read` begins a scope of that name.
-std::size_t times_begun(const advisor::StaticRead &read, const std::string &name) {
-	const std::span<const advisor::ScopeSite> scopes = read.scopes();
-	return static_cast<std::size_t>(std::count_if(
-			scopes.begin(), scopes.end(), [&name](const advisor::ScopeSite &scope) { return scope.name == name; }));
-}
-
 /// Says in `reading` that `count` places begin its scope, so that none of them is read as the one measured.
 void leave_unread(HotPathReading &reading, std::size_t count) {
 	reading.sources.push_back({ "The scripts begin the scope {name} at {count} places, and its figures are of all of them. "
@@ -91,20 +84,28 @@ void leave_unread(HotPathReading &reading, std::size_t count) {
 }
 
 /// Reads the hot path that `reading` names from the script at `path`: its lines, its marks and what they call unread,
-/// from `read`, and its text from `source`, which `read` is the reading of. The script must begin a scope of that name
-/// once: with none or more, nothing is read, and more are said.
+/// from `read`, and its text from `source`, which `read` is the reading of. The script must run a scope of that name at
+/// one place: with none or more, nothing is read, and more are said.
 void read_path(HotPathReading &reading, const std::string &path, const std::string &source,
 		const advisor::StaticRead &read) {
-	const std::size_t times = times_begun(read, reading.name);
+	const std::size_t times = read.places_of(reading.name);
 	if (times != 1) {
 		if (times > 1) {
 			leave_unread(reading, times);
 		}
 		return;
 	}
+	// The first of the ways to begin it holds the lines of the others.
 	const std::span<const advisor::ScopeSite> scopes = read.scopes();
 	const auto site = std::find_if(scopes.begin(), scopes.end(),
 			[&reading](const advisor::ScopeSite &scope) { return scope.name == reading.name; });
+	for (const advisor::ScopeSite &scope : scopes) {
+		if (scope.name == reading.name) {
+			reading.notes.subject = reading.notes.subject || !scope.subject.empty();
+			reading.notes.elements = reading.notes.elements || scope.notes_elements;
+			reading.notes.result = reading.notes.result || scope.notes_result;
+		}
+	}
 	reading.script_path = path;
 	reading.lines = site->lines;
 	const auto scope = static_cast<std::size_t>(site - scopes.begin());
@@ -430,7 +431,7 @@ void GubbinsAdvisor::read_source(HotPathReading &reading, const std::vector<Scop
 			continue;
 		}
 		ScriptReading used = reading_at(place, utf8_of(script->get_source_code()));
-		if (const std::size_t times = times_begun(*used.read, reading.name); times > 0) {
+		if (const std::size_t times = used.read->places_of(reading.name); times > 0) {
 			begun += times;
 			in_use.push_back(std::move(used));
 		}
@@ -449,7 +450,11 @@ void GubbinsAdvisor::read_source(HotPathReading &reading, const std::vector<Scop
 		return;
 	}
 	if (on_disk.size() > 1) {
-		leave_unread(reading, on_disk.size());
+		std::size_t on_files = 0;
+		for (const ScopePlace *place : on_disk) {
+			on_files += place->read->places_of(reading.name);
+		}
+		leave_unread(reading, on_files);
 		return;
 	}
 	if (on_disk.size() == 1) {
