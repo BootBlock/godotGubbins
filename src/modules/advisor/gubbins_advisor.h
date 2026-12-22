@@ -82,7 +82,7 @@ public:
 	bool is_working() const { return phase_ != Phase::IDLE; }
 
 	/// The advice on the hot path of the cost scope `hot_path`, by `figures` alone (a metric id to a number: `hot.ms`,
-	/// `static.pixel_loop`, `budget.process_ms`), measuring nothing. With `script`, the marks of its source around that
+	/// `static.nested_same`, `budget.process_ms`), measuring nothing. With `script`, the marks of its source around that
 	/// scope stand for each `static.*` figure not given. Null while the module is off.
 	godot::Ref<GubbinsAdvice> advise_figures(const godot::StringName &hot_path, const godot::Dictionary &figures,
 			const godot::Ref<godot::Script> &script);

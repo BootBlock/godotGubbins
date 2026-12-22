@@ -112,7 +112,7 @@ public:
 	godot::String get_gain() const;
 	/// What it rests on, and what it could not read.
 	godot::PackedStringArray get_sources() const;
-	/// Each metric it was judged over, by id (`hot.unseen`, `static.pixel_loop`); NAN where it is not measured.
+	/// Each metric it was judged over, by id (`hot.unseen`, `static.nested_same`); NAN where it is not measured.
 	godot::Dictionary get_figures() const;
 
 	/// All of it as plain data, as an evidence bundle writes it: an unmeasured value is null.

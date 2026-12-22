@@ -197,7 +197,8 @@ TEST_CASE("the core pack says what ruled C++ out") {
 	CHECK(lost_reason(rules, script, Target::NATIVE_CPP).starts_with("Too little of it"));
 	const Verdict engine = judge("engine_bound", "bodies.sync", { { "hot.ms", 6 }, { "hot.elements", 256 } });
 	CHECK(engine.why.english() ==
-			"75.0 % of its operations are engine calls, which take the same time from any language.");
+			"75.0 % of its operations are engine calls, which take the same time from any language. "
+			"Where the engine takes a whole array in one call, use that call instead: this was not checked.");
 	CHECK(lost_reason(rules, engine, Target::NATIVE_CPP) == engine.why.english());
 
 	// A path that costs a twentieth of its budget is not worth a port, whatever its shape. What the port is advised for

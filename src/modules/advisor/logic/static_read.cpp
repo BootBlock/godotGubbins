@@ -86,9 +86,6 @@ constexpr std::array<std::string_view, 12> SINGLE_METHODS{ "append", "back", "fr
 constexpr std::array<std::string_view, 9> ELEMENT_DISPATCHES{ "all", "any", "bsearch_custom", "filter", "find_custom",
 	"map", "reduce", "rfind_custom", "sort_custom" };
 
-/// The words that stand for no variable, though the reader takes them for names.
-constexpr std::array<std::string_view, 5> NO_VARIABLES{ "self", "super", "true", "false", "null" };
-
 /// The names of the numbers that the language has.
 constexpr std::array<std::string_view, 4> NUMBER_NAMES{ "INF", "NAN", "PI", "TAU" };
 

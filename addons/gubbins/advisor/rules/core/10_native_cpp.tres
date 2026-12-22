@@ -2,7 +2,7 @@
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
 when = "static.engine_call_share >= 60 and static.unread_calls == 0"
-reason = "{static.engine_call_share} of its operations are engine calls, which take the same time from any language."
+reason = "{static.engine_call_share} of its operations are engine calls, which take the same time from any language. Where the engine takes a whole array in one call, use that call instead: this was not checked."
 engine_bound = true
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]

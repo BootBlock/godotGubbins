@@ -6,7 +6,7 @@ reason = "The calls are look-ups of nodes: keep the nodes instead."
 
 [sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]
 when = "static.engine_call_share >= 60"
-reason = "The engine calls are the work itself."
+reason = "The engine calls are the work itself. Where the engine takes a whole array in one call, use that call instead: this was not checked."
 
 [resource]
 id = "REWRITE-SCRIPT-FEWER-ENGINE-CALLS"
