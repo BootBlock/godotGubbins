@@ -267,7 +267,7 @@ func _check_no_source(checks: Checks) -> void:
 			"\t\tGubbinsScope.begin_for(&\"a.path\", node)\n\telse:\n\t\tGubbinsScope.begin(&\"a.path\")\n" + \
 			"\tstr(1)\n\tGubbinsScope.end()\n"
 	var shared := advisor.advise_figures(&"a.path", figures, branches)
-	checks.expect(shared.get_first_line() == 6 and shared.get_last_line() == 10,
+	checks.expect(Array(shared.get_sources()).any(func(line: String) -> bool: return line.contains("lines 6 to 10")),
 			"two ways to begin one scope are one place, which is read (%s)" % shared.get_sources())
 	# The object is noted, so only the result is asked for.
 	checks.expect(shared.get_strength() == GubbinsAdvice.STRENGTH_NOT_KNOWN and
