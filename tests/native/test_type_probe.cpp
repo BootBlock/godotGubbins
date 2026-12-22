@@ -88,6 +88,7 @@ TEST_CASE("an operand that a line before its statement cannot hold is not asked 
 	CHECK_FALSE(takes("\tfor bee in bee:\n\t\tpass\n", "bee", 0));
 	CHECK_FALSE(takes("\tmatch ant:\n\t\tcow:\n\t\t\tpass\n", "cow"));
 	CHECK_FALSE(takes("\tvar run := func(x):\n\t\treturn x\n", "x", 2));
+	CHECK_FALSE(takes("\tif any(func(x):\n\t\treturn x\n\t):\n\t\tpass\n", "x", 2));
 	CHECK_FALSE(takes("\tvar run := func(x): return x\n", "x", 2));
 	CHECK_FALSE(takes("\trun(func(x):\n\t\treturn x\n\t, ant)\n", "ant"));
 	CHECK_FALSE(takes("\treturn await ant\n", "await"));

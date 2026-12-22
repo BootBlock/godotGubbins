@@ -479,6 +479,34 @@ std::uint32_t statement_head(const std::vector<Token> &tokens, const Statement &
 	return after_annotations(tokens, statement.first, statement.end);
 }
 
+bool opens_lambda(const std::vector<Token> &tokens, const Statement &statement) {
+	if (!statement.opens_block) {
+		return false;
+	}
+	std::uint32_t at = statement.first;
+	if (!statement.continuation) {
+		// The `func` that a function starts with is no lambda's.
+		at = statement_head(tokens, statement);
+		at += at < statement.end && tokens[at].is("static") ? 1U : 0U;
+		at += at < statement.end && tokens[at].is("func") ? 1U : 0U;
+	}
+	// From the end, so that a `:` at the depth of the last one is found before the `func` it belongs to.
+	std::uint32_t depth = 0;
+	for (std::uint32_t before = statement.end - 1; before > at; --before) {
+		const Token &token = tokens[before - 1];
+		if (closes_bracket(token)) {
+			++depth;
+		} else if (depth > 0) {
+			depth -= opens_bracket(token) ? 1U : 0U;
+		} else if (opens_bracket(token) || token.is(":")) {
+			return false;
+		} else if (token.kind == TokenKind::KEYWORD && token.is("func")) {
+			return true;
+		}
+	}
+	return false;
+}
+
 std::string_view string_content(const Token &token) {
 	std::string_view text = token.text;
 	if (!text.empty() && !is_quote(text.front())) {

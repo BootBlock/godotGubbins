@@ -579,19 +579,25 @@ TEST_CASE("the shares are of the operations in the loops, or of all where there 
 
 TEST_CASE("an operator is arithmetic where it can join no texts and no lists") {
 	const auto arithmetic = [](std::string_view expression) {
-		CAPTURE(std::string(expression));
 		return in_function("a, b, i: int, v: Vector2, s: String, l: Array[int]", "c = " + std::string(expression),
 				Mark::ARITHMETIC_SHARE, "enum State { IDLE, RUN }\n");
 	};
 	for (const std::string_view numbers : { "a * b", "a - b", "a / b", "i + a", "a + i", "a + 1", "a * 2 + b", "a + b * 2",
 				 "a + -b", "v.x + a", "l[0] + a", "(a * b) + a", "i % a", "a + v.length()", "sqrt(a)", "i % a + b", "-a + b",
 				 "a ** b + a", "State.IDLE + a", "State.values()[a] + b", "State.size() + a" }) {
+		CAPTURE(std::string(numbers));
 		CHECK(arithmetic(numbers) > 0);
 	}
 	for (const std::string_view either : { "a + b", "s + s", "a % b", "s % i", "l + l", "a + str(b)", "a + s.to_upper()",
 				 "\"a\" + \"b\"", "(\"%d\" % -i) + b", "State.keys()[i] + a", "State.find_key(i) + a", "\"%d\" % i + a",
-				 "\"%d\" % -i + a", "\"%d\" % i ** 2 + a", "a % i + b", "(\"%d\" % i ** 2) + a" }) {
+				 "\"%d\" % -i + a", "a % i + b" }) {
+		CAPTURE(std::string(either));
 		CHECK_FALSE(arithmetic(either) > 0);
+	}
+	// The power is arithmetic itself, and the `+` after it is not.
+	for (const std::string_view half : { "\"%d\" % i ** 2 + a", "(\"%d\" % i ** 2) + a" }) {
+		CAPTURE(std::string(half));
+		CHECK(arithmetic(half) == doctest::Approx(50.0));
 	}
 }
 
@@ -1082,6 +1088,20 @@ TEST_CASE("scopes that one end can close are one place, however many ends they h
 		CHECK(read.scopes()[0].lines.last == 7);
 		CHECK(read.scopes()[1].lines.last == 5);
 		CHECK(read.scopes()[0].end != read.scopes()[1].end);
+	}
+	SUBCASE("a lambda in a condition is no arm of it, and the arm comes after") {
+		const StaticRead read = StaticRead::of("func f(ant):\n"
+											   "\tGubbinsScope.begin(&\"m\")\n"
+											   "\tif ant.any(func(bee):\n"
+											   "\t\tGubbinsScope.begin(&\"n\")\n"
+											   "\t):\n"
+											   "\t\tGubbinsScope.end()\n"
+											   "\telse:\n"
+											   "\t\tGubbinsScope.end()\n");
+		REQUIRE(read.scopes().size() == 2);
+		CHECK(read.scopes()[0].closed);
+		CHECK(read.scopes()[0].lines.last == 8);
+		CHECK_FALSE(read.scopes()[1].closed);
 	}
 	SUBCASE("more ways than are followed end in a reading") {
 		std::string body;

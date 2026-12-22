@@ -14,6 +14,15 @@ constexpr std::size_t MOST_WAYS = 64;
 /// The way with no scope open.
 constexpr std::uint32_t NONE_OPEN = 0;
 
+/// Where the statement at `at` starts: itself, or the statement that it goes on with after a lambda's body.
+std::uint32_t start_of(const ScriptText &text, std::uint32_t at) {
+	const std::uint32_t indent = text.statements[at].indent;
+	while (at > 0 && (text.statements[at].continuation || text.statements[at].indent > indent)) {
+		--at;
+	}
+	return at;
+}
+
 } // namespace
 
 void ScopeFlow::add(Ways &to, const Ways &from) {
@@ -140,10 +149,13 @@ void ScopeFlow::leave_loop() {
 
 void ScopeFlow::enter(const ScriptText &text, std::uint32_t at) {
 	const Statement &statement = text.statements[at];
-	const std::uint32_t first = statement_head(text.tokens, statement);
+	const bool own_block = statement.opens_block && !opens_lambda(text.tokens, statement);
+	// `if any(func(a):` has its own block after the `):` that ends the lambda.
+	const Statement &header = own_block ? text.statements[start_of(text, at)] : statement;
+	const std::uint32_t first = statement_head(text.tokens, header);
 	const bool has_block = statement.block_end > at + 1;
 	const auto is_word = [&](std::string_view word) {
-		return first < statement.end && !statement.continuation && text.tokens[first].kind == TokenKind::KEYWORD &&
+		return first < header.end && !header.continuation && text.tokens[first].kind == TokenKind::KEYWORD &&
 				text.tokens[first].is(word);
 	};
 	if (is_word("return")) {
@@ -158,7 +170,7 @@ void ScopeFlow::enter(const ScriptText &text, std::uint32_t at) {
 	frame.statement = at;
 	frame.end = statement.block_end;
 	frame.entry = now_;
-	if (!statement.opens_block) {
+	if (!own_block) {
 		frame.block = Block::LAMBDA;
 	} else if (is_word("if")) {
 		frame.block = Block::IF;

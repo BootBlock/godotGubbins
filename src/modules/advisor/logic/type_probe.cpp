@@ -69,7 +69,7 @@ bool TypeProbe::can_hold(std::uint32_t statement, std::uint32_t first, std::uint
 	for (std::uint32_t above = in.parent; above != NO_STATEMENT; above = text_.statements[above].parent) {
 		const Statement &block = text_.statements[above];
 		std::uint32_t word = head_of(block);
-		if (!block.opens_block || word >= block.end) {
+		if (!block.opens_block || opens_lambda(text_.tokens, block) || word >= block.end) {
 			return false;
 		}
 		if (text_.tokens[word].is("static") && word + 1 < block.end) {

@@ -13,6 +13,7 @@
 #include "modules/advisor/logic/gdscript_reader.h"
 
 using gubbins::advisor::NO_STATEMENT;
+using gubbins::advisor::opens_lambda;
 using gubbins::advisor::read_gdscript;
 using gubbins::advisor::ScriptText;
 using gubbins::advisor::Statement;
@@ -136,6 +137,23 @@ TEST_CASE("a type's, a dictionary's and a lambda's colon open no block on their 
 	CHECK(words(text, 3) == "e = func ( ) : return 1");
 	CHECK(words(text, 4) == "static func f ( ) :");
 	CHECK(text.statements[5].parent == 4);
+}
+
+TEST_CASE("a block is a lambda's body where the last colon is the lambda's") {
+	const auto lambda = [](std::string_view line) {
+		const ScriptText text = read_gdscript(std::string(line) + "\n\tpass\n");
+		return opens_lambda(text.tokens, text.statements.at(0));
+	};
+	for (const std::string_view line : { "var run := func(ant: int) -> int:", "if any(func(ant):", "func():", "a = [1, func():",
+				 "static var run = func():" }) {
+		CAPTURE(std::string(line));
+		CHECK(lambda(line));
+	}
+	for (const std::string_view line : { "func f(ant: int) -> int:", "static func f():", "if any(func(ant): return ant):",
+				 "if ant:", "@rpc(\"any_peer\") func f():", "var ant = {bee = func(): return 1}:" }) {
+		CAPTURE(std::string(line));
+		CHECK_FALSE(lambda(line));
+	}
 }
 
 TEST_CASE("a match's arm is parted from a body on its line") {
