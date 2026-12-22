@@ -16,6 +16,7 @@
 #include "core/changed_signal.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_modules.h"
+#include "core/headset_link.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/rule_packs.h"
@@ -291,6 +292,12 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	ensure_loaded();
 	if (window_start_usec_ < 0) {
 		window_start_usec_ = now - INTERVAL_USEC;
+	}
+	const HeadsetLink *headset = headset_link();
+	if (headset != nullptr && headset->out_of_focus()) {
+		// What the game does while nobody wears the headset raises nothing and resolves nothing.
+		window_start_usec_ = now;
+		return;
 	}
 	MetricFeed &metrics = feed();
 	metrics.read(values_, now);

@@ -50,6 +50,10 @@ ready-made prompt.
   and the renderer's own, over a run of a fixed number of frames: every sample, the median, the 95th
   and 99th percentiles and the worst, from a script as a dictionary or JSON. A time that is not known
   says why rather than reading 0. See [docs/gpu_passes.md](docs/gpu_passes.md).
+- **XR** (in development, not yet run with a headset), a headset's frames as the game and its OpenXR
+  runtime time them: the wait, the submission, the prediction, the late frames, and the headset's
+  refresh as the frame's budget. It is off unless the project turns it on. See
+  [docs/xr.md](docs/xr.md).
 - **Advisor** (built, experimental), which rewrite a finding's hot path needs: do less work, fix the
   script, or C++ in a GDExtension, or that no change is worth it.
   It reads the game's cost scopes and the script's source, puts the cheaper changes first, says why

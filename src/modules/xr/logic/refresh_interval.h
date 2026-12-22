@@ -24,6 +24,9 @@ public:
 	std::int64_t nanoseconds() const { return rate_ns_ > 0 ? rate_ns_ : shortest_ns_; }
 
 private:
+	/// A period shorter by less than this share of the interval (one part in a hundred) is a prediction's jitter.
+	static constexpr std::int64_t JITTER_SHARE = 100;
+
 	double rate_ = 0.0;
 	std::int64_t rate_ns_ = 0;
 	std::int64_t shortest_ns_ = 0;

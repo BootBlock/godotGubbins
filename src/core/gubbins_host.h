@@ -76,7 +76,8 @@ public:
 	godot::String translate_filled(const godot::StringName &key, std::initializer_list<Placeholder> values) const;
 
 	/// The budget of `figure` (such as `frame_ms`) at the graphics tier `tier`, or NAN for none. Default: the host's
-	/// `budgets`, which the default host reads from `DEFAULT_BUDGETS_PATH` at its first ask.
+	/// `budgets`, which the default host reads from `DEFAULT_BUDGETS_PATH` at its first ask; while a
+	/// headset's session runs, the budget of `frame_ms` is the headset's refresh interval.
 	double budget(const godot::StringName &figure, const godot::StringName &tier) const;
 
 	/// The graphics tier in force, the key of `budget`. Default: `default`.
@@ -89,7 +90,8 @@ public:
 	godot::Dictionary memory_pressure() const;
 
 	/// The shortest frame the game is held to, in milliseconds, or 0 when uncapped. Default: the longer of the frame
-	/// cap (`Engine.max_fps`) and, with vertical sync on, the main screen's refresh interval.
+	/// cap (`Engine.max_fps`) and the refresh interval of the headset while its session runs, else, with vertical sync on, of
+	/// the main screen.
 	double frame_cap_ms() const;
 
 	/// What holds the frame to `frame_cap_ms`, in the player's language, as "Bound by" names it ("Held by VSync at 144

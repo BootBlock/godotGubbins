@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/changed_signal.h"
+#include "core/headset_link.h"
 #include "core/load_resource.h"
 #include "core/text.h"
 
@@ -105,6 +106,12 @@ double GubbinsHost::budget(const godot::StringName &figure, const godot::StringN
 	if (GDVIRTUAL_CALL(_budget, figure, tier, result)) {
 		return result;
 	}
+	// A headset's refresh is the frame's budget while its session runs.
+	const HeadsetLink *headset = headset_link();
+	const double interval_ms = headset != nullptr ? headset->interval_ms() : 0.0;
+	if (interval_ms > 0.0 && figure == godot::StringName("frame_ms")) {
+		return interval_ms;
+	}
 	const godot::Ref<GubbinsBudget> budgets = get_budgets();
 	return budgets.is_valid() ? budgets->get_budget(figure, tier) : std::numeric_limits<double>::quiet_NaN();
 }
@@ -169,20 +176,28 @@ godot::Dictionary GubbinsHost::memory_pressure() const {
 
 namespace {
 
-/// The engine's own caps, in milliseconds (0 for none): the frame cap (`Engine.max_fps`) and, with vertical sync on,
-/// the main screen's refresh interval.
+/// The engine's own caps, in milliseconds (0 for none): the frame cap (`Engine.max_fps`) and the refresh interval of what
+/// shows the frame: the headset while its session runs, else, with vertical sync on, the main screen.
 struct EngineCaps {
 	double fps_cap_ms = 0.0;
-	double vsync_ms = 0.0;
+	double refresh_ms = 0.0;
+	bool in_headset = false;
 
 	static EngineCaps read() {
 		EngineCaps caps;
 		const int32_t max_fps = godot::Engine::get_singleton()->get_max_fps();
 		caps.fps_cap_ms = max_fps > 0 ? 1000.0 / static_cast<double>(max_fps) : 0.0;
+		const HeadsetLink *headset = headset_link();
+		const double headset_ms = headset != nullptr ? headset->interval_ms() : 0.0;
+		if (headset_ms > 0.0) {
+			caps.refresh_ms = headset_ms;
+			caps.in_headset = true;
+			return caps;
+		}
 		godot::DisplayServer *display = godot::DisplayServer::get_singleton();
 		if (display->window_get_vsync_mode() != godot::DisplayServer::VSYNC_DISABLED) {
 			const double refresh_hz = display->screen_get_refresh_rate();
-			caps.vsync_ms = refresh_hz > 0.0 ? 1000.0 / refresh_hz : 0.0;
+			caps.refresh_ms = refresh_hz > 0.0 ? 1000.0 / refresh_hz : 0.0;
 		}
 		return caps;
 	}
@@ -196,7 +211,7 @@ double GubbinsHost::frame_cap_ms() const {
 		return result;
 	}
 	const EngineCaps caps = EngineCaps::read();
-	return std::fmax(caps.fps_cap_ms, caps.vsync_ms);
+	return std::fmax(caps.fps_cap_ms, caps.refresh_ms);
 }
 
 godot::String GubbinsHost::frame_cap_name() const {
@@ -205,7 +220,10 @@ godot::String GubbinsHost::frame_cap_name() const {
 		return result;
 	}
 	const EngineCaps caps = EngineCaps::read();
-	return translate(caps.vsync_ms > 0.0 && caps.vsync_ms >= caps.fps_cap_ms ? "VSync" : "the frame cap");
+	if (caps.refresh_ms <= 0.0 || caps.refresh_ms < caps.fps_cap_ms) {
+		return translate("the frame cap");
+	}
+	return translate(caps.in_headset ? "the headset" : "VSync");
 }
 
 void GubbinsHost::install(const godot::Ref<GubbinsHost> &host) {

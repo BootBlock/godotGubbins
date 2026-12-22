@@ -14,7 +14,7 @@ bool RefreshInterval::set_rate(double hertz) {
 }
 
 bool RefreshInterval::offer_period(std::int64_t period_ns) {
-	if (period_ns <= 0 || (shortest_ns_ > 0 && period_ns >= shortest_ns_)) {
+	if (period_ns <= 0 || (shortest_ns_ > 0 && period_ns >= shortest_ns_ - shortest_ns_ / JITTER_SHARE)) {
 		return false;
 	}
 	const std::int64_t before = nanoseconds();

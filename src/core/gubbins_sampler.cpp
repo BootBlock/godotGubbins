@@ -10,6 +10,7 @@
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
+#include "core/headset_link.h"
 #include "core/running_tree.h"
 
 namespace gubbins {
@@ -138,10 +139,15 @@ void GubbinsSampler::mark(Mark kind, int64_t usec) {
 }
 
 void GubbinsSampler::record(const logic::FrameParts &frame) {
+	// A frame drawn while the headset is not in use stays in the history, and is no measure of the game's.
+	const HeadsetLink *headset = headset_link();
+	const bool measured = headset == nullptr || !headset->out_of_focus();
 	for (std::size_t index = 0; index < parts_.size(); ++index) {
 		const float value = static_cast<float>(part_of(frame, static_cast<Part>(index)));
 		parts_[index].history.push(value);
-		parts_[index].rolling.push(value);
+		if (measured) {
+			parts_[index].rolling.push(value);
+		}
 	}
 	for (const AttachedRun &attached : runs_) {
 		attached.run->run().add(static_cast<float>(part_of(frame, attached.part)));

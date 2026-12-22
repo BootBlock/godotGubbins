@@ -179,6 +179,25 @@ target_link_libraries(gubbins_gpu_passes_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_gpu_passes_logic LIBRARY)
 godot_native_warnings(gubbins_gpu_passes_logic)
 
+# The xr module's logic that needs no engine (whether the library loads early, the headset's refresh interval, its frames'
+# record and figures with why one has no value, and whether foveation applies): a static library of its own, linked into
+# the extension when the module is built and always into the native tests.
+add_library(
+    gubbins_xr_logic STATIC
+    src/modules/xr/logic/foveation.h
+    src/modules/xr/logic/frame_log.cpp
+    src/modules/xr/logic/frame_log.h
+    src/modules/xr/logic/headset.cpp
+    src/modules/xr/logic/headset.h
+    src/modules/xr/logic/load_rule.h
+    src/modules/xr/logic/refresh_interval.cpp
+    src/modules/xr/logic/refresh_interval.h
+)
+target_include_directories(gubbins_xr_logic PUBLIC src)
+target_link_libraries(gubbins_xr_logic PUBLIC Threads::Threads)
+godot_native_cxx(gubbins_xr_logic LIBRARY)
+godot_native_warnings(gubbins_xr_logic)
+
 # The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, the static read of a
 # script with its marks, the metrics of a hot path, the calibration's entries and the rewrite rules' verdict): a static
 # library of its own, over the core's (value text) and the diagnose module's (the trigger language, overrides and load
@@ -219,6 +238,15 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_linux.cpp)
 else()
     set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_unsupported.cpp)
+endif()
+
+# The xr module's conversion of the OpenXR runtime's times to the engine's clock: one file a platform.
+if(WIN32)
+    set(GUBBINS_XR_PLATFORM src/modules/xr/platform/display_clock_windows.cpp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GUBBINS_XR_PLATFORM src/modules/xr/platform/display_clock_linux.cpp)
+else()
+    set(GUBBINS_XR_PLATFORM src/modules/xr/platform/display_clock_unsupported.cpp)
 endif()
 
 # Every module is compiled into this one library.
@@ -281,6 +309,8 @@ gubbins_module(
         src/core/gubbins_sampler.h
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
+        src/core/headset_link.cpp
+        src/core/headset_link.h
         src/core/hitch_marks.cpp
         src/core/hitch_marks.h
         src/core/host_tooltip.h
@@ -471,6 +501,34 @@ gubbins_module(
         src/modules/advisor/scope_site_index.h
         src/modules/advisor/sentence_text.h
 )
+gubbins_module(
+    xr
+    DEPENDS core
+    LIBRARIES gubbins_xr_logic
+    SOURCES
+        ${GUBBINS_XR_PLATFORM}
+        src/modules/xr/gubbins_xr.cpp
+        src/modules/xr/gubbins_xr.h
+        src/modules/xr/gubbins_xr_frame_wrapper.cpp
+        src/modules/xr/gubbins_xr_frame_wrapper.h
+        src/modules/xr/platform/display_clock.h
+        src/modules/xr/xr_figures.cpp
+        src/modules/xr/xr_figures.h
+        src/modules/xr/xr_module.cpp
+        src/modules/xr/xr_session.cpp
+        src/modules/xr/xr_session.h
+        src/modules/xr/xr_settings.cpp
+        src/modules/xr/xr_settings.h
+)
+if(GUBBINS_MODULE_XR)
+    # The headers alone: the loader is the engine's own.
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extern/openxr-sdk/include/openxr/openxr.h")
+        message(FATAL_ERROR
+            "godotGubbins: the xr module needs the openxr-sdk submodule; run `git submodule update --init`, "
+            "or configure with -DGUBBINS_MODULE_XR=OFF.")
+    endif()
+    target_include_directories(gubbins SYSTEM PRIVATE extern/openxr-sdk/include)
+endif()
 gubbins_write_module_list()
 
 if(GUBBINS_BUILD_TESTS)

@@ -48,6 +48,8 @@ public:
 		number_ = number;
 		begun_usec_ = UNKNOWN_USEC;
 	}
+	/// Whether a numbered frame waits for its begin or its end, so the clock is read for no other.
+	bool waiting() const { return number_ != 0; }
 	void begin(std::int64_t now_usec) { begun_usec_ = number_ != 0 ? now_usec : UNKNOWN_USEC; }
 	/// The frame's time, or a number of 0 where no numbered frame was begun.
 	SubmitTime end(std::int64_t now_usec) {

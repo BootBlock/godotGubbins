@@ -201,6 +201,8 @@ jobs:
           - capture-off
           - counters-off
           - gpu-passes-off
+          - xr-off
+          - xr-on
           - advisor-off
           - expect-stale
     env:
@@ -218,6 +220,10 @@ jobs:
         run: |
           module="${MODE%-off}"
           printf '[gubbins]\n\nmodules/%s/enabled=false\n' "${module//-/_}" > project/override.cfg
+      - name: Measure a headset
+        if: matrix.mode == 'xr-on'
+        shell: bash
+        run: printf '[gubbins]\n\nxr/enabled=true\n\n[xr]\n\nopenxr/enabled=true\n' > project/override.cfg
       - name: Make the library stale
         if: matrix.mode == 'expect-stale'
         shell: bash
@@ -227,7 +233,8 @@ jobs:
       - name: Run the checks
         shell: bash
         timeout-minutes: 8
-        run: '"$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- "--$MODE"'
+        # No runner has an OpenXR runtime, so the engine does not look for one.
+        run: '"$GODOT_BIN" --headless --xr-mode off --path project --script res://tests/run_tests.gd -- "--$MODE"'
 
   package:
     name: Package

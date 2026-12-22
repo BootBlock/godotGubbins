@@ -163,11 +163,12 @@ struct ModuleFigureFamily {
 /// The families the library's modules add, known to the catalogue whether or not their module is built or runs, so
 /// an id of one whose module does not run is told apart from an id no one knows (`figure_missing_module`). A module
 /// registers its family only under a root reserved for it here.
-inline constexpr std::array<ModuleFigureFamily, 4> MODULE_FIGURE_FAMILIES{ {
+inline constexpr std::array<ModuleFigureFamily, 5> MODULE_FIGURE_FAMILIES{ {
 		{ "bound_by", "diagnose" },
 		{ "scope", "capture" },
 		{ "hitches", "capture" },
 		{ "counter", "counters" },
+		{ "xr", "xr" },
 } };
 
 /// Whether `id` is at the root `root`: the root itself, or `<root>.<member>`.

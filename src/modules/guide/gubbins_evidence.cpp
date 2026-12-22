@@ -44,7 +44,9 @@ void GubbinsEvidence::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_gpu", "gpu"), &GubbinsEvidence::set_gpu);
 	ClassDB::bind_method(D_METHOD("get_gpu"), &GubbinsEvidence::get_gpu);
 	ClassDB::bind_method(D_METHOD("set_memory", "memory"), &GubbinsEvidence::set_memory);
+	ClassDB::bind_method(D_METHOD("set_headset", "headset"), &GubbinsEvidence::set_headset);
 	ClassDB::bind_method(D_METHOD("get_memory"), &GubbinsEvidence::get_memory);
+	ClassDB::bind_method(D_METHOD("get_headset"), &GubbinsEvidence::get_headset);
 	ClassDB::bind_method(D_METHOD("set_scene_path", "path"), &GubbinsEvidence::set_scene_path);
 	ClassDB::bind_method(D_METHOD("get_scene_path"), &GubbinsEvidence::get_scene_path);
 	ClassDB::bind_method(D_METHOD("set_node_paths", "paths"), &GubbinsEvidence::set_node_paths);
@@ -62,6 +64,7 @@ void GubbinsEvidence::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "cpu"), "set_cpu", "get_cpu");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "gpu"), "set_gpu", "get_gpu");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "memory"), "set_memory", "get_memory");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "headset"), "set_headset", "get_headset");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "scene_path"), "set_scene_path", "get_scene_path");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "node_paths"), "set_node_paths", "get_node_paths");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "evidence_file"), "set_evidence_file", "get_evidence_file");
@@ -83,6 +86,7 @@ void GubbinsEvidence::gather_facts(const godot::Ref<GubbinsFinding> &finding) {
 	cpu_ = environment.cpu;
 	gpu_ = environment.gpu;
 	memory_ = environment.memory;
+	headset_ = environment.headset;
 
 	if (godot::SceneTree *tree = running_tree()) {
 		if (godot::Node *scene = tree->get_current_scene()) {
@@ -120,7 +124,7 @@ godot::Dictionary GubbinsEvidence::to_dictionary() const {
 		}
 		finding["evidence"] = measured;
 	}
-	const RunEnvironment environment{ engine_, renderer_, platform_, cpu_, gpu_, memory_ };
+	const RunEnvironment environment{ engine_, renderer_, platform_, cpu_, gpu_, memory_, headset_ };
 	godot::Dictionary scene;
 	scene["path"] = scene_path_;
 	scene["nodes"] = node_paths_;

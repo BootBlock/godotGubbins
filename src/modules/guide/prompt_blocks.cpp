@@ -167,11 +167,13 @@ void add_finding_blocks(
 		writer.add("measurements", table);
 	}
 
+	const godot::String headset = evidence.get_headset();
 	writer.add("environment",
 			"- " + writer.tr("Engine") + ": " + evidence.get_engine() + "\n- " + writer.tr("Renderer") + ": " +
 					evidence.get_renderer() + "\n- " + writer.tr("Platform") + ": " + evidence.get_platform() +
 					"\n- " + writer.tr("Processor") + ": " + evidence.get_cpu() + "\n- " + writer.tr("Graphics") +
-					": " + evidence.get_gpu() + "\n- " + writer.tr("Memory") + ": " + evidence.get_memory() + "\n");
+					": " + evidence.get_gpu() + "\n- " + writer.tr("Memory") + ": " + evidence.get_memory() + "\n" +
+					(headset.is_empty() ? godot::String() : "- " + writer.tr("Headset") + ": " + headset + "\n"));
 
 	godot::String scene;
 	if (!evidence.get_scene_path().is_empty()) {
