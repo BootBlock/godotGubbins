@@ -561,7 +561,7 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.unit->set_theme_type_variation(GubbinsUiTheme::TYPE_UNIT);
 	figure->add_child(row.unit);
 
-	// Line 2: the state, the metadata on one line, and the finding's actions at the right edge.
+	// Line 2: the state, the metadata on one line, and Copy prompt for an agent at the right edge.
 	godot::HBoxContainer *footer = new_line("Footer");
 	body->add_child(footer);
 	row.state = new_badge("State", SIZE_SHRINK_CENTER);
@@ -574,8 +574,10 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	footer->add_child(row.meta);
 	row.copy = add_action(*footer, row.copy_hover, "Copy", HOVER_COPY,
 			callable_mp(this, &GubbinsFindingsView::on_copy_pressed), index);
-	row.rewrite = add_action(*footer, row.rewrite_hover, "Rewrite", HOVER_REWRITE,
+	// Line 3, while rewrite advice is ready: beside the first action it would widen the row past a narrow view.
+	row.rewrite = add_action(*body, row.rewrite_hover, "Rewrite", HOVER_REWRITE,
 			callable_mp(this, &GubbinsFindingsView::on_rewrite_pressed), index);
+	row.rewrite->set_h_size_flags(SIZE_SHRINK_END);
 	row.rewrite->hide();
 	fit_slot(row);
 	return row;

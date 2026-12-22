@@ -145,6 +145,8 @@ static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Cont
 			return view.get_node(box + "Pad/Body/Line/Figure/" + part) as Control
 		"Severity", "Title":
 			return view.get_node(box + "Pad/Body/Line/" + part) as Control
+		"Rewrite":
+			return view.get_node(box + "Pad/Body/" + part) as Control
 	return view.get_node(box + "Pad/Body/Footer/" + part) as Control
 
 
@@ -445,7 +447,10 @@ func _check_rewrite_advice(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(not gpu_action.visible and box.visible and summary.text == "No scope is around it.",
 			"advice that cannot be given says why (%s)" % summary.text)
 
+	var row_box := view.get_node(ROWS + "/Row0/Box") as Control
+	var width := row_box.get_combined_minimum_size().x
 	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	checks.expect_eq(row_box.get_combined_minimum_size().x, width, "a second action does not widen the row")
 	checks.expect(gpu_action.visible and not script_action.visible,
 			"Copy rewrite prompt is on the row whose advice is ready, and on no other")
 	var host := GubbinsHost.get_installed()

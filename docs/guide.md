@@ -239,7 +239,7 @@ link opens in the system's browser) and how the fix is verified. A rule whose gu
 installed says so.
 
 **Rewrite advice.** While the [advisor](advisor.md) runs, a finding whose hot path it has measured has
-a second action, **Copy rewrite prompt** (`copy_rewrite_prompt(finding)`). It takes the same way
+a second action on a line of its own, **Copy rewrite prompt** (`copy_rewrite_prompt(finding)`). It takes the same way
 through the preview. The selected finding shows the advice above its guidance: what is recommended
 first, with its strength, hot path and expected gain; then what to do before it; then why the other
 rewrites were not chosen; then what the advice rests on. While the hot paths are being measured, or

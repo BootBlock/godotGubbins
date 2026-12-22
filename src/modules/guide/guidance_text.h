@@ -11,7 +11,8 @@ namespace gubbins {
 class GubbinsHost;
 
 /// The text of a guidance's parts as a prompt and the findings view both write them, every item through the host's
-/// `translate`, so the two never word a guidance differently, and of a list both lay out alike.
+/// `translate`, so the two never word a guidance differently. A prompt writes a list as lines of text; the view lays
+/// the same items out as controls.
 
 /// `items`, already in the host's language, one a line, each "- item" or, when `numbered`, "1. item"; empty for none.
 godot::String worded_list(const godot::PackedStringArray &items, bool numbered);
