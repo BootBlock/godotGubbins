@@ -202,6 +202,8 @@ add_library(
     src/modules/advisor/logic/hot_path_metrics.h
     src/modules/advisor/logic/idle_hook.cpp
     src/modules/advisor/logic/idle_hook.h
+    src/modules/advisor/logic/kernel_check.cpp
+    src/modules/advisor/logic/kernel_check.h
     src/modules/advisor/logic/mark_proof.h
     src/modules/advisor/logic/rewrite_target.h
     src/modules/advisor/logic/scope_flow.cpp

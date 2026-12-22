@@ -31,6 +31,7 @@ add_executable(
     test_id_set.cpp
     test_idle_hook.cpp
     test_listener_list.cpp
+    test_kernel_check.cpp
     test_log_tally.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
