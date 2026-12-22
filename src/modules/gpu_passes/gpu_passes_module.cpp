@@ -13,6 +13,7 @@
 #include "modules/gpu_passes/mark_feed.h"
 #include "modules/gpu_passes/pass_figures.h"
 #include "modules/gpu_passes/pass_meter.h"
+#include "modules/gpu_passes/pass_table_figure.h"
 #include "modules/gpu_passes/pass_track.h"
 
 namespace {
@@ -26,16 +27,18 @@ void register_gpu_passes_classes() {
 	gubbins::declare_gpu_passes_settings();
 }
 
-/// Adds the pass figures to the catalogue, and offers the passes to a capture; nothing is read until a
+/// Adds the pass figures and their table to the catalogue, and offers the passes to a capture; nothing is read until a
 /// reader holds one.
 void start_gpu_passes() {
 	gubbins::register_figure_family(gubbins::GPU_PASSES_MODULE, gubbins::gpu_passes::pass_family());
 	gubbins::register_figure_family(gubbins::GPU_PASSES_MODULE, gubbins::gpu_passes::renderer_pass_family());
+	gubbins::register_figure_family(gubbins::GPU_PASSES_MODULE, gubbins::gpu_passes::pass_table_family());
 	gubbins::set_gpu_pass_track(&gubbins::gpu_passes::PassTrack::shared());
 }
 
 void unload_gpu_passes() {
 	gubbins::set_gpu_pass_track(nullptr);
+	gubbins::unregister_figure_family(gubbins::gpu_passes::pass_table_family());
 	gubbins::unregister_figure_family(gubbins::gpu_passes::renderer_pass_family());
 	gubbins::unregister_figure_family(gubbins::gpu_passes::pass_family());
 	gubbins::GubbinsGpuPassRun::drop_all();

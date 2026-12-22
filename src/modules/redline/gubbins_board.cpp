@@ -261,7 +261,9 @@ void GubbinsBoard::build() {
 			if (row.figure->kind == FigureKind::HEADING) {
 				label_colour = colours_[ROLE_ACCENT];
 			} else {
-				row.value.create(rows_text_);
+				if (row.figure->kind != FigureKind::TABLE) {
+					row.value.create(rows_text_);
+				}
 				if (!row.figure->budget.is_empty()) {
 					row.budget = host_->budget(row.figure->budget, tier);
 				}
@@ -272,8 +274,17 @@ void GubbinsBoard::build() {
 				row.scale.set_floor(std::isfinite(row.budget) && row.budget > 0.0 ? static_cast<float>(row.budget) :
 																					  1.0f);
 			}
+			if (row.figure->kind == FigureKind::TABLE) {
+				row.table.create(rows_text_, static_cast<std::size_t>(row.figure->table_lines),
+						static_cast<std::size_t>(row.figure->table_columns));
+				widest_text_ = std::max(widest_text_,
+						scaled(TableCells::NAME_WIDTH) +
+								TableCells::column_width(style_) * static_cast<float>(row.figure->table_columns));
+				// Its headings are its label.
+				label_text = godot::String();
+			}
 		}
-		if (row.label.show_text(label_text, label_colour, style_)) {
+		if (!label_text.is_empty() && row.label.show_text(label_text, label_colour, style_)) {
 			++text_writes_;
 		}
 		rows_.push_back(std::move(row));
@@ -332,7 +343,7 @@ void GubbinsBoard::flush_text() {
 int64_t GubbinsBoard::get_draw_item_count() const {
 	auto count = static_cast<int64_t>(1 + rows_text_.item_count() + own_text_.item_count());
 	for (const Row &row : rows_) {
-		count += (row.label.owns_item() ? 1 : 0) + (row.value.owns_item() ? 1 : 0) + (row.graph.exists() ? 1 : 0);
+		count += (row.label.owns_item() ? 1 : 0) + (row.value.owns_item() ? 1 : 0) + (row.graph.exists() ? 1 : 0) + row.table.own_items();
 	}
 	return count + own_draw_item_count();
 }
@@ -456,8 +467,22 @@ void GubbinsBoard::refresh_text(Row &row) {
 	}
 }
 
+void GubbinsBoard::refresh_table(Row &row) {
+	const FigureTable *table = row.feed != nullptr ? row.feed->table(*row.figure) : nullptr;
+	if (table == nullptr) {
+		return;
+	}
+	const TableCells::Colours shown{ colours_[ROLE_TEXT_MUTED], colours_[ROLE_TEXT], colours_[ROLE_TEXT],
+		colours_[ROLE_TEXT_MUTED] };
+	text_writes_ += row.table.show(*table, { style_, style_ }, shown);
+}
+
 void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {
 	const Figure &figure = *row.figure;
+	if (figure.kind == FigureKind::TABLE) {
+		refresh_table(row);
+		return;
+	}
 	if (figure.kind == FigureKind::TEXT) {
 		refresh_text(row);
 		return;
@@ -559,11 +584,13 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 	row.label.set_visible(in_view);
 	row.value.set_visible(in_view);
 	row.graph.set_visible(in_view);
+	row.table.set_visible(in_view);
 	if (!in_view) {
 		return;
 	}
 	row.label.move_to(row.rect.position);
 	row.value.move_to(row.rect.position);
+	row.table.place(row.rect, line_height_);
 	if (row.kind() == FigureKind::GRAPH) {
 		row.graph.move_to(row.rect.position + godot::Vector2(0.0f, line_height_));
 		row.graph.set_size(godot::Vector2(row.rect.size.x, std::max(0.0f, row.rect.size.y - line_height_)));

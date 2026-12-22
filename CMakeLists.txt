@@ -261,6 +261,7 @@ gubbins_module(
         src/core/figures/figure_family.h
         src/core/figures/figure_hold.cpp
         src/core/figures/figure_hold.h
+        src/core/figures/figure_table.h
         src/core/gubbins_budget.cpp
         src/core/gubbins_budget.h
         src/core/gubbins_census.cpp
@@ -320,6 +321,8 @@ gubbins_module(
         src/modules/redline/gubbins_pins.cpp
         src/modules/redline/gubbins_pins.h
         src/modules/redline/redline_module.cpp
+        src/modules/redline/table_cells.cpp
+        src/modules/redline/table_cells.h
 )
 gubbins_module(
     diagnose
@@ -452,6 +455,8 @@ gubbins_module(
         src/modules/gpu_passes/pass_figures.h
         src/modules/gpu_passes/pass_meter.cpp
         src/modules/gpu_passes/pass_meter.h
+        src/modules/gpu_passes/pass_table_figure.cpp
+        src/modules/gpu_passes/pass_table_figure.h
         src/modules/gpu_passes/pass_track.cpp
         src/modules/gpu_passes/pass_track.h
 )

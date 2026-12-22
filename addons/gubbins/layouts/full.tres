@@ -12,6 +12,10 @@ items = PackedStringArray("heading.timing", "frame.last", "frame.mean", "frame.p
 title_key = &"Rendering"
 items = PackedStringArray("heading.rendering", "draw_calls", "primitives", "objects_drawn", "render_cpu", "gpu", "heading.pipelines", "compiles_draw", "compiles_specialisation", "compiles_canvas", "compiles_mesh", "compiles_surface")
 
+[sub_resource type="GubbinsLayoutTab" id="gpu"]
+title_key = &"GPU"
+items = PackedStringArray("heading.gpu_passes", "gpu", "gpu_passes")
+
 [sub_resource type="GubbinsLayoutTab" id="memory"]
 title_key = &"Memory"
 items = PackedStringArray("heading.memory", "static_memory", "video_memory", "texture_memory", "buffer_memory", "streaming_texture_memory", "heading.objects", "objects", "resources", "nodes", "orphan_nodes", "heading.machine", "machine_in_use", "machine_available", "heading.counters", "counter.process_cpu", "counter.machine_cpu", "counter.process_private", "counter.process_resident", "counter.gpu_load", "counter.video_memory_used", "counter.video_memory_budget", "counter.video_memory_total")
@@ -21,4 +25,4 @@ title_key = &"World"
 items = PackedStringArray("heading.physics", "physics.mean", "physics.worst", "physics_3d_active", "physics_3d_pairs", "physics_3d_islands", "physics_2d_active", "physics_2d_pairs", "physics_2d_islands", "heading.navigation", "navigation_maps", "navigation_agents", "navigation_polygons", "audio_latency")
 
 [resource]
-tabs = Array[GubbinsLayoutTab]([SubResource("overview"), SubResource("frames"), SubResource("rendering"), SubResource("memory"), SubResource("world")])
+tabs = Array[GubbinsLayoutTab]([SubResource("overview"), SubResource("frames"), SubResource("rendering"), SubResource("gpu"), SubResource("memory"), SubResource("world")])

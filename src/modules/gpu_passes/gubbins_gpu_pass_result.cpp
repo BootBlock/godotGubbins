@@ -59,17 +59,12 @@ ReasonText text_of(GubbinsGpuPassResult::Reason reason) {
 	return { "", "" };
 }
 
-godot::String translated(GubbinsGpuPassResult::Reason reason) {
-	const char *const text = text_of(reason).text;
-	return *text == '\0' ? godot::String() : GubbinsHost::get_installed()->translate(text);
-}
-
 /// Writes whether a part has a value, and why not.
 void write_reason(godot::Dictionary &fields, GubbinsGpuPassResult::Reason reason) {
 	const bool available = reason == GubbinsGpuPassResult::REASON_AVAILABLE;
 	fields["available"] = available;
 	fields["reason"] = available ? godot::Variant() : godot::Variant(text_of(reason).name);
-	fields["reason_text"] = available ? godot::Variant() : godot::Variant(translated(reason));
+	fields["reason_text"] = available ? godot::Variant() : godot::Variant(GubbinsGpuPassResult::reason_text(reason));
 }
 
 void write_stats(godot::Dictionary &fields, const logic::RunStats &stats) {
@@ -144,7 +139,12 @@ GubbinsGpuPassResult::Reason GubbinsGpuPassResult::reason() const {
 }
 
 godot::String GubbinsGpuPassResult::get_reason() const {
-	return translated(reason());
+	return reason_text(reason());
+}
+
+godot::String GubbinsGpuPassResult::reason_text(Reason reason) {
+	const char *const text = text_of(reason).text;
+	return *text == '\0' ? godot::String() : GubbinsHost::get_installed()->translate(text);
 }
 
 godot::Dictionary GubbinsGpuPassResult::pass_entry(PassId pass) const {

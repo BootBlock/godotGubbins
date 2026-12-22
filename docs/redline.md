@@ -38,7 +38,7 @@ The tabs come from a `GubbinsLayout` resource (`layout`). The library ships two:
 
 | Layout | Tabs |
 |---|---|
-| `addons/gubbins/layouts/full.tres` (the default) | Overview, Frames, Rendering, Memory, World |
+| `addons/gubbins/layouts/full.tres` (the default) | Overview, Frames, Rendering, GPU, Memory, World |
 | `addons/gubbins/layouts/compact.tres` | Timing |
 
 A layout is a list of `GubbinsLayoutTab`s, each a title and a list of figure ids. Make your own in
@@ -54,6 +54,8 @@ the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id,
   Capture's hitches in the last minute (`hitches`, on the shipped Frames tab), or Counters' machine
   and process counters (`counter.process_cpu`, under their own heading, `heading.counters`, at the
   foot of the shipped Memory tab; see [counters.md](counters.md));
+- the table of the passes that take the most GPU time (`gpu_passes`, on the shipped GPU tab; see
+  [gpu_passes.md](gpu_passes.md));
 - a row of your own source, `<key>/<row>` (see below).
 
 While Capture runs, an open panel or overlay holds its hitch recorder (unless

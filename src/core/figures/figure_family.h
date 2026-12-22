@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_table.h"
 #include "core/gubbins_source.h"
 
 namespace gubbins {
@@ -52,6 +53,8 @@ public:
 	virtual const godot::String &text(const Figure &figure) const = 0;
 	/// The value a text figure's colour is banded by against its budget, or NAN while it has none (shown muted).
 	virtual double text_band_value(const Figure &figure) const = 0;
+	/// What `figure`, a table of the family, shows now; null for any other figure.
+	virtual const FigureTable *table(const Figure & /*figure*/) const { return nullptr; }
 
 private:
 	const FigureFamily *family_;

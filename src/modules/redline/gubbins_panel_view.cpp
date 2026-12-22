@@ -386,6 +386,12 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64
 	}
 	const Row &hovered = rows()[static_cast<std::size_t>(row)];
 	const godot::Vector2 in_body = position - godot::Vector2(0.0f, body_top());
+	if (hovered.kind() == FigureKind::TABLE) {
+		// A text the table cuts short is told whole.
+		mark = hovered.table.line_at(in_body.y);
+		const godot::String whole = hovered.table.cut_text(mark);
+		return whole.is_empty() ? hovered.figure->tooltip : whole;
+	}
 	mark = mark_at(hovered, in_body);
 	if (mark >= 0) {
 		const godot::String marked = mark_tooltip(hovered, in_body);
