@@ -107,11 +107,17 @@ private:
 	/// row and hitch it is for (-1 for none).
 	godot::String tooltip_at(const godot::Vector2 &position, int64_t &row, int64_t &mark) const;
 
+	/// Shows the tooltip of what is at `position`, unless it is the one shown.
+	void hover(const godot::Vector2 &position);
+
 	float scroll_ = 0.0f;
 	float content_height_ = 0.0f;
 	int64_t hovered_row_ = -1;
 	/// The frame of the hitch whose marker the pointer is over, or -1.
 	int64_t hovered_mark_ = -1;
+	/// Where the pointer last was, and the tooltip shown there.
+	godot::Vector2 hovered_at_;
+	godot::String hovered_text_;
 	HostTooltip tooltip_;
 };
 

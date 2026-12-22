@@ -15,7 +15,7 @@
 
 namespace gubbins::gpu_passes {
 
-/// The table of the costliest passes, `gpu_passes`: each pass that marks time, by its mean, with its 95th percentile
+/// The table of the costliest passes, `gpu_passes`: each pass that marks time, by its total, with its 95th percentile
 /// and its share. A level that only holds passes is left out, so no row is the sum of others.
 class PassTableFamily : public FigureFamily {
 public:
@@ -41,7 +41,7 @@ public:
 private:
 	struct Cost {
 		PassId pass = NO_PASS;
-		double mean_ms = 0.0;
+		double total_ms = 0.0;
 	};
 
 	FigureTable table_;

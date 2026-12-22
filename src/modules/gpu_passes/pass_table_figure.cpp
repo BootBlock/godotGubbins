@@ -35,8 +35,8 @@ std::optional<Figure> PassTableFamily::resolve(std::string_view id, const Gubbin
 	figure.table_columns = TABLE_COLUMNS;
 	figure.label = host.translate("GPU passes");
 	figure.tooltip = host.translate(
-			"The passes that take the most GPU time, over the last 1,200 frames. A pass that runs inside another one "
-			"counts in both.");
+			"The passes that take the most GPU time in total over the last 1,200 frames. The mean is of the frames in "
+			"which the pass runs. A pass that runs inside another one counts in both.");
 	return figure;
 }
 
@@ -76,11 +76,11 @@ void PassTableFeed::sample(
 			continue;
 		}
 		// A pass whose time was never known still ran: it stands last, with no figure.
-		costs_.push_back({ pass, window.mean_ms(pass).value_or(-1.0) });
+		costs_.push_back({ pass, window.total_ms(pass).value_or(-1.0) });
 	}
 	const std::size_t shown = std::min(costs_.size(), static_cast<std::size_t>(TABLE_ROWS));
 	std::partial_sort(costs_.begin(), costs_.begin() + static_cast<std::ptrdiff_t>(shown), costs_.end(),
-			[](const Cost &a, const Cost &b) { return a.mean_ms != b.mean_ms ? a.mean_ms > b.mean_ms : a.pass < b.pass; });
+			[](const Cost &a, const Cost &b) { return a.total_ms != b.total_ms ? a.total_ms > b.total_ms : a.pass < b.pass; });
 	table_.rows.resize(shown);
 	for (std::size_t index = 0; index < shown; ++index) {
 		const PassId pass = costs_[index].pass;

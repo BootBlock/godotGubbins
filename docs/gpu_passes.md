@@ -125,8 +125,9 @@ The renderer's names have spaces, so a rule's trigger writes the id in quotes:
 
 The marks are read only while an open panel or overlay, or a rule, holds one of these figures.
 
-`gpu_passes` is a table of the 14 costliest passes, with the mean, the 95th percentile and the share of
-each. The panel's GPU tab shows it. A level that only holds passes is not in the table. A pass that runs
+`gpu_passes` is a table of the 14 passes that take the most GPU time in total, with the mean, the 95th
+percentile and the share of each. The mean is of the frames in which the pass runs, so a pass that runs
+rarely may have a longer mean than a pass above it. The panel's GPU tab shows it. A level that only holds passes is not in the table. A pass that runs
 inside another one counts in both. Hover a name that is cut short to read it whole.
 
 ## The passes in a capture

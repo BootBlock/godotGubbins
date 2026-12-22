@@ -116,6 +116,28 @@ TEST_CASE("PassWindow: a frame without a pass counts in its share alone") {
 	CHECK_FALSE(window.share_percent(a).has_value());
 }
 
+TEST_CASE("PassWindow: a pass that runs rarely costs less in total than a shorter one in every frame") {
+	PassTable table;
+	PassWindow window(8);
+	for (int frame = 0; frame < 8; ++frame) {
+		Frame marks = frame_of(2000);
+		if (frame == 3) {
+			marks.insert(marks.end() - 1, { { "bake|begin", 3'000'000 }, { "bake|end", 9'000'000 } });
+		}
+		add(window, table, marks);
+	}
+	const PassId steady = pass_at(table, "a");
+	const PassId bake = pass_at(table, "bake");
+	CHECK(*window.mean_ms(bake) > *window.mean_ms(steady));
+	CHECK(*window.total_ms(steady) == doctest::Approx(16.0));
+	CHECK(*window.total_ms(bake) == doctest::Approx(6.0));
+	add(window, table, frame_of(2000));
+	for (int frame = 0; frame < 3; ++frame) {
+		add(window, table, frame_of(2000));
+	}
+	CHECK_FALSE(window.total_ms(bake).has_value());
+}
+
 TEST_CASE("PassWindow: an unknown time is no figure, and no share without the renderer's marks") {
 	PassTable table;
 	PassWindow window(8);

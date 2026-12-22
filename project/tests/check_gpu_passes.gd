@@ -199,7 +199,7 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 	panel.size = Vector2(440, 640)
 	tree.root.add_child(panel)
 	await Checks.frames(tree, 2)
-	checks.expect_eq(panel.get_row_count(), 3, "the panel shows the heading, the figure and the table")
+	checks.expect_eq(panel.get_row_count(), 4, "the panel shows the heading, the figures and the table")
 	checks.expect_eq(GubbinsGpuPasses.is_reading(), RenderingServer.get_rendering_device() != null,
 			"a shown table reads the marks only where there is a device")
 	if RenderingServer.get_rendering_device() == null:

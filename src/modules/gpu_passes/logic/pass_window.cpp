@@ -82,6 +82,13 @@ std::optional<double> PassWindow::mean_ms(PassId pass) const {
 	return static_cast<double>(columns_[pass].sum) / static_cast<double>(columns_[pass].known) / NSEC_PER_MSEC;
 }
 
+std::optional<double> PassWindow::total_ms(PassId pass) const {
+	if (known(pass) == 0) {
+		return std::nullopt;
+	}
+	return static_cast<double>(columns_[pass].sum) / NSEC_PER_MSEC;
+}
+
 std::optional<double> PassWindow::percentile_ms(PassId pass, double share) const {
 	if (known(pass) == 0) {
 		return std::nullopt;
