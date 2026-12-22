@@ -161,6 +161,22 @@ target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_counters_logic LIBRARY)
 godot_native_warnings(gubbins_counters_logic)
 
+# The gpu_passes module's logic that needs no engine (the timestamps' names, a frame's passes and a bounded run of
+# frames): a static library of its own, over the core's (run statistics), linked always into the native tests.
+add_library(
+    gubbins_gpu_passes_logic STATIC
+    src/modules/gpu_passes/logic/pass_grammar.cpp
+    src/modules/gpu_passes/logic/pass_grammar.h
+    src/modules/gpu_passes/logic/pass_run.cpp
+    src/modules/gpu_passes/logic/pass_run.h
+    src/modules/gpu_passes/logic/pass_table.cpp
+    src/modules/gpu_passes/logic/pass_table.h
+)
+target_include_directories(gubbins_gpu_passes_logic PUBLIC src)
+target_link_libraries(gubbins_gpu_passes_logic PUBLIC gubbins_logic)
+godot_native_cxx(gubbins_gpu_passes_logic LIBRARY)
+godot_native_warnings(gubbins_gpu_passes_logic)
+
 # The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, the static read of a
 # script with its marks, the metrics of a hot path, the calibration's entries and the rewrite rules' verdict): a static
 # library of its own, over the core's (value text) and the diagnose module's (the trigger language, overrides and load
