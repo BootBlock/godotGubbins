@@ -133,10 +133,6 @@ godot::Ref<GubbinsAdvice> RewriteJudge::judge(const HotPathReading &reading, con
 	context.hot_path = reading.name;
 	context.unread = reading.unread;
 	context.notes = reading.notes;
-	context.environment = current_environment({});
-	if (!renderer_.is_empty()) {
-		context.environment.renderer = utf8_of(renderer_);
-	}
 	context.thresholds = configured_thresholds();
 	const advisor::Verdict verdict = rules_.judge(values, context);
 

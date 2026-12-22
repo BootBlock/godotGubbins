@@ -1,7 +1,7 @@
 # Advisor: which rewrite a hot path needs
 
 The advisor looks at the hot path behind a finding and says what to change: do less work, fix the
-script, move the work to a compute, vertex or fragment shader, or move it to C++. It says why, how
+script, or move the work to C++. It says why, how
 sure it is, what to do first, and why it did not choose the others. It can also say that no change is
 worth it. With each change that it advises, it gives **a rewrite prompt** for a coding agent.
 Stability: **experimental** (its API may change before 1.0).
@@ -26,8 +26,8 @@ it says so.
 
    A scope with only `begin` and `end` also works. The notes tell the advisor more: whether the work
    is for objects out of view, whether its result changes, and how its time grows (see
-   [Cost scopes](capture.md#cost-scopes)). Note the elements of a scope that loops over them: the
-   advisor advises no shader where it does not know how many there are.
+   [Cost scopes](capture.md#cost-scopes)). Note the elements of a scope that loops over them: some
+   rules need their number.
 2. Run the game with a [findings view](guide.md#the-findings-view) shown.
 3. When a processor or physics finding stands, the view says that its hot paths are being measured.
    The advice follows.
@@ -36,20 +36,19 @@ it says so.
 
 ## The targets
 
+**The advisor weighs no shader and no worker thread yet.** An advice that does not name them does not say that
+they do not fit.
+
 The advisor weighs the targets in this order, because the first ones cost the least:
 
 | Target | It fits | It does not fit |
 |---|---|---|
 | Do less work | Work for objects that are out of view, results that do not change, variables that are a function of the time, work that could run less often. | Work that is all needed, each frame. |
 | Script fix | Variables with no type in a loop, node lookups on the hot path, many engine calls in a loop, a loop over a list inside a loop over the same list. | A script that is already lean. |
-| Compute shader | The same arithmetic for many independent elements, with a result that stays on the GPU. | Few elements, many branches, a result the script needs in the same frame, the Compatibility renderer (it has no compute shaders). |
-| Vertex shader | Motion of each element that only the drawing needs, as a function of the time. | Positions that other code reads. |
-| Fragment shader | Work for each pixel of a picture. | Pixels that the script reads back. |
 | C++ | Logic with many branches or much state, many small objects, arithmetic loops whose result the script needs at once. | A loop that mostly calls the engine: those calls cost the same from C++. |
 
 A hot path can need more than one change. The advice then gives **steps**: first the ways to do less
-work, then the script fixes. After the steps it recommends one rewrite: the best shader that fits,
-else C++. Where no port fits, it recommends the step it is most sure of. It gives no advice whose
+work, then the script fixes. After the steps it recommends one rewrite, to C++, if that fits. If it does not fit, it recommends the step it is most sure of. It gives no advice whose
 confidence is below `gubbins/advisor/maybe_confidence`.
 
 **How strong the advice is:**
@@ -61,9 +60,9 @@ confidence is below `gubbins/advisor/maybe_confidence`.
 | not worth it | No port and no step fits. The reason is often that the hot path spends its time in the engine's own calls. The advice then has no rewrite prompt. |
 | not known | No port and no step fits, but nothing shows that no change is worth it. The advice says why: the source was not read, the hot path calls code that the advisor did not read, or figures are not measured. It names these calls and figures, and says what to note. Put a cost scope in that code, or add the note, then measure again. |
 
-For each target that was not chosen, the advice gives the reason: what blocks it (a read-back that
-would stall the frame, too few elements, a measured ratio below 1.5), that the game's renderer cannot
-run it, that nothing in the evidence calls for it, or that it ranks after the one chosen.
+If C++ is not chosen, the advice gives the reason: what blocks it (calls for objects out of view, a script to
+fix first, a measured ratio below 1.5), that nothing in the evidence calls for it, or, with rules of your own,
+that it ranks after the one chosen.
 
 If the script already gives a note and the figure still cannot be measured, the advice does not ask for
 that note again. It says what stays unknown. For example, with a number of elements that never changes, no
@@ -71,9 +70,8 @@ measurement can show how the time grows. The path can then be not worth a rewrit
 
 **Who else reads the result.** The advisor reads one script, so it cannot see whether another script
 reads what the hot path works out. It also does not follow a second name of the same list or object. When
-it finds no reader, it says "nothing found in this script", and no more. A shader is advised strongly only where the script gives its result
-to a `MultiMesh` or a picture and keeps it in private variables (names that start with `_`). Check the
-other scripts before you follow a weaker advice.
+it finds no reader, that means "nothing found in this script", and no more. Check the other scripts before you
+follow the advice.
 
 ## The evidence
 
@@ -94,8 +92,8 @@ not advise on a scope that is named while the game runs, or that is begun in C++
 **2. A reading of the script.** It finds the scope in the project's GDScript files (not in
 `addons/`), and reads the lines inside it and the functions of the same script that they call. It
 runs nothing. It counts what costs time there: untyped variables in loops, containers of any type,
-text building, engine calls, what may be an engine call, calls that it cannot read, node lookups, loops,
-loops inside loops, allocations, pixels read and written, and the share of arithmetic and of branches.
+text building, engine calls, calls that it cannot read, node lookups, loops,
+loops inside loops, allocations, and the share of arithmetic and of branches.
 
 It reads the script that runs, not the file on the disk. If the two differ, the advice says so. The
 lines in the rewrite prompt are the lines that the advisor read. The advisor never loads a script. If no
@@ -118,7 +116,7 @@ as a vector or an array, in the same way. Each other call is an **unread call**,
 - a read or a write of a variable that has a `set` or a `get`.
 
 With an unread call, the advice never says that the path is the engine's own work, or that no change is
-worth it. The marks for node lookups, pixels, `MultiMesh` writes and moved nodes count known engine calls
+worth it. The marks for node lookups and moved nodes count known engine calls
 only. Give your variables types, and the advisor reads more.
 
 **It counts only what it can prove.** A mark that an advice rests on has a list of conditions
@@ -137,21 +135,18 @@ mark. So the reading can miss a problem that is there. The main conditions are t
   - No other line writes a variable of that name, and no text of the script holds the name.
 
   A step towards a target is no function of the time.
-- **A place that comes from the time** (`static.time_placed`). Each value that the write names is such a
-  variable, a loop variable, or a value that never changes. The vertex shader rests on this.
 - **A list inside the same list** (`static.nested_same`). Both loops are in one function and run over one
   variable that is a container. The inner loop runs whole each time, and nothing gives the variable another
   list. A loop in a function that the outer loop calls does not count.
-- **Moved nodes, pixels and instances** (`static.node_per_element`, `static.pixel_loop`,
-  `static.instance_writes`). The loop's own variable says which node, pixel or instance is written. A function
+- **Moved nodes** (`static.node_per_element`). The loop's own variable says which node is moved. A function
   that a loop calls does not count, because each call can get the same node.
 - **New objects** (`static.allocations_in_loop`). The script shows the class. A class name that the script does
   not declare, and that is not the engine's, proves nothing.
 - **Arithmetic**. A `+` or a `%` counts only with a number or a vector that the reading knows.
 - **The code of a lambda** counts for none of these, because the hot path may never run it.
 
-Some marks work the other way. `static.cpu_reads_result`, `static.public_results`, `static.unread_calls`,
-`static.possible_engine_calls_in_loop`, `static.loops` and `static.recursive_functions` count what may be.
+Some marks work the other way. `static.cpu_reads_result`, `static.unread_calls`, `static.loops` and
+`static.recursive_functions` count what may be.
 A 0 there says that nothing was found in this script. It does not say that there is nothing.
 
 These limits stay. The advice says so where it matters:
@@ -160,8 +155,15 @@ These limits stay. The advice says so where it matters:
   private variable or stop the frame's function. So can another script that uses a private name.
 - An animation of a scene can set a variable of the script.
 - The reading does not follow a second name of the same list or object, so it can miss a reader or a writer.
-- A read or a write of another object's property can run code. The reading counts it as what may be an engine
-  call, not as an unread call.
+- A read or a write of another object's property can run code. The reading does not count it as an unread call.
+- Some calls that work on one element of a container count as a loop: `has()` and `erase()` of a `Dictionary`,
+  and `encode_*()` and `decode_*()` of a `PackedByteArray`. The advice then asks for the number of elements,
+  though each call works on one. Note it with `GubbinsScope.elements(1)`.
+- A scope that begins in two branches, and that also ends early inside an `if`, counts as two places. The
+  advisor then does not read its source.
+- Some joins of texts count as arithmetic: a name of an enumeration from `keys()` with a `+`, and a `+` after a
+  text format (`"%d" % count + suffix`). The share of arithmetic can then be too high, and with it the
+  confidence in C++.
 
 It leaves out the lines of a cost scope inside the hot path, and the functions that only those lines
 call, because the hot path's own time leaves them out too. Each scope is a hot path of its own.
@@ -182,7 +184,7 @@ Capture is off, or the source cannot be read. The advisor does not guess.
 **The gain of each rewrite is not yet measured.** The gain depends on the shape of the work, the
 target and the platform, so it must come from a measurement. The sample project holds
 [calibration pairs](../project/calibration/README.md): typical shapes of work, each written in
-GDScript, in C++ and, where one fits, as a shader. They are checked to give equal results. They are
+GDScript and in C++. They are checked to give equal results. They are
 not timed yet on any platform.
 
 `addons/gubbins/advisor/calibration.tres` (`GubbinsCalibration`) holds the measured ratios. It ships
@@ -199,8 +201,6 @@ The advice comes from data. Each rule is a `GubbinsRewriteRule`, a text `.tres`:
 | `id`, `version`, `title` | A stable id, the version of the rule and its title. |
 | `target` | The target it speaks for. |
 | `step` | For a rule to do less work or fix the script, the kind of step. |
-| `renderers` | `forward_plus`, `mobile`, `gl_compatibility`: the renderers its change can run with (none: all). |
-| `renderer_reason` | The reason to give where the game runs with another renderer. |
 | `when` | When it holds: an expression of the [trigger language](diagnose.md#the-trigger-language) over the hot path's figures. It is read once, so `for` and `slope` are not allowed. |
 | `confidence` | How sure it is where it holds, from 0 to 1: an expression too. |
 | `blockers` | What rules it out, each an expression and the reason to give. |
@@ -213,8 +213,8 @@ The figures a rule may read:
 
 | Figures | What they are |
 |---|---|
-| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.elements_a_frame`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, the elements a frame, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). A call that notes no elements counts as one, but only where the script was read and shows no loop, no function that may call itself and no unread call. If not, the elements a frame are not known. The share is not known for a hot path that both steps can run, nor where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
-| `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_calls_in_loop` (known engine calls), `static.possible_engine_calls_in_loop` (what may be one), `static.unread_calls`, `static.public_results`, `static.loops`, `static.recursive_functions` (functions that may call themselves), `static.time_placed` or `static.pixel_loop`. |
+| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). The share is not known for a hot path that both steps can run, nor where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
+| `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_calls_in_loop` (known engine calls), `static.unread_calls`, `static.loops` or `static.recursive_functions` (functions that may call themselves). |
 | `calibration.ratio` | The measured ratio for the rule's shape, target and platform. |
 | `budget.*` | The game's budgets. |
 
@@ -225,9 +225,6 @@ missing.
 `gubbins/advisor/packs` lists folders of your own rules, read after them. A later rule of an id
 replaces the earlier one.
 
-**The renderer.** The advisor judges for the renderer that runs. A headless run draws with none, so a
-test or a tool sets `GubbinsAdvisor.renderer` to the one that it asks about.
-
 **Areas.** `gubbins/advisor/areas` lists the areas whose findings it advises on: `cpu` and `physics`
 by default.
 
@@ -236,16 +233,15 @@ by default.
 **Copy rewrite prompt** builds a prompt for the recommended change from the same parts as the
 finding's own prompt: the same preview, size cap, cut order, redaction and evidence bundle (see
 [guide.md](guide.md#the-prompt)). There is one shipped template a target, in
-`addons/gubbins/prompts/rewrite/`: `do_less_work`, `script_fix`, `gpu_compute`, `gpu_vertex`,
-`gpu_fragment` and `native_cpp`. The Project Setting `gubbins/advisor/templates` is a
+`addons/gubbins/prompts/rewrite/`: `do_less_work`, `script_fix`
+and `native_cpp`. The Project Setting `gubbins/advisor/templates` is a
 dictionary from a target's name to a template file of your own.
 
 Each prompt tells the agent to do this, in order:
 
 1. Record a capture and write the numbers down, before any change.
 2. Do the steps, and measure after each one. If the finding is gone, stop.
-3. Do the rewrite. A shader prompt covers the data layout, the synchronisation, the read-back and
-   what to do without compute shaders. The C++ prompt covers godot-cpp for the engine's version, the
+3. Do the rewrite. The C++ prompt covers godot-cpp for the engine's version, the
    binding, ownership, threads, and the build and export for each platform.
 4. Keep the script's public API: its signals, methods and exported properties are listed.
 5. Test that the old and new versions agree, and keep the old one until they do.
@@ -261,7 +257,7 @@ advisor installs while it runs. A test or a tool can take its place with a
 var source := GubbinsScriptedRewriteSource.new()
 source.install() # a view asks it from the next time that it is shown
 source.set_advice(finding, GubbinsScriptedRewriteSource.STATE_READY, {
-	"recommended": "Move the loop to a compute shader.",
+	"recommended": "Move the loop to C++.",
 	"steps": PackedStringArray(["Skip the props that are out of view."]),
 })
 source.set_prepared(finding, GubbinsEvidence.gather(finding), my_builder)
@@ -282,9 +278,9 @@ prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`
 - The verdict on fed figures (`tests/native/test_verdict.cpp`): the target of each kind of hot path,
   a blocked port that does not win, a loop of engine calls that is not worth a port, a loop of unread
   calls, a source not read and figures not measured that are not known, a lean path whose elements do not
-  vary that is not worth it, a vertex shader only for places that come from the time, a compute shader not advised for the Compatibility renderer, a port not
+  vary that is not worth it, a port not
   advised where its ratio is too small, and an empty calibration that gives no number.
-- The seven scenes of [`project/advisor/`](../project/advisor/README.md), each with a hot path that
+- The four scenes of [`project/advisor/`](../project/advisor/README.md), each with a hot path that
   needs one kind of advice, run headless with fed times (`project/tests/check_advisor_scenes.gd`).
 - The module (`project/tests/check_advisor.gd`): its classes and settings, the prompt it builds, the
   hot path it takes among nested scopes and a worker's, the running script read in place of its file, a
@@ -297,9 +293,8 @@ prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`
   advice, and leaves room for the evidence.
 - The calibration pairs (`project/calibration/run_parity.gd`): each C++ version gives the result of
   its GDScript version.
-- **Deferred:** the ratios of the calibration pairs on each platform, the compute and vertex versions
-  run on a GPU, the gain of the advised change in each scene, and a C++ prompt followed by an agent
-  up to the parity test. None of these has been run.
+- **Deferred:** the ratios of the calibration pairs on each platform, the gain of the advised change in each
+  scene, and a C++ prompt followed by an agent up to the parity test. None of these has been run.
 
 ## Its cost
 

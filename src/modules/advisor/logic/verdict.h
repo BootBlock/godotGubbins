@@ -38,10 +38,6 @@ struct RewriteRuleSpec {
 	Target target = Target::DO_LESS_WORK;
 	Step step = Step::NONE;
 	bool enabled = true;
-	/// Where its change can run at all, as a finding's rule says where it applies.
-	diagnose::RuleTargets targets;
-	/// Why the target is not advised where the game runs with a renderer that `targets` does not list.
-	std::string renderer_reason;
 	std::string when;
 	std::string confidence;
 	std::vector<BlockerSpec> blockers;
@@ -123,7 +119,6 @@ struct VerdictContext {
 	ScopeNotes notes;
 	std::span<const CalibrationEntry> calibration;
 	std::string_view platform;
-	diagnose::Environment environment;
 	Thresholds thresholds;
 };
 
@@ -133,8 +128,8 @@ struct VerdictContext {
 Sentence gain_of(double hot_ms, std::string_view shape, const CalibrationEntry *calibration);
 
 /// The rewrite rules loaded, and the judgement of a hot path by them, in this order: do less work, a cheaper script
-/// fix, the GPU, then C++. The first two give the steps; the rewrite advised is the GPU port of the most confidence
-/// whose rule holds with no blocker, else the C++ one, else the step of the most confidence.
+/// fix, then C++. The first two give the steps; the rewrite advised is the port of the most confidence whose rule holds
+/// with no blocker, else the step of the most confidence.
 ///
 /// An expression over a figure that is not measured is unknown, so it never holds: neither a rule nor a blocker rests
 /// on what nothing measured.
@@ -167,8 +162,6 @@ public:
 		Text why;
 		std::string gain_shape;
 		std::string guidance_id;
-		diagnose::RuleTargets targets;
-		Text renderer_reason;
 	};
 
 	/// Compiles `specs` in order: a later one of an id already loaded takes its place, and `overrides` turn one off or

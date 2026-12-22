@@ -26,7 +26,7 @@
 
 namespace gubbins {
 
-/// Advises which change a finding's hot path needs: do less work, a cheaper script, a shader, or C++ in a GDExtension.
+/// Advises which change a finding's hot path needs: do less work, a cheaper script, or C++ in a GDExtension.
 /// It is the rewrite source a findings view asks while the advisor module runs, and works only for a diagnosis that is
 /// watched (`watch`, `unwatch`): for each standing finding of an area in `gubbins/advisor/areas` it finds the project's
 /// cost scopes in its scripts (on a worker thread), measures them for one window, and judges the costliest by the
@@ -98,10 +98,6 @@ public:
 	/// The calibration it reads in place of the shipped one (null: the shipped one).
 	void set_calibration(const godot::Ref<GubbinsCalibration> &calibration) { judge_.set_calibration(calibration); }
 	godot::Ref<GubbinsCalibration> get_calibration() const { return judge_.calibration(); }
-	/// The renderer it advises for, as a rule's `renderers` names it, in place of the running one (empty: the running
-	/// one). A headless run draws with none, so a check or a tool there names the one that it asks about.
-	void set_renderer(const godot::String &renderer) { judge_.set_renderer(renderer); }
-	godot::String get_renderer() const { return judge_.renderer(); }
 
 private:
 	enum class Phase : std::uint8_t {

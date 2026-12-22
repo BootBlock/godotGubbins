@@ -27,7 +27,7 @@ inline constexpr const char *ADVISOR_OVERRIDES_SETTING = "gubbins/advisor/overri
 /// The Project Settings of the confidence from which advice is strong, and from which it is given at all.
 inline constexpr const char *STRONG_CONFIDENCE_SETTING = "gubbins/advisor/strong_confidence";
 inline constexpr const char *MAYBE_CONFIDENCE_SETTING = "gubbins/advisor/maybe_confidence";
-/// The Project Setting of a project's own rewrite prompt templates: a target's name (`gpu_compute`) to a file.
+/// The Project Setting of a project's own rewrite prompt templates: a target's name (`native_cpp`) to a file.
 inline constexpr const char *REWRITE_TEMPLATES_SETTING = "gubbins/advisor/templates";
 
 /// Declares the advisor module's Project Settings; the module calls it as the library loads.

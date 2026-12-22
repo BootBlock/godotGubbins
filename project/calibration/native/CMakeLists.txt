@@ -54,8 +54,6 @@ target_sources(
         ../container_churn/container_churn.h
         ../engine_call_loop/engine_call_loop.cpp
         ../engine_call_loop/engine_call_loop.h
-        ../per_element_motion/per_element_motion.cpp
-        ../per_element_motion/per_element_motion.h
         ../string_building/string_building.cpp
         ../string_building/string_building.h
         register_types.cpp

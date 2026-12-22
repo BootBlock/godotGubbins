@@ -20,11 +20,10 @@ namespace {
 
 /// Each mark's name, in the enum's order.
 constexpr std::array<std::string_view, MARK_COUNT> MARK_NAMES{ "static.untyped_in_loop", "static.variant_containers",
-	"static.string_building", "static.engine_calls_in_loop", "static.possible_engine_calls_in_loop",
-	"static.engine_call_share", "static.node_lookups", "static.nested_same", "static.time_stepped",
-	"static.arithmetic_share", "static.branch_share", "static.pixel_loop", "static.instance_writes",
+	"static.string_building", "static.engine_calls_in_loop", "static.engine_call_share", "static.node_lookups",
+	"static.nested_same", "static.time_stepped", "static.arithmetic_share", "static.branch_share",
 	"static.cpu_reads_result", "static.allocations_in_loop", "static.node_per_element", "static.unread_calls",
-	"static.public_results", "static.loops", "static.recursive_functions", "static.time_placed" };
+	"static.loops", "static.recursive_functions" };
 static_assert(!MARK_NAMES.back().empty());
 
 /// The root the engine calls in the physics step.
@@ -33,11 +32,6 @@ constexpr std::array<std::string_view, 4> PER_FRAME_ROOTS{ "_process", PHYSICS_R
 
 constexpr std::array<std::string_view, 7> LOOKUPS{ "get_node", "get_node_or_null", "find_child", "find_children",
 	"find_parent", "get_nodes_in_group", "get_first_node_in_group" };
-
-constexpr std::array<std::string_view, 4> PIXEL_CALLS{ "get_pixel", "get_pixelv", "set_pixel", "set_pixelv" };
-
-/// Those that change the picture.
-constexpr std::array<std::string_view, 2> PAINTING_CALLS{ "set_pixel", "set_pixelv" };
 
 /// The global functions that keep a value which grows with the time within a range.
 constexpr std::array<std::string_view, 4> WRAPS{ "fmod", "fposmod", "wrap", "wrapf" };
@@ -179,8 +173,6 @@ bool starts_with_capital(std::string_view name) {
 
 /// Marks a variable's key as a function's local, so it never meets a member's.
 constexpr std::uint64_t LOCAL_KEY = std::uint64_t{ 1 } << 63U;
-/// Marks the key of a name that this class does not declare: the script's that it extends, or another object's.
-constexpr std::uint64_t OUTSIDE_KEY = std::uint64_t{ 1 } << 62U;
 
 enum class TypeKind : std::uint8_t {
 	UNKNOWN,
@@ -256,8 +248,6 @@ struct Local {
 	bool in_loop = false;
 	/// Whether it is the frame's delta.
 	bool delta = false;
-	/// Whether it is the variable of a loop that counts up to a number.
-	bool counts = false;
 	/// The statement that declares it.
 	std::uint32_t statement = 0;
 	/// The tokens it takes its value from, or those of what its loop runs over: `NOT_FOUND` for none.
@@ -326,9 +316,6 @@ struct Assignment {
 	std::uint32_t property = NOT_FOUND;
 	/// Whether it writes a property of another object that the script does not declare: no change to the variable.
 	bool foreign = false;
-	/// The property of another object that it writes, or writes a part or an element of: `health` of
-	/// `node.owner.health`.
-	std::uint32_t member = NOT_FOUND;
 };
 
 /// A variable that a token names.
@@ -355,9 +342,6 @@ struct Callee {
 /// What is found of whether a value never changes, or only with the time.
 struct Rests {
 	std::uint32_t tokens_left = MOST_STEP_TOKENS;
-	/// Whether it may name variables that a step may make a function of the time: `timed` takes their name numbers.
-	bool allows_time = false;
-	std::vector<std::uint32_t> timed;
 	/// The locals already followed, by name number.
 	std::vector<std::uint32_t> followed;
 	/// The statement that is read: a local declared from there on is another variable of its name.
@@ -436,7 +420,6 @@ public:
 		}
 		read_uses_elsewhere();
 		settle_nested_loops();
-		settle_time_places();
 		find_recursion();
 		find_per_frame();
 	}
@@ -456,13 +439,8 @@ private:
 		/// number: `NOT_FOUND` for none.
 		std::uint64_t list = 0;
 		std::uint32_t list_name = NOT_FOUND;
-		/// Whether it writes to nodes, and whether each such write gives a place that rests on the time by the
-		/// variables `timed`; `placed` is the event that waits for that to be proven.
+		/// Whether it writes to nodes.
 		bool writes_node = false;
-		bool places_by_time = true;
-		std::vector<std::uint32_t> timed;
-		std::uint32_t placed = 0;
-		Conditions proven = 0U;
 	};
 
 	struct OpenScope {
@@ -493,14 +471,6 @@ private:
 	struct PendingLoop {
 		std::uint32_t event = 0;
 		LineRange lines;
-	};
-
-	/// A write of a place that rests on the time where every variable of `timed` is a function of it, and what is proven
-	/// of the write.
-	struct PendingPlace {
-		std::uint32_t event = 0;
-		Conditions proven = 0U;
-		std::vector<std::uint32_t> timed;
 	};
 
 	// The tokens.
@@ -1304,29 +1274,6 @@ private:
 		return out;
 	}
 
-	/// The property that an assignment writes, whose operator is at `op`: the last one on an object rather than on a
-	/// value, or `NOT_FOUND` where what it writes is a variable, an element or a part of one.
-	std::uint32_t written_property(std::uint32_t head, std::uint32_t op) const {
-		std::uint32_t at = op;
-		std::uint32_t last = NOT_FOUND;
-		for (std::size_t link = 0; link < MOST_LINKS && at > head; ++link) {
-			--at;
-			if (token(at).is("]") && matches_[at] != NOT_FOUND && matches_[at] > head) {
-				at = matches_[at];
-				continue;
-			}
-			if (!is_name(at, op) || !is_before(at, 1, head, ".") || is_own(at, head)) {
-				return NOT_FOUND;
-			}
-			last = at;
-			if (!receiver_type(at, head).is_value()) {
-				return at;
-			}
-			--at;
-		}
-		return last;
-	}
-
 	Assignment assignment_of(const Statement &statement) const {
 		Assignment out;
 		if (statement.continuation) {
@@ -1351,7 +1298,6 @@ private:
 				if (is_name(base, at) && !is_at(base + 1, at, "(")) {
 					out.base = base;
 				}
-				out.member = written_property(head, at);
 				return out;
 			} else if (at != base && is_name(at, end) && is_before(at, 1, head, ".") && !is_at(at + 1, end, "(") &&
 					!member_names_.contains(ids_[at])) {
@@ -1383,11 +1329,9 @@ private:
 	/// Whether what is read is the hot path's own to run.
 	Conditions runs() const { return when(Condition::RUNS, !in_lambda_); }
 
-	/// Counts a call into the engine; in a lambda, which something may run in a loop, it only may be one.
+	/// Counts a call into the engine.
 	void add_engine_call(std::uint32_t line) {
-		if (!count_proven(Event::ENGINE_CALL, Mark::ENGINE_CALL_SHARE, when(Condition::OF_ENGINE), line)) {
-			add_event(Event::ACCESS, line);
-		}
+		count_proven(Event::ENGINE_CALL, Mark::ENGINE_CALL_SHARE, when(Condition::OF_ENGINE), line);
 	}
 
 	/// Counts an operation that no mark is of, where the hot path runs it.
@@ -1461,13 +1405,7 @@ private:
 		out_.loops_.push_back(std::move(loop));
 	}
 
-	void close_loop() {
-		OpenLoop &loop = open_loops_.back();
-		if (loop.writes_node && loop.places_by_time && !loop.timed.empty()) {
-			pending_places_.push_back(PendingPlace{ loop.placed, loop.proven, std::move(loop.timed) });
-		}
-		open_loops_.pop_back();
-	}
+	void close_loop() { open_loops_.pop_back(); }
 
 	/// Reads a `for`'s line into `loop`, and gives the place where what it runs over starts.
 	std::uint32_t read_for(const Statement &statement, std::uint32_t head, OpenLoop &loop) {
@@ -1483,7 +1421,6 @@ private:
 		add_loop(statement, from, loop.end);
 		find_list(loop);
 		if (is_name(head + 1, in)) {
-			const Type over = type_of(from, end);
 			Variable variable;
 			if (is_at(head + 2, in, ":")) {
 				variable = declaration_at(head + 1, in).variable;
@@ -1494,10 +1431,9 @@ private:
 					variable.untyped =
 							found.variable != nullptr && (found.variable->untyped || found.variable->container);
 				}
-				variable.type = element_of(over, true);
+				variable.type = element_of(type_of(from, end), true);
 			}
-			declare(head + 1, variable, LocalKind::LOOP, true, from, end, loop.end).counts =
-					over.is_number() || (is_at(from, end, "range") && is_at(from + 1, end, "("));
+			declare(head + 1, variable, LocalKind::LOOP, true, from, end, loop.end);
 		}
 		read_nested_loop(statement, loop);
 		return from;
@@ -1639,37 +1575,6 @@ private:
 				(name == of.first || name == of.first + 2) && find(name, of.first).variable != nullptr;
 	}
 
-	/// Whether the tokens `of` name the variable of a loop around them, by themselves or by a local declared in the
-	/// loop; where `counting`, one that counts up to a number. `left` is how many tokens may be looked at.
-	bool names_loop(Range of, bool counting, std::uint32_t &left) const {
-		for (std::uint32_t at = of.first; at < of.end && left > 0; ++at, --left) {
-			if (!is_mention(at, of.first, of.end)) {
-				continue;
-			}
-			const Local *local = find(at, of.first).local;
-			if (local == nullptr || facts_.is_reassigned_in(function_, ids_[at])) {
-				continue;
-			}
-			if (local->kind == LocalKind::LOOP) {
-				if (!counting || local->counts) {
-					return true;
-				}
-			} else if (local->kind == LocalKind::LOCAL && local->in_loop && local->value != NOT_FOUND &&
-					local->value_end <= of.first) {
-				--left;
-				if (names_loop(Range{ local->value, local->value_end }, counting, left)) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	bool names_loop(Range of, bool counting) const {
-		std::uint32_t left = MOST_STEP_TOKENS;
-		return names_loop(of, counting, left);
-	}
-
 	// What never changes, and what changes with the time alone.
 
 	/// The amount that the `=` of `assignment` adds to what it writes to, or takes from it, and that alone but for a
@@ -1717,9 +1622,7 @@ private:
 						facts_.later_writes(id) == 1 && !facts_.is_in_text(id) && !facts_.writes_unknown_names()) |
 				when(Condition::EACH_FRAME, runs_each_frame(statement)) |
 				when(Condition::STEADY_RATE, steps_steadily(head, statement.end, assignment));
-		if (count_proven(Event::TIME_STEP, Mark::TIME_STEPPED, proven, statement.line)) {
-			timed_.insert(id);
-		}
+		count_proven(Event::TIME_STEP, Mark::TIME_STEPPED, proven, statement.line);
 	}
 
 	/// Whether the assignment writes a variable that is this class's alone: `Condition::OWN_VARIABLE`. An index in it
@@ -1943,13 +1846,7 @@ private:
 		// A write to an element of an array leaves its size, which nothing else here changes; one to a dictionary's may
 		// add a key, and what an untyped variable holds may be one.
 		const bool sized = found.variable->type.elements && !type.keyed && !is_at(at + 1, of.end, "[") && at + 1 < of.end;
-		if (sized || facts_.later_writes(id) == 0) {
-			return true;
-		}
-		if (rests.allows_time) {
-			rests.timed.push_back(id);
-		}
-		return rests.allows_time;
+		return sized || facts_.later_writes(id) == 0;
 	}
 
 	/// Whether the container at `at`, in the tokens `of`, is read for its size, for one of its numbers, or by a loop.
@@ -1980,18 +1877,6 @@ private:
 		const bool steady = is_steady(Range{ local.value, local.value_end }, rests);
 		rests.before = before;
 		return steady;
-	}
-
-	/// Whether the tokens `of` give a value that rests on the time and on what never changes. `timed` takes the
-	/// variables that must be functions of the time for it.
-	bool rests_on_time(Range of, std::vector<std::uint32_t> &timed) const {
-		Rests rests = rests_here();
-		rests.allows_time = true;
-		if (of.first >= of.end || !is_steady(of, rests)) {
-			return false;
-		}
-		timed.insert(timed.end(), rests.timed.begin(), rests.timed.end());
-		return true;
 	}
 
 	/// Counts what the statement's tokens from `from` hold.
@@ -2029,11 +1914,11 @@ private:
 						read_mention(at, first, end, at == declared, assignment);
 					}
 				} else {
-					read_property(at, first, assignment);
+					read_property(at, first);
 				}
 			} else if (here.kind == TokenKind::OPERATOR) {
 				if (at == assignment.op) {
-					draws = read_assignment(first, end, assignment) || draws;
+					draws = read_assignment(first, assignment) || draws;
 				}
 				read_operator(at, first, end, assignment);
 			}
@@ -2072,18 +1957,10 @@ private:
 		}
 	}
 
-	/// Adds a use of the variable `found`, which the token at `at` names. `handed` says that the caller holds what it
-	/// changes.
-	void add_use(const Found &found, std::uint32_t at, Access access, bool handed = false) {
-		const bool local = found.local != nullptr;
-		out_.uses_.push_back(StaticRead::Use{ found.key, token(at).line, function_, access, local,
-				handed || (!local && !token(at).text.starts_with('_')) });
-	}
-
-	/// Adds a write, which other scripts may read, of the name at `at` that is not a variable of this class.
-	void add_outside_write(std::uint32_t at) {
-		out_.uses_.push_back(StaticRead::Use{
-				OUTSIDE_KEY | pair_key(owner_, ids_[at]), token(at).line, function_, Access::WRITE, false, true });
+	/// Adds a use of the variable `found`, which the token at `at` names.
+	void add_use(const Found &found, std::uint32_t at, Access access) {
+		out_.uses_.push_back(
+				StaticRead::Use{ found.key, token(at).line, function_, access, found.local != nullptr });
 	}
 
 	void read_mention(std::uint32_t at, std::uint32_t first, std::uint32_t end, bool declared,
@@ -2093,18 +1970,7 @@ private:
 		}
 		const Found found = find(at, first);
 		if (found.variable == nullptr) {
-			// A name that is no class, constant or value known here is the engine's or the script's that this one
-			// extends. What another class has is read by its property.
-			const std::string_view text = token(at).text;
-			const bool named = is_before(at, 1, first, "as") || is_before(at, 1, first, "is") ||
-					(in_lambda_ && (is_before(at, 1, first, ":") || is_before(at, 1, first, "->")));
-			const bool known = is_one_of(NO_VARIABLES, text) || is_one_of(NUMBER_NAMES, text) || is_value_type(text) ||
-					is_one_of(NUMBER_TYPES, text) || enums_.contains(text) || classes_.contains(text) ||
-					engine_class(text).has_value();
-			if (!named && !known && !(starts_with_capital(text) && is_at(at + 1, end, "."))) {
-				add_event(Event::ACCESS, token(at).line);
-			}
-			return;
+			return; // A class, a constant, or what the script extends has it.
 		}
 		if (found.variable->constant) {
 			return;
@@ -2125,41 +1991,23 @@ private:
 		const bool changes = calls && !variable_type(*found.variable).is_object_of(TypeKind::ENGINE) &&
 				(is_one_of(GROWING_METHODS, token(at + 2).text) || is_one_of(CHANGING_METHODS, token(at + 2).text));
 		if (declared || target || changes) {
-			const bool handed = found.local != nullptr && found.local->kind == LocalKind::PARAMETER &&
-					(changes || is_at(at + 1, end, "["));
-			add_use(found, at, Access::WRITE, handed);
-		} else if (calls && is_one_of(PAINTING_CALLS, token(at + 2).text)) {
-			add_use(found, at, Access::PAINT);
+			add_use(found, at, Access::WRITE);
 		}
 		if (!declared && !changes && !(target && token(assignment.op).is("="))) {
 			add_use(found, at, Access::READ);
 		}
 	}
 
-	/// Counts a read or a write of the property at `at` of another object, the engine's or what may be. A constant of the
-	/// engine, an enumeration's, a part of a value and a variable that an inner class of this script declares are none;
-	/// one of those that runs code of its own is an unread call.
-	void read_property(std::uint32_t at, std::uint32_t first, const Assignment &assignment) {
-		if (at == assignment.property) {
-			return; // `read_assignment` counts it.
-		}
-		const std::string_view text = token(at).text;
+	/// Counts a read or a write of the property at `at` of an object of an inner class, where that runs code of its own,
+	/// as an unread call.
+	void read_property(std::uint32_t at, std::uint32_t first) {
 		const Type on = receiver_type(at, first);
-		if (on.is_value() ||
-				(starts_with_capital(text) &&
-						(on.is_object_of(TypeKind::ENGINE) || enums_.contains(text) ||
-								(is_name(at - 2, at) && enums_.contains(token(at - 2).text))))) {
-			return;
-		}
 		if (on.is_object_of(TypeKind::SCRIPT) && on.owner != 0) {
-			if (const Variable *member = member_in(on.owner, ids_[at]).first; member != nullptr) {
-				if (member->accessor) {
-					add_unread(at, first);
-				}
-				return;
+			const Variable *member = member_in(on.owner, ids_[at]).first;
+			if (member != nullptr && member->accessor) {
+				add_unread(at, first);
 			}
 		}
-		add_event(Event::ACCESS, token(at).line);
 	}
 
 	static bool is_node(const Type &on) {
@@ -2167,32 +2015,12 @@ private:
 	}
 
 	/// Counts a write to the node of the type `on` that the tokens `node` name, once a loop (`Mark::NODE_PER_ELEMENT`).
-	/// `place` is the place or the look that it is given, empty where it is moved from where it was.
-	void read_node_write(const Type &on, Range node, Range place, std::uint32_t line) {
+	void read_node_write(const Type &on, Range node, std::uint32_t line) {
 		const Conditions proven = when(Condition::OF_ENGINE) | when(Condition::OF_NODE, is_node(on)) |
 				when(Condition::BY_ELEMENT, !open_loops_.empty() && is_element(node));
-		if (!is_proven(Mark::NODE_PER_ELEMENT, proven | runs())) {
-			return;
-		}
-		OpenLoop &loop = open_loops_.back();
-		if (!loop.writes_node) {
-			loop.writes_node = true;
-			loop.proven = proven | runs();
+		if (is_proven(Mark::NODE_PER_ELEMENT, proven | runs()) && !open_loops_.back().writes_node) {
+			open_loops_.back().writes_node = true;
 			add_event(Event::NODE_WRITE, line);
-			loop.placed = static_cast<std::uint32_t>(out_.events_.size());
-			add_event(Event::NONE, line);
-		}
-		loop.places_by_time = loop.places_by_time && rests_on_time(place, loop.timed);
-	}
-
-	/// Counts a write of a `MultiMesh`'s instances, whose values are the tokens `value`.
-	void read_instance_write(Event event, bool by_element, Range value, std::uint32_t line) {
-		const Conditions proven = when(Condition::OF_ENGINE) | when(Condition::BY_ELEMENT, by_element);
-		std::vector<std::uint32_t> timed;
-		if (count_proven(event, Mark::INSTANCE_WRITES, proven, line) && rests_on_time(value, timed) && !timed.empty()) {
-			pending_places_.push_back(PendingPlace{
-					static_cast<std::uint32_t>(out_.events_.size()), proven | runs(), std::move(timed) });
-			add_event(Event::NONE, line);
 		}
 	}
 
@@ -2206,40 +2034,26 @@ private:
 		if (has_it) {
 			add_engine_call(token(name).line);
 		} else {
-			add_event(Event::NAMED_WRITE, token(name).line);
+			add_operation(Event::OPERATION, token(name).line);
 		}
 		return has_it;
 	}
 
-	/// Counts an assignment's write to a node, to a `MultiMesh`'s buffer or to what this script does not declare; true
-	/// for the second.
-	bool read_assignment(std::uint32_t first, std::uint32_t end, const Assignment &assignment) {
+	/// Counts an assignment's write to a node or to a `MultiMesh`'s buffer; true for the second.
+	bool read_assignment(std::uint32_t first, const Assignment &assignment) {
 		const std::uint32_t op = assignment.op;
 		const std::uint32_t line = token(op).line;
-		const Range value{ op + 1, end };
-		const bool sets = token(op).is("=");
 		if (assignment.property != NOT_FOUND) {
 			const std::uint32_t name = assignment.property;
 			const Type on = receiver_type(name, first);
 			const std::uint32_t start = name >= first + 2 ? chain_start(name - 2, first) : NOT_FOUND;
 			if (add_engine_write(name, on, std::string(SETTER) + std::string(token(name).text)) && start != NOT_FOUND) {
-				read_node_write(on, Range{ start, name - 1 }, sets ? value : Range{}, line);
+				read_node_write(on, Range{ start, name - 1 }, line);
 			}
-		}
-		if (assignment.member != NOT_FOUND) {
-			const Type on = receiver_type(assignment.member, first);
-			if (!on.is_object_of(TypeKind::ENGINE) ||
-					!engine_result(on.engine, token(assignment.member).text).has_value()) {
-				// Whoever else holds the object may read it.
-				add_outside_write(assignment.member);
-			}
-		} else if (assignment.base != NOT_FOUND && find(assignment.base, first).variable == nullptr) {
-			add_outside_write(assignment.base);
 		}
 		if (is_before(op, 1, first, "buffer") && is_before(op, 2, first, ".") &&
 				is_multimesh(receiver_type(op - 1, first))) {
 			add_engine_call(line);
-			read_instance_write(Event::INSTANCE_BUFFER, true, sets ? value : Range{}, line);
 			return true;
 		}
 		return false;
@@ -2357,7 +2171,7 @@ private:
 				(!(sum || percent) || operand_type(at, first, end, true).is_number() ||
 						(sum && operand_type(at, first, end, false).is_number()));
 		if (!count_proven(Event::ARITHMETIC, Mark::ARITHMETIC_SHARE, when(Condition::NUMBERS, numbers), here.line)) {
-			add_operation(Event::OPERATOR, here.line);
+			add_operation(Event::OPERATION, here.line);
 		}
 	}
 
@@ -2440,14 +2254,13 @@ private:
 		out_.calls_.push_back(StaticRead::Call{ line, callee, !open_loops_.empty() });
 	}
 
-	/// Counts a call of code that this script may not show, whose name is at `at`: an `UNREAD_CALL`, or a `NAMED_CALL`
-	/// where the engine has a method of its name.
-	void add_unread(std::uint32_t at, std::uint32_t first, Event event = Event::UNREAD_CALL) {
+	/// Counts a call of code that this script may not show, whose name is at `at`.
+	void add_unread(std::uint32_t at, std::uint32_t first) {
 		const bool named = is_before(at, 1, first, ".") && at >= first + 2 && is_name(at - 2, at);
 		std::string name = named ? std::string(token(at - 2).text) + "." : std::string();
 		name += token(at).text;
 		out_.unread_.push_back(UnreadCall{ std::move(name), token(at).line });
-		add_event(event, token(at).line);
+		add_event(Event::UNREAD_CALL, token(at).line);
 	}
 
 	/// Counts the call whose name is at `at`; true where it writes a `MultiMesh`'s instances.
@@ -2495,42 +2308,22 @@ private:
 		}
 		if (!callee.engine) {
 			// On an object of no known class, or of a class that this script does not show, a name says nothing.
-			add_unread(at, first, is_engine_method(name) ? Event::NAMED_CALL : Event::UNREAD_CALL);
+			add_unread(at, first);
 			return false;
 		}
 		add_engine_call(line);
-		const std::vector<Range> arguments = matches_[at + 1] != NOT_FOUND ? arguments_of(at + 1, end) : std::vector<Range>();
 		if (!own && places_node(name)) {
 			if (const std::uint32_t start = chain_start(at - 2, first); start != NOT_FOUND) {
-				const bool sets = name.starts_with(SETTER) && arguments.size() == 1;
-				read_node_write(on, Range{ start, at - 1 }, sets ? arguments[0] : Range{}, line);
+				read_node_write(on, Range{ start, at - 1 }, line);
 			}
 		}
 		if (is_one_of(LOOKUPS, name)) {
 			count_proven(Event::NODE_LOOKUP, Mark::NODE_LOOKUPS, when(Condition::OF_ENGINE), line);
-		} else if (is_one_of(PIXEL_CALLS, name)) {
-			// The place of the pixel: one argument, or two.
-			const std::size_t places = name.ends_with("v") ? 1U : 2U;
-			const bool by_pixel = arguments.size() >= places &&
-					names_loop(Range{ arguments[0].first, arguments[places - 1].end }, true);
-			count_proven(Event::PIXEL, Mark::PIXEL_LOOP, when(Condition::OF_ENGINE) | when(Condition::BY_ELEMENT, by_pixel),
-					line);
 		} else if (name == "duplicate" || name == "instantiate") {
 			count_proven(Event::ALLOCATION, Mark::ALLOCATIONS_IN_LOOP, when(Condition::MAKES_OBJECT), line);
-		} else if (is_one_of(INSTANCE_SETTERS, name)) {
-			// The server's first argument is the `MultiMesh`.
-			const std::size_t index = name.starts_with(SERVER_PREFIX) ? 1U : 0U;
-			const bool given = arguments.size() == index + 2;
-			read_instance_write(Event::INSTANCE, given && names_loop(arguments[index], false),
-					given ? Range{ arguments[index].first, arguments[index + 1].end } : Range{}, line);
-			return true;
-		} else if (is_one_of(INSTANCE_BUFFERS, name) && (name.starts_with(SERVER_PREFIX) || is_multimesh(on))) {
-			read_instance_write(Event::INSTANCE_BUFFER, true,
-					arguments.empty() ? Range{} : arguments[name.starts_with(SERVER_PREFIX) ? arguments.size() - 1 : 0U],
-					line);
-			return true;
 		}
-		return false;
+		return is_one_of(INSTANCE_SETTERS, name) ||
+				(is_one_of(INSTANCE_BUFFERS, name) && (name.starts_with(SERVER_PREFIX) || is_multimesh(on)));
 	}
 
 	/// Whether the call at `at` is an `emit` or an `emit_signal` that gives the signal a value.
@@ -2607,10 +2400,7 @@ private:
 		if (on.elements && !is_one_of(SINGLE_METHODS, name)) {
 			add_event(Event::LOOP, line);
 		}
-		if (!is_value_method(name)) {
-			// `connect` and its like: a signal's or a callable's own object is the engine's.
-			add_event(Event::ACCESS, line);
-		} else if (is_one_of(TEXT_METHODS, name)) {
+		if (is_one_of(TEXT_METHODS, name)) {
 			count_proven(Event::STRING, Mark::STRING_BUILDING, when(Condition::TEXT), line);
 		} else if (is_one_of(GROWING_METHODS, name) && is_mention(at - 2, first, end)) {
 			const Found found = find(at - 2, first);
@@ -2737,7 +2527,7 @@ private:
 	}
 
 	void add_read_elsewhere(std::uint64_t key, std::uint32_t line) {
-		out_.uses_.push_back(StaticRead::Use{ key, line, NOT_FOUND, Access::READ, false, false });
+		out_.uses_.push_back(StaticRead::Use{ key, line, NOT_FOUND, Access::READ, false });
 	}
 
 	/// Takes back each loop over the list of a loop around it where a call in that one may give the variable another.
@@ -2750,17 +2540,6 @@ private:
 		for (const PendingLoop &loop : pending_loops_) {
 			if (on_lines(out_.calls_, loop.lines) || on_lines(out_.unread_, loop.lines)) {
 				out_.events_[loop.event].event = Event::NONE;
-			}
-		}
-	}
-
-	/// Counts each write of a place whose variables are all functions of the time (`Condition::FROM_TIME`).
-	void settle_time_places() {
-		for (const PendingPlace &place : pending_places_) {
-			const bool from_time = std::all_of(
-					place.timed.begin(), place.timed.end(), [this](std::uint32_t id) { return timed_.contains(id); });
-			if (is_proven(Mark::TIME_PLACED, place.proven | when(Condition::FROM_TIME, from_time))) {
-				out_.events_[place.event].event = Event::TIME_PLACE;
 			}
 		}
 	}
@@ -2862,10 +2641,8 @@ private:
 	std::unordered_map<std::uint64_t, std::uint32_t> by_owner_;
 	/// What is done with each name anywhere in the script.
 	ScriptFacts facts_;
-	/// What waits for the whole script to be read, and the names of the variables that are functions of the time.
+	/// What waits for the whole script to be read.
 	std::vector<PendingLoop> pending_loops_;
-	std::vector<PendingPlace> pending_places_;
-	std::unordered_set<std::uint32_t> timed_;
 
 	// The function being read.
 	std::uint32_t function_ = 0;
@@ -3019,16 +2796,6 @@ std::vector<UnreadCall> StaticRead::unread_on(const Path &path) const {
 	return calls;
 }
 
-std::size_t StaticRead::results_shared(const Path &path) const {
-	std::unordered_set<std::uint64_t> written;
-	for (const Use &use : uses_) {
-		if (use.shared && use.access != Access::READ && path.holds(use.line, use.function)) {
-			written.insert(use.variable);
-		}
-	}
-	return written.size();
-}
-
 std::size_t StaticRead::results_read(const Path &path) const {
 	std::unordered_set<std::uint64_t> written;
 	for (const Use &use : uses_) {
@@ -3074,8 +2841,8 @@ Marks StaticRead::marks_of(const Path &path) const {
 	const auto looped = [&tally](Event event) { return tally[static_cast<std::size_t>(event)][1]; };
 	const auto all = [&once, &looped](Event event) { return once(event) + looped(event); };
 	const auto operations = [](const auto &of) {
-		return of(Event::ENGINE_CALL) + of(Event::NAMED_CALL) + of(Event::NAMED_WRITE) + of(Event::OTHER_CALL) +
-				of(Event::UNREAD_CALL) + of(Event::OPERATOR) + of(Event::ARITHMETIC) + of(Event::BRANCH);
+		return of(Event::ENGINE_CALL) + of(Event::OTHER_CALL) +
+				of(Event::UNREAD_CALL) + of(Event::OPERATION) + of(Event::ARITHMETIC) + of(Event::BRANCH);
 	};
 	const std::uint32_t in_loops = operations(looped);
 	const std::uint32_t whole = in_loops > 0 ? in_loops : operations(once);
@@ -3087,10 +2854,6 @@ Marks StaticRead::marks_of(const Path &path) const {
 	for (std::size_t index = 0; index < path.reached.size(); ++index) {
 		recursive += path.reached[index] != Reached::NO && recursive_[index] ? 1U : 0U;
 	}
-	// A function that calls itself is a loop that no line shows.
-	const auto repeated = [&once, &looped, recursive](Event event) {
-		return looped(event) + (recursive > 0 ? once(event) : 0U);
-	};
 
 	Marks marks;
 	const auto set = [&marks](Mark mark, double value) { marks.values[static_cast<std::size_t>(mark)] = value; };
@@ -3098,26 +2861,19 @@ Marks StaticRead::marks_of(const Path &path) const {
 	set(Mark::VARIANT_CONTAINERS, all(Event::CONTAINER));
 	set(Mark::STRING_BUILDING, all(Event::STRING));
 	set(Mark::ENGINE_CALLS_IN_LOOP, looped(Event::ENGINE_CALL));
-	set(Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP,
-			repeated(Event::NAMED_CALL) + repeated(Event::NAMED_WRITE) + repeated(Event::ACCESS) +
-					(recursive > 0 ? once(Event::ENGINE_CALL) : 0U));
 	set(Mark::ENGINE_CALL_SHARE, share_of(Event::ENGINE_CALL));
 	set(Mark::NODE_LOOKUPS, all(Event::NODE_LOOKUP));
 	set(Mark::NESTED_SAME, all(Event::NESTED_SAME));
 	set(Mark::TIME_STEPPED, all(Event::TIME_STEP));
 	set(Mark::ARITHMETIC_SHARE, share_of(Event::ARITHMETIC));
 	set(Mark::BRANCH_SHARE, share_of(Event::BRANCH));
-	set(Mark::PIXEL_LOOP, looped(Event::PIXEL));
-	set(Mark::INSTANCE_WRITES, looped(Event::INSTANCE) + all(Event::INSTANCE_BUFFER));
 	set(Mark::CPU_READS_RESULT, static_cast<double>(results_read(path)) +
 					static_cast<double>(all(Event::RETURN_VALUE) + all(Event::EMIT)));
 	set(Mark::ALLOCATIONS_IN_LOOP, looped(Event::ALLOCATION));
 	set(Mark::NODE_PER_ELEMENT, looped(Event::NODE_WRITE));
-	set(Mark::UNREAD_CALLS, all(Event::UNREAD_CALL) + all(Event::NAMED_CALL));
-	set(Mark::PUBLIC_RESULTS, static_cast<double>(results_shared(path)));
+	set(Mark::UNREAD_CALLS, all(Event::UNREAD_CALL));
 	set(Mark::LOOPS, all(Event::LOOP));
 	set(Mark::RECURSIVE_FUNCTIONS, recursive);
-	set(Mark::TIME_PLACED, all(Event::TIME_PLACE));
 	return marks;
 }
 

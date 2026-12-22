@@ -27,7 +27,6 @@ constexpr std::array<HotEntry, HOT_FIGURE_COUNT> HOT_ENTRIES{ {
 		{ "hot.unseen", ".unseen", ValueUnit::PERCENT, 1 },
 		{ "hot.unchanged", ".unchanged", ValueUnit::PERCENT, 1 },
 		{ "hot.elements", ".elements", ValueUnit::COUNT, 0 },
-		{ "hot.elements_a_frame", std::nullopt, ValueUnit::COUNT, 0 },
 		{ "hot.scaling", ".scaling", ValueUnit::NONE, 2 },
 		{ "hot.share_of_process", std::nullopt, ValueUnit::PERCENT, 1 },
 } };
@@ -128,26 +127,6 @@ void HotPathMetrics::put(const Marks &marks, std::span<double> values) {
 	for (std::size_t index = 0; index < MARK_COUNT; ++index) {
 		const Mark mark = static_cast<Mark>(index);
 		values[slot_of(mark)] = marks[mark];
-	}
-}
-
-void HotPathMetrics::derive(std::span<double> values) {
-	double &a_frame = values[slot_of(HotFigure::ELEMENTS_A_FRAME)];
-	if (!std::isnan(a_frame)) {
-		return;
-	}
-	const double calls = values[slot_of(HotFigure::CALLS)];
-	const double elements = values[slot_of(HotFigure::ELEMENTS)];
-	if (std::isnan(elements)) {
-		// A loop may run over any number of elements, and so may a function that calls itself and code that was not read. A
-		// mark not counted is none of them.
-		if (values[slot_of(Mark::LOOPS)] == 0.0 && values[slot_of(Mark::RECURSIVE_FUNCTIONS)] == 0.0 &&
-				values[slot_of(Mark::UNREAD_CALLS)] == 0.0) {
-			a_frame = calls;
-		}
-	} else {
-		// A path that runs less than once a frame still has all its elements to work on when it does.
-		a_frame = std::isnan(calls) ? elements : elements * std::max(calls, 1.0);
 	}
 }
 

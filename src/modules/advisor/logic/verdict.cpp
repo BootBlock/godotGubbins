@@ -14,8 +14,6 @@ namespace {
 
 /// How a rule came out for one hot path.
 struct Outcome {
-	/// Whether its change can run where the game does. Where it cannot, nothing else of it is worked out.
-	bool applies = false;
 	/// Whether its signals hold; `known` is false where one of them, or a figure that its `why` states, is not
 	/// measured.
 	bool held = false;
@@ -125,15 +123,9 @@ bool RewriteRules::compile_rule(const RewriteRuleSpec &spec, Rule &rule) {
 	rule.step = spec.step;
 	rule.gain_shape = spec.gain_shape;
 	rule.guidance_id = spec.guidance_id;
-	rule.targets = spec.targets;
-	if (const std::optional<std::string> problem = diagnose::targets_problem(spec.targets)) {
-		problems_.push_back({ spec.id, "targets", 0, *problem });
-		return false;
-	}
 	if (!compile_expression(spec.id, "when", spec.when, rule.when) ||
 			!compile_expression(spec.id, "confidence", spec.confidence, rule.confidence) ||
 			!compile_text(spec.id, "why", spec.why, rule.why) ||
-			!compile_text(spec.id, "renderer_reason", spec.renderer_reason, rule.renderer_reason) ||
 			!compile_text(spec.id, "not_held_reason", spec.not_held_reason, rule.not_held_reason)) {
 		return false;
 	}
@@ -247,8 +239,7 @@ std::pair<Strength, Sentence> RewriteRules::no_advice(std::span<const double> va
 			add_once(limits, "How its time grows with its elements is not known: too few of its calls were measured, or "
 							 "their elements were too alike.");
 		} else if (slot == HotPathMetrics::slot_of(HotFigure::ELEMENTS) ||
-				slot == HotPathMetrics::slot_of(HotFigure::SCALING) ||
-				(slot == HotPathMetrics::slot_of(HotFigure::ELEMENTS_A_FRAME) && !one_element)) {
+				slot == HotPathMetrics::slot_of(HotFigure::SCALING)) {
 			if (!one_element) {
 				add_once(gaps, context.notes.elements ?
 								"The script gives its elements to GubbinsScope.elements, but no call that was measured did so." :
@@ -282,7 +273,6 @@ std::pair<Strength, Sentence> RewriteRules::no_advice(std::span<const double> va
 
 Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &context) {
 	values.resize(metrics_.slot_count(), std::numeric_limits<double>::quiet_NaN());
-	HotPathMetrics::derive(values);
 	const Thresholds &thresholds = context.thresholds;
 	const double hot_ms = values[HotPathMetrics::slot_of(HotFigure::MS)];
 
@@ -303,10 +293,6 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 	for (std::size_t index = 0; index < rules_.size(); ++index) {
 		Rule &rule = rules_[index];
 		Outcome &outcome = outcomes[index];
-		outcome.applies = diagnose::applies(rule.targets, context.environment);
-		if (!outcome.applies) {
-			continue;
-		}
 		outcome.calibration = calibration_for(context.calibration, rule.gain_shape, rule.target, context.platform);
 		calibrate(outcome);
 		const double when = evaluate(rule.when, values);
@@ -355,10 +341,7 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 		}
 		return best;
 	};
-	verdict.recommended = most_confident([](Target target) { return is_gpu(target); });
-	if (!verdict.recommended.has_value()) {
-		verdict.recommended = most_confident([](Target target) { return target == Target::NATIVE_CPP; });
-	}
+	verdict.recommended = most_confident([](Target target) { return is_port(target); });
 	if (!verdict.recommended.has_value()) {
 		verdict.recommended = most_confident([](Target target) { return !is_port(target); });
 	}
@@ -381,7 +364,7 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 		} else {
 			std::vector<std::uint32_t> unjudged;
 			for (std::size_t index = 0; index < rules_.size(); ++index) {
-				if (!outcomes[index].applies || outcomes[index].known) {
+				if (outcomes[index].known) {
 					continue;
 				}
 				for (const std::uint32_t slot : missing(rules_[index], values)) {
@@ -402,10 +385,7 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 			continue;
 		}
 		Sentence reason;
-		if (!outcome.applies) {
-			reason = rule.renderer_reason.key.empty() ? Sentence{ "It does not run where this game does.", {} } :
-														filled(index, rule.renderer_reason);
-		} else if (outcome.blocker != nullptr) {
+		if (outcome.blocker != nullptr) {
 			reason = filled(index, outcome.blocker->reason);
 		} else if (!outcome.known) {
 			reason = { "Not judged: a figure that it needs is not measured.", {} };

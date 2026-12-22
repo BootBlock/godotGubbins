@@ -6,8 +6,7 @@
 ## rewrite prompt over its cap, unredacted, or built from other evidence; a public API that misses a member or names a
 ## private one; a finding of another area worked for; an advisor that never answers, that answers for a scope that did
 ## not run, that goes on holding a figure or a frame signal once it has answered, or that measures again what stands; a
-## path of another script's code given up as the engine's; a compute shader advised for a renderer that cannot run one;
-## a scope around another, or a worker's, taken for the hot path; lines counted in the file but cut from the running
+## path of another script's code given up as the engine's; a scope around another, or a worker's, taken for the hot path; lines counted in the file but cut from the running
 ## script; a script that the game never loaded, loaded for the advice or taken for the running one; a hot path called not
 ## worth it whose source was not read; one of two scopes of one name taken for the other, or two ways to begin one scope
 ## taken for two; a note asked for that the script gives; and the switched-off module,
@@ -25,13 +24,11 @@ const HOT_SCRIPT := "res://advisor/do_less_work/do_less_work.gd"
 const OWN_SCRIPT := "res://tests/check_advisor.gd"
 const UNUSED_SCRIPT := "res://tests/advisor_unused.gd"
 const ENGINE_SCRIPT := "res://advisor/engine_bound/engine_bound.gd"
-const COMPUTE_SCRIPT := "res://advisor/gpu_compute/gpu_compute.gd"
+const NATIVE_SCRIPT := "res://advisor/native_cpp/native_cpp.gd"
 const SECOND := 1_000_000
 ## The most time the advisor is given to answer: a span to watch, not a timing (it measures for five seconds).
 const ANSWER_USEC := 60 * SECOND
 const FRAME_RATE := 60
-## The renderer the advice is asked for: a headless run draws with none.
-const RENDERER := "forward_plus"
 ## How long the planted scopes of `Nest` sleep, on the main thread and on a worker.
 const INNER_USEC := 2000
 const WORKER_USEC := 6000
@@ -94,14 +91,12 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(GubbinsModules.is_enabled("advisor"), "the advisor runs by default")
 	for setting: String in _settings:
 		checks.expect_eq(ProjectSettings.get_setting(setting), _settings[setting], "%s defaults as documented" % setting)
-	GubbinsAdvisor.get_shared().renderer = RENDERER
 	_check_rules(checks)
 	_check_static_read(checks)
 	_check_calibration(checks)
 	_check_figures(checks)
 	_check_unread(checks)
 	_check_no_source(checks)
-	_check_renderer(checks)
 	_check_api(checks)
 	_check_prompt(checks)
 	if args.has("--capture-off"):
@@ -109,7 +104,6 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	else:
 		await _check_work(checks, tree)
 		await _check_ranking(checks, tree)
-	GubbinsAdvisor.get_shared().renderer = ""
 
 
 ## A diagnosis over scripted metrics whose one rule, of the area `area`, has raised its finding.
@@ -144,13 +138,13 @@ func _check_rules(checks: Checks) -> void:
 	checks.expect(advisor != null, "the shared advisor exists while the module runs")
 	checks.expect(advisor.get_problems().is_empty(), "the core rewrite rules load with no fault (%s)" %
 			advisor.get_problems())
-	checks.expect_eq(advisor.get_rule_ids().size(), 14, "each rule of the core pack is loaded")
+	checks.expect_eq(advisor.get_rule_ids().size(), 10, "each rule of the core pack is loaded")
 
 	# Its own rules, one of them faulty, in place of the packs.
 	var good := GubbinsRewriteRule.new()
 	good.id = "TEST-GOOD"
-	good.title = &"A shader"
-	good.target = GubbinsRewriteRule.TARGET_GPU_VERTEX
+	good.title = &"C++"
+	good.target = GubbinsRewriteRule.TARGET_NATIVE_CPP
 	good.when = "hot.ms > 1"
 	good.confidence = "0.5"
 	good.why = "It takes {hot.ms}."
@@ -163,7 +157,7 @@ func _check_rules(checks: Checks) -> void:
 	checks.expect(own.get_problems().size() == 1 and own.get_problems()[0].begins_with("TEST-BAD: when, column "),
 			"its fault is named by its id, its field and its column (%s)" % own.get_problems())
 	var advice := own.advise_figures(&"a.path", {"hot.ms": 2.0})
-	checks.expect(advice.get_target() == GubbinsRewriteRule.TARGET_GPU_VERTEX and
+	checks.expect(advice.get_target() == GubbinsRewriteRule.TARGET_NATIVE_CPP and
 			advice.get_strength() == GubbinsAdvice.STRENGTH_MAYBE and advice.get_why() == "It takes 2.00 ms.",
 			"the advice is by its own rules, with their figures filled in (%s)" % advice.get_why())
 	checks.expect(advice.get_first_line() == 0 and advice.get_last_line() == 0 and advice.get_place() == "a.path",
@@ -189,7 +183,7 @@ func _check_static_read(checks: Checks) -> void:
 func _check_calibration(checks: Checks) -> void:
 	var shipped := GubbinsCalibration.shipped()
 	checks.expect(shipped != null and shipped.entries.is_empty(), "the shipped calibration claims nothing")
-	var entry := {"shape": "per_element_motion", "target": "gpu_compute", "platform": OS.get_name().to_lower(),
+	var entry := {"shape": "arithmetic_loop", "target": "native_cpp", "platform": OS.get_name().to_lower(),
 			"low": 2.0, "high": 3.0, "engine": "4.8", "measured_on": "2026-12-21", "method": "a made-up entry"}
 	var faulty := entry.duplicate()
 	faulty["low"] = "fast"
@@ -198,11 +192,10 @@ func _check_calibration(checks: Checks) -> void:
 	checks.expect(calibration.get_problems().size() == 1 and calibration.get_problems()[0].begins_with("entry 1: "),
 			"an entry with a fault is reported by its place (%s)" % calibration.get_problems())
 	var advisor := GubbinsAdvisor.new()
-	advisor.renderer = RENDERER
 	advisor.calibration = calibration
-	var figures := {"hot.ms": 6.0, "hot.calls": 1.0, "hot.elements": 65536.0}
-	var advice := advisor.advise_figures(&"particles.step", figures, load(COMPUTE_SCRIPT))
-	checks.expect_eq(advice.get_gain(), "3.00 ms to 4.00 ms a frame, by the calibration of per_element_motion.",
+	var figures := {"hot.ms": 6.0, "hot.calls": 1.0, "hot.elements": 2000.0}
+	var advice := advisor.advise_figures(&"foragers.live", figures, load(NATIVE_SCRIPT))
+	checks.expect_eq(advice.get_gain(), "3.00 ms to 4.00 ms a frame, by the calibration of arithmetic_loop.",
 			"the gain is worked out from the entry of this platform")
 	checks.expect(Array(advice.get_sources()).any(func(line: String) -> bool: return line.contains("a made-up entry")),
 			"the advice says how the gain was measured")
@@ -210,19 +203,20 @@ func _check_calibration(checks: Checks) -> void:
 
 func _check_figures(checks: Checks) -> void:
 	var digits := RegEx.create_from_string("\\d")
-	var advice := _advice(&"particles.step", COMPUTE_SCRIPT, 65536.0)
-	checks.expect(advice.get_target() == GubbinsRewriteRule.TARGET_GPU_COMPUTE and advice.has_rewrite(),
+	var advice := _advice(&"foragers.live", NATIVE_SCRIPT, 2000.0)
+	checks.expect(advice.get_target() == GubbinsRewriteRule.TARGET_NATIVE_CPP and advice.has_rewrite(),
 			"fed figures and a script's marks give an advice (%s)" % advice.get_recommended())
-	checks.expect(advice.get_script_path() == COMPUTE_SCRIPT and advice.get_first_line() > 0 and
+	checks.expect(advice.get_script_path() == NATIVE_SCRIPT and advice.get_first_line() > 0 and
 			advice.get_last_line() > advice.get_first_line(), "it says where the hot path is (%s)" % advice.get_place())
 	checks.expect(advice.get_gain().begins_with("Not yet measured") and digits.search(advice.get_gain()) == null,
 			"with no calibration the gain is not yet measured, and no number is given (%s)" % advice.get_gain())
-	checks.expect_eq(advice.get_why_not().size(), 3, "each other port says why it was not chosen")
+	checks.expect(advice.get_why_not().is_empty(), "no other port is left to say why it was not chosen")
 	var figures := advice.get_figures()
-	checks.expect(figures["hot.elements"] == 65536.0 and figures["static.instance_writes"] == 1.0 and
+	checks.expect(figures["hot.elements"] == 2000.0 and figures["static.cpu_reads_result"] == 1.0 and
 			is_nan(figures["hot.unseen"]), "it holds the figures it rests on, one not given not measured")
 
 	var engine := _advice(&"bodies.sync", ENGINE_SCRIPT, 256.0)
+	checks.expect_eq(engine.get_why_not().size(), 1, "a port that is not advised says why")
 	checks.expect(not engine.has_rewrite() and engine.get_target() == GubbinsAdvice.NO_TARGET and
 			engine.get_strength() == GubbinsAdvice.STRENGTH_NOT_WORTH_IT and engine.get_steps().is_empty(),
 			"a path of engine calls is not worth a rewrite (%s)" % engine.get_why())
@@ -281,19 +275,6 @@ func _check_no_source(checks: Checks) -> void:
 			"the advice asks only for the notes that the script does not give (%s)" % shared.get_why())
 
 
-## A renderer with no RenderingDevice cannot run a compute shader.
-func _check_renderer(checks: Checks) -> void:
-	var advisor := GubbinsAdvisor.new()
-	advisor.renderer = "gl_compatibility"
-	var figures := {"hot.ms": 6.0, "hot.calls": 1.0, "hot.elements": 65536.0, "budget.process_ms": 4.0}
-	var advice := advisor.advise_figures(&"particles.step", figures, load(COMPUTE_SCRIPT))
-	checks.expect(advice.has_rewrite() and advice.get_target() != GubbinsRewriteRule.TARGET_GPU_COMPUTE,
-			"no compute shader is advised for the Compatibility renderer (%s)" % advice.get_recommended())
-	checks.expect(Array(advice.get_why_not()).any(func(line: String) -> bool:
-			return line.begins_with("Compute shader: ") and line.contains("RenderingDevice")),
-			"and the advice says why (%s)" % advice.get_why_not())
-
-
 func _check_api(checks: Checks) -> void:
 	var script := GDScript.new()
 	script.source_code = "extends RefCounted\n\nsignal spent(amount: int)\n\n@export var speed := 1.5\nvar _hidden := 0\n" + \
@@ -312,14 +293,14 @@ static func _evidence(diagnosis: GubbinsDiagnosis, advice: GubbinsAdvice) -> Gub
 	for field in ["finding", "engine", "renderer", "platform", "cpu", "gpu", "memory"]:
 		evidence.set(field, fixed.get(field))
 	evidence.advice = advice
-	evidence.source_lines = "GubbinsScope.begin(&\"particles.step\")\n# written by zorbled\nGubbinsScope.end()\n"
+	evidence.source_lines = "GubbinsScope.begin(&\"foragers.live\")\n# written by zorbled\nGubbinsScope.end()\n"
 	evidence.public_api = PackedStringArray(["func stop() -> void"])
 	return evidence
 
 
 func _check_prompt(checks: Checks) -> void:
 	var diagnosis := _raised(&"cpu")
-	var advice := _advice(&"particles.step", COMPUTE_SCRIPT, 65536.0)
+	var advice := _advice(&"foragers.live", NATIVE_SCRIPT, 2000.0)
 	var evidence := _evidence(diagnosis, advice)
 	var template := GubbinsPromptTemplate.new()
 	template.kind = GubbinsPromptTemplate.KIND_REWRITE
@@ -336,8 +317,8 @@ func _check_prompt(checks: Checks) -> void:
 	if prompt == null:
 		return
 	var text := prompt.get_text()
-	for part in ["# Compute shader. ", "TEST-ADVISE-001", "`hot.elements` | 65,536 |", "`static.instance_writes` | 1 |",
-			"func stop() -> void", "Trade-off:", "- C++ in a GDExtension: ", "Not yet measured", "script profiler", "strong, "]:
+	for part in ["# C++ in a GDExtension. ", "TEST-ADVISE-001", "`hot.elements` | 2,000 |", "`static.cpu_reads_result` | 1 |",
+			"func stop() -> void", "Trade-off:", "Not yet measured", "script profiler", "strong, "]:
 		checks.expect(text.contains(part), "the rewrite prompt holds '%s'" % part)
 	checks.expect(not text.contains("zorbled") and text.contains("# written by <user>") and
 			prompt.get_redactions()["user_name"] == 1, "it is redacted, its source lines too")
@@ -354,7 +335,7 @@ func _check_prompt(checks: Checks) -> void:
 	checks.expect(builder.build(_evidence(diagnosis, _advice(&"bodies.sync", ENGINE_SCRIPT, 256.0))) == null,
 			"no rewrite prompt is built where nothing is worth a rewrite")
 	var bundle := evidence.to_dictionary()
-	checks.expect(bundle["advice"]["target"] == "gpu_compute" and bundle["advice"]["figures"]["hot.unseen"] == null and
+	checks.expect(bundle["advice"]["target"] == "native_cpp" and bundle["advice"]["figures"]["hot.unseen"] == null and
 			bundle["rule"]["id"] == "TEST-ADVISE-001", "the evidence bundle holds the advice with the finding")
 
 

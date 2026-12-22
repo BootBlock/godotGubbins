@@ -4,19 +4,14 @@ Each folder here holds one shape of work, written more than one way. The pairs e
 of a rewrite can be measured on a platform. **No version is timed yet**: the only check is that the
 versions agree.
 
-| Shape | GDScript | C++ | Compute shader | Vertex shader |
-| --- | --- | --- | --- | --- |
-| `arithmetic_loop` | yes | yes | yes | no: it draws nothing |
-| `engine_call_loop` | yes | yes | no: a shader cannot call the engine | no: a shader cannot call the engine |
-| `container_churn` | yes | yes | yes | no: it draws nothing |
-| `string_building` | yes | yes | no: a shader has no text | no: a shader has no text |
-| `per_element_motion` | yes | yes | yes | yes |
+| Shape | GDScript | C++ |
+| --- | --- | --- |
+| `arithmetic_loop` | yes | yes |
+| `engine_call_loop` | yes | yes |
+| `container_churn` | yes | yes |
+| `string_building` | yes | yes |
 
 - The GDScript versions are statically typed, so a ratio measures the port and not the typing.
-- The compute shaders use 32-bit floats. `arithmetic_loop` leaves the sum to the CPU, and
-  `container_churn` leaves the ordered fold to the CPU.
-- The vertex shader keeps no state. It gives the motion as a function of time, so it is close to the
-  stepped motion but not equal to it. An element that reaches the floor stays on it.
 - `calibration_inputs.gd` holds the sizes and builds the same inputs for every version.
 
 ## The native versions
@@ -39,7 +34,7 @@ library. `run_parity.gd` loads it by its path.
    cmake --build <build folder> --parallel <jobs>
    ```
 
-3. Import the project, which also compiles the compute shaders. Then run the check.
+3. Import the project. Then run the check.
 
    ```
    godot --headless --path project --import
@@ -47,5 +42,4 @@ library. `run_parity.gd` loads it by its path.
    ```
 
 The check compares each GDScript result with its native result. Whole numbers and text must be equal.
-Floats must be within 4 units in the last place. The shaders are only checked for compiling. A run
-with no RenderingDevice does not make the compute pipelines, and says so.
+Floats must be within 4 units in the last place.

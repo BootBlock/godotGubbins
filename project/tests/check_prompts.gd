@@ -20,8 +20,7 @@ const GOLDEN := "res://tests/prompts"
 const SECOND := 1_000_000
 const REWRITE_TEMPLATES := "res://addons/gubbins/prompts/rewrite"
 ## The rewrite advice's targets, each with its template.
-const TARGETS: PackedStringArray = ["do_less_work", "script_fix", "gpu_compute", "gpu_vertex", "gpu_fragment",
-		"native_cpp"]
+const TARGETS: PackedStringArray = ["do_less_work", "script_fix", "native_cpp"]
 ## What every rewrite's prompt states.
 const REWRITE_PLACEHOLDERS: PackedStringArray = ["hot_path", "source_lines", "recommended", "strength", "confidence",
 		"steps", "why_not", "gain", "target_costs", "signals", "static_read", "sources", "public_api", "rule_id",
@@ -33,9 +32,6 @@ const REWRITE_GOLDEN := "res://tests/prompts/rewrite"
 const HOT_PATHS := {
 	"do_less_work": ["props.turn", {"hot.calls": 400.0, "hot.unseen": 90.0, "hot.unchanged": 90.0}],
 	"script_fix": ["units.nearest", {"hot.calls": 1.0, "hot.unchanged": 0.0, "hot.elements": 40.0, "hot.scaling": 2.0}],
-	"gpu_compute": ["particles.step", {"hot.calls": 1.0, "hot.unseen": 0.0, "hot.elements": 65536.0}],
-	"gpu_vertex": ["grass.sway", {"hot.calls": 1.0, "hot.unseen": 0.0, "hot.elements": 10000.0}],
-	"gpu_fragment": ["picture.ripple", {"hot.calls": 1.0, "hot.unseen": 0.0, "hot.elements": 14400.0}],
 	"native_cpp": ["foragers.live", {"hot.calls": 1.0, "hot.unchanged": 0.0, "hot.elements": 2000.0}],
 }
 const HOT_COST := {"hot.ms": 6.0, "hot.share_of_process": 80.0, "budget.process_ms": 4.0}
@@ -119,8 +115,6 @@ static func _check_rewrite_prompts(checks: Checks, rule: GubbinsRule, update: bo
 	builder.redactor = CheckGuide.fixed_redactor()
 	builder.max_characters = 12000
 	var advisor := GubbinsAdvisor.new()
-	# The renderer of the fixed evidence, whatever a headless run draws with.
-	advisor.renderer = "forward_plus"
 	for target: String in HOT_PATHS:
 		var figures: Dictionary = HOT_PATHS[target][1].merged(HOT_COST)
 		var script: GDScript = load("res://advisor/%s/%s.gd" % [target, target])

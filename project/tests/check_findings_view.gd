@@ -354,7 +354,7 @@ const REWRITE := "Content/Split/Guidance/Detail/Body/Rewrite"
 ## The advice a module gives once it has measured a hot path.
 static func _ready_advice() -> Dictionary:
 	return {
-		"recommended": "A compute shader.",
+		"recommended": "C++ in a GDExtension.",
 		"strength": "strong",
 		"hot_path": "swarm.step",
 		"gain": "Not yet measured.",
@@ -397,7 +397,7 @@ func _check_rewrite_advice(checks: Checks, tree: SceneTree) -> void:
 	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
 	checks.expect(gpu_action.visible and not script_action.visible,
 			"Copy rewrite prompt is on the row whose advice is ready, and on no other")
-	checks.expect_eq(summary.text, "Recommended: A compute shader.\nStrength: strong\nHot path: swarm.step\n" +
+	checks.expect_eq(summary.text, "Recommended: C++ in a GDExtension.\nStrength: strong\nHot path: swarm.step\n" +
 			"Expected gain: Not yet measured.", "the detail starts with what is recommended")
 	checks.expect_eq(_advice_list(view, 0), "1. Skip what is out of view.\n2. Work out the angle from the time.\n",
 			"then the steps before it, in their order")

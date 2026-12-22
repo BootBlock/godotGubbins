@@ -72,7 +72,6 @@ How to do each kind of step:
 - **Keep what you look up.** Read nodes, groups and resources once (`@onready`, or when they change), not in the loop. Reuse arrays and dictionaries: clear them, do not make new ones. Let go of a kept node when it is freed.
 - **Make fewer engine calls.** Read a property once into a local variable before the loop. Write it once after the loop. Use a packed array method or one bulk call in place of a call for each element.
 - **Use a server or a built-in node.** Draw many equal objects with one `MultiMesh`. Drive many simple bodies or instances through `PhysicsServer3D` or `RenderingServer`, and free each RID that you make.
-- **Use a worker thread.** Give `WorkerThreadPool` work that only reads and writes its own data. Copy the inputs in, and apply the result on the main thread. The scene tree is not safe to use from a worker.
 - **Use a better algorithm.** Replace a search of every element for every element with a grid of cells, a sorted array or a dictionary. State how the work grows with the number of elements, before and after.
 
 Documentation: [Static typing in GDScript](https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/static_typing.html), [Using servers](https://docs.godotengine.org/en/stable/tutorials/performance/using_servers.html), [Thread-safe APIs](https://docs.godotengine.org/en/stable/tutorials/performance/thread_safe_apis.html).

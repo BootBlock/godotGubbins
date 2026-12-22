@@ -22,11 +22,6 @@ enum class HotFigure : std::uint8_t {
 	UNSEEN, ///< The percentage of its calls made for an object out of sight.
 	UNCHANGED, ///< The percentage of its calls that ended with the result they had before.
 	ELEMENTS, ///< The elements a call works on.
-	/// The elements a frame: its elements for each of its calls. Where its elements are not known, its calls, but only
-	/// where its source was read and shows no loop, no function that may call itself and no unread call: each call is
-	/// then one element. Else not known.
-	/// Worked out from the two (`HotPathMetrics::derive`).
-	ELEMENTS_A_FRAME,
 	SCALING, ///< How its time grows with its elements: 1 in line with them, 2 with their square.
 	SHARE_OF_PROCESS, ///< Its time as a percentage of the step it runs in: the process step's, or the physics step's.
 	COUNT,
@@ -38,7 +33,7 @@ inline constexpr std::size_t HOT_FIGURE_COUNT = static_cast<std::size_t>(HotFigu
 std::string_view hot_figure_name(HotFigure figure);
 
 /// What names the figure of a cost scope after `scope.<name>` in the figure catalogue (`.own` for its time), or nothing
-/// for one that no scope figure gives (`ELEMENTS_A_FRAME`, `SHARE_OF_PROCESS`).
+/// for one that no scope figure gives (`SHARE_OF_PROCESS`).
 std::optional<std::string_view> scope_figure_suffix(HotFigure figure);
 
 /// The metric of a calibration's ratio, for the rule being judged: how many times faster its target ran than GDScript.
@@ -75,9 +70,6 @@ public:
 	std::vector<double> unmeasured() const;
 	/// Writes the static read's `marks` into `values`.
 	static void put(const Marks &marks, std::span<double> values);
-
-	/// Works out `HotFigure::ELEMENTS_A_FRAME` in `values` where it is not given.
-	static void derive(std::span<double> values);
 
 	/// Forgets every budget named.
 	void clear() { budgets_.clear(); }

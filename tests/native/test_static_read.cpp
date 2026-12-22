@@ -6,8 +6,8 @@
 // sample project no longer showing the marks that its verdict needs; another script's method taken for the engine's, or
 // not named; an object's class not known where the script says it, or a call that only shares an engine method's name
 // counted in the engine's share; a hot path that takes in the work of a scope inside it; a step towards a target taken
-// for a function of the time, in one statement or in several; a result that other scripts may read not counted; and a
-// name taken for what it stands for where the script does not say it: an engine's call in a script that extends another,
+// for a function of the time, in one statement or in several; and a name
+// taken for what it stands for where the script does not say it: an engine's call in a script that extends another,
 // a value's method on what may be an object, a call that runs any code, and a grid's side for a list.
 #include <doctest/doctest.h>
 
@@ -293,21 +293,6 @@ TEST_CASE("engine_calls_in_loop counts the calls that the script shows to be the
 	CHECK(in_function("a: Rect2", "for i in 3:\n\ta.position = b", mark) == 0);
 }
 
-TEST_CASE("the engine's methods are in order, each once, so that each is found") {
-	const auto names = gubbins::advisor::engine_methods();
-	const auto unordered = std::adjacent_find(names.begin(), names.end(),
-			[](std::string_view left, std::string_view right) { return left >= right; });
-	CHECK(unordered == names.end());
-	for (const std::string_view name : { "accept_event", "add_child", "body_get_state", "free", "set_position" }) {
-		CAPTURE(std::string(name));
-		CHECK(gubbins::advisor::is_engine_method(name));
-	}
-	for (const std::string_view name : { "", "_process", "think", "zzz" }) {
-		CAPTURE(std::string(name));
-		CHECK_FALSE(gubbins::advisor::is_engine_method(name));
-	}
-}
-
 TEST_CASE("a call of another script's code is an unread call, and no engine call") {
 	const std::string_view body = "for enemy in ant:\n\tenemy.think(1)\n\tant[0].think(2)\n\tenemy.show()";
 	const std::string_view nodes = "ant: Array[Node2D]";
@@ -406,35 +391,15 @@ TEST_CASE("a call is the engine's where the script says that the engine has it")
 	CHECK_FALSE(of_engine("", "queue_redraw()"));
 }
 
-TEST_CASE("a call that may be the engine's is no engine call, but says that there may be one") {
+TEST_CASE("a call that may be the engine's is no engine call, but an unread one") {
 	const std::string_view body = "for b in ant:\n\tb.update(1)\n\tb.position = c\n\tb.set_position(c)";
 	CHECK(in_function("ant, c", body, Mark::ENGINE_CALLS_IN_LOOP) == 0);
-	CHECK(in_function("ant, c", body, Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP) == 3);
 	CHECK(in_function("ant, c", body, Mark::ENGINE_CALL_SHARE) == 0);
 	CHECK(in_function("ant, c", body, Mark::NODE_PER_ELEMENT) == 0);
 	CHECK(in_function("ant, c", body, Mark::UNREAD_CALLS) == 2);
 	CHECK(in_function("ant: Array[Enemy]", "for b in ant:\n\tb.update(1)", Mark::ENGINE_CALLS_IN_LOOP) == 0);
 	CHECK(in_function("ant: Array[Node3D]", "for b in ant:\n\tb.position = c", Mark::ENGINE_CALL_SHARE) ==
 			doctest::Approx(100.0));
-	// Known or not, a property of an object may be the engine's; a part of a value and an inner class's variable are not.
-	const Mark possible = Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP;
-	CHECK(in_function("ant: Label, c", "for i in 3:\n\tant.text = c", possible) == 1);
-	// Nor is a method that is no value's own, though it is called on one.
-	CHECK(in_function("ant: Button, c", "for i in 3:\n\tant.pressed.connect(c)", possible) == 2);
-	CHECK(in_function("ant: Signal, c", "for i in 3:\n\tant.connect(c)", possible) == 1);
-	CHECK(in_function("ant: Vector2", "for i in 3:\n\tant.length()", possible) == 0);
-	// A name with a capital that nothing declares may be a variable of what the script extends, or another script's; an
-	// enumeration of its own is none.
-	CHECK(in_function("ant: int", "for i in 3:\n\tant = SPEED", possible) == 1);
-	CHECK(in_function("ant: int", "for i in 3:\n\tant = Settings.SPEED", possible) == 1);
-	CHECK(in_function("ant: int", "for i in 3:\n\tant = State.REST + FAST + MultiMesh.TRANSFORM_3D", possible,
-				  "enum State { REST, LIVE }\nenum { SLOW, FAST = 3 }\n") == 0);
-	CHECK(in_function("ant, c", "for i in 3:\n\tc = ant.health", possible) == 1);
-	CHECK(in_function("", "for i in 3:\n\tposition.x += 1.0", possible) == 1);
-	CHECK(in_function("ant: PackedVector3Array, c: Color", "for b in ant:\n\tc.r = b.x + Vector3.UP.y", possible) == 0);
-	CHECK(whole("class Ant:\n\tvar age := 0\nfunc f(ants: Array[Ant]):\n\tfor ant in ants:\n\t\tant.age += 1\n",
-				  possible) == 0);
-	CHECK(in_function("ant", "ant.health = 1", possible) == 0);
 }
 
 TEST_CASE("a call that runs what its name does not say is not read, whatever it is made on") {
@@ -566,9 +531,7 @@ TEST_CASE("a cost scope's marks leave out the scopes inside it, with what only t
 
 TEST_CASE("each advisor scene but the script to fix reads whole, its engine calls known for what they are") {
 	using Case = std::pair<std::string, std::string>;
-	for (const Case &it : { Case{ "do_less_work", "props.turn" }, Case{ "gpu_compute", "particles.step" },
-				 Case{ "gpu_vertex", "grass.sway" }, Case{ "gpu_fragment", "picture.ripple" },
-				 Case{ "native_cpp", "foragers.live" }, Case{ "engine_bound", "bodies.sync" } }) {
+	for (const Case &it : { Case{ "do_less_work", "props.turn" }, Case{ "native_cpp", "foragers.live" }, Case{ "engine_bound", "bodies.sync" } }) {
 		CAPTURE(it.first);
 		CHECK(scene(it.first, it.second).marks[Mark::UNREAD_CALLS] == 0);
 	}
@@ -847,54 +810,6 @@ TEST_CASE("a step of a variable that something else may write is no function of 
 	CHECK(stepped(members, step, "func f():\n\tprint(_a, \"_a = 0\", other._b)\n\tset(\"other\", _a)\n") == 1);
 }
 
-TEST_CASE("time_placed counts the writes of a place that comes from the time alone") {
-	const std::string members = "extends Node2D\nvar _time := 0.0\nvar _state := PackedFloat32Array()\n"
-								"var _roots := PackedVector2Array()\nvar _grass: MultiMesh\nvar _units: Array[Node2D] = []\n"
-								"func _process(delta: float) -> void:\n\t_time += delta\n";
-	const auto placed = [&members](std::string_view body, std::string_view after = "") {
-		const std::string source = members + indented(body) + std::string(after);
-		CAPTURE(source);
-		return whole(source, Mark::TIME_PLACED);
-	};
-	CHECK(placed("for i in 3:\n\tvar lean := sin(_time + _roots[i].x)\n\t_grass.set_instance_transform_2d(i, "
-				 "Transform2D(lean, _roots[i]))") == 1);
-	CHECK(placed("_grass.buffer = PackedFloat32Array([_time, _time * 2.0])") == 1);
-	CHECK(placed("for i in 3:\n\t_units[i].position = _roots[i] * _time") == 1);
-	CHECK(placed("for unit in _units:\n\tunit.set_rotation(_time)") == 1);
-	CHECK(placed("f()", "func f():\n\tfor unit in _units:\n\t\tunit.rotation = _time\n") == 1);
-	// Not from the time, or not from it alone.
-	CHECK(placed("for unit in _units:\n\tunit.rotation = 1.0") == 0);
-	CHECK(placed("for unit in _units:\n\tunit.rotation += _time") == 0);
-	CHECK(placed("for unit in _units:\n\tunit.rotate(_time)") == 0);
-	CHECK(placed("for unit in _units:\n\tunit.rotation = _time\n\tunit.position = unit.position * 2.0") == 0);
-	CHECK(placed("for unit in _units:\n\tunit.rotation = _time + randf()") == 0);
-	CHECK(placed("for i in 3:\n\t_state[i] *= 0.9\n\t_grass.set_instance_color(i, Color(_state[i], _time, 0.0))") == 0);
-	CHECK(placed("_grass.buffer = _state") == 0);
-	CHECK(placed("for unit in _units:\n\tunit.rotation = _time", "func f():\n\t_time = 0.0\n") == 0);
-}
-
-TEST_CASE("pixel_loop and instance_writes count the calls that work on another element each time") {
-	const std::string_view pixels = "a.get_pixel(0, 0)\nfor x in 3:\n\tfor y in range(4):\n\t\tvar at := Vector2i(x, y)\n"
-									"\t\ta.set_pixelv(at, a.get_pixel(x, y))";
-	CHECK(in_function("a: Image", pixels, Mark::PIXEL_LOOP) == 2);
-	CHECK(in_function("a", pixels, Mark::PIXEL_LOOP) == 0);
-	// One pixel again and again, one of each object, and one that a caller names.
-	CHECK(in_function("a: Image", "for i in 3:\n\ta.get_pixel(0, 0)", Mark::PIXEL_LOOP) == 0);
-	CHECK(in_function("a: Image, all: Array[Vector2i]", "for at in all:\n\ta.get_pixelv(at)", Mark::PIXEL_LOOP) == 0);
-	CHECK(whole("func f(a: Image):\n\tfor x in 3:\n\t\tg(a, x)\nfunc g(a: Image, x: int):\n\ta.get_pixel(x, 0)\n",
-				  Mark::PIXEL_LOOP) == 0);
-	CHECK(in_function("a: MultiMeshInstance3D",
-				  "a.multimesh.set_instance_color(0, b)\nfor i in 3:\n\ta.multimesh.set_instance_transform(i, b)\n"
-				  "\ta.multimesh.set_instance_transform(0, b)\n"
-				  "\tRenderingServer.multimesh_instance_set_color(d, i, b)\n"
-				  "a.multimesh.buffer = c\nRenderingServer.multimesh_set_buffer(d, c)",
-				  Mark::INSTANCE_WRITES) == 4);
-	CHECK(in_function("a",
-				  "a.set_instance_color(0, b)\nfor i in 3:\n\ta.set_instance_transform(i, b)\na.multimesh.buffer = c\n"
-				  "RenderingServer.multimesh_set_buffer(d, c)",
-				  Mark::INSTANCE_WRITES) == 1); // the server's alone is known
-}
-
 TEST_CASE("allocations_in_loop counts what is shown to make an object") {
 	const Mark mark = Mark::ALLOCATIONS_IN_LOOP;
 	const std::string_view made = "a.instantiate()\nfor i in 3:\n\tTimer.new()\n\ta.instantiate()\n\ta.duplicate()";
@@ -950,29 +865,6 @@ TEST_CASE("cpu_reads_result counts the results that the script's logic reads out
 	CHECK(elsewhere("func g():\n\tprint(\"an ant\")\n") == 0);
 	// A called function's return gives its value to the hot path itself.
 	CHECK(StaticRead::of("func f():\n\tg()\nfunc g():\n\treturn 1\n").marks(LineRange{ 1, 2 })[mark] == 0);
-}
-
-TEST_CASE("public_results counts the members written that other scripts may read") {
-	const Mark mark = Mark::PUBLIC_RESULTS;
-	const std::string members = "var ant := 0\nvar _bee := 0\nvar cat: Image\nfunc f():\n";
-	CHECK(whole(members + "\tant += 1\n\tant = 2\n\t_bee = 1\n", mark) == 1);
-	CHECK(whole(members + "\tvar dog := ant\n\tdog = 1\n", mark) == 0);
-	// A picture is a result, though no assignment changes it.
-	CHECK(whole(members + "\tcat.set_pixel(0, 0, ant)\n", mark) == 1);
-	CHECK(whole(members + "\tcat.get_pixel(0, 0)\n", mark) == 0);
-	// What the script's own logic reads is still counted by the writes alone.
-	CHECK(whole(members + "\tcat.set_pixel(0, 0, 1)\n", Mark::CPU_READS_RESULT) == 0);
-	// Nor does this script show who reads a variable of what it extends, another object's, or its caller's list.
-	CHECK(whole(members + "\tscore += 1\n", mark) == 1);
-	CHECK(whole(members + "\tenemy.health = 1\n", mark) == 1);
-	// The last property is what is written, on whatever the ones before it give.
-	const std::string nodes = "extends Node\nvar enemy: Node3D\nfunc f(node: Node, label: Label):\n";
-	CHECK(whole(nodes + "\tenemy.health = 1\n", mark) == 1);
-	CHECK(whole(nodes + "\tnode.owner.health = 1\n", mark) == 1);
-	CHECK(whole(nodes + "\tnode.owner.stats[0].x = 1\n", mark) == 1);
-	CHECK(whole(nodes + "\tenemy.position.x = 1\n\tlabel.text = \"x\"\n\tnode.owner.name = &\"x\"\n", mark) == 0);
-	CHECK(whole("func f(out: Array):\n\tout[0] = 1\n\tout.append(2)\n", mark) == 1);
-	CHECK(whole("func f(out: Label, place: Vector2):\n\tout.text = \"x\"\n\tplace.x = 1\n", mark) == 0);
 }
 
 TEST_CASE("node_per_element counts the loops that place nodes one by one") {
@@ -1038,14 +930,9 @@ TEST_CASE("the code of a lambda is counted only for what may be") {
 	};
 	CHECK(in_lambda("", "var ant = []", Mark::VARIANT_CONTAINERS) == 0);
 	CHECK(in_lambda("ant", "var bee := \"%d\" % ant", Mark::STRING_BUILDING) == 0);
-	CHECK(in_lambda("ant: Image", "ant.get_pixel(i, i)", Mark::PIXEL_LOOP) == 0);
-	CHECK(in_lambda("ant: MultiMesh", "ant.set_instance_color(i, Color.RED)", Mark::INSTANCE_WRITES) == 0);
-	CHECK(in_lambda("ant: MultiMesh, bee", "ant.buffer = bee", Mark::INSTANCE_WRITES) == 0);
 	CHECK(in_lambda("ant: Array[Node2D]", "ant[i].rotation = 1.0", Mark::NODE_PER_ELEMENT) == 0);
 	CHECK(in_lambda("ant: Array", "for b in ant:\n\t\t\tfor c in ant: pass", Mark::NESTED_SAME) == 0);
-	CHECK(marks[Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP] > 0);
 	CHECK(marks[Mark::UNREAD_CALLS] == 2); // `run`, and what `think` runs
-	CHECK(marks[Mark::PUBLIC_RESULTS] == 1);
 }
 
 TEST_CASE("a function that may call itself is said to") {
@@ -1071,8 +958,6 @@ TEST_CASE("a function that may call itself is said to") {
 	// What it does may run any number of times, though no loop shows it.
 	CHECK(read.marks(LineRange{ 12, 14 })[Mark::LOOPS] == 0);
 	CHECK(read.marks(LineRange{ 12, 14 })[Mark::ENGINE_CALLS_IN_LOOP] == 0);
-	CHECK(read.marks(LineRange{ 12, 14 })[Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP] == 1);
-	CHECK(whole("func f(ant):\n\tant.age = 1\n\tf(ant)\n", Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP) == 1);
 	CHECK(whole("class Bug:\n\tvar left: Bug\n\tfunc grow():\n\t\tleft.grow()\n", mark) == 1);
 }
 
@@ -1188,13 +1073,10 @@ TEST_CASE("the do_less_work scene steps few nodes by the time, with nothing for 
 	CHECK(it.scope.in_loop);
 	CHECK(it.marks[Mark::TIME_STEPPED] == 1);
 	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 1);
-	CHECK(it.marks[Mark::TIME_PLACED] == 1);
 	CHECK(it.marks[Mark::RECURSIVE_FUNCTIONS] == 0);
 	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 1);
 	CHECK(it.marks[Mark::ENGINE_CALL_SHARE] == doctest::Approx(100.0 / 3.0));
 	CHECK(it.marks[Mark::LOOPS] == 0); // a call a prop
-	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
-	CHECK(it.marks[Mark::PIXEL_LOOP] == 0);
 	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
 }
 
@@ -1206,46 +1088,6 @@ TEST_CASE("the script_fix scene is an untyped search of all by all that looks no
 	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 19);
 	CHECK(it.marks[Mark::CPU_READS_RESULT] == 1);
 	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
-	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
-}
-
-TEST_CASE("the gpu_compute scene is arithmetic from its own last state, read by the drawing alone") {
-	const Scene it = scene("gpu_compute", "particles.step");
-	CHECK(it.marks[Mark::INSTANCE_WRITES] == 1);
-	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
-	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
-	CHECK(it.marks[Mark::ENGINE_CALLS_IN_LOOP] == 0);
-	CHECK(it.marks[Mark::POSSIBLE_ENGINE_CALLS_IN_LOOP] == 0);
-	CHECK(it.marks[Mark::PUBLIC_RESULTS] == 0);
-	CHECK(it.marks[Mark::LOOPS] == 1);
-	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(1000.0 / 11.0));
-	CHECK(it.marks[Mark::BRANCH_SHARE] == doctest::Approx(100.0 / 11.0));
-	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
-	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 0);
-}
-
-TEST_CASE("the gpu_vertex scene sets each instance's transform from the time, read by the drawing alone") {
-	const Scene it = scene("gpu_vertex", "grass.sway");
-	CHECK(it.marks[Mark::INSTANCE_WRITES] == 1);
-	CHECK(it.marks[Mark::TIME_STEPPED] == 1);
-	CHECK(it.marks[Mark::TIME_PLACED] == 1);
-	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
-	CHECK(it.marks[Mark::PUBLIC_RESULTS] == 0);
-	CHECK(it.marks[Mark::BRANCH_SHARE] == 0);
-	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(600.0 / 9.0));
-	CHECK(it.marks[Mark::PIXEL_LOOP] == 0);
-	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 0);
-}
-
-TEST_CASE("the gpu_fragment scene reads and writes each pixel, and its grid is no search") {
-	const Scene it = scene("gpu_fragment", "picture.ripple");
-	CHECK(it.marks[Mark::PIXEL_LOOP] == 2);
-	CHECK(it.marks[Mark::CPU_READS_RESULT] == 0);
-	CHECK(it.marks[Mark::PUBLIC_RESULTS] == 0);
-	CHECK(it.marks[Mark::TIME_STEPPED] == 1);
-	CHECK(it.marks[Mark::NESTED_SAME] == 0);
-	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
-	CHECK(it.marks[Mark::ARITHMETIC_SHARE] == doctest::Approx(1200.0 / 14.0));
 }
 
 TEST_CASE("the native_cpp scene branches over its own state, with a result read on the same frame") {
@@ -1258,7 +1100,6 @@ TEST_CASE("the native_cpp scene branches over its own state, with a result read 
 	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
 	CHECK(it.marks[Mark::UNTYPED_IN_LOOP] == 0);
 	CHECK(it.marks[Mark::NODE_LOOKUPS] == 0);
-	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
 	CHECK(it.marks[Mark::ALLOCATIONS_IN_LOOP] == 0);
 }
 
@@ -1273,5 +1114,4 @@ TEST_CASE("the engine_bound scene is almost all engine calls, with no step to ta
 	CHECK(it.marks[Mark::NESTED_SAME] == 0);
 	CHECK(it.marks[Mark::TIME_STEPPED] == 0);
 	CHECK(it.marks[Mark::NODE_PER_ELEMENT] == 0);
-	CHECK(it.marks[Mark::INSTANCE_WRITES] == 0);
 }

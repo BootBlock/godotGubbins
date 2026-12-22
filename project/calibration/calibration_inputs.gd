@@ -22,12 +22,6 @@ const CONTAINER_BUCKETS := 251
 const STRING_COUNT := 4_000
 const STRING_NAMES: Array[String] = ["speed", "health", "ammo", "score", "level", "angle", "range", "charge"]
 
-const MOTION_COUNT := 4_096
-const MOTION_STEPS := 60
-const MOTION_DELTA := 1.0 / 60.0
-const MOTION_ACCELERATION := Vector3(0.0, -9.81, 0.0)
-const MOTION_DAMPING := 0.995
-
 
 ## A fixed sequence of whole numbers from 0 to 2^31 - 1 (a linear congruential generator), so the inputs are the same on
 ## every run and every platform.
@@ -94,22 +88,6 @@ static func string_building(count: int = STRING_COUNT) -> Array:
 		names[index] = STRING_NAMES[sequence.next_int() % STRING_NAMES.size()]
 		values[index] = sequence.next_int() - Sequence.MIDDLE
 	return [names, values]
-
-
-## The arguments of the per-element motion: `count` positions above the floor, as many velocities, the acceleration,
-## the damping, the step count and the step's length in seconds.
-static func per_element_motion(count: int = MOTION_COUNT) -> Array:
-	var sequence := Sequence.new(SEED)
-	var positions := PackedVector3Array()
-	var velocities := PackedVector3Array()
-	positions.resize(count)
-	velocities.resize(count)
-	for index in count:
-		positions[index] = Vector3(sequence.next_between(-50.0, 50.0), sequence.next_between(0.0, 20.0),
-				sequence.next_between(-50.0, 50.0))
-		velocities[index] = Vector3(sequence.next_between(-5.0, 5.0), sequence.next_between(-5.0, 5.0),
-				sequence.next_between(-5.0, 5.0))
-	return [positions, velocities, MOTION_ACCELERATION, MOTION_DAMPING, MOTION_STEPS, MOTION_DELTA]
 
 
 ## Frees every node among `arguments` (an engine call loop's nodes), which are outside the tree.

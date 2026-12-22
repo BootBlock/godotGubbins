@@ -57,10 +57,6 @@ public:
 	void set_calibration(const godot::Ref<GubbinsCalibration> &calibration);
 	const godot::Ref<GubbinsCalibration> &calibration() const { return own_calibration_; }
 
-	/// The renderer it judges for in place of the running one (empty: the running one).
-	void set_renderer(const godot::String &renderer) { renderer_ = renderer; }
-	const godot::String &renderer() const { return renderer_; }
-
 	/// The ids of the rules loaded, in their order, and each fault of the load, one line each.
 	godot::PackedStringArray rule_ids();
 	godot::PackedStringArray problems();
@@ -70,7 +66,6 @@ private:
 
 	godot::TypedArray<GubbinsRewriteRule> own_rules_;
 	godot::Ref<GubbinsCalibration> own_calibration_;
-	godot::String renderer_;
 	advisor::RewriteRules rules_;
 	std::vector<advisor::CalibrationEntry> calibration_;
 	godot::PackedStringArray problems_;

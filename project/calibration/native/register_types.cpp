@@ -9,7 +9,6 @@
 #include "arithmetic_loop/arithmetic_loop.h"
 #include "container_churn/container_churn.h"
 #include "engine_call_loop/engine_call_loop.h"
-#include "per_element_motion/per_element_motion.h"
 #include "string_building/string_building.h"
 
 namespace calibration {
@@ -21,7 +20,6 @@ void initialise_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(CalibrationArithmeticLoop);
 	GDREGISTER_CLASS(CalibrationContainerChurn);
 	GDREGISTER_CLASS(CalibrationEngineCallLoop);
-	GDREGISTER_CLASS(CalibrationPerElementMotion);
 	GDREGISTER_CLASS(CalibrationStringBuilding);
 }
 

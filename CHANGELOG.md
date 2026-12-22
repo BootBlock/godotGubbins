@@ -107,11 +107,10 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   them. Not held, each costs one branch past the engine's call. A span takes 40 bytes, and the new
   fault `notes_overflowed` says that a frame had more notes than there is room for ([docs/capture.md](docs/capture.md)).
 - The advisor (experimental): which rewrite the hot path of a processor or physics finding needs. It
-  weighs doing less work, a script fix, a compute, vertex or fragment shader, and C++, from the
+  weighs doing less work, a script fix and C++, but no shader and no worker thread yet, from the
   game's cost scopes and a reading of the GDScript source (`GubbinsAdvisor`, `GubbinsAdvice`,
   `GubbinsStaticRead`). Its rules are data (`GubbinsRewriteRule`, packs in `gubbins/advisor/packs`).
-  A rule names the renderers that its change can run with (`renderers`, `renderer_reason`). The hot path
-  is the scope with the most time of its own on the main thread. A call that may run code which the
+  The hot path is the scope with the most time of its own on the main thread. A call that may run code which the
   script does not show is named as not read, and one that only shares the name of an engine method is
   never counted as the engine's. A hot path whose source was not read, that calls such code, or that
   lacks a figure which a note in the script would give is not known, never not worth it.
@@ -125,7 +124,7 @@ All notable changes to godotGubbins are listed here. Versions follow Semantic Ve
   findings view shows a finding's rewrite advice and gains **Copy rewrite prompt**
   (`copy_rewrite_prompt`, `rewrite_prompt_copied`), through the same preview.
   `GubbinsScriptedRewriteSource` gives a test or a tool's advice to the view.
-- The calibration pairs (`project/calibration/`): five shapes of work in GDScript and C++, three of
-  them as compute shaders and one as a vertex shader, checked in CI to agree. None is timed yet. Their
+- The calibration pairs (`project/calibration/`): four shapes of work in GDScript and C++, checked in
+  CI to agree. None is timed yet. Their
   C++ project is an example of an extension built on `GodotNative.cmake`
   ([docs/building.md](docs/building.md)).

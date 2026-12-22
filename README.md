@@ -47,7 +47,7 @@ ready-made prompt.
   budgeted and in total, on Windows (PDH, DXGI) and Linux (`/proc`, `/sys`); a figure the platform
   cannot give says why rather than guessing. See [docs/counters.md](docs/counters.md).
 - **Advisor** (built, experimental), which rewrite a finding's hot path needs: do less work, fix the
-  script, a compute, vertex or fragment shader, or C++ in a GDExtension, or that no port is worth it.
+  script, or C++ in a GDExtension, or that no change is worth it.
   It reads the game's cost scopes and the script's source, puts the cheaper changes first, says why
   the others were not chosen, and gives a step-by-step rewrite prompt for a coding agent. It states no
   gain that is not measured, and none is measured yet. See [docs/advisor.md](docs/advisor.md).

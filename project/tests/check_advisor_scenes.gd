@@ -25,11 +25,6 @@ static func _cases() -> Array[Dictionary]:
 			"steps": ["visibility", "evaluate_when_drawn", "cache"]},
 		{"scene": "script_fix", "scope": "units.nearest", "target": GubbinsRewriteRule.TARGET_SCRIPT_FIX,
 			"steps": ["algorithm", "caching", "typing"]},
-		{"scene": "gpu_compute", "scope": "particles.step", "target": GubbinsRewriteRule.TARGET_GPU_COMPUTE, "steps": []},
-		{"scene": "gpu_vertex", "scope": "grass.sway", "target": GubbinsRewriteRule.TARGET_GPU_VERTEX,
-			"steps": ["evaluate_when_drawn"]},
-		{"scene": "gpu_fragment", "scope": "picture.ripple", "target": GubbinsRewriteRule.TARGET_GPU_FRAGMENT,
-			"steps": ["evaluate_when_drawn"]},
 		{"scene": "native_cpp", "scope": "foragers.live", "target": GubbinsRewriteRule.TARGET_NATIVE_CPP, "steps": []},
 		{"scene": "engine_bound", "scope": "bodies.sync", "target": GubbinsAdvice.NO_TARGET, "steps": []},
 	]
@@ -39,8 +34,6 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	if not GubbinsModules.is_enabled("advisor") or not GubbinsModules.is_enabled("capture"):
 		return
 	var advisor := GubbinsAdvisor.new()
-	# A headless run draws with no renderer.
-	advisor.renderer = "forward_plus"
 	var max_fps_before := Engine.max_fps
 	Engine.max_fps = FRAME_RATE
 	for case: Dictionary in _cases():

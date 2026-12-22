@@ -8,10 +8,6 @@ reason = "The calls are look-ups of nodes: keep the nodes instead."
 when = "static.engine_call_share >= 60"
 reason = "The engine calls are the work itself."
 
-[sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
-when = "static.instance_writes > 0 or static.pixel_loop > 0"
-reason = "The result goes to the drawing, so weigh a shader first."
-
 [resource]
 id = "REWRITE-SCRIPT-FEWER-ENGINE-CALLS"
 version = 1
@@ -20,6 +16,6 @@ target = 1
 step = 7
 when = "static.engine_calls_in_loop >= 2"
 confidence = "0.5"
-blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3")])
-why = "It calls the engine at {static.engine_calls_in_loop} places in its loops. Read a value once before the loop, and give the engine whole arrays."
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2")])
+why = "It calls the engine at {static.engine_calls_in_loop} places in its loops. Read a value once before the loop. Where the engine takes a whole array, such as the buffer of a MultiMesh or the data of an Image, fill the array in the loop and give it in one call."
 guidance_id = &"guide.advisor.script_fix"

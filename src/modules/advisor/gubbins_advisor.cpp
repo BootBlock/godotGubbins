@@ -161,15 +161,12 @@ void GubbinsAdvisor::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_rules"), &GubbinsAdvisor::get_rules);
 	ClassDB::bind_method(D_METHOD("set_calibration", "calibration"), &GubbinsAdvisor::set_calibration);
 	ClassDB::bind_method(D_METHOD("get_calibration"), &GubbinsAdvisor::get_calibration);
-	ClassDB::bind_method(D_METHOD("set_renderer", "renderer"), &GubbinsAdvisor::set_renderer);
-	ClassDB::bind_method(D_METHOD("get_renderer"), &GubbinsAdvisor::get_renderer);
 
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "rules", godot::PROPERTY_HINT_ARRAY_TYPE, "GubbinsRewriteRule"),
 			"set_rules", "get_rules");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "calibration", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsCalibration",
 						 godot::PROPERTY_USAGE_NONE),
 			"set_calibration", "get_calibration");
-	ADD_PROPERTY(PropertyInfo(Variant::STRING, "renderer"), "set_renderer", "get_renderer");
 
 	BIND_ENUM_CONSTANT(STATE_NONE);
 	BIND_ENUM_CONSTANT(STATE_GATHERING);

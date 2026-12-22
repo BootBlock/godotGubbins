@@ -14,9 +14,9 @@ namespace gubbins {
 
 /// How many times faster each shape of work ran on each target than in GDScript, a text resource: what a rewrite's gain
 /// is worked out from. Each of its `entries` is a dictionary: `shape` (a folder of the calibration pairs), `target`
-/// (`gpu_compute`, `gpu_vertex`, `gpu_fragment` or `native_cpp`), `platform` (`OS.get_name()` in lower case), `low` and
-/// `high` (the least and the most ratio measured), and `engine`, `measured_on` and `method`, which say where they come
-/// from. An entry with a fault is left out, and listed by `get_problems`.
+/// (`native_cpp`), `platform` (`OS.get_name()` in lower case), `low` and `high` (the least and the most ratio
+/// measured), and `engine`, `measured_on` and `method`, which say where they come from. An entry with a fault is left
+/// out, and listed by `get_problems`.
 ///
 /// The shipped one, `addons/gubbins/advisor/calibration.tres`, holds none until the pairs are timed on a platform: the
 /// advice then says that the gain is not yet measured, and never a number.

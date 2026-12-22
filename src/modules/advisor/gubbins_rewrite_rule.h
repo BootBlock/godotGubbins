@@ -4,7 +4,6 @@
 
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/core/binder_common.hpp>
-#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
@@ -40,10 +39,8 @@ private:
 /// One rule of the rewrite advisor, a text resource: a change it can advise for a hot path (`target`, and for one that
 /// is not a port, which `step`), when it fits (`when`), how sure that is (`confidence`, from 0 to 1), what rules it out
 /// all the same (`blockers`, the first that holds giving the reason), why it is not advised where `when` does not hold
-/// (`not_held_reason`), and why it is (`why`). `renderers` lists the renderers its change can run with, as a
-/// `GubbinsRule`'s does (none: all), and `renderer_reason` says why it is not advised with another. The gain of a port
-/// is the calibration's for its `gain_shape`, and what the change costs is its guidance's (`guidance_id`): the fixes
-/// with their trade-offs.
+/// (`not_held_reason`), and why it is (`why`). The gain of a port is the calibration's for its `gain_shape`, and what
+/// the change costs is its guidance's (`guidance_id`): the fixes with their trade-offs.
 ///
 /// Unlike a `GubbinsRule`, it judges one reading of one hot path, once. Its expressions are those of the trigger
 /// language with no `for` and no `slope`, over the metrics `hot.*` (the path's cost scope), `static.*` (the reading of
@@ -61,9 +58,6 @@ public:
 	enum Target {
 		TARGET_DO_LESS_WORK = static_cast<int>(advisor::Target::DO_LESS_WORK),
 		TARGET_SCRIPT_FIX = static_cast<int>(advisor::Target::SCRIPT_FIX),
-		TARGET_GPU_COMPUTE = static_cast<int>(advisor::Target::GPU_COMPUTE),
-		TARGET_GPU_VERTEX = static_cast<int>(advisor::Target::GPU_VERTEX),
-		TARGET_GPU_FRAGMENT = static_cast<int>(advisor::Target::GPU_FRAGMENT),
 		TARGET_NATIVE_CPP = static_cast<int>(advisor::Target::NATIVE_CPP),
 	};
 
@@ -79,7 +73,6 @@ public:
 		STEP_CACHING = static_cast<int>(advisor::Step::CACHING),
 		STEP_FEWER_ENGINE_CALLS = static_cast<int>(advisor::Step::FEWER_ENGINE_CALLS),
 		STEP_SERVER_API = static_cast<int>(advisor::Step::SERVER_API),
-		STEP_WORKER_THREAD = static_cast<int>(advisor::Step::WORKER_THREAD),
 		STEP_ALGORITHM = static_cast<int>(advisor::Step::ALGORITHM),
 	};
 
@@ -93,10 +86,6 @@ public:
 	Target get_target() const { return target_; }
 	void set_step(Step step);
 	Step get_step() const { return step_; }
-	void set_renderers(const godot::PackedStringArray &renderers) { renderers_ = renderers; }
-	godot::PackedStringArray get_renderers() const { return renderers_; }
-	void set_renderer_reason(const godot::String &reason) { renderer_reason_ = reason; }
-	godot::String get_renderer_reason() const { return renderer_reason_; }
 	void set_when(const godot::String &when) { when_ = when; }
 	godot::String get_when() const { return when_; }
 	void set_confidence(const godot::String &confidence) { confidence_ = confidence; }
@@ -123,8 +112,6 @@ private:
 	godot::StringName title_;
 	Target target_ = TARGET_DO_LESS_WORK;
 	Step step_ = STEP_NONE;
-	godot::PackedStringArray renderers_;
-	godot::String renderer_reason_;
 	godot::String when_;
 	godot::String confidence_;
 	godot::TypedArray<GubbinsRewriteBlocker> blockers_;

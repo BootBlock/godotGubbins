@@ -9,7 +9,7 @@ std::optional<std::string> calibration_problem(const CalibrationEntry &entry) {
 		return "it names no shape";
 	}
 	if (!is_port(entry.target)) {
-		return "its target is not a rewrite for the GPU or in C++";
+		return "its target is not a rewrite in C++";
 	}
 	if (entry.platform.empty()) {
 		return "it names no platform";

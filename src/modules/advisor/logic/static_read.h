@@ -23,10 +23,10 @@ struct LineRange {
 /// count of the text, so a person gets the same number by hand.
 ///
 /// A mark that an advice rests on counts only what is proven: `MARK_NEEDS` (mark_proof.h) lists the conditions of
-/// each, and a thing that misses one is not counted, though it may be there. `POSSIBLE_ENGINE_CALLS_IN_LOOP`,
-/// `CPU_READS_RESULT`, `UNREAD_CALLS`, `PUBLIC_RESULTS`, `LOOPS` and `RECURSIVE_FUNCTIONS` work the other way: they
-/// count what may be, so that a 0 says "nothing found in this script". It never says that there is nothing: another
-/// script, and another name of the same list or object, are not followed.
+/// each, and a thing that misses one is not counted, though it may be there. `CPU_READS_RESULT`, `UNREAD_CALLS`,
+/// `LOOPS` and `RECURSIVE_FUNCTIONS` work the other way: they count what may be, so that a 0 says "nothing found in this
+/// script". It never says that there is nothing: another script, and another name of the same list or object, are not
+/// followed.
 ///
 /// The words the definitions use:
 ///
@@ -51,10 +51,6 @@ struct LineRange {
 ///   that the script extends for a call on the script itself (which does not declare it), a class of the engine, or an
 ///   object's. `$Path` and `%Name` are engine calls, and so is an assignment to a `MultiMesh`'s `buffer` or to another
 ///   object's **transform property**, where the object's known class has it.
-/// - **What may be an engine call**: a call of a method of an engine's name on anything else that is no value, such an
-///   assignment, a method of a value that reaches an object (`button.pressed.connect()`), and any other read or write of
-///   a property of an object (`enemy.health`), or of a name that the script does not declare. A constant of the engine
-///   and the script's own enumerations are none.
 ///   A transform property is `position`, `rotation`, `rotation_degrees`, `scale` and `transform`, each with or without
 ///   `global_`, `quaternion`, `visible`, `modulate` or `self_modulate`, less any that the script declares as a variable
 ///   of its own.
@@ -64,8 +60,9 @@ struct LineRange {
 ///   name does not say, whatever it is made on: `call()`, `call_group()`, `emit()` and their like, and a container's
 ///   `map()`, `filter()`, `sort_custom()` and their like. So are `super()`, a `new()` of a class whose `_init` is not
 ///   shown, and a read or a write of a variable of the script that has a `set` or a `get`.
-/// - **An operation**: an engine call, or what may be one; any other call; an operator between two operands
-///   (`+ - * / % **`, the bitwise ones and their assignment forms) or a call of a global maths function; or a branch.
+/// - **An operation**: an engine call; an assignment to a transform property that may be one; any other call; an
+///   operator between two operands (`+ - * / % **`, the bitwise ones and their assignment forms) or a call of a global
+///   maths function; or a branch.
 ///   An operator is **arithmetic** where it can join no texts and no lists: any but `+` and `%`, a `+` with an operand
 ///   that is known for a number or a vector, and a `%` with one on its left.
 ///   The three shares are of the operations in a loop where the hot path has any there, else of all its operations.
@@ -87,8 +84,6 @@ enum class Mark : std::uint8_t {
 	STRING_BUILDING,
 	/// Engine calls in a loop: those that the script shows to be, so there may be more.
 	ENGINE_CALLS_IN_LOOP,
-	/// What may be an engine call in a loop, beside those: with none of either, the loops make no engine call.
-	POSSIBLE_ENGINE_CALLS_IN_LOOP,
 	/// Engine calls, as a percentage of the operations; NAN with no operation. What only may be one is not among them,
 	/// so the share never says more than the script shows.
 	ENGINE_CALL_SHARE,
@@ -111,8 +106,8 @@ enum class Mark : std::uint8_t {
 	///   its loops, or a part of a value. Its name starts with `_`, so other scripts leave it alone, and it has no `set`, no
 	///   `get` and no `static`. The place of a node is none: the engine, a parent or an animation may move it.
 	/// - The statement is in `_process` or `_physics_process`, in no block but a `for` (eight at most) over what never
-	///   changes, with nothing that leaves the function before it or that ends or skips those loops. The script neither calls that
-	///   function nor names what stops it (`set_process`, `process_mode`), and its class is not known for no node.
+	///   changes, with nothing that leaves the function before it or that ends or skips those loops. The script neither
+	///   calls that function nor names what stops it (`set_process`, `process_mode`), and its class is not known for no node.
 	/// - The amount is the frame's delta, once, times or over factors that never change: numbers, constants, maths
 	///   functions of those, members as `x` is that only the script's setup (`_init`, `_ready`) writes, and locals that hold
 	///   such a value. The delta is that function's parameter or `get_process_delta_time()` and its like.
@@ -127,13 +122,6 @@ enum class Mark : std::uint8_t {
 	/// Branches, as a percentage of the operations: each `if` (a conditional expression's too), `elif` and arm of a
 	/// `match`; NAN with no operation.
 	BRANCH_SHARE,
-	/// Engine calls of `get_pixel`, `get_pixelv`, `set_pixel` or `set_pixelv` in a loop that counts up to a number, where
-	/// the loop's variable says which pixel.
-	PIXEL_LOOP,
-	/// Writes of a `MultiMesh`'s instances: each engine call in a loop that sets one instance's transform, colour or custom
-	/// data (on the `MultiMesh` or through the `RenderingServer`), where the loop's variable says which, and each write
-	/// of the whole buffer, in a loop or not.
-	INSTANCE_WRITES,
 	/// Results of the hot path that the script's own logic is found to read: each variable that it writes and that the script
 	/// reads elsewhere (a member on any line outside the hot path, those of a property's `set` or `get` and of a text
 	/// that is its name included; a local on a later line of its function), each
@@ -155,24 +143,13 @@ enum class Mark : std::uint8_t {
 	NODE_PER_ELEMENT,
 	/// Unread calls (`StaticRead::unread_calls` names them): work that no other mark sees.
 	UNREAD_CALLS,
-	/// Results of the hot path that another script is found to be able to read: each member that it writes whose name
-	/// does not start with `_`, each variable that this script does not declare, each property of an object that is not known to be the
-	/// engine's, and each parameter whose elements it changes. A write is `CPU_READS_RESULT`'s, or a `set_pixel` or
-	/// `set_pixelv` on the member. Of `node.owner.health`, `health` is what is written. 0 says that nothing was found in
-	/// this script, with the limits of `CPU_READS_RESULT`.
-	PUBLIC_RESULTS,
 	/// `for` and `while` loops that the hot path runs, and calls of a container that may go over all its elements
-	/// (`sort`, `fill`, `append_array`). With none, no recursive function and no unread call, it works on
-	/// what its call is for, and on no more.
+	/// (`sort`, `fill`, `append_array`). With none, no recursive function and no unread call, it works on what
+	/// its call is for.
 	LOOPS,
 	/// Functions that the hot path calls and that may call themselves, directly or through others: each may run any number
 	/// of times. One between two such functions counts too.
 	RECURSIVE_FUNCTIONS,
-	/// Writes of `INSTANCE_WRITES`, and loops of `NODE_PER_ELEMENT`, that give a place worked out from the time alone:
-	/// each value written names a variable that `TIME_STEPPED` proves, wherever in the script it is stepped, and nothing
-	/// else but the loop's variable and what never changes, as there. A loop counts where each of its writes to a node is
-	/// such an assignment, or a call of a transform property's setter.
-	TIME_PLACED,
 	COUNT,
 };
 
@@ -309,26 +286,16 @@ private:
 		CONTAINER,
 		STRING,
 		ENGINE_CALL,
-		/// A call that may be the engine's: an unread call too.
-		NAMED_CALL,
-		/// An assignment to a transform property that may be a call into the engine.
-		NAMED_WRITE,
-		/// Any other read or write of a property that is the engine's, or may be: no operation.
-		ACCESS,
 		LOOP,
 		OTHER_CALL,
 		UNREAD_CALL,
 		ARITHMETIC,
 		BRANCH,
 		NODE_LOOKUP,
-		/// An operator that may join texts or lists: an operation, but no arithmetic.
-		OPERATOR,
+		/// An operation of no mark: an operator that may join texts or lists, or an assignment that may call the engine.
+		OPERATION,
 		NESTED_SAME,
 		TIME_STEP,
-		TIME_PLACE,
-		PIXEL,
-		INSTANCE,
-		INSTANCE_BUFFER,
 		ALLOCATION,
 		NODE_WRITE,
 		EMIT,
@@ -354,7 +321,6 @@ private:
 	enum class Access : std::uint8_t {
 		READ,
 		WRITE,
-		PAINT, ///< Sets a pixel of the picture it holds.
 	};
 
 	/// A read or a write of a variable of the script.
@@ -365,8 +331,6 @@ private:
 		std::uint32_t function = 0;
 		Access access = Access::READ;
 		bool local = false;
-		/// Whether other scripts may read it: a member whose name does not start with `_`.
-		bool shared = false;
 	};
 
 	/// How a hot path runs a function: not at all, once for each run of its own, or in a loop.
@@ -399,8 +363,6 @@ private:
 	std::vector<UnreadCall> unread_on(const Path &path) const;
 	/// The variables written on `path` and read elsewhere.
 	std::size_t results_read(const Path &path) const;
-	/// The variables written there that other scripts may read.
-	std::size_t results_shared(const Path &path) const;
 
 	std::vector<ScriptFunction> functions_;
 	std::vector<ScriptLoop> loops_;

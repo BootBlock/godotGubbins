@@ -45,8 +45,6 @@ enum class Condition : std::uint32_t {
 	STEADY_RATE = 1U << 14U,
 	/// Nothing else in the script may write what it writes, once its setup has run.
 	ONLY_WRITER = 1U << 15U,
-	/// What it writes is worked out from values that such steps make, and from what never changes.
-	FROM_TIME = 1U << 16U,
 };
 
 using Conditions = std::uint32_t;
@@ -64,7 +62,6 @@ inline constexpr std::array<Conditions, MARK_COUNT> MARK_NEEDS{
 	when(Condition::RUNS) | when(Condition::PLAIN), // VARIANT_CONTAINERS
 	when(Condition::RUNS) | when(Condition::TEXT), // STRING_BUILDING
 	when(Condition::RUNS) | when(Condition::OF_ENGINE), // ENGINE_CALLS_IN_LOOP
-	0U, // POSSIBLE_ENGINE_CALLS_IN_LOOP
 	when(Condition::RUNS) | when(Condition::OF_ENGINE), // ENGINE_CALL_SHARE
 	when(Condition::RUNS) | when(Condition::OF_ENGINE), // NODE_LOOKUPS
 	when(Condition::RUNS) | when(Condition::SAME_LIST) | when(Condition::KEEPS_LIST) |
@@ -73,20 +70,15 @@ inline constexpr std::array<Conditions, MARK_COUNT> MARK_NEEDS{
 			when(Condition::STEADY_RATE) | when(Condition::ONLY_WRITER), // TIME_STEPPED
 	when(Condition::RUNS) | when(Condition::NUMBERS), // ARITHMETIC_SHARE
 	when(Condition::RUNS), // BRANCH_SHARE
-	when(Condition::RUNS) | when(Condition::OF_ENGINE) | when(Condition::BY_ELEMENT), // PIXEL_LOOP
-	when(Condition::RUNS) | when(Condition::OF_ENGINE) | when(Condition::BY_ELEMENT), // INSTANCE_WRITES
 	0U, // CPU_READS_RESULT
 	when(Condition::RUNS) | when(Condition::MAKES_OBJECT), // ALLOCATIONS_IN_LOOP
 	when(Condition::RUNS) | when(Condition::OF_ENGINE) | when(Condition::OF_NODE) |
 			when(Condition::BY_ELEMENT), // NODE_PER_ELEMENT
 	0U, // UNREAD_CALLS
-	0U, // PUBLIC_RESULTS
 	0U, // LOOPS
 	0U, // RECURSIVE_FUNCTIONS
-	when(Condition::RUNS) | when(Condition::OF_ENGINE) | when(Condition::BY_ELEMENT) |
-			when(Condition::FROM_TIME), // TIME_PLACED
 };
-static_assert(MARK_NEEDS.back() != 0U);
+static_assert(MARK_NEEDS[static_cast<std::size_t>(Mark::NODE_PER_ELEMENT)] != 0U);
 
 /// Whether `proven` holds every condition that `mark` needs.
 constexpr bool is_proven(Mark mark, Conditions proven) {

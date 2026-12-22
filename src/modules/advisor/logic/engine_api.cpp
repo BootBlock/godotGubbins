@@ -45,19 +45,7 @@ std::optional<std::size_t> place_of(const List &list, std::string_view name, Nam
 	return static_cast<std::size_t>(found - list.begin());
 }
 
-std::optional<std::size_t> method_place(std::string_view name) {
-	return place_of(METHODS, name, [](const char *method) { return method; });
-}
-
 } // namespace
-
-bool is_engine_method(std::string_view name) {
-	return method_place(name).has_value();
-}
-
-std::span<const char *const> engine_methods() {
-	return METHODS;
-}
 
 std::optional<EngineClass> engine_class(std::string_view name) {
 	const std::optional<std::size_t> place = place_of(CLASSES, name, [](const Class &one) { return one.name; });
@@ -65,7 +53,7 @@ std::optional<EngineClass> engine_class(std::string_view name) {
 }
 
 bool engine_class_has(EngineClass of, std::string_view name) {
-	const std::optional<std::size_t> method = method_place(name);
+	const std::optional<std::size_t> method = place_of(METHODS, name, [](const char *one) { return one; });
 	if (!method.has_value()) {
 		return false;
 	}
