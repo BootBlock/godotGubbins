@@ -102,8 +102,11 @@ func _check_held(checks: Checks, tree: SceneTree) -> void:
 		_check_resident(checks)
 		_check_rebuild(checks, panel)
 
+	var reads := GubbinsCounters.get_read_count()
 	Capture._free_board(panel)
-	checks.expect(await _reads_stop(tree), "nothing is read once the last holder lets go, but the read in flight")
+	checks.expect(await _reads_stop(tree), "the reads stop once the last holder lets go")
+	checks.expect(GubbinsCounters.get_read_count() <= reads + 1, "and only the read in flight still ends (%d more)"
+			% (GubbinsCounters.get_read_count() - reads))
 	for id: String in IDS:
 		checks.expect(is_nan(GubbinsCounters.get_value(id)), "%s shows no value once let go" % id)
 
