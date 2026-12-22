@@ -184,6 +184,7 @@ panel and the rules read the one catalogue):
 | "Bound by" | `bound_by.<cause>`: `none`, `capped`, `gpu`, `memory`, `video_memory`, `physics`, `process`, `draw`, `waiting`, `host` | 1 while the last verdict is that cause, else 0; unmeasured before the first verdict. Diagnose's own family (above). |
 | Cost scopes | `scope.<name>`, `scope.<name>.calls` | The scope's time a frame in milliseconds, every thread together, and its calls a frame: each the mean of the last 1,200 frames recorded, at the window's end. Reading one holds the scopes' recording; unmeasured before a frame is recorded. Capture's family ([capture.md](capture.md#scope-and-hitch-figures)). |
 | Hitches | `hitches` | The hitches the hitch recorder recorded in the last 60 seconds, at the window's end; unmeasured while no Redline panel or overlay holds the recorder (reading it holds nothing). Capture's family. |
+| Log messages | `log.per_frame`, `log.per_second` | The messages that the game printed in the last whole second, at the window's end; unmeasured before the first (below). Diagnose's own family. |
 | Budgets | `budget.<figure>`, such as `budget.frame_ms`, `budget.gpu_ms`, `budget.draw_calls` | The host's budget at the tier in force (read again when the host changes), written as the figure it budgets is (`budget.draw_calls` as a count, 2,000). |
 | Your sources | `<source key>/<row>` | A millisecond row is sampled at its rate and meaned over the window; any other row is its last value. |
 | Your custom monitors | the monitor's name, such as `game/enemies` | `Performance.get_custom_monitor` at the window's end (a time monitor in milliseconds). A name with a character outside letters, digits, `_`, `.` and `/` cannot be named in a trigger. |
@@ -205,6 +206,17 @@ walk before), and passes over a node taken out of the tree with its subtree. It 
 
 `GubbinsCensus.walk_now()` takes a whole walk at once, for a tool or a check.
 
+**Log messages.** While a rule or a board reads one of the two figures, Diagnose hears each message
+that the engine prints, on the thread that prints it, and counts it. Errors, warnings and the output
+of `printerr` do not count: a game must report those. For a sample of the messages, about four in a
+tenth of a second at 30 messages in that time, it also reads which script line printed them. A
+finding that rests on these figures names up to eight of those lines, each with its share of the
+messages of the last 10 to 20 seconds (`GubbinsFinding.get_places()`). The share is an estimate.
+Diagnose adds its logger to the engine when the first reader holds a log figure. The logger then
+stays until the game ends, because the engine cannot safely remove one while another thread prints.
+With no reader, a message costs one call and one check. It does not see files that a script writes
+itself (`FileAccess`), nor a timer or a thread that exists only for a diagnostic.
+
 **The main view's settings.** `sdfgi`, `volumetric_fog` and `ssil` read the environment the main
 view draws with: its current camera's own environment, else its world's, else the world's fallback;
 a view with none (a 2D game) reads 0. `render_pixels` is the main view's size scaled by its 3D
@@ -216,12 +228,12 @@ a large one.
 
 ## The core pack
 
-The shipped core pack, `addons/gubbins/rules/core/`, covers the ten most common performance
+The shipped core pack, `addons/gubbins/rules/core/`, covers the eleven most common performance
 problems. Each rule's time thresholds are the host's budgets (`budget.<figure>`, the shipped
 `addons/gubbins/budgets/default.tres` aims at 60 frames a second), so a game that sets its own
 budgets sets its own thresholds; a rule whose budget the host does not give stays quiet. Each
 waits for its sustain window before it is raised, so a hitch never raises one: three windows,
-two for `GPU-COMPILE-001` and twenty for the leak rule.
+two for `GPU-COMPILE-001`, five for `CPU-LOG-001` and twenty for the leak rule.
 
 | Id | Fires when | Why that threshold | Cost |
 |---|---|---|---|
@@ -235,11 +247,12 @@ two for `GPU-COMPILE-001` and twenty for the leak rule.
 | `PHYS-JITTER-001` | `physics_interpolation == 0`, a body awake or a node physics processing, and the frame cap (`frame_cap`) more than 0.5 ms from the physics step's interval, `for 3s` | Without interpolation a body is drawn where the last physics step left it, so where the frame rate is not the physics rate (uncapped, a different cap or display rate) motion stutters; Godot's documentation recommends interpolation. It cannot see whether the bodies are on screen, nor a cap that is a whole multiple of the physics rate. | 0: it costs no frame time, so it ranks below every finding that does. |
 | `PHYS-COST-001` | `physics.mean > budget.physics_ms for 3s` | The physics steps over their budget, 4 ms by default; past it, a slow step can make the next frame run more steps and fall further behind. | The excess over the budget. |
 | `MEM-LEAK-001` | `slope(orphan_nodes, 5s) > 0.5 or slope(resources, 5s) > 0.5 or slope(objects, 5s) > 10 for 20s` | Godot's documentation names a rising orphan node count a leak. A rise each five seconds held for twenty: a load or a pool filled once is a step, which holds for at most five windows, and a spike for at most three, so neither fires it. It sees leaks of about one node or resource every two seconds or faster (ten objects a second); a slower leak is missed. Critical. | 0: it costs no frame time yet. |
+| `CPU-LOG-001` | `log.per_second > 20 for 5s` | A message a frame at 30 frames a second, or a message a physics step at 30 steps a second, is 30 messages a second: the threshold is two thirds of that. Messages about events come at this rate only in bursts, and the five seconds leave those out. Errors and warnings do not count. | 0: the engine gives no time for a message, so it ranks below every finding with a measured cost. |
 
 Each rule names the guidance that explains it (`guide.cpu.script`, `guide.cpu.nodes_processing`,
 `guide.gpu.pipeline_compiles`, `guide.cpu.draw_calls`, `guide.gpu.shadows`, `guide.gpu.overdraw`,
 `guide.gpu.global_illumination`, `guide.physics.jitter`, `guide.physics.cost`,
-`guide.memory.leaks`), shipped in Guide's core guidance pack ([guide.md](guide.md)).
+`guide.memory.leaks`, `guide.cpu.log`), shipped in Guide's core guidance pack ([guide.md](guide.md)).
 
 ### The proofs
 
@@ -252,12 +265,12 @@ the same **proof horizon** (`proofs.gd`, `HORIZON_SECONDS`, 28 seconds): past th
 which any core rule can first be raised (the leak rule's, window 25), so a scene that must fire its
 rule and nothing else, or the clean scene that must fire nothing, is watched long enough for every
 rule to show a false fire. A scene whose rule reads a count or a rate is sized from the rule's
-threshold, one whose rule reads a time or the GPU is a chosen cause. Three of the scene proofs run
+threshold, one whose rule reads a time or the GPU is a chosen cause. Four of the scene proofs run
 now, headless, in CI; the other seven are written but **not yet run**: they need a window and a
 real GPU, and run in the deferred measurement block.
 
 - The rules that read only counts and settings (`CPU-NODES-001`, `PHYS-JITTER-001`,
-  `MEM-LEAK-001`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
+  `MEM-LEAK-001`, `CPU-LOG-001`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
   each scene, and the clean scene, runs for the proof horizon and must fire its rule and no other;
   the clean scene none.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part

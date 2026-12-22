@@ -48,6 +48,7 @@ const VERDICTS := {
 	"PHYS-JITTER-001": "Waiting: work 3.0 of 6.9 ms",
 	"PHYS-COST-001": "Physics: 6.0 of 9.0 ms",
 	"MEM-LEAK-001": "Waiting: work 4.0 of 16.7 ms",
+	"CPU-LOG-001": "Game logic: 3.0 of 6.0 ms",
 }
 
 

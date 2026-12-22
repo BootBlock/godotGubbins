@@ -3,6 +3,7 @@
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include "modules/diagnose/gubbins_rule.h"
@@ -36,6 +37,8 @@ public:
 	int64_t get_resolved_usec() const { return resolved_usec_; }
 	/// The "Bound by" verdict as it was raised, or empty where the diagnosis read none.
 	godot::String get_verdict() const { return verdict_; }
+	/// The places in the project that its evidence came from as it was raised, a line each, or none where none is known.
+	godot::PackedStringArray get_places() const { return places_; }
 	bool is_verified() const { return verified_; }
 	/// When its fix was verified, or -1 before.
 	int64_t get_verified_usec() const { return verified_usec_; }
@@ -43,7 +46,7 @@ public:
 	/// Native: makes the finding of `rule_id` raised at `raised_usec`.
 	static godot::Ref<GubbinsFinding> raised(const godot::String &rule_id, const godot::Ref<GubbinsRule> &rule,
 			GubbinsRule::Severity severity, double cost_ms, const godot::Dictionary &evidence, const godot::String &verdict,
-			int64_t raised_usec);
+			const godot::PackedStringArray &places, int64_t raised_usec);
 	void set_cost_ms(double cost_ms) { cost_ms_ = cost_ms; }
 	void resolve(int64_t resolved_usec);
 	void verify(int64_t verified_usec);
@@ -58,6 +61,7 @@ private:
 	bool resolved_ = false;
 	int64_t resolved_usec_ = -1;
 	godot::String verdict_;
+	godot::PackedStringArray places_;
 	bool verified_ = false;
 	int64_t verified_usec_ = -1;
 };

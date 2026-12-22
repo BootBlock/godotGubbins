@@ -1,6 +1,7 @@
 #include "modules/diagnose/logic/log_tally.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace gubbins::diagnose {
 
@@ -11,25 +12,37 @@ std::uint64_t LogTally::random(std::uint64_t below) {
 	return random_ % below;
 }
 
-void LogTally::give(Places &places, const std::string &where, std::int64_t messages) {
-	if (messages == 0) {
+void LogTally::give(Places &places, const std::string &where, double messages) {
+	if (messages <= 0.0) {
 		return;
 	}
 	const auto known = places.find(where);
 	if (known != places.end()) {
-		known->second += static_cast<double>(messages);
+		known->second += messages;
 	} else {
-		places[places.size() < MOST_PLACES ? where : std::string()] += static_cast<double>(messages);
+		places[places.size() < MOST_PLACES ? where : std::string()] += messages;
 	}
+}
+
+void LogTally::end_span(std::int64_t now_usec) {
+	give(places_, where_, static_cast<double>(in_span_));
+	where_.clear();
+	in_span_ = 0;
+	span_start_ = now_usec;
+	const std::int64_t past = now_usec - window_start_;
+	if (past < window_usec_) {
+		return;
+	}
+	// A window with no message in it leaves none before this one.
+	before_ = past < 2 * window_usec_ ? std::move(places_) : Places();
+	places_.clear();
+	window_start_ = now_usec;
 }
 
 std::uint64_t LogTally::add(std::int64_t now_usec) {
 	const std::lock_guard<std::mutex> lock(mutex_);
 	if (in_span_ == 0 || now_usec - span_start_ >= SPAN_USEC) {
-		give(places_, where_, in_span_);
-		where_.clear();
-		in_span_ = 0;
-		span_start_ = now_usec;
+		end_span(now_usec);
 	}
 	++messages_;
 	++in_span_;
@@ -58,7 +71,10 @@ std::vector<LogPlace> LogTally::places(std::size_t most) const {
 	{
 		const std::lock_guard<std::mutex> lock(mutex_);
 		Places all = places_;
-		give(all, where_, in_span_);
+		for (const auto &[where, messages] : before_) {
+			give(all, where, messages);
+		}
+		give(all, where_, static_cast<double>(in_span_));
 		out.reserve(all.size());
 		for (const auto &[where, messages] : all) {
 			out.push_back({ where, messages });
@@ -75,6 +91,7 @@ std::vector<LogPlace> LogTally::places(std::size_t most) const {
 void LogTally::clear() {
 	const std::lock_guard<std::mutex> lock(mutex_);
 	places_.clear();
+	before_.clear();
 	messages_ = 0;
 	in_span_ = 0;
 	where_.clear();

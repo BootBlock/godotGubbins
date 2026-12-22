@@ -341,6 +341,10 @@ gubbins_module(
         src/modules/diagnose/gubbins_verify_source.h
         src/modules/diagnose/live_metrics.cpp
         src/modules/diagnose/live_metrics.h
+        src/modules/diagnose/log_figures.cpp
+        src/modules/diagnose/log_figures.h
+        src/modules/diagnose/log_meter.cpp
+        src/modules/diagnose/log_meter.h
         src/modules/diagnose/metric_feed.h
         src/modules/diagnose/rule_packs.cpp
         src/modules/diagnose/rule_packs.h

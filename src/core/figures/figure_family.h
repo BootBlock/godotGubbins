@@ -52,6 +52,9 @@ public:
 	virtual const godot::String &text(const Figure &figure) const = 0;
 	/// The value a text figure's colour is banded by against its budget, or NAN while it has none (shown muted).
 	virtual double text_band_value(const Figure &figure) const = 0;
+	/// Adds a line, in the language of `host`, for each place in the project that its figures come from, the greatest
+	/// first, for a finding that rests on them. None by default.
+	virtual void add_places(godot::PackedStringArray & /*places*/, const GubbinsHost & /*host*/) const {}
 
 private:
 	const FigureFamily *family_;

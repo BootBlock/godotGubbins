@@ -12,6 +12,8 @@
 #include "modules/diagnose/gubbins_rule.h"
 #include "modules/diagnose/gubbins_scripted_metrics.h"
 #include "modules/diagnose/gubbins_verify_source.h"
+#include "modules/diagnose/log_figures.h"
+#include "modules/diagnose/log_meter.h"
 #include "modules/diagnose/rule_packs.h"
 
 namespace {
@@ -19,6 +21,7 @@ namespace {
 constexpr std::array<std::string_view, 1> DIAGNOSE_NEEDS{ "core" };
 
 void register_diagnose_classes() {
+	GDREGISTER_INTERNAL_CLASS(gubbins::LogMeter);
 	GDREGISTER_CLASS(gubbins::GubbinsBoundBy);
 	GDREGISTER_CLASS(gubbins::GubbinsRule);
 	GDREGISTER_CLASS(gubbins::GubbinsFinding);
@@ -28,13 +31,16 @@ void register_diagnose_classes() {
 	gubbins::declare_rule_settings();
 }
 
-/// Adds the "Bound by" figures to the catalogue, so a board shows them and a rule reads them.
+/// Adds the "Bound by" and the log figures to the catalogue, so a board shows them and a rule reads them.
 void start_diagnose() {
 	gubbins::register_figure_family(gubbins::GubbinsDiagnosis::MODULE, gubbins::bound_by_family());
+	gubbins::register_figure_family(gubbins::GubbinsDiagnosis::MODULE, gubbins::log_family());
 }
 
 void unload_diagnose() {
+	gubbins::unregister_figure_family(gubbins::log_family());
 	gubbins::unregister_figure_family(gubbins::bound_by_family());
+	gubbins::LogMeter::shut_down();
 	gubbins::GubbinsVerifySource::install(godot::Ref<gubbins::GubbinsVerifySource>());
 }
 

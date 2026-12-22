@@ -16,6 +16,9 @@ using gubbins::diagnose::LogTally;
 
 namespace {
 
+/// A window past the end of every test but the window's own.
+constexpr std::int64_t NO_END = INT64_MAX / 4;
+
 /// Prints one message of `where` at `now`, and says whether its place was read.
 bool print(LogTally &tally, std::int64_t now, const char *where) {
 	const std::uint64_t chosen = tally.add(now);
@@ -35,7 +38,7 @@ double messages_of(const LogTally &tally, const std::string &where) {
 } // namespace
 
 TEST_CASE("a place that prints later in each frame has its share, and few places are read") {
-	LogTally tally;
+	LogTally tally(NO_END);
 	int read = 0;
 	constexpr int FRAMES = 60000;
 	for (int frame = 0; frame < FRAMES; ++frame) {
@@ -89,7 +92,7 @@ TEST_CASE("a place that comes late is not another message's") {
 }
 
 TEST_CASE("past the most places, the rest have none") {
-	LogTally tally;
+	LogTally tally(NO_END);
 	constexpr int PRINTED = 1000;
 	for (int message = 0; message < PRINTED; ++message) {
 		print(tally, message * LogTally::SPAN_USEC, (std::to_string(message) + ".gd:1").c_str());
@@ -117,4 +120,26 @@ TEST_CASE("each thread's messages count") {
 		thread.join();
 	}
 	CHECK(tally.messages() == THREADS * EACH);
+}
+
+TEST_CASE("a place that no longer prints is gone after two windows") {
+	constexpr std::int64_t WINDOW = 10 * LogTally::SPAN_USEC;
+	LogTally tally(WINDOW);
+	const auto print_window = [&](std::int64_t window, const char *where) {
+		for (std::int64_t span = 0; span < 10; ++span) {
+			print(tally, WINDOW * window + span * LogTally::SPAN_USEC, where);
+		}
+	};
+	print_window(1, "a.gd:1");
+	print_window(2, "b.gd:2");
+	CHECK(messages_of(tally, "a.gd:1") > 0.0);
+	CHECK(messages_of(tally, "b.gd:2") == 10.0);
+	print_window(3, "b.gd:2");
+	print_window(4, "b.gd:2");
+	CHECK(messages_of(tally, "a.gd:1") == 0.0);
+	// After a quiet time, only what prints now.
+	print_window(9, "c.gd:3");
+	CHECK(messages_of(tally, "b.gd:2") == 0.0);
+	CHECK(messages_of(tally, "c.gd:3") == 10.0);
+	CHECK(tally.messages() == 50);
 }

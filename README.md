@@ -20,11 +20,11 @@ ready-made prompt.
   runs) and a rules engine: rules are text
   resources whose triggers, in a small language over the game's figures, are compiled once and
   evaluated once a second; findings are raised and resolved over sustain windows and ranked by what
-  they cost. The core rule pack recognises the ten most common problems: a script-heavy frame, too
+  they cost. The core rule pack recognises the eleven most common problems: a script-heavy frame, too
   many nodes processing, first-sight pipeline compiles, too many draw calls, shadow cost, overdraw,
   global illumination and volumetrics on weak hardware, physics jitter without interpolation, physics
-  cost, and leaks. Projects add rule packs and override shipped rules by id. See
-  [docs/diagnose.md](docs/diagnose.md).
+  cost, leaks, and a log that never stops. Projects add rule packs and override shipped rules by id.
+  See [docs/diagnose.md](docs/diagnose.md).
 - **Guide** (built, experimental), guidance for each finding: what it means, its likely causes, what
   to check first, the fixes and their trade-offs, Godot's own documentation, and a verify clause
   that marks a fix verified once it has held; a self-contained Markdown prompt for a coding agent,
