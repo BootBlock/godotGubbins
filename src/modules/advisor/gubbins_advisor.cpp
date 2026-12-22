@@ -555,6 +555,9 @@ void GubbinsAdvisor::finish_proof(HotPathReading &reading) const {
 										"the hot path calls.",
 					{} });
 		}
+		if (proof[advisor::Kernel::COMPUTE] || proof[advisor::Kernel::VERTEX]) {
+			reading.sources.push_back({ "The proof does not check that the loop writes every element of the buffer.", {} });
+		}
 	}
 }
 

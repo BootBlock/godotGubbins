@@ -2,7 +2,9 @@
 
 Each folder holds one scene. Each scene shows one kind of hot path, written the way that needs one kind of advice. Its
 hot path is in a `GubbinsScope`, so the figures `scope.<name>`, `scope.<name>.calls` and their like measure it. The
-native tests read each script and check the marks that its advice needs (`tests/native/test_static_read.cpp`).
+native tests read each script. For the first four scenes they check the marks that the advice needs
+(`tests/native/test_static_read.cpp`), and for the last four, with their near copies, the proof
+(`tests/native/test_kernel_check.cpp`).
 
 To open one, run `godot --path project res://advisor/<name>/<name>.tscn`.
 

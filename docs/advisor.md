@@ -176,7 +176,8 @@ can miss a loop that could move, but the proof itself does not rest on a guess.
 
 The hot path must have one outer loop over a count that starts at 0 or later. In it are only local variables,
 branches, more loops, the maths functions, functions of the same script that keep to these rules, and writes to
-elements of packed arrays. Each turn may write and read only its own elements, such as `out[i]` or `out[i * 12 + 3]`.
+elements of packed arrays. After the loop, the hot path may give a new array to the drawing, or keep it in a variable
+of the script that has no setter. Each turn may write and read only its own elements, such as `out[i]` or `out[i * 12 + 3]`.
 Two arrays of one type may be the same array, so the rule is for both.
 
 The proof has limits, and the advice names those that apply:

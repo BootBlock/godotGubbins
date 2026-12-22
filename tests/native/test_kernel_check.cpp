@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -42,10 +44,10 @@ const std::map<std::string, std::string, std::less<>> &types() {
 				names.remove_prefix(std::min(end + 1, names.size()));
 			}
 		};
-		put("int", "i j k x y count base wide high 4 8 points.size() out.size() count*2");
+		put("int", "i j k x y count base wide high 4 5 8 image.get_width() image.get_height() points.size() out.size() count*2");
 		put("float", "time speed sum height wave(time) grow(time) delta v.x out[i]");
 		// Those of the sample project's scenes.
-		put("int", "size row i*STRIDE i%50 x-1 maxi(x-1,0) field.instance_count");
+		put("int", "size row STRIDE i*STRIDE i%50 x-1 maxi(x-1,0) field.instance_count");
 		put("float", "lean time+i*0.1 i/50.0 floorf(i/50.0) home.x home.y home.z point.x point.y velocity.y FLOOR left.r _leans[i]");
 		put("Vector3", "home _homes[i] point velocity _points[i] _points[i-1] _speeds[i] velocity*delta");
 		put("Color", "left image.get_pixel(maxi(x-1,0),y)");
@@ -74,8 +76,17 @@ std::vector<std::string> errors_of(const std::string &copy) {
 		const std::size_t number = at + START.size();
 		const std::string_view line = std::string_view(copy).substr(number, copy.find('\n', number) - number);
 		const std::string_view asks = line.substr(0, line.find(':'));
+		// Questions can share a line, so the operand ends at the bracket that closes its own.
 		std::string operand(line.substr(line.find('(') + 1));
-		operand.pop_back();
+		std::size_t end = 0;
+		for (std::size_t depth = 1; end < operand.size(); ++end) {
+			depth += operand[end] == '(' ? 1U : 0U;
+			depth -= operand[end] == ')' ? 1U : 0U;
+			if (depth == 0) {
+				break;
+			}
+		}
+		operand.resize(end);
 		std::erase(operand, ' ');
 		const auto type = types().find(operand);
 		if (asks == "0" || type != types().end()) {
@@ -231,12 +242,16 @@ TEST_CASE("a function of the script is followed") {
 	const auto with = [&](std::string_view function) {
 		return script(before + "for i in count:\n\t" + call, function);
 	};
-	CHECK(kernels(with("func wave(time: float) -> float:\n\tvar v := time\n\tif v > 1.0:\n\t\treturn 1.0\n\treturn sin(v)\n")) == "types");
+	CHECK(kernels(with("func wave(time: float) -> float:\n\tvar guess := time\n\tif guess > 1.0:\n\t\treturn 1.0\n\treturn sin(guess)\n")) == "types");
 	CHECK(kernels(with("func wave(time: float) -> float:\n\tif time > 1.0:\n\t\treturn 1.0\n\treturn sin(time)\n")) == "w");
 	CHECK(kernels(with("func wave(time: float) -> float:\n\tspeed = time\n\treturn time\n")) == "");
 	CHECK(kernels(with("func wave(time: float) -> float:\n\treturn wave(time)\n")) == "");
 	CHECK(kernels(with("func wave(time: float) -> float:\n\treturn heights[0] + time\n")) == "");
 	CHECK(kernels(with("func wave(time: float) -> float:\n\treturn grow(time)\nfunc grow(time: float) -> float:\n\treturn wave(time)\n")) == "");
+	// What a parameter is when the call leaves it out can be a call too.
+	CHECK(kernels(with("func wave(time: float, high := 2.0) -> float:\n\treturn time\n")) == "w");
+	CHECK(kernels(with("func wave(time: float, high := next()) -> float:\n\treturn time\n")) == "");
+	CHECK(kernels(with("func wave(time: float, high: float = -speed) -> float:\n\treturn time\n")) == "");
 	CHECK(proof_of(with("func wave(time: float) -> float:\n\treturn time\n")).calls_replaceable);
 	CHECK_FALSE(proof_of(with("static func wave(time: float) -> float:\n\treturn time\n")).calls_replaceable);
 }
@@ -248,7 +263,9 @@ TEST_CASE("what only the drawing gets can be made on the graphics card") {
 	// An array that this function makes is no other one.
 	CHECK(kernels(drawn("out[i * 4] = heights[i + 1]")) == "wc");
 	for (const std::string_view last : { "heights = out", "multimesh.buffer = out\nreturn out", "multimesh.buffer = out\nview.multimesh.buffer = out",
-				 "node.buffer = out", "pass" }) {
+				 "node.buffer = out", "pass",
+				 // The script reads or changes what the loop makes.
+				 "multimesh.buffer = out\nspeed = out[i]", "out[0] = 1.0\nmultimesh.buffer = out", "out.fill(0.0)\nmultimesh.buffer = out" }) {
 		CAPTURE(std::string(last));
 		const KernelProof proof = proof_of(drawn("out[i * 4] = heights[i]", last));
 		CHECK_FALSE(proof[Kernel::COMPUTE]);
@@ -286,6 +303,14 @@ TEST_CASE("without the types nothing is proven, and it says whether they are all
 	CHECK(proof_of(source, false).line > 0);
 	CHECK(proof_of(source).line == 0);
 	CHECK(proof_of(source).uses_members);
+	// The line that stops the proof, not an earlier one whose type is only not known yet.
+	const auto line_of = [](std::string_view text, std::string_view word) {
+		return 1U + static_cast<std::uint32_t>(std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(text.find(word)), '\n'));
+	};
+	const std::string printed = turns("points[i] = Vector3.UP\nprint(i)");
+	CHECK(proof_of(printed).line == line_of(printed, "print("));
+	const std::string follows = turns("points[i] = Vector3.UP\npoints[i] = points[i - 1]");
+	CHECK(proof_of(follows).line == line_of(follows, "points[i - 1]"));
 	CHECK_FALSE(proof_of(turns("print(i)"), false).lacks_types);
 	CHECK(kernels(turns("points[i] = guess", "var guess = 1\n")) == "types");
 }
@@ -298,7 +323,7 @@ TEST_CASE("each scene of the sample project is proven for its target, and its ne
 		std::string_view near;
 	};
 	for (const Case &it : { Case{ "worker_thread", "balls.bounce", "w", "" }, Case{ "compute_shader", "sparks.fly", "wc", "w" },
-				 Case{ "vertex_shader", "reeds.sway", "wcv", "wc" }, Case{ "fragment_shader", "sign.paint", "f", "" } }) {
+				 Case{ "vertex_shader", "reeds.sway", "wcv", "w" }, Case{ "fragment_shader", "sign.paint", "f", "" } }) {
 		for (const auto &[file, proven] : { std::pair(it.name, it.scene), std::pair(it.name + "_near", it.near) }) {
 			CAPTURE(file);
 			std::ifstream stream(std::string(GUBBINS_PROJECT_DIR) + "/advisor/" + it.name + "/" + file + ".gd", std::ios::binary);

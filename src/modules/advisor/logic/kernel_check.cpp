@@ -192,6 +192,19 @@ private:
 		return false;
 	}
 
+	/// Whether a parameter of the function has a default that is more than one number: a call that leaves the parameter
+	/// out works it out, and it can call anything.
+	bool has_worked_default(std::uint32_t function) const {
+		const std::uint32_t end = statement(function).end;
+		for (std::uint32_t at = function_name(function); at < end; ++at) {
+			if ((is(at, end, "=") || is(at, end, ":=")) &&
+					!(at + 2 < end && token(at + 1).kind == TokenKind::NUMBER && (is(at + 2, end, ",") || is(at + 2, end, ")")))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/// The first token from `first` up to `end`, in no bracket, that `wanted` takes, or `end`.
 	template <typename Wanted>
 	std::uint32_t find_outside(std::uint32_t first, std::uint32_t end, Wanted wanted) const {
@@ -302,8 +315,8 @@ private:
 		failed_ = true;
 	}
 	void miss_type(std::uint32_t at) {
-		if (failed_at_ == NO_STATEMENT) {
-			failed_at_ = at;
+		if (untyped_at_ == NO_STATEMENT) {
+			untyped_at_ = at;
 		}
 		untyped_ = true;
 	}
@@ -441,6 +454,11 @@ private:
 			if (token(object.mark).is("Time") && is_one_of(CLOCKS, name)) {
 				return;
 			}
+			const bool measures_image = (name == "get_width" || name == "get_height") && of.parts.size() == 1;
+			if (const Local *known = measures_image ? local(token(object.mark).text, at) : nullptr;
+					known != nullptr && is_new_image(*known)) {
+				return;
+			}
 			if (name == "size" || name == "is_empty") {
 				check_variable(at, token(object.mark).text);
 				if (const std::string_view type = type_of(at, object); !type.empty() && !is_one_of(PACKED_ARRAYS, type)) {
@@ -468,7 +486,7 @@ private:
 			return;
 		}
 		read_locals(function);
-		if (holds_unread(function)) {
+		if (holds_unread(function) || has_worked_default(function)) {
 			fail(function);
 			return;
 		}
@@ -755,11 +773,27 @@ private:
 			if (equals < here.end && equals == head + 1 && local(token(head).text, at) != nullptr) {
 				value(at, equals + 1, here.end);
 				need_type_of_value(at, head);
+			} else if (keeps_array(at, equals)) {
+				proof_.uses_members = true;
 			} else {
 				fail(at);
 			}
 		}
 		return at + 1;
+	}
+
+	/// Whether the statement, after the loop, only puts an array that this function makes into a variable of the script
+	/// that has no setter: `_places = out`.
+	bool keeps_array(std::uint32_t at, std::uint32_t equals) const {
+		const Statement &here = statement(at);
+		const std::uint32_t head = head_of(at);
+		if (loop_ == NO_STATEMENT || at < statement(loop_).block_end || equals != head + 1 || !is(equals, here.end, "=") ||
+				here.end != equals + 2 || !is_name(head, here.end) || !is_name(equals + 1, here.end)) {
+			return false;
+		}
+		const std::uint32_t kept = member(token(head).text);
+		const Local *made = local(token(equals + 1).text, at);
+		return kept != NO_STATEMENT && made != nullptr && is_new_array(*made);
 	}
 
 	void need_type_of_value(std::uint32_t at, std::uint32_t name) {
@@ -823,6 +857,8 @@ private:
 			DRAWN,
 		} kind = Kind::NONE;
 		std::string_view given;
+		/// The token that names it.
+		std::uint32_t at = NOT_FOUND;
 	};
 
 	/// Whether the statement gives an array or an image to the drawing, and to nothing else: `multimesh.buffer = out`,
@@ -858,10 +894,10 @@ private:
 			}
 			const std::string_view type = types_.type_of(types_.ask(at, head, object_end));
 			if (type != object_type) {
-				return { type.empty() ? Sink::Kind::UNTYPED : Sink::Kind::NONE, {} };
+				return { type.empty() ? Sink::Kind::UNTYPED : Sink::Kind::NONE, {}, NOT_FOUND };
 			}
 		}
-		return { Sink::Kind::DRAWN, token(what).text };
+		return { Sink::Kind::DRAWN, token(what).text, what };
 	}
 
 	// What is only drawn.
@@ -870,6 +906,8 @@ private:
 	struct Fate {
 		/// Whether nothing but this function can have it, besides the drawing.
 		bool own = false;
+		/// Whether the function itself uses what the loop makes nowhere else: it reads and changes nothing of it after.
+		bool only_drawn = true;
 		std::uint32_t sinks = 0;
 	};
 
@@ -888,12 +926,15 @@ private:
 			return fate;
 		}
 		const bool image = is_new_image(*made);
+		// Where both are in one block, what is written before the loop runs before it. Else a loop around it can run it after.
+		const bool straight = loop_ != NO_STATEMENT && statement(loop_).parent == statement(made->statement).parent;
 		for (std::uint32_t at = made->statement + 1; at < function_end(function_); ++at) {
 			const Statement &here = statement(at);
 			const Sink sink = sink_of(at);
 			// What is given before the loop is not what the loop makes.
-			const bool drawn = sink.kind == Sink::Kind::DRAWN && sink.given == name && loop_ != NO_STATEMENT &&
-					at >= statement(loop_).block_end;
+			const bool past = loop_ != NO_STATEMENT && at >= statement(loop_).block_end;
+			const bool drawn = sink.kind == Sink::Kind::DRAWN && sink.given == name && past;
+			const bool in_loop = loop_ != NO_STATEMENT && at >= loop_ && !past;
 			for (std::uint32_t word = here.first; word < here.end; ++word) {
 				if (!is(word, here.end, name) || (word > here.first && token(word - 1).is("."))) {
 					continue;
@@ -903,10 +944,13 @@ private:
 				const bool known = image ? call == "set_pixel" || call == "get_width" || call == "get_height" :
 										   is(word + 1, here.end, "[") || call == "size" || call == "resize" || call == "fill" ||
 								call == "is_empty";
-				if (drawn && word + (image ? 2U : 1U) == here.end) {
+				const bool measures = call == "size" || call == "is_empty" || call == "get_width" || call == "get_height";
+				if (drawn && word == sink.at) {
 					++fate.sinks;
 				} else if (!known) {
 					return fate;
+				} else if (!measures && !in_loop && (past || (!straight && call != "resize"))) {
+					fate.only_drawn = false;
 				}
 			}
 		}
@@ -976,7 +1020,7 @@ private:
 		}
 		const Fate fate = fate_of(pixel_.image);
 		const Local *image = local(pixel_.image, pixel_.statement);
-		if (!fate.own || fate.sinks != 1 || image == nullptr || !is_new_image(*image)) {
+		if (!fate.own || !fate.only_drawn || fate.sinks != 1 || image == nullptr || !is_new_image(*image)) {
 			return false;
 		}
 		// The two loops, and no other around it.
@@ -1001,6 +1045,7 @@ private:
 				continue;
 			}
 			if (write.function != function_ || !write.stripe.has_value() || !write.stripe->is_own()) {
+				shared_at_ = write.statement;
 				return false;
 			}
 			for (const ElementUse &other : uses_) {
@@ -1008,6 +1053,7 @@ private:
 				const bool may_be_same =
 						same_name || (other.type == write.type && !is_own(write.array) && !(other.function == function_ && is_own(other.array)));
 				if (may_be_same && (!other.stripe.has_value() || !other.stripe->is_own() || other.stripe->times != write.stripe->times)) {
+					shared_at_ = other.statement;
 					return false;
 				}
 			}
@@ -1031,7 +1077,7 @@ private:
 		bool drawn = !written.empty();
 		for (const std::string_view array : written) {
 			const Fate fate = fate_of(array);
-			drawn = drawn && fate.own && fate.sinks == 1;
+			drawn = drawn && fate.own && fate.only_drawn && fate.sinks == 1;
 		}
 		const bool fragment = is_fragment();
 		if (!failed_ && !untyped_) {
@@ -1043,7 +1089,9 @@ private:
 			put(Kernel::FRAGMENT, fragment && written.empty());
 		}
 		proof_.lacks_types = untyped_ && !failed_;
-		proof_.line = failed_at_ == NO_STATEMENT || failed_at_ >= text_.statements.size() ? 0 : statement(failed_at_).line;
+		// The turns are compared only once nothing else stops the proof.
+		const std::uint32_t stops_at = failed_ ? failed_at_ : untyped_ ? untyped_at_ : shared_at_;
+		proof_.line = stops_at >= text_.statements.size() ? 0 : statement(stops_at).line;
 		return proof_;
 	}
 
@@ -1080,7 +1128,10 @@ private:
 	bool skips_ = false;
 	/// Whether each write to an element gives it a whole new value.
 	bool replaces_ = true;
+	/// The first statement that stops the proof, that has a type nobody told, and that uses another turn's element.
 	std::uint32_t failed_at_ = NO_STATEMENT;
+	std::uint32_t untyped_at_ = NO_STATEMENT;
+	std::uint32_t shared_at_ = NO_STATEMENT;
 	bool failed_ = false;
 	bool untyped_ = false;
 };
