@@ -1,6 +1,7 @@
 // Pins the exact rank statistics a benchmark is judged by, against the published tables. The regressions each catches:
-// an interval that drops one value too many or too few (so its 95 % is another figure), a wild round that widens it, a
-// p value read from the wrong tail or spoilt by ties, and a correction for the count that is left out or out of order.
+// an interval that drops one value too many or too few (so its 95 % is another figure), a wild round that widens it where
+// there are rounds enough to drop it, a p value read from the wrong tail or spoilt by ties, and a correction for the
+// count that is left out or out of order.
 #include <doctest/doctest.h>
 
 #include <cmath>
