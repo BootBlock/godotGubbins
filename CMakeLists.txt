@@ -486,6 +486,8 @@ gubbins_module(
         src/modules/advisor/scope_site_index.cpp
         src/modules/advisor/scope_site_index.h
         src/modules/advisor/sentence_text.h
+        src/modules/advisor/type_reader.cpp
+        src/modules/advisor/type_reader.h
 )
 gubbins_write_module_list()
 

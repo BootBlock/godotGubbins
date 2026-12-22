@@ -222,6 +222,19 @@ replaces the earlier one.
 **Areas.** `gubbins/advisor/areas` lists the areas whose findings it advises on: `cpu` and `physics`
 by default.
 
+**Types.** A script does not always write the type of a value. With `gubbins/advisor/read_types` on, the
+advisor asks the engine for the types it needs. It starts the engine a second time, with no window, and
+gives it a copy of the script that cannot run. The answers are kept until the script changes.
+
+The setting is off by default, because code of your project can run in that second process:
+
+- The engine compiles the scripts of the scenes that your script preloads. Their `_static_init` then runs.
+- It can also compile the scripts of your autoloads, and then their `_static_init` runs too. The
+  autoloads themselves are not made, so their `_ready` does not run.
+
+Turn it on only if each `_static_init` in your project can safely run twice. It needs an editor build of the
+engine, on a computer.
+
 ## The rewrite prompt
 
 **Copy rewrite prompt** builds a prompt for the recommended change from the same parts as the

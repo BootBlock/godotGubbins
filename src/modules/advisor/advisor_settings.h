@@ -27,6 +27,10 @@ inline constexpr const char *ADVISOR_OVERRIDES_SETTING = "gubbins/advisor/overri
 /// The Project Settings of the confidence from which advice is strong, and from which it is given at all.
 inline constexpr const char *STRONG_CONFIDENCE_SETTING = "gubbins/advisor/strong_confidence";
 inline constexpr const char *MAYBE_CONFIDENCE_SETTING = "gubbins/advisor/maybe_confidence";
+/// The Project Setting that lets the advisor ask the engine for the types in a script (`TypeReader`). Off by default: the
+/// process that it starts compiles the scripts of preloaded scenes and can compile those of autoloads, and then runs
+/// their `_static_init`.
+inline constexpr const char *READ_TYPES_SETTING = "gubbins/advisor/read_types";
 /// The Project Setting of a project's own rewrite prompt templates: a target's name (`native_cpp`) to a file.
 inline constexpr const char *REWRITE_TEMPLATES_SETTING = "gubbins/advisor/templates";
 

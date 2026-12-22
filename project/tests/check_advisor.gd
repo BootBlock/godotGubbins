@@ -39,6 +39,7 @@ var _settings := {
 	"gubbins/advisor/overrides": {},
 	"gubbins/advisor/strong_confidence": 0.7,
 	"gubbins/advisor/maybe_confidence": 0.4,
+	"gubbins/advisor/read_types": false,
 	"gubbins/advisor/templates": {},
 }
 
