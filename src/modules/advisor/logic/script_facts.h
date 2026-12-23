@@ -8,7 +8,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "modules/advisor/logic/script_text.h"
 
 namespace gubbins::advisor {
 

@@ -10,16 +10,16 @@
 #include <string_view>
 #include <vector>
 
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "core/logic/gdscript_reader.h"
 
-using gubbins::advisor::NO_STATEMENT;
-using gubbins::advisor::opens_lambda;
-using gubbins::advisor::read_gdscript;
-using gubbins::advisor::ScriptText;
-using gubbins::advisor::Statement;
-using gubbins::advisor::string_content;
-using gubbins::advisor::Token;
-using gubbins::advisor::TokenKind;
+using gubbins::logic::NO_STATEMENT;
+using gubbins::logic::opens_lambda;
+using gubbins::logic::read_gdscript;
+using gubbins::logic::ScriptText;
+using gubbins::logic::Statement;
+using gubbins::logic::string_content;
+using gubbins::logic::Token;
+using gubbins::logic::TokenKind;
 
 namespace {
 

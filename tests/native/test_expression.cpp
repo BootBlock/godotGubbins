@@ -7,13 +7,13 @@
 #include <string_view>
 
 #include "modules/advisor/logic/expression.h"
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "core/logic/gdscript_reader.h"
 
 using gubbins::advisor::Expression;
 using gubbins::advisor::ExpressionKind;
 using gubbins::advisor::ExpressionTree;
-using gubbins::advisor::read_gdscript;
-using gubbins::advisor::ScriptText;
+using gubbins::logic::read_gdscript;
+using gubbins::logic::ScriptText;
 
 namespace {
 

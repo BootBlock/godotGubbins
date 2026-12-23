@@ -1,17 +1,19 @@
 // Pins the hooks that only print while a flag is on. The regressions each catches: a function that also does something
 // else taken for one that only prints, in any of the places where the rest can hide; the flag read the wrong way
-// round; a flag whose reading runs code, or that is no variable of the script; and an error report taken for a log.
+// round; a flag whose reading runs code, or that is no variable of the script; an error report taken for a log; and a
+// script that overrides a function taken for one that leaves it to its base script.
 #include <doctest/doctest.h>
 
 #include <string>
 #include <vector>
 
-#include "modules/advisor/logic/gdscript_reader.h"
-#include "modules/advisor/logic/idle_hook.h"
+#include "core/logic/gdscript_reader.h"
+#include "modules/diagnose/logic/idle_hook.h"
 
-using gubbins::advisor::log_hooks;
-using gubbins::advisor::LogHook;
-using gubbins::advisor::read_gdscript;
+using gubbins::diagnose::log_hooks;
+using gubbins::diagnose::LogHook;
+using gubbins::diagnose::may_declare;
+using gubbins::logic::read_gdscript;
 
 namespace {
 
@@ -89,4 +91,22 @@ TEST_CASE("the flag must be a plain variable of the script") {
 	const std::string other = "var trace := false\nfunc step(delta):\n\tif trace:\n\t\tprint(1)\nclass Inner:\n\tvar trace := "
 							  "false\n\tfunc _process(delta):\n\t\tif trace:\n\t\t\tprint(1)\n";
 	CHECK(log_hooks(read_gdscript(other)).empty());
+}
+
+TEST_CASE("an annotation before the function does not hide it") {
+	const std::string source = std::string(FLAG) + "@warning_ignore(\"unused_parameter\") func _process(delta):\n\tif trace:\n\t\tprint(1)\n";
+	const auto text = read_gdscript(source);
+	CHECK(log_hooks(text).size() == 1);
+	CHECK(may_declare(text, "_process"));
+}
+
+TEST_CASE("a script declares a function only by itself, and perhaps where its text is broken") {
+	const auto declares = [](const std::string &source) { return may_declare(read_gdscript(source), "_process"); };
+	CHECK(declares("func _process(delta):\n\tmove(delta)\n"));
+	CHECK_FALSE(declares("func _physics_process(delta):\n\tmove(delta)\n"));
+	CHECK_FALSE(declares("func step():\n\t_process(0.0)\n"));
+	CHECK_FALSE(declares("var step := func _process(delta): move(delta)\n"));
+	CHECK_FALSE(declares("class Inner:\n\tfunc _process(delta):\n\t\tmove(delta)\n"));
+	CHECK_FALSE(declares(""));
+	CHECK(declares("var broken := (1\nfunc step():\n\tpass\n"));
 }

@@ -8,11 +8,11 @@
 #include <string_view>
 #include <utility>
 
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "core/logic/gdscript_reader.h"
 #include "modules/advisor/logic/type_probe.h"
 
-using gubbins::advisor::read_gdscript;
-using gubbins::advisor::ScriptText;
+using gubbins::logic::read_gdscript;
+using gubbins::logic::ScriptText;
 using gubbins::advisor::TypeProbe;
 
 namespace {

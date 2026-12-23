@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "modules/advisor/logic/script_text.h"
 #include "modules/advisor/logic/static_read.h"
 #include "modules/advisor/logic/type_probe.h"
 

@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-namespace gubbins::advisor {
+namespace gubbins::logic {
 
 /// What a token of a script is.
 enum class TokenKind : std::uint8_t {
@@ -83,4 +83,4 @@ bool ends_operand(const Token &token);
 bool opens_bracket(const Token &token);
 bool closes_bracket(const Token &token);
 
-} // namespace gubbins::advisor
+} // namespace gubbins::logic

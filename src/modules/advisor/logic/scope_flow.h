@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "modules/advisor/logic/script_text.h"
 #include "modules/advisor/logic/static_read.h"
 
 namespace gubbins::advisor {

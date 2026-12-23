@@ -1,6 +1,5 @@
 #include "modules/diagnose/live_metrics.h"
 
-#include <algorithm>
 #include <limits>
 
 #include "core/gubbins_host.h"
@@ -48,15 +47,16 @@ godot::String LiveMetrics::verdict() const {
 
 godot::PackedStringArray LiveMetrics::places(const godot::PackedStringArray &ids) const {
 	godot::PackedStringArray places;
-	std::vector<const FigureFeed *> asked;
-	for (const Slot &slot : slots_) {
-		if (slot.figure.family == nullptr || !ids.has(string_of(slot.id))) {
-			continue;
+	std::vector<const Figure *> named;
+	for (const std::unique_ptr<FigureFeed> &feed : hold_.feeds()) {
+		named.clear();
+		for (const Slot &slot : slots_) {
+			if (slot.figure.family == &feed->family() && ids.has(string_of(slot.id))) {
+				named.push_back(&slot.figure);
+			}
 		}
-		const FigureFeed *feed = feed_of(hold_.feeds(), slot.figure.family);
-		if (feed != nullptr && std::find(asked.begin(), asked.end(), feed) == asked.end()) {
-			asked.push_back(feed);
-			feed->add_places(places, *host_.ptr());
+		if (!named.empty()) {
+			feed->add_places(named, places, *host_.ptr());
 		}
 	}
 	return places;

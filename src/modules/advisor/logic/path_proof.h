@@ -3,7 +3,7 @@
 #include <span>
 #include <string>
 
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "modules/advisor/logic/script_text.h"
 #include "modules/advisor/logic/kernel_check.h"
 #include "modules/advisor/logic/static_read.h"
 #include "modules/advisor/logic/type_probe.h"

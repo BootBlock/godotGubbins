@@ -32,6 +32,7 @@ const GROUPS := [
 	"res://tests/check_bound_by.gd",
 	"res://tests/check_diagnose.gd",
 	"res://tests/check_census.gd",
+	"res://tests/check_idle_hooks.gd",
 	"res://tests/check_core_rules.gd",
 	"res://tests/check_diagnose_scenes.gd",
 	"res://tests/check_guide.gd",

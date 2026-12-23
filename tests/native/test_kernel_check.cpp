@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "core/logic/gdscript_reader.h"
 #include "modules/advisor/logic/kernel_check.h"
 #include "modules/advisor/logic/path_proof.h"
 #include "modules/advisor/logic/static_read.h"
@@ -26,8 +26,8 @@ using gubbins::advisor::Kernel;
 using gubbins::advisor::KernelProof;
 using gubbins::advisor::LineRange;
 using gubbins::advisor::PathProof;
-using gubbins::advisor::read_gdscript;
-using gubbins::advisor::ScriptText;
+using gubbins::logic::read_gdscript;
+using gubbins::logic::ScriptText;
 using gubbins::advisor::StaticRead;
 using gubbins::advisor::TypeProbe;
 

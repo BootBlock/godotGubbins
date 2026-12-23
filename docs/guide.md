@@ -87,6 +87,7 @@ The core pack holds one guidance for each rule of Diagnose's core pack, with God
 | `PHYS-COST-001` | `guide.physics.cost` | `physics.mean <= budget.physics_ms * 0.9 for 5s` |
 | `MEM-LEAK-001` | `guide.memory.leaks` | `slope(orphan_nodes, 5s) <= 0 and slope(resources, 5s) <= 0.1 and slope(objects, 5s) <= 2 for 30s` |
 | `CPU-LOG-001` | `guide.cpu.log` | `log.per_second <= 2 for 5s` |
+| `CPU-LOG-002` | `guide.cpu.idle_log` | `log.idle_hooks == 0 for 6s` |
 
 A time is verified at 90 % of its budget, not at the budget itself, so a fix that only just scrapes
 under the line is not called verified; a leak's counts must have stopped rising for 30 seconds.

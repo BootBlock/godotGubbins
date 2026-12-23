@@ -10,7 +10,7 @@
 
 #include "modules/advisor/logic/engine_api.h"
 #include "modules/advisor/logic/gdscript_names.h"
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "modules/advisor/logic/script_text.h"
 #include "modules/advisor/logic/mark_proof.h"
 #include "modules/advisor/logic/scope_flow.h"
 #include "modules/advisor/logic/script_facts.h"

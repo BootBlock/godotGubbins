@@ -1,14 +1,12 @@
-#include "modules/advisor/logic/idle_hook.h"
+#include "modules/diagnose/logic/idle_hook.h"
 
 #include <algorithm>
 #include <array>
 #include <optional>
 
-namespace gubbins::advisor {
+namespace gubbins::diagnose {
 
 namespace {
-
-constexpr std::array<std::string_view, 2> HOOKS{ "_process", "_physics_process" };
 
 /// The global functions that only write a message. Not `push_error`, `push_warning` and `printerr`: a game must report
 /// those.
@@ -20,16 +18,21 @@ bool is_one_of(const std::array<std::string_view, Size> &words, std::string_view
 	return std::find(words.begin(), words.end(), word) != words.end();
 }
 
+/// The place of the name of the function that `statement` declares, or the statement's end where it declares none.
+std::uint32_t function_name(const logic::ScriptText &text, const logic::Statement &statement) {
+	const std::uint32_t head = logic::statement_head(text.tokens, statement);
+	return head + 1 < statement.end && text.tokens[head].is("func") ? head + 1 : statement.end;
+}
+
 /// Reads one script's statements.
 class HookReader {
 public:
-	explicit HookReader(const ScriptText &text) : text_(text) {}
+	explicit HookReader(const logic::ScriptText &text) : text_(text) {}
 
 	std::optional<LogHook> read(std::uint32_t function) const {
-		const Statement &header = text_.statements[function];
-		const std::uint32_t name = header.first + 1;
-		if (!token(header.first).is("func") || name >= header.end || !is_one_of(HOOKS, token(name).text) ||
-				!header.opens_block) {
+		const logic::Statement &header = text_.statements[function];
+		const std::uint32_t name = function_name(text_, header);
+		if (name == header.end || !is_one_of(HOOKS, token(name).text) || !header.opens_block) {
 			return std::nullopt;
 		}
 		const std::uint32_t first = function + 1;
@@ -37,7 +40,7 @@ public:
 			return std::nullopt;
 		}
 		LogHook hook{ token(name).text, header.line, {}, true };
-		const Statement &check = text_.statements[first];
+		const logic::Statement &check = text_.statements[first];
 		if (!read_check(check, hook)) {
 			return std::nullopt;
 		}
@@ -54,13 +57,13 @@ public:
 	}
 
 private:
-	const Token &token(std::uint32_t at) const { return text_.tokens[at]; }
+	const logic::Token &token(std::uint32_t at) const { return text_.tokens[at]; }
 	std::uint32_t size(std::uint32_t statement) const {
 		return text_.statements[statement].end - text_.statements[statement].first;
 	}
 
 	/// Reads `if flag:` or `if not flag:`.
-	bool read_check(const Statement &check, LogHook &hook) const {
+	bool read_check(const logic::Statement &check, LogHook &hook) const {
 		std::uint32_t at = check.first;
 		if (!check.opens_block || !token(at).is("if")) {
 			return false;
@@ -70,7 +73,7 @@ private:
 			hook.prints_when = false;
 			++at;
 		}
-		if (at + 2 != check.end || token(at).kind != TokenKind::NAME || !is_plain_variable(token(at).text)) {
+		if (at + 2 != check.end || token(at).kind != logic::TokenKind::NAME || !is_plain_variable(token(at).text)) {
 			return false;
 		}
 		hook.flag = token(at).text;
@@ -79,11 +82,11 @@ private:
 
 	/// Whether the script declares `name` as a variable of the object with no `set` and no `get`.
 	bool is_plain_variable(std::string_view name) const {
-		for (const Statement &statement : text_.statements) {
-			if (statement.parent != NO_STATEMENT || statement.continuation) {
+		for (const logic::Statement &statement : text_.statements) {
+			if (statement.parent != logic::NO_STATEMENT || statement.continuation) {
 				continue;
 			}
-			const std::uint32_t head = statement_head(text_.tokens, statement);
+			const std::uint32_t head = logic::statement_head(text_.tokens, statement);
 			if (head + 1 < statement.end && token(head).is("var") && token(head + 1).is(name)) {
 				return !statement.opens_block && !names_accessor(statement);
 			}
@@ -92,7 +95,7 @@ private:
 	}
 
 	/// `var a = 1: set = _set_a`, on one line.
-	bool names_accessor(const Statement &statement) const {
+	bool names_accessor(const logic::Statement &statement) const {
 		for (std::uint32_t at = statement.first; at + 1 < statement.end; ++at) {
 			if ((token(at).is("set") || token(at).is("get")) && token(at + 1).is("=")) {
 				return true;
@@ -114,35 +117,35 @@ private:
 		return true;
 	}
 
-	bool is_print(const Statement &statement) const {
+	bool is_print(const logic::Statement &statement) const {
 		if (statement.end - statement.first < 3 || statement.continuation ||
 				!is_one_of(PRINTS, token(statement.first).text) || !token(statement.first + 1).is("(")) {
 			return false;
 		}
 		std::uint32_t depth = 0;
 		for (std::uint32_t at = statement.first + 1; at < statement.end; ++at) {
-			if (opens_bracket(token(at))) {
+			if (logic::opens_bracket(token(at))) {
 				++depth;
-			} else if (closes_bracket(token(at)) && --depth == 0) {
+			} else if (logic::closes_bracket(token(at)) && --depth == 0) {
 				return at + 1 == statement.end;
 			}
 		}
 		return false;
 	}
 
-	const ScriptText &text_;
+	const logic::ScriptText &text_;
 };
 
 } // namespace
 
-std::vector<LogHook> log_hooks(const ScriptText &text) {
+std::vector<LogHook> log_hooks(const logic::ScriptText &text) {
 	std::vector<LogHook> hooks;
 	if (!text.complete) {
 		return hooks;
 	}
 	const HookReader reader(text);
 	for (std::uint32_t at = 0; at < text.statements.size(); ++at) {
-		if (text.statements[at].parent != NO_STATEMENT) {
+		if (text.statements[at].parent != logic::NO_STATEMENT) {
 			continue;
 		}
 		if (const std::optional<LogHook> hook = reader.read(at)) {
@@ -152,4 +155,12 @@ std::vector<LogHook> log_hooks(const ScriptText &text) {
 	return hooks;
 }
 
-} // namespace gubbins::advisor
+bool may_declare(const logic::ScriptText &text, std::string_view name) {
+	return !text.complete ||
+			std::any_of(text.statements.begin(), text.statements.end(), [&](const logic::Statement &statement) {
+				const std::uint32_t at = function_name(text, statement);
+				return statement.parent == logic::NO_STATEMENT && at != statement.end && text.tokens[at].is(name);
+			});
+}
+
+} // namespace gubbins::diagnose

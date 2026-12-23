@@ -187,8 +187,8 @@ bool in_family(std::string_view id, std::string_view root);
 /// (`budget.frame_ms`, the host's at the tier in force), a graph (`graph.frame`, `graph.parts`) or a heading
 /// (`heading.timing`, and a module's, `heading.counters`, only while its family is registered); a module's family adds
 /// its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its causes, `bound_by.gpu`, and the messages the
-/// game prints, `log.per_second` and `log.per_frame`; Capture's cost scopes, `scope.<name>`, `scope.<name>.calls` and
-/// their notes, and its hitches in the last minute, `hitches`; Counters' machine and process counters,
+/// game prints, `log.per_second` and `log.per_frame`, with the functions that could print and do not,
+/// `log.idle_hooks`; Capture's cost scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitches in the last minute, `hitches`; Counters' machine and process counters,
 /// `counter.process_cpu`; GPU passes' times, `gpu_pass.<path>` and `gpu_renderer_pass.<path>`, and their table,
 /// `gpu_passes`); a registered source's row is `<source key>/<row id>`, and a project's custom monitor is its name
 /// (`game/enemies`).

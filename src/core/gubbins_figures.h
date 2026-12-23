@@ -14,8 +14,8 @@ namespace gubbins {
 /// engine's counters (`draw_calls`, `video_memory`) and settings (`physics_interpolation`), the machine's memory, the
 /// host's budgets (`budget.frame_ms`), the graphs (`graph.frame`), the headings (`heading.timing`), the figures a
 /// running module adds (Diagnose's "Bound by" verdict, `bound_by`, and its causes, `bound_by.gpu`, and the messages the
-/// game prints, `log.per_second` and `log.per_frame`; Capture's cost scopes, `scope.<name>`, `scope.<name>.calls` and
-/// their notes, and its hitch recorder's `hitches`; Counters' machine and process counters, `counter.<id>`; GPU passes'
+/// game prints, `log.per_second` and `log.per_frame`, with the functions that could print and do not,
+/// `log.idle_hooks`; Capture's cost scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitch recorder's `hitches`; Counters' machine and process counters, `counter.<id>`; GPU passes'
 /// times, `gpu_pass.<path>` and `gpu_renderer_pass.<path>`, and their table, `gpu_passes`), the rows of every source a
 /// game registers (`<key>/<row id>`) and the project's custom monitors (by name). A layout, a pin or a rule names a
 /// figure by its id.

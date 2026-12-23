@@ -1,0 +1,35 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Stop the calls while the switch is off: call set_process(false) or set_physics_process(false) in _ready(), and call it with true from the code that sets the switch."
+trade_off = "Code that sets the variable directly no longer starts the output. Give the variable a setter that calls set_process()."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Move the diagnostic to a node of its own, and add that node only while the switch is on."
+trade_off = "The node must get what it prints from outside, so it needs a reference to the object that it watches."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Remove the function if nobody uses the output any more."
+trade_off = "The next person who needs the trace must write it again."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Idle and physics processing"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Node (set_process)"
+url = "https://docs.godotengine.org/en/stable/classes/class_node.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "GDScript basics (properties)"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_basics.html"
+
+[resource]
+id = &"guide.cpu.idle_log"
+title = "Functions that only print run while their switch is off"
+meaning = "Some nodes have a _process or a _physics_process that does nothing but print, and only while a variable of the script allows it. The variable does not allow it now. The engine still calls the function on each of these nodes, each frame or each physics step, and nothing comes of it."
+causes = PackedStringArray("A trace with a switch that is checked inside _process, so the switch stops the output but not the call.", "A debug variable that each copy of a scene has, so each copy adds a call.", "A diagnostic from past work that nobody removed.")
+first_checks = PackedStringArray("Read the places that the finding names: each is a function, with its variable and the number of nodes that it runs on.", "Find the code that sets the variable. If nothing sets it, the function can go.", "Look at the number of nodes: one call costs little, and a thousand calls cost a thousand times as much.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])
+verify = "log.idle_hooks == 0 for 6s"

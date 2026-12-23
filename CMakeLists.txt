@@ -36,6 +36,8 @@ add_library(
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
     src/core/logic/frame_totals.h
+    src/core/logic/gdscript_reader.cpp
+    src/core/logic/gdscript_reader.h
     src/core/logic/graph_scale.cpp
     src/core/logic/graph_scale.h
     src/core/logic/hardware_class.cpp
@@ -79,6 +81,8 @@ godot_native_warnings(gubbins_logic)
 # always into the native tests.
 add_library(
     gubbins_diagnose_logic STATIC
+    src/modules/diagnose/logic/idle_hook.cpp
+    src/modules/diagnose/logic/idle_hook.h
     src/modules/diagnose/logic/log_tally.cpp
     src/modules/diagnose/logic/log_tally.h
     src/modules/diagnose/logic/rule_engine.cpp
@@ -93,6 +97,7 @@ add_library(
     src/modules/diagnose/logic/trigger_program.h
 )
 target_include_directories(gubbins_diagnose_logic PUBLIC src)
+target_link_libraries(gubbins_diagnose_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_diagnose_logic LIBRARY)
 godot_native_warnings(gubbins_diagnose_logic)
 
@@ -250,12 +255,8 @@ add_library(
     src/modules/advisor/logic/expression.h
     src/modules/advisor/logic/gdscript_names.cpp
     src/modules/advisor/logic/gdscript_names.h
-    src/modules/advisor/logic/gdscript_reader.cpp
-    src/modules/advisor/logic/gdscript_reader.h
     src/modules/advisor/logic/hot_path_metrics.cpp
     src/modules/advisor/logic/hot_path_metrics.h
-    src/modules/advisor/logic/idle_hook.cpp
-    src/modules/advisor/logic/idle_hook.h
     src/modules/advisor/logic/kernel_check.cpp
     src/modules/advisor/logic/kernel_check.h
     src/modules/advisor/logic/path_proof.cpp
@@ -266,6 +267,7 @@ add_library(
     src/modules/advisor/logic/scope_flow.h
     src/modules/advisor/logic/script_facts.cpp
     src/modules/advisor/logic/script_facts.h
+    src/modules/advisor/logic/script_text.h
     src/modules/advisor/logic/sentence.cpp
     src/modules/advisor/logic/sentence.h
     src/modules/advisor/logic/static_read.cpp
@@ -387,6 +389,8 @@ gubbins_module(
         src/core/run_environment.h
         src/core/running_tree.h
         src/core/text.h
+        src/core/tree_walk.cpp
+        src/core/tree_walk.h
         src/core/ui_theme_slot.h
         src/core/variant_number.h
 )
@@ -428,6 +432,8 @@ gubbins_module(
         src/modules/diagnose/gubbins_scripted_metrics.h
         src/modules/diagnose/gubbins_verify_source.cpp
         src/modules/diagnose/gubbins_verify_source.h
+        src/modules/diagnose/hook_scan.cpp
+        src/modules/diagnose/hook_scan.h
         src/modules/diagnose/live_metrics.cpp
         src/modules/diagnose/live_metrics.h
         src/modules/diagnose/log_figures.cpp

@@ -1,10 +1,10 @@
-#include "modules/advisor/logic/gdscript_reader.h"
+#include "core/logic/gdscript_reader.h"
 
 #include <algorithm>
 #include <array>
 #include <utility>
 
-namespace gubbins::advisor {
+namespace gubbins::logic {
 
 namespace {
 
@@ -538,4 +538,4 @@ bool closes_bracket(const Token &token) {
 	return token.kind == TokenKind::OPERATOR && (token.is(")") || token.is("]") || token.is("}"));
 }
 
-} // namespace gubbins::advisor
+} // namespace gubbins::logic
