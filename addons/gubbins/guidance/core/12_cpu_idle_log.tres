@@ -1,8 +1,8 @@
 [gd_resource type="GubbinsGuidance" format=3]
 
 [sub_resource type="GubbinsGuidanceFix" id="fix_1"]
-action = "Stop the calls while the switch is off: call set_process(false) or set_physics_process(false) in _ready(), and call it with true from the code that sets the switch."
-trade_off = "Code that sets the variable directly no longer starts the output. Give the variable a setter that calls set_process()."
+action = "Stop the calls while the switch is off: give the present value of the switch to set_process() or set_physics_process() in _ready(), and again each time the switch changes."
+trade_off = "Code that sets the variable directly no longer starts the output. Give the variable a setter that makes the call."
 
 [sub_resource type="GubbinsGuidanceFix" id="fix_2"]
 action = "Move the diagnostic to a node of its own, and add that node only while the switch is on."

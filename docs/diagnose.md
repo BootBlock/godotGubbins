@@ -227,7 +227,8 @@ still calls the function on each node. `log.idle_hooks` counts those calls. Whil
 reads it, Diagnose walks the tree once every five seconds. A walk visits at most 512 nodes a frame.
 Diagnose looks only at the nodes that process, and only at GDScript. It reads the source of each of
 their scripts once, and again only when the source changes. In a frame that reads a script, each 64
-characters of the source count as one node. One long script is still read whole in one frame.
+characters of the source count as one node. To compare a source with the one read before, 1,024
+characters count as one. One long script is still read whole in one frame.
 
 A function counts only where its source proves that it does nothing now:
 

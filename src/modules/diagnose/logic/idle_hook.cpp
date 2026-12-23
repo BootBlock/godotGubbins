@@ -41,7 +41,7 @@ public:
 		}
 		LogHook hook{ token(name).text, header.line, {}, true };
 		const logic::Statement &check = text_.statements[first];
-		if (!read_check(check, hook)) {
+		if (!read_check(check, hook) || names_after(header, name, hook.flag)) {
 			return std::nullopt;
 		}
 		const std::uint32_t inside = first + 1;
@@ -78,6 +78,12 @@ private:
 		}
 		hook.flag = token(at).text;
 		return true;
+	}
+
+	/// Whether `statement` has the name `name` after the place `at`: a parameter of that name hides the variable.
+	bool names_after(const logic::Statement &statement, std::uint32_t at, std::string_view name) const {
+		const auto begin = text_.tokens.begin();
+		return std::any_of(begin + at + 1, begin + statement.end, [&](const logic::Token &token) { return token.is(name); });
 	}
 
 	/// Whether the script declares `name` as a variable of the object with no `set` and no `get`.

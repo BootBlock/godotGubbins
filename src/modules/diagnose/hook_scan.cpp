@@ -118,6 +118,8 @@ HookScan::KnownScript &HookScan::known(const godot::Ref<godot::GDScript> &script
 		found.path = script->get_path();
 		read(found);
 		work += source.length() / CHARACTERS_PER_NODE;
+	} else {
+		work += source.length() / COMPARED_PER_NODE;
 	}
 	for (Hook &hook : found.hooks) {
 		hook.idle_nodes = 0;

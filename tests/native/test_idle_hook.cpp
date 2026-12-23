@@ -93,6 +93,15 @@ TEST_CASE("the flag must be a plain variable of the script") {
 	CHECK(log_hooks(read_gdscript(other)).empty());
 }
 
+TEST_CASE("a parameter with the name of a variable is not the switch") {
+	const auto count = [](const std::string &header) {
+		return log_hooks(read_gdscript(std::string(FLAG) + header + "\tif trace:\n\t\tprint(1)\n")).size();
+	};
+	CHECK(count("func _process(trace):\n") == 0);
+	CHECK(count("func _process(trace: float) -> void:\n") == 0);
+	CHECK(count("func _process(trace_step):\n") == 1);
+}
+
 TEST_CASE("an annotation before the function does not hide it") {
 	const std::string source = std::string(FLAG) + "@warning_ignore(\"unused_parameter\") func _process(delta):\n\tif trace:\n\t\tprint(1)\n";
 	const auto text = read_gdscript(source);

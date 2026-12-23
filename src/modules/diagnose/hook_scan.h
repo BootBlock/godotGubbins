@@ -37,9 +37,11 @@ protected:
 public:
 	/// The span from the start of one walk to the start of the next.
 	static constexpr std::int64_t WALK_INTERVAL_USEC = 5'000'000;
-	/// The most work of a frame, in nodes, and the characters of a script's source that cost as much as a node.
+	/// The most work of a frame, in nodes, and the characters of a script's source that count as a node where it is read,
+	/// and where it is only compared with what was read before.
 	static constexpr std::int64_t WORK_PER_FRAME = 512;
 	static constexpr std::int64_t CHARACTERS_PER_NODE = 64;
+	static constexpr std::int64_t COMPARED_PER_NODE = 1024;
 
 	/// A function that ran for nothing, on how many nodes, as the last whole walk found it.
 	struct IdleHook {
@@ -93,7 +95,7 @@ private:
 	void start();
 	void stop();
 	void on_process();
-	/// Looks at one node, and returns the work it took to read scripts.
+	/// Looks at one node, and returns the work it took to read and compare scripts.
 	std::int64_t visit(const godot::Node &node);
 	/// Counts the function `hook` of `node` where the script that declares it says that it does nothing now.
 	std::int64_t count_hook(const godot::Node &node, const godot::Ref<godot::GDScript> &script, std::size_t hook);

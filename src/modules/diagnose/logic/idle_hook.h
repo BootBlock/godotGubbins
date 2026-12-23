@@ -27,7 +27,7 @@ struct LogHook {
 ///
 /// It gives one only where the whole function is proven to be that: `if flag:` around calls that print and nothing else,
 /// or `if not flag: return` before them. The flag is a plain variable of the script, with no `set` and no `get`, so to
-/// read it runs no code. Any other statement, an `else`, or a condition of more than the flag, and it is left out. What
+/// read it runs no code, and no parameter hides it. Any other statement, an `else`, or a condition of more than the flag, and it is left out. What
 /// a message is made from is not looked at: with the flag off, nothing makes it.
 std::vector<LogHook> log_hooks(const logic::ScriptText &text);
 
