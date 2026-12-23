@@ -36,7 +36,7 @@ void flatten(const godot::String &path, const godot::Variant &value, godot::Dict
 	const godot::Dictionary fields = value;
 	const godot::Array keys = fields.keys();
 	for (int64_t index = 0; index < keys.size(); ++index) {
-		flatten(path + "." + godot::String(keys[index]), fields[keys[index]], out);
+		flatten(path + godot::String(".") + godot::String(keys[index]), fields[keys[index]], out);
 	}
 }
 

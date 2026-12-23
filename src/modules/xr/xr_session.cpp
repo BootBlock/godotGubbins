@@ -67,7 +67,7 @@ godot::String SessionLink::describe(const GubbinsHost &host) const {
 		return godot::String();
 	}
 	const GubbinsXRFrameWrapper::RuntimeNames &names = GubbinsXRFrameWrapper::names();
-	godot::String text = names.runtime + " " + names.version + ", " + names.system;
+	godot::String text = names.runtime + godot::String(" ") + names.version + godot::String(", ") + names.system;
 	if (headset.refresh_rate() > 0.0) {
 		text += ", " + host.translate_filled("{rate} Hz", { { "rate", godot::String::num(headset.refresh_rate(), 1) } });
 	}
