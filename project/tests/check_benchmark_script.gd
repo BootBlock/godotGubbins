@@ -21,26 +21,21 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.ends_with("-off") or argument == "--expect-stale":
 			return
-	# Side by side: each has files of its own, and no verdict here hangs on a machine's speed.
-	var started: Array[Array] = [
-		[_start([]), 3, "with no benchmark it could not run"],
-		[_start([SUMS, "--rnus=6"]), 3, "an argument it does not know is told, not passed over"],
-		[_start([SUMS, "--baseline=no such baseline"]), 3, "nor is a baseline that is not there"],
-		[_start([NO_ANSWER, "--runs=1"]), 3, "a starter that does not end as it should is no run"],
-		[_start([OVER, "--runs=6", "--conditions=heavy"]), 1, "a limit that is passed fails"],
-	]
-	await _expect_codes(checks, tree, started)
-	var failed_log := "user://gubbins/benchmark/runs/%d.log" % started[3][0]
+	# One after the other: a run keeps a second engine busy already, so more at once would load the machine.
+	await _expect_code(checks, tree, [], 3, "with no benchmark it could not run")
+	await _expect_code(checks, tree, [SUMS, "--rnus=6"], 3, "an argument it does not know is told, not passed over")
+	await _expect_code(checks, tree, [SUMS, "--baseline=no such baseline"], 3, "nor is a baseline that is not there")
+	var failed := await _expect_code(checks, tree, [NO_ANSWER, "--runs=1"], 3,
+			"a starter that does not end as it should is no run")
+	await _expect_code(checks, tree, [OVER, "--runs=6", "--conditions=heavy"], 1, "a limit that is passed fails")
+	var failed_log := "user://gubbins/benchmark/runs/%d.log" % failed
 	checks.expect(FileAccess.get_file_as_string(failed_log).contains("did not return a Dictionary"),
 			"the log of a failed run says why")
 	DirAccess.remove_absolute(failed_log)
-	started = [
-		[_start([SUMS, "--runs=6", "--conditions=light", "--report=" + LIGHT_REPORT]), 0,
-				"limits that hold pass, without the condition left out"],
-		[_start([SUMS, "--report=" + REPORT, "--markdown=" + TABLE, "--base=light", "--gate"]), 1,
-				"a condition that costs more fails the gate among every figure, by the default rounds"],
-	]
-	await _expect_codes(checks, tree, started)
+	await _expect_code(checks, tree, [SUMS, "--runs=6", "--conditions=light", "--report=" + LIGHT_REPORT], 0,
+			"limits that hold pass, without the condition left out")
+	await _expect_code(checks, tree, [SUMS, "--report=" + REPORT, "--markdown=" + TABLE, "--base=light", "--gate"], 1,
+			"a condition that costs more fails the gate among every figure, by the default rounds")
 	var report := GubbinsBenchmarkReport.load(REPORT)
 	checks.expect(report != null, "the report is written")
 	if report != null:
@@ -56,16 +51,12 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		DirAccess.remove_absolute(path)
 
 
-## Starts the script with `arguments` and answers its process.
-func _start(arguments: PackedStringArray) -> int:
+## Runs the script with `arguments`, checks that it ends with `code`, which shows `what`, and answers its process id.
+func _expect_code(checks: Checks, tree: SceneTree, arguments: PackedStringArray, code: int, what: String) -> int:
 	var all: PackedStringArray = ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", SCRIPT, "--"]
 	all.append_array(arguments)
-	return OS.create_process(OS.get_executable_path(), all)
-
-
-## Waits for each process of `started` (its id, the exit code expected, what that shows).
-func _expect_codes(checks: Checks, tree: SceneTree, started: Array[Array]) -> void:
-	for entry in started:
-		while OS.is_process_running(entry[0]):
-			await tree.create_timer(0.05).timeout
-		checks.expect_eq(OS.get_process_exit_code(entry[0]), entry[1], entry[2])
+	var process := OS.create_process(OS.get_executable_path(), all)
+	while OS.is_process_running(process):
+		await tree.create_timer(0.05).timeout
+	checks.expect_eq(OS.get_process_exit_code(process), code, what)
+	return process
