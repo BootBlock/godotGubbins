@@ -47,14 +47,14 @@ void HotPathGauge::start(
 	}
 	ranking_ = true;
 	declare(RANKED);
-	due_usec_ = now_usec + RANK_USEC;
+	window_.open(now_usec, RANK_USEC, RANK_FRAMES);
 }
 
 bool HotPathGauge::tick(std::int64_t now_usec) {
 	if (!hold_.holding()) {
 		return true;
 	}
-	if (now_usec < due_usec_) {
+	if (!window_.frame(now_usec)) {
 		return false;
 	}
 	read();
@@ -62,7 +62,7 @@ bool HotPathGauge::tick(std::int64_t now_usec) {
 		ranking_ = false;
 		keep_costliest();
 		declare(IN_FULL);
-		due_usec_ = now_usec + MEASURE_USEC;
+		window_.open(now_usec, MEASURE_USEC, MEASURE_FRAMES);
 		return false;
 	}
 	stop();

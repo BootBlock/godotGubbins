@@ -82,7 +82,8 @@ follow the advice.
 
 Each advice lists what it rests on.
 
-**1. The cost scopes.** The advisor measures for one window of 5 seconds. In the first second it
+**1. The cost scopes.** The advisor measures for one window of 5 seconds. If the game runs at fewer than
+10 frames a second, the window is longer, so that it holds sufficient frames. In the first second it
 ranks the game's scopes by their own time alone. A scope's own time is the time on the main thread,
 less the time of the scopes inside it. So a scope around your whole update is not taken for the hot
 path, and a scope that runs only on worker threads is passed over. Then it measures the costliest few

@@ -260,6 +260,7 @@ add_library(
     src/modules/advisor/logic/idle_hook.h
     src/modules/advisor/logic/kernel_check.cpp
     src/modules/advisor/logic/kernel_check.h
+    src/modules/advisor/logic/measuring_window.h
     src/modules/advisor/logic/path_proof.cpp
     src/modules/advisor/logic/path_proof.h
     src/modules/advisor/logic/mark_proof.h

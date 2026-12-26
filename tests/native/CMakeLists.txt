@@ -56,6 +56,7 @@ add_executable(
     test_prompt.cpp
     test_quad_layers.cpp
     test_quad_slots.cpp
+    test_measuring_window.cpp
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
