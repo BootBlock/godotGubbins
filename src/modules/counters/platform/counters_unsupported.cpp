@@ -19,6 +19,10 @@ std::int64_t private_bytes_now() {
 	return -1;
 }
 
+std::int64_t heap_bytes_now() {
+	return -1;
+}
+
 ProcessUse read_process(std::int64_t /*pid*/) {
 	ProcessUse use;
 	use.reason = CounterReason::PLATFORM_UNSUPPORTED;

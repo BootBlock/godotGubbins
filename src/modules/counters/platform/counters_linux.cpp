@@ -464,6 +464,11 @@ std::int64_t private_bytes_now() {
 	return bytes.value_or(-1);
 }
 
+// The C library documents its own count (mallinfo2) for the main allocation area only, so it is no count of the process.
+std::int64_t heap_bytes_now() {
+	return -1;
+}
+
 ProcessUse read_process(std::int64_t pid) {
 	ProcessUse use;
 	if (pid <= 0 || pid > static_cast<std::int64_t>(std::numeric_limits<pid_t>::max())) {

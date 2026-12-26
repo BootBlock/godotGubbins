@@ -85,9 +85,23 @@ in seconds) and its I/O operations of all time, now, on the calling thread: a di
 write system calls, `/proc/<pid>/io`) and `reason` (empty where it was read; -1 for both numbers
 where it was not). A tool that runs the game as a child process reads its cost this way.
 `GubbinsCounters.private_bytes_now()` reads the process's private bytes now, on any thread (-1 where
-it cannot), for an allocation check: the sample project's checks join it to Redline's still check,
-which fails where a board's private bytes grow over 600 still frames by more than an idle control
-window's and one page.
+it cannot). The system gives a process private bytes in large steps, so a small leak does not show in
+them.
+
+`GubbinsCounters.heap_bytes_now()` counts the bytes that the process has allocated now, for a leak
+check: a block of 64 bytes shows as soon as it is taken. It counts the heaps of the C runtimes that the
+engine and the addon use, on any thread. It does not count memory that a graphics driver or another
+library keeps in a heap of its own. It needs Windows 11, or Windows Server 2022. It gives -1 on
+every other platform, and where Counters does not run.
+
+Call it only when you need the number. It walks every block of the heaps, and other threads may wait
+to allocate until it ends. The cost grows with the number of blocks. On the development machine a read
+took about 5 ms in the sample project, and about 23 ms in a test program with 300,000 blocks.
+
+The sample project's checks use it in Redline's still check, over three windows of 600 still frames.
+The check fails where the heaps grow in the middle one of the three by over 256 bytes more than with no
+board. A cache that fills once passes. The check plants a leak of one 256-byte block a window and must
+find it. Where there is no count, the run prints `NOT RUN` with the reason.
 
 ## The proofs
 

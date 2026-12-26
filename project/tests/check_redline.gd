@@ -1,7 +1,7 @@
 ## Redline, the panel and the overlay. The regressions each check catches: a hidden or disabled board that still
 ## processes, holds a probe, polls a source or leaves a frame signal connected (zero work while hidden); a shipped
 ## preset that names a figure no one knows; a board that shapes text when nothing it shows changed; a panel or overlay
-## that allocates while its values hold still (in the engine's memory, or natively, in the process's private bytes),
+## that allocates while its values hold still (in the engine's memory, or natively, in the heaps of the process),
 ## or grows over a minute's soak of changing values; a board that
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
@@ -33,10 +33,19 @@ const SELDOM_HZ := 5.0
 const SOAK_HALF_SECONDS := 30.0
 ## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
 const SOAK_SETTLE_BYTES := 4096
-## What the process's private bytes may grow by over the still window past the control's: one page, the granule the
-## system commits memory in, so a step the allocator took in either window is no failure but a board's allocating a
-## frame is.
-const PRIVATE_PAGE_BYTES := 4096
+## What the heaps of the process may grow by in the middle window past the control's. Measured on
+## Windows in 48 groups of windows with no leak (12 idle, 12 of still boards, 24 with memory taken once): 16 at most.
+const HEAP_NOISE_BYTES := 256
+## The smallest leak over a window that the heap check finds, which `_check_heap_measure` plants: one block, which takes
+## 48 bytes more than its size. Measured: 256 bytes were found 12 times of 12, 128 bytes never.
+const SMALLEST_LEAK_BYTES := 256
+## More than any count of bytes.
+const MAX_BYTES := 9_223_372_036_854_775_807
+## Memory taken once, as a cache is filled.
+const TAKEN_ONCE_BYTES := 4_194_304
+## The windows whose middle growth counts: a cache that fills, or memory the engine takes or gives back once, moves one
+## of them. A leak grows every one.
+const HEAP_WINDOWS := 3
 ## The frames whose lowest reading counts as the engine's static memory at an end of a watched window. A deferred call
 ## holds its memory until the queue runs it (the hitch recorder defers one for each hitch, and a busy machine makes
 ## hitches), so one frame's reading may count it; memory that a board keeps is in every reading.
@@ -113,6 +122,33 @@ class TestSource extends GubbinsSource:
 		return PackedFloat64Array([4.25, 1234.0])
 
 
+## Memory that a planted fault takes and keeps: a block of `bytes` in the middle of the first planted window, and again
+## in each `every` frames after it (0 for never).
+class Grower:
+	const FIRST := MEMORY_FRAMES * 2 + PLANTED_FRAMES / 2
+	var bytes := 0
+	var every := 0
+	var frame := 0
+	var taken := 0
+	var kept: Array[PackedByteArray] = []
+
+	func _init(block_bytes: int, every_frames: int) -> void:
+		bytes = block_bytes
+		every = every_frames
+		# At its full size from the start, so that only the blocks it keeps grow the heaps. A window's reads can let a
+		# block more fall in all of them.
+		kept.resize(HEAP_WINDOWS * 2)
+
+	func grow() -> void:
+		var since := frame - FIRST
+		frame += 1
+		if since == 0 or (since > 0 and every > 0 and since % every == 0 and taken < kept.size()):
+			var block := PackedByteArray()
+			block.resize(bytes)
+			kept[taken] = block
+			taken += 1
+
+
 ## A source of `WIDE_ROWS` rows, every one changing at each sample, sampled `WIDE_RATE_HZ` times a second.
 class WideSource extends GubbinsSource:
 	var samples := 0
@@ -148,6 +184,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_shared_source(checks, tree)
 	await _check_still(checks, tree)
 	await _check_measures(checks, tree)
+	await _check_heap_measure(checks, tree)
 	await _check_soak(checks, tree)
 	_check_spread(checks, tree)
 	await _check_pins(checks, tree)
@@ -162,12 +199,10 @@ func run(checks: Checks, tree: SceneTree) -> void:
 
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
-## it lasted, the first frame (from 1) at which the object count moved (0 when it held), and the change of the object
-## count, of the engine's static memory and of the process's private bytes (Counters'; a change that can be below
-## zero, so whether both ends were read is its own flag, `private_read`, false where Counters does not run), and
-## `paced_usec`, the window's time with no frame counted for more than one sample of `TestSource`. The
-## baseline is taken inside this coroutine, after its first wait: a waiting coroutine is itself an object (its
-## GDScriptFunctionState), so a baseline taken by its caller before the call would count it.
+## it lasted, the first frame (from 1) at which the object count moved (0 when it held), the change of the object count
+## and of the engine's static memory, and `paced_usec`, the window's time with no frame counted for more than one
+## sample of `TestSource`. The baseline is taken inside this coroutine, after its first wait: a waiting coroutine is
+## itself an object (its GDScriptFunctionState), so a baseline taken by its caller before the call would count it.
 func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	await tree.process_frame
 	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
@@ -175,7 +210,6 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	for frame in MEMORY_FRAMES - 1:
 		await tree.process_frame
 		memory = mini(memory, OS.get_static_memory_usage())
-	var private_bytes := _private_bytes()
 	var started := Time.get_ticks_usec()
 	var moved_at := 0
 	var frames := 0
@@ -189,7 +223,6 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 		frame_began = frame_ended
 		if moved_at == 0 and Performance.get_monitor(Performance.OBJECT_COUNT) != objects:
 			moved_at = frames
-	var private_now := _private_bytes()
 	var objects_now := Performance.get_monitor(Performance.OBJECT_COUNT)
 	var memory_now := OS.get_static_memory_usage()
 	for frame in MEMORY_FRAMES - 1:
@@ -201,9 +234,40 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 		"moved_at": moved_at,
 		"objects": objects_now - objects,
 		"memory": memory_now - memory,
-		"private": private_now - private_bytes,
-		"private_read": private_bytes >= 0 and private_now >= 0,
 	}
+
+
+## What the bytes that the heaps of the process have allocated grow by in the middle one of `HEAP_WINDOWS` windows of
+## `count` frames. These windows are its own: what a caller makes between two reads would count.
+func _heap_growth(tree: SceneTree, count: int) -> int:
+	var grown := PackedInt64Array()
+	grown.resize(HEAP_WINDOWS)
+	# A first round of waits, not counted: a coroutine that goes on for the first time keeps memory of its own.
+	await _settled_heap_bytes(tree)
+	await Checks.frames(tree, 1)
+	for window in HEAP_WINDOWS:
+		var before := await _settled_heap_bytes(tree)
+		await Checks.frames(tree, count)
+		grown[window] = await _settled_heap_bytes(tree) - before
+	grown.sort()
+	return grown[HEAP_WINDOWS / 2]
+
+
+## The least the heaps hold over `MEMORY_FRAMES` frames, as `_watch` reads the engine's memory, and for its reason. Each
+## read comes after a wait: the state of every waiting caller is on the heap too, and before the first wait it is not.
+static func _settled_heap_bytes(tree: SceneTree) -> int:
+	var least := MAX_BYTES
+	for frame in MEMORY_FRAMES:
+		await tree.process_frame
+		least = mini(least, GubbinsCounters.heap_bytes_now())
+	return least
+
+
+## Why the heaps cannot be counted here, or empty where they can.
+static func _no_heap_reason() -> String:
+	if not GubbinsModules.is_enabled("counters"):
+		return "Counters does not run"
+	return "" if GubbinsCounters.heap_bytes_now() >= 0 else "this platform has no count of the heaps' bytes"
 
 
 ## Waits until none of `boards` eases a change, for at most `SETTLE_SECONDS`.
@@ -239,11 +303,6 @@ static func _stays_still(board: GubbinsBoard, tree: SceneTree) -> bool:
 ## counts for one.
 static func _fewest_samples(watched: Dictionary) -> int:
 	return ceili(watched.paced_usec / float(SAMPLE_USEC) * 0.5)
-
-
-## The process's private bytes now, or -1 where Counters does not run (or cannot read them here).
-static func _private_bytes() -> int:
-	return GubbinsCounters.private_bytes_now() if GubbinsModules.is_enabled("counters") else -1
 
 
 func _check_presets(checks: Checks) -> void:
@@ -324,7 +383,9 @@ func _check_shared_source(checks: Checks, tree: SceneTree) -> void:
 ## writes no more than its footer's own cost (one value a frame), and neither makes an object or allocates.
 func _check_still(checks: Checks, tree: SceneTree) -> void:
 	var source := TestSource.new()
+	var no_heap := _no_heap_reason()
 	var control: Dictionary = await _watch(tree, STILL_FRAMES)
+	var idle := await _heap_growth(tree, STILL_FRAMES) if no_heap.is_empty() else 0
 	var boards := _show_boards(tree, &"still", source)
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	# Their open's tweens end (and the engine frees their steps) before the window opens.
@@ -344,11 +405,15 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(watched.objects, control.objects, "values that hold still make no object (control window: %s; " %
 			control + "the count first moved at frame %d)" % watched.moved_at)
 	if OS.is_debug_build():
-		checks.expect_eq(watched.memory, control.memory, "values that hold still allocate nothing beyond the control")
-	# The native allocations the engine's memory does not count; left out quietly where Counters does not run.
-	if watched.private_read and control.private_read:
-		checks.expect(watched.private <= control.private + PRIVATE_PAGE_BYTES, "values that hold still grow the "
-				+ "process's private bytes no more than the control (%d, control %d)" % [watched.private, control.private])
+		checks.expect(watched.memory <= control.memory, "values that hold still allocate nothing beyond the control "
+				+ "(%d bytes, control %d)" % [watched.memory, control.memory])
+	# The native allocations the engine's memory does not count.
+	if no_heap.is_empty():
+		var grown := await _heap_growth(tree, STILL_FRAMES)
+		checks.expect(grown <= maxi(idle, 0) + HEAP_NOISE_BYTES, "values that hold still grow the heaps no more than the "
+				+ "control (%d bytes in the middle window, control %d)" % [grown, idle])
+	else:
+		checks.leave_out("whether values that hold still leak native memory", no_heap)
 	_hide_boards(boards, &"still")
 
 
@@ -382,6 +447,29 @@ func _check_measures(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(seldom.samples > samples and seldom.samples - samples < _fewest_samples(watched),
 			"a source sampled too seldom is found (%d, %d expected)" % [seldom.samples - samples, _fewest_samples(watched)])
 	_hide_boards(boards, &"measures")
+
+
+## What `_check_still` finds native leaks with, on planted faults: the smallest leak it promises is found, and memory
+## taken once is not taken for one.
+func _check_heap_measure(checks: Checks, tree: SceneTree) -> void:
+	var no_heap := _no_heap_reason()
+	if not no_heap.is_empty():
+		checks.leave_out("whether a planted native leak is found", no_heap)
+		return
+	# A leak of one block a window's frames falls in every window, a block taken once in the middle of the first.
+	var leak := Grower.new(SMALLEST_LEAK_BYTES, PLANTED_FRAMES)
+	tree.process_frame.connect(leak.grow)
+	var grown := await _heap_growth(tree, PLANTED_FRAMES)
+	tree.process_frame.disconnect(leak.grow)
+	checks.expect(leak.taken >= HEAP_WINDOWS and grown > HEAP_NOISE_BYTES,
+			"a leak of %d bytes a window is found (%d in the middle one)" % [SMALLEST_LEAK_BYTES, grown])
+
+	var cache := Grower.new(TAKEN_ONCE_BYTES, 0)
+	tree.process_frame.connect(cache.grow)
+	grown = await _heap_growth(tree, PLANTED_FRAMES)
+	tree.process_frame.disconnect(cache.grow)
+	checks.expect(cache.taken == 1 and grown <= HEAP_NOISE_BYTES,
+			"memory taken once is no leak (%d bytes in the middle window)" % grown)
 
 
 ## A panel and an overlay whose values change every sample, for a minute: they write each change, the first half may

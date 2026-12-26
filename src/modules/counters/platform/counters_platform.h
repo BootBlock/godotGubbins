@@ -35,6 +35,12 @@ private:
 /// platform's call where it is.
 std::int64_t private_bytes_now();
 
+/// The bytes that the C runtimes' heaps have allocated now (this library's and the engine's), or below zero where the
+/// platform has no such count. An allocation of any size moves it by its size at once, where the private bytes move
+/// in steps of the system's. Any thread. It walks the blocks of the heaps, and other threads may wait to allocate
+/// while it does: for a check, never for a frame.
+std::int64_t heap_bytes_now();
+
 /// A process's processor time (user and kernel, in seconds) and its I/O operations of all time, or why they could not
 /// be read.
 struct ProcessUse {

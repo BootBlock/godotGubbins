@@ -3,6 +3,8 @@ extends RefCounted
 
 var failures: PackedStringArray = []
 var passed := 0
+## What could not be checked here, each with its group and why: no pass and no failure, and the run names it.
+var not_run: PackedStringArray = []
 ## The group running now, which names its failures.
 var group := ""
 
@@ -33,6 +35,11 @@ static func count_text(count: int) -> String:
 
 func fail(message: String) -> void:
 	failures.append("%s: %s" % [group, message] if not group.is_empty() else message)
+
+
+## Records that `what` was not checked, and why.
+func leave_out(what: String, why: String) -> void:
+	not_run.append("%s: %s (%s)" % [group, what, why])
 
 
 func expect(condition: bool, message: String) -> void:

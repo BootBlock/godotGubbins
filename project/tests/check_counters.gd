@@ -22,7 +22,7 @@ const ADAPTER_IDS := ["counter.gpu_load", "counter.video_memory_used", "counter.
 ## The platforms with a reader of the counters.
 const READ_PLATFORMS := ["Windows", "Linux"]
 const METHODS := ["get_ids", "is_available", "get_value", "get_reason_code", "get_reason", "private_bytes_now",
-		"read_process", "is_reader_running", "get_read_count"]
+		"heap_bytes_now", "read_process", "is_reader_running", "get_read_count"]
 ## The longest a wait on the worker lasts before it counts as hung: the reads are a second apart, and a busy machine may
 ## start the worker late. Each wait ends as soon as what it waits for comes, so the limit is never a timing.
 const HUNG_MSEC := 60_000
@@ -30,6 +30,8 @@ const HUNG_MSEC := 60_000
 const QUIET_MSEC := 2_500
 ## The most the resident memory may differ from the operating system's own tool's, as a share.
 const RESIDENT_TOLERANCE := 0.10
+## A block far larger than what the engine's other threads free between two counts of the heaps.
+const HEAP_BLOCK_BYTES := 4_194_304
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
@@ -213,6 +215,19 @@ func _check_processes(checks: Checks) -> void:
 	checks.expect(float(own["processor_seconds"]) >= 0.0, "its processor time is read")
 	checks.expect(int(own["operations"]) >= 0, "its operations are read")
 	checks.expect(GubbinsCounters.private_bytes_now() > 0, "the private bytes are read now")
+	_check_heap_bytes(checks)
+
+
+## The engine's own allocations are in the count of the heaps, or the platform says that it has none.
+func _check_heap_bytes(checks: Checks) -> void:
+	var before := GubbinsCounters.heap_bytes_now()
+	if before < 0:
+		checks.leave_out("the bytes the heaps have allocated", "this platform has no count of them")
+		return
+	var block := PackedByteArray()
+	block.resize(HEAP_BLOCK_BYTES)
+	var grown := GubbinsCounters.heap_bytes_now() - before
+	checks.expect(grown >= HEAP_BLOCK_BYTES, "the heaps grow by a block of %d bytes (%d)" % [HEAP_BLOCK_BYTES, grown])
 
 
 ## With Counters off, nothing is read, no worker starts, and every counter says the module is off.
@@ -226,6 +241,7 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 		checks.expect(not GubbinsCounters.get_reason(id).is_empty(), "%s says why" % id)
 		checks.expect(is_nan(GubbinsCounters.get_value(id)), "%s has no value" % id)
 	checks.expect_eq(GubbinsCounters.private_bytes_now(), -1, "no private bytes are read")
+	checks.expect_eq(GubbinsCounters.heap_bytes_now(), -1, "the heaps are not counted")
 	checks.expect(not String(GubbinsCounters.read_process(OS.get_process_id())["reason"]).is_empty(),
 			"no process is read")
 	if GubbinsModules.is_enabled("redline"):

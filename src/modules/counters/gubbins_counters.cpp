@@ -87,6 +87,7 @@ void GubbinsCounters::_bind_methods() {
 			&GubbinsCounters::get_reason_code);
 	ClassDB::bind_static_method("GubbinsCounters", D_METHOD("get_reason", "id"), &GubbinsCounters::get_reason);
 	ClassDB::bind_static_method("GubbinsCounters", D_METHOD("private_bytes_now"), &GubbinsCounters::private_bytes_now);
+	ClassDB::bind_static_method("GubbinsCounters", D_METHOD("heap_bytes_now"), &GubbinsCounters::heap_bytes_now);
 	ClassDB::bind_static_method("GubbinsCounters", D_METHOD("read_process", "pid"), &GubbinsCounters::read_process);
 	ClassDB::bind_static_method("GubbinsCounters", D_METHOD("is_reader_running"), &GubbinsCounters::is_reader_running);
 	ClassDB::bind_static_method("GubbinsCounters", D_METHOD("get_read_count"), &GubbinsCounters::get_read_count);
@@ -135,6 +136,10 @@ godot::String GubbinsCounters::get_reason(const godot::String &id) {
 
 int64_t GubbinsCounters::private_bytes_now() {
 	return running() ? counters::private_bytes_now() : -1;
+}
+
+int64_t GubbinsCounters::heap_bytes_now() {
+	return running() ? counters::heap_bytes_now() : -1;
 }
 
 godot::Dictionary GubbinsCounters::read_process(int64_t pid) {
