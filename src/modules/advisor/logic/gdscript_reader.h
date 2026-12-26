@@ -1,7 +1,9 @@
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -64,6 +66,11 @@ struct ScriptText {
 /// Reads the GDScript `source`, comments left out. Any bytes are taken: malformed text gives a `ScriptText` that is
 /// not `complete`, never an error. The work is linear in the size of the source.
 ScriptText read_gdscript(std::string_view source);
+
+/// A string that ends with the call would leave the tokens with a view of nothing: name the source first.
+template <typename Text>
+	requires std::same_as<Text, std::string>
+ScriptText read_gdscript(Text &&source) = delete;
 
 /// The place in `tokens` of the statement's first token past its annotations and their arguments, or its end.
 std::uint32_t statement_head(const std::vector<Token> &tokens, const Statement &statement);
