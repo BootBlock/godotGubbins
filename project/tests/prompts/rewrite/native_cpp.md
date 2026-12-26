@@ -140,6 +140,7 @@ var hungry: bool
 func add_camera(at: Vector3, target: Vector3) -> Camera3D
 func hold_frame_rate(frames_per_second: int) -> void
 func interpolate_physics(on: bool) -> void
+func cause_each(per_second: float, cause: Callable) -> void
 func budget(figure: StringName, fallback: float) -> float
 ```
 
