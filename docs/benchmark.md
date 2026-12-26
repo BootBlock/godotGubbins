@@ -93,6 +93,11 @@ falls on each of them. Close other programs, and do not use the machine while it
 **The GPU needs a window.** A headless run gives the processor's figures only. For GPU figures, add
 `--windowed-runs`, or leave `--headless` out.
 
+**A headless run needs no headset.** The suite starts each headless run with `--xr-mode off`, unless the
+`engine_arguments` of a condition say otherwise. If your project has `xr/openxr/enabled` on, start the script
+itself with `--xr-mode off` too, before `--path`. If no headset is connected, Godot otherwise shows a message
+box and waits.
+
 | Exit code | When |
 |---|---|
 | 0 | Every limit passed, or there is none. |

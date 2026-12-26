@@ -20,7 +20,7 @@ find_package(Threads REQUIRED)
 
 # The core's logic that needs no engine (rings, statistics, the frame split, its totals, budgets and cap, the "Bound by" verdict,
 # probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets,
-# adapter kinds, hardware classes, the redactor and the worker reading): one static
+# adapter kinds, hardware classes, a child engine's command line, the redactor and the worker reading): one static
 # library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
@@ -28,6 +28,8 @@ add_library(
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
+    src/core/logic/child_engine.cpp
+    src/core/logic/child_engine.h
     src/core/logic/clock_format.cpp
     src/core/logic/clock_format.h
     src/core/logic/fixed_ring.h
@@ -343,6 +345,8 @@ gubbins_module(
         src/core/gubbins_budget.h
         src/core/gubbins_census.cpp
         src/core/gubbins_census.h
+        src/core/gubbins_child_engine.cpp
+        src/core/gubbins_child_engine.h
         src/core/gubbins_figures.cpp
         src/core/gubbins_figures.h
         src/core/gubbins_host.cpp

@@ -2,8 +2,9 @@
 ## catches: an exit code that does not say what the limits came to, or a script that ends well where it could not run; a
 ## run's process that is not started, not waited for or not read; a limit of a condition left out that spoils the rest; a
 ## loss that the default count of rounds cannot show; work that did not start and is measured; a condition whose options
-## never reach the starter; a run that fails and leaves its reason nowhere; and a report, a baseline or a table that is not
-## written. The heavy condition works 3 ms a frame and the light one 0.2, so no verdict here hangs on a machine's speed.
+## never reach the starter; a run that fails and leaves its reason nowhere; an engine that never ends; and a report, a
+## baseline or a table that is not written. The heavy condition works 3 ms a frame and the light one 0.2, so no verdict
+## here hangs on a machine's speed.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -13,6 +14,8 @@ const OVER := "--benchmark=res://tests/benchmark_over.tres"
 const NO_ANSWER := "--benchmark=res://tests/benchmark_no_answer.tres"
 const REPORT := "user://gubbins/checks/sums.json"
 const LIGHT_REPORT := "user://gubbins/checks/sums_light.json"
+## Far longer than the longest script takes (30 rounds of 2 conditions): a script past it hangs.
+const LIMIT_SECONDS := 900
 const TABLE := "user://gubbins/checks/sums.md"
 
 
@@ -53,10 +56,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 
 ## Runs the script with `arguments`, checks that it ends with `code`, which shows `what`, and answers its process id.
 func _expect_code(checks: Checks, tree: SceneTree, arguments: PackedStringArray, code: int, what: String) -> int:
-	var all: PackedStringArray = ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", SCRIPT, "--"]
-	all.append_array(arguments)
-	var process := OS.create_process(OS.get_executable_path(), all)
-	while OS.is_process_running(process):
-		await tree.create_timer(0.05).timeout
+	var process := GubbinsChildEngine.start(ProjectSettings.globalize_path("res://"), SCRIPT, arguments)
+	if not await Checks.child_ended(tree, process, LIMIT_SECONDS):
+		checks.fail("%s: the script did not end in %d seconds" % [what, LIMIT_SECONDS])
+		return process
 	checks.expect_eq(OS.get_process_exit_code(process), code, what)
 	return process

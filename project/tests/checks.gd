@@ -15,6 +15,18 @@ static func frames(tree: SceneTree, count: int) -> void:
 		await tree.process_frame
 
 
+## Waits until the engine `process` ends, and answers whether it did within `seconds`. One that did not is stopped: it
+## may wait for an answer that nobody gives.
+static func child_ended(tree: SceneTree, process: int, seconds: float) -> bool:
+	var limit_msec := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while OS.is_process_running(process):
+		if Time.get_ticks_msec() > limit_msec:
+			OS.kill(process)
+			return false
+		await tree.create_timer(0.05).timeout
+	return true
+
+
 ## How many callables are connected to each frame signal: the tree's physics and process frames and the rendering
 ## server's frame pre-draw and post-draw, so a check can prove that a stopped probe or a hidden board left none behind.
 static func frame_connections(tree: SceneTree) -> Array[int]:
