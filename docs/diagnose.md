@@ -265,7 +265,7 @@ model its cause raise it exactly when its sustain window has held, with the cost
 the clean figures keep it quiet; a single window's spike does not raise it; and it resolves once its
 cause goes. Each also has a **real scene** (`project/diagnose/`, listed in `proofs.gd`) that causes
 it, a modest cause, and a clean scene that causes none. Every scene, headless or windowed, runs for
-the same **proof horizon** (`proofs.gd`, `HORIZON_SECONDS`, 28 seconds): past the last window at
+the same **proof horizon** (`proofs.gd`, `HORIZON_WINDOWS`, 28 diagnose windows): past the last window at
 which any core rule can first be raised (the leak rule's, window 25), so a scene that must fire its
 rule and nothing else, or the clean scene that must fire nothing, is watched long enough for every
 rule to show a false fire. A scene whose rule reads a count or a rate is sized from the rule's

@@ -52,6 +52,7 @@ void GubbinsDiagnosis::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_held"), &GubbinsDiagnosis::is_held);
 	ClassDB::bind_method(D_METHOD("reload"), &GubbinsDiagnosis::reload);
 	ClassDB::bind_method(D_METHOD("evaluate", "now_usec"), &GubbinsDiagnosis::evaluate);
+	ClassDB::bind_method(D_METHOD("get_window_count"), &GubbinsDiagnosis::get_window_count);
 	ClassDB::bind_method(D_METHOD("get_findings"), &GubbinsDiagnosis::get_findings);
 	ClassDB::bind_method(D_METHOD("get_verifying"), &GubbinsDiagnosis::get_verifying);
 	ClassDB::bind_method(D_METHOD("get_rule_ids"), &GubbinsDiagnosis::get_rule_ids);
@@ -131,6 +132,7 @@ void GubbinsDiagnosis::start() {
 	}
 	const int64_t now = now_usec();
 	window_start_usec_ = now;
+	window_count_ = 0;
 	// Primed at the start, so the first evaluation is due a whole window later.
 	schedule_.reset();
 	schedule_.due(now);
@@ -306,6 +308,7 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	}
 	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
 	window_start_usec_ = now;
+	++window_count_;
 	// The state changes first, then the signals, so a listener that reloads or lets go finds it whole.
 	std::vector<std::pair<const char *, godot::Ref<GubbinsFinding>>> emitted;
 	for (const diagnose::RuleEvent &event : events) {
