@@ -33,6 +33,8 @@ const SCOPED_FRAMES := 5
 ## A scope's name that is an absolute path starting with a slash: every export must redact it.
 const PATH_SCOPE := &"/tmp/gubbins-check/scope"
 const HITCHES_SETTING := "gubbins/capture/hitches"
+const HITCH_KEEP_SETTING := "gubbins/capture/hitch_keep"
+const HITCH_SPANS_SETTING := "gubbins/capture/hitch_max_spans"
 ## The planted spike: one frame held this long inside a named scope, far past any headless frame's median.
 const SPIKE_MSEC := 150
 ## The frames the spike lasts at least, so it stands out where a busy machine makes every frame long.
@@ -43,6 +45,11 @@ const MOST_HELD_BACK := 150
 ## less than a graph's height.
 const LOOKS := 5
 const LOOK_STEP := 16
+## The hitches kept while the planted one is looked for, and the spans of each. Every stall of a busy machine is a hitch
+## too, at most one in two frames. So these hold every one from the planted hitch to the last look, and none pushes it
+## out.
+const HITCHES_KEPT := MOST_HELD_BACK
+const HITCH_SPANS := 1024
 const SPIKE_SCOPE := &"check.hitch"
 ## The scene the planted spike's hitch must name as current.
 const HITCH_SCENE := "res://tests/hitch_scene.tscn"
@@ -721,6 +728,10 @@ func _check_hitches_without_boards(checks: Checks, tree: SceneTree) -> void:
 func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: String) -> void:
 	var recorder := GubbinsHitchRecorder.get_shared()
 	recorder.clear()
+	var keep_before: int = ProjectSettings.get_setting(HITCH_KEEP_SETTING)
+	var spans_before: int = ProjectSettings.get_setting(HITCH_SPANS_SETTING)
+	ProjectSettings.set_setting(HITCH_KEEP_SETTING, HITCHES_KEPT)
+	ProjectSettings.set_setting(HITCH_SPANS_SETTING, HITCH_SPANS)
 	var previous_scene := tree.current_scene
 	var scene := Node.new()
 	scene.scene_file_path = HITCH_SCENE
@@ -775,13 +786,15 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 	tree.current_scene = previous_scene
 	scene.free()
 	await Checks.frames(tree, 2)
+	ProjectSettings.set_setting(HITCH_KEEP_SETTING, keep_before)
+	ProjectSettings.set_setting(HITCH_SPANS_SETTING, spans_before)
 	checks.expect(not recorder.is_held(), "the boards closed let the hitch recorder go")
 	checks.expect(not GubbinsScope.is_recording(), "and the recording stops")
 
 
 ## The panel's frame graph marks the planted hitch: somewhere over the graph its tooltip names the hitch's scope. A graph
-## holds back its newest samples, to scroll into them, so where frames are short the mark comes later. Where they stall,
-## the stalls are hitches too, and push the planted one out of the few the recorder keeps. So it looks along the way.
+## holds back its newest samples, to scroll into them, so where frames are short the mark comes later. So it looks along
+## the way.
 func _check_hitch_marker(checks: Checks, tree: SceneTree, panel: GubbinsPanelView) -> void:
 	var marked := _marks_spike(panel)
 	for look in LOOKS:
