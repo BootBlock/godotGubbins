@@ -30,7 +30,7 @@ The sample project must be staged (tools/stage_project.py) and imported first. T
 and its load: record them with the load they ran under, never assert them on shared CI runners.
 
 Usage: redline_ab.py --godot <Godot 4.8 binary> [--runs 9] [--max-runs 30] [--target-ms 0.05]
-                     [--conditions none,opened-closed,render-time,open:0,...,open:4,overlay] [--duration 20]
+                     [--conditions none,opened-closed,render-time,open:0,...,open:5,overlay] [--duration 20]
                      [--warm-up 3] [--max-fps 0] [--out <folder for the reports and the summary>]
 --resume carries on from the complete rounds already in --out, and --void-rounds leaves out rounds by their number
 (those run while the machine was under memory pressure, say); further rounds replace them. It exits with 0 when the
@@ -53,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "project"
 
 # Every tab of the default layout (addons/gubbins/layouts/full.tres) is a condition of its own.
-DEFAULT_CONDITIONS = "none,opened-closed,render-time,open:0,open:1,open:2,open:3,open:4,overlay"
+DEFAULT_CONDITIONS = "none,opened-closed,render-time,open:0,open:1,open:2,open:3,open:4,open:5,overlay"
 EXIT_CODES = {"passed": 0, "failed": 1, "inconclusive": 2}
 # The parts of the main thread's work each bench report gives, by their keys there: a cost's split between them says
 # where it fell (the board's process step, or the engine's draw of what the board made).
