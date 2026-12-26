@@ -25,7 +25,8 @@ const WARM_UP_FRAMES := 120
 const STILL_FRAMES := 600
 ## The time between two samples of `TestSource`.
 const SAMPLE_USEC := 16_667
-## The planted faults of `_check_measures`: the frames of a window, the stall, and the rate of a source sampled too seldom.
+## The planted faults of `_check_measures`: the frames of a window, the stall, and the rate of a source sampled too
+## seldom.
 const PLANTED_FRAMES := 120
 const PLANTED_STALL_MSEC := 4000
 const SELDOM_HZ := 5.0
@@ -270,16 +271,22 @@ static func _no_heap_reason() -> String:
 	return "" if GubbinsCounters.heap_bytes_now() >= 0 else "this platform has no count of the heaps' bytes"
 
 
-## Waits until none of `boards` eases a change, for at most `SETTLE_SECONDS`.
+## Waits until none of `boards` eases a change, for at most `SETTLE_SECONDS` of the time that the changes themselves
+## have moved on by. The machine's clock cannot say that: in one long frame it passes the limit before a change moves at
+## all.
 static func _settle(boards: Array, tree: SceneTree) -> void:
-	var started := Time.get_ticks_usec()
-	while Time.get_ticks_usec() - started < SETTLE_SECONDS * 1_000_000.0:
+	var moved := 0.0
+	# A change moves on by a frame's step after the frame's start, which is where this wait goes on.
+	var step := 0.0
+	while moved < SETTLE_SECONDS:
 		var moving := false
 		for board: GubbinsBoard in boards:
 			moving = moving or board.is_moving()
 		if not moving:
 			return
 		await tree.process_frame
+		moved += step
+		step = tree.root.get_process_delta_time()
 
 
 ## Waits at least `seconds`, a frame at a time.
