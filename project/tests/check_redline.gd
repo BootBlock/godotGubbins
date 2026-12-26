@@ -23,10 +23,12 @@ const DEFAULT_PINS := "res://addons/gubbins/layouts/default_pins.tres"
 ## Long enough for the engine's own one-off caches (the font's glyph pages) to settle before a window measures.
 const WARM_UP_FRAMES := 120
 const STILL_FRAMES := 600
-## How many more windows of still values are watched where the first grew the private bytes.
-const STILL_AGAIN := 2
 ## The time between two samples of `TestSource`.
 const SAMPLE_USEC := 16_667
+## The planted faults of `_check_measures`: the frames of a window, the stall, and the rate of a source sampled too seldom.
+const PLANTED_FRAMES := 120
+const PLANTED_STALL_MSEC := 4000
+const SELDOM_HZ := 5.0
 ## The soak's length, in two halves: the first may settle once, the second must not grow at all.
 const SOAK_HALF_SECONDS := 30.0
 ## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
@@ -86,6 +88,7 @@ class LongFooterHost extends GubbinsHost:
 ## A source of two rows: constant values, or values that change every sample.
 class TestSource extends GubbinsSource:
 	var changing := false
+	var rate_hz := 60.0
 	var samples := 0
 
 	func _get_rows() -> Array[GubbinsRowSpec]:
@@ -101,7 +104,7 @@ class TestSource extends GubbinsSource:
 		return [first, second]
 
 	func _get_rate_hz() -> float:
-		return 60.0
+		return rate_hz
 
 	func _sample(_now_usec: int) -> PackedFloat64Array:
 		samples += 1
@@ -144,6 +147,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_zero_while_hidden(checks, tree)
 	await _check_shared_source(checks, tree)
 	await _check_still(checks, tree)
+	await _check_measures(checks, tree)
 	await _check_soak(checks, tree)
 	_check_spread(checks, tree)
 	await _check_pins(checks, tree)
@@ -228,6 +232,13 @@ static func _stays_still(board: GubbinsBoard, tree: SceneTree) -> bool:
 		await tree.process_frame
 		still = still and not board.is_moving()
 	return still
+
+
+## The fewest samples `TestSource` may have over the `watched` window. It asks for one each `SAMPLE_USEC`: half of that,
+## since a sample waits for the next frame. A frame gives one sample at most, so a long one (a stall of a busy machine)
+## counts for one.
+static func _fewest_samples(watched: Dictionary) -> int:
+	return ceili(watched.paced_usec / float(SAMPLE_USEC) * 0.5)
 
 
 ## The process's private bytes now, or -1 where Counters does not run (or cannot read them here).
@@ -323,9 +334,7 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 	var watched: Dictionary = await _watch(tree, STILL_FRAMES)
 	for board: GubbinsBoard in boards:
 		checks.expect_eq(board.get_row_count(), 2, "the %s shows the source's two rows" % board.get_class())
-	# The source asks to be sampled 60 times a second: at least half of that over the window. A frame gives one sample at
-	# most, so a long one (a stall of a busy machine) counts for one.
-	var expected: float = watched.paced_usec / float(SAMPLE_USEC) * 0.5
+	var expected := _fewest_samples(watched)
 	checks.expect(source.samples - samples >= expected, "the source was sampled at its rate while shown (%d, %d expected)"
 			% [source.samples - samples, expected])
 	var texts := _writes_of(boards)
@@ -338,15 +347,41 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 		checks.expect_eq(watched.memory, control.memory, "values that hold still allocate nothing beyond the control")
 	# The native allocations the engine's memory does not count; left out quietly where Counters does not run.
 	if watched.private_read and control.private_read:
-		# The engine or the system may grow them in one window. An allocation of the boards grows them in every one.
-		var most: int = control.private + PRIVATE_PAGE_BYTES
-		var grown: int = watched.private
-		for _again in STILL_AGAIN:
-			if grown > most:
-				grown = mini(grown, (await _watch(tree, STILL_FRAMES)).private)
-		checks.expect(grown <= most, "values that hold still grow the process's private bytes no more than the control "
-				+ "in every window (%d, control %d)" % [grown, control.private])
+		checks.expect(watched.private <= control.private + PRIVATE_PAGE_BYTES, "values that hold still grow the "
+				+ "process's private bytes no more than the control (%d, control %d)" % [watched.private, control.private])
 	_hide_boards(boards, &"still")
+
+
+## What `_check_still` measures with, on planted faults: a source sampled too seldom is found, and a stalled frame is
+## not taken for one.
+func _check_measures(checks: Checks, tree: SceneTree) -> void:
+	var source := TestSource.new()
+	var boards := _show_boards(tree, &"measures", source)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var samples := source.samples
+	# In the middle of the window, which opens after `MEMORY_FRAMES` frames.
+	var stalls_at := Engine.get_process_frames() + PLANTED_FRAMES / 2
+	var stall := func() -> void:
+		if Engine.get_process_frames() == stalls_at:
+			OS.delay_msec(PLANTED_STALL_MSEC)
+	tree.process_frame.connect(stall)
+	var began := Time.get_ticks_usec()
+	var watched: Dictionary = await _watch(tree, PLANTED_FRAMES)
+	checks.expect(source.samples - samples >= _fewest_samples(watched), "a stalled frame is no lost sample (%d, %d expected)"
+			% [source.samples - samples, _fewest_samples(watched)])
+	checks.expect(Time.get_ticks_usec() - began - watched.paced_usec > PLANTED_STALL_MSEC * 900, "the stall was in the window")
+	tree.process_frame.disconnect(stall)
+	_hide_boards(boards, &"measures")
+
+	var seldom := TestSource.new()
+	seldom.rate_hz = SELDOM_HZ
+	boards = _show_boards(tree, &"measures", seldom)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	samples = seldom.samples
+	watched = await _watch(tree, PLANTED_FRAMES)
+	checks.expect(seldom.samples > samples and seldom.samples - samples < _fewest_samples(watched),
+			"a source sampled too seldom is found (%d, %d expected)" % [seldom.samples - samples, _fewest_samples(watched)])
+	_hide_boards(boards, &"measures")
 
 
 ## A panel and an overlay whose values change every sample, for a minute: they write each change, the first half may
