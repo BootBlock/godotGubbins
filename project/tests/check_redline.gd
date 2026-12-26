@@ -23,6 +23,10 @@ const DEFAULT_PINS := "res://addons/gubbins/layouts/default_pins.tres"
 ## Long enough for the engine's own one-off caches (the font's glyph pages) to settle before a window measures.
 const WARM_UP_FRAMES := 120
 const STILL_FRAMES := 600
+## How many more windows of still values are watched where the first grew the private bytes.
+const STILL_AGAIN := 2
+## The time between two samples of `TestSource`.
+const SAMPLE_USEC := 16_667
 ## The soak's length, in two halves: the first may settle once, the second must not grow at all.
 const SOAK_HALF_SECONDS := 30.0
 ## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
@@ -156,7 +160,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
 ## it lasted, the first frame (from 1) at which the object count moved (0 when it held), and the change of the object
 ## count, of the engine's static memory and of the process's private bytes (Counters'; a change that can be below
-## zero, so whether both ends were read is its own flag, `private_read`, false where Counters does not run). The
+## zero, so whether both ends were read is its own flag, `private_read`, false where Counters does not run), and
+## `paced_usec`, the window's time with no frame counted for more than one sample of `TestSource`. The
 ## baseline is taken inside this coroutine, after its first wait: a waiting coroutine is itself an object (its
 ## GDScriptFunctionState), so a baseline taken by its caller before the call would count it.
 func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
@@ -170,9 +175,14 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var moved_at := 0
 	var frames := 0
+	var paced_usec := 0
+	var frame_began := started
 	while frames < count or Time.get_ticks_usec() - started < seconds * 1_000_000.0:
 		await tree.process_frame
 		frames += 1
+		var frame_ended := Time.get_ticks_usec()
+		paced_usec += mini(frame_ended - frame_began, SAMPLE_USEC)
+		frame_began = frame_ended
 		if moved_at == 0 and Performance.get_monitor(Performance.OBJECT_COUNT) != objects:
 			moved_at = frames
 	var private_now := _private_bytes()
@@ -183,6 +193,7 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 		memory_now = mini(memory_now, OS.get_static_memory_usage())
 	return {
 		"frames": frames,
+		"paced_usec": paced_usec,
 		"moved_at": moved_at,
 		"objects": objects_now - objects,
 		"memory": memory_now - memory,
@@ -309,13 +320,12 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 	await _settle(boards, tree)
 	var writes := _writes_of(boards)
 	var samples := source.samples
-	var started := Time.get_ticks_usec()
 	var watched: Dictionary = await _watch(tree, STILL_FRAMES)
-	var seconds := (Time.get_ticks_usec() - started) / 1_000_000.0
 	for board: GubbinsBoard in boards:
 		checks.expect_eq(board.get_row_count(), 2, "the %s shows the source's two rows" % board.get_class())
-	# The source asks to be sampled 60 times a second: at least half of that over the window, whatever the frame rate.
-	var expected := seconds * 60.0 * 0.5
+	# The source asks to be sampled 60 times a second: at least half of that over the window. A frame gives one sample at
+	# most, so a long one (a stall of a busy machine) counts for one.
+	var expected: float = watched.paced_usec / float(SAMPLE_USEC) * 0.5
 	checks.expect(source.samples - samples >= expected, "the source was sampled at its rate while shown (%d, %d expected)"
 			% [source.samples - samples, expected])
 	var texts := _writes_of(boards)
@@ -328,8 +338,14 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 		checks.expect_eq(watched.memory, control.memory, "values that hold still allocate nothing beyond the control")
 	# The native allocations the engine's memory does not count; left out quietly where Counters does not run.
 	if watched.private_read and control.private_read:
-		checks.expect(watched.private <= control.private + PRIVATE_PAGE_BYTES, "values that hold still grow the "
-				+ "process's private bytes no more than the control (%d, control %d)" % [watched.private, control.private])
+		# The engine or the system may grow them in one window. An allocation of the boards grows them in every one.
+		var most: int = control.private + PRIVATE_PAGE_BYTES
+		var grown: int = watched.private
+		for _again in STILL_AGAIN:
+			if grown > most:
+				grown = mini(grown, (await _watch(tree, STILL_FRAMES)).private)
+		checks.expect(grown <= most, "values that hold still grow the process's private bytes no more than the control "
+				+ "in every window (%d, control %d)" % [grown, control.private])
 	_hide_boards(boards, &"still")
 
 

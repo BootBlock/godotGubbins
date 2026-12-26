@@ -8,6 +8,8 @@ const PROJECT := "user://read_types_check"
 const MARK := "MARK autoload static"
 const LOUD := "extends Node\nvar number: int = 3\nstatic func _static_init() -> void:\n\tprint(\"%s\")\n" % MARK
 const HERO := "extends Node3D\nvar points: PackedVector3Array\nfunc work(any) -> void:\n%s\tprint(points, any, Loud.number)\n"
+## A copy that loads the autoload's script, and so runs its `_static_init`.
+const PRELOADER := "extends Node\nconst LOUD := preload(\"res://loud.gd\")\n"
 ## Each operand, and the type that the engine must give it: none for one with no sure type.
 const OPERANDS := {
 	"Loud.number": "int",
@@ -43,8 +45,9 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 				checks.expect(_says(answers[0], index + 1, type), "%s is of the type %s" % [names[index], type])
 		checks.expect("\n".join(answers[1]).count("specified type") == 1, "a copy's answers are its own")
 	checks.expect(not said.contains(MARK), "no _static_init of an autoload runs for copies that cannot compile")
-	# The mark can appear: a copy with no line that must fail is compiled, and the autoload's script with it.
-	checks.expect(_ask([HERO % ""]).contains(MARK), "the check can hear the autoload's _static_init")
+	# The mark can appear: a copy that preloads the autoload's script runs it.
+	said = _ask([PRELOADER])
+	checks.expect(said.contains(MARK), "the check can hear the autoload's _static_init: %s" % said)
 
 	for file in ["project.godot", "loud.gd", "read_types.gd", "hero.gd", "ask.json", "ask.json.answers", "ask.log"]:
 		DirAccess.remove_absolute(PROJECT.path_join(file))

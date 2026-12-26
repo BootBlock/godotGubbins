@@ -35,6 +35,8 @@ const PATH_SCOPE := &"/tmp/gubbins-check/scope"
 const HITCHES_SETTING := "gubbins/capture/hitches"
 ## The planted spike: one frame held this long inside a named scope, far past any headless frame's median.
 const SPIKE_MSEC := 150
+## The most samples a graph holds back: a quarter of the 600 it has.
+const MOST_HELD_BACK := 150
 const SPIKE_SCOPE := &"check.hitch"
 ## The scene the planted spike's hitch must name as current.
 const HITCH_SCENE := "res://tests/hitch_scene.tscn"
@@ -759,6 +761,8 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 				hitch.get_post_roll_frames(), "its frames are its pre-roll, its run and its post-roll")
 		checks.expect(["physics", "process", "draw", "wait"].has(hitch.get_largest_part()),
 				"it names its largest part (%s)" % hitch.get_largest_part())
+		# A graph holds back its newest samples, to scroll into them: wait until the hitch is past the most of them.
+		await Checks.frames(tree, MOST_HELD_BACK)
 		_check_hitch_marker(checks, panel)
 		await _check_hitch_export(checks, tree, hitch, hitch_trace_out)
 

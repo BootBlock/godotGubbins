@@ -24,6 +24,8 @@ const SETTINGS := ["begin_suffix", "end_suffix", "separators", "prefix"]
 const NSEC_PER_MSEC := 1_000_000
 ## The frames a run that measures nothing may take to say so.
 const FRAMES_TO_FINISH := 10
+## The frames the table may take to write its note.
+const NOTE_FRAMES := 120
 
 
 ## A host that shows the panels' tooltips itself, and keeps the one it shows.
@@ -238,27 +240,40 @@ func _check_table_tooltip(checks: Checks, tree: SceneTree, layout: GubbinsLayout
 	var panel := GubbinsPanelView.new()
 	panel.layout = layout
 	panel.size = Vector2(440, 640)
-	tree.root.add_child(panel)
+	# A view of its own, as wide as the panel gets: the window of a headless run is smaller, and takes no pointer past
+	# its edge.
+	var view := SubViewport.new()
+	view.size = Vector2i(2000, 640)
+	tree.root.add_child(view)
+	view.add_child(panel)
 	await Checks.frames(tree, 2)
 	var own: String = GubbinsFigures.describe("gpu_passes").get("tooltip", "")
 	var note := ""
-	var at := Vector2(100, 0)
-	while note.is_empty() and at.y < panel.size.y:
-		at.y += 4
-		var text := panel.get_tooltip(at)
-		if text.begins_with("This renderer gives no GPU timestamps."):
-			note = text
+	var at := Vector2.ZERO
+	# The table is written once in its interval, which is several frames where frames are short.
+	for frame in NOTE_FRAMES:
+		at = Vector2(100, 0)
+		while note.is_empty() and at.y < panel.size.y:
+			at.y += 4
+			var text := panel.get_tooltip(at)
+			if text.begins_with("This renderer gives no GPU timestamps."):
+				note = text
+		if not note.is_empty():
+			break
+		await tree.process_frame
 	checks.expect(not note.is_empty(), "the narrow table cuts its note, and its tooltip tells it whole")
 	checks.expect(not own.is_empty() and own != note, "the table has a tooltip of its own")
 	var motion := InputEventMouseMotion.new()
 	motion.position = panel.global_position + at
 	motion.global_position = motion.position
-	tree.root.push_input(motion, true)
+	# The engine looks for the control under the pointer only while the pointer is in the viewport.
+	view.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	view.push_input(motion, true)
 	checks.expect_eq(host.shown, note, "the host shows the whole note under the pointer")
 	panel.size = Vector2(2000, 640)
 	await Checks.frames(tree, 4)
 	checks.expect_eq(host.shown, own, "and the table's own tooltip once the note fits, with the pointer at rest")
-	panel.free()
+	view.free()
 	GubbinsHost.install(host_before)
 
 
