@@ -31,7 +31,7 @@ func _run() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=")
-	if not GDExtensionManager.is_extension_loaded(EXTENSION_PATH) or not GubbinsModules.is_active("diagnose"):
+	if not GDExtensionManager.is_extension_loaded(EXTENSION_PATH) or not GubbinsModules.is_enabled("diagnose"):
 		printerr("run_proofs: the library is not loaded, or Diagnose is switched off.")
 		quit(1)
 		return
