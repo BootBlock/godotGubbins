@@ -2,8 +2,8 @@
 ## each check catches: a scan that runs, or keeps a frame signal, while nothing reads the figure; a walk that one frame
 ## pays whole; a node counted whose switch is on, or that does not process; a switch read the wrong way round; a base
 ## script's function missed, or counted where the script overrides it; a finding that names the places of the messages
-## in place of the functions, or the other way; a script that changed and is still judged by its old source; and a tree
-## with no such function read as not measured. Which functions count is pinned natively (tests/native/test_idle_hook.cpp).
+## in place of the functions, or the other way; a script that changed and is still judged by its old source; a node
+## that each walk counts again; and a tree with no such function, or no script, read as not measured. Which functions count is pinned natively (tests/native/test_idle_hook.cpp).
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -134,7 +134,8 @@ func _check_what_counts(checks: Checks, tree: SceneTree) -> void:
 	scene.free()
 
 
-## The scan keeps what it read of a script, so a script that changed while it ran must be read again.
+## The scan keeps what it read of a script, so a script that changed while it ran must be read again, and one that did
+## not change must count no more than in the walk before.
 func _check_changed_source(checks: Checks, tree: SceneTree) -> void:
 	var script := GDScript.new()
 	script.source_code = SOURCE
@@ -142,12 +143,17 @@ func _check_changed_source(checks: Checks, tree: SceneTree) -> void:
 	var node := Node.new()
 	node.set_script(script)
 	tree.root.add_child(node)
+	var steady := IdleTracer.new()
+	tree.root.add_child(steady)
 	var holder := Proofs.evidence_diagnosis(FIGURE + " >= 0", PackedStringArray([FIGURE]))
 	holder.acquire()
-	checks.expect_eq((await _read(tree))[0], 1.0, "a script made in code counts")
+	checks.expect_eq((await _read(tree))[0], 2.0, "a script made in code counts")
 	script.source_code = SOURCE + "\tturns += 1\n"
 	script.reload(true)
 	await tree.create_timer(NEXT_WALK_SECONDS).timeout
-	checks.expect_eq((await _read(tree))[0], 0.0, "a script that changed is read again")
+	checks.expect_eq((await _read(tree))[0], 1.0,
+			"a script that changed is read again, and one that did not counts once")
 	holder.release()
 	node.free()
+	steady.free()
+	checks.expect_eq(await _read(tree), [0.0, PackedStringArray()], "a tree where no script processes has a count of 0")
