@@ -27,7 +27,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	if not GubbinsModules.is_active("diagnose"):
+	if not GubbinsModules.is_enabled("diagnose"):
 		printerr("measure_log_figures: the library is not loaded, or Diagnose is switched off.")
 		quit(1)
 		return
@@ -92,6 +92,8 @@ func _measure_walk() -> void:
 		scene.add_child(IdleTracer.new())
 	root.add_child(scene)
 	Engine.max_fps = 0
+	# An engine with no window sleeps this long each frame, which would hide the walk.
+	OS.low_processor_usage_mode_sleep_usec = 1
 	var frames := floori(float(scene.get_child_count()) / NODES_PER_FRAME)
 	var without: Array[float] = []
 	var walking: Array[float] = []

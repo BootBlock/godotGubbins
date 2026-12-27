@@ -22,6 +22,7 @@ const EXTENSION_PATH := "res://addons/gubbins/gubbins.gdextension"
 const GROUPS := [
 	"res://tests/check_library.gd",
 	"res://tests/check_modules.gd",
+	"res://tests/check_scripts.gd",
 	"res://tests/check_run_stats.gd",
 	"res://tests/check_probes.gd",
 	"res://tests/check_machine_memory.gd",
