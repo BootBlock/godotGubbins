@@ -1,7 +1,7 @@
 [gd_resource type="GubbinsGuidance" format=3]
 
 [sub_resource type="GubbinsGuidanceFix" id="fix_1"]
-action = "Stop the calls while the switch is off: give the present value of the switch to set_process() or set_physics_process() in _ready(), and again each time the switch changes."
+action = "Stop the calls while the function prints nothing: call set_process() or set_physics_process() in _ready(), with true only if the switch lets the function print. Do this again each time the switch changes."
 trade_off = "Code that sets the variable directly no longer starts the output. Give the variable a setter that makes the call."
 
 [sub_resource type="GubbinsGuidanceFix" id="fix_2"]
