@@ -44,7 +44,8 @@ and a hidden board, view or recorder does no work at all.
 | **Advisor** | Which rewrite the hot path behind a finding needs, or that none fits, with its evidence and a step-by-step prompt for a coding agent. | [docs/advisor.md](docs/advisor.md) |
 | **XR** (in development) | A headset's frames as the game and its OpenXR runtime time them: the wait, the submission, the late frames, and the headset's refresh as the frame's budget. Off unless the project turns it on. Not yet run with a headset. | [docs/xr.md](docs/xr.md) |
 
-A figure that the suite cannot read says why. It is never shown as 0 or guessed.
+A figure that the suite cannot read is never shown as 0 or guessed. Counters, GPU passes and XR also
+say why it is not known.
 
 The suite's controls have a default theme, used where the game gives them none. It is painted from the
 palette in force: dark by default, with a light and a high-contrast palette, or a palette of your own.
@@ -81,31 +82,31 @@ second. The core pack covers:
 - a log that never stops: messages written many times a second in normal play;
 - log functions that run while their switch is off: a `_process` that only prints still costs its call.
 
-Each finding states what it costs a frame against your budget, and the findings view lists the
-costliest first.
+A finding that costs frame time states how much it costs against your budget. The findings view lists
+the standing findings first, with the costliest at the top.
 
 ### 3. Read what to do about it
 
 Select a finding to see what it means, its likely causes, what to check first, the fixes with their
 trade-offs, links to Godot's own documentation, and how the fix is verified. After a fix, the
-finding resolves, and it is marked **verified** once the problem has stayed away for the rule's
-verify window.
+finding resolves, and it is marked **verified** once the guidance's verify clause has held for its
+window.
 
 ![A finding's guidance in the findings view](docs/images/theme-findings.png)
 
 ### 4. Catch hitches as they happen
 
-While Redline is open, the hitch recorder keeps the frames before and after each spike, with their
+While Redline is open and Capture is on, the hitch recorder keeps the frames before and after each spike, with their
 cost scopes, counters, pipeline compiles and scene, and marks the spike on Redline's graphs. The
 tooltip over a mark shows the frame time against the median, the largest part of the frame and the
-costliest scope.
+costliest scope. The recorder starts to judge after 120 frames.
 
 ### 5. Time your own code
 
 Wrap a system in a cost scope (`GubbinsScope.begin(&"ai")` and `end()`, from GDScript, C# or C++;
 other GDExtensions can use a header-only helper). While nothing is recording, a scope costs one
-branch beyond the engine's call into it. Its time and calls a frame appear on Redline, and rules can
-read them as `scope.<name>`.
+branch beyond the engine's call into it. A layout, a pin or
+a rule reads its time a frame as `scope.<name>`, and its calls a frame as `scope.<name>.calls`.
 
 ### 6. See which GPU pass is slow
 
@@ -151,8 +152,8 @@ node, the rule and its guidance, how to verify the fix and re-measure it with th
 before-and-after report to give, the constraints (keep the project's public API, measure before and
 after) and the definition of done.
 
-- The prompt opens in a preview before anything reaches the clipboard. The preview shows the exact
-  text, its size against the cap and an approximate token count, what was redacted and what was cut
+- By default, the prompt opens in a preview before anything reaches the clipboard (the Project Setting
+  `gubbins/prompt/preview` can turn the preview off). The preview shows the exact text, its size against the cap and an approximate token count, what was redacted and what was cut
   to fit.
 - A prompt is at most 12,000 characters by default (`gubbins/prompt/max_characters`). Over the cap,
   whole blocks are cut in a set order, so a table or a list is kept whole or left out. The core
@@ -168,7 +169,7 @@ after) and the definition of done.
 
 ![The preview of a prompt, ready to copy](docs/images/prompt-preview.png)
 
-From code, the same steps are three calls:
+From code, build the prompt of a `GubbinsFinding` (here `finding`):
 
 ```gdscript
 var evidence := GubbinsEvidence.gather(finding)
@@ -364,9 +365,14 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 
 There is no packaged release yet, so build the library first (below). Then:
 
-1. Copy `addons/gubbins/` (the folder the build and `tools/package.py` produce, with its `bin/`
-   libraries) into your project's `addons/`. Godot loads a GDExtension by itself: there is no plugin
-   to enable.
+1. Put the addon and the library that you built into your project. This replaces `addons/gubbins/` in
+   the project:
+
+   ```
+   python tools/stage_project.py --bin <build folder>/addons/gubbins/bin --project <your project>
+   ```
+
+   Godot loads a GDExtension by itself: there is no plugin to enable.
 2. Show the panel and the overlay over your game:
 
    ```gdscript
@@ -383,11 +389,13 @@ There is no packaged release yet, so build the library first (below). Then:
    layer.add_child(overlay)
    ```
 
-3. Add the findings view where you want the findings and their prompts:
+3. Add the findings view on the same layer, beside the panel:
 
    ```gdscript
    var view := GubbinsFindingsView.new()
-   add_child(view) # with no diagnosis given, it makes its own from the project's rule packs
+   view.position = Vector2(472, 16)
+   view.size = Vector2(440, 600)
+   layer.add_child(view) # with no diagnosis given, it makes its own from the project's rule packs
    ```
 
 4. Show and hide each with `visible`. Bind that to a key or a debug menu of your own: the suite
@@ -402,11 +410,11 @@ on Linux) and Python. See [docs/building.md](docs/building.md).
 
 ## What is planned
 
-These are not built yet. Each links to its issue, or to the roadmap it belongs to.
+These are not built yet. Those with an issue link to it.
 
 - **A two-way host seam** ([#1](https://github.com/BootBlock/godotGubbins/issues/1)): signals from
-  the suite when it is shown, hidden or records, and when a finding is raised, resolved or verified;
-  and markers and hints from the game (loading, streaming, a set piece), stored in captures, hitch
+  the suite when it is shown or hidden, and when a capture or a benchmark starts (a diagnosis already
+  signals each finding that it raises, resolves or verifies); and markers and hints from the game (loading, streaming, a set piece), stored in captures, hitch
   records and the trace, so a spike is read against what caused it.
 - **More kinds of diagnostics left on in normal play**
   ([#3](https://github.com/BootBlock/godotGubbins/issues/3)): the core pack finds a log that never
