@@ -115,7 +115,7 @@ godot::HBoxContainer *new_line(const godot::String &name) {
 }
 
 /// A badge: a short word on a tinted fill, centred on its line.
-godot::Label *new_badge(const godot::String &name, godot::Control::SizeFlags vertical) {
+godot::Label *new_badge(const godot::String &name, godot::BitField<godot::Control::SizeFlags> vertical) {
 	godot::Label *badge = new_label(name);
 	badge->set_v_size_flags(vertical);
 	badge->set_vertical_alignment(godot::VERTICAL_ALIGNMENT_CENTER);
