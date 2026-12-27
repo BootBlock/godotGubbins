@@ -5,9 +5,11 @@
 #include "modules/counters/platform/counters_platform.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -23,6 +25,7 @@
 #include <windows.h>
 
 #include <dxgi1_4.h>
+#include <malloc.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <psapi.h>
@@ -89,6 +92,44 @@ bool process_memory(PROCESS_MEMORY_COUNTERS_EX &counters) {
 	return K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters),
 				   sizeof(counters)) != FALSE;
 }
+
+/// The bytes allocated in `heap`, or below zero where `summary` (kernel32's HeapSummary) gives none.
+std::int64_t allocated_bytes(decltype(&HeapSummary) summary, HANDLE heap) {
+	HEAP_SUMMARY figures{};
+	figures.cb = sizeof(figures);
+	return heap != nullptr && summary(heap, 0, &figures) != FALSE ? static_cast<std::int64_t>(figures.cbAllocated) : -1;
+}
+
+/// The heap of the C runtime msvcrt.dll, which the engine's own builds use, kept loaded while this lives.
+class SystemRuntimeHeap {
+public:
+	SystemRuntimeHeap() {
+		if (GetModuleHandleExW(0, L"msvcrt.dll", &module_) == FALSE) {
+			module_ = nullptr;
+			return;
+		}
+		const FARPROC found = GetProcAddress(module_, "_get_heap_handle");
+		if (found != nullptr) {
+			const auto heap_handle = reinterpret_cast<std::intptr_t(__cdecl *)()>(reinterpret_cast<void *>(found));
+			heap_ = reinterpret_cast<HANDLE>(heap_handle());
+		}
+	}
+	~SystemRuntimeHeap() {
+		if (module_ != nullptr) {
+			FreeLibrary(module_);
+		}
+	}
+	SystemRuntimeHeap(const SystemRuntimeHeap &) = delete;
+	SystemRuntimeHeap &operator=(const SystemRuntimeHeap &) = delete;
+
+	bool is_loaded() const { return module_ != nullptr; }
+	/// Null where the runtime does not name its heap.
+	HANDLE heap() const { return heap_; }
+
+private:
+	HMODULE module_ = nullptr;
+	HANDLE heap_ = nullptr;
+};
 
 /// A system library, loaded from the system folder only, and freed as it goes.
 class SystemLibrary {
@@ -553,6 +594,33 @@ void CounterPlatform::close() {
 std::int64_t private_bytes_now() {
 	PROCESS_MEMORY_COUNTERS_EX counters{};
 	return process_memory(counters) ? static_cast<std::int64_t>(counters.PrivateUsage) : -1;
+}
+
+// Only heaps that live as long as the process are read: its default heap, and the C runtimes'. Windows lists every heap
+// (GetProcessHeaps), but another library may destroy one of its own while it is read, which Windows leaves undefined.
+// Windows 10 before build 20348 has no HeapSummary, so the function is looked up, never linked.
+std::int64_t heap_bytes_now() {
+	const HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+	const FARPROC found = kernel != nullptr ? GetProcAddress(kernel, "HeapSummary") : nullptr;
+	if (found == nullptr) {
+		return -1;
+	}
+	const auto summary = reinterpret_cast<decltype(&HeapSummary)>(reinterpret_cast<void *>(found));
+	const SystemRuntimeHeap runtime;
+	const std::array<HANDLE, 3> heaps{ GetProcessHeap(), reinterpret_cast<HANDLE>(_get_heap_handle()),
+		runtime.is_loaded() ? runtime.heap() : GetProcessHeap() };
+	std::int64_t total = 0;
+	for (auto heap = heaps.begin(); heap != heaps.end(); ++heap) {
+		if (std::find(heaps.begin(), heap, *heap) != heap) {
+			continue; // Two runtimes can share a heap.
+		}
+		const std::int64_t bytes = allocated_bytes(summary, *heap);
+		if (bytes < 0) {
+			return -1;
+		}
+		total += bytes;
+	}
+	return total;
 }
 
 ProcessUse read_process(std::int64_t pid) {

@@ -3,6 +3,8 @@ extends RefCounted
 
 var failures: PackedStringArray = []
 var passed := 0
+## What could not be checked here, each with its group and why: no pass and no failure, and the run names it.
+var not_run: PackedStringArray = []
 ## The group running now, which names its failures.
 var group := ""
 
@@ -11,6 +13,23 @@ var group := ""
 static func frames(tree: SceneTree, count: int) -> void:
 	for frame in count:
 		await tree.process_frame
+
+
+## Waits until the engine `process` ends, and answers whether it did within `seconds`. One that did not is stopped: it
+## may wait for an answer that nobody gives.
+static func child_ended(tree: SceneTree, process: int, seconds: float) -> bool:
+	var limit_msec := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while OS.is_process_running(process):
+		if Time.get_ticks_msec() > limit_msec:
+			OS.kill(process)
+			return false
+		await tree.create_timer(0.05).timeout
+	return true
+
+
+## Whether this system has a count of the heaps' bytes (`GubbinsCounters.heap_bytes_now`): Windows from build 20348.
+static func system_counts_heaps() -> bool:
+	return OS.get_name() == "Windows" and OS.get_version().get_slice(".", 2).to_int() >= 20348
 
 
 ## How many callables are connected to each frame signal: the tree's physics and process frames and the rendering
@@ -33,6 +52,11 @@ static func count_text(count: int) -> String:
 
 func fail(message: String) -> void:
 	failures.append("%s: %s" % [group, message] if not group.is_empty() else message)
+
+
+## Records that `what` was not checked, and why.
+func leave_out(what: String, why: String) -> void:
+	not_run.append("%s: %s (%s)" % [group, what, why])
 
 
 func expect(condition: bool, message: String) -> void:

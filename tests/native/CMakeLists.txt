@@ -19,6 +19,7 @@ add_executable(
     test_bound_by.cpp
     test_capture_export.cpp
     test_capture_record.cpp
+    test_child_engine.cpp
     test_clock_format.cpp
     test_counter_reading.cpp
     test_cpu_share.cpp
@@ -35,6 +36,7 @@ add_executable(
     test_graph_scale.cpp
     test_hardware_class.cpp
     test_headset_wiring.cpp
+    test_heap_bytes.cpp
     test_hitch_detector.cpp
     test_hitch_log.cpp
     test_id_set.cpp
@@ -54,6 +56,7 @@ add_executable(
     test_prompt.cpp
     test_quad_layers.cpp
     test_quad_slots.cpp
+    test_measuring_window.cpp
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
@@ -76,6 +79,8 @@ add_executable(
     test_xr_frames.cpp
     test_xr_headset.cpp
 )
+# The counters' reader of the platform, whose count of the heaps the tests read.
+target_sources(gubbins_native_tests PRIVATE "${PROJECT_SOURCE_DIR}/${GUBBINS_COUNTERS_PLATFORM}")
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
     gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <initializer_list>
 
+#include <godot_cpp/classes/h_flow_container.hpp>
 #include <godot_cpp/classes/margin_container.hpp>
 #include <godot_cpp/classes/panel.hpp>
 #include <godot_cpp/classes/text_server.hpp>
@@ -114,7 +115,7 @@ godot::HBoxContainer *new_line(const godot::String &name) {
 }
 
 /// A badge: a short word on a tinted fill, centred on its line.
-godot::Label *new_badge(const godot::String &name, godot::Control::SizeFlags vertical) {
+godot::Label *new_badge(const godot::String &name, godot::BitField<godot::Control::SizeFlags> vertical) {
 	godot::Label *badge = new_label(name);
 	badge->set_v_size_flags(vertical);
 	badge->set_vertical_alignment(godot::VERTICAL_ALIGNMENT_CENTER);
@@ -561,7 +562,7 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.unit->set_theme_type_variation(GubbinsUiTheme::TYPE_UNIT);
 	figure->add_child(row.unit);
 
-	// Line 2: the state, the metadata on one line, and Copy prompt for an agent at the right edge.
+	// Line 2: the state, and the metadata on one line, with the rule's id first and whole.
 	godot::HBoxContainer *footer = new_line("Footer");
 	body->add_child(footer);
 	row.state = new_badge("State", SIZE_SHRINK_CENTER);
@@ -572,12 +573,17 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.meta->set_h_size_flags(SIZE_EXPAND_FILL);
 	row.meta->set_v_size_flags(SIZE_SHRINK_CENTER);
 	footer->add_child(row.meta);
-	row.copy = add_action(*footer, row.copy_hover, "Copy", HOVER_COPY,
+	// Line 3: the actions at the right edge, the second only while rewrite advice is ready. In a view too narrow for
+	// both, the second goes to a line of its own, so it never widens the row.
+	godot::HFlowContainer *actions = memnew(godot::HFlowContainer);
+	actions->set_name("Actions");
+	actions->set_alignment(godot::FlowContainer::ALIGNMENT_END);
+	actions->set_mouse_filter(MOUSE_FILTER_IGNORE);
+	body->add_child(actions);
+	row.copy = add_action(*actions, row.copy_hover, "Copy", HOVER_COPY,
 			callable_mp(this, &GubbinsFindingsView::on_copy_pressed), index);
-	// Line 3, while rewrite advice is ready: beside the first action it would widen the row past a narrow view.
-	row.rewrite = add_action(*body, row.rewrite_hover, "Rewrite", HOVER_REWRITE,
+	row.rewrite = add_action(*actions, row.rewrite_hover, "Rewrite", HOVER_REWRITE,
 			callable_mp(this, &GubbinsFindingsView::on_rewrite_pressed), index);
-	row.rewrite->set_h_size_flags(SIZE_SHRINK_END);
 	row.rewrite->hide();
 	fit_slot(row);
 	return row;

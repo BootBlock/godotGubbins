@@ -105,7 +105,9 @@ func _run_once(path: String, condition: String) -> Dictionary:
 	for path_left: String in [out, _run_file("log")]:
 		if FileAccess.file_exists(path_left):
 			DirAccess.remove_absolute(path_left)
-	var process := OS.create_process(OS.get_executable_path(), _process_arguments(path, condition, out))
+	var process := GubbinsChildEngine.start(ProjectSettings.globalize_path("res://"), RUN_SCRIPT,
+			["--single-run=" + out, "--benchmark=" + path, "--condition=" + condition], _engine_arguments(condition),
+			_windowed)
 	if process <= 0:
 		_fail("the engine did not start")
 		return {}
@@ -138,11 +140,8 @@ func _log_note() -> String:
 	return ". Its errors are in " + ProjectSettings.globalize_path(path) if FileAccess.file_exists(path) else ""
 
 
-func _process_arguments(path: String, condition: String, out: String) -> PackedStringArray:
-	var arguments: PackedStringArray = ["--quiet", "--log-file", ProjectSettings.globalize_path(_run_file("log")),
-			"--path", ProjectSettings.globalize_path("res://")]
-	if not _windowed:
-		arguments.append("--headless")
+func _engine_arguments(condition: String) -> PackedStringArray:
+	var arguments: PackedStringArray = ["--quiet", "--log-file", ProjectSettings.globalize_path(_run_file("log"))]
 	if _benchmark.fixed_fps > 0:
 		arguments.append_array(["--fixed-fps", str(_benchmark.fixed_fps)])
 	if _benchmark.renderer_passes:
@@ -150,8 +149,6 @@ func _process_arguments(path: String, condition: String, out: String) -> PackedS
 	var found := _benchmark.find_condition(condition)
 	if found != null:
 		arguments.append_array(found.engine_arguments)
-	arguments.append_array(["--script", RUN_SCRIPT, "--", "--single-run=" + out, "--benchmark=" + path,
-			"--condition=" + condition])
 	return arguments
 
 

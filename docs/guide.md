@@ -401,9 +401,10 @@ never part of a bundle.
   **Copy prompt for an agent**, export the evidence bundle in the preview, check the text and the
   redaction counts, and copy it; (5) in a fresh copy of the sample project, give the prompt and the
   bundle to a coding agent with nothing else, and let it change the project; (6) run the main scene
-  again: the fix passes when `CPU-NODES-001` is not raised for the proof horizon (28 seconds) or,
-  raised, resolves and is marked verified, and the coins still spin and bob; (7) record the agent,
-  its model, the change it made, and the figures before and after.
+  again: the fix passes when `CPU-NODES-001` is not raised for the proof horizon (28 diagnose
+  windows, 28 seconds at a steady frame rate) or, raised, resolves and is marked verified, and the
+  coins still spin and bob; (7) record the agent, its model, the change it made, and the figures
+  before and after.
 - A golden prompt for each core rule (`project/tests/check_prompts.gd`, `project/tests/prompts/`): fed
   fixed evidence, the built prompt equals its committed file. Run the checks with
   `-- --update-golden` to write them afresh after a deliberate change, and review the diff.

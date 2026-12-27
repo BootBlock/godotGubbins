@@ -32,6 +32,8 @@ const FRAME_RATE := 60
 ## How long the planted scopes of `Nest` sleep, on the main thread and on a worker.
 const INNER_USEC := 2000
 const WORKER_USEC := 6000
+## A frame longer than the second in which the advisor ranks the scopes.
+const STALL_USEC := 1_100_000
 ## Each setting the module declares and its default.
 var _settings := {
 	"gubbins/advisor/areas": PackedStringArray(["cpu", "physics"]),
@@ -55,11 +57,16 @@ class Draw extends Node:
 		RenderingServer.frame_post_draw.emit()
 
 
-## A scope that is all another scope's time, and one that takes longer on a worker.
+## A scope that is all another scope's time, and one that takes longer on a worker. The first frame that the advisor
+## measures in is a stall, outside every scope.
 class Nest extends Node:
+	var stalled := false
 	var _task := -1
 
 	func _process(_delta: float) -> void:
+		if not stalled and GubbinsProbes.get_shared().is_sampler_on():
+			stalled = true
+			OS.delay_usec(STALL_USEC)
 		_wait()
 		_task = WorkerThreadPool.add_task(_work)
 		GubbinsScope.begin(&"check.advisor_outer")
@@ -440,19 +447,22 @@ func _check_work(checks: Checks, tree: SceneTree) -> void:
 
 
 ## The hot path is the scope that takes the main thread's time itself: neither the one around it, whose time is all its,
-## nor a worker's, which takes longer.
+## nor a worker's, which takes longer. A stall as the advisor begins to measure leaves it no frame of its first second,
+## and the scopes are found all the same.
 func _check_ranking(checks: Checks, tree: SceneTree) -> void:
 	var advisor := GubbinsAdvisor.new()
 	var max_fps_before := Engine.max_fps
 	Engine.max_fps = FRAME_RATE
 	var nest := Nest.new()
 	tree.root.add_child(nest)
+	checks.expect(not GubbinsProbes.get_shared().is_sampler_on(), "nothing measures before the advisor does")
 	var diagnosis := _raised(&"cpu")
 	advisor.watch(diagnosis)
 	var started := Time.get_ticks_usec()
 	while advisor.is_working() and Time.get_ticks_usec() - started < ANSWER_USEC:
 		await tree.process_frame
 	var advice := advisor.advise(diagnosis.get_findings()[0])
+	checks.expect(nest.stalled, "a stall took the first second of the measurement")
 	checks.expect(advice != null and advice.get_hot_path() == "check.advisor_inner",
 			"the hot path is the scope whose own time on the main thread is the most (%s)" %
 			(advice.get_place() if advice != null else advisor.get_reason(diagnosis.get_findings()[0])))

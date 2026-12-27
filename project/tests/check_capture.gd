@@ -33,8 +33,23 @@ const SCOPED_FRAMES := 5
 ## A scope's name that is an absolute path starting with a slash: every export must redact it.
 const PATH_SCOPE := &"/tmp/gubbins-check/scope"
 const HITCHES_SETTING := "gubbins/capture/hitches"
+const HITCH_KEEP_SETTING := "gubbins/capture/hitch_keep"
+const HITCH_SPANS_SETTING := "gubbins/capture/hitch_max_spans"
 ## The planted spike: one frame held this long inside a named scope, far past any headless frame's median.
 const SPIKE_MSEC := 150
+## The frames the spike lasts at least, so it stands out where a busy machine makes every frame long.
+const SPIKE_FRAMES := 4
+## The most samples a graph holds back: a quarter of the 600 it has.
+const MOST_HELD_BACK := 150
+## How often the check looks for the mark over the frames those take, and the pixels between two lines it looks along:
+## less than a graph's height.
+const LOOKS := 5
+const LOOK_STEP := 16
+## The hitches kept while the planted one is looked for, and the spans of each. Every stall of a busy machine is a hitch
+## too, at most one in two frames. So these hold every one from the planted hitch to the last look, and none pushes it
+## out.
+const HITCHES_KEPT := MOST_HELD_BACK
+const HITCH_SPANS := 1024
 const SPIKE_SCOPE := &"check.hitch"
 ## The scene the planted spike's hitch must name as current.
 const HITCH_SCENE := "res://tests/hitch_scene.tscn"
@@ -707,12 +722,16 @@ func _check_hitches_without_boards(checks: Checks, tree: SceneTree) -> void:
 	_free_board(overlay)
 
 
-## One frame held `SPIKE_MSEC` inside a named scope, after the warm-up, with a panel and an overlay open: the recorder
+## One frame held `SPIKE_MSEC` or longer inside a named scope, after the warm-up, with a panel and an overlay open: the recorder
 ## catches it with its context and the panel marks it. A deterministic correctness check, not a timing: it asserts the
 ## hitch is there and what it says, never a figure.
 func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: String) -> void:
 	var recorder := GubbinsHitchRecorder.get_shared()
 	recorder.clear()
+	var keep_before: int = ProjectSettings.get_setting(HITCH_KEEP_SETTING)
+	var spans_before: int = ProjectSettings.get_setting(HITCH_SPANS_SETTING)
+	ProjectSettings.set_setting(HITCH_KEEP_SETTING, HITCHES_KEPT)
+	ProjectSettings.set_setting(HITCH_SPANS_SETTING, HITCH_SPANS)
 	var previous_scene := tree.current_scene
 	var scene := Node.new()
 	scene.scene_file_path = HITCH_SCENE
@@ -728,7 +747,7 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 
 	await tree.process_frame
 	GubbinsScope.begin(SPIKE_SCOPE)
-	OS.delay_msec(SPIKE_MSEC)
+	OS.delay_msec(maxi(SPIKE_MSEC, ceili(SPIKE_FRAMES * 1000.0 / maxf(Engine.get_frames_per_second(), 1.0))))
 	GubbinsScope.end()
 	var planted := func() -> GubbinsHitch:
 		for hitch in recorded:
@@ -759,7 +778,7 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 				hitch.get_post_roll_frames(), "its frames are its pre-roll, its run and its post-roll")
 		checks.expect(["physics", "process", "draw", "wait"].has(hitch.get_largest_part()),
 				"it names its largest part (%s)" % hitch.get_largest_part())
-		_check_hitch_marker(checks, panel)
+		await _check_hitch_marker(checks, tree, panel)
 		await _check_hitch_export(checks, tree, hitch, hitch_trace_out)
 
 	_free_board(panel)
@@ -767,25 +786,37 @@ func _check_planted_hitch(checks: Checks, tree: SceneTree, hitch_trace_out: Stri
 	tree.current_scene = previous_scene
 	scene.free()
 	await Checks.frames(tree, 2)
+	ProjectSettings.set_setting(HITCH_KEEP_SETTING, keep_before)
+	ProjectSettings.set_setting(HITCH_SPANS_SETTING, spans_before)
 	checks.expect(not recorder.is_held(), "the boards closed let the hitch recorder go")
 	checks.expect(not GubbinsScope.is_recording(), "and the recording stops")
 
 
-## The panel's frame graph marks the planted hitch: somewhere over the graph its tooltip names the hitch's scope.
-func _check_hitch_marker(checks: Checks, panel: GubbinsPanelView) -> void:
+## The panel's frame graph marks the planted hitch: somewhere over the graph its tooltip names the hitch's scope. A graph
+## holds back its newest samples, to scroll into them, so where frames are short the mark comes later. So it looks along
+## the way.
+func _check_hitch_marker(checks: Checks, tree: SceneTree, panel: GubbinsPanelView) -> void:
+	var marked := _marks_spike(panel)
+	for look in LOOKS:
+		if marked:
+			break
+		await Checks.frames(tree, ceili(float(MOST_HELD_BACK) / LOOKS))
+		marked = _marks_spike(panel)
+	checks.expect(marked, "the panel's frame graph marks the hitch, its tooltip naming the hitch's top scope (%d hitches kept)"
+			% GubbinsHitchRecorder.get_shared().get_hitches().size())
+
+
+## Whether a tooltip over `panel` names the planted hitch's scope now.
+func _marks_spike(panel: GubbinsPanelView) -> bool:
 	# Worked by hand at a time when every figure is due, so no frame's real length decides whether the graph draws.
 	var now := Time.get_ticks_usec() + LONGEST_DUE_USEC
 	for step in panel.get_row_count():
 		panel.work_at(now + step * STEP_USEC, STEP_USEC)
-	var marked := false
-	for y in range(0, int(panel.size.y), 4):
+	for y in range(0, int(panel.size.y), LOOK_STEP):
 		for x in range(0, int(panel.size.x)):
 			if panel.get_tooltip(Vector2(x, y)).contains(String(SPIKE_SCOPE)):
-				marked = true
-				break
-		if marked:
-			break
-	checks.expect(marked, "the panel's frame graph marks the hitch, its tooltip naming the hitch's top scope")
+				return true
+	return false
 
 
 func _check_hitch_export(checks: Checks, tree: SceneTree, hitch: GubbinsHitch, hitch_trace_out: String) -> void:

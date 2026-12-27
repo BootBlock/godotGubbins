@@ -257,7 +257,9 @@ TEST_CASE("the core pack says what ruled C++ out") {
 	CHECK(lost_reason(rules, small, Target::NATIVE_CPP) == "It takes only 0.20 ms a frame, so a rewrite would not show.");
 	const Verdict native = judge("native_cpp", "foragers.live", { { "hot.ms", 6 }, { "hot.elements", 2000 } });
 	CHECK(target_of(rules, native) == "native_cpp");
-	CHECK(native.lost.empty());
+	// The port that is advised lost to nothing; each of the other four says why it did.
+	CHECK(lost_reason(rules, native, Target::NATIVE_CPP).empty());
+	CHECK(native.lost.size() == 4);
 }
 
 TEST_CASE("with nothing measured no rule holds") {
@@ -267,8 +269,8 @@ TEST_CASE("with nothing measured no rule holds") {
 	CHECK(verdict.strength == Strength::NOT_KNOWN);
 	CHECK(std::isnan(verdict.confidence));
 	CHECK(verdict.steps.empty());
-	CHECK(verdict.lost.size() == 1);
-	CHECK(verdict.lost[0].reason.english() == "Not judged: a figure that it needs is not measured.");
+	CHECK(verdict.lost.size() == 5);
+	CHECK(lost_reason(rules, verdict, Target::NATIVE_CPP) == "Not judged: a figure that it needs is not measured.");
 }
 
 TEST_CASE("nothing is called not worth it that was not read, or not measured") {

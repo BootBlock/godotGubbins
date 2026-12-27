@@ -6,8 +6,12 @@ const Checks := preload("res://tests/checks.gd")
 const DRIVER := "res://addons/gubbins/advisor/read_types.gd"
 const PROJECT := "user://read_types_check"
 const MARK := "MARK autoload static"
+## The longest that the engine may take to answer: the advisor's own limit.
+const LIMIT_SECONDS := 120
 const LOUD := "extends Node\nvar number: int = 3\nstatic func _static_init() -> void:\n\tprint(\"%s\")\n" % MARK
 const HERO := "extends Node3D\nvar points: PackedVector3Array\nfunc work(any) -> void:\n%s\tprint(points, any, Loud.number)\n"
+## A copy that loads the autoload's script, and so runs its `_static_init` once it compiles.
+const PRELOADER := "extends Node\nconst LOUD := preload(\"res://loud.gd\")\n"
 ## Each operand, and the type that the engine must give it: none for one with no sure type.
 const OPERANDS := {
 	"Loud.number": "int",
@@ -18,7 +22,7 @@ const OPERANDS := {
 }
 
 
-func run(checks: Checks, _tree: SceneTree) -> void:
+func run(checks: Checks, tree: SceneTree) -> void:
 	_write("project.godot", "config_version=5\n[application]\nconfig/name=\"read types\"\n[autoload]\nLoud=\"*res://loud.gd\"\n")
 	_write("loud.gd", LOUD)
 	_write("read_types.gd", FileAccess.get_file_as_string(DRIVER))
@@ -29,7 +33,7 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 	_write("hero.gd", HERO % "")
 	var known := "\tvar __gubbins_0: AABB = (1)\n"
 
-	var said := _ask([HERO % (known + lines), HERO % known])
+	var said := await _ask(tree, [HERO % (known + lines), HERO % known])
 	var answers: Variant = JSON.parse_string(FileAccess.get_file_as_string(PROJECT.path_join("ask.json.answers")))
 	checks.expect(answers is Array and answers.size() == 2, "each copy has its answer: %s" % said)
 	if answers is Array and answers.size() == 2:
@@ -42,26 +46,32 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 			else:
 				checks.expect(_says(answers[0], index + 1, type), "%s is of the type %s" % [names[index], type])
 		checks.expect("\n".join(answers[1]).count("specified type") == 1, "a copy's answers are its own")
-	checks.expect(not said.contains(MARK), "no _static_init of an autoload runs for copies that cannot compile")
-	# The mark can appear: a copy with no line that must fail is compiled, and the autoload's script with it.
-	checks.expect(_ask([HERO % ""]).contains(MARK), "the check can hear the autoload's _static_init")
+	checks.expect(not said.contains(MARK), "no _static_init of an autoload that a copy names runs")
+	# A copy that preloads the autoload's script would run it, and the line that must fail is what stops that: the same
+	# copy without the line runs it.
+	said = await _ask(tree, [PRELOADER + "func work() -> void:\n" + known])
+	checks.expect(not said.contains(MARK) and said.contains("Cannot assign a value of type"),
+			"no _static_init of an autoload runs for a copy that cannot compile: %s" % said)
+	said = await _ask(tree, [PRELOADER])
+	checks.expect(said.contains(MARK), "the check can hear the autoload's _static_init: %s" % said)
 
 	for file in ["project.godot", "loud.gd", "read_types.gd", "hero.gd", "ask.json", "ask.json.answers", "ask.log"]:
 		DirAccess.remove_absolute(PROJECT.path_join(file))
 
 
-## Asks the engine about `copies` of the hero in a process of its own, and gives what it printed.
-func _ask(copies: Array) -> String:
+## Asks the engine about `copies` of the hero in a process of its own, and gives what it logged.
+func _ask(tree: SceneTree, copies: Array) -> String:
 	var questions := []
 	for copy: String in copies:
 		questions.append({"path": "res://hero.gd", "copy": copy})
 	_write("ask.json", JSON.stringify(questions))
 	var folder := ProjectSettings.globalize_path(PROJECT)
-	var output := []
-	OS.execute(OS.get_executable_path(), ["--headless", "--path", folder, "--log-file", folder.path_join("ask.log"),
-			"--check-only", "--script", "res://read_types.gd", "--",
-			"--gubbins-read-types=" + folder.path_join("ask.json")], output, true)
-	return "".join(output)
+	var log_file := folder.path_join("ask.log")
+	var process := GubbinsChildEngine.start(folder, "res://read_types.gd",
+			["--gubbins-read-types=" + folder.path_join("ask.json")], ["--log-file", log_file, "--check-only"])
+	if not await Checks.child_ended(tree, process, LIMIT_SECONDS):
+		return "the engine did not end in %d seconds" % LIMIT_SECONDS
+	return FileAccess.get_file_as_string(log_file)
 
 
 func _says(answers: Array, number: int, type: String) -> bool:

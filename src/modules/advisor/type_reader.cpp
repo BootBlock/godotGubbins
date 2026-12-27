@@ -13,6 +13,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
+#include "core/gubbins_child_engine.h"
 #include "core/project_setting.h"
 #include "core/text.h"
 #include "modules/advisor/advisor_settings.h"
@@ -82,10 +83,8 @@ void TypeReader::ask(const std::vector<Question> &questions, std::int64_t now_us
 	}
 	file->store_string(godot::JSON::stringify(written));
 	file->close();
-	const godot::PackedStringArray arguments{ "--headless", "--path",
-		godot::ProjectSettings::get_singleton()->globalize_path("res://"), "--log-file", file_ + godot::String(LOG),
-		"--check-only", "--script", DRIVER, "--", godot::String(OPTION) + file_ };
-	process_ = os->create_process(os->get_executable_path(), arguments);
+	process_ = GubbinsChildEngine::start(godot::ProjectSettings::get_singleton()->globalize_path("res://"), DRIVER,
+			{ godot::String(OPTION) + file_ }, { "--log-file", file_ + godot::String(LOG), "--check-only" });
 	started_ = now_usec;
 	looked_ = now_usec;
 	if (process_ < 0) {

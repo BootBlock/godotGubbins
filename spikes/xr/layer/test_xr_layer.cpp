@@ -16,6 +16,9 @@
 #include "call_times.h"
 
 extern "C" const gubbins::xr_layer::CallTimes *gubbins_xr_layer_times();
+// The SDK declares it only where XR_EXTENSION_PROTOTYPES is set.
+extern "C" XRAPI_ATTR XrResult XRAPI_CALL xrNegotiateLoaderApiLayerInterface(
+		const XrNegotiateLoaderInfo *loader, const char *layer_name, XrNegotiateApiLayerRequest *request);
 
 using gubbins::xr_layer::Call;
 using gubbins::xr_layer::CallRing;
@@ -151,7 +154,7 @@ const CallRing &ring(Call call) {
 } // namespace
 
 TEST_CASE("the layer negotiates with the loader, and only for its own name and version") {
-	XrNegotiateApiLayerRequest request;
+	XrNegotiateApiLayerRequest request{};
 	CHECK(negotiate(request) == XR_SUCCESS);
 	CHECK(request.layerInterfaceVersion == 1);
 	CHECK(request.getInstanceProcAddr != nullptr);
@@ -161,7 +164,7 @@ TEST_CASE("the layer negotiates with the loader, and only for its own name and v
 }
 
 TEST_CASE("an instance that does not start leaves nothing behind") {
-	XrNegotiateApiLayerRequest request;
+	XrNegotiateApiLayerRequest request{};
 	REQUIRE(negotiate(request) == XR_SUCCESS);
 	scripted = {};
 	scripted.create_result = XR_ERROR_API_VERSION_UNSUPPORTED; // what the engine's first try gets from a 1.0 runtime
@@ -174,7 +177,7 @@ TEST_CASE("an instance that does not start leaves nothing behind") {
 }
 
 TEST_CASE("each call is passed on unchanged and timed under its own name") {
-	XrNegotiateApiLayerRequest request;
+	XrNegotiateApiLayerRequest request{};
 	REQUIRE(negotiate(request) == XR_SUCCESS);
 	scripted = {};
 	XrInstance instance = XR_NULL_HANDLE;

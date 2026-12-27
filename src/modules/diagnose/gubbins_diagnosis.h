@@ -69,6 +69,10 @@ public:
 	/// or a test's own time), raising and resolving findings. Does nothing while the module is off.
 	void evaluate(int64_t now_usec);
 
+	/// How many windows it has evaluated since it was last started. A frame longer than a window makes one window of it,
+	/// so on a busy machine there are fewer of them than seconds.
+	int64_t get_window_count() const { return window_count_; }
+
 	/// The standing findings, costliest first.
 	godot::TypedArray<GubbinsFinding> get_findings() const;
 	/// The resolved findings whose verify clause is watched, in their rules' order.
@@ -125,6 +129,7 @@ private:
 	logic::ProbeCount holders_;
 	godot::ObjectID tree_id_;
 	int64_t window_start_usec_ = -1;
+	int64_t window_count_ = 0;
 	/// When an evaluation is due while held: once a diagnose window, primed as it starts.
 	logic::RateClock schedule_{ INTERVAL_USEC };
 	int64_t catalogue_revision_ = -1;

@@ -77,11 +77,16 @@ Where the evidence comes from:
 
 - Figures given for props.turn, not measured by the advisor.
 - A reading of res://advisor/do_less_work/do_less_work.gd, lines 41 to 44, and of the functions of that script that they call, less the cost scopes inside it.
+- Nothing proves that the work can leave the main thread. The proof stops at line 42.
 - The editor's script profiler is not reachable from an editor plugin in Godot 4.8, so this advice does not use it.
 
 ## Why not another rewrite
 
 - C++ in a GDExtension: 90.0 % of its calls that name an object are for one out of sight. Skip those calls first, then measure again.
+- Share the loop among worker threads: Nothing proves that its turns can run in any order, or there are too few of them to share.
+- A compute shader: Nothing proves that its turns can run in any order and that only the drawing gets the result, or there are too few of them.
+- A vertex shader: Nothing proves that each value comes only from the instance's number and from values that all share, or there are too few instances.
+- A fragment shader: Nothing proves that it fills a whole image that is only drawn, each pixel by itself, or the image is too small.
 
 ## What this rewrite costs
 
@@ -125,6 +130,7 @@ Code, scenes and saved data outside this script rely on it. Keep every name, typ
 func add_camera(at: Vector3, target: Vector3) -> Camera3D
 func hold_frame_rate(frames_per_second: int) -> void
 func interpolate_physics(on: bool) -> void
+func cause_each(per_second: float, cause: Callable) -> void
 func budget(figure: StringName, fallback: float) -> float
 ```
 

@@ -95,7 +95,8 @@ TEST_CASE("the flag must be a plain variable of the script") {
 
 TEST_CASE("a parameter with the name of a variable is not the switch") {
 	const auto count = [](const std::string &header) {
-		return log_hooks(read_gdscript(std::string(FLAG) + header + "\tif trace:\n\t\tprint(1)\n")).size();
+		const std::string source = std::string(FLAG) + header + "\tif trace:\n\t\tprint(1)\n";
+		return log_hooks(read_gdscript(source)).size();
 	};
 	CHECK(count("func _process(trace):\n") == 0);
 	CHECK(count("func _process(trace: float) -> void:\n") == 0);

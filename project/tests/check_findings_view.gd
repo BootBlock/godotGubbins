@@ -35,6 +35,9 @@ const ROWS := "Content/Split/List/Rows"
 const NBSP := "\u00a0"
 ## Longer than any eased change of the views (`motion.h`: 250 ms at most), so a change has ended after it.
 const PAST_MOTION := 0.4
+## A view's width with room for both actions of a row on one line, and one without.
+const ROW_WIDTH := 480.0
+const NARROW_WIDTH := 300.0
 
 ## The scripted diagnosis's own clock, ahead of the real one so its windows never run backwards.
 var _now := 0
@@ -145,8 +148,8 @@ static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Cont
 			return view.get_node(box + "Pad/Body/Line/Figure/" + part) as Control
 		"Severity", "Title":
 			return view.get_node(box + "Pad/Body/Line/" + part) as Control
-		"Rewrite":
-			return view.get_node(box + "Pad/Body/" + part) as Control
+		"Copy", "Rewrite":
+			return view.get_node(box + "Pad/Body/Actions/" + part) as Control
 	return view.get_node(box + "Pad/Body/Footer/" + part) as Control
 
 
@@ -423,6 +426,27 @@ static func _advice_list(view: GubbinsFindingsView, list: int) -> String:
 	return lines
 
 
+## The first row of `view`, both of its actions shown: the actions share a line below the rule's id, which is never cut,
+## and in a view too narrow for both each has its own.
+func _check_row_lines(checks: Checks, tree: SceneTree, view: GubbinsFindingsView) -> void:
+	var size_before := view.size
+	var meta := _row_part(view, 0, "Meta") as Label
+	var copy := _row_part(view, 0, "Copy")
+	var rewrite := _row_part(view, 0, "Rewrite")
+	var id_width := meta.get_theme_font("font").get_string_size(_ids(view)[0], HORIZONTAL_ALIGNMENT_LEFT, -1,
+			meta.get_theme_font_size("font_size")).x
+	for width: float in [ROW_WIDTH, NARROW_WIDTH]:
+		view.size.x = width
+		await Checks.frames(tree, 3)
+		checks.expect(meta.size.x >= id_width, "the rule's id is whole in a view %d wide (%d of %d pixels)" %
+				[width, meta.size.x, id_width])
+		checks.expect(copy.global_position.y >= meta.get_global_rect().end.y, "the actions are below it")
+		checks.expect_eq(is_equal_approx(copy.global_position.y, rewrite.global_position.y), width == ROW_WIDTH,
+				"the two actions share a line where there is room, %d wide" % width)
+	view.size = size_before
+	await Checks.frames(tree, 3)
+
+
 func _check_rewrite_advice(checks: Checks, tree: SceneTree) -> void:
 	var source := GubbinsScriptedRewriteSource.new()
 	source.install()
@@ -451,6 +475,7 @@ func _check_rewrite_advice(checks: Checks, tree: SceneTree) -> void:
 	var width := row_box.get_combined_minimum_size().x
 	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
 	checks.expect_eq(row_box.get_combined_minimum_size().x, width, "a second action does not widen the row")
+	await _check_row_lines(checks, tree, view)
 	checks.expect(gpu_action.visible and not script_action.visible,
 			"Copy rewrite prompt is on the row whose advice is ready, and on no other")
 	var host := GubbinsHost.get_installed()

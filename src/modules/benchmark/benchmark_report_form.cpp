@@ -153,7 +153,7 @@ godot::Variant redacted(const godot::Variant &value, GubbinsRedactor &redactor, 
 	const bool text = value.get_type() == godot::Variant::STRING;
 	const godot::String clean = text ? redactor.redact(value) : godot::JSON::stringify(value);
 	// The redactor knows a secret by the name before it.
-	if (!key.is_empty() && !clean.is_empty() && !redactor.redact(key + ": " + clean).ends_with(clean)) {
+	if (!key.is_empty() && !clean.is_empty() && !redactor.redact(key + godot::String(": ") + clean).ends_with(clean)) {
 		return "<token>";
 	}
 	return text ? godot::Variant(clean) : value;

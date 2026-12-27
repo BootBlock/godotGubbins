@@ -18,7 +18,7 @@ const CLEAN := "res://diagnose/clean.tscn"
 const PROOF_BUDGETS := "res://diagnose/proof_budgets.tres"
 
 ## Each proof: its scene, the rules it must fire, and whether it runs headless (its rules read only counts and
-## settings). Every scene runs for the proof horizon (HORIZON_SECONDS), headless or windowed.
+## settings). Every scene runs for the proof horizon (HORIZON_WINDOWS), headless or windowed.
 const PROOFS: Array[Dictionary] = [
 	{"scene": "res://diagnose/script_heavy.tscn", "fires": ["CPU-SCRIPT-001"], "headless": false},
 	{"scene": "res://diagnose/nodes_processing.tscn", "fires": ["CPU-NODES-001"], "headless": true},
@@ -48,14 +48,27 @@ const RENDER_PASSES := {
 ## The scene whose visible and shadow passes both draw, where the render passes are told apart.
 const SHADOWS := "res://diagnose/shadows.tscn"
 
-## The proof horizon: the seconds every proof scene and the clean scene run, headless and windowed, past the last
-## window at which any rule of the core pack can first be raised, so "it fires its rules and nothing else" (and the
+## The proof horizon: the diagnose windows every proof scene and the clean scene run, headless and windowed, past the
+## last window at which any rule of the core pack can first be raised, so "it fires its rules and nothing else" (and the
 ## clean scene's "nothing") covers every rule on every scene. The last is MEM-LEAK-001: its slope over 5 s needs six
 ## windows' values, so it is first known at window 6, and it must then hold for 20 windows (6 to 25), so a cause present
-## from the start raises it at window 25; every other core rule is raised by window 3 (a 3 s sustain window, or a 1 s
-## slope held for 2 s) or, for the two log rules, by window 8, and the census's walk (every 2 s) and "Bound by" (2.5 s) are
-## read well before. Three windows more allow for the scene's start.
-const HORIZON_SECONDS := 28.0
+## from the start raises it at window 25, or 26 where a frame ended window 5 late; every other core rule is raised by
+## window 3 (a 3 s sustain window, or a 1 s slope held for 2 s) or, for the two log rules, by window 8, and the
+## census's walk (every 2 s) and "Bound by" (2.5 s) are read well before. It is counted in windows, not in seconds: a
+## frame longer than a window makes one window of it, so a busy machine has fewer windows than seconds.
+const HORIZON_WINDOWS := 28
+## The most seconds that the horizon may take. A diagnosis past it does not evaluate.
+const HORIZON_LIMIT_SECONDS := 600.0
+
+
+## Waits until `diagnosis`, which is held, has evaluated the proof horizon, and answers whether it did.
+static func watch(tree: SceneTree, diagnosis: GubbinsDiagnosis) -> bool:
+	var started := Time.get_ticks_usec()
+	while diagnosis.get_window_count() < HORIZON_WINDOWS:
+		if Time.get_ticks_usec() - started > HORIZON_LIMIT_SECONDS * 1_000_000.0:
+			return false
+		await tree.process_frame
+	return true
 
 
 ## The rules the proofs fire, headless ones only when `headless`, in the order of PROOFS.

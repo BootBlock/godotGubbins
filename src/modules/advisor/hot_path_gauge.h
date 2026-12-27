@@ -14,6 +14,7 @@
 #include "core/figures/figure_hold.h"
 #include "core/gubbins_host.h"
 #include "modules/advisor/logic/hot_path_metrics.h"
+#include "modules/advisor/logic/measuring_window.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 
 namespace gubbins {
@@ -43,10 +44,14 @@ public:
 	/// How long it ranks the candidates, and how long it measures the costliest: one window of 5 seconds together.
 	static constexpr std::int64_t RANK_USEC = GubbinsDiagnosis::INTERVAL_USEC;
 	static constexpr std::int64_t MEASURE_USEC = 4 * GubbinsDiagnosis::INTERVAL_USEC;
+	/// The least frames each part takes, however long they are: a stall as long as the ranking would leave it no frame
+	/// to read, and every scope would seem never to have run. A game at 10 frames a second or faster takes no longer.
+	static constexpr std::int32_t RANK_FRAMES = 10;
+	static constexpr std::int32_t MEASURE_FRAMES = 20;
 
 	/// Starts measuring `candidates` at `now_usec`; their labels and budgets are `host`'s.
 	void start(std::vector<HotPathCandidate> candidates, const godot::Ref<GubbinsHost> &host, std::int64_t now_usec);
-	/// Goes on measuring; true once it is done, with everything let go and `measured` filled.
+	/// Goes on measuring, called once a frame; true once it is done, with everything let go and `measured` filled.
 	bool tick(std::int64_t now_usec);
 	/// Lets go at once.
 	void stop();
@@ -75,7 +80,7 @@ private:
 	std::optional<Figure> process_time_;
 	std::optional<Figure> physics_time_;
 	std::vector<MeasuredPath> measured_;
-	std::int64_t due_usec_ = 0;
+	advisor::MeasuringWindow window_;
 	bool ranking_ = false;
 };
 

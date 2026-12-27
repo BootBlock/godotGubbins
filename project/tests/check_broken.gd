@@ -44,9 +44,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	diagnosis.acquire()
 	# For the proof horizon, past the last window at which any core rule can first be raised, so "nothing else" covers
 	# every rule: a span to watch, not a timing.
-	var started := Time.get_ticks_usec()
-	while Time.get_ticks_usec() - started < Proofs.HORIZON_SECONDS * 1_000_000.0:
-		await tree.process_frame
+	checks.expect(await Proofs.watch(tree, diagnosis), "the broken scene runs for the whole horizon")
 	checks.expect_eq(fired, PackedStringArray([RULE]), "the broken scene raises its one fault and nothing else")
 
 	if not raised.is_empty():

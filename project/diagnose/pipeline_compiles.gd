@@ -16,11 +16,7 @@ func _ready() -> void:
 	var light := DirectionalLight3D.new()
 	light.rotation = Vector3(-0.7, 0.4, 0.0)
 	add_child(light)
-	var timer := Timer.new()
-	timer.wait_time = 1.0 / PER_SECOND
-	timer.timeout.connect(_show_new)
-	add_child(timer)
-	timer.start()
+	cause_each(PER_SECOND, _show_new)
 
 
 func _show_new() -> void:

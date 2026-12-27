@@ -3,11 +3,12 @@
 // statement parted inside brackets or after a `\`; a block's body on its header's line, or after a `;`, that is not a
 // statement of its own; a typed variable's or a dictionary's `:` that opens a block; a lambda's body inside brackets
 // that is swallowed by the call that holds it, or that swallows what follows; a wrong line number after a long string;
-// and malformed text that throws, never ends or passes as complete.
+// malformed text that throws, never ends or passes as complete; and a source that ends before its tokens are read.
 #include <doctest/doctest.h>
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/logic/gdscript_reader.h"
@@ -43,6 +44,13 @@ std::vector<TokenKind> kinds(const ScriptText &text) {
 	}
 	return out;
 }
+
+template <typename Text>
+concept Readable = requires(Text &&text) { read_gdscript(std::forward<Text>(text)); };
+
+// The tokens view the source, so one that ends with the call is refused.
+static_assert(Readable<const char *> && Readable<std::string_view> && Readable<const std::string &>);
+static_assert(!Readable<std::string>);
 
 } // namespace
 
@@ -141,7 +149,8 @@ TEST_CASE("a type's, a dictionary's and a lambda's colon open no block on their 
 
 TEST_CASE("a block is a lambda's body where the last colon is the lambda's") {
 	const auto lambda = [](std::string_view line) {
-		const ScriptText text = read_gdscript(std::string(line) + "\n\tpass\n");
+		const std::string source = std::string(line) + "\n\tpass\n";
+		const ScriptText text = read_gdscript(source);
 		return opens_lambda(text.tokens, text.statements.at(0));
 	};
 	for (const std::string_view line : { "var run := func(ant: int) -> int:", "if any(func(ant):", "func():", "a = [1, func():",
@@ -227,5 +236,6 @@ TEST_CASE("malformed text is read to its end and is not complete") {
 	}
 	CHECK_FALSE(read_gdscript(bytes).tokens.empty());
 	// Deep nesting takes no stack.
-	CHECK_FALSE(read_gdscript(std::string(100000, '(')).complete);
+	const std::string nested(100000, '(');
+	CHECK_FALSE(read_gdscript(nested).complete);
 }

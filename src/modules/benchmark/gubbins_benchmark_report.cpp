@@ -142,7 +142,7 @@ godot::Ref<GubbinsBenchmarkReport> GubbinsBenchmarkReport::load(const godot::Str
 
 godot::String GubbinsBenchmarkReport::get_baseline_path(const godot::String &name) {
 	return name.is_valid_filename() ?
-			read_setting<godot::String>(BASELINES_SETTING, DEFAULT_BASELINES).path_join(name + BASELINE_EXTENSION) :
+			read_setting<godot::String>(BASELINES_SETTING, DEFAULT_BASELINES).path_join(name + godot::String(BASELINE_EXTENSION)) :
 			godot::String();
 }
 

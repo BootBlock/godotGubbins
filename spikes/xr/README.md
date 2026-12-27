@@ -5,7 +5,7 @@ the suite, and never shipped.
 
 | Question | Experiment | Answer |
 |---|---|---|
-| Can an OpenXR API layer time the frame calls exactly? | `layer/` | Not known yet: the test and the layer have not run. |
+| Can an OpenXR API layer time the frame calls exactly? | `layer/` | Not known yet: the test passes over a scripted next layer, but the layer has not run beside a game. |
 | Can a process of its own read SteamVR's frame timing beside an OpenXR game? | `openvr/probe.cpp` | Not known yet: it needs a headset on SteamVR. |
 | Can the checks run on a runtime with no headset (Monado)? | None yet | Not known yet. |
 

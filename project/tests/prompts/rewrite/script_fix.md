@@ -89,12 +89,17 @@ Where the evidence comes from:
 
 - Figures given for units.nearest, not measured by the advisor.
 - A reading of res://advisor/script_fix/script_fix.gd, lines 33 to 48, and of the functions of that script that they call, less the cost scopes inside it.
+- Nothing proves that the work can leave the main thread. The proof stops at line 37.
 - Not read: position.distance_to (line 42). This script does not show the code that these run. Put a cost scope there to see its time.
 - The editor's script profiler is not reachable from an editor plugin in Godot 4.8, so this advice does not use it.
 
 ## Why not another rewrite
 
 - C++ in a GDExtension: Nothing that was read calls for it, but the hot path calls code that was not read.
+- Share the loop among worker threads: Nothing that was read calls for it, but the hot path calls code that was not read.
+- A compute shader: Nothing that was read calls for it, but the hot path calls code that was not read.
+- A vertex shader: Nothing that was read calls for it, but the hot path calls code that was not read.
+- A fragment shader: Nothing that was read calls for it, but the hot path calls code that was not read.
 
 ## What this rewrite costs
 
@@ -139,6 +144,7 @@ Code, scenes and saved data outside this script rely on it. Keep every name, typ
 func add_camera(at: Vector3, target: Vector3) -> Camera3D
 func hold_frame_rate(frames_per_second: int) -> void
 func interpolate_physics(on: bool) -> void
+func cause_each(per_second: float, cause: Callable) -> void
 func budget(figure: StringName, fallback: float) -> float
 ```
 

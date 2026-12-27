@@ -69,6 +69,8 @@ func _run() -> void:
 				continue
 			checks.group = path.get_file().get_basename()
 			await group.new().run(checks, self)
+	for left_out in checks.not_run:
+		print("NOT RUN: ", left_out)
 	for failure in checks.failures:
 		printerr("FAIL: ", failure)
 	print("%d check(s) failed." % checks.failures.size() if not checks.failures.is_empty() else
