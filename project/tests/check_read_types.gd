@@ -10,7 +10,7 @@ const MARK := "MARK autoload static"
 const LIMIT_SECONDS := 120
 const LOUD := "extends Node\nvar number: int = 3\nstatic func _static_init() -> void:\n\tprint(\"%s\")\n" % MARK
 const HERO := "extends Node3D\nvar points: PackedVector3Array\nfunc work(any) -> void:\n%s\tprint(points, any, Loud.number)\n"
-## A copy that loads the autoload's script, and so runs its `_static_init`.
+## A copy that loads the autoload's script, and so runs its `_static_init` once it compiles.
 const PRELOADER := "extends Node\nconst LOUD := preload(\"res://loud.gd\")\n"
 ## Each operand, and the type that the engine must give it: none for one with no sure type.
 const OPERANDS := {
@@ -46,8 +46,12 @@ func run(checks: Checks, tree: SceneTree) -> void:
 			else:
 				checks.expect(_says(answers[0], index + 1, type), "%s is of the type %s" % [names[index], type])
 		checks.expect("\n".join(answers[1]).count("specified type") == 1, "a copy's answers are its own")
-	checks.expect(not said.contains(MARK), "no _static_init of an autoload runs for copies that cannot compile")
-	# The mark can appear: a copy that preloads the autoload's script runs it.
+	checks.expect(not said.contains(MARK), "no _static_init of an autoload that a copy names runs")
+	# A copy that preloads the autoload's script would run it, and the line that must fail is what stops that: the same
+	# copy without the line runs it.
+	said = await _ask(tree, [PRELOADER + "func work() -> void:\n" + known])
+	checks.expect(not said.contains(MARK) and said.contains("Cannot assign a value of type"),
+			"no _static_init of an autoload runs for a copy that cannot compile: %s" % said)
 	said = await _ask(tree, [PRELOADER])
 	checks.expect(said.contains(MARK), "the check can hear the autoload's _static_init: %s" % said)
 

@@ -1,6 +1,6 @@
 // Pins the count of the bytes the heaps have allocated. The regressions each catches: a small allocation that the count
 // misses (as the private bytes do, which move in steps), or one still counted once freed; the heap of the engine's C
-// runtime left out; a count that fails while other threads allocate; and, on a platform with no such count, a number in
+// runtime left out; a count that fails while other threads allocate; and, on a system with no such count, a number in
 // place of "cannot say".
 #include <doctest/doctest.h>
 
@@ -25,6 +25,23 @@
 #include "modules/counters/platform/counters_platform.h"
 
 using gubbins::counters::heap_bytes_now;
+
+namespace {
+
+/// Whether this system gives the count: Windows from build 20348, and nothing else.
+bool counts_heaps() {
+#ifdef _WIN32
+	return GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "HeapSummary") != nullptr;
+#else
+	return false;
+#endif
+}
+
+} // namespace
+
+TEST_CASE("a system with no count of the heaps says so" * doctest::skip(counts_heaps())) {
+	CHECK(heap_bytes_now() < 0);
+}
 
 #ifdef _WIN32
 
@@ -64,11 +81,13 @@ void check_growth(const Growth &growth) {
 
 } // namespace
 
-TEST_CASE("the count of the heaps moves by what this library allocates and frees") {
+TEST_CASE("the count of the heaps moves by what this library allocates and frees" *
+		doctest::skip(!counts_heaps())) {
 	check_growth(growth_of([] { return ::operator new(BLOCK_BYTES); }, [](void *block) { ::operator delete(block); }));
 }
 
-TEST_CASE("the count of the heaps holds the heap of the engine's C runtime") {
+TEST_CASE("the count of the heaps holds the heap of the engine's C runtime" *
+		doctest::skip(!counts_heaps())) {
 	const HMODULE runtime = LoadLibraryExW(L"msvcrt.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
 	REQUIRE(runtime != nullptr);
 	const auto take = reinterpret_cast<void *(__cdecl *)(std::size_t)>(
@@ -81,7 +100,8 @@ TEST_CASE("the count of the heaps holds the heap of the engine's C runtime") {
 	FreeLibrary(runtime);
 }
 
-TEST_CASE("the heaps are counted while other threads allocate") {
+TEST_CASE("the heaps are counted while other threads allocate" *
+		doctest::skip(!counts_heaps())) {
 	std::atomic<bool> stop{ false };
 	std::vector<std::thread> threads;
 	for (int index = 0; index < 2; ++index) {
@@ -101,12 +121,6 @@ TEST_CASE("the heaps are counted while other threads allocate") {
 		thread.join();
 	}
 	CHECK(least > 0);
-}
-
-#else
-
-TEST_CASE("a platform with no count of the heaps says so") {
-	CHECK(heap_bytes_now() < 0);
 }
 
 #endif

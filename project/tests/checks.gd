@@ -27,6 +27,11 @@ static func child_ended(tree: SceneTree, process: int, seconds: float) -> bool:
 	return true
 
 
+## Whether this system has a count of the heaps' bytes (`GubbinsCounters.heap_bytes_now`): Windows from build 20348.
+static func system_counts_heaps() -> bool:
+	return OS.get_name() == "Windows" and OS.get_version().get_slice(".", 2).to_int() >= 20348
+
+
 ## How many callables are connected to each frame signal: the tree's physics and process frames and the rendering
 ## server's frame pre-draw and post-draw, so a check can prove that a stopped probe or a hidden board left none behind.
 static func frame_connections(tree: SceneTree) -> Array[int]:

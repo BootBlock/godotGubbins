@@ -29,7 +29,8 @@ const SAMPLE_USEC := 16_667
 ## seldom.
 const PLANTED_FRAMES := 120
 const PLANTED_STALL_MSEC := 4000
-const SELDOM_HZ := 5.0
+## A rate whose interval no window lasts, however long its frames are.
+const SELDOM_HZ := 0.001
 ## The soak's length, in two halves: the first may settle once, the second must not grow at all.
 const SOAK_HALF_SECONDS := 30.0
 ## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
@@ -451,7 +452,7 @@ func _check_measures(checks: Checks, tree: SceneTree) -> void:
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	samples = seldom.samples
 	watched = await _watch(tree, PLANTED_FRAMES)
-	checks.expect(seldom.samples > samples and seldom.samples - samples < _fewest_samples(watched),
+	checks.expect(samples > 0 and seldom.samples - samples < _fewest_samples(watched),
 			"a source sampled too seldom is found (%d, %d expected)" % [seldom.samples - samples, _fewest_samples(watched)])
 	_hide_boards(boards, &"measures")
 

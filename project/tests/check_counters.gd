@@ -222,6 +222,7 @@ func _check_processes(checks: Checks) -> void:
 func _check_heap_bytes(checks: Checks) -> void:
 	var before := GubbinsCounters.heap_bytes_now()
 	if before < 0:
+		checks.expect(not Checks.system_counts_heaps(), "the heaps are counted on a system that has the count")
 		checks.leave_out("the bytes the heaps have allocated", "this platform has no count of them")
 		return
 	var block := PackedByteArray()
