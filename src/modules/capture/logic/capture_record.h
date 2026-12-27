@@ -3,8 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
+#include "core/gpu_pass_track.h"
 #include "core/logic/frame_split.h"
 #include "modules/capture/logic/scope_span.h"
 
@@ -24,6 +27,14 @@ struct CapturedFrame {
 struct CapturedSpan {
 	ScopeSpan span;
 	std::uint8_t thread = 0;
+};
+
+/// A frame whose passes the GPU timed: when the render thread began to write it, and its spans' place among the
+/// capture's GPU spans.
+struct CapturedGpuFrame {
+	std::int64_t written_usec = 0;
+	std::uint32_t first_span = 0;
+	std::uint32_t span_count = 0;
 };
 
 /// Why a capture's recording ended.
@@ -50,6 +61,13 @@ public:
 	/// Answers whether the record goes on: false once it has ended, or when this frame filled it (`FRAMES_FULL`, the
 	/// frame kept) or its spans overflowed (`SPANS_FULL`, the frame and its spans not kept).
 	bool add_frame(const logic::FrameParts &parts, const logic::FrameMarks &marks, std::span<const double> counters);
+	/// Sets aside room for the GPU's passes: at most `max_spans` spans of them, apart from the scopes' own.
+	void reserve_gpu();
+	/// Adds the passes of a frame that the render thread began to write at `written_usec`. False, with nothing added,
+	/// once it has ended, or where they do not fit (the frame then counts in `gpu_frames_dropped`): the capture goes on.
+	bool add_gpu_frame(std::int64_t written_usec, std::span<const GpuPassSpan> spans);
+	/// Gives the names that the GPU spans number.
+	void set_gpu_names(std::vector<std::string> names) { gpu_names_ = std::move(names); }
 	/// Ends the record as `why` (nothing where it has ended already); the spans of a frame not closed are not kept.
 	void end(CaptureEnd why);
 	/// Forgets every frame and span and records afresh in the same storage, its most frames and spans unchanged.
@@ -70,6 +88,13 @@ public:
 	std::span<const double> counters_of(std::size_t index) const {
 		return std::span<const double>(counters_).subspan(index * counter_count_, counter_count_);
 	}
+	std::span<const CapturedGpuFrame> gpu_frames() const { return gpu_frames_; }
+	std::span<const GpuPassSpan> gpu_spans() const { return gpu_spans_; }
+	std::span<const GpuPassSpan> gpu_spans_of(const CapturedGpuFrame &frame) const {
+		return std::span<const GpuPassSpan>(gpu_spans_).subspan(frame.first_span, frame.span_count);
+	}
+	const std::vector<std::string> &gpu_names() const { return gpu_names_; }
+	std::uint64_t gpu_frames_dropped() const { return gpu_dropped_; }
 	/// One bit a thread its kept spans ran on (bit 0 the main thread's).
 	std::uint64_t threads() const { return threads_; }
 
@@ -87,6 +112,10 @@ private:
 	std::vector<CapturedFrame> frames_;
 	std::vector<CapturedSpan> spans_;
 	std::vector<double> counters_;
+	std::vector<CapturedGpuFrame> gpu_frames_;
+	std::vector<GpuPassSpan> gpu_spans_;
+	std::vector<std::string> gpu_names_;
+	std::uint64_t gpu_dropped_ = 0;
 	/// Where the frame being recorded's spans start.
 	std::size_t open_frame_spans_ = 0;
 	std::uint64_t threads_ = 0;

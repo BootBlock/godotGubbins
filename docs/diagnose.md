@@ -77,7 +77,8 @@ While Guide runs, a resolved finding whose guidance has a verify clause is watch
 (`finding_verified`; see [guide.md](guide.md)).
 
 Held like a probe (`acquire`, `release`), a diagnosis does no work at all until it is held or after
-its last holder lets go: no frame signal, no probe, no source shown. Held, it holds only what its
+its last holder lets go: no frame signal, no probe, no source shown. There is one exception: after the first hold
+of a log figure, each printed message still costs one call and one check. Held, it holds only what its
 rules' metrics need (the sampler, the render-time probe, the sources it reads). With the Project
 Setting `gubbins/modules/diagnose/enabled` off it cannot be acquired and does nothing.
 
@@ -165,7 +166,9 @@ tighter than `and`: `not a > b` is `not (a > b)`.
 ### Metrics
 
 A metric id is any figure id of the figure catalogue (`GubbinsFigures.get_ids()` lists them; the
-panel and the rules read the one catalogue):
+panel and the rules read the one catalogue). Write an id in quotes where it has a character other than
+letters, digits, `_`, `.` and `/`: `'gpu_renderer_pass.Render Shadows.p95' > 3`. Single and double quotes
+do the same. An id that has one of them goes in the other. The `evidence` list takes ids without quotes.
 
 | Family | Ids | Read as |
 |---|---|---|
@@ -176,6 +179,8 @@ panel and the rules read the one catalogue):
 | Engine counters | `draw_calls`, `primitives`, `objects_drawn`, `objects`, `resources`, `nodes`, `orphan_nodes`, `static_memory`, `video_memory`, `texture_memory`, `buffer_memory`, `streaming_texture_memory`, `physics_3d_active`, `physics_3d_pairs`, `physics_3d_islands`, `physics_2d_active`, `physics_2d_pairs`, `physics_2d_islands`, `navigation_maps`, `navigation_agents`, `navigation_polygons`, `audio_latency` | At the window's end. |
 | Pipeline compilations | `compiles_canvas`, `compiles_mesh`, `compiles_surface`, `compiles_draw`, `compiles_specialisation` | Counts since the game started, at the window's end (`slope` gives a rate). |
 | Machine memory | `machine_in_use`, `machine_available` | In bytes, read once a second on a worker thread. |
+| Counters, while it runs | `counter.process_cpu`, `counter.machine_cpu`, `counter.process_private`, `counter.process_resident`, `counter.gpu_load`, `counter.video_memory_used`, `counter.video_memory_budget`, `counter.video_memory_total` | Read once a second on a worker thread while a rule holds one; unknown where the platform gives none ([counters.md](counters.md)). |
+| GPU passes, while it runs | `gpu_pass.<path>` and `gpu_renderer_pass.<path>`, with `.median`, `.p95`, `.p99`, `.worst` or `.share` | The GPU time of a pass over the last 1,200 frames; unknown where the pass did not run or the renderer has no rendering device ([gpu_passes.md](gpu_passes.md)). |
 | Engine settings | `physics_interpolation` (1 or 0), `physics_ticks`, `max_physics_steps`, `max_fps`, `vsync` (1 or 0), `frame_cap` (ms) | At the window's end. |
 | The census of the tree | `nodes_processing`, `nodes_physics_processing`, `shadow_lights`, `voxel_gi` | The counts of the last whole walk of the tree (below); unmeasured until the first walk ends. |
 | Render passes | `visible_draw_calls`, `visible_primitives`, `shadow_draw_calls`, `shadow_primitives` | The main view's last frame, by pass (`RenderingServer.viewport_get_render_info`), at the window's end. |
@@ -183,9 +188,11 @@ panel and the rules read the one catalogue):
 | "Bound by" | `bound_by.<cause>`: `none`, `capped`, `gpu`, `memory`, `video_memory`, `physics`, `process`, `draw`, `waiting`, `host` | 1 while the last verdict is that cause, else 0; unmeasured before the first verdict. Diagnose's own family (above). |
 | Cost scopes | `scope.<name>`, `scope.<name>.calls` | The scope's time a frame in milliseconds, every thread together, and its calls a frame: each the mean of the last 1,200 frames recorded, at the window's end. Reading one holds the scopes' recording; unmeasured before a frame is recorded. Capture's family ([capture.md](capture.md#scope-and-hitch-figures)). |
 | Hitches | `hitches` | The hitches the hitch recorder recorded in the last 60 seconds, at the window's end; unmeasured while no Redline panel or overlay holds the recorder (reading it holds nothing). Capture's family. |
+| Log messages | `log.per_frame`, `log.per_second` | The messages that the game printed in the last whole second, at the window's end; unmeasured before the first (below). Diagnose's own family. |
+| Idle log functions | `log.idle_hooks` | The `_process` and `_physics_process` functions that only print and that run while their switch is off, counted for each node, from the last whole walk of the tree (below). Unmeasured until the first walk ends. Diagnose's own family. |
 | Budgets | `budget.<figure>`, such as `budget.frame_ms`, `budget.gpu_ms`, `budget.draw_calls` | The host's budget at the tier in force (read again when the host changes), written as the figure it budgets is (`budget.draw_calls` as a count, 2,000). |
 | Your sources | `<source key>/<row>` | A millisecond row is sampled at its rate and meaned over the window; any other row is its last value. |
-| Your custom monitors | the monitor's name, such as `game/enemies` | `Performance.get_custom_monitor` at the window's end (a time monitor in milliseconds). A name with a character outside letters, digits, `_`, `.` and `/` cannot be named in a trigger. |
+| Your custom monitors | the monitor's name, such as `game/enemies` | `Performance.get_custom_monitor` at the window's end (a time monitor in milliseconds). |
 
 **The census of the tree.** No engine monitor counts the nodes that process, so a census walks the
 whole tree, every node with its internal children, once every two seconds (the walk rate, 0.5 Hz),
@@ -204,22 +211,55 @@ walk before), and passes over a node taken out of the tree with its subtree. It 
 
 `GubbinsCensus.walk_now()` takes a whole walk at once, for a tool or a check.
 
+**Log messages.** While a rule or a board reads `log.per_frame` or `log.per_second`, Diagnose hears each message
+that the engine prints, on the thread that prints it, and counts it. Errors, warnings and the output
+of `printerr` do not count: a game must report those. For a sample of the messages, about four in a
+tenth of a second at 30 messages in that time, it also reads which script line printed them. A
+finding that rests on these figures names up to eight of those lines, each with its share of the
+messages of the last 10 to 20 seconds (`GubbinsFinding.get_places()`). The share is an estimate.
+Diagnose adds its logger to the engine when the first reader holds a log figure. The logger then
+stays until the game ends, because the engine cannot safely remove one while another thread prints.
+With no reader, a message costs one call and one check. It does not see files that a script writes
+itself (`FileAccess`), nor a timer or a thread that exists only for a diagnostic.
+
+**Idle log functions.** A check such as `if trace:` in `_process` stops the output, but the engine
+still calls the function on each node. `log.idle_hooks` counts those calls. While a rule or a board
+reads it, Diagnose walks the tree once every five seconds. A walk visits at most 512 nodes a frame.
+Diagnose looks only at the nodes that process, and only at GDScript. It reads the source of each of
+their scripts once, and again only when the source changes. In a frame that reads a script, each 64
+characters of the source count as one node. To compare a source with the one read before, 1,024
+characters count as one. One long script is still read whole in one frame.
+
+A function counts only where its source proves that it does nothing now:
+
+- It has one check, `if trace:` around the calls that print, or `if not trace: return` before them.
+- Everything else in it is `print`, `print_rich`, `print_verbose` or another function that prints.
+  `push_error`, `push_warning` and `printerr` are not diagnostics.
+- The switch is a variable of the same script, with no `set` and no `get`, so reading it runs no code.
+- The switch now has the value with which the function prints nothing.
+
+All other functions are left out, also one that asks an autoload or a constant for its switch. The
+figure is thus a lowest count. A finding that rests on it names up to eight functions, each with its
+script line, its switch and its number of nodes. Where no script has its source, as in an exported
+game, the figure is unmeasured.
+
 **The main view's settings.** `sdfgi`, `volumetric_fog` and `ssil` read the environment the main
 view draws with: its current camera's own environment, else its world's, else the world's fallback;
 a view with none (a 2D game) reads 0. `render_pixels` is the main view's size scaled by its 3D
 resolution scale, in each direction. `gpu_integrated` is 1 where the graphics adapter says it is
 integrated, 0 where it is discrete, virtual or the processor, and unmeasured where it says neither
-(as headless). The engine gives no reading of the video memory's size, so no metric tells a small
-card from a large one; the platform counters (a later version) will.
+(as headless). The engine gives no reading of the video memory's size; Counters'
+`counter.video_memory_total` gives the adapter's, where the platform does, to tell a small card from
+a large one.
 
 ## The core pack
 
-The shipped core pack, `addons/gubbins/rules/core/`, covers the ten most common performance
+The shipped core pack, `addons/gubbins/rules/core/`, covers the twelve most common performance
 problems. Each rule's time thresholds are the host's budgets (`budget.<figure>`, the shipped
 `addons/gubbins/budgets/default.tres` aims at 60 frames a second), so a game that sets its own
 budgets sets its own thresholds; a rule whose budget the host does not give stays quiet. Each
 waits for its sustain window before it is raised, so a hitch never raises one: three windows,
-two for `GPU-COMPILE-001` and twenty for the leak rule.
+two for `GPU-COMPILE-001`, five for `CPU-LOG-001`, six for `CPU-LOG-002` and twenty for the leak rule.
 
 | Id | Fires when | Why that threshold | Cost |
 |---|---|---|---|
@@ -233,11 +273,13 @@ two for `GPU-COMPILE-001` and twenty for the leak rule.
 | `PHYS-JITTER-001` | `physics_interpolation == 0`, a body awake or a node physics processing, and the frame cap (`frame_cap`) more than 0.5 ms from the physics step's interval, `for 3s` | Without interpolation a body is drawn where the last physics step left it, so where the frame rate is not the physics rate (uncapped, a different cap or display rate) motion stutters; Godot's documentation recommends interpolation. It cannot see whether the bodies are on screen, nor a cap that is a whole multiple of the physics rate. | 0: it costs no frame time, so it ranks below every finding that does. |
 | `PHYS-COST-001` | `physics.mean > budget.physics_ms for 3s` | The physics steps over their budget, 4 ms by default; past it, a slow step can make the next frame run more steps and fall further behind. | The excess over the budget. |
 | `MEM-LEAK-001` | `slope(orphan_nodes, 5s) > 0.5 or slope(resources, 5s) > 0.5 or slope(objects, 5s) > 10 for 20s` | Godot's documentation names a rising orphan node count a leak. A rise each five seconds held for twenty: a load or a pool filled once is a step, which holds for at most five windows, and a spike for at most three, so neither fires it. It sees leaks of about one node or resource every two seconds or faster (ten objects a second); a slower leak is missed. Critical. | 0: it costs no frame time yet. |
+| `CPU-LOG-001` | `log.per_second > 20 for 5s` | A message a frame at 30 frames a second, or a message a physics step at 30 steps a second, is 30 messages a second: the threshold is two thirds of that. Messages about events come at this rate only in bursts, and the five seconds leave those out. Errors and warnings do not count. | 0: the engine gives no time for a message, so it ranks below every finding with a measured cost. |
+| `CPU-LOG-002` | `log.idle_hooks > 0 for 6s` | A function that only prints and whose switch is off does nothing, so one is one too many. The tree is walked every five seconds, so six windows need two walks that agree. It is a hint (`SEVERITY_INFO`), since a few such calls cost little. | The proxy of `CPU-NODES-001`, assumed and not measured: a microsecond a call. |
 
 Each rule names the guidance that explains it (`guide.cpu.script`, `guide.cpu.nodes_processing`,
 `guide.gpu.pipeline_compiles`, `guide.cpu.draw_calls`, `guide.gpu.shadows`, `guide.gpu.overdraw`,
 `guide.gpu.global_illumination`, `guide.physics.jitter`, `guide.physics.cost`,
-`guide.memory.leaks`), shipped in Guide's core guidance pack ([guide.md](guide.md)).
+`guide.memory.leaks`, `guide.cpu.log`, `guide.cpu.idle_log`), shipped in Guide's core guidance pack ([guide.md](guide.md)).
 
 ### The proofs
 
@@ -246,16 +288,16 @@ model its cause raise it exactly when its sustain window has held, with the cost
 the clean figures keep it quiet; a single window's spike does not raise it; and it resolves once its
 cause goes. Each also has a **real scene** (`project/diagnose/`, listed in `proofs.gd`) that causes
 it, a modest cause, and a clean scene that causes none. Every scene, headless or windowed, runs for
-the same **proof horizon** (`proofs.gd`, `HORIZON_SECONDS`, 28 seconds): past the last window at
+the same **proof horizon** (`proofs.gd`, `HORIZON_WINDOWS`, 28 diagnose windows): past the last window at
 which any core rule can first be raised (the leak rule's, window 25), so a scene that must fire its
 rule and nothing else, or the clean scene that must fire nothing, is watched long enough for every
 rule to show a false fire. A scene whose rule reads a count or a rate is sized from the rule's
-threshold, one whose rule reads a time or the GPU is a chosen cause. Three of the scene proofs run
+threshold, one whose rule reads a time or the GPU is a chosen cause. Five of the scene proofs run
 now, headless, in CI; the other seven are written but **not yet run**: they need a window and a
 real GPU, and run in the deferred measurement block.
 
 - The rules that read only counts and settings (`CPU-NODES-001`, `PHYS-JITTER-001`,
-  `MEM-LEAK-001`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
+  `MEM-LEAK-001`, `CPU-LOG-001`, `CPU-LOG-002`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
   each scene, and the clean scene, runs for the proof horizon and must fire its rule and no other;
   the clean scene none.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part
@@ -276,7 +318,8 @@ real GPU, and run in the deferred measurement block.
 
 ## Its cost
 
-What Diagnose costs a game is **not yet measured** for this version. Unheld it does nothing. Held,
+What Diagnose costs a game is **not yet measured** for this version. Unheld it does nothing, except for the
+one call and one check for each printed message after the first hold of a log figure. Held,
 it runs on the scene tree's process frame, and each frame it reads the clock, checks that its module
 runs and that its rules are current (two flags and a comparison of the catalogue's revision), and
 asks two rate clocks whether they are due. Four times a second it polls the sources its rules read,
@@ -285,4 +328,5 @@ a second it reads every metric and runs each rule's compiled program over the wi
 without allocating. What it holds costs on its own: the sampler, where a rule reads a part of the
 frame, records every frame (four signal hooks); the main view's render-time measurement, where a
 rule reads the GPU, times every frame it draws; and the census, held only while a rule reads one of
-its counts, walks the tree at 0.5 Hz, at most 512 nodes a frame (above).
+its counts, walks the tree at 0.5 Hz, at most 512 nodes a frame (above). The search for idle log
+functions, held only while a rule reads its figure, walks the tree at 0.2 Hz in the same way.

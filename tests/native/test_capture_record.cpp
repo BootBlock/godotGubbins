@@ -128,3 +128,18 @@ TEST_CASE("a restart records afresh in the same storage") {
 	CHECK(record.spans_of(record.frames()[0]).size() == 1);
 	CHECK(record.threads() == 1);
 }
+
+TEST_CASE("the GPU's passes that do not fit are counted, and never end the record") {
+	CaptureRecord record(2, 3, 0);
+	record.reserve_gpu();
+	const std::array<gubbins::GpuPassSpan, 2> spans{ { { 0, 0, 5 }, { 1, 5, 9 } } };
+	CHECK(record.add_gpu_frame(10, spans));
+	CHECK_FALSE(record.add_gpu_frame(20, spans));
+	CHECK(record.gpu_frames_dropped() == 1);
+	REQUIRE(record.gpu_frames().size() == 1);
+	CHECK(record.gpu_spans_of(record.gpu_frames()[0]).size() == 2);
+	CHECK(record.ended() == CaptureEnd::RECORDING);
+	record.end(CaptureEnd::ASKED);
+	CHECK_FALSE(record.add_gpu_frame(30, {}));
+	CHECK(record.gpu_frames_dropped() == 1);
+}

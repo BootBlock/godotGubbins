@@ -14,11 +14,34 @@
 
 namespace gubbins::draw {
 
+namespace {
+
+/// A revision no style has had: every style's revisions come from one count, so a cell never takes one style's for
+/// another's.
+std::uint64_t next_style_revision() {
+	static std::uint64_t last = 0;
+	return ++last;
+}
+
+} // namespace
+
 void TextStyle::set(const godot::Ref<godot::Font> &next_font, std::int32_t next_size) {
 	font = next_font;
 	size = next_size;
-	glyphs.build(font, size);
-	++revision;
+	glyphs.clear();
+	revision = next_style_revision();
+}
+
+void TextStyle::set_figures(const godot::Ref<godot::Font> &next_font, std::int32_t next_size,
+		const godot::Ref<godot::Font> &unit_font, float unit_gap) {
+	font = next_font;
+	size = next_size;
+	glyphs.build(font, unit_font, size, unit_gap);
+	revision = next_style_revision();
+}
+
+float TextStyle::line_height() const {
+	return font.is_valid() ? static_cast<float>(font->get_height(size)) : 0.0f;
 }
 
 float TextStyle::value_width(std::string_view text) const {
@@ -52,12 +75,13 @@ void TextCell::create(GlyphBatch &batch) {
 }
 
 bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t precision, const godot::Color &colour,
-		const TextStyle &style, float right) {
+		const godot::Color &unit_colour, const TextStyle &style, float right) {
 	const std::int64_t key = logic::quantise(value, unit, precision);
 	const bool restyled = !shaped_ || style.revision != style_revision_;
 	if (key == key_ && !restyled) {
-		if (colour != colour_ || right - width_ != x_) {
+		if (colour != colour_ || unit_colour != unit_colour_ || right - width_ != x_) {
 			colour_ = colour;
+			unit_colour_ = unit_colour;
 			x_ = right - width_;
 			redraw();
 		}
@@ -79,6 +103,7 @@ bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t prec
 		shape(godot::String::utf8(written.data(), static_cast<int64_t>(length)), style);
 	}
 	colour_ = colour;
+	unit_colour_ = unit_colour;
 	x_ = right - width_;
 	draw_as(by_glyphs, true, restyled);
 	return true;
@@ -101,6 +126,16 @@ bool TextCell::show_text(const godot::String &text, const godot::Color &colour, 
 		}
 	}
 	return reshape;
+}
+
+void TextCell::set_colour(const godot::Color &colour) {
+	if (colour == colour_) {
+		return;
+	}
+	colour_ = colour;
+	if (shaped_) {
+		redraw();
+	}
 }
 
 void TextCell::move_to(const godot::Vector2 &position) {
@@ -143,11 +178,14 @@ void TextCell::shape(const godot::String &text, const TextStyle &style) {
 void TextCell::place_value(std::string_view text, const TextStyle &style) {
 	placed_.clear();
 	float pen = 0.0f;
+	// Everything after the separator is the unit ("ms" of "16.67 ms").
+	bool unit = false;
 	for (const char character : text) {
+		unit = unit || character == UNIT_SEPARATOR;
 		const GlyphImage &glyph = style.glyphs.glyph(character);
 		if (glyph.texture.is_valid()) {
 			const godot::Vector2 at(pen + glyph.offset.x, style.glyphs.ascent() + glyph.offset.y);
-			placed_.push_back(Placed{ glyph.texture, 0, at, glyph.size, glyph.source, glyph.coloured });
+			placed_.push_back(Placed{ glyph.texture, 0, at, glyph.size, glyph.source, glyph.coloured, unit });
 		}
 		pen += glyph.advance;
 	}
@@ -181,7 +219,7 @@ bool TextCell::place_line() {
 		for (int64_t time = 0; time < repeat; ++time) {
 			if (image.texture.is_valid()) {
 				placed_.push_back(Placed{ image.texture, 0, pen + offset + image.offset, image.size, image.source,
-						image.coloured });
+						image.coloured, false });
 			}
 			pen.x += advance;
 		}
@@ -272,6 +310,7 @@ void TextCell::redraw() {
 	GlyphBatch &batch = *reservation_.batch;
 	// A colour glyph keeps its own colours and takes the text's alpha, as the text server draws it.
 	const std::array<float, 4> tint{ colour_.r, colour_.g, colour_.b, colour_.a };
+	const std::array<float, 4> unit_tint{ unit_colour_.r, unit_colour_.g, unit_colour_.b, unit_colour_.a };
 	const std::array<float, 4> own{ 1.0f, 1.0f, 1.0f, colour_.a };
 	for (const GlyphBatch::Span &span : reservation_.spans) {
 		std::uint32_t slot = 0;
@@ -286,7 +325,7 @@ void TextCell::redraw() {
 			quad.y = position_.y + std::floor(glyph.at.y);
 			quad.width = glyph.size.x;
 			quad.height = glyph.size.y;
-			quad.colour = glyph.coloured ? own : tint;
+			quad.colour = glyph.coloured ? own : (glyph.unit ? unit_tint : tint);
 			quad.source_x = glyph.source.position.x;
 			quad.source_y = glyph.source.position.y;
 			quad.source_width = glyph.source.size.x;

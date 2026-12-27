@@ -15,15 +15,6 @@ namespace gubbins {
 
 namespace {
 
-std::vector<std::string> strings_of(const godot::PackedStringArray &list) {
-	std::vector<std::string> strings;
-	strings.reserve(static_cast<std::size_t>(list.size()));
-	for (const godot::String &item : list) {
-		strings.push_back(utf8_of(item));
-	}
-	return strings;
-}
-
 /// Adds `name` to `names`, unless it is empty or there already.
 void add_name(godot::PackedStringArray &names, const godot::String &name) {
 	if (!name.is_empty() && !names.has(name)) {

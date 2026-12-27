@@ -16,6 +16,7 @@
 #include "core/changed_signal.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_modules.h"
+#include "core/logic/headset_state.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/rule_packs.h"
@@ -51,6 +52,7 @@ void GubbinsDiagnosis::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_held"), &GubbinsDiagnosis::is_held);
 	ClassDB::bind_method(D_METHOD("reload"), &GubbinsDiagnosis::reload);
 	ClassDB::bind_method(D_METHOD("evaluate", "now_usec"), &GubbinsDiagnosis::evaluate);
+	ClassDB::bind_method(D_METHOD("get_window_count"), &GubbinsDiagnosis::get_window_count);
 	ClassDB::bind_method(D_METHOD("get_findings"), &GubbinsDiagnosis::get_findings);
 	ClassDB::bind_method(D_METHOD("get_verifying"), &GubbinsDiagnosis::get_verifying);
 	ClassDB::bind_method(D_METHOD("get_rule_ids"), &GubbinsDiagnosis::get_rule_ids);
@@ -130,6 +132,7 @@ void GubbinsDiagnosis::start() {
 	}
 	const int64_t now = now_usec();
 	window_start_usec_ = now;
+	window_count_ = 0;
 	// Primed at the start, so the first evaluation is due a whole window later.
 	schedule_.reset();
 	schedule_.due(now);
@@ -151,7 +154,10 @@ void GubbinsDiagnosis::on_host_changed() {
 void GubbinsDiagnosis::on_frame() {
 	const int64_t now = now_usec();
 	ensure_loaded();
-	feed().tick(now);
+	if (!logic::headset_unused()) {
+		// No sample taken now is a measure of the game either.
+		feed().tick(now);
+	}
 	if (schedule_.due(now)) {
 		evaluate(now);
 	}
@@ -199,7 +205,7 @@ void GubbinsDiagnosis::reload() {
 		}
 	}
 	problems_ = std::move(collected.problems);
-	const diagnose::RuleOverrides overrides = configured_overrides(problems_);
+	const diagnose::RuleOverrides overrides = configured_overrides(OVERRIDES_SETTING, problems_);
 	std::vector<diagnose::RuleSpec> specs;
 	specs.reserve(collected.rules.size());
 	for (const godot::Ref<GubbinsRule> &rule : collected.rules) {
@@ -294,8 +300,15 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	}
 	MetricFeed &metrics = feed();
 	metrics.read(values_, now);
+	if (logic::headset_unused()) {
+		// What the game does while nobody wears the headset raises nothing and resolves nothing. The read above ends the
+		// metrics' window too, so none of it reaches the first evaluation after.
+		window_start_usec_ = now;
+		return;
+	}
 	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
 	window_start_usec_ = now;
+	++window_count_;
 	// The state changes first, then the signals, so a listener that reloads or lets go finds it whole.
 	std::vector<std::pair<const char *, godot::Ref<GubbinsFinding>>> emitted;
 	for (const diagnose::RuleEvent &event : events) {
@@ -309,7 +322,8 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 				evidence[ids[static_cast<int64_t>(slot)]] = rule.evidence_values[slot];
 			}
 			findings_[event.rule] = GubbinsFinding::raised(string_of(rule.id), resource,
-					static_cast<GubbinsRule::Severity>(rule.severity), rule.cost_ms, evidence, metrics.verdict(), now);
+					static_cast<GubbinsRule::Severity>(rule.severity), rule.cost_ms, evidence, metrics.verdict(),
+					metrics.places(ids), now);
 			// Raised again before its fix was verified: the earlier finding is never verified.
 			verifying_[event.rule].unref();
 			emitted.emplace_back(SIGNAL_RAISED, findings_[event.rule]);

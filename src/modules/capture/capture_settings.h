@@ -14,6 +14,11 @@ inline constexpr int64_t DEFAULT_CAPTURE_MAX_FRAMES = 3'600;
 inline constexpr const char *CAPTURE_MAX_SPANS_SETTING = "gubbins/capture/max_spans";
 inline constexpr int64_t DEFAULT_CAPTURE_MAX_SPANS = 262'144;
 
+/// The Project Setting of whether a capture keeps the GPU's passes too, and its default: reading them costs a call on the
+/// render thread a frame.
+inline constexpr const char *CAPTURE_GPU_PASSES_SETTING = "gubbins/capture/gpu_passes";
+inline constexpr bool DEFAULT_CAPTURE_GPU_PASSES = false;
+
 /// The Project Setting that lets Redline's panel and overlay hold the hitch recorder while they are open, and its
 /// default.
 inline constexpr const char *HITCHES_SETTING = "gubbins/capture/hitches";

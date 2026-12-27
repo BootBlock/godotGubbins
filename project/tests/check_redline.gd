@@ -1,12 +1,18 @@
 ## Redline, the panel and the overlay. The regressions each check catches: a hidden or disabled board that still
 ## processes, holds a probe, polls a source or leaves a frame signal connected (zero work while hidden); a shipped
 ## preset that names a figure no one knows; a board that shapes text when nothing it shows changed; a panel or overlay
-## that allocates while its values hold still, or grows over a minute's soak of changing values; a board that
+## that allocates while its values hold still (in the engine's memory, or natively, in the heaps of the process),
+## or grows over a minute's soak of changing values; a board that
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
 ## row again instead of its glyph batch; a board whose glyph layers pile up as it is restyled (text that keeps a layer
-## of an old font size drawn); a font the batch cannot draw (MSDF) that leaves its rows undrawn; and a panel whose
-## minimum width leaves out its footer, so the footer's label runs into its costs.
+## of an old font size drawn); a font the batch cannot draw (MSDF) that leaves its rows undrawn; a panel whose
+## minimum width leaves out its footer, so the footer's label runs into its costs; a graph that moves only when it
+## is drawn (by every sample since its last draw at once), or whose lag grows by the frames it was hidden; a value
+## within its budget drawn in a colour of its own (every value green), or one past it not in the bad colour; a board
+## that does not ease in as it is shown, keeps a tween running when idle or hidden, or eases a toggle hit twice; and a
+## tab change whose indicator jumps (or slides from anywhere but the tab it leaves), that keeps moving once it landed,
+## that eases a change straight after another, or whose indicator slides under reduced motion.
 ## Run with `-- --redline-off` (and `gubbins/modules/redline/enabled=false` in override.cfg) to check the switched-off
 ## module instead: then every board must do nothing at all.
 extends RefCounted
@@ -17,15 +23,43 @@ const DEFAULT_PINS := "res://addons/gubbins/layouts/default_pins.tres"
 ## Long enough for the engine's own one-off caches (the font's glyph pages) to settle before a window measures.
 const WARM_UP_FRAMES := 120
 const STILL_FRAMES := 600
+## The time between two samples of `TestSource`.
+const SAMPLE_USEC := 16_667
+## The planted faults of `_check_measures`: the frames of a window, the stall, and the rate of a source sampled too
+## seldom.
+const PLANTED_FRAMES := 120
+const PLANTED_STALL_MSEC := 4000
+## A rate whose interval no window lasts, however long its frames are.
+const SELDOM_HZ := 0.001
 ## The soak's length, in two halves: the first may settle once, the second must not grow at all.
 const SOAK_HALF_SECONDS := 30.0
 ## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
 const SOAK_SETTLE_BYTES := 4096
+## What the heaps of the process may grow by in the middle window past the control's. Measured on
+## Windows in 48 groups of windows with no leak (12 idle, 12 of still boards, 24 with memory taken once): 16 at most.
+const HEAP_NOISE_BYTES := 256
+## The smallest leak over a window that the heap check finds, which `_check_heap_measure` plants: one block, which takes
+## 48 bytes more than its size. Measured: 256 bytes were found 12 times of 12, 128 bytes never.
+const SMALLEST_LEAK_BYTES := 256
+## More than any count of bytes.
+const MAX_BYTES := 9_223_372_036_854_775_807
+## Memory taken once, as a cache is filled.
+const TAKEN_ONCE_BYTES := 4_194_304
+## The windows whose middle growth counts: a cache that fills, or memory the engine takes or gives back once, moves one
+## of them. A leak grows every one.
+const HEAP_WINDOWS := 3
+## The frames whose lowest reading counts as the engine's static memory at an end of a watched window. A deferred call
+## holds its memory until the queue runs it (the hitch recorder defers one for each hitch, and a busy machine makes
+## hitches), so one frame's reading may count it; memory that a board keeps is in every reading.
+const MEMORY_FRAMES := 8
 ## The wide source's rows and rate: few dues, many rows each, so a burst would show.
 const WIDE_ROWS := 12
 const WIDE_RATE_HZ := 4.0
-## Long enough for several dues at any frame rate.
-const SPREAD_SECONDS := 1.5
+## The spread check's fixed step: the frames in a due's interval, the dues it steps through, and the frames' time a
+## stalled frame lasts.
+const SPREAD_FRAMES := 10
+const SPREAD_DUES := 3
+const STALL_FRAMES := 4
 ## The sizes a restyle check scales a board to, ending at the size it started at.
 const RESTYLE_SCALES := [1.5, 2.0, 1.25, 1.0]
 ## The footer's label, and a translation of it far wider than any row's label.
@@ -33,6 +67,27 @@ const FOOTER_KEY := &"Panel cost, mean and worst"
 const LONG_FOOTER := "The panel's own cost a frame, its mean and its worst over the last ten seconds"
 ## A footer cost as wide as a slow frame's: the footer shows each cost in milliseconds to three places.
 const FOOTER_COST := "88.888 ms"
+## The frame rate the graph scroll check runs at, so a graph's draws are some frames apart; the frames it watches the
+## scroll over; and the frames it hides the panel for, more than any lag a graph may hold (a quarter of its samples).
+const SCROLL_FPS := 60
+const SCROLL_FRAMES := 60
+const SCROLL_HIDDEN_FRAMES := 240
+## Far longer than any eased change takes: the most a check waits for a board to come to rest.
+const SETTLE_SECONDS := 2.0
+## Longer than a board's retrigger window (150 ms), so the next change eases again.
+const RETRIGGER_SECONDS := 0.25
+## Long enough for a frame figure (read four times a second) to be read and shown.
+const READ_SECONDS := 0.75
+## The frames a board must stay still for once it came to rest.
+const IDLE_FRAMES := 30
+
+
+## A host whose frame budgets are all `budget` milliseconds.
+class BudgetHost extends GubbinsHost:
+	var budget := 1.0
+
+	func _budget(_figure: StringName, _tier: StringName) -> float:
+		return budget
 
 
 ## A host that translates the footer's label to `LONG_FOOTER` and keeps every other key.
@@ -44,6 +99,7 @@ class LongFooterHost extends GubbinsHost:
 ## A source of two rows: constant values, or values that change every sample.
 class TestSource extends GubbinsSource:
 	var changing := false
+	var rate_hz := 60.0
 	var samples := 0
 
 	func _get_rows() -> Array[GubbinsRowSpec]:
@@ -59,13 +115,40 @@ class TestSource extends GubbinsSource:
 		return [first, second]
 
 	func _get_rate_hz() -> float:
-		return 60.0
+		return rate_hz
 
 	func _sample(_now_usec: int) -> PackedFloat64Array:
 		samples += 1
 		if changing:
 			return PackedFloat64Array([float(samples) * 0.37, float(samples * 13)])
 		return PackedFloat64Array([4.25, 1234.0])
+
+
+## Memory that a planted fault takes and keeps: a block of `bytes` in the middle of the first planted window, and again
+## in each `every` frames after it (0 for never).
+class Grower:
+	const FIRST := MEMORY_FRAMES * 2 + PLANTED_FRAMES / 2
+	var bytes := 0
+	var every := 0
+	var frame := 0
+	var taken := 0
+	var kept: Array[PackedByteArray] = []
+
+	func _init(block_bytes: int, every_frames: int) -> void:
+		bytes = block_bytes
+		every = every_frames
+		# At its full size from the start, so that only the blocks it keeps grow the heaps. A window's reads can let a
+		# block more fall in all of them.
+		kept.resize(HEAP_WINDOWS * 2)
+
+	func grow() -> void:
+		var since := frame - FIRST
+		frame += 1
+		if since == 0 or (since > 0 and every > 0 and since % every == 0 and taken < kept.size()):
+			var block := PackedByteArray()
+			block.resize(bytes)
+			kept[taken] = block
+			taken += 1
 
 
 ## A source of `WIDE_ROWS` rows, every one changing at each sample, sampled `WIDE_RATE_HZ` times a second.
@@ -102,38 +185,132 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_zero_while_hidden(checks, tree)
 	await _check_shared_source(checks, tree)
 	await _check_still(checks, tree)
+	await _check_measures(checks, tree)
+	await _check_heap_measure(checks, tree)
 	await _check_soak(checks, tree)
-	await _check_spread(checks, tree)
+	_check_spread(checks, tree)
 	await _check_pins(checks, tree)
 	await _check_draw_items(checks, tree)
 	await _check_restyle(checks, tree)
 	await _check_msdf_fallback(checks, tree)
 	await _check_footer_fits(checks, tree)
+	await _check_graph_scroll(checks, tree)
+	await _check_value_colours(checks, tree)
+	await _check_open_motion(checks, tree)
+	await _check_tab_motion(checks, tree)
 
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames
-## it lasted, the first frame (from 1) at which the object count moved (0 when it held), and the change of the object
-## count and of the engine's static memory. The baseline is taken inside this coroutine, after its first wait: a
-## waiting coroutine is itself an object (its GDScriptFunctionState), so a baseline taken by its caller before the call
-## would count it.
+## it lasted, the first frame (from 1) at which the object count moved (0 when it held), the change of the object count
+## and of the engine's static memory, and `paced_usec`, the window's time with no frame counted for more than one
+## sample of `TestSource`. The baseline is taken inside this coroutine, after its first wait: a waiting coroutine is
+## itself an object (its GDScriptFunctionState), so a baseline taken by its caller before the call would count it.
 func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	await tree.process_frame
 	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
 	var memory := OS.get_static_memory_usage()
+	for frame in MEMORY_FRAMES - 1:
+		await tree.process_frame
+		memory = mini(memory, OS.get_static_memory_usage())
 	var started := Time.get_ticks_usec()
 	var moved_at := 0
 	var frames := 0
+	var paced_usec := 0
+	var frame_began := started
 	while frames < count or Time.get_ticks_usec() - started < seconds * 1_000_000.0:
 		await tree.process_frame
 		frames += 1
+		var frame_ended := Time.get_ticks_usec()
+		paced_usec += mini(frame_ended - frame_began, SAMPLE_USEC)
+		frame_began = frame_ended
 		if moved_at == 0 and Performance.get_monitor(Performance.OBJECT_COUNT) != objects:
 			moved_at = frames
+	var objects_now := Performance.get_monitor(Performance.OBJECT_COUNT)
+	var memory_now := OS.get_static_memory_usage()
+	for frame in MEMORY_FRAMES - 1:
+		await tree.process_frame
+		memory_now = mini(memory_now, OS.get_static_memory_usage())
 	return {
 		"frames": frames,
+		"paced_usec": paced_usec,
 		"moved_at": moved_at,
-		"objects": Performance.get_monitor(Performance.OBJECT_COUNT) - objects,
-		"memory": OS.get_static_memory_usage() - memory,
+		"objects": objects_now - objects,
+		"memory": memory_now - memory,
 	}
+
+
+## What the bytes that the heaps of the process have allocated grow by in the middle one of `HEAP_WINDOWS` windows of
+## `count` frames. These windows are its own: what a caller makes between two reads would count.
+func _heap_growth(tree: SceneTree, count: int) -> int:
+	var grown := PackedInt64Array()
+	grown.resize(HEAP_WINDOWS)
+	# A first round of waits, not counted: a coroutine that goes on for the first time keeps memory of its own.
+	await _settled_heap_bytes(tree)
+	await Checks.frames(tree, 1)
+	for window in HEAP_WINDOWS:
+		var before := await _settled_heap_bytes(tree)
+		await Checks.frames(tree, count)
+		grown[window] = await _settled_heap_bytes(tree) - before
+	grown.sort()
+	return grown[HEAP_WINDOWS / 2]
+
+
+## The least the heaps hold over `MEMORY_FRAMES` frames, as `_watch` reads the engine's memory, and for its reason. Each
+## read comes after a wait: the state of every waiting caller is on the heap too, and before the first wait it is not.
+static func _settled_heap_bytes(tree: SceneTree) -> int:
+	var least := MAX_BYTES
+	for frame in MEMORY_FRAMES:
+		await tree.process_frame
+		least = mini(least, GubbinsCounters.heap_bytes_now())
+	return least
+
+
+## Why the heaps cannot be counted here, or empty where they can.
+static func _no_heap_reason() -> String:
+	if not GubbinsModules.is_enabled("counters"):
+		return "Counters does not run"
+	return "" if GubbinsCounters.heap_bytes_now() >= 0 else "this platform has no count of the heaps' bytes"
+
+
+## Waits until none of `boards` eases a change, for at most `SETTLE_SECONDS` of the time that the changes themselves
+## have moved on by. The machine's clock cannot say that: in one long frame it passes the limit before a change moves at
+## all.
+static func _settle(boards: Array, tree: SceneTree) -> void:
+	var moved := 0.0
+	# A change moves on by a frame's step after the frame's start, which is where this wait goes on.
+	var step := 0.0
+	while moved < SETTLE_SECONDS:
+		var moving := false
+		for board: GubbinsBoard in boards:
+			moving = moving or board.is_moving()
+		if not moving:
+			return
+		await tree.process_frame
+		moved += step
+		step = tree.root.get_process_delta_time()
+
+
+## Waits at least `seconds`, a frame at a time.
+static func _wait_seconds(tree: SceneTree, seconds: float) -> void:
+	var started := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - started < seconds * 1_000_000.0:
+		await tree.process_frame
+
+
+## Whether `board` eases nothing over the next `IDLE_FRAMES` frames.
+static func _stays_still(board: GubbinsBoard, tree: SceneTree) -> bool:
+	var still := true
+	for frame in IDLE_FRAMES:
+		await tree.process_frame
+		still = still and not board.is_moving()
+	return still
+
+
+## The fewest samples `TestSource` may have over the `watched` window. It asks for one each `SAMPLE_USEC`: half of that,
+## since a sample waits for the next frame. A frame gives one sample at most, so a long one (a stall of a busy machine)
+## counts for one.
+static func _fewest_samples(watched: Dictionary) -> int:
+	return ceili(watched.paced_usec / float(SAMPLE_USEC) * 0.5)
 
 
 func _check_presets(checks: Checks) -> void:
@@ -214,18 +391,19 @@ func _check_shared_source(checks: Checks, tree: SceneTree) -> void:
 ## writes no more than its footer's own cost (one value a frame), and neither makes an object or allocates.
 func _check_still(checks: Checks, tree: SceneTree) -> void:
 	var source := TestSource.new()
+	var no_heap := _no_heap_reason()
 	var control: Dictionary = await _watch(tree, STILL_FRAMES)
+	var idle := await _heap_growth(tree, STILL_FRAMES) if no_heap.is_empty() else 0
 	var boards := _show_boards(tree, &"still", source)
 	await Checks.frames(tree, WARM_UP_FRAMES)
+	# Their open's tweens end (and the engine frees their steps) before the window opens.
+	await _settle(boards, tree)
 	var writes := _writes_of(boards)
 	var samples := source.samples
-	var started := Time.get_ticks_usec()
 	var watched: Dictionary = await _watch(tree, STILL_FRAMES)
-	var seconds := (Time.get_ticks_usec() - started) / 1_000_000.0
 	for board: GubbinsBoard in boards:
 		checks.expect_eq(board.get_row_count(), 2, "the %s shows the source's two rows" % board.get_class())
-	# The source asks to be sampled 60 times a second: at least half of that over the window, whatever the frame rate.
-	var expected := seconds * 60.0 * 0.5
+	var expected := _fewest_samples(watched)
 	checks.expect(source.samples - samples >= expected, "the source was sampled at its rate while shown (%d, %d expected)"
 			% [source.samples - samples, expected])
 	var texts := _writes_of(boards)
@@ -235,8 +413,71 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(watched.objects, control.objects, "values that hold still make no object (control window: %s; " %
 			control + "the count first moved at frame %d)" % watched.moved_at)
 	if OS.is_debug_build():
-		checks.expect_eq(watched.memory, control.memory, "values that hold still allocate nothing beyond the control")
+		checks.expect(watched.memory <= control.memory, "values that hold still allocate nothing beyond the control "
+				+ "(%d bytes, control %d)" % [watched.memory, control.memory])
+	# The native allocations the engine's memory does not count.
+	if no_heap.is_empty():
+		var grown := await _heap_growth(tree, STILL_FRAMES)
+		checks.expect(grown <= maxi(idle, 0) + HEAP_NOISE_BYTES, "values that hold still grow the heaps no more than the "
+				+ "control (%d bytes in the middle window, control %d)" % [grown, idle])
+	else:
+		checks.leave_out("whether values that hold still leak native memory", no_heap)
 	_hide_boards(boards, &"still")
+
+
+## What `_check_still` measures with, on planted faults: a source sampled too seldom is found, and a stalled frame is
+## not taken for one.
+func _check_measures(checks: Checks, tree: SceneTree) -> void:
+	var source := TestSource.new()
+	var boards := _show_boards(tree, &"measures", source)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var samples := source.samples
+	# In the middle of the window, which opens after `MEMORY_FRAMES` frames.
+	var stalls_at := Engine.get_process_frames() + PLANTED_FRAMES / 2
+	var stall := func() -> void:
+		if Engine.get_process_frames() == stalls_at:
+			OS.delay_msec(PLANTED_STALL_MSEC)
+	tree.process_frame.connect(stall)
+	var began := Time.get_ticks_usec()
+	var watched: Dictionary = await _watch(tree, PLANTED_FRAMES)
+	checks.expect(source.samples - samples >= _fewest_samples(watched), "a stalled frame is no lost sample (%d, %d expected)"
+			% [source.samples - samples, _fewest_samples(watched)])
+	checks.expect(Time.get_ticks_usec() - began - watched.paced_usec > PLANTED_STALL_MSEC * 900, "the stall was in the window")
+	tree.process_frame.disconnect(stall)
+	_hide_boards(boards, &"measures")
+
+	var seldom := TestSource.new()
+	seldom.rate_hz = SELDOM_HZ
+	boards = _show_boards(tree, &"measures", seldom)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	samples = seldom.samples
+	watched = await _watch(tree, PLANTED_FRAMES)
+	checks.expect(samples > 0 and seldom.samples - samples < _fewest_samples(watched),
+			"a source sampled too seldom is found (%d, %d expected)" % [seldom.samples - samples, _fewest_samples(watched)])
+	_hide_boards(boards, &"measures")
+
+
+## What `_check_still` finds native leaks with, on planted faults: the smallest leak it promises is found, and memory
+## taken once is not taken for one.
+func _check_heap_measure(checks: Checks, tree: SceneTree) -> void:
+	var no_heap := _no_heap_reason()
+	if not no_heap.is_empty():
+		checks.leave_out("whether a planted native leak is found", no_heap)
+		return
+	# A leak of one block a window's frames falls in every window, a block taken once in the middle of the first.
+	var leak := Grower.new(SMALLEST_LEAK_BYTES, PLANTED_FRAMES)
+	tree.process_frame.connect(leak.grow)
+	var grown := await _heap_growth(tree, PLANTED_FRAMES)
+	tree.process_frame.disconnect(leak.grow)
+	checks.expect(leak.taken >= HEAP_WINDOWS and grown > HEAP_NOISE_BYTES,
+			"a leak of %d bytes a window is found (%d in the middle one)" % [SMALLEST_LEAK_BYTES, grown])
+
+	var cache := Grower.new(TAKEN_ONCE_BYTES, 0)
+	tree.process_frame.connect(cache.grow)
+	grown = await _heap_growth(tree, PLANTED_FRAMES)
+	tree.process_frame.disconnect(cache.grow)
+	checks.expect(cache.taken == 1 and grown <= HEAP_NOISE_BYTES,
+			"memory taken once is no leak (%d bytes in the middle window)" % grown)
 
 
 ## A panel and an overlay whose values change every sample, for a minute: they write each change, the first half may
@@ -269,36 +510,46 @@ func _check_soak(checks: Checks, tree: SceneTree) -> void:
 	_hide_boards(boards, &"soak")
 
 
+## An overlay of a wide source, worked on a fixed step, so no frame's real length moves the count: each due's rows are
+## spread over the frames of its interval, and every one is written once.
 func _check_spread(checks: Checks, tree: SceneTree) -> void:
 	var source := WideSource.new()
 	GubbinsFigures.register_source(&"wide", source)
 	var overlay := _overlay_of(_wide_ids(&"wide", WIDE_ROWS))
 	tree.root.add_child(overlay)
-	await Checks.frames(tree, WARM_UP_FRAMES)
-	var samples := source.samples
-	var first_writes := overlay.get_text_writes()
-	var writes := first_writes
-	var most := 0
-	var started := Time.get_ticks_usec()
-	var frames := 0
-	while Time.get_ticks_usec() - started < SPREAD_SECONDS * 1_000_000.0:
-		await tree.process_frame
-		frames += 1
-		var now := overlay.get_text_writes()
-		most = maxi(most, now - writes)
-		writes = now
-	var seconds := (Time.get_ticks_usec() - started) / 1_000_000.0
-	var dues := source.samples - samples
-	var frames_a_due := maxf(1.0, floorf(frames / (seconds * WIDE_RATE_HZ)))
-	var share := int(ceilf(WIDE_ROWS / frames_a_due)) + 1
 	checks.expect_eq(overlay.get_row_count(), WIDE_ROWS, "the overlay shows every wide row")
-	if frames_a_due >= 2.0:
-		checks.expect(most <= share and most < WIDE_ROWS, "a due's rows are spread over its frames (%d in one frame, " %
-				most + "at most %d expected at %.0f frames a due)" % [share, frames_a_due])
-	# A due still being spread when the window ends has written only part of its rows, so one due is not counted.
-	var written := writes - first_writes
-	checks.expect(dues > 1 and written >= WIDE_ROWS * (dues - 1), "every row of every due is written (%d texts " %
-			written + "for %d dues of %d rows)" % [dues, WIDE_ROWS])
+	var interval := int(1_000_000.0 / WIDE_RATE_HZ)
+	var step := interval / SPREAD_FRAMES
+	# Later than any due so far by more than an interval, so the first step starts the schedule afresh.
+	var now := Time.get_ticks_usec() + 4 * interval
+	var share := ceili(float(WIDE_ROWS) / SPREAD_FRAMES)
+	for due in SPREAD_DUES:
+		var samples := source.samples
+		var due_writes := overlay.get_text_writes()
+		var most := 0
+		for frame in SPREAD_FRAMES:
+			var writes := overlay.get_text_writes()
+			overlay.work_at(now, step)
+			most = maxi(most, overlay.get_text_writes() - writes)
+			now += step
+		checks.expect_eq(source.samples - samples, 1, "a due samples the wide source once (due %d)" % due)
+		checks.expect_eq(most, share, "a due's rows are spread over its frames, the most in one (due %d)" % due)
+		checks.expect_eq(overlay.get_text_writes() - due_writes, WIDE_ROWS, "every row of a due is written once (due %d)"
+				% due)
+	# A frame that stalls writes the rows of the time it lasted, so the due still ends in time, and never the rest at once.
+	var stalled_writes := overlay.get_text_writes()
+	overlay.work_at(now, step)
+	now += STALL_FRAMES * step
+	var before := overlay.get_text_writes()
+	overlay.work_at(now, STALL_FRAMES * step)
+	var burst := overlay.get_text_writes() - before
+	var bound := ceili(float(WIDE_ROWS * STALL_FRAMES) / SPREAD_FRAMES)
+	checks.expect(burst > share and burst <= bound, "a stalled frame writes the rows of its own time (%d, at most %d)"
+			% [burst, bound])
+	for frame in SPREAD_FRAMES - STALL_FRAMES - 1:
+		now += step
+		overlay.work_at(now, step)
+	checks.expect_eq(overlay.get_text_writes() - stalled_writes, WIDE_ROWS, "a due with a stalled frame ends in time")
 	overlay.free()
 	GubbinsFigures.unregister_source(&"wide")
 
@@ -411,10 +662,12 @@ func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
 	var source := WideSource.new()
 	GubbinsFigures.register_source(&"msdf", source)
 	var overlay := _overlay_of(_wide_ids(&"msdf", 4))
-	# The engine's own font, as MSDF: a copy, so every other board keeps the plain one.
+	# The engine's own font, as MSDF: a copy, so every other board keeps the plain one; for the labels, the headings
+	# and the figures alike.
 	var font: FontFile = ThemeDB.fallback_font.duplicate()
 	font.multichannel_signed_distance_field = true
-	overlay.add_theme_font_override(&"font", font)
+	for role: StringName in [&"font", &"heading_font", &"figure_font"]:
+		overlay.add_theme_font_override(role, font)
 	tree.root.add_child(overlay)
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	var writes := overlay.get_text_writes()
@@ -479,3 +732,143 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	panel.free()
 	overlay.free()
 	GubbinsFigures.unregister_source(&"off")
+
+
+## A shown panel's graphs scroll between their draws: each holds some of its newest samples back and moves into them a
+## frame at a time, not by every sample since its last draw at once. A panel hidden and shown again starts its graphs
+## afresh, so the frames it was hidden do not grow their lag.
+func _check_graph_scroll(checks: Checks, tree: SceneTree) -> void:
+	var max_fps := Engine.max_fps
+	Engine.max_fps = SCROLL_FPS
+	var panel := GubbinsPanelView.new()
+	panel.size = Vector2(420, 1200)
+	tree.root.add_child(panel)
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var scrolls := panel.get_graph_scrolls()
+	checks.expect(scrolls.size() >= 2, "the shown Overview shows a graph")
+	var seen := {}
+	for frame in SCROLL_FRAMES:
+		await tree.process_frame
+		scrolls = panel.get_graph_scrolls()
+		if scrolls.size() >= 2:
+			seen[scrolls[1]] = true
+	var lag := scrolls[0] if scrolls.size() >= 2 else 0
+	checks.expect(lag > 0, "a shown graph holds samples back to scroll into (lag %d)" % lag)
+	checks.expect(seen.size() >= 3, "a shown graph scrolls between its draws (%d scroll steps seen)" % seen.size())
+	panel.visible = false
+	await Checks.frames(tree, SCROLL_HIDDEN_FRAMES)
+	panel.visible = true
+	await Checks.frames(tree, SCROLL_FRAMES)
+	scrolls = panel.get_graph_scrolls()
+	var shown_lag := scrolls[0] if scrolls.size() >= 2 else -1
+	checks.expect(shown_lag >= 0 and shown_lag < SCROLL_HIDDEN_FRAMES / 2, "a graph shown again does not grow its "
+			+ "lag by the frames it was hidden (%d before, %d after)" % [lag, shown_lag])
+
+	# With reduced motion a graph steps once a draw: it holds nothing back and never scrolls.
+	var reduced := GubbinsHost.new()
+	reduced.motion = GubbinsHost.MOTION_REDUCED
+	GubbinsHost.install(reduced)
+	await Checks.frames(tree, SCROLL_FRAMES)
+	scrolls = panel.get_graph_scrolls()
+	checks.expect(scrolls.size() >= 2 and scrolls[0] == 0 and scrolls[1] == 0,
+			"with reduced motion a graph holds no samples back (%s)" % [scrolls])
+	GubbinsHost.install(null)
+	panel.free()
+	Engine.max_fps = max_fps
+
+
+## A value within its budget is drawn in the text colour, as plain news, not in a colour of its own; past its budget,
+## in the bad colour. The budget is the host's, so a host that changes it recolours the value.
+func _check_value_colours(checks: Checks, tree: SceneTree) -> void:
+	var host := BudgetHost.new()
+	host.budget = 1.0e-6
+	GubbinsHost.install(host)
+	var overlay := _overlay_of(PackedStringArray(["frame.mean"]))
+	tree.root.add_child(overlay)
+	await _wait_seconds(tree, READ_SECONDS)
+	checks.expect_eq(overlay.get_value_colour(0), host.colour(&"bad"), "a frame past its budget is drawn in the bad "
+			+ "colour")
+	host.budget = 1.0e9
+	host.notify_changed()
+	await _wait_seconds(tree, READ_SECONDS)
+	checks.expect_eq(overlay.get_value_colour(0), host.colour(&"text"), "a frame well within its budget is drawn in "
+			+ "the text colour, not the good colour")
+	overlay.free()
+	GubbinsHost.install(null)
+
+
+## A board eases in as it is shown and then moves no more; hidden, it stops every tween at once (a hidden board does no
+## work); shown again a moment after it was hidden (a toggle hit twice), it appears with no motion.
+func _check_open_motion(checks: Checks, tree: SceneTree) -> void:
+	var full := GubbinsHost.new()
+	full.motion = GubbinsHost.MOTION_FULL
+	GubbinsHost.install(full)
+	var overlay := _overlay_of(PackedStringArray(["fps"]))
+	tree.root.add_child(overlay)
+	checks.expect(overlay.is_moving(), "an overlay eases in as it is shown")
+	await _settle([overlay], tree)
+	checks.expect(await _stays_still(overlay, tree), "an overlay that has eased in runs no tween while idle")
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	overlay.visible = false
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	overlay.visible = true
+	checks.expect(overlay.is_moving(), "an overlay shown again eases in again")
+	overlay.visible = false
+	checks.expect(not overlay.is_moving(), "an overlay hidden while it eases in stops every tween at once")
+	overlay.visible = true
+	checks.expect(not overlay.is_moving(), "an overlay shown again a moment after it was hidden appears at once")
+	overlay.free()
+	GubbinsHost.install(null)
+
+
+## A tab change slides the indicator from the tab it leaves to the new one and fades the new rows in, then the panel
+## moves no more; a change straight after another lands at once; with reduced motion the indicator jumps.
+func _check_tab_motion(checks: Checks, tree: SceneTree) -> void:
+	var source := TestSource.new()
+	GubbinsFigures.register_source(&"tabs", source)
+	var tabs: Array[GubbinsLayoutTab] = []
+	for title: StringName in [&"First tab", &"Second tab"]:
+		var tab := GubbinsLayoutTab.new()
+		tab.title_key = title
+		tab.items = PackedStringArray(["tabs/first", "tabs/second"])
+		tabs.append(tab)
+	var layout := GubbinsLayout.new()
+	layout.tabs = tabs
+	# Full motion, whatever the system's setting to reduce animation on the machine that runs the check.
+	var full := GubbinsHost.new()
+	full.motion = GubbinsHost.MOTION_FULL
+	GubbinsHost.install(full)
+	var panel := GubbinsPanelView.new()
+	panel.layout = layout
+	panel.size = Vector2(420, 320)
+	tree.root.add_child(panel)
+	await _settle([panel], tree)
+	var first := panel.get_indicator_rect()
+	checks.expect(first.size.x > 0.0, "the selected tab has its indicator")
+
+	panel.current_tab = 1
+	checks.expect(panel.is_moving(), "a tab change eases")
+	checks.expect(panel.get_indicator_rect().is_equal_approx(first), "the indicator starts from the tab it leaves")
+	await _settle([panel], tree)
+	var second := panel.get_indicator_rect()
+	checks.expect(second.position.x > first.position.x, "the indicator ends under the new tab")
+	checks.expect(await _stays_still(panel, tree), "a panel whose tab change has landed runs no tween")
+	checks.expect(panel.get_indicator_rect().is_equal_approx(second), "a landed indicator stays under its tab")
+
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	panel.current_tab = 0
+	panel.current_tab = 1
+	checks.expect(panel.get_indicator_rect().is_equal_approx(second), "a tab change straight after another lands at "
+			+ "once")
+
+	await _settle([panel], tree)
+	await _wait_seconds(tree, RETRIGGER_SECONDS)
+	var reduced := GubbinsHost.new()
+	reduced.motion = GubbinsHost.MOTION_REDUCED
+	GubbinsHost.install(reduced)
+	panel.current_tab = 0
+	checks.expect(panel.get_indicator_rect().is_equal_approx(first), "with reduced motion the indicator jumps to its "
+			+ "tab")
+	GubbinsHost.install(null)
+	panel.free()
+	GubbinsFigures.unregister_source(&"tabs")

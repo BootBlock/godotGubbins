@@ -147,7 +147,7 @@ void GubbinsHitchRecorder::Sink::scope_frame(
 	GubbinsHitchRecorder &owner = *recorder_;
 	// The sampler tells its listeners after it counts the frame, so its count is this frame's number.
 	const capture::HitchLog::Closed closed = owner.log_->add_frame(
-			frame, marks, owner.counters_.read(), totals, owner.sampler_->totals().frames);
+			frame, marks, owner.counters_.read(), totals, owner.sampler_->frame_number(), owner.sampler_->last_measured());
 	if (closed.opened) {
 		owner.scene_of(owner.log_->opened()) = current_scene_path();
 	}

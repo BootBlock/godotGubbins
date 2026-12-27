@@ -160,9 +160,9 @@ TEST_CASE("a scope nested in one of its own name is marked") {
 	const std::vector<ScopeSpan> spans = drained(scopes);
 	REQUIRE(spans.size() == 3);
 	CHECK(spans[0].id == 7);
-	CHECK(spans[0].nested_in_self);
-	CHECK_FALSE(spans[1].nested_in_self);
-	CHECK_FALSE(spans[2].nested_in_self);
+	CHECK(spans[0].nested_in_self());
+	CHECK_FALSE(spans[1].nested_in_self());
+	CHECK_FALSE(spans[2].nested_in_self());
 }
 
 TEST_CASE("a ring's spans cross from their thread to the draining one, each once and in order") {

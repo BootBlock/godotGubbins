@@ -16,8 +16,11 @@ void GubbinsScriptedMetrics::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_values"), &GubbinsScriptedMetrics::get_values);
 	ClassDB::bind_method(D_METHOD("set_verdict", "verdict"), &GubbinsScriptedMetrics::set_verdict);
 	ClassDB::bind_method(D_METHOD("get_verdict"), &GubbinsScriptedMetrics::get_verdict);
+	ClassDB::bind_method(D_METHOD("set_places", "places"), &GubbinsScriptedMetrics::set_places);
+	ClassDB::bind_method(D_METHOD("get_places"), &GubbinsScriptedMetrics::get_places);
 	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::DICTIONARY, "values"), "set_values", "get_values");
 	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::STRING, "verdict"), "set_verdict", "get_verdict");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::PACKED_STRING_ARRAY, "places"), "set_places", "get_places");
 }
 
 void GubbinsScriptedMetrics::set_value(const godot::String &id, double value) {

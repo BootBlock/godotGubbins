@@ -5,7 +5,9 @@
 #include <string_view>
 #include <utility>
 
+#include <godot_cpp/classes/grid_container.hpp>
 #include <godot_cpp/classes/h_box_container.hpp>
+#include <godot_cpp/classes/panel_container.hpp>
 #include <godot_cpp/classes/text_server.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -15,10 +17,13 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 
+#include "core/changed_signal.h"
 #include "core/gubbins_modules.h"
+#include "core/gubbins_ui_theme.h"
 #include "core/logic/redactor.h"
 #include "core/text.h"
 #include "modules/guide/clipboard.h"
+#include "modules/guide/eased_layer.h"
 #include "modules/guide/guide_settings.h"
 
 namespace gubbins {
@@ -45,6 +50,10 @@ constexpr int32_t OPEN_HEIGHT = 600;
 /// The smallest the text may be, so a short prompt still reads as a document.
 constexpr float TEXT_MIN_WIDTH = 560.0f;
 constexpr float TEXT_MIN_HEIGHT = 320.0f;
+/// How large the content starts as the dialog opens, so it grows into place rather than from nothing.
+constexpr float OPEN_SCALE = 0.97f;
+/// The names of the summary's facts, in the order of its lines.
+constexpr std::array<const char *, 3> FACT_NAMES{ "Size", "Redactions", "Cut" };
 
 godot::String count_text(int64_t count) {
 	return value_text(static_cast<double>(count), logic::ValueUnit::COUNT, 0);
@@ -83,7 +92,24 @@ void GubbinsPromptPreview::_notification(int p_what) {
 	}
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED:
+			// A theme the game set and then cleared gives way to the host's again, after the engine has finished
+			// handing the cleared theme down to the children (a theme set now would be undone for them).
+			if (!theming_self_ && host_.is_valid() && is_visible() && !retheme_due_) {
+				retheme_due_ = true;
+				callable_mp(this, &GubbinsPromptPreview::retheme).call_deferred();
+			}
 			apply_text_font();
+			break;
+		case NOTIFICATION_VISIBILITY_CHANGED:
+			// It listens to its host only while it is open.
+			listen_to_changed(host_, callable_mp(this, &GubbinsPromptPreview::on_host_changed), is_visible());
+			if (!is_visible()) {
+				finish_open();
+			}
+			break;
+		case NOTIFICATION_EXIT_TREE:
+			listen_to_changed(host_, callable_mp(this, &GubbinsPromptPreview::on_host_changed), false);
+			finish_open();
 			break;
 		case NOTIFICATION_TRANSLATION_CHANGED:
 			retext();
@@ -99,17 +125,38 @@ void GubbinsPromptPreview::ensure_built() {
 	}
 	// The texts are the host's translations already: the engine must not translate them again.
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-	godot::VBoxContainer *content = memnew(godot::VBoxContainer);
-	add_child(content);
+	content_ = memnew(godot::VBoxContainer);
+	content_->set_name("Content");
+	// It grows into place from its centre as the dialog opens.
+	content_->set_pivot_offset_ratio(godot::Vector2(0.5f, 0.5f));
+	add_child(content_);
+	// The facts of the prompt, grouped on a card: each after its name.
+	godot::PanelContainer *card = memnew(godot::PanelContainer);
+	card->set_name("Summary");
+	card->set_theme_type_variation(GubbinsUiTheme::TYPE_CARD);
+	content_->add_child(card);
+	godot::GridContainer *facts = memnew(godot::GridContainer);
+	facts->set_name("Facts");
+	facts->set_columns(2);
+	card->add_child(facts);
 	size_ = memnew(godot::Label);
 	size_->set_name("Size");
 	redactions_ = memnew(godot::Label);
 	redactions_->set_name("Redactions");
 	cut_ = memnew(godot::Label);
 	cut_->set_name("Cut");
-	for (godot::Label *line : { size_, redactions_, cut_ }) {
-		line->set_autowrap_mode(godot::TextServer::AUTOWRAP_WORD_SMART);
-		content->add_child(line);
+	const std::array<godot::Label *, 3> values{ size_, redactions_, cut_ };
+	for (std::size_t fact = 0; fact < values.size(); ++fact) {
+		godot::Label *name = memnew(godot::Label);
+		name->set_name(godot::String(FACT_NAMES[fact]) + "Name");
+		name->set_theme_type_variation("HeaderSmall");
+		name->set_v_size_flags(godot::Control::SIZE_SHRINK_BEGIN);
+		facts->add_child(name);
+		fact_names_[fact] = name;
+		godot::Label *value = values[fact];
+		value->set_autowrap_mode(godot::TextServer::AUTOWRAP_WORD_SMART);
+		value->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
+		facts->add_child(value);
 	}
 	text_ = memnew(godot::TextEdit);
 	text_->set_name("Text");
@@ -118,9 +165,9 @@ void GubbinsPromptPreview::ensure_built() {
 	text_->set_theme_type_variation(TEXT_VARIATION);
 	text_->set_custom_minimum_size(godot::Vector2(TEXT_MIN_WIDTH, TEXT_MIN_HEIGHT));
 	text_->set_v_size_flags(godot::Control::SIZE_EXPAND_FILL);
-	content->add_child(text_);
+	content_->add_child(text_);
 	godot::HBoxContainer *bundle = memnew(godot::HBoxContainer);
-	content->add_child(bundle);
+	content_->add_child(bundle);
 	export_ = memnew(godot::Button);
 	export_->set_name("Export");
 	export_->connect("pressed", callable_mp(this, &GubbinsPromptPreview::on_export_pressed));
@@ -129,9 +176,45 @@ void GubbinsPromptPreview::ensure_built() {
 	export_status_->set_name("ExportStatus");
 	export_status_->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
 	export_status_->set_autowrap_mode(godot::TextServer::AUTOWRAP_WORD_SMART);
+	export_status_->set_v_size_flags(godot::Control::SIZE_SHRINK_CENTER);
 	bundle->add_child(export_status_);
+	// Copy is the dialog's one primary action.
+	get_ok_button()->set_theme_type_variation(GubbinsUiTheme::TYPE_PRIMARY_BUTTON);
 	connect("confirmed", callable_mp(this, &GubbinsPromptPreview::on_confirmed));
 	apply_text_font();
+}
+
+void GubbinsPromptPreview::set_theme_inherited(bool inherited) {
+	if (inherited == theme_inherited_) {
+		return;
+	}
+	theme_inherited_ = inherited;
+	if (host_.is_valid()) {
+		apply_theme();
+	}
+}
+
+void GubbinsPromptPreview::apply_theme() {
+	theming_self_ = true;
+	if (theme_inherited_) {
+		theme_.withdraw(*this);
+	} else {
+		theme_.apply(*this, *host_.ptr());
+	}
+	theming_self_ = false;
+}
+
+void GubbinsPromptPreview::retheme() {
+	retheme_due_ = false;
+	if (is_visible()) {
+		apply_theme();
+	}
+}
+
+void GubbinsPromptPreview::on_host_changed() {
+	apply_theme();
+	colours_ = host_->role_colours();
+	retext();
 }
 
 void GubbinsPromptPreview::apply_text_font() {
@@ -159,13 +242,56 @@ void GubbinsPromptPreview::open(const godot::Ref<GubbinsEvidence> &evidence, con
 	// A bundle still being written for an earlier finding is no longer this dialog's business.
 	exporting_ = godot::String();
 	export_->set_disabled(false);
-	host_ = GubbinsHost::get_installed();
+	rebind_changed(host_, GubbinsHost::get_installed(), callable_mp(this, &GubbinsPromptPreview::on_host_changed),
+			is_visible());
+	apply_theme();
 	colours_ = host_->role_colours();
 	retext();
 	set_export_status(godot::String(), ROLE_TEXT_MUTED);
 	show_prompt();
 	popup_centered_clamped(godot::Vector2i(OPEN_WIDTH, OPEN_HEIGHT));
-	text_->grab_focus();
+	ease_open();
+	// The keyboard reaches the text at once; its focus ring shows only once the keyboard moves focus.
+	text_->grab_focus(true);
+}
+
+void GubbinsPromptPreview::ease_open() {
+	godot::Control *buttons = godot::Object::cast_to<godot::Control>(get_ok_button()->get_parent());
+	const godot::Color clear(1.0f, 1.0f, 1.0f, 0.0f);
+	const godot::Color opaque(1.0f, 1.0f, 1.0f, 1.0f);
+	// A window of its own is opened by the system, which animates it as it does every window.
+	const bool embedded = is_embedded();
+	const godot::Ref<godot::Tween> fade = embedded ?
+			motion::start(*content_, open_fade_, motion::Kind::OPEN, motion::Channel::FADE) :
+			godot::Ref<godot::Tween>();
+	const double fade_seconds = motion::seconds(motion::Kind::OPEN, motion::Channel::FADE);
+	content_->set_modulate(fade.is_valid() ? clear : opaque);
+	if (fade.is_valid()) {
+		fade->tween_property(content_, godot::NodePath("modulate"), opaque, fade_seconds);
+	}
+	if (buttons != nullptr) {
+		const godot::Ref<godot::Tween> buttons_fade = embedded ?
+				motion::start(*buttons, buttons_fade_, motion::Kind::OPEN, motion::Channel::FADE) :
+				godot::Ref<godot::Tween>();
+		buttons->set_modulate(buttons_fade.is_valid() ? clear : opaque);
+		if (buttons_fade.is_valid()) {
+			buttons_fade->tween_property(buttons, godot::NodePath("modulate"), opaque, fade_seconds);
+		}
+	}
+	const godot::Ref<godot::Tween> grow = embedded ?
+			motion::start(*content_, open_scale_, motion::Kind::OPEN, motion::Channel::MOVE) :
+			godot::Ref<godot::Tween>();
+	content_->set_scale(grow.is_valid() ? godot::Vector2(OPEN_SCALE, OPEN_SCALE) : godot::Vector2(1.0f, 1.0f));
+	if (grow.is_valid()) {
+		grow->tween_property(content_, godot::NodePath("scale"), godot::Vector2(1.0f, 1.0f),
+				motion::seconds(motion::Kind::OPEN, motion::Channel::MOVE));
+	}
+}
+
+void GubbinsPromptPreview::finish_open() {
+	motion::finish(open_fade_);
+	motion::finish(open_scale_);
+	motion::finish(buttons_fade_);
 }
 
 void GubbinsPromptPreview::retext() {
@@ -176,6 +302,10 @@ void GubbinsPromptPreview::retext() {
 	get_ok_button()->set_text(host_->translate("Copy to clipboard"));
 	get_cancel_button()->set_text(host_->translate("Close"));
 	export_->set_text(host_->translate("Export the evidence bundle"));
+	for (std::size_t fact = 0; fact < FACT_NAMES.size(); ++fact) {
+		fact_names_[fact]->set_text(host_->translate(FACT_NAMES[fact]));
+		fact_names_[fact]->add_theme_color_override("font_color", colours_[ROLE_TEXT_MUTED]);
+	}
 	for (godot::Label *line : { size_, redactions_, cut_ }) {
 		line->add_theme_color_override("font_color", colours_[ROLE_TEXT]);
 	}

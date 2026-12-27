@@ -1,0 +1,12 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[resource]
+id = "REWRITE-SCRIPT-ALGORITHM"
+version = 1
+title = &"Use a better algorithm"
+target = 1
+step = 9
+when = "static.nested_same > 0 or hot.scaling >= 1.5"
+confidence = "0.8"
+why = "A loop runs over a list inside a loop over the same list, or the measured times of its calls grow faster than its elements. Use a grid, a sorted list or a dictionary."
+guidance_id = &"guide.advisor.script_fix"

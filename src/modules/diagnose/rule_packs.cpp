@@ -44,9 +44,10 @@ CollectedRules collect_rules(const godot::PackedStringArray &packs) {
 	return collected;
 }
 
-diagnose::RuleOverrides configured_overrides(std::vector<diagnose::LoadProblem> &problems) {
+diagnose::RuleOverrides configured_overrides(
+		const godot::String &setting_name, std::vector<diagnose::LoadProblem> &problems) {
 	diagnose::RuleOverrides overrides;
-	const godot::Dictionary setting = read_setting(OVERRIDES_SETTING, godot::Dictionary());
+	const godot::Dictionary setting = read_setting(setting_name, godot::Dictionary());
 	const godot::Array ids = setting.keys();
 	for (int64_t index = 0; index < ids.size(); ++index) {
 		const std::string id = utf8_of(godot::String(ids[index]));

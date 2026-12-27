@@ -1,0 +1,11 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[resource]
+id = "REWRITE-LESS-VISIBILITY"
+version = 1
+title = &"Skip what is out of sight"
+step = 2
+when = "hot.unseen >= 50"
+confidence = "hot.unseen / 100 - 0.2 * min(1, static.cpu_reads_result)"
+why = "{hot.unseen} of its calls that name an object are for one that is hidden, out of view or gone. Do nothing for them until they are seen again."
+guidance_id = &"guide.advisor.do_less_work"

@@ -9,19 +9,6 @@
 
 namespace gubbins {
 
-namespace {
-
-std::vector<std::string> strings_of(const godot::PackedStringArray &list) {
-	std::vector<std::string> strings;
-	strings.reserve(static_cast<std::size_t>(list.size()));
-	for (const godot::String &item : list) {
-		strings.push_back(utf8_of(item));
-	}
-	return strings;
-}
-
-} // namespace
-
 static_assert(static_cast<int>(diagnose::Severity::INFO) == GubbinsRule::SEVERITY_INFO);
 static_assert(static_cast<int>(diagnose::Severity::WARNING) == GubbinsRule::SEVERITY_WARNING);
 static_assert(static_cast<int>(diagnose::Severity::CRITICAL) == GubbinsRule::SEVERITY_CRITICAL);

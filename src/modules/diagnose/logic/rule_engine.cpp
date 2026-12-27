@@ -15,17 +15,6 @@ constexpr std::array<std::string_view, 3> SEVERITY_NAMES{ "info", "warning", "cr
 
 constexpr double UNMEASURED = std::numeric_limits<double>::quiet_NaN();
 
-/// The last override of `id` in `overrides`, or null.
-const RuleOverride *override_of(const RuleOverrides &overrides, const std::string &id) {
-	const RuleOverride *found = nullptr;
-	for (const auto &[named, value] : overrides) {
-		if (named == id) {
-			found = &value;
-		}
-	}
-	return found;
-}
-
 } // namespace
 
 std::string_view severity_name(Severity severity) {
@@ -53,6 +42,16 @@ std::optional<RuleOverride> RuleOverride::parse(std::string_view text) {
 		return parsed;
 	}
 	return std::nullopt;
+}
+
+const RuleOverride *override_of(const RuleOverrides &overrides, const std::string &id) {
+	const RuleOverride *found = nullptr;
+	for (const auto &[named, value] : overrides) {
+		if (named == id) {
+			found = &value;
+		}
+	}
+	return found;
 }
 
 std::string LoadProblem::message() const {

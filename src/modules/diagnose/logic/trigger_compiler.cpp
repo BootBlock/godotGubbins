@@ -51,6 +51,8 @@ struct Token {
 	/// A number's value, its unit applied.
 	double value = 0.0;
 	Measure measure = Measure::PLAIN;
+	/// Whether an identifier was written in quotes, so it names a metric and never a function.
+	bool quoted = false;
 };
 
 struct Unit {
@@ -118,6 +120,9 @@ public:
 		const char character = text_[at_];
 		if (is_digit(character)) {
 			return number(token, error);
+		}
+		if (character == '\'' || character == '"') {
+			return quoted(token, error);
 		}
 		if (is_identifier_start(character)) {
 			while (at_ < text_.size() && is_identifier_part(text_[at_])) {
@@ -192,6 +197,23 @@ private:
 		return false;
 	}
 
+	/// Reads a metric id written in quotes, which may hold any character but its own quote.
+	bool quoted(Token &token, CompileError &error) {
+		const std::size_t start = at_ + 1;
+		const std::size_t end = text_.find(text_[at_], start);
+		if (end == std::string_view::npos) {
+			return fail(error, token.column, "the quoted metric id has no closing quote");
+		}
+		if (end == start) {
+			return fail(error, token.column, "the quoted metric id is empty");
+		}
+		token.kind = TokenKind::IDENTIFIER;
+		token.quoted = true;
+		token.text = text_.substr(start, end - start);
+		at_ = end + 1;
+		return true;
+	}
+
 	bool number(Token &token, CompileError &error) {
 		const std::size_t start = at_;
 		while (at_ < text_.size() && is_digit(text_[at_])) {
@@ -260,6 +282,7 @@ public:
 			lexer_(text), metrics_(metrics), program_(program), error_(error) {}
 
 	bool parse(ExpressionKind kind) {
+		kind_ = kind;
 		program_ = Program{};
 		if (!advance()) {
 			return false;
@@ -271,7 +294,7 @@ public:
 			return false;
 		}
 		if (current_.kind == TokenKind::FOR) {
-			if (kind != ExpressionKind::TRIGGER) {
+			if (kind_ != ExpressionKind::TRIGGER) {
 				return fail(current_.column, "only a trigger has a 'for' clause");
 			}
 			if (!advance()) {
@@ -435,7 +458,7 @@ private:
 				if (!advance()) {
 					return false;
 				}
-				if (current_.kind == TokenKind::OPEN) {
+				if (current_.kind == TokenKind::OPEN && !token.quoted) {
 					return call(token);
 				}
 				return metric(token);
@@ -473,6 +496,9 @@ private:
 		if (function == nullptr) {
 			return fail(name.column, "unknown function '" + std::string(name.text) + "'; the functions are slope, "
 																					 "min and max");
+		}
+		if (function->code == OpCode::SLOPE && kind_ == ExpressionKind::SNAPSHOT) {
+			return fail(name.column, "a snapshot is one reading, so it has no slope");
 		}
 		if (!advance() || !disjunction()) {
 			return false;
@@ -513,6 +539,7 @@ private:
 	MetricResolver &metrics_;
 	Program &program_;
 	CompileError &error_;
+	ExpressionKind kind_ = ExpressionKind::TRIGGER;
 	Token current_;
 	std::size_t depth_ = 0;
 };

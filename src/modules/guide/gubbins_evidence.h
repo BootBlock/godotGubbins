@@ -46,6 +46,9 @@ public:
 	/// The physical memory's tier ("32 GiB class").
 	void set_memory(const godot::String &memory) { memory_ = memory; }
 	godot::String get_memory() const { return memory_; }
+	/// The headset's runtime, model and refresh rate; empty where no headset was measured.
+	void set_headset(const godot::String &headset) { headset_ = headset; }
+	godot::String get_headset() const { return headset_; }
 	/// The scene the finding was raised in (`res://...`), or empty.
 	void set_scene_path(const godot::String &path) { scene_path_ = path; }
 	godot::String get_scene_path() const { return scene_path_; }
@@ -56,8 +59,13 @@ public:
 	void set_evidence_file(const godot::String &file) { evidence_file_ = file; }
 	godot::String get_evidence_file() const { return evidence_file_; }
 
-	/// Everything it holds as plain data, as a bundle's JSON writes it: an unmeasured value is null.
-	godot::Dictionary to_dictionary() const;
+	/// Everything it holds as plain data, as a bundle's JSON writes it: an unmeasured value is null. A native subclass
+	/// that holds more adds it here, so its bundle holds it too.
+	virtual godot::Dictionary to_dictionary() const;
+
+protected:
+	/// Fills it with `finding` and the running game's facts, as `gather` does: a subclass's own gathering starts here.
+	void gather_facts(const godot::Ref<GubbinsFinding> &finding);
 
 private:
 	godot::Ref<GubbinsFinding> finding_;
@@ -67,6 +75,7 @@ private:
 	godot::String cpu_;
 	godot::String gpu_;
 	godot::String memory_;
+	godot::String headset_;
 	godot::String scene_path_;
 	godot::PackedStringArray node_paths_;
 	godot::String evidence_file_;

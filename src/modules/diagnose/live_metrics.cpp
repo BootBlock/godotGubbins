@@ -5,6 +5,7 @@
 #include "core/gubbins_host.h"
 #include "core/figures/figure_family.h"
 #include "core/gubbins_sampler.h"
+#include "core/text.h"
 #include "modules/diagnose/bound_by_feed.h"
 
 namespace gubbins {
@@ -42,6 +43,23 @@ godot::String LiveMetrics::verdict() const {
 	// The feed's band value is NAN until its first judgement: "Measuring" is no verdict.
 	const double judged = feed->text_band_value(figure);
 	return judged == judged ? feed->text(figure) : godot::String();
+}
+
+godot::PackedStringArray LiveMetrics::places(const godot::PackedStringArray &ids) const {
+	godot::PackedStringArray places;
+	std::vector<const Figure *> named;
+	for (const std::unique_ptr<FigureFeed> &feed : hold_.feeds()) {
+		named.clear();
+		for (const Slot &slot : slots_) {
+			if (slot.figure.family == &feed->family() && ids.has(string_of(slot.id))) {
+				named.push_back(&slot.figure);
+			}
+		}
+		if (!named.empty()) {
+			feed->add_places(named, places, *host_.ptr());
+		}
+	}
+	return places;
 }
 
 std::optional<std::uint32_t> LiveMetrics::resolve(std::string_view id) {

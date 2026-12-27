@@ -4,7 +4,7 @@ A native optimisation suite for Godot 4.8. It measures your game while it runs, 
 the frame rate and why, tells you what to check first and how to fix it, and hands the finding to a
 coding agent as a ready-made prompt, with the evidence to back it.
 
-<!-- Screenshot: Redline's panel, the findings view and the overlay over the sample project's broken scene, in the default theme (docs/images/redline-and-findings.png). -->
+![Redline's panel, the findings view and the overlay over the sample project's broken scene](docs/images/redline-and-findings.png)
 
 > **Status: early development.** Redline, Diagnose, Guide, Capture, Counters, GPU passes, Benchmark
 > and the advisor are built and experimental: their APIs may change before 1.0. XR is in development
@@ -35,7 +35,7 @@ and a hidden board, view or recorder does no work at all.
 | Module | What it gives you | Page |
 |---|---|---|
 | **Redline** | A live performance panel of tabs, figures and graphs, and a compact overlay of the figures you pin. Frame time with spikes against your budget, 1 % and 0.1 % lows, percentiles, engine counters, memory, a table of the GPU passes that take the most time, your own figures and the project's `Performance` custom monitors, and the panel's own cost a frame. Layouts, pins, budgets and palettes are resources. | [docs/redline.md](docs/redline.md) |
-| **Diagnose** | A "Bound by" verdict, and a rules engine whose core rule pack recognises the eleven most common performance problems, ranks the findings by what they cost, and raises and resolves them over sustain windows. | [docs/diagnose.md](docs/diagnose.md) |
+| **Diagnose** | A "Bound by" verdict, and a rules engine whose core rule pack recognises the twelve most common performance problems, ranks the findings by what they cost, and raises and resolves them over sustain windows. | [docs/diagnose.md](docs/diagnose.md) |
 | **Guide** | Guidance for each finding, a findings view, verified fixes, **Copy prompt for an agent** with a preview, a redactor, and an evidence bundle. | [docs/guide.md](docs/guide.md) |
 | **Capture** | Cost scopes for your own code (GDScript, C# and C++), captures of every frame on every thread, a hitch recorder, and export as CSV, JSON and a Chrome trace that opens in Perfetto. | [docs/capture.md](docs/capture.md) |
 | **Counters** | What the engine does not measure: the game's processor use and memory, the whole machine's processor use, the GPU's load, and video memory used, budgeted and in total. A worker thread reads them once a second, and only while a board or a rule needs them. | [docs/counters.md](docs/counters.md) |
@@ -78,7 +78,8 @@ second. The core pack covers:
 - physics jitter without physics interpolation;
 - physics cost;
 - leaks (orphan nodes, objects and resources that keep growing);
-- a log that never stops: messages written many times a second in normal play.
+- a log that never stops: messages written many times a second in normal play;
+- log functions that run while their switch is off: a `_process` that only prints still costs its call.
 
 Each finding states what it costs a frame against your budget, and the findings view lists the
 costliest first.
@@ -90,7 +91,7 @@ trade-offs, links to Godot's own documentation, and how the fix is verified. Aft
 finding resolves, and it is marked **verified** once the problem has stayed away for the rule's
 verify window.
 
-<!-- Screenshot: a finding's guidance in the findings view, in the default theme (docs/images/guidance.png). -->
+![A finding's guidance in the findings view](docs/images/theme-findings.png)
 
 ### 4. Catch hitches as they happen
 
@@ -165,7 +166,7 @@ after) and the definition of done.
 - Where the advisor recommends a change, **Copy rewrite prompt** gives a second prompt for that change
   alone, with the lines of the script that it read and the steps to follow.
 
-<!-- Screenshot: the prompt preview, ready to copy, in the default theme (docs/images/prompt-preview.png). -->
+![The preview of a prompt, ready to copy](docs/images/prompt-preview.png)
 
 From code, the same steps are three calls:
 
@@ -409,7 +410,9 @@ These are not built yet. Each links to its issue, or to the roadmap it belongs t
   records and the trace, so a spike is read against what caused it.
 - **More kinds of diagnostics left on in normal play**
   ([#3](https://github.com/BootBlock/godotGubbins/issues/3)): the core pack finds a log that never
-  stops. Debug overlays and per-frame hooks that run while their output is off are still to come.
+  stops, and log functions that run while their switch is off. Debug overlays are still to come, and so
+  are timers, threads and file writes that only diagnostics need
+  ([#16](https://github.com/BootBlock/godotGubbins/issues/16)).
 - **Measured gains for the advisor** ([#2](https://github.com/BootBlock/godotGubbins/issues/2)), from
   measured pairs of code before and after a rewrite, on each platform.
 - **More for headsets:** texel density ([#6](https://github.com/BootBlock/godotGubbins/issues/6)), the

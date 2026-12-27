@@ -60,23 +60,17 @@ void GubbinsSampler::_bind_methods() {
 	BIND_CONSTANT(WINDOW_FRAMES);
 }
 
+static_assert(static_cast<int>(logic::SampledPart::FRAME) == GubbinsSampler::PART_FRAME);
+static_assert(static_cast<int>(logic::SampledPart::PHYSICS) == GubbinsSampler::PART_PHYSICS);
+static_assert(static_cast<int>(logic::SampledPart::PROCESS) == GubbinsSampler::PART_PROCESS);
+static_assert(static_cast<int>(logic::SampledPart::DRAW) == GubbinsSampler::PART_DRAW);
+static_assert(static_cast<int>(logic::SampledPart::WORK) == GubbinsSampler::PART_WORK);
+static_assert(static_cast<int>(logic::SampledPart::COUNT) == GubbinsSampler::PART_MAX);
+
 GubbinsSampler::GubbinsSampler() = default;
 
 double GubbinsSampler::part_of(const logic::FrameParts &frame, Part part) {
-	switch (part) {
-		case PART_FRAME:
-			return frame.frame_ms;
-		case PART_PHYSICS:
-			return frame.physics_ms;
-		case PART_PROCESS:
-			return frame.process_ms;
-		case PART_DRAW:
-			return frame.draw_ms;
-		case PART_WORK:
-		case PART_MAX:
-			break;
-	}
-	return frame.work_ms;
+	return logic::part_of(frame, static_cast<logic::SampledPart>(part));
 }
 
 GubbinsSampler::~GubbinsSampler() {
@@ -109,7 +103,7 @@ void GubbinsSampler::stop() {
 	server->disconnect(SIGNAL_POST_DRAW, callable_mp(this, &GubbinsSampler::on_post_draw));
 	tree_id_ = godot::ObjectID();
 	running_ = false;
-	split_.reset();
+	frames_.reset_split();
 }
 
 void GubbinsSampler::on_physics() {
@@ -130,29 +124,22 @@ void GubbinsSampler::on_post_draw() {
 
 void GubbinsSampler::mark(Mark kind, int64_t usec) {
 	ERR_FAIL_INDEX(static_cast<int>(kind), 4);
-	if (split_.mark(static_cast<logic::FrameSplit::Mark>(kind), usec)) {
-		record(split_.last());
-		tell_listeners();
-		emit_signal(SIGNAL_FRAME_TIMED);
+	if (!frames_.mark(static_cast<logic::FrameSplit::Mark>(kind), usec)) {
+		return;
 	}
-}
-
-void GubbinsSampler::record(const logic::FrameParts &frame) {
-	for (std::size_t index = 0; index < parts_.size(); ++index) {
-		const float value = static_cast<float>(part_of(frame, static_cast<Part>(index)));
-		parts_[index].history.push(value);
-		parts_[index].rolling.push(value);
-	}
-	for (const AttachedRun &attached : runs_) {
-		attached.run->run().add(static_cast<float>(part_of(frame, attached.part)));
-	}
-	totals_.add(frame);
 	++frames_timed_;
+	if (frames_.last_measured()) {
+		for (const AttachedRun &attached : runs_) {
+			attached.run->run().add(static_cast<float>(part_of(frames_.last(), attached.part)));
+		}
+	}
+	tell_listeners();
+	emit_signal(SIGNAL_FRAME_TIMED);
 }
 
 double GubbinsSampler::get_last(Part part) const {
 	ERR_FAIL_INDEX_V(static_cast<int>(part), PART_MAX, 0.0);
-	return part_of(split_.last(), part);
+	return part_of(frames_.last(), part);
 }
 
 double GubbinsSampler::get_mean(Part part) const {
@@ -204,14 +191,11 @@ void GubbinsSampler::remove_frame_listener(FrameListener *listener) {
 }
 
 void GubbinsSampler::tell_listeners() {
-	listeners_.tell([this](FrameListener &listener) { listener.frame_timed(split_.last(), split_.last_marks()); });
+	listeners_.tell([this](FrameListener &listener) { listener.frame_timed(frames_.last(), frames_.last_marks()); });
 }
 
 void GubbinsSampler::clear() {
-	for (PartFigures &figures : parts_) {
-		figures.history.clear();
-		figures.rolling.clear();
-	}
+	frames_.clear();
 	frames_timed_ = 0;
 }
 

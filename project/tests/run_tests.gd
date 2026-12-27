@@ -1,14 +1,18 @@
 ## Headless checks of the staged addon. Exit code 0 when every check passes, 1 otherwise.
 ## Run: godot --headless --path project --script res://tests/run_tests.gd [-- --expect-stale] [-- --redline-off]
-## [-- --diagnose-off] [-- --guide-off] [-- --capture-off] [-- --trace-out=<path>] [-- --hitch-trace-out=<path>]
-## [-- --update-golden]
+## [-- --diagnose-off] [-- --guide-off] [-- --capture-off] [-- --counters-off] [-- --trace-out=<path>]
+## [-- --advisor-off] [-- --gpu-passes-off] [-- --benchmark-off] [-- --xr-off] [-- --xr-on]
+## [-- --hitch-trace-out=<path>] [-- --update-golden]
 ## With --expect-stale, the library must report itself stale (CI runs it after corrupting the
 ## recorded hashes, to prove the check can fail). With --redline-off, Redline must be switched off (CI runs it with an
 ## override.cfg that turns its module off, to prove a switched-off module does nothing). With --diagnose-off, the same
-## for Diagnose, with --guide-off for Guide, and with --capture-off for Capture. With --trace-out=<path>, the Chrome trace
-## a capture check writes is also copied to <path>, for tools/trace_check.py, and with --hitch-trace-out=<path> the trace of
-## the planted hitch. With --update-golden, the golden prompts (tests/prompts/) are written
-## afresh rather than checked, for their diff to be reviewed.
+## for Diagnose, with --guide-off for Guide, with --capture-off for Capture, with --counters-off for Counters, with
+## --gpu-passes-off for GPU passes, with --benchmark-off for Benchmark, with --xr-off for XR, and with --advisor-off for
+## the advisor. With --xr-on, the project measures a headset (an override.cfg turns gubbins/xr/enabled and
+## xr/openxr/enabled on) and none is there (the engine's own --xr-mode off).
+## With --trace-out=<path>, the Chrome trace a capture check writes is also copied to <path>, for tools/trace_check.py,
+## and with --hitch-trace-out=<path> the trace of the planted hitch. With --update-golden, the golden prompts
+## (tests/prompts/) are written afresh rather than checked, for their diff to be reviewed.
 ##
 ## Each check_*.gd file under res://tests/ is a group: a RefCounted with a run(checks, tree) method,
 ## which may await frames. The groups load only once the library is, since they name its classes.
@@ -22,11 +26,13 @@ const GROUPS := [
 	"res://tests/check_probes.gd",
 	"res://tests/check_machine_memory.gd",
 	"res://tests/check_host.gd",
+	"res://tests/check_ui_theme.gd",
 	"res://tests/check_source.gd",
 	"res://tests/check_redline.gd",
 	"res://tests/check_bound_by.gd",
 	"res://tests/check_diagnose.gd",
 	"res://tests/check_census.gd",
+	"res://tests/check_idle_hooks.gd",
 	"res://tests/check_core_rules.gd",
 	"res://tests/check_diagnose_scenes.gd",
 	"res://tests/check_guide.gd",
@@ -34,6 +40,14 @@ const GROUPS := [
 	"res://tests/check_findings_view.gd",
 	"res://tests/check_broken.gd",
 	"res://tests/check_capture.gd",
+	"res://tests/check_counters.gd",
+	"res://tests/check_gpu_passes.gd",
+	"res://tests/check_benchmark.gd",
+	"res://tests/check_benchmark_script.gd",
+	"res://tests/check_read_types.gd",
+	"res://tests/check_xr.gd",
+	"res://tests/check_advisor.gd",
+	"res://tests/check_advisor_scenes.gd",
 ]
 
 const Checks := preload("res://tests/checks.gd")
@@ -55,6 +69,8 @@ func _run() -> void:
 				continue
 			checks.group = path.get_file().get_basename()
 			await group.new().run(checks, self)
+	for left_out in checks.not_run:
+		print("NOT RUN: ", left_out)
 	for failure in checks.failures:
 		printerr("FAIL: ", failure)
 	print("%d check(s) failed." % checks.failures.size() if not checks.failures.is_empty() else

@@ -140,7 +140,7 @@ std::uint32_t HitchLog::keep_pre_roll(
 }
 
 HitchLog::Closed HitchLog::add_frame(const logic::FrameParts &parts, const logic::FrameMarks &marks,
-		std::span<const double> counters, const ScopeTotals &totals, std::int64_t frame_number) {
+		std::span<const double> counters, const ScopeTotals &totals, std::int64_t frame_number, bool judged) {
 	const std::uint32_t dropped = keep_pre_roll(parts, marks, counters);
 	Closed closed;
 	bool kept_in_open = false;
@@ -155,7 +155,7 @@ HitchLog::Closed HitchLog::add_frame(const logic::FrameParts &parts, const logic
 			closed.recorded = true;
 		}
 	}
-	const bool hitch = detector_.judge(parts);
+	const bool hitch = judged && detector_.judge(parts);
 	if (kept_in_open) {
 		HitchSummary &summary = open_hitch().summary;
 		if (state_ == State::RUN && hitch) {

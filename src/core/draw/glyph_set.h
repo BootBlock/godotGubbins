@@ -34,9 +34,23 @@ struct GlyphImage {
 bool look_up_glyph(const godot::Ref<godot::TextServer> &server, const godot::RID &font, std::int32_t size,
 		std::int64_t index, GlyphImage &out);
 
-/// The glyphs of every character a value's text can hold (`logic::FORMAT_ALPHABET`) in one font at one size, looked up
-/// once (`look_up_glyph`), so a view writes a changed value as one quad a character into its glyph batch, with no
-/// shaping and no text server call.
+/// The character that parts a value's number from its unit in the text `logic::format` writes ("16.67 ms").
+inline constexpr char UNIT_SEPARATOR = ' ';
+
+/// Whether `character` belongs to a value's unit ("ms", "MiB", "%") rather than to its number.
+constexpr bool is_unit_character(char character) {
+	return character == '%' || (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z');
+}
+
+/// The glyphs of every character a value's text can hold (`logic::FORMAT_ALPHABET`) at one size, looked up once
+/// (`look_up_glyph`), so a view writes a changed value as one quad a character into its glyph batch, with no shaping
+/// and no text server call.
+///
+/// The number's characters come from the figure font and the unit's from the unit font (a view's label font, so a unit
+/// reads quieter than its figure). Each is shaped once, on its own, through the text server with its font's OpenType
+/// features, so a figure font that asks for tabular figures (`tnum`) gives its tabular digits: every digit then
+/// advances the same width, and a right-aligned column of changing values holds still. The separator between the
+/// number and the unit draws nothing and advances the unit gap.
 ///
 /// Values are digits, separators and short unit names, which no font kerns or joins in a way a reader notices, so
 /// drawing them glyph by glyph shows them as shaping would. A font (and none of its fallbacks) that lacks one of the
@@ -44,12 +58,16 @@ bool look_up_glyph(const godot::Ref<godot::TextServer> &server, const godot::RID
 /// refuses. The glyphs are placed at whole-pixel positions, as the text server draws text that is not
 /// subpixel-positioned.
 ///
-/// The texture rects stay valid while the font keeps its glyph cache; a view rebuilds its set whenever its font or
-/// size changes (`TextStyle::set`).
+/// The texture rects stay valid while the fonts keep their glyph caches; a view rebuilds its set whenever a font or the
+/// size changes (`TextStyle::set_figures`).
 class GlyphSet {
 public:
-	/// Looks up every character in `font` (then its fallbacks) at `size`. An invalid font leaves the set incomplete.
-	void build(const godot::Ref<godot::Font> &font, std::int32_t size);
+	/// Looks up the number's characters in `font` and the unit's in `unit_font` (`font` when null), each with its
+	/// fallbacks, at `size`, the separator advancing `unit_gap` pixels. An invalid font leaves the set incomplete.
+	void build(const godot::Ref<godot::Font> &font, const godot::Ref<godot::Font> &unit_font, std::int32_t size,
+			float unit_gap);
+	/// Empties the set (incomplete), for a style that shows no values from glyphs.
+	void clear();
 	/// True when every character of the alphabet has a glyph.
 	bool complete() const { return complete_; }
 	/// The width of `text` (characters of the alphabet only), as its glyphs advance.

@@ -1,0 +1,10 @@
+{
+	"file_format_version": "1.0.0",
+	"api_layer": {
+		"name": "XR_APILAYER_GUBBINS_timing",
+		"library_path": "@LAYER_LIBRARY@",
+		"api_version": "1.1",
+		"implementation_version": "1",
+		"description": "Times the OpenXR frame calls for a diagnostic run"
+	}
+}

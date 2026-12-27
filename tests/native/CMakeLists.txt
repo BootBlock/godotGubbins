@@ -7,47 +7,91 @@ endif()
 
 add_executable(
     gubbins_native_tests
+    advisor_scene.h
+    core_rewrite_rules.h
     main.cpp
     scripted_metrics.h
     test_adapter_kind.cpp
     test_bands.cpp
+    test_benchmark_frame_gate.cpp
+    test_benchmark_judgement.cpp
+    test_benchmark_statistics.cpp
     test_bound_by.cpp
     test_capture_export.cpp
     test_capture_record.cpp
+    test_child_engine.cpp
+    test_clock_format.cpp
+    test_counter_reading.cpp
+    test_cpu_share.cpp
     test_fixed_ring.cpp
+    test_frame_budget.cpp
+    test_frame_cap.cpp
+    test_frame_queue.cpp
     test_frame_split.cpp
+    test_expression.cpp
+    test_gdscript_reader.cpp
+    test_gpu_engine_instances.cpp
+    test_graph_guides.cpp
+    test_graph_lag.cpp
     test_graph_scale.cpp
     test_hardware_class.cpp
+    test_headset_wiring.cpp
+    test_heap_bytes.cpp
     test_hitch_detector.cpp
     test_hitch_log.cpp
     test_id_set.cpp
+    test_idle_hook.cpp
     test_listener_list.cpp
+    test_kernel_check.cpp
+    test_log_tally.cpp
+    test_measured_frame.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
+    test_part_figures.cpp
+    test_pass_run.cpp
+    test_pass_table.cpp
+    test_pass_window.cpp
     test_probe_counts.cpp
+    test_proc_text.cpp
     test_prompt.cpp
     test_quad_layers.cpp
     test_quad_slots.cpp
+    test_measuring_window.cpp
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
     test_rolling_stats.cpp
     test_rule_engine.cpp
     test_scope_names.cpp
+    test_scope_notes.cpp
     test_scope_totals.cpp
     test_run_stats.cpp
     test_self_time.cpp
+    test_static_read.cpp
     test_thread_places.cpp
     test_thread_scopes.cpp
     test_trigger_language.cpp
+    test_type_probe.cpp
+    test_unused_limit.cpp
     test_value_format.cpp
+    test_verdict.cpp
+    test_worker_reading.cpp
+    test_xr_frames.cpp
+    test_xr_headset.cpp
 )
+# The counters' reader of the platform, whose count of the heaps the tests read.
+target_sources(gubbins_native_tests PRIVATE "${PROJECT_SOURCE_DIR}/${GUBBINS_COUNTERS_PLATFORM}")
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
-    gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic)
+    gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic
+    gubbins_counters_logic gubbins_gpu_passes_logic gubbins_benchmark_logic gubbins_advisor_logic gubbins_xr_logic)
 # doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
 # printing needs.
 target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+# The advisor's tests read the sample project's own advisor scenes and the shipped rewrite rules.
+target_compile_definitions(
+    gubbins_native_tests PRIVATE GUBBINS_PROJECT_DIR="${PROJECT_SOURCE_DIR}/project"
+    GUBBINS_ADDON_DIR="${PROJECT_SOURCE_DIR}/addons/gubbins")
 godot_native_cxx(gubbins_native_tests)
 godot_native_warnings(gubbins_native_tests)
 

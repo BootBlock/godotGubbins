@@ -35,8 +35,10 @@ CollectedRules collect_rules(const godot::PackedStringArray &packs);
 /// The packs a project loads: the core pack, then those of `PACKS_SETTING`.
 godot::PackedStringArray configured_packs();
 
-/// The project's overrides (`OVERRIDES_SETTING`); a value that is not one is reported to `problems`.
-diagnose::RuleOverrides configured_overrides(std::vector<diagnose::LoadProblem> &problems);
+/// The project's overrides of one kind of rule, from the Project Setting `setting` (a rule id to a text that
+/// `RuleOverride::parse` reads); a value that is not one is reported to `problems`.
+diagnose::RuleOverrides configured_overrides(
+		const godot::String &setting, std::vector<diagnose::LoadProblem> &problems);
 
 /// Where the game runs: its renderer, the engine's version, and each platform `rules` name that is one of its feature
 /// tags (`OS.has_feature`, which answers custom export tags too).

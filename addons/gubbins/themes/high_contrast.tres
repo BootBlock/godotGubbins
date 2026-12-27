@@ -3,9 +3,9 @@
 [resource]
 colours = {
 &"accent": Color(1, 1, 0, 1),
-&"background": Color(0, 0, 0, 0.96),
+&"background": Color(0, 0, 0, 1),
 &"bad": Color(1, 0.2, 0.2, 1),
-&"budget_line": Color(1, 1, 0, 1),
+&"budget_line": Color(1, 0.55, 0.15, 1),
 &"good": Color(0.2, 1, 0.2, 1),
 &"graph_grid": Color(1, 1, 1, 0.2),
 &"graph_line": Color(0, 0.9, 1, 1),

@@ -15,9 +15,12 @@ option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)"
 
 add_subdirectory(extern/godot-cpp SYSTEM)
 
-# The core's logic that needs no engine (rings, statistics, the frame split and its totals, the "Bound by" verdict,
+# The worker readings, the cost scopes' rings and the intern table's lock are the standard library's threads.
+find_package(Threads REQUIRED)
+
+# The core's logic that needs no engine (rings, statistics, the frame split, its totals, budgets and cap, the "Bound by" verdict,
 # probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets,
-# adapter kinds, hardware classes and the redactor): one static
+# adapter kinds, hardware classes, a child engine's command line, the redactor and the worker reading): one static
 # library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
@@ -25,19 +28,31 @@ add_library(
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
+    src/core/logic/child_engine.cpp
+    src/core/logic/child_engine.h
+    src/core/logic/clock_format.cpp
+    src/core/logic/clock_format.h
     src/core/logic/fixed_ring.h
+    src/core/logic/frame_budget.h
+    src/core/logic/frame_cap.h
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
     src/core/logic/frame_totals.h
+    src/core/logic/gdscript_reader.cpp
+    src/core/logic/gdscript_reader.h
     src/core/logic/graph_scale.cpp
     src/core/logic/graph_scale.h
     src/core/logic/hardware_class.cpp
     src/core/logic/hardware_class.h
+    src/core/logic/headset_state.cpp
+    src/core/logic/headset_state.h
     src/core/logic/id_set.h
     src/core/logic/listener_list.h
+    src/core/logic/measured_frame.h
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
+    src/core/logic/part_figures.h
     src/core/logic/probe_counts.h
     src/core/logic/quad_layers.h
     src/core/logic/quad_slots.h
@@ -49,12 +64,17 @@ add_library(
     src/core/logic/rolling_stats.h
     src/core/logic/run_stats.cpp
     src/core/logic/run_stats.h
+    src/core/logic/sampled_frames.cpp
+    src/core/logic/sampled_frames.h
     src/core/logic/self_time.cpp
     src/core/logic/self_time.h
+    src/core/logic/unused_limit.h
     src/core/logic/value_format.cpp
     src/core/logic/value_format.h
+    src/core/logic/worker_reading.h
 )
 target_include_directories(gubbins_logic PUBLIC src)
+target_link_libraries(gubbins_logic PUBLIC Threads::Threads)
 godot_native_cxx(gubbins_logic LIBRARY)
 godot_native_warnings(gubbins_logic)
 
@@ -63,6 +83,10 @@ godot_native_warnings(gubbins_logic)
 # always into the native tests.
 add_library(
     gubbins_diagnose_logic STATIC
+    src/modules/diagnose/logic/idle_hook.cpp
+    src/modules/diagnose/logic/idle_hook.h
+    src/modules/diagnose/logic/log_tally.cpp
+    src/modules/diagnose/logic/log_tally.h
     src/modules/diagnose/logic/rule_engine.cpp
     src/modules/diagnose/logic/rule_engine.h
     src/modules/diagnose/logic/rule_filter.cpp
@@ -75,6 +99,7 @@ add_library(
     src/modules/diagnose/logic/trigger_program.h
 )
 target_include_directories(gubbins_diagnose_logic PUBLIC src)
+target_link_libraries(gubbins_diagnose_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_diagnose_logic LIBRARY)
 godot_native_warnings(gubbins_diagnose_logic)
 
@@ -93,10 +118,9 @@ godot_native_warnings(gubbins_guide_logic)
 
 # The capture module's logic that needs no engine (the cost scopes' intern table, the threads' places, each thread's
 # stack and ring, a
-# frame's totals and the figures' windows, a capture's record, its CSV, JSON and Chrome trace text, and the hitch
-# recorder's detection and log): a static
-# library of its own, over the core's (rolling statistics, the frame split), linked into the extension when the module
-# is built and always into the native tests.
+# frame's totals and the figures' windows, what a scope's calls noted, a capture's record, its CSV, JSON and Chrome
+# trace text, and the hitch recorder's detection and log): a static library of its own, over the core's (rolling
+# statistics, the frame split), linked into the extension when the module is built and always into the native tests.
 add_library(
     gubbins_capture_logic STATIC
     src/modules/capture/logic/capture_csv.cpp
@@ -110,26 +134,174 @@ add_library(
     src/modules/capture/logic/capture_trace.h
     src/modules/capture/logic/export_text.cpp
     src/modules/capture/logic/export_text.h
+    src/modules/capture/logic/gpu_track.cpp
+    src/modules/capture/logic/gpu_track.h
+    src/modules/capture/logic/frame_table.h
     src/modules/capture/logic/hitch_detector.cpp
     src/modules/capture/logic/hitch_detector.h
     src/modules/capture/logic/hitch_log.cpp
     src/modules/capture/logic/hitch_log.h
+    src/modules/capture/logic/own_time.h
+    src/modules/capture/logic/pending_watches.h
+    src/modules/capture/logic/scaling_fit.cpp
+    src/modules/capture/logic/scaling_fit.h
     src/modules/capture/logic/scope_names.h
+    src/modules/capture/logic/scope_notes.cpp
+    src/modules/capture/logic/scope_notes.h
     src/modules/capture/logic/scope_span.h
     src/modules/capture/logic/scope_totals.cpp
     src/modules/capture/logic/scope_totals.h
     src/modules/capture/logic/span_ring.h
+    src/modules/capture/logic/sum_window.h
     src/modules/capture/logic/thread_places.cpp
     src/modules/capture/logic/thread_places.h
     src/modules/capture/logic/thread_scopes.cpp
     src/modules/capture/logic/thread_scopes.h
 )
 target_include_directories(gubbins_capture_logic PUBLIC src)
-# Each thread's ring and the intern table's lock are the standard library's threads.
-find_package(Threads REQUIRED)
 target_link_libraries(gubbins_capture_logic PUBLIC gubbins_logic Threads::Threads)
 godot_native_cxx(gubbins_capture_logic LIBRARY)
 godot_native_warnings(gubbins_capture_logic)
+
+# The counters module's logic that needs no engine (a reading of the counters and why one has no value, the holds and
+# the first rate dropped, the processor shares, the graphics engines' instances and load, and the texts of Linux's
+# /proc and /sys files): a static library of its own, over the core's (the worker reading), linked into the extension
+# when the module is built and always into the native tests.
+add_library(
+    gubbins_counters_logic STATIC
+    src/modules/counters/logic/counter_reading.cpp
+    src/modules/counters/logic/counter_reading.h
+    src/modules/counters/logic/cpu_share.h
+    src/modules/counters/logic/gpu_engines.cpp
+    src/modules/counters/logic/gpu_engines.h
+    src/modules/counters/logic/only_match.h
+    src/modules/counters/logic/proc_text.cpp
+    src/modules/counters/logic/proc_text.h
+)
+target_include_directories(gubbins_counters_logic PUBLIC src)
+target_link_libraries(gubbins_counters_logic PUBLIC gubbins_logic)
+godot_native_cxx(gubbins_counters_logic LIBRARY)
+godot_native_warnings(gubbins_counters_logic)
+
+# The gpu_passes module's logic that needs no engine (the timestamps' names, a frame's passes and a bounded run of
+# frames, and the queue between the threads): a static library of its own, over the core's (run statistics), linked into
+# the extension when the module is built and always into the native tests.
+add_library(
+    gubbins_gpu_passes_logic STATIC
+    src/modules/gpu_passes/logic/frame_queue.h
+    src/modules/gpu_passes/logic/pass_grammar.cpp
+    src/modules/gpu_passes/logic/pass_grammar.h
+    src/modules/gpu_passes/logic/pass_run.cpp
+    src/modules/gpu_passes/logic/pass_run.h
+    src/modules/gpu_passes/logic/pass_table.cpp
+    src/modules/gpu_passes/logic/pass_table.h
+    src/modules/gpu_passes/logic/pass_window.cpp
+    src/modules/gpu_passes/logic/pass_window.h
+    src/modules/gpu_passes/logic/ratio_histogram.cpp
+    src/modules/gpu_passes/logic/ratio_histogram.h
+)
+target_include_directories(gubbins_gpu_passes_logic PUBLIC src)
+target_link_libraries(gubbins_gpu_passes_logic PUBLIC gubbins_logic)
+godot_native_cxx(gubbins_gpu_passes_logic LIBRARY)
+godot_native_warnings(gubbins_gpu_passes_logic)
+
+# The benchmark module's logic that needs no engine (the exact rank statistics, the verdict of a limit and of a change,
+# and a run's samples): a static library of its own, over the core's (run statistics), linked into the extension when the
+# module is built and always into the native tests.
+add_library(
+    gubbins_benchmark_logic STATIC
+    src/modules/benchmark/logic/figure_samples.cpp
+    src/modules/benchmark/logic/figure_samples.h
+    src/modules/benchmark/logic/frame_gate.h
+    src/modules/benchmark/logic/judgement.cpp
+    src/modules/benchmark/logic/judgement.h
+    src/modules/benchmark/logic/rank_statistics.cpp
+    src/modules/benchmark/logic/rank_statistics.h
+)
+target_include_directories(gubbins_benchmark_logic PUBLIC src)
+target_link_libraries(gubbins_benchmark_logic PUBLIC gubbins_logic)
+godot_native_cxx(gubbins_benchmark_logic LIBRARY)
+godot_native_warnings(gubbins_benchmark_logic)
+
+# The xr module's logic that needs no engine (whether the library loads early, the headset's refresh interval, its frames'
+# record and figures with why one has no value, and whether foveation applies): a static library of its own, linked into
+# the extension when the module is built and always into the native tests.
+add_library(
+    gubbins_xr_logic STATIC
+    src/modules/xr/logic/foveation.h
+    src/modules/xr/logic/frame_log.cpp
+    src/modules/xr/logic/frame_log.h
+    src/modules/xr/logic/headset.cpp
+    src/modules/xr/logic/headset.h
+    src/modules/xr/logic/load_rule.h
+    src/modules/xr/logic/refresh_interval.cpp
+    src/modules/xr/logic/refresh_interval.h
+)
+target_include_directories(gubbins_xr_logic PUBLIC src)
+target_link_libraries(gubbins_xr_logic PUBLIC Threads::Threads)
+godot_native_cxx(gubbins_xr_logic LIBRARY)
+godot_native_warnings(gubbins_xr_logic)
+
+# The advisor module's logic that needs no engine (the GDScript reader, the engine's names it knows, the static read of a
+# script with its marks, the metrics of a hot path, the calibration's entries and the rewrite rules' verdict): a static
+# library of its own, over the core's (value text) and the diagnose module's (the trigger language, overrides and load
+# problems), linked into the extension when the module is built and always into the native tests.
+add_library(
+    gubbins_advisor_logic STATIC
+    src/modules/advisor/logic/calibration.cpp
+    src/modules/advisor/logic/calibration.h
+    src/modules/advisor/logic/engine_api.cpp
+    src/modules/advisor/logic/engine_api.h
+    src/modules/advisor/logic/engine_api_table.inc
+    src/modules/advisor/logic/expression.cpp
+    src/modules/advisor/logic/expression.h
+    src/modules/advisor/logic/gdscript_names.cpp
+    src/modules/advisor/logic/gdscript_names.h
+    src/modules/advisor/logic/hot_path_metrics.cpp
+    src/modules/advisor/logic/hot_path_metrics.h
+    src/modules/advisor/logic/kernel_check.cpp
+    src/modules/advisor/logic/kernel_check.h
+    src/modules/advisor/logic/measuring_window.h
+    src/modules/advisor/logic/path_proof.cpp
+    src/modules/advisor/logic/path_proof.h
+    src/modules/advisor/logic/mark_proof.h
+    src/modules/advisor/logic/rewrite_target.h
+    src/modules/advisor/logic/scope_flow.cpp
+    src/modules/advisor/logic/scope_flow.h
+    src/modules/advisor/logic/script_facts.cpp
+    src/modules/advisor/logic/script_facts.h
+    src/modules/advisor/logic/script_text.h
+    src/modules/advisor/logic/sentence.cpp
+    src/modules/advisor/logic/sentence.h
+    src/modules/advisor/logic/static_read.cpp
+    src/modules/advisor/logic/static_read.h
+    src/modules/advisor/logic/type_probe.cpp
+    src/modules/advisor/logic/type_probe.h
+    src/modules/advisor/logic/verdict.cpp
+    src/modules/advisor/logic/verdict.h
+)
+target_include_directories(gubbins_advisor_logic PUBLIC src)
+target_link_libraries(gubbins_advisor_logic PUBLIC gubbins_logic gubbins_diagnose_logic)
+godot_native_cxx(gubbins_advisor_logic LIBRARY)
+godot_native_warnings(gubbins_advisor_logic)
+
+# The counters' reader of the platform: one file a platform, the only place its calls are made.
+if(WIN32)
+    set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_windows.cpp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_linux.cpp)
+else()
+    set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_unsupported.cpp)
+endif()
+
+# The xr module's conversion of the OpenXR runtime's times to the engine's clock: one file a platform.
+if(WIN32)
+    set(GUBBINS_XR_PLATFORM src/modules/xr/platform/display_clock_windows.cpp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GUBBINS_XR_PLATFORM src/modules/xr/platform/display_clock_linux.cpp)
+else()
+    set(GUBBINS_XR_PLATFORM src/modules/xr/platform/display_clock_unsupported.cpp)
+endif()
 
 # Every module is compiled into this one library.
 add_library(gubbins SHARED)
@@ -138,7 +310,7 @@ godot_native_extension(gubbins NAME gubbins OUTPUT_DIR "${CMAKE_BINARY_DIR}/addo
 target_sources(gubbins PRIVATE src/register_types.cpp src/register_types.h)
 target_include_directories(gubbins PRIVATE src addons/gubbins/include)
 target_compile_definitions(gubbins PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}")
-# The machine memory reader runs on a thread of the library's own.
+# The machine memory reader and the counters' reader each run on a thread of the library's own.
 target_link_libraries(gubbins PRIVATE gubbins_logic Threads::Threads)
 
 gubbins_module(
@@ -147,14 +319,20 @@ gubbins_module(
     SOURCES
         src/core/background_writer.cpp
         src/core/background_writer.h
+        src/core/baseline_list.cpp
+        src/core/baseline_list.h
         src/core/changed_signal.h
         src/core/core_module.cpp
         src/core/default_palette.h
+        src/core/display_settings.cpp
+        src/core/display_settings.h
         src/core/draw/canvas_item.h
         src/core/draw/glyph_batch.cpp
         src/core/draw/glyph_batch.h
         src/core/draw/glyph_set.cpp
         src/core/draw/glyph_set.h
+        src/core/draw/graph_guides.h
+        src/core/draw/graph_lag.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
         src/core/draw/shared_state.h
@@ -165,10 +343,13 @@ gubbins_module(
         src/core/figures/figure_family.h
         src/core/figures/figure_hold.cpp
         src/core/figures/figure_hold.h
+        src/core/figures/figure_table.h
         src/core/gubbins_budget.cpp
         src/core/gubbins_budget.h
         src/core/gubbins_census.cpp
         src/core/gubbins_census.h
+        src/core/gubbins_child_engine.cpp
+        src/core/gubbins_child_engine.h
         src/core/gubbins_figures.cpp
         src/core/gubbins_figures.h
         src/core/gubbins_host.cpp
@@ -179,6 +360,8 @@ gubbins_module(
         src/core/gubbins_machine_memory.h
         src/core/gubbins_modules.cpp
         src/core/gubbins_modules.h
+        src/core/motion.cpp
+        src/core/motion.h
         src/core/gubbins_palette.cpp
         src/core/gubbins_palette.h
         src/core/gubbins_probes.cpp
@@ -191,8 +374,14 @@ gubbins_module(
         src/core/gubbins_sampler.h
         src/core/gubbins_source.cpp
         src/core/gubbins_source.h
+        src/core/gubbins_ui_theme.cpp
+        src/core/gubbins_ui_theme.h
+        src/core/headset_link.cpp
+        src/core/headset_link.h
         src/core/hitch_marks.cpp
         src/core/hitch_marks.h
+        src/core/gpu_pass_track.cpp
+        src/core/gpu_pass_track.h
         src/core/host_tooltip.h
         src/core/load_resource.h
         src/core/machine_names.cpp
@@ -205,6 +394,9 @@ gubbins_module(
         src/core/run_environment.h
         src/core/running_tree.h
         src/core/text.h
+        src/core/tree_walk.cpp
+        src/core/tree_walk.h
+        src/core/ui_theme_slot.h
         src/core/variant_number.h
 )
 gubbins_module(
@@ -222,6 +414,8 @@ gubbins_module(
         src/modules/redline/gubbins_pins.cpp
         src/modules/redline/gubbins_pins.h
         src/modules/redline/redline_module.cpp
+        src/modules/redline/table_cells.cpp
+        src/modules/redline/table_cells.h
 )
 gubbins_module(
     diagnose
@@ -243,8 +437,14 @@ gubbins_module(
         src/modules/diagnose/gubbins_scripted_metrics.h
         src/modules/diagnose/gubbins_verify_source.cpp
         src/modules/diagnose/gubbins_verify_source.h
+        src/modules/diagnose/hook_scan.cpp
+        src/modules/diagnose/hook_scan.h
         src/modules/diagnose/live_metrics.cpp
         src/modules/diagnose/live_metrics.h
+        src/modules/diagnose/log_figures.cpp
+        src/modules/diagnose/log_figures.h
+        src/modules/diagnose/log_meter.cpp
+        src/modules/diagnose/log_meter.h
         src/modules/diagnose/metric_feed.h
         src/modules/diagnose/rule_packs.cpp
         src/modules/diagnose/rule_packs.h
@@ -255,6 +455,8 @@ gubbins_module(
     LIBRARIES gubbins_guide_logic
     SOURCES
         src/modules/guide/clipboard.h
+        src/modules/guide/eased_layer.cpp
+        src/modules/guide/eased_layer.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h
         src/modules/guide/guide_module.cpp
@@ -276,6 +478,12 @@ gubbins_module(
         src/modules/guide/gubbins_prompt_preview.h
         src/modules/guide/gubbins_prompt_template.cpp
         src/modules/guide/gubbins_prompt_template.h
+        src/modules/guide/gubbins_rewrite_source.cpp
+        src/modules/guide/gubbins_rewrite_source.h
+        src/modules/guide/gubbins_scripted_rewrite_source.cpp
+        src/modules/guide/gubbins_scripted_rewrite_source.h
+        src/modules/guide/prompt_blocks.cpp
+        src/modules/guide/prompt_blocks.h
 )
 gubbins_module(
     capture
@@ -283,6 +491,8 @@ gubbins_module(
     LIBRARIES gubbins_capture_logic
     SOURCES
         addons/gubbins/include/gubbins_scope.hpp
+        src/modules/capture/canvas_look.cpp
+        src/modules/capture/canvas_look.h
         src/modules/capture/capture_counters.cpp
         src/modules/capture/capture_counters.h
         src/modules/capture/capture_module.cpp
@@ -300,13 +510,136 @@ gubbins_module(
         src/modules/capture/gubbins_scope.h
         src/modules/capture/hitch_figures.cpp
         src/modules/capture/hitch_figures.h
+        src/modules/capture/name_key.h
         src/modules/capture/scope_calls.h
         src/modules/capture/scope_figures.cpp
         src/modules/capture/scope_figures.h
         src/modules/capture/scope_helper_check.cpp
         src/modules/capture/scope_recorder.cpp
         src/modules/capture/scope_recorder.h
+        src/modules/capture/scope_sight.cpp
+        src/modules/capture/scope_sight.h
 )
+gubbins_module(
+    counters
+    DEPENDS core
+    LIBRARIES gubbins_counters_logic
+    SOURCES
+        ${GUBBINS_COUNTERS_PLATFORM}
+        src/modules/counters/counter_figures.cpp
+        src/modules/counters/counter_figures.h
+        src/modules/counters/counter_reader.cpp
+        src/modules/counters/counter_reader.h
+        src/modules/counters/counters_module.cpp
+        src/modules/counters/counters_settings.h
+        src/modules/counters/gubbins_counters.cpp
+        src/modules/counters/gubbins_counters.h
+        src/modules/counters/platform/counters_platform.h
+)
+gubbins_module(
+    gpu_passes
+    DEPENDS core
+    LIBRARIES gubbins_gpu_passes_logic
+    SOURCES
+        src/modules/gpu_passes/gpu_passes_module.cpp
+        src/modules/gpu_passes/gpu_passes_settings.cpp
+        src/modules/gpu_passes/gpu_passes_settings.h
+        src/modules/gpu_passes/gubbins_gpu_pass_result.cpp
+        src/modules/gpu_passes/gubbins_gpu_pass_result.h
+        src/modules/gpu_passes/gubbins_gpu_pass_run.cpp
+        src/modules/gpu_passes/gubbins_gpu_pass_run.h
+        src/modules/gpu_passes/gubbins_gpu_passes.cpp
+        src/modules/gpu_passes/gubbins_gpu_passes.h
+        src/modules/gpu_passes/mark_feed.cpp
+        src/modules/gpu_passes/mark_feed.h
+        src/modules/gpu_passes/pass_figures.cpp
+        src/modules/gpu_passes/pass_figures.h
+        src/modules/gpu_passes/pass_meter.cpp
+        src/modules/gpu_passes/pass_meter.h
+        src/modules/gpu_passes/pass_table_figure.cpp
+        src/modules/gpu_passes/pass_table_figure.h
+        src/modules/gpu_passes/pass_track.cpp
+        src/modules/gpu_passes/pass_track.h
+)
+gubbins_module(
+    advisor
+    DEPENDS core diagnose guide
+    LIBRARIES gubbins_advisor_logic
+    SOURCES
+        src/modules/advisor/advisor_module.cpp
+        src/modules/advisor/advisor_settings.cpp
+        src/modules/advisor/advisor_settings.h
+        src/modules/advisor/gubbins_advice.cpp
+        src/modules/advisor/gubbins_advice.h
+        src/modules/advisor/gubbins_advisor.cpp
+        src/modules/advisor/gubbins_advisor.h
+        src/modules/advisor/gubbins_calibration.cpp
+        src/modules/advisor/gubbins_calibration.h
+        src/modules/advisor/gubbins_rewrite_evidence.cpp
+        src/modules/advisor/gubbins_rewrite_evidence.h
+        src/modules/advisor/gubbins_rewrite_prompt_builder.cpp
+        src/modules/advisor/gubbins_rewrite_prompt_builder.h
+        src/modules/advisor/gubbins_rewrite_rule.cpp
+        src/modules/advisor/gubbins_rewrite_rule.h
+        src/modules/advisor/gubbins_static_read.cpp
+        src/modules/advisor/gubbins_static_read.h
+        src/modules/advisor/hot_path_gauge.cpp
+        src/modules/advisor/hot_path_gauge.h
+        src/modules/advisor/rewrite_judge.cpp
+        src/modules/advisor/rewrite_judge.h
+        src/modules/advisor/scope_site_index.cpp
+        src/modules/advisor/scope_site_index.h
+        src/modules/advisor/sentence_text.h
+        src/modules/advisor/type_reader.cpp
+        src/modules/advisor/type_reader.h
+)
+gubbins_module(
+    benchmark
+    DEPENDS core capture gpu_passes
+    LIBRARIES gubbins_benchmark_logic
+    SOURCES
+        src/modules/benchmark/benchmark_module.cpp
+        src/modules/benchmark/benchmark_report_form.cpp
+        src/modules/benchmark/benchmark_report_form.h
+        src/modules/benchmark/benchmark_settings.cpp
+        src/modules/benchmark/benchmark_settings.h
+        src/modules/benchmark/gubbins_benchmark.cpp
+        src/modules/benchmark/gubbins_benchmark.h
+        src/modules/benchmark/gubbins_benchmark_comparison.cpp
+        src/modules/benchmark/gubbins_benchmark_comparison.h
+        src/modules/benchmark/gubbins_benchmark_report.cpp
+        src/modules/benchmark/gubbins_benchmark_report.h
+        src/modules/benchmark/gubbins_benchmark_run.cpp
+        src/modules/benchmark/gubbins_benchmark_run.h
+)
+gubbins_module(
+    xr
+    DEPENDS core
+    LIBRARIES gubbins_xr_logic
+    SOURCES
+        ${GUBBINS_XR_PLATFORM}
+        src/modules/xr/gubbins_xr.cpp
+        src/modules/xr/gubbins_xr.h
+        src/modules/xr/gubbins_xr_frame_wrapper.cpp
+        src/modules/xr/gubbins_xr_frame_wrapper.h
+        src/modules/xr/platform/display_clock.h
+        src/modules/xr/xr_figures.cpp
+        src/modules/xr/xr_figures.h
+        src/modules/xr/xr_module.cpp
+        src/modules/xr/xr_session.cpp
+        src/modules/xr/xr_session.h
+        src/modules/xr/xr_settings.cpp
+        src/modules/xr/xr_settings.h
+)
+if(GUBBINS_MODULE_XR)
+    # The headers alone: the loader is the engine's own.
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extern/openxr-sdk/include/openxr/openxr.h")
+        message(FATAL_ERROR
+            "godotGubbins: the xr module needs the openxr-sdk submodule; run `git submodule update --init`, "
+            "or configure with -DGUBBINS_MODULE_XR=OFF.")
+    endif()
+    target_include_directories(gubbins SYSTEM PRIVATE extern/openxr-sdk/include)
+endif()
 gubbins_write_module_list()
 
 if(GUBBINS_BUILD_TESTS)

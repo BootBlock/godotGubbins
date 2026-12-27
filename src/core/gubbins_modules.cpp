@@ -1,7 +1,9 @@
 #include "core/gubbins_modules.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 
 #include <godot_cpp/core/class_db.hpp>
@@ -33,6 +35,10 @@ std::array<logic::ModuleInfo, MODULE_COUNT> module_infos() {
 const std::array<logic::ModuleInfo, MODULE_COUNT> &infos() {
 	static const std::array<logic::ModuleInfo, MODULE_COUNT> held = module_infos();
 	return held;
+}
+
+bool asks_early(const ModuleDefinition *definition) {
+	return definition->loads_early != nullptr && definition->loads_early();
 }
 
 /// The decision of which modules run, made as the library loads.
@@ -76,6 +82,18 @@ godot::String GubbinsModules::get_blocked_by(const godot::String &name) {
 		return godot::String();
 	}
 	return string_of(registry()->blocked_by(utf8_of(name)));
+}
+
+bool GubbinsModules::loads_early() {
+	return std::any_of(std::begin(DEFINITIONS), std::end(DEFINITIONS), &asks_early);
+}
+
+void GubbinsModules::start_early() {
+	for (const ModuleDefinition *definition : DEFINITIONS) {
+		if (asks_early(definition) && definition->start_early != nullptr) {
+			definition->start_early();
+		}
+	}
 }
 
 void GubbinsModules::load() {

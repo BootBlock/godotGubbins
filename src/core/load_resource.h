@@ -20,4 +20,11 @@ godot::Ref<T> load_if_exists(const godot::String &path,
 	return loader->load(path, type, cache_mode);
 }
 
+/// The `T` at `path` where the game holds it already, else a null reference: nothing is read from the disk, compiled or
+/// run for it.
+template <typename T>
+godot::Ref<T> cached_or_null(const godot::String &path) {
+	return godot::ResourceLoader::get_singleton()->has_cached(path) ? load_if_exists<T>(path) : godot::Ref<T>();
+}
+
 } // namespace gubbins

@@ -1,0 +1,33 @@
+[gd_resource type="GubbinsBenchmark" format=3]
+
+[ext_resource type="Script" path="res://benchmarks/sums_starter.gd" id="1"]
+
+[sub_resource type="GubbinsBenchmarkCondition" id="light"]
+id = "light"
+options = {
+"work_usec": 200
+}
+
+[sub_resource type="GubbinsBenchmarkCondition" id="heavy"]
+id = "heavy"
+options = {
+"work_usec": 3000
+}
+
+[sub_resource type="GubbinsBenchmarkLimit" id="calls"]
+figure = "scope.sums.calls"
+statistic = 4
+maximum = 1.0
+
+[sub_resource type="GubbinsBenchmarkLimit" id="light_time"]
+figure = "scope.sums"
+maximum = 1.0
+conditions = PackedStringArray("heavy")
+
+[resource]
+id = "sums_over"
+starter = ExtResource("1")
+warm_up = 20
+frames = 60
+conditions = Array[GubbinsBenchmarkCondition]([SubResource("light"), SubResource("heavy")])
+limits = Array[GubbinsBenchmarkLimit]([SubResource("calls"), SubResource("light_time")])

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_table.h"
 #include "core/gubbins_source.h"
 
 namespace gubbins {
@@ -35,6 +37,9 @@ public:
 	virtual const std::vector<godot::Ref<GubbinsSource>> &sources() const = 0;
 	/// Forgets what it gathered, so a span its reader did not hold it for never counts.
 	virtual void restart() = 0;
+	/// Told of each figure of its family its reader declares (`FigureHold::need`), before the reader holds it, so a
+	/// feed that measures each figure on its own (a machine counter) measures only those read. Nothing by default.
+	virtual void declare(const Figure & /*figure*/) {}
 	/// Told when its reader starts and stops holding what its figures need (`FigureHold::hold`, `release`), so a feed
 	/// that keeps a measurement of its own on (the cost scopes' recording) keeps it on only while it is read. A feed let
 	/// go while held lets go of what it holds itself. Nothing by default.
@@ -49,6 +54,12 @@ public:
 	virtual const godot::String &text(const Figure &figure) const = 0;
 	/// The value a text figure's colour is banded by against its budget, or NAN while it has none (shown muted).
 	virtual double text_band_value(const Figure &figure) const = 0;
+	/// What `figure`, a table of the family, shows now; null for any other figure.
+	virtual const FigureTable *table(const Figure & /*figure*/) const { return nullptr; }
+	/// Adds a line, in the language of `host`, for each place in the project that `figures`, some of the family's, come
+	/// from, the greatest first, for a finding that rests on them. None by default.
+	virtual void add_places(std::span<const Figure *const> /*figures*/, godot::PackedStringArray & /*places*/,
+			const GubbinsHost & /*host*/) const {}
 
 private:
 	const FigureFamily *family_;

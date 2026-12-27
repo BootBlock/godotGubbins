@@ -3,12 +3,22 @@
 ## are not ordered standing, resolved, verified and costliest first (no cost last); a rule raised again that takes a
 ## second row; a pool that makes new rows for findings it already had rows for; a view that works while hidden (holds
 ## its diagnosis, listens to it, processes frames or refreshes); a view shown again that misses what was raised while
-## it was hidden; guidance shown that is not the selected finding's (its meaning, its links, its verify clause), or a
-## rule with no guidance shown as if it had one; a preview whose copied text is not the text it shows, whose size,
-## token or redaction counts or cut are not the builder's, whose cap is not the one the prompt was built to, or that
-## is skipped while `gubbins/prompt/preview` is on;
-## a copy with the preview off that does not happen at once or does not say so; an evidence export whose file the
-## prompt does not then name; and, with Guide off, a view that makes or holds anything.
+## it was hidden; guidance shown that is not the selected finding's (its meaning, its links, its verify clause), a
+## metadata line whose separator is not a middle dot, a detail that does not say when the selected finding was
+## resolved or verified, or a rule with no guidance shown as if it had one; a preview whose copied text is not the
+## text it shows, whose size, token or redaction counts or cut are not the builder's, whose cap is not the one the
+## prompt was built to, or that is skipped while `gubbins/prompt/preview` is on; a copy with the preview off that
+## does not happen at once or does not say so; an evidence export whose file the prompt does not then name; rewrite
+## advice (from a scripted source) whose action shows before it is ready or stays after it is not, whose detail is
+## another finding's, out of order or left stale, that is asked for again when nothing changed, or that is never
+## asked for again after it changed while the view was hidden; a rewrite prompt that is built by another builder or
+## from another guidebook, or whose copied text is not the text shown; a source watched while the view is hidden, or
+## not let go of; and, with Guide off, a view that makes or holds anything. On its look and motion: a cost whose
+## unit is not apart from its figure; a metadata part that can break inside ("raised at 0:05.1"); typed hyphens in
+## place of bullets, or numbers that do not hang apart from their text; a list that keeps an empty area below its
+## rows; a hover, a selection or a new row that does not ease (a tween that never starts or never ends), that eases
+## with reduced motion, or that leaves a tween running; a selection repeated within 150 ms that still eases; and a
+## hidden view that leaves a change part way.
 ## Run with `-- --guide-off` or `-- --diagnose-off` (and the module switched off in override.cfg) to check the
 ## switched-off view instead.
 extends RefCounted
@@ -22,6 +32,12 @@ const EVIDENCE_FOLDER := "user://gubbins/evidence"
 const CLEAN := {"gpu": 5.0, "budget.gpu_ms": 10.0, "process.mean": 2.0, "budget.process_ms": 4.0,
 		"physics.mean": 1.0, "budget.physics_ms": 3.0}
 const ROWS := "Content/Split/List/Rows"
+const NBSP := "\u00a0"
+## Longer than any eased change of the views (`motion.h`: 250 ms at most), so a change has ended after it.
+const PAST_MOTION := 0.4
+## A view's width with room for both actions of a row on one line, and one without.
+const ROW_WIDTH := 480.0
+const NARROW_WIDTH := 300.0
 
 ## The scripted diagnosis's own clock, ahead of the real one so its windows never run backwards.
 var _now := 0
@@ -39,6 +55,11 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_preview(checks, tree)
 	await _check_preview_off(checks, tree)
 	await _check_export(checks, tree)
+	await _check_layout(checks, tree)
+	await _check_motion(checks, tree)
+	_check_rewrite_advice(checks, tree)
+	await _check_rewrite_prompt(checks, tree)
+	_check_no_rewrite_source(checks, tree)
 
 
 static func _rule(id: String, trigger: String, cost: String, guidance_id: StringName) -> GubbinsRule:
@@ -117,8 +138,19 @@ static func _ids(view: GubbinsFindingsView) -> PackedStringArray:
 	return ids
 
 
+## A part of the row at `row`: its `Select` button, its `Hover` and `Selected` layers, or a part of one of its lines.
 static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Control:
-	return view.get_node("%s/Row%d/Line/%s" % [ROWS, row, part]) as Control
+	var box := "%s/Row%d/Box/" % [ROWS, row]
+	match part:
+		"Select", "Hover", "Selected":
+			return view.get_node(box + part) as Control
+		"Cost", "Unit":
+			return view.get_node(box + "Pad/Body/Line/Figure/" + part) as Control
+		"Severity", "Title":
+			return view.get_node(box + "Pad/Body/Line/" + part) as Control
+		"Copy", "Rewrite":
+			return view.get_node(box + "Pad/Body/Actions/" + part) as Control
+	return view.get_node(box + "Pad/Body/Footer/" + part) as Control
 
 
 func _check_rows(checks: Checks, tree: SceneTree) -> void:
@@ -131,20 +163,22 @@ func _check_rows(checks: Checks, tree: SceneTree) -> void:
 	_evaluate(diagnosis, {"gpu": 15.0, "process.mean": 5.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-GPU-001", "TEST-SCRIPT-001"]),
 			"raised findings are listed costliest first")
-	checks.expect_eq((_row_part(view, 0, "Select") as Button).text, "Title of TEST-GPU-001", "a row shows its title")
-	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "5.00 ms", "a row shows its cost")
+	checks.expect_eq((_row_part(view, 0, "Title") as Label).text, "Title of TEST-GPU-001", "a row shows its title")
+	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "5.00", "a row shows its cost's figure")
+	checks.expect_eq((_row_part(view, 0, "Unit") as Label).text, "ms", "and its unit apart, so the figures align")
 	checks.expect_eq((_row_part(view, 0, "State") as Label).text, "standing", "a raised finding stands")
 	var first_row := _row_part(view, 0, "Select").get_instance_id()
 
 	_evaluate(diagnosis, {"process.mean": 14.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-GPU-001"]),
 			"a change of cost re-ranks the rows")
-	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "10.00 ms", "a row's cost follows the diagnosis")
+	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "10.00", "a row's cost follows the diagnosis")
 
 	_evaluate(diagnosis, {"physics.mean": 9.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-GPU-001", "TEST-PHYS-001"]),
 			"a finding with no cost ranks last")
-	checks.expect_eq((_row_part(view, 2, "Cost") as Label).text, "---", "a finding with no cost shows none")
+	checks.expect(((_row_part(view, 2, "Cost") as Label).text == "---" and
+			not _row_part(view, 2, "Unit").visible), "a finding with no cost shows none, and no unit")
 
 	_evaluate(diagnosis, {"gpu": 5.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-PHYS-001", "TEST-GPU-001"]),
@@ -209,12 +243,35 @@ func _check_guidance(checks: Checks, tree: SceneTree) -> void:
 			"https://docs.godotengine.org/en/stable/test.gpu.html", "its link opens its address")
 	checks.expect(view.get_node(body + "Text4").text.ends_with("gpu <= budget.gpu_ms * 0.9 for 2s"),
 			"its verify clause is shown")
-	checks.expect(view.get_node(body + "Text3").text.contains("Fix test.gpu. Trade-off: It costs a little."),
-			"its fixes are shown with their trade-offs")
+	checks.expect_eq((view.get_node(body + "Text3/Item0/Text") as Label).text,
+			"Fix test.gpu. Trade-off: It costs a little.", "its fixes are shown with their trade-offs")
+	checks.expect_eq((view.get_node(body + "Text3/Item0/Mark") as Label).text, "1.",
+			"a fix's number hangs apart from its text")
+	checks.expect_eq((view.get_node(body + "Text1/Item0/Mark") as Label).text, "\u2022",
+			"a cause is marked with a bullet, not a typed hyphen")
+	checks.expect_eq((view.get_node(body + "Text1/Item0/Text") as Label).text, "A cause of test.gpu.",
+			"and its text is the cause alone")
 	checks.expect((_row_part(view, 0, "Select") as Button).button_pressed and
 			not (_row_part(view, 1, "Select") as Button).button_pressed, "the selected row is shown pressed")
 
-	(_row_part(view, 1, "Select") as Button).pressed.emit()
+	var gpu: GubbinsFinding = view.get_selected_finding()
+	var meta := view.get_node(body + "Head/Meta") as Label
+	checks.expect(meta.text.begins_with("TEST-GPU-001  ·  "),
+			"the metadata line parts its facts with a middle dot (%s)" % meta.text)
+	checks.expect(meta.text.contains("raised" + NBSP + "at" + NBSP) and not meta.text.contains("raised at"),
+			"a metadata part never breaks inside: its spaces do not break (%s)" % meta.text)
+	checks.expect(not meta.text.contains("resolved" + NBSP + "at"),
+			"a standing finding's detail names no time it was resolved")
+	_evaluate(diagnosis, {"gpu": 5.0})
+	checks.expect(gpu.is_resolved() and meta.text.contains("resolved" + NBSP + "at"),
+			"the selected finding's detail says when it was resolved (%s)" % meta.text)
+	for window in 3:
+		_evaluate(diagnosis)
+	checks.expect(gpu.is_verified() and meta.text.contains("verified" + NBSP + "at"),
+			"the selected finding's detail says when it was verified (%s)" % meta.text)
+
+	# The physics finding still stands, so it is now listed first.
+	(_row_part(view, 0, "Select") as Button).pressed.emit()
 	checks.expect(view.get_shown_guidance() == null and view.get_selected_finding().get_rule_id() == "TEST-PHYS-001",
 			"a rule whose guidance is unknown shows none")
 	checks.expect_eq(view.get_node(body + "Text0").text, "No guidance is installed for this rule.",
@@ -341,6 +398,218 @@ func _check_export(checks: Checks, tree: SceneTree) -> void:
 	view.free()
 
 
+const REWRITE := "Content/Split/Guidance/Detail/Body/Rewrite"
+
+
+## The advice a module gives once it has measured a hot path.
+static func _ready_advice() -> Dictionary:
+	return {
+		"recommended": "C++ in a GDExtension.",
+		"strength": "strong",
+		"hot_path": "swarm.step",
+		"gain": "Not yet measured.",
+		"steps": PackedStringArray(["Skip what is out of view.", "Work out the angle from the time."]),
+		"why_not": PackedStringArray(["C++: it ranks after the GPU."]),
+		"sources": PackedStringArray(["The scope swarm.step.", "The script's source."]),
+	}
+
+
+## A list of the rewrite advice as the detail shows it, or empty while it is hidden.
+static func _advice_list(view: GubbinsFindingsView, list: int) -> String:
+	var box := view.get_node("%s/Text%d" % [REWRITE, list]) as Control
+	if not box.visible or not (view.get_node("%s/Heading%d" % [REWRITE, list]) as Label).visible:
+		return ""
+	var lines := ""
+	for item: Control in box.get_children():
+		if item.visible:
+			lines += "%s %s\n" % [(item.get_node("Mark") as Label).text, (item.get_node("Text") as Label).text]
+	return lines
+
+
+## The first row of `view`, both of its actions shown: the actions share a line below the rule's id, which is never cut,
+## and in a view too narrow for both each has its own.
+func _check_row_lines(checks: Checks, tree: SceneTree, view: GubbinsFindingsView) -> void:
+	var size_before := view.size
+	var meta := _row_part(view, 0, "Meta") as Label
+	var copy := _row_part(view, 0, "Copy")
+	var rewrite := _row_part(view, 0, "Rewrite")
+	var id_width := meta.get_theme_font("font").get_string_size(_ids(view)[0], HORIZONTAL_ALIGNMENT_LEFT, -1,
+			meta.get_theme_font_size("font_size")).x
+	for width: float in [ROW_WIDTH, NARROW_WIDTH]:
+		view.size.x = width
+		await Checks.frames(tree, 3)
+		checks.expect(meta.size.x >= id_width, "the rule's id is whole in a view %d wide (%d of %d pixels)" %
+				[width, meta.size.x, id_width])
+		checks.expect(copy.global_position.y >= meta.get_global_rect().end.y, "the actions are below it")
+		checks.expect_eq(is_equal_approx(copy.global_position.y, rewrite.global_position.y), width == ROW_WIDTH,
+				"the two actions share a line where there is room, %d wide" % width)
+	view.size = size_before
+	await Checks.frames(tree, 3)
+
+
+func _check_rewrite_advice(checks: Checks, tree: SceneTree) -> void:
+	var source := GubbinsScriptedRewriteSource.new()
+	source.install()
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	checks.expect_eq(source.get_watch_count(diagnosis), 1, "a shown view has its diagnosis watched for advice")
+	_evaluate(diagnosis, {"gpu": 15.0, "process.mean": 5.0})
+	var gpu: GubbinsFinding = view.get_shown_findings()[0]
+	var script: GubbinsFinding = view.get_shown_findings()[1]
+	var gpu_action := _row_part(view, 0, "Rewrite") as Button
+	var script_action := _row_part(view, 1, "Rewrite") as Button
+	var box := view.get_node(REWRITE) as Control
+	var summary := view.get_node(REWRITE + "/Summary") as Label
+	view.select_finding(gpu)
+	checks.expect(not gpu_action.visible and not box.visible, "a finding with no advice shows none")
+
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_GATHERING)
+	checks.expect(not gpu_action.visible and box.visible and not summary.text.is_empty() and
+			_advice_list(view, 0).is_empty(), "advice still being gathered says so and offers no prompt")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_UNKNOWN, {"reason": "No scope is around it."})
+	checks.expect(not gpu_action.visible and box.visible and summary.text == "No scope is around it.",
+			"advice that cannot be given says why (%s)" % summary.text)
+
+	var row_box := view.get_node(ROWS + "/Row0/Box") as Control
+	var width := row_box.get_combined_minimum_size().x
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	checks.expect_eq(row_box.get_combined_minimum_size().x, width, "a second action does not widen the row")
+	await _check_row_lines(checks, tree, view)
+	checks.expect(gpu_action.visible and not script_action.visible,
+			"Copy rewrite prompt is on the row whose advice is ready, and on no other")
+	var host := GubbinsHost.get_installed()
+	var before: int = host.motion
+	host.motion = GubbinsHost.MOTION_REDUCED
+	var hovers: Array[Control] = [gpu_action.get_node("Hover"), _row_part(view, 0, "Copy").get_node("Hover")]
+	gpu_action.mouse_entered.emit()
+	checks.expect(is_equal_approx(hovers[0].modulate.a, 1.0) and is_equal_approx(hovers[1].modulate.a, 0.0),
+			"hovered, it shows its own hover and not its neighbour's")
+	gpu_action.mouse_exited.emit()
+	checks.expect(is_equal_approx(hovers[0].modulate.a, 0.0), "and drops it once the pointer leaves")
+	host.motion = before
+	checks.expect_eq(summary.text, "Recommended: C++ in a GDExtension.\nStrength: strong\nHot path: swarm.step\n" +
+			"Expected gain: Not yet measured.", "the detail starts with what is recommended")
+	checks.expect_eq(_advice_list(view, 0), "1. Skip what is out of view.\n2. Work out the angle from the time.\n",
+			"then the steps before it, in their order")
+	checks.expect_eq(_advice_list(view, 1), "\u2022 C++: it ranks after the GPU.\n", "then why the others were not chosen")
+	checks.expect_eq(_advice_list(view, 2), "\u2022 The scope swarm.step.\n\u2022 The script's source.\n",
+			"then what it rests on")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_NOT_WORTH_IT, _ready_advice())
+	checks.expect(not gpu_action.visible and summary.text.begins_with("Recommended: ") and
+			not _advice_list(view, 1).is_empty() and not _advice_list(view, 2).is_empty(),
+			"advice that no change is worth it is shown with its reasons, and offers no prompt")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	view.select_finding(script)
+	checks.expect(not box.visible, "another finding does not show it")
+	view.select_finding(gpu)
+	checks.expect(box.visible and summary.text.contains("swarm.step"), "selected again, the finding shows its advice")
+
+	# Only news of the advice has it asked for again, not a new cost.
+	var asked := source.get_ask_count()
+	_evaluate(diagnosis, {"gpu": 16.0, "process.mean": 5.5})
+	checks.expect_eq(source.get_ask_count(), asked, "a change of cost does not ask for the advice again")
+	checks.expect(gpu_action.visible, "and the action stays")
+
+	view.hide()
+	checks.expect(source.get_watch_count(diagnosis) == 0 and source.advice_changed.get_connections().is_empty(),
+			"a hidden view has nothing watched and listens to no advice")
+	source.set_advice(gpu, GubbinsScriptedRewriteSource.STATE_NONE)
+	source.set_advice(script, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	view.show()
+	checks.expect(source.get_watch_count(diagnosis) == 1 and not gpu_action.visible and script_action.visible and
+			not box.visible, "a view shown again shows the advice that changed while it was hidden")
+	source.set_advice(script, GubbinsScriptedRewriteSource.STATE_NONE)
+	checks.expect(not script_action.visible, "advice withdrawn takes its action away")
+	view.free()
+	checks.expect_eq(source.get_watch_count(diagnosis), 0, "a view let go lets go of its watch")
+	source.uninstall()
+
+
+func _check_rewrite_prompt(checks: Checks, tree: SceneTree) -> void:
+	ProjectSettings.set_setting(PREVIEW_SETTING, true)
+	var source := GubbinsScriptedRewriteSource.new()
+	source.install()
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	var finding: GubbinsFinding = view.get_shown_findings()[0]
+	var copied: Array = []
+	var others: Array = []
+	view.rewrite_prompt_copied.connect(func(of: GubbinsFinding, text: String, to_clipboard: bool,
+			previewed: bool) -> void: copied.append([of, text, to_clipboard, previewed]))
+	view.prompt_copied.connect(func(_of: GubbinsFinding, text: String, _to_clipboard: bool,
+			_previewed: bool) -> void: others.append(text))
+	view.copy_rewrite_prompt(finding)
+	checks.expect(not view.get_preview().visible and not view.get_status().is_empty(),
+			"with nothing prepared, no prompt is shown and the view says so")
+
+	# The source's builder is a finding's here: a view takes whatever builder it is given, so its text marks it.
+	var template := GubbinsPromptTemplate.new()
+	template.text = "Rewrite for {{rule_id}}.\n\n{{evidence_file}}"
+	var builder := GubbinsPromptBuilder.new()
+	builder.prompt_template = template
+	builder.redactor = CheckGuide.fixed_redactor()
+	source.set_prepared(finding, CheckGuide.fixed_evidence(finding), builder)
+	source.set_advice(finding, GubbinsScriptedRewriteSource.STATE_READY, _ready_advice())
+	(_row_part(view, 0, "Rewrite") as Button).pressed.emit()
+	var preview := view.get_preview()
+	checks.expect(preview.visible and copied.is_empty(), "Copy rewrite prompt opens the preview and copies nothing yet")
+	checks.expect_eq(preview.get_shown_text().strip_edges(), "Rewrite for TEST-GPU-001.",
+			"the preview shows the prompt of the source's builder")
+	preview.get_export_button().pressed.emit()
+	for frame in 600:
+		if not preview.is_exporting():
+			break
+		await tree.process_frame
+	var file: String = preview.get_evidence().evidence_file
+	checks.expect(not preview.is_exporting() and preview.get_shown_text().begins_with("Rewrite for TEST-GPU-001.") and
+			not file.is_empty() and preview.get_shown_text().contains(file),
+			"once a bundle is written, the same builder names it (%s)" % file)
+	preview.get_ok_button().pressed.emit()
+	checks.expect(copied.size() == 1 and copied[0][0] == finding and copied[0][1] == preview.get_shown_text() and
+			copied[0][3], "the rewrite prompt copied is exactly the text shown")
+	checks.expect(others.is_empty(), "a rewrite prompt is not announced as a finding's")
+	DirAccess.remove_absolute(EVIDENCE_FOLDER.path_join(file))
+	DirAccess.remove_absolute(EVIDENCE_FOLDER.path_join(file.get_basename() + ".csv"))
+
+	(_row_part(view, 0, "Copy") as Button).pressed.emit()
+	checks.expect(preview.visible and not preview.get_shown_text().begins_with("Rewrite for"),
+			"the finding's own prompt still comes from the view's builder")
+	preview.get_ok_button().pressed.emit()
+	checks.expect(others.size() == 1 and copied.size() == 1, "and is announced as one")
+
+	template.text = "Rewrite for {{rule_id}}.\n\n{{meaning}}"
+	ProjectSettings.set_setting(PREVIEW_SETTING, false)
+	(_row_part(view, 0, "Rewrite") as Button).pressed.emit()
+	ProjectSettings.set_setting(PREVIEW_SETTING, true)
+	checks.expect(copied.size() == 2 and not copied[1][3] and copied[1][1].begins_with("Rewrite for"),
+			"with the preview off, the rewrite prompt is copied at once")
+	checks.expect(copied[1][1].contains(String(guidebook.get_guidance(&"test.gpu").meaning)),
+			"the rewrite prompt takes its guidance from the view's own guidebook (%s)" % copied[1][1])
+	view.free()
+	source.uninstall()
+
+
+## A source that does not serve (its module is off) is not asked or watched, and no advice shows.
+func _check_no_rewrite_source(checks: Checks, tree: SceneTree) -> void:
+	var source := GubbinsScriptedRewriteSource.new()
+	source.serving = false
+	source.install()
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	view.select_finding(view.get_shown_findings()[0])
+	checks.expect(source.get_watch_count(diagnosis) == 0 and source.get_ask_count() == 0,
+			"a source that does not serve is asked nothing")
+	checks.expect(not _row_part(view, 0, "Rewrite").visible and not view.get_node(REWRITE).visible,
+			"and the view shows no advice")
+	view.free()
+	source.uninstall()
+
+
 ## With Guide off (or Diagnose, which it needs), a view in the tree and shown makes nothing and holds nothing.
 func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	var diagnosis := GubbinsDiagnosis.new()
@@ -356,3 +625,99 @@ func _check_switched_off(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(view.get_refresh_count(), 0, "a view refreshes nothing while Guide is off")
 	view.free()
 
+
+
+## The list takes its rows' height and the guidance the rest, so no empty area sits between them.
+func _check_layout(checks: Checks, tree: SceneTree) -> void:
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	await Checks.frames(tree, 3)
+	var split := view.get_node("Content/Split") as SplitContainer
+	var pane := view.get_node("Content/Split/List") as Control
+	var rows := view.get_node(ROWS) as Control
+	var guidance := view.get_node("Content/Split/Guidance") as Control
+	checks.expect(pane.size.y <= rows.get_combined_minimum_size().y + 1.0,
+			"a short list is as tall as its rows (%s for %s)" % [pane.size.y, rows.get_combined_minimum_size().y])
+	checks.expect(guidance.size.y >= split.size.y - pane.size.y - 32.0,
+			"and the guidance takes the rest (%s of %s)" % [guidance.size.y, split.size.y])
+	var many := diagnosis.rules.duplicate()
+	for index in 40:
+		many.append(_rule("TEST-MANY-%03d" % index, "gpu > 1", "gpu - 1", &""))
+	diagnosis.rules = many
+	_evaluate(diagnosis)
+	await Checks.frames(tree, 3)
+	checks.expect(pane.size.y <= split.size.y * 0.5 + 1.0 and guidance.size.y >= split.size.y * 0.4,
+			"a long list scrolls within half the view, and leaves the guidance the rest (%s, %s of %s)" %
+			[pane.size.y, guidance.size.y, split.size.y])
+	view.free()
+
+
+## How many tweens of the tree still run (a killed or finished one stays listed until the next frame drops it).
+static func _running_tweens(tree: SceneTree) -> int:
+	var count := 0
+	for tween: Tween in tree.get_processed_tweens():
+		if tween.is_valid() and tween.is_running():
+			count += 1
+	return count
+
+
+func _check_motion(checks: Checks, tree: SceneTree) -> void:
+	var host := GubbinsHost.get_installed()
+	var before: int = host.motion
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	await Checks.frames(tree, 2)
+
+	host.motion = GubbinsHost.MOTION_FULL
+	var box := _row_part(view, 0, "Select").get_parent() as Control
+	var hover := _row_part(view, 0, "Hover")
+	box.mouse_entered.emit()
+	checks.expect(hover.modulate.a < 1.0 and _running_tweens(tree) > 0,
+			"a hover eases in on a tween (%s)" % hover.modulate.a)
+	await tree.create_timer(PAST_MOTION).timeout
+	checks.expect(is_equal_approx(hover.modulate.a, 1.0), "and ends shown (%s)" % hover.modulate.a)
+	checks.expect(_running_tweens(tree) == 0, "and leaves no tween running once it ends")
+
+	host.motion = GubbinsHost.MOTION_REDUCED
+	box.mouse_exited.emit()
+	checks.expect(is_equal_approx(hover.modulate.a, 0.0) and _running_tweens(tree) == 0,
+			"with reduced motion a hover goes at once (%s)" % hover.modulate.a)
+
+	host.motion = GubbinsHost.MOTION_FULL
+	# A new finding's row opens: from no height to its own, while the rows below make room.
+	_evaluate(diagnosis, {"process.mean": 9.0})
+	var opened := -1
+	for index in view.get_shown_findings().size():
+		if view.get_shown_findings()[index].get_rule_id() == "TEST-SCRIPT-001":
+			opened = index
+	var slot := view.get_node("%s/Row%d" % [ROWS, opened]) as Control
+	var full := (slot.get_node("Box") as Control).get_combined_minimum_size().y
+	checks.expect(slot.custom_minimum_size.y < full and slot.modulate.a < 1.0,
+			"a new finding's row eases open (%s of %s)" % [slot.custom_minimum_size.y, full])
+	await tree.create_timer(PAST_MOTION).timeout
+	full = (slot.get_node("Box") as Control).get_combined_minimum_size().y
+	checks.expect(is_equal_approx(slot.custom_minimum_size.y, full) and is_equal_approx(slot.modulate.a, 1.0),
+			"and ends at its full height (%s of %s)" % [slot.custom_minimum_size.y, full])
+
+	# A selection eases in; one that follows within 150 ms (a key held down) changes at once.
+	(_row_part(view, 0, "Select") as Button).pressed.emit()
+	var first := _row_part(view, 0, "Selected")
+	checks.expect(first.modulate.a < 1.0, "a selection eases in (%s)" % first.modulate.a)
+	(_row_part(view, 1, "Select") as Button).pressed.emit()
+	var second := _row_part(view, 1, "Selected")
+	checks.expect(is_equal_approx(second.modulate.a, 1.0) and is_equal_approx(first.modulate.a, 0.0),
+			"a selection repeated within 150 ms changes at once (%s, %s)" % [second.modulate.a, first.modulate.a])
+
+	# Hidden part way through a change, the view shows it at its end and runs nothing.
+	await tree.create_timer(PAST_MOTION).timeout
+	box.mouse_entered.emit()
+	view.hide()
+	checks.expect(is_equal_approx(hover.modulate.a, 0.0) and _running_tweens(tree) == 0,
+			"a hidden view ends its motion at once and runs no tween (%s)" % hover.modulate.a)
+	view.show()
+	host.motion = before
+	view.free()

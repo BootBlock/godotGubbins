@@ -1,5 +1,9 @@
 #include "modules/capture/scope_recorder.h"
 
+#include <algorithm>
+#include <limits>
+
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -7,6 +11,7 @@
 
 #include "core/gubbins_probes.h"
 #include "core/text.h"
+#include "modules/capture/name_key.h"
 #include "modules/capture/scope_calls.h"
 
 namespace gubbins::capture {
@@ -20,10 +25,10 @@ int64_t now_usec() {
 	return static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 }
 
-/// The engine's own data behind `name`: one for each text, the same on every thread, so it keys the intern table with
-/// no string compared (null for the empty name).
-const void *key_of(const godot::StringName &name) {
-	return *reinterpret_cast<const void *const *>(name._native_ptr());
+/// The step of the frame the main thread is in.
+FrameStep step_now() {
+	const godot::Engine *engine = godot::Engine::get_singleton();
+	return FrameStep{ engine->get_physics_frames(), engine->is_in_physics_frame() };
 }
 
 /// The calling thread's place in the recording and its stack and ring, given back as the thread ends.
@@ -47,15 +52,36 @@ thread_local ThreadPlace this_thread;
 
 } // namespace
 
-void begin_recorded(const godot::StringName &name) {
+void begin_recorded(const godot::StringName &name, const godot::Object *subject) {
 	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
-		recorder->begin(name);
+		recorder->begin(name, subject != nullptr ? subject->get_instance_id() : 0);
+	}
+}
+
+void elements_recorded(std::int64_t count) {
+	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
+		recorder->elements(count);
 	}
 }
 
 void end_recorded() {
 	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
 		recorder->end();
+	}
+}
+
+void end_with_recorded(const godot::Variant &result) {
+	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
+		const std::int64_t ended = now_usec(); // Before the hash, which is no part of the scope.
+		recorder->end_with(ended, result.hash());
+	}
+}
+
+void end_with_hash_recorded(std::int64_t result_hash) {
+	if (ScopeRecorder *recorder = running_recorder.load(std::memory_order_acquire)) {
+		// Every bit counts, so a hash of 64 bits loses none of its difference where its low half is the same.
+		const auto bits = static_cast<std::uint64_t>(result_hash);
+		recorder->end_with(now_usec(), static_cast<std::uint32_t>((bits ^ (bits >> 32U)) & 0xFFFFFFFFU));
 	}
 }
 
@@ -109,6 +135,11 @@ void ScopeRecorder::release() {
 	GubbinsProbes::get_shared()->release_sampler();
 	windows_.clear();
 	totals_.clear();
+	own_times_.clear();
+	if (notes_ != nullptr) {
+		notes_->changes.clear();
+		notes_->sight.next_frame();
+	}
 }
 
 void ScopeRecorder::add_sink(ScopeSink *sink) {
@@ -155,6 +186,35 @@ ScopeId ScopeRecorder::intern(const godot::StringName &name, const void *key) {
 std::optional<ScopeId> ScopeRecorder::find_id(const godot::StringName &name) const {
 	const void *key = key_of(name);
 	return key != nullptr ? table_.find(key) : std::nullopt;
+}
+
+bool ScopeRecorder::can_name(const godot::StringName &name) const {
+	const std::optional<ScopeId> id = find_id(name);
+	return id.has_value() ? *id != OVERFLOW_SCOPE : table_.count() < ScopeNames::MAX_NAMES;
+}
+
+void ScopeRecorder::watch(const godot::StringName &name, bool with_notes) {
+	if (with_notes && note_readers_.acquire() == logic::ProbeChange::TURNED_ON) {
+		notes_ = std::make_unique<Notes>();
+	}
+	const std::optional<ScopeId> id = find_id(name);
+	if (id.has_value() && *id != OVERFLOW_SCOPE) {
+		windows_.watch(*id, with_notes);
+	} else {
+		pending_.add(key_of(name), with_notes);
+	}
+}
+
+void ScopeRecorder::unwatch(const godot::StringName &name, bool with_notes) {
+	if (!pending_.take(key_of(name), with_notes)) {
+		const std::optional<ScopeId> id = find_id(name);
+		if (id.has_value() && windows_.unwatch(*id, with_notes) && notes_ != nullptr) {
+			notes_->changes.forget(*id);
+		}
+	}
+	if (with_notes && note_readers_.release() == logic::ProbeChange::TURNED_OFF) {
+		notes_.reset();
+	}
 }
 
 godot::StringName ScopeRecorder::name_of(ScopeId id) const {
@@ -215,7 +275,7 @@ void ScopeRecorder::release_thread(ThreadScopes &scopes, ThreadPlaces::Standing 
 	places_.give_back(standing);
 }
 
-void ScopeRecorder::begin(const godot::StringName &name) {
+void ScopeRecorder::begin(const godot::StringName &name, std::uint64_t subject) {
 	ThreadScopes *scopes = thread_scopes();
 	if (scopes == nullptr) {
 		return;
@@ -225,21 +285,44 @@ void ScopeRecorder::begin(const godot::StringName &name) {
 		scopes->restart(generation);
 	}
 	const ScopeId id = id_of(name);
-	scopes->begin(id, now_usec());
+	scopes->begin(id, now_usec(), subject);
 }
 
-void ScopeRecorder::end() {
+void ScopeRecorder::elements(std::int64_t count) {
+	ThreadScopes *scopes = this_thread.scopes;
+	if (scopes == nullptr || scopes->generation() != generation_.load(std::memory_order_acquire)) {
+		return; // No scope of this recording is open on the thread.
+	}
+	scopes->set_elements(static_cast<std::uint32_t>(
+			std::clamp<std::int64_t>(count, 0, std::numeric_limits<std::uint32_t>::max())));
+}
+
+ThreadScopes *ScopeRecorder::ending_scopes() {
 	// A thread with no place (never the main thread while recording) began no scope of the recording: its end closes
 	// one begun before, and is passed over.
 	ThreadScopes *scopes = this_thread.scopes;
 	if (scopes == nullptr) {
-		return;
+		return nullptr;
 	}
 	const std::uint32_t generation = generation_.load(std::memory_order_acquire);
 	if (scopes->generation() != generation) {
 		scopes->restart(generation);
 	}
-	scopes->end(now_usec());
+	return scopes;
+}
+
+void ScopeRecorder::end() {
+	if (ThreadScopes *scopes = ending_scopes()) {
+		scopes->end(now_usec());
+	}
+}
+
+void ScopeRecorder::end_with(std::int64_t usec, std::uint32_t result_hash) {
+	if (ThreadScopes *scopes = ending_scopes()) {
+		// Only the main thread runs in the frame's steps: a worker's calls are told apart by their order in the frame.
+		const bool main = this_thread.standing.place == 0;
+		scopes->end_with(usec, result_hash, main ? step_now() : FrameStep{});
+	}
 }
 
 void ScopeRecorder::frame_timed(const logic::FrameParts &frame, const logic::FrameMarks &marks) {
@@ -265,10 +348,27 @@ void ScopeRecorder::frame_timed(const logic::FrameParts &frame, const logic::Fra
 	windows_.push(totals_);
 	sinks_.tell([&](ScopeSink &sink) { sink.scope_frame(frame, marks, totals_); });
 	totals_.clear();
+	if (notes_ != nullptr) {
+		notes_->changes.next_frame([](std::uint64_t subject) { return ScopeSight::is_freed(subject); });
+		notes_->sight.next_frame();
+	}
+}
+
+SpanNotes ScopeRecorder::notes_of(const ScopeSpan &span) {
+	SpanNotes notes;
+	if (span.subject != 0) {
+		notes.sight = notes_->sight.of(span.subject);
+	}
+	if (span.has_result()) {
+		notes.change = notes_->changes.note(span.id, span.subject, span.result_hash, span.in_physics());
+	}
+	return notes;
 }
 
 void ScopeRecorder::drain() {
 	const std::uint32_t generation = generation_.load(std::memory_order_relaxed);
+	// Every scope the main thread ended this frame has its name interned by now.
+	pending_.settle(table_, windows_);
 	for (std::size_t place = 0; place < MAX_THREADS; ++place) {
 		ThreadScopes *scopes = threads_[place].load(std::memory_order_acquire);
 		if (scopes == nullptr) {
@@ -279,9 +379,24 @@ void ScopeRecorder::drain() {
 			if (span.generation != generation) {
 				return;
 			}
-			totals_.add(span);
+			if (notes_ != nullptr && span.starts_step()) {
+				notes_->changes.next_step();
+			}
+			if (windows_.notes_watched(span.id)) {
+				totals_.add(span, notes_of(span));
+			} else {
+				totals_.add(span);
+			}
+			if (place == 0) {
+				const std::int64_t own_usec = own_times_.of(span);
+				totals_.add_own(span.id, own_usec);
+				windows_.add_call(span, own_usec);
+			}
 			sinks_.tell([&](ScopeSink &sink) { sink.scope_span(span, thread); });
 		});
+		if (place == 0 && scopes->depth() == 0) {
+			own_times_.clear();
+		}
 	}
 }
 
@@ -315,6 +430,12 @@ void ScopeRecorder::report_faults() {
 		WARN_PRINT(godot::vformat("GubbinsScope: more than %d threads record scopes at once; the scopes of the "
 								  "threads past them are not recorded.",
 				static_cast<int64_t>(MAX_THREADS)));
+	}
+	if (notes_ != nullptr && (notes_->changes.overflowed() || notes_->sight.overflowed()) &&
+			!notes_overflowed_.exchange(true, std::memory_order_relaxed)) {
+		WARN_PRINT(godot::vformat("GubbinsScope: scopes worked for more than %d objects in one frame, or had more than "
+								  "%d results to compare; the rest are not noted.",
+				static_cast<int64_t>(ScopeSight::MAX_SUBJECTS), static_cast<int64_t>(ChangeNotes::MAX_KEYS)));
 	}
 }
 
@@ -366,6 +487,7 @@ godot::Dictionary ScopeRecorder::faults() const {
 	faults["dropped_spans"] = static_cast<int64_t>(dropped_spans());
 	faults["threads_refused"] = static_cast<int64_t>(places_.refusals());
 	faults["names_overflowed"] = table_.overflowed();
+	faults["notes_overflowed"] = notes_overflowed_.load(std::memory_order_relaxed);
 	faults["left_open"] = open;
 	return faults;
 }

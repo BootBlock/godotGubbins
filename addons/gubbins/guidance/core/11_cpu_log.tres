@@ -1,0 +1,39 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Put each diagnostic behind a setting or a development switch that is off by default. With the switch off, make nothing for it: no node, no timer, no thread and no _process."
+trade_off = "A test or a tool that needs the output must set the switch itself."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Print when a value changes, not each frame."
+trade_off = "The log no longer shows how long a value stayed the same, unless the message gives the time."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Show a value that changes each frame as a custom monitor (Performance.add_custom_monitor) instead of printing it."
+trade_off = "The value is shown only while the game runs, and is not in the log file."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Keep push_error() and push_warning() for the faults that the game must report. This rule does not count them."
+trade_off = "None, but a warning that repeats each frame has the same cost as a print."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Logging"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/logging.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Performance (custom monitors)"
+url = "https://docs.godotengine.org/en/stable/classes/class_performance.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Idle and physics processing"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html"
+
+[resource]
+id = &"guide.cpu.log"
+title = "The game prints messages all the time"
+meaning = "The game prints more than twenty messages a second, and has done so for five seconds. The engine makes the text of each message, then writes it to the console and to the log file, on the thread that prints it. Messages at this rate usually come from a diagnostic that somebody left on."
+causes = PackedStringArray("A print() in _process, in _physics_process or in a function that they call.", "A trace that writes a line for each object or each physics step.", "A debug mode that is on by default, or that no setting can turn off.")
+first_checks = PackedStringArray("Read the places that the finding names: they are the script lines that print most.", "For each one, ask who reads the message in normal play. If nobody does, it is a diagnostic.", "Look for the code that prepares the message: it costs time too, also where a later check stops the print.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])
+verify = "log.per_second <= 2 for 5s"

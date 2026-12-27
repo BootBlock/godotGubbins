@@ -3,6 +3,7 @@
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_budget.h"
 #include "core/gubbins_census.h"
+#include "core/gubbins_child_engine.h"
 #include "core/gubbins_figures.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_info.h"
@@ -14,6 +15,7 @@
 #include "core/gubbins_run_stats.h"
 #include "core/gubbins_sampler.h"
 #include "core/gubbins_source.h"
+#include "core/gubbins_ui_theme.h"
 #include "core/module_definition.h"
 
 namespace {
@@ -21,6 +23,7 @@ namespace {
 void register_core_classes() {
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsInfo);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsModules);
+	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsChildEngine);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsMachineMemory);
 	GDREGISTER_CLASS(gubbins::GubbinsRunStats);
 	GDREGISTER_CLASS(gubbins::GubbinsRedactor);
@@ -29,6 +32,7 @@ void register_core_classes() {
 	GDREGISTER_CLASS(gubbins::GubbinsProbes);
 	GDREGISTER_CLASS(gubbins::GubbinsPalette);
 	GDREGISTER_CLASS(gubbins::GubbinsBudget);
+	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsUiTheme);
 	GDREGISTER_CLASS(gubbins::GubbinsHost);
 	GDREGISTER_CLASS(gubbins::GubbinsRowSpec);
 	GDREGISTER_CLASS(gubbins::GubbinsSource);

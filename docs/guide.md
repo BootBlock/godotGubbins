@@ -86,6 +86,8 @@ The core pack holds one guidance for each rule of Diagnose's core pack, with God
 | `PHYS-JITTER-001` | `guide.physics.jitter` | `physics_interpolation == 1 or max(frame_cap - 1000 / physics_ticks, 1000 / physics_ticks - frame_cap) <= 0.5 for 3s` |
 | `PHYS-COST-001` | `guide.physics.cost` | `physics.mean <= budget.physics_ms * 0.9 for 5s` |
 | `MEM-LEAK-001` | `guide.memory.leaks` | `slope(orphan_nodes, 5s) <= 0 and slope(resources, 5s) <= 0.1 and slope(objects, 5s) <= 2 for 30s` |
+| `CPU-LOG-001` | `guide.cpu.log` | `log.per_second <= 2 for 5s` |
+| `CPU-LOG-002` | `guide.cpu.idle_log` | `log.idle_hooks == 0 for 6s` |
 
 A time is verified at 90 % of its budget, not at the budget itself, so a fix that only just scrapes
 under the line is not called verified; a leak's counts must have stopped rising for 30 seconds.
@@ -140,9 +142,9 @@ The findings view's own action does all of this for a finding: `copy_prompt(find
 evidence, builds the prompt and previews it, or copies it at once with the preview off (see
 [The preview](#the-preview)).
 
-**The evidence** (`GubbinsEvidence`) is the finding (its rule, severity, cost, its measured values
-and the verdict), where the game ran (the engine's version, the renderer, the platform, and the
-hardware as classes: the processor's vendor and logical cores, the graphics adapter's vendor and
+**The evidence** (`GubbinsEvidence`) is the finding (its rule, severity, cost, its measured values,
+the places that it names and the verdict), where the game ran (the engine's version, the renderer,
+the platform, and the hardware as classes: the processor's vendor and logical cores, the graphics adapter's vendor and
 whether it is integrated, the physical memory's tier, such as "32 GiB class"; never a model, a
 serial, a machine's name or a user's), the scene and node paths, and the file name of an exported
 bundle. `gather` reads it from the running game; a tool sets each field itself.
@@ -164,16 +166,36 @@ placeholders, `{{name}}`, and a `cut_order`. The shipped template is
 | `cost` | What the finding costs ("2.00 ms a frame over its budget", "none in frame time", "not measured"). |
 | `verdict` | The "Bound by" verdict as the finding was raised. |
 | `trigger` | The rule's trigger. |
-| `measurements` | A table of the evidence's metrics, values and how each was read. |
+| `measurements` | A table of the evidence's metrics, values and how each was read, then the places that the finding names. |
 | `environment` | A list of the engine, renderer, platform and hardware classes. |
 | `scene` | The scene and the node paths. |
 | `evidence_file` | A sentence naming the exported bundle by its file name, or nothing. |
 | `meaning`, `causes`, `first_checks`, `fixes`, `links`, `verify` | The guidance's, as Markdown. |
+| `baseline` | The baselines taken in the finding's scene, or how to save one (see [benchmark.md](benchmark.md)). |
 | `cut_notice` | What was cut to fit the cap, or nothing. |
 
-A placeholder no one fills, or a `{{` with no `}}` on its line, is a fault, listed by
-`get_problems()` with its line and column (and printed once by a builder); it stays as literal text.
-A placeholder left empty leaves no gap: a run of blank lines becomes one.
+**The kind.** A template's `kind` says what its prompt asks for. `KIND_FINDING` (the default) is the
+prompt to fix a finding. `KIND_REWRITE` is a prompt to rewrite the finding's hot path. A template of
+that kind may also name these placeholders:
+
+| Placeholder | What it holds |
+|---|---|
+| `hot_path`, `source_lines` | The hot path, and its lines of source. |
+| `recommended`, `strength`, `confidence` | The rewrite advised, how strongly, and how sure the advice is. |
+| `steps` | What to do before the rewrite, in order. |
+| `why_not` | Why each other rewrite was not chosen. |
+| `gain`, `target_costs` | What the rewrite gains, and what it costs. |
+| `signals`, `static_read`, `sources` | The measured numbers, the reading of the source, and where each came from. |
+| `public_api` | The script's public API, which the rewrite keeps. |
+
+A template of the kind `KIND_FINDING` that names one of them has a fault. `GubbinsPromptBuilder`
+builds the prompt of a finding: with a template of the kind `KIND_REWRITE` it reports an error and
+builds nothing. The advisor has a builder of its own, which fills a rewrite's template from its advice
+(see [advisor.md](advisor.md#the-rewrite-prompt)).
+
+A placeholder the template's kind does not have, or a `{{` with no `}}` on its line, is a fault,
+listed by `get_problems()` with its line and column (and printed once by a builder); it stays as
+literal text. A placeholder left empty leaves no gap: a run of blank lines becomes one.
 
 ### The size cap and the cut
 
@@ -219,13 +241,20 @@ the likely causes, what to check first, the fixes with their trade-offs, the doc
 link opens in the system's browser) and how the fix is verified. A rule whose guidance is not
 installed says so.
 
+**Rewrite advice.** While the [advisor](advisor.md) runs, a finding whose hot path it has measured has
+a second action on a line of its own, **Copy rewrite prompt** (`copy_rewrite_prompt(finding)`). It takes the same way
+through the preview. The selected finding shows the advice above its guidance: what is recommended
+first, with its strength, hot path and expected gain; then what to do before it; then why the other
+rewrites were not chosen; then what the advice rests on. While the hot paths are being measured, or
+where there can be no advice, the view says so. With no advisor it shows none of this.
+
 **The diagnosis.** A game that runs a `GubbinsDiagnosis` of its own gives it to the view
 (`diagnosis`); a view given none makes its own (the project's rule packs over the live figures) the
 first time it is shown, and keeps it. Either way the view holds it (`acquire`) only while it is
 shown, as a board holds what it shows, so a hidden view keeps no diagnosis working.
 
 **Built from standard controls.** The view is buttons, labels and scroll containers, so it is
-clickable, scrollable, reachable by keyboard and styled by the game's theme. The colours it sets
+clickable, scrollable, reachable by keyboard and themed ([theme](theme.md)). The colours it sets
 itself are the host's palette roles (`text`, `text_muted`, `accent`, `background`, and `good`,
 `warning` and `bad` for states and severities; `show_background` off leaves the background to the
 window); its tooltips go through the host's `show_tooltip` (Godot's own where the host shows none);
@@ -233,10 +262,12 @@ every text passes the host's `translate`.
 
 **What it costs.** It updates only on the diagnosis's signals: `finding_raised`, `finding_resolved`,
 `finding_verified`, and `costs_changed`, which a diagnosis emits after an evaluation that changed a
-standing finding's cost, so the order and the costs shown stay current. It never processes a frame.
+standing finding's cost, so the order and the costs shown stay current; and on `advice_changed`,
+which the rewrite source emits, for that finding's advice alone. It never processes a frame.
 Its rows are a pool, made as the list first grows and reused, never freed; a row whose finding,
 state, cost and wording are as shown is not written again. Hidden, out of the tree, or with Guide
-off, it does nothing: it holds no diagnosis and listens to no signal, and with Guide off it makes
+off, it does nothing: it holds no diagnosis, has nothing watched for advice and listens to no signal,
+and with Guide off it makes
 no control at all. Shown again, it reads the diagnosis's findings once (`get_findings`,
 `get_verifying`) and goes on.
 
@@ -261,7 +292,8 @@ reaches the clipboard from the view without the preview, unless the Project Sett
 `gubbins/prompt/preview` is off: then the action copies at once and the view's status line says it
 copied without a preview. On a display with no clipboard (a headless run) nothing is copied, and the
 status line says so. Either way the view emits `prompt_copied(finding, text, to_clipboard,
-previewed)` with the text.
+previewed)` with the text; for a rewrite prompt it emits `rewrite_prompt_copied` in its place, with
+the same values.
 
 ## The broken sample scene
 
@@ -352,7 +384,8 @@ never part of a bundle.
   own controls' signals on a scripted diagnosis: the rows follow each raise, resolve, verify and
   change of cost in their order, the pool's rows are reused, a hidden view (and, run with Guide
   off, any view) does no work and holds nothing, the guidance shown is the selected finding's, the
-  text copied is the text shown, the counts shown are the builder's, the preview switched off
+  text copied is the text shown, the counts shown are the builder's, rewrite advice from a scripted
+  source is shown in its order and its prompt built by its own builder, the preview switched off
   copies at once and says so, and an exported bundle is then named by the prompt.
 - The broken sample scene (`project/tests/check_broken.gd`): run headless as the current scene under
   the project's own diagnosis for the proof horizon, it raises `CPU-NODES-001` and no other rule;
@@ -368,9 +401,10 @@ never part of a bundle.
   **Copy prompt for an agent**, export the evidence bundle in the preview, check the text and the
   redaction counts, and copy it; (5) in a fresh copy of the sample project, give the prompt and the
   bundle to a coding agent with nothing else, and let it change the project; (6) run the main scene
-  again: the fix passes when `CPU-NODES-001` is not raised for the proof horizon (28 seconds) or,
-  raised, resolves and is marked verified, and the coins still spin and bob; (7) record the agent,
-  its model, the change it made, and the figures before and after.
+  again: the fix passes when `CPU-NODES-001` is not raised for the proof horizon (28 diagnose
+  windows, 28 seconds at a steady frame rate) or, raised, resolves and is marked verified, and the
+  coins still spin and bob; (7) record the agent, its model, the change it made, and the figures
+  before and after.
 - A golden prompt for each core rule (`project/tests/check_prompts.gd`, `project/tests/prompts/`): fed
   fixed evidence, the built prompt equals its committed file. Run the checks with
   `-- --update-golden` to write them afresh after a deliberate change, and review the diff.

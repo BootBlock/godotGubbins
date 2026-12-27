@@ -24,13 +24,14 @@ class FigureFamily;
 class FigureFeed;
 class GubbinsHost;
 
-/// What a figure id names: a value a row shows, a graph, a heading over a block of rows, or a text a row shows (a
-/// verdict such as "Bound by").
+/// What a figure id names: a value a row shows, a graph, a heading over a block of rows, a text a row shows (a
+/// verdict such as "Bound by"), or a table (a family's, which its feed keeps: `FigureFeed::table`).
 enum class FigureKind : std::uint8_t {
 	VALUE,
 	GRAPH,
 	HEADING,
 	TEXT,
+	TABLE,
 };
 
 /// How a graph draws its series: each as a line, or stacked as filled areas (the parts of a frame).
@@ -94,7 +95,7 @@ struct Figure {
 	/// An engine monitor (`Performance.Monitor`), an `EngineFact`, a census count (`GubbinsCensus::Count`), a render
 	/// info's pass and kind (`render_info_key`), or what a family's figure is among its members (the family's own).
 	std::int32_t monitor = 0;
-	/// A custom monitor's name.
+	/// A custom monitor's name, or what a family's figure is of (a cost scope's name; the family's own).
 	godot::StringName name;
 	/// A budget's value, read when the figure was resolved.
 	double constant = 0.0;
@@ -114,8 +115,10 @@ struct Figure {
 	/// A graph's series, one bit a `GubbinsSampler::Part`, and how it draws them.
 	std::uint32_t series = 0;
 	GraphStyle style = GraphStyle::LINE;
-	/// A graph's height, in the view's units before its scale.
-	float height = 0.0f;
+
+	/// A table's lines, its headings' and its note's among them, and its columns of values.
+	std::int32_t table_lines = 0;
+	std::int32_t table_columns = 0;
 
 	/// A source row's source and its index among the source's rows.
 	godot::Ref<GubbinsSource> source_object;
@@ -163,10 +166,16 @@ struct ModuleFigureFamily {
 /// The families the library's modules add, known to the catalogue whether or not their module is built or runs, so
 /// an id of one whose module does not run is told apart from an id no one knows (`figure_missing_module`). A module
 /// registers its family only under a root reserved for it here.
-inline constexpr std::array<ModuleFigureFamily, 3> MODULE_FIGURE_FAMILIES{ {
+inline constexpr std::array<ModuleFigureFamily, 9> MODULE_FIGURE_FAMILIES{ {
 		{ "bound_by", "diagnose" },
+		{ "log", "diagnose" },
 		{ "scope", "capture" },
 		{ "hitches", "capture" },
+		{ "counter", "counters" },
+		{ "gpu_pass", "gpu_passes" },
+		{ "gpu_renderer_pass", "gpu_passes" },
+		{ "gpu_passes", "gpu_passes" },
+		{ "xr", "xr" },
 } };
 
 /// Whether `id` is at the root `root`: the root itself, or `<root>.<member>`.
@@ -176,10 +185,13 @@ bool in_family(std::string_view id, std::string_view root);
 /// run). A built-in id is a part and a statistic (`frame.mean`, `work.p99`, `draw.low_1`), a named figure (`fps`,
 /// `gpu`, `draw_calls`, `video_memory`), an engine setting (`physics_interpolation`, `physics_ticks`), a budget
 /// (`budget.frame_ms`, the host's at the tier in force), a graph (`graph.frame`, `graph.parts`) or a heading
-/// (`heading.timing`); a module's family adds its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its
-/// causes, `bound_by.gpu`; Capture's cost scopes, `scope.<name>` and `scope.<name>.calls`, and its hitches in the
-/// last minute, `hitches`); a registered source's row is `<source key>/<row id>`, and a project's custom monitor is
-/// its name (`game/enemies`).
+/// (`heading.timing`, and a module's, `heading.counters`, only while its family is registered); a module's family adds
+/// its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its causes, `bound_by.gpu`, and the messages the
+/// game prints, `log.per_second` and `log.per_frame`, with the functions that could print and do not,
+/// `log.idle_hooks`; Capture's cost scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitches in the last minute, `hitches`; Counters' machine and process counters,
+/// `counter.process_cpu`; GPU passes' times, `gpu_pass.<path>` and `gpu_renderer_pass.<path>`, and their table,
+/// `gpu_passes`); a registered source's row is `<source key>/<row id>`, and a project's custom monitor is its name
+/// (`game/enemies`).
 std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host);
 
 /// The module that adds the figure `id` while it runs, where that module is not running (switched off, or not built):

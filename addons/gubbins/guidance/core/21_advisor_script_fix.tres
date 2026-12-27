@@ -1,0 +1,42 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Use a better algorithm: a grid or a dictionary by place, or a sorted list, in place of a search of everything."
+trade_off = "The new structure must be kept up to date as the elements change."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Keep nodes, arrays and objects in members, and use them again."
+trade_off = "A kept node must be checked, or let go, when it is freed."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Give each variable, parameter, array and dictionary a type."
+trade_off = "A value of another type then gives an error, where it passed in silence before."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_4"]
+action = "Read a value once before the loop, and hand whole packed arrays to the engine."
+trade_off = "The code is less direct to read."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Static typing in GDScript"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/static_typing.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Data preferences"
+url = "https://docs.godotengine.org/en/stable/tutorials/best_practices/data_preferences.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "CPU optimisation"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/cpu_optimization.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_4"]
+title = "Optimisation using servers"
+url = "https://docs.godotengine.org/en/stable/tutorials/performance/using_servers.html"
+
+[resource]
+id = &"guide.advisor.script_fix"
+title = "A cheaper script"
+meaning = "The work is needed, but the script does it in a costly way. A change of the same script takes much of the time away, with no new language, no build and no change for the callers."
+causes = PackedStringArray("A loop runs over a list inside a loop over the same list, so the time grows with the square of the elements.", "The path looks nodes up in the tree, or makes new objects, on every call.", "Variables and containers have no type, so each operation checks and converts its values.", "The path calls the engine once for each element, where one call takes them all.")
+first_checks = PackedStringArray("Read how the scope's time grows with its elements.", "Count the look-ups, the new objects and the engine calls inside the loops.", "Turn on the untyped_declaration warning for the script.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3"), SubResource("fix_4")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4")])

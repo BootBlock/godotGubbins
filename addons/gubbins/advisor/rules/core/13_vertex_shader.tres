@@ -1,0 +1,30 @@
+[gd_resource type="GubbinsRewriteRule" format=3]
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_1"]
+when = "hot.unseen >= 50"
+reason = "{hot.unseen} of its calls that name an object are for one out of sight. Skip those calls first, then measure again."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_2"]
+when = "hot.unchanged >= 50"
+reason = "{hot.unchanged} of its calls that note a result give the same one as before. Skip those calls first, then measure again."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_3"]
+when = "calibration.ratio < 1.5"
+reason = "By the calibration, this runs that shape of work only {calibration.ratio} times as fast."
+
+[sub_resource type="GubbinsRewriteBlocker" id="blocker_4"]
+when = "hot.ms < budget.process_ms * 0.1"
+reason = "It takes only {hot.ms} a frame, so a rewrite would not show."
+
+[resource]
+id = "REWRITE-VERTEX-SHADER"
+version = 1
+title = &"A vertex shader"
+target = 5
+when = "proof.vertex >= 1 and hot.elements >= 256 and hot.scaling >= 0.7 and hot.scaling <= 1.3"
+confidence = "0.65"
+blockers = Array[GubbinsRewriteBlocker]([SubResource("blocker_1"), SubResource("blocker_2"), SubResource("blocker_3"), SubResource("blocker_4")])
+not_held_reason = "Nothing proves that each value comes only from the instance's number and from values that all share, or there are too few instances."
+why = "Each value of its {hot.elements} instances is proven to come only from the instance's number and from values that all of them share. So a vertex shader can work it out as it draws."
+gain_shape = "arithmetic_loop"
+guidance_id = &"guide.advisor.vertex_shader"

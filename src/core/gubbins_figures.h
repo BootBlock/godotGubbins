@@ -13,10 +13,12 @@ namespace gubbins {
 /// The figures the suite can show, by id: the parts of a frame and their statistics (`frame.mean`, `work.low_1`), the
 /// engine's counters (`draw_calls`, `video_memory`) and settings (`physics_interpolation`), the machine's memory, the
 /// host's budgets (`budget.frame_ms`), the graphs (`graph.frame`), the headings (`heading.timing`), the figures a
-/// running module adds (Diagnose's "Bound by" verdict, `bound_by`, and its causes, `bound_by.gpu`; Capture's cost
-/// scopes, `scope.<name>` and `scope.<name>.calls`, and its hitch recorder's `hitches`), the rows of every source a game
-/// registers (`<key>/<row id>`) and the project's custom monitors (by name). A layout, a pin or a rule names a figure by
-/// its id.
+/// running module adds (Diagnose's "Bound by" verdict, `bound_by`, and its causes, `bound_by.gpu`, and the messages the
+/// game prints, `log.per_second` and `log.per_frame`, with the functions that could print and do not,
+/// `log.idle_hooks`; Capture's cost scopes, `scope.<name>`, `scope.<name>.calls` and their notes, and its hitch recorder's `hitches`; Counters' machine and process counters, `counter.<id>`; GPU passes'
+/// times, `gpu_pass.<path>` and `gpu_renderer_pass.<path>`, and their table, `gpu_passes`), the rows of every source a
+/// game registers (`<key>/<row id>`) and the project's custom monitors (by name). A layout, a pin or a rule names a
+/// figure by its id.
 class GubbinsFigures : public godot::Object {
 	GDCLASS(GubbinsFigures, godot::Object)
 
@@ -32,7 +34,7 @@ public:
 	/// `diagnose` for `bound_by`: a layout or a pin that names such a figure leaves it out quietly. Empty for an id
 	/// that names a figure now, and for one no one knows.
 	static godot::String get_missing_module(const godot::String &id);
-	/// What `id` names, in the player's language: `kind` (`value`, `graph`, `heading` or `text`), `label`, `tooltip`, `unit`
+	/// What `id` names, in the player's language: `kind` (`value`, `graph`, `heading`, `text` or `table`), `label`, `tooltip`, `unit`
 	/// (a `GubbinsRowSpec.Unit`) and `budget` (the budget figure, or empty); empty for an id no one knows.
 	static godot::Dictionary describe(const godot::String &id);
 

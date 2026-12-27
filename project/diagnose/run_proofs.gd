@@ -1,5 +1,5 @@
 ## The windowed proof of the core rule pack: runs each proof scene (proofs.gd) for the proof horizon (proofs.gd,
-## HORIZON_SECONDS, past the last window at which any core rule can first be raised) with a live diagnosis of the core
+## HORIZON_WINDOWS, past the last window at which any core rule can first be raised) with a live diagnosis of the core
 ## pack, then the clean scene for as long, and prints which rules each one fired; then, on the shadows scene, checks
 ## that each render info figure reads its own pass of the main view (headless every pass reads 0, so only a run that
 ## draws can tell the passes apart). Exit code 0 when every scene fired its rules and nothing else, the clean scene
@@ -61,7 +61,7 @@ func _run() -> void:
 		var scene_path: String = proof["scene"]
 		if not only.is_empty() and scene_path.get_file().get_basename() != only:
 			continue
-		var fired := await _fired_in(scene_path, Proofs.HORIZON_SECONDS)
+		var fired := await _fired_in(scene_path)
 		var verdict := Proofs.verdict(PackedStringArray(proof["fires"]), fired)
 		print("%s: fired %s; %s" % [scene_path.get_file().get_basename(), fired,
 				"PASS" if verdict["passed"] else "FAIL (missed %s, false fires %s)" % [verdict["missed"],
@@ -99,8 +99,9 @@ func _render_passes_read() -> bool:
 	return passed and apart
 
 
-## Runs the scene at `scene_path` for `seconds` under a diagnosis of its own, and answers the rules it raised, in order.
-func _fired_in(scene_path: String, seconds: float) -> PackedStringArray:
+## Runs the scene at `scene_path` for the proof horizon under a diagnosis of its own, and answers the rules it raised, in
+## order.
+func _fired_in(scene_path: String) -> PackedStringArray:
 	var scene: Node = load(scene_path).instantiate()
 	root.add_child(scene)
 	var fired := PackedStringArray()
@@ -109,9 +110,9 @@ func _fired_in(scene_path: String, seconds: float) -> PackedStringArray:
 		if not fired.has(finding.get_rule_id()):
 			fired.append(finding.get_rule_id()))
 	diagnosis.acquire()
-	var started := Time.get_ticks_usec()
-	while Time.get_ticks_usec() - started < seconds * 1_000_000.0:
-		await process_frame
+	if not await Proofs.watch(self, diagnosis):
+		# No rule's id, so the scene fails, the clean one too.
+		fired.append("(the horizon was not reached)")
 	diagnosis.release()
 	scene.queue_free()
 	for frame in SETTLE_FRAMES:

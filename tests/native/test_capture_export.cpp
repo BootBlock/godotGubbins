@@ -232,3 +232,45 @@ TEST_CASE("the JSON holds the summary and each frame with its counters and scope
 					"\"scopes\":{\"ai.think\":{\"ms\":1.500,\"calls\":2},\"load, chunk\":{\"ms\":3.000,\"calls\":1}}}"));
 	CHECK(has(json, "\"counters\":{\"draw_calls\":130,\"static_memory\":null},\"scopes\":{}}"));
 }
+
+TEST_CASE("the trace draws the GPU's passes on lines of their own") {
+	CaptureRecord record = sample_record();
+	record.reserve_gpu();
+	using gubbins::GpuPassSpan;
+	// Written before the capture's first frame: not the capture's.
+	const std::array<GpuPassSpan, 1> before{ { { 0, 0, 1'000'000 } } };
+	REQUIRE(record.add_gpu_frame(999'000, before));
+	// A pass with one inside it, and one that ends after the first does.
+	const std::array<GpuPassSpan, 3> first{ { { 1, 2'000'000, 5'000'000 }, { 0, 0, 20'000'000 }, { 2, 4'000'000, 21'000'000 } } };
+	REQUIRE(record.add_gpu_frame(1'004'000, first));
+	// Written while the GPU still ran the first: it starts where that ends.
+	const std::array<GpuPassSpan, 1> second{ { { 0, 0, 1'500 } } };
+	REQUIRE(record.add_gpu_frame(1'020'000, second));
+	CaptureNames names = sample_names();
+	names.gpu_passes = { "Opaque", "water/blur", "async" };
+	const std::string trace = capture_trace(record, names, {});
+
+	std::vector<std::string> passes;
+	for (const std::string &event : events_of(trace)) {
+		if (has(event, "\"cat\":\"gpu\"")) {
+			passes.push_back(event);
+		}
+	}
+	REQUIRE(passes.size() == 4);
+	CHECK(has(passes[0], "\"name\":\"Opaque\""));
+	CHECK(field(passes[0], "ts") == 4'000);
+	CHECK(field(passes[0], "dur") == 20'000);
+	CHECK(field(passes[0], "tid") == 1000);
+	CHECK(has(passes[0], "\"args\":{\"ms\":20.000000}"));
+	CHECK(has(passes[1], "\"name\":\"water/blur\""));
+	CHECK(field(passes[1], "ts") == 6'000);
+	CHECK(field(passes[1], "tid") == 1000);
+	CHECK(has(passes[2], "\"name\":\"async\""));
+	CHECK(field(passes[2], "tid") == 1001);
+	CHECK(field(passes[3], "ts") == 25'000);
+	CHECK(field(passes[3], "dur") == 2);
+	CHECK(has(passes[3], "\"args\":{\"ms\":0.001500}"));
+	CHECK(has(trace, "\"args\":{\"name\":\"GPU\"}"));
+	CHECK(has(trace, "\"args\":{\"name\":\"GPU 2\"}"));
+	CHECK_FALSE(has(capture_trace(sample_record(), sample_names(), {}), "\"GPU\""));
+}

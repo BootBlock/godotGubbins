@@ -112,6 +112,9 @@ godot::Dictionary summary_of(const capture::CaptureRecord &record, const capture
 	recorded["max_spans"] = static_cast<int64_t>(record.max_spans());
 	recorded["stopped"] = capture::capture_end_name(record.ended());
 	recorded["dropped_spans"] = dropped_spans;
+	recorded["gpu_frames"] = static_cast<int64_t>(record.gpu_frames().size());
+	recorded["dropped_gpu_frames"] = static_cast<int64_t>(record.gpu_frames_dropped());
+	recorded["gpu_passes"] = strings_of(names.gpu_passes);
 	recorded["threads"] = threads;
 	recorded["scopes"] = scopes;
 	recorded["counters"] = strings_of(names.counters);
@@ -166,16 +169,19 @@ bool GubbinsCaptureWriter::can_write(int64_t formats) const {
 			(formats & FORMAT_ALL) != 0;
 }
 
-capture::CaptureNames GubbinsCaptureWriter::snapshot_names() {
+capture::CaptureNames GubbinsCaptureWriter::snapshot_names(const capture::CaptureRecord &record) {
 	const capture::ScopeRecorder &recorder = *capture::ScopeRecorder::get();
 	capture::CaptureNames names;
-	// Each scope's name is redacted once, as a text of its own, so every format and the summary write it redacted
+	// Each scope's name, and each GPU pass's, is redacted once, as a text of its own, so every format and the summary write it redacted
 	// (inside a finished text a path is seen only after a space, a bracket or a quote, never after `Scope:`).
 	const logic::Redactor &redactor = files_.redaction(redactor_);
 	names.scopes = recorder.names_utf8();
-	for (std::string &scope : names.scopes) {
-		if (!scope.empty()) {
-			scope = redactor.redact(scope).text;
+	names.gpu_passes = record.gpu_names();
+	for (std::vector<std::string> *list : { &names.scopes, &names.gpu_passes }) {
+		for (std::string &name : *list) {
+			if (!name.empty()) {
+				name = redactor.redact(name).text;
+			}
 		}
 	}
 	names.threads = recorder.thread_names();
@@ -207,7 +213,7 @@ godot::String GubbinsCaptureWriter::write(const godot::Ref<GubbinsCapture> &sour
 	if (record == nullptr || record->frames().empty()) {
 		return godot::String();
 	}
-	capture::CaptureNames names = snapshot_names();
+	capture::CaptureNames names = snapshot_names(*record);
 	godot::Dictionary summary = summary_of(*record, names, source->get_dropped_spans());
 	return start_export(record, std::move(names), std::move(summary), CAPTURE_STEM, formats);
 }
@@ -220,7 +226,7 @@ godot::String GubbinsCaptureWriter::write_hitch(const godot::Ref<GubbinsHitch> &
 	if (record == nullptr || record->frames().empty()) {
 		return godot::String();
 	}
-	capture::CaptureNames names = snapshot_names();
+	capture::CaptureNames names = snapshot_names(*record);
 	godot::Dictionary summary = summary_of(*record, names, hitch->get_dropped_spans());
 	summary["hitch"] = hitch->describe(names.scopes);
 	return start_export(record, std::move(names), std::move(summary), HITCH_STEM, formats);

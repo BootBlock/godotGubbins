@@ -8,7 +8,8 @@
 // or spares kept past the records held; spares made for every held slot rather than only the slots a hitch can open
 // in before the next preparation, or none for the second of those (a hitch opening as the one before it is recorded);
 // a restart that loses the open hitch; the top scopes out of order; the
-// counters that changed not listed, or listed out of the order asked; and the largest part misjudged.
+// counters that changed not listed, or listed out of the order asked; the largest part misjudged; and a frame that is not
+// judged opening a hitch, moving the median, or missing from the pre-roll and the open hitch.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -72,7 +73,7 @@ public:
 		marks.start_usec = now_usec_;
 		now_usec_ += static_cast<std::int64_t>(frame_ms * 1000.0);
 		marks.end_usec = now_usec_;
-		return log_->add_frame(parts, marks, counters, totals_, ++number_);
+		return log_->add_frame(parts, marks, counters, totals_, ++number_, judged);
 	}
 
 	/// `count` normal frames, answering whether any opened or recorded a hitch.
@@ -92,6 +93,8 @@ public:
 	std::int64_t now_usec() const { return now_usec_; }
 
 	std::array<double, 2> counters{ 0.0, 0.0 };
+	/// Whether the frames fed are judged (off: as a headset that is not in use draws them).
+	bool judged = true;
 
 private:
 	HitchLog *log_;
@@ -144,6 +147,32 @@ TEST_CASE("a spike is caught with its pre-roll, itself and its post-roll") {
 		CHECK(record.frames()[index].marks.start_usec > record.frames()[index - 1].marks.start_usec);
 	}
 	CHECK(log.recorded() == 1);
+}
+
+TEST_CASE("a frame that is not judged is kept, opens no hitch and leaves the median alone") {
+	HitchLog log(small_settings());
+	Feeder feed(log);
+	feed.warm_up();
+	feed.judged = false;
+	// Long enough to fill the median's window, were they counted.
+	for (std::size_t frame = 0; frame < HitchDetector::WINDOW_FRAMES; ++frame) {
+		CHECK_FALSE(feed.frame(SPIKE_MS).opened);
+	}
+	CHECK(log.count() == 0);
+	feed.judged = true;
+	CHECK(feed.frame(SPIKE_MS).opened);
+	// An open hitch keeps them as its post-roll, and none lengthens its run.
+	feed.judged = false;
+	CHECK_FALSE(feed.frame(SPIKE_MS).recorded);
+	CHECK_FALSE(feed.frame(SPIKE_MS).recorded);
+	CHECK(feed.frame(SPIKE_MS).recorded);
+	REQUIRE(log.count() == 1);
+	const auto &hitch = log.at(0);
+	CHECK(hitch.summary.median_frame_ms == doctest::Approx(NORMAL_MS));
+	CHECK(hitch.summary.run_frames == 1);
+	CHECK(hitch.summary.post_roll_frames == 3);
+	CHECK(hitch.record->frames().size() == 4 + 1 + 3);
+	CHECK(hitch.record->frames()[3].parts.frame_ms == SPIKE_MS);
 }
 
 TEST_CASE("the frames after a hitch open nothing until the next spike") {

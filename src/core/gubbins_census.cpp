@@ -7,7 +7,6 @@
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/voxel_gi.hpp>
-#include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
@@ -78,15 +77,13 @@ void GubbinsCensus::stop() {
 		tree_id_ = godot::ObjectID();
 		running_ = false;
 	}
-	walking_ = false;
-	pending_.clear();
-	visited_.clear();
+	walk_.clear();
 	published_.fill(-1);
 	walks_ = 0;
 }
 
 void GubbinsCensus::on_process() {
-	if (!walking_) {
+	if (!walk_.under_way()) {
 		if (!clock_.due(static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec()))) {
 			return;
 		}
@@ -102,52 +99,37 @@ void GubbinsCensus::walk_now() {
 
 void GubbinsCensus::begin_walk() {
 	counting_.fill(0);
-	pending_.clear();
-	visited_.clear();
-	const godot::SceneTree *tree = running_tree();
-	if (tree != nullptr && tree->get_root() != nullptr) {
-		pending_.push_back(godot::ObjectID(tree->get_root()->get_instance_id()));
-	}
-	walking_ = true;
+	walk_.begin();
 }
 
 void GubbinsCensus::step(int64_t budget) {
-	for (int64_t visited = 0; visited < budget && !pending_.empty(); ++visited) {
-		const godot::ObjectID id = pending_.back();
-		pending_.pop_back();
-		const godot::Node *node = godot::Object::cast_to<godot::Node>(godot::ObjectDB::get_instance(id));
-		// A node freed, or taken out of the tree, since it was queued is passed over with its subtree (out of the
-		// tree, a light still says it is visible); one moved under a parent still queued is reached twice, and
-		// counted once.
-		if (node == nullptr || !node->is_inside_tree() || !visited_.insert(static_cast<std::uint64_t>(id))) {
-			continue;
-		}
-		const int32_t children = node->get_child_count(true);
-		for (int32_t index = 0; index < children; ++index) {
-			pending_.push_back(godot::ObjectID(node->get_child(index, true)->get_instance_id()));
-		}
-		const bool processing = node->is_processing();
-		const bool physics_processing = node->is_physics_processing();
-		if ((processing || physics_processing) && node->can_process()) {
-			++counting_[COUNT_PROCESSING];
-			if (physics_processing) {
-				++counting_[COUNT_PHYSICS_PROCESSING];
-			}
-		}
-		if (const godot::Light3D *light = godot::Object::cast_to<godot::Light3D>(node)) {
-			if (light->has_shadow() && light->is_visible_in_tree()) {
-				++counting_[COUNT_SHADOW_LIGHTS];
-			}
-		} else if (const godot::VoxelGI *volume = godot::Object::cast_to<godot::VoxelGI>(node)) {
-			if (volume->is_visible_in_tree()) {
-				++counting_[COUNT_VOXEL_GI];
-			}
+	const bool ended = walk_.step(budget, [this](const godot::Node &node) {
+		count_node(node);
+		return 0;
+	});
+	if (ended) {
+		published_ = counting_;
+		++walks_;
+	}
+}
+
+void GubbinsCensus::count_node(const godot::Node &node) {
+	const bool processing = node.is_processing();
+	const bool physics_processing = node.is_physics_processing();
+	if ((processing || physics_processing) && node.can_process()) {
+		++counting_[COUNT_PROCESSING];
+		if (physics_processing) {
+			++counting_[COUNT_PHYSICS_PROCESSING];
 		}
 	}
-	if (pending_.empty() && walking_) {
-		published_ = counting_;
-		walking_ = false;
-		++walks_;
+	if (const godot::Light3D *light = godot::Object::cast_to<godot::Light3D>(&node)) {
+		if (light->has_shadow() && light->is_visible_in_tree()) {
+			++counting_[COUNT_SHADOW_LIGHTS];
+		}
+	} else if (const godot::VoxelGI *volume = godot::Object::cast_to<godot::VoxelGI>(&node)) {
+		if (volume->is_visible_in_tree()) {
+			++counting_[COUNT_VOXEL_GI];
+		}
 	}
 }
 

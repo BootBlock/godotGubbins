@@ -66,8 +66,8 @@ private:
 	static void announce(godot::Object &owner, const WriteJob &job);
 	/// Whether an export in `formats` can be written: the capture module runs, and a format is asked for.
 	bool can_write(int64_t formats) const;
-	/// The names an export writes, each scope's redacted.
-	capture::CaptureNames snapshot_names();
+	/// The names an export of `record` writes, each scope's and each GPU pass's redacted.
+	capture::CaptureNames snapshot_names(const capture::CaptureRecord &record);
 	/// Starts writing `record` in `formats` with `names` and `summary`, its files named from `stem`.
 	godot::String start_export(const std::shared_ptr<const capture::CaptureRecord> &record, capture::CaptureNames names,
 			godot::Dictionary summary, const char *stem, int64_t formats);

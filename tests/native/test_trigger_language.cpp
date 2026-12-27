@@ -3,7 +3,9 @@
 // ambiguous one (MB) accepted; a fault reported at the wrong column, or not at all; a `for` clause read anywhere but at
 // a trigger's end; a comparison with an unmeasured (NAN) figure that comes out true, directly or through `not`; a
 // stack sized too small for a nested expression; a slope that answers before its window is full, at the wrong scale,
-// or through an unmeasured value; and a metric looked up at evaluation rather than once at compile.
+// or through an unmeasured value; a snapshot that takes a `for` clause or a slope, which one reading can never answer,
+// or that refuses the rest of the language; a metric looked up at evaluation rather than once at compile;
+// and a quoted id cut at a space, read as a keyword or a function, or left without its closing quote in silence.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -120,6 +122,23 @@ TEST_CASE("a metric is resolved once at compile and read from its slot at each e
 	scripted.set("gpu", 13.0);
 	CHECK_FALSE(holds(evaluate(program, state, scripted.values(), SECOND)));
 	CHECK(scripted.resolved() == 3);
+}
+
+TEST_CASE("a metric id in quotes holds any character but its own quote") {
+	ScriptedMetrics scripted{ "pass.Render Shadows/SpotLight (Parallel).p95", "water-blur", "max", "for", "the game's" };
+	scripted.set("pass.Render Shadows/SpotLight (Parallel).p95", 4.0);
+	scripted.set("water-blur", 3.0);
+	scripted.set("max", 2.0);
+	scripted.set("for", 5.0);
+	scripted.set("the game's", 6.0);
+	CHECK(value_of("'pass.Render Shadows/SpotLight (Parallel).p95' > 3 for 2s", scripted) == 1.0);
+	CHECK(value_of("'water-blur'*2", scripted) == 6.0);
+	CHECK(value_of("max('max', 1) + 'for'", scripted) == 7.0);
+	CHECK(value_of("\"the game's\" - 1", scripted) == 5.0);
+	check_fault("gpu > 'gpu", 7, "no closing quote");
+	check_fault("gpu > ''", 7, "is empty");
+	check_fault("'gpu'(1, 2)", 6, "expected an operator or the end");
+	check_fault("'no such' > 1", 1, "unknown metric 'no such'");
 }
 
 TEST_CASE("an unmeasured figure is unknown, and unknown is never true") {
@@ -242,4 +261,23 @@ TEST_CASE("each fault is reported at its column with its reason") {
 	check_fault("1 gpu", 3, "expected an operator or the end");
 	check_fault("gpu > * 2", 7, "expected a number, a metric or '('");
 	check_fault(".5", 1, "unexpected character '.'");
+}
+
+TEST_CASE("a snapshot takes the whole language but its for clause and its slope") {
+	check_fault("gpu > 1 for 2s", 9, "only a trigger", ExpressionKind::SNAPSHOT);
+	check_fault("slope(orphan_nodes, 3s) > 5", 1, "no slope", ExpressionKind::SNAPSHOT);
+	check_fault("gpu > 1 and max(1, slope(gpu, 3s)) > 2", 20, "no slope", ExpressionKind::SNAPSHOT); // however deep
+
+	ScriptedMetrics scripted = metrics();
+	Program program;
+	CompileError error;
+	REQUIRE(compile("max(gpu, 2) * 3ms >= 12 and not frame.mean > 5", ExpressionKind::SNAPSHOT, scripted, program,
+			error));
+	CHECK(program.slope_windows_usec.empty());
+	ProgramState state(program, SECOND);
+	scripted.set("gpu", 4.0);
+	scripted.set("frame.mean", 1.0);
+	CHECK(holds(evaluate(program, state, scripted.values(), 0)));
+	scripted.set("frame.mean", NOT_MEASURED);
+	CHECK_FALSE(holds(evaluate(program, state, scripted.values(), 0))); // unknown is never true
 }
