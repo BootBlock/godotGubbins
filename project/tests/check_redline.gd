@@ -35,8 +35,8 @@ const SELDOM_HZ := 0.001
 const SOAK_HALF_SECONDS := 30.0
 ## What the soak's first half may keep: one more text a row than the boards started with, never a growing amount.
 const SOAK_SETTLE_BYTES := 4096
-## What the heaps of the process may grow by in the middle window past the control's. Measured on
-## Windows in 48 groups of windows with no leak (12 idle, 12 of still boards, 24 with memory taken once): 16 at most.
+## What the heaps of the process may grow by in a window past the control's middle one, and be quiet. Measured on Windows
+## in 48 groups of windows with no leak (12 idle, 12 of still boards, 24 with memory taken once): 16 at most.
 const HEAP_NOISE_BYTES := 256
 ## The smallest leak over a window that the heap check finds, which `_check_heap_measure` plants: one block, which takes
 ## 48 bytes more than its size. Measured: 256 bytes were found 12 times of 12, 128 bytes never.
@@ -45,9 +45,14 @@ const SMALLEST_LEAK_BYTES := 256
 const MAX_BYTES := 9_223_372_036_854_775_807
 ## Memory taken once, as a cache is filled.
 const TAKEN_ONCE_BYTES := 4_194_304
-## The windows whose middle growth counts: a cache that fills, or memory the engine takes or gives back once, moves one
-## of them. A leak grows every one.
-const HEAP_WINDOWS := 3
+## The windows of a heap measurement, and how many of them must grow for a leak: more than half. A leak grows every one.
+## The heaps are those of the whole process, so what its other threads take counts too (seen on a build server: 11,148
+## bytes in two windows of three); up to three such windows are no leak. The limit of the rule: memory lost in fewer than
+## four windows of the seven is not found.
+const HEAP_WINDOWS := 7
+const LEAK_WINDOWS := 4
+## What other threads took on that build server.
+const FOREIGN_BYTES := 11_148
 ## The frames whose lowest reading counts as the engine's static memory at an end of a watched window. A deferred call
 ## holds its memory until the queue runs it (the hitch recorder defers one for each hitch, and a busy machine makes
 ## hitches), so one frame's reading may count it; memory that a board keeps is in every reading.
@@ -124,31 +129,21 @@ class TestSource extends GubbinsSource:
 		return PackedFloat64Array([4.25, 1234.0])
 
 
-## Memory that a planted fault takes and keeps: a block of `bytes` in the middle of the first planted window, and again
-## in each `every` frames after it (0 for never).
+## Blocks of memory to keep, `blocks[n]` bytes in the window `n` of a heap measurement, none where it is 0.
 class Grower:
-	const FIRST := MEMORY_FRAMES * 2 + PLANTED_FRAMES / 2
-	var bytes := 0
-	var every := 0
-	var frame := 0
-	var taken := 0
+	var blocks := PackedInt64Array()
 	var kept: Array[PackedByteArray] = []
 
-	func _init(block_bytes: int, every_frames: int) -> void:
-		bytes = block_bytes
-		every = every_frames
-		# At its full size from the start, so that only the blocks it keeps grow the heaps. A window's reads can let a
-		# block more fall in all of them.
-		kept.resize(HEAP_WINDOWS * 2)
+	func _init(block_bytes: PackedInt64Array) -> void:
+		blocks = block_bytes
+		# At its full size from the start, so that only the blocks it keeps grow the heaps.
+		kept.resize(blocks.size())
 
-	func grow() -> void:
-		var since := frame - FIRST
-		frame += 1
-		if since == 0 or (since > 0 and every > 0 and since % every == 0 and taken < kept.size()):
+	func grow(window: int) -> void:
+		if blocks[window] > 0:
 			var block := PackedByteArray()
-			block.resize(bytes)
-			kept[taken] = block
-			taken += 1
+			block.resize(blocks[window])
+			kept[window] = block
 
 
 ## A source of `WIDE_ROWS` rows, every one changing at each sample, sampled `WIDE_RATE_HZ` times a second.
@@ -239,20 +234,41 @@ func _watch(tree: SceneTree, count: int, seconds := 0.0) -> Dictionary:
 	}
 
 
-## What the bytes that the heaps of the process have allocated grow by in the middle one of `HEAP_WINDOWS` windows of
-## `count` frames. These windows are its own: what a caller makes between two reads would count.
-func _heap_growth(tree: SceneTree, count: int) -> int:
+## What the bytes that the heaps of the process have allocated grow by in each window of `count` frames, for
+## `_heaps_leak`. There are `HEAP_WINDOWS` windows, whatever they show; the last ones are left out only where they can no
+## longer change the answer for `limit`. These windows are its own: what a caller makes between two reads would count.
+## `planted` grows in the middle of each window.
+func _heap_growth(tree: SceneTree, count: int, limit: int, planted: Grower = null) -> PackedInt64Array:
 	var grown := PackedInt64Array()
-	grown.resize(HEAP_WINDOWS)
+	var over := 0
 	# A first round of waits, not counted: a coroutine that goes on for the first time keeps memory of its own.
 	await _settled_heap_bytes(tree)
 	await Checks.frames(tree, 1)
-	for window in HEAP_WINDOWS:
+	while over < LEAK_WINDOWS and grown.size() - over <= HEAP_WINDOWS - LEAK_WINDOWS:
 		var before := await _settled_heap_bytes(tree)
-		await Checks.frames(tree, count)
-		grown[window] = await _settled_heap_bytes(tree) - before
-	grown.sort()
-	return grown[HEAP_WINDOWS / 2]
+		await Checks.frames(tree, count >> 1)
+		if planted != null:
+			planted.grow(grown.size())
+		await Checks.frames(tree, count - (count >> 1))
+		var after := await _settled_heap_bytes(tree)
+		grown.append(after - before)
+		over += int(after - before > limit)
+	return grown
+
+
+## Whether `grown`, of `_heap_growth`, shows a leak: more than `limit` bytes in `LEAK_WINDOWS` windows.
+static func _heaps_leak(grown: PackedInt64Array, limit: int) -> bool:
+	var over := 0
+	for bytes in grown:
+		over += int(bytes > limit)
+	return over >= LEAK_WINDOWS
+
+
+## The middle one of `grown`, the lower of two.
+static func _middle_of(grown: PackedInt64Array) -> int:
+	var sorted := grown.duplicate()
+	sorted.sort()
+	return sorted[(sorted.size() - 1) >> 1]
 
 
 ## The least the heaps hold over `MEMORY_FRAMES` frames, as `_watch` reads the engine's memory, and for its reason. Each
@@ -393,7 +409,9 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 	var source := TestSource.new()
 	var no_heap := _no_heap_reason()
 	var control: Dictionary = await _watch(tree, STILL_FRAMES)
-	var idle := await _heap_growth(tree, STILL_FRAMES) if no_heap.is_empty() else 0
+	var idle := PackedInt64Array([0])
+	if no_heap.is_empty():
+		idle = await _heap_growth(tree, STILL_FRAMES, HEAP_NOISE_BYTES)
 	var boards := _show_boards(tree, &"still", source)
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	# Their open's tweens end (and the engine frees their steps) before the window opens.
@@ -417,9 +435,10 @@ func _check_still(checks: Checks, tree: SceneTree) -> void:
 				+ "(%d bytes, control %d)" % [watched.memory, control.memory])
 	# The native allocations the engine's memory does not count.
 	if no_heap.is_empty():
-		var grown := await _heap_growth(tree, STILL_FRAMES)
-		checks.expect(grown <= maxi(idle, 0) + HEAP_NOISE_BYTES, "values that hold still grow the heaps no more than the "
-				+ "control (%d bytes in the middle window, control %d)" % [grown, idle])
+		var limit := maxi(_middle_of(idle), 0) + HEAP_NOISE_BYTES
+		var grown := await _heap_growth(tree, STILL_FRAMES, limit)
+		checks.expect(not _heaps_leak(grown, limit), "values that hold still grow the heaps no more than the control "
+				+ "(bytes in each window: %s, control: %s)" % [grown, idle])
 	else:
 		checks.leave_out("whether values that hold still leak native memory", no_heap)
 	_hide_boards(boards, &"still")
@@ -457,27 +476,30 @@ func _check_measures(checks: Checks, tree: SceneTree) -> void:
 	_hide_boards(boards, &"measures")
 
 
-## What `_check_still` finds native leaks with, on planted faults: the smallest leak it promises is found, and memory
-## taken once is not taken for one.
+## What `_check_still` finds native leaks with, on planted growth: the smallest leak it promises is found, also where it
+## misses a window or two, and memory taken once or by another thread is not taken for one.
 func _check_heap_measure(checks: Checks, tree: SceneTree) -> void:
 	var no_heap := _no_heap_reason()
 	if not no_heap.is_empty():
 		checks.leave_out("whether a planted native leak is found", no_heap)
 		return
-	# A leak of one block a window's frames falls in every window, a block taken once in the middle of the first.
-	var leak := Grower.new(SMALLEST_LEAK_BYTES, PLANTED_FRAMES)
-	tree.process_frame.connect(leak.grow)
-	var grown := await _heap_growth(tree, PLANTED_FRAMES)
-	tree.process_frame.disconnect(leak.grow)
-	checks.expect(leak.taken >= HEAP_WINDOWS and grown > HEAP_NOISE_BYTES,
-			"a leak of %d bytes a window is found (%d in the middle one)" % [SMALLEST_LEAK_BYTES, grown])
-
-	var cache := Grower.new(TAKEN_ONCE_BYTES, 0)
-	tree.process_frame.connect(cache.grow)
-	grown = await _heap_growth(tree, PLANTED_FRAMES)
-	tree.process_frame.disconnect(cache.grow)
-	checks.expect(cache.taken == 1 and grown <= HEAP_NOISE_BYTES,
-			"memory taken once is no leak (%d bytes in the middle window)" % grown)
+	var small := SMALLEST_LEAK_BYTES
+	var foreign := FOREIGN_BYTES
+	var cases := {
+		"a leak of %d bytes a window" % small: [[small, small, small, small, small, small, small], true],
+		"a leak that misses two windows": [[small, 0, small, small, 0, small, small], true],
+		"memory taken once": [[TAKEN_ONCE_BYTES, 0, 0, 0, 0, 0, 0], false],
+		"memory that another thread takes in two windows of the first three": [[foreign, 0, foreign, 0, 0, 0, 0], false],
+	}
+	# The plants need frames and no time, so an engine with no window does not sleep in them.
+	var sleep := OS.low_processor_usage_mode_sleep_usec
+	OS.low_processor_usage_mode_sleep_usec = 1
+	for what: String in cases:
+		var planted := Grower.new(PackedInt64Array(cases[what][0]))
+		var grown := await _heap_growth(tree, PLANTED_FRAMES, HEAP_NOISE_BYTES, planted)
+		checks.expect_eq(_heaps_leak(grown, HEAP_NOISE_BYTES), cases[what][1],
+				"%s is%s a leak (bytes in each window: %s)" % [what, "" if cases[what][1] else " not", grown])
+	OS.low_processor_usage_mode_sleep_usec = sleep
 
 
 ## A panel and an overlay whose values change every sample, for a minute: they write each change, the first half may

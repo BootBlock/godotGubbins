@@ -98,10 +98,12 @@ Call it only when you need the number. It walks every block of the heaps, and ot
 to allocate until it ends. The cost grows with the number of blocks. On the development machine a read
 took about 5 ms in the sample project, and about 23 ms in a test program with 300,000 blocks.
 
-The sample project's checks use it in Redline's still check, over three windows of 600 still frames.
-The check fails where the heaps grow in the middle one of the three by over 256 bytes more than with no
-board. A cache that fills once passes. The check plants a leak of one 256-byte block a window and must
-find it. Where there is no count, the run prints `NOT RUN` with the reason.
+The sample project's checks use it in Redline's still check, over seven windows of 600 still frames.
+The check fails where the heaps grow in at least four of the windows, by over 256 bytes more than with
+no board. A check that has its answer early leaves out the other windows. Memory that another thread
+of the process takes counts too, but not as a leak where it falls in three windows or fewer. Memory
+lost in fewer than four of the windows is thus not found. The check plants leaks of 256 bytes a window
+and must find them, and plants memory that is no leak and must pass it. Where there is no count, the run prints `NOT RUN` with the reason.
 
 ## The proofs
 
