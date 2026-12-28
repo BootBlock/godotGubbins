@@ -177,7 +177,9 @@ std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_b
 		end.is_cut = true;
 	}
 	if (end.is_cut) {
-		text->erase(0, text->find('\n') + 1);
+		// The rest of a line may begin inside a private value. Without a line end, all of it is such a rest.
+		const std::size_t line_end = text->find('\n');
+		text->erase(0, line_end == std::string::npos ? line_end : line_end + 1);
 	}
 	end.text = remote::valid_text(std::move(*text));
 	return end;

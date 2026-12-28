@@ -63,23 +63,26 @@ std::optional<LogFilter> log_filter(const std::vector<std::string_view> &words) 
 	return filter;
 }
 
-void LogRing::cut(std::string &text) const {
+std::int64_t LogRing::cut(std::string &text) const {
 	const std::size_t whole = text.size();
+	std::int64_t redacted = 0;
 	if (whole <= MOST_TEXT) {
-		return;
+		return redacted;
 	}
 	if (clean_) {
 		shorten(text, MOST_TEXT + READ_PAST_CUT);
-		text = clean_(text, text.size() - std::min(text.size(), MOST_TEXT));
+		logic::Redaction clean = clean_(text, text.size() - std::min(text.size(), MOST_TEXT));
+		redacted = static_cast<std::int64_t>(clean.total());
+		text = std::move(clean.text);
 	}
 	// The marks of private values may be longer than the values.
 	shorten(text, MOST_TEXT);
 	text += "... (cut, " + std::to_string(whole) + " bytes in all)";
+	return redacted;
 }
 
 void LogRing::add(LogEntry entry) {
-	cut(entry.text);
-	cut(entry.stack);
+	entry.redacted = cut(entry.text) + cut(entry.stack);
 	const std::lock_guard lock(mutex_);
 	entry.first = entry.last = ++last_number_;
 	if (entry.kind == LogKind::WARNING) {
@@ -122,6 +125,7 @@ LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, const LogFilte
 			break;
 		}
 		bytes += size;
+		page.redacted += entry->redacted;
 		page.entries.push_back(*entry);
 	}
 	return page;

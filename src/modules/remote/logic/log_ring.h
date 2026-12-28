@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/logic/redactor.h"
+
 namespace gubbins::remote {
 
 enum class LogKind : std::uint8_t {
@@ -34,6 +36,8 @@ struct LogEntry {
 	std::string text;
 	/// The scripts that ran, the innermost first, or empty.
 	std::string stack;
+	/// How many private values the ring took out of a long one.
+	std::int64_t redacted = 0;
 
 	std::int64_t count() const { return last - first + 1; }
 	bool is_same(const LogEntry &other) const {
@@ -65,6 +69,8 @@ struct LogPage {
 	bool has_more = false;
 	/// How many messages after the number asked are gone, because the ring was full.
 	std::int64_t lost = 0;
+	/// How many private values the ring took out of the entries already.
+	std::int64_t redacted = 0;
 };
 
 /// The last messages of a game, from any thread, so that they can be read while its main thread stands still.
@@ -76,7 +82,7 @@ public:
 	static constexpr std::size_t MOST_TEXT = std::size_t{ 16 } << 10;
 
 	/// Takes what is private out of a text, and leaves its last bytes out, as many as the second value says.
-	using Clean = std::function<std::string(std::string_view, std::size_t)>;
+	using Clean = std::function<logic::Redaction(std::string_view, std::size_t)>;
 	/// What a text passes before it is cut, because nobody knows a private value of which the cut left only a part. Give it
 	/// before the first message.
 	void clean_before_cut(Clean clean) { clean_ = std::move(clean); }
@@ -102,7 +108,8 @@ public:
 	void main_goes_on();
 
 private:
-	void cut(std::string &text) const;
+	/// Cuts a text, and gives how many private values went.
+	std::int64_t cut(std::string &text) const;
 
 	Clean clean_;
 	mutable std::mutex mutex_;

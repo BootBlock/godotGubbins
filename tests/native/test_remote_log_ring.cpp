@@ -108,7 +108,7 @@ TEST_CASE("a long text is cut between two characters, and says so") {
 TEST_CASE("a private value at the cut of a long text is taken out whole") {
 	LogRing ring;
 	const gubbins::logic::Redactor redactor({ {}, {}, { "marigold" }, {} });
-	ring.clean_before_cut([&redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes).text; });
+	ring.clean_before_cut([&redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
 	const std::string key = "0123456789abcdef0123456789abcdef";
 	// From just before the cut to a whole one after it.
 	for (std::size_t before = 0; before <= key.size() + 1; ++before) {
@@ -119,6 +119,20 @@ TEST_CASE("a private value at the cut of a long text is taken out whole") {
 		CHECK_MESSAGE(kept.substr(0, end).find('0') == std::string::npos, before);
 		CHECK(kept.size() < LogRing::MOST_TEXT + 60);
 	}
+}
+
+TEST_CASE("the ring asks for what is past its cut, and counts what it takes out") {
+	LogRing ring;
+	std::size_t unsure = 0;
+	ring.clean_before_cut([&unsure](std::string_view text, std::size_t unsure_bytes) {
+		unsure = unsure_bytes;
+		return gubbins::logic::Redactor(gubbins::logic::RedactionInputs{}).redact(text, unsure_bytes);
+	});
+	ring.add(entry_of("password=swordfish " + std::string(2 * LogRing::MOST_TEXT, '.')));
+	CHECK(unsure == 1'024);
+	const auto page = ring.read(0, LogRing::MOST_BYTES, EVERYTHING);
+	CHECK(page.redacted == 1);
+	CHECK(page.entries.at(0).text.starts_with("password=<token> ..."));
 }
 
 TEST_CASE("problems are read without the output between them, and its numbers are not asked again") {

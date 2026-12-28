@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <map>
-#include <numeric>
 
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/logic/token.h"
@@ -288,10 +287,10 @@ private:
 
 	/// The only way out: each text of the game passes the redactor here.
 	void reply(ConnectionId id, std::int64_t number, Answer answer, std::int64_t main_usec = 0) {
-		std::size_t redacted = 0;
+		auto redacted = static_cast<std::size_t>(answer.redacted);
 		const auto clean = [&](std::string &text, std::size_t unsure_bytes = 0) {
 			logic::Redaction redaction = desk_.options_.redactor.redact(text, unsure_bytes);
-			redacted += std::accumulate(redaction.counts.begin(), redaction.counts.end(), std::size_t{ 0 });
+			redacted += redaction.total();
 			text = std::move(redaction.text);
 		};
 		clean(answer.text);

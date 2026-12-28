@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
-#include <numeric>
 #include <system_error>
 #include <utility>
 
@@ -493,7 +492,7 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 		return refusal(remote::code::NOT_FOUND, session.id + " ended, and no log file of it is left.");
 	}
 	remote::LogRing ring;
-	ring.clean_before_cut([this, &session](std::string_view text, std::size_t unsure_bytes) { return redacted(session, text, unsure_bytes).text; });
+	ring.clean_before_cut([this, &session](std::string_view text, std::size_t unsure_bytes) { return redacted(session, text, unsure_bytes); });
 	const remote::LogFilter filter = remote::log_filter(request.kinds).value_or(remote::LogFilter());
 	read_log(log->text, filter, ring);
 	const remote::LogPage page = ring.read(0, remote::LogRing::MOST_BYTES, remote::LogFilter{ true, true, true });
@@ -516,7 +515,7 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 	if (request.after > 0) {
 		reply.head += " `after` does not apply to a file, whose numbers are its own.";
 	}
-	reply.head += redacted_note(static_cast<std::int64_t>(std::accumulate(clean.counts.begin(), clean.counts.end(), std::size_t{ 0 })));
+	reply.head += redacted_note(page.redacted + static_cast<std::int64_t>(clean.total()));
 	return pages_.first(std::move(reply), request.most_characters);
 }
 

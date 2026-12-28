@@ -84,6 +84,8 @@ TEST_CASE("a string of the game passes the redactor before it is cut and escaped
 		folders += "abc/";
 	}
 	CHECK(finished(folders.substr(0, READ_CHARACTERS), true) == "a = \"<outside project>\"..., b = \"two\"");
+	const std::string at_a_dot = folders.substr(0, READ_CHARACTERS - 2) + "a.";
+	CHECK(finished(at_a_dot, true) == "a = \"<outside project>\"..., b = \"two\"");
 	// A cut string without a private value shows as much as another one, also with long words.
 	const std::string words = "Error > " + std::string(396, 'x') + " " + std::string(395, 'y');
 	CHECK(finished(words, true).starts_with("a = \"" + words.substr(0, SHOWN_CHARACTERS) + "\"..."));

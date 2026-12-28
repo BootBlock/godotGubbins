@@ -37,6 +37,8 @@ struct Answer {
 	/// A text that may be too long for the JSON of a message. It goes as the block, so an answer has only one of the two.
 	/// Its strings of the game are marked (`marked_string`).
 	std::string long_text{};
+	/// How many private values are gone from it already.
+	std::int64_t redacted = 0;
 
 	static Answer refusal(const char *code, std::string text) { return { code, std::move(text), {} }; }
 };

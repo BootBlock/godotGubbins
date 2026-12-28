@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -10,8 +11,9 @@
 namespace gubbins::logic {
 
 /// The names a secret's value follows, folded.
-inline constexpr std::array<std::string_view, 14> SECRET_KEYS{ "password", "passwd", "pwd", "secret", "token", "api_key",
-	"apikey", "api-key", "access_key", "access_token", "auth_token", "private_key", "client_secret", "secret_key" };
+inline constexpr std::array<std::string_view, 17> SECRET_KEYS{ "password", "passwd", "pwd", "secret", "token", "api_key",
+	"apikey", "api-key", "access_key", "access_token", "auth_token", "private_key", "client_secret", "secret_key",
+	"accesskey", "privatekey", "secretkey" };
 
 /// What the redactor rewrote or removed, one count a kind.
 enum class RedactionKind : std::uint8_t {
@@ -48,6 +50,8 @@ struct RedactionInputs {
 struct Redaction {
 	std::string text;
 	RedactionCounts counts{};
+
+	std::size_t total() const { return std::accumulate(counts.begin(), counts.end(), std::size_t{ 0 }); }
 };
 
 /// Takes what is personal out of a finished text (a prompt, an evidence bundle) before anyone sees it, in one pass from
@@ -69,7 +73,8 @@ struct Redaction {
 ///   last of two letters or more.
 /// - **Secrets by name**: a value (in quotes, all of it to the closing one) after `password`, `passwd`, `pwd`, `secret`, `secret_key`, `token`, `api_key` (or
 ///   `apikey`, `api-key`), `access_key`, `access_token`, `auth_token`, `private_key` or `client_secret`, then `:` or
-///   `=`. The name may be in quotes too, as in JSON.
+///   `=`. The name may be in quotes too, and the value a list or an object, as in JSON. The name may end a longer one
+///   (`db_password`, `accessToken`).
 /// - **IP addresses**: four numbers of 0 to 255 joined by dots; or groups of one to four hexadecimal digits joined by
 ///   colons, with a `::`, six groups or more, or three or more with a letter among them (so a time, `12:30:45`, is
 ///   left).

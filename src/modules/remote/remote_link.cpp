@@ -151,7 +151,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	session_.process_start = process_start(session_.process_id).value_or(0);
 	session_.opened = now_s();
 
-	const std::string stem = start.is_empty() ? session_.name : utf8_of(start.get_file().get_basename());
+	const std::string stem = redactor.redact(start.is_empty() ? session_.name : utf8_of(start.get_file().get_basename())).text;
 	std::string random;
 	for (int draw = 0; draw < MOST_DRAWS && (session_.id.empty() || has_session(sessions_, session_.id)); ++draw) {
 		if (!random_bytes(bytes)) {
@@ -190,7 +190,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 		problem = "The file of the session could not be written.";
 		return false;
 	}
-	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes).text; });
+	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
 	desk_ = std::make_unique<Desk>(std::move(options));
 	return true;
 }

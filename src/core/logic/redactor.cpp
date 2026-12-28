@@ -233,6 +233,12 @@ std::size_t match_email(std::string_view text, std::size_t at, Redaction &out) {
 	return end - at;
 }
 
+/// Whether a new word of a name such as `accessToken` begins at `at`.
+bool is_capital_in_word(std::string_view text, std::size_t at) {
+	const char previous = before(text, at);
+	return text[at] >= 'A' && text[at] <= 'Z' && !(previous >= 'A' && previous <= 'Z');
+}
+
 /// The place after a quote at `at`, which may be escaped (JSON inside a string of JSON), or `at` where none is.
 std::size_t after_quote(std::string_view text, std::size_t at) {
 	std::size_t index = at;
@@ -240,22 +246,45 @@ std::size_t after_quote(std::string_view text, std::size_t at) {
 		++index;
 	}
 	const char quote = at_or_nul(text, index);
-	return quote == '"' || quote == '\'' ? index + 1 : at;
+	return quote == '"' || quote == '\'' || quote == '`' ? index + 1 : at;
 }
 
-/// Where the value from `at` ends that `quote` opened: at the same quote with as many backslashes, or else with its line.
+/// Where the value from `at` ends that `quote` opened, or else its line. In JSON inside a string, the quote itself has
+/// backslashes, and an escaped backslash of the value has twice as many as the quote and its own one.
 std::size_t quoted_end(std::string_view text, std::size_t at, std::string_view quote) {
 	const std::size_t line = std::min(text.find('\n', at), text.size());
+	const std::size_t slashes = quote.size() - 1;
 	for (std::size_t end = text.find(quote.back(), at); end < line; end = text.find(quote.back(), end + 1)) {
 		std::size_t begins = end;
 		while (begins > at && text[begins - 1] == '\\') {
 			--begins;
 		}
-		if (end - begins < quote.size()) {
+		const std::size_t before_quote = end - begins;
+		if (before_quote <= slashes) {
 			return begins;
+		}
+		if (before_quote % (2 * quote.size()) == slashes) {
+			return end - slashes;
 		}
 	}
 	return line;
+}
+
+/// Where the list or the object that begins at `at` ends, or else its line. A bracket inside a string does not count.
+std::size_t bracket_end(std::string_view text, std::size_t at) {
+	std::size_t depth = 0;
+	bool in_string = false;
+	for (std::size_t index = at; index < text.size(); ++index) {
+		const char c = text[index];
+		if (c == '"') {
+			in_string = !in_string;
+		} else if (!in_string && (c == '[' || c == '{')) {
+			++depth;
+		} else if (!in_string && (c == ']' || c == '}') && --depth == 0) {
+			return index + 1;
+		}
+	}
+	return std::min(text.find('\n', at), text.size());
 }
 
 std::size_t match_secret(std::string_view text, std::size_t at, Redaction &out) {
@@ -275,11 +304,19 @@ std::size_t match_secret(std::string_view text, std::size_t at, Redaction &out) 
 			return 0;
 		}
 		++index;
+		// In ["Password:", 1] the quote after the colon ends the label.
+		const std::size_t label_end = after_quote(text, index);
+		if (label_end > index && before(text, at) == text[label_end - 1] &&
+				after_quote(text, at + key.size()) == at + key.size()) {
+			return 0;
+		}
 		while (at_or_nul(text, index) == ' ' || at_or_nul(text, index) == '\t') {
 			++index;
 		}
 		const std::size_t value = after_quote(text, index);
-		if (value > index) {
+		if (at_or_nul(text, index) == '[' || at_or_nul(text, index) == '{') {
+			index = bracket_end(text, index);
+		} else if (value > index) {
 			index = quoted_end(text, value, text.substr(index, value - index));
 		} else {
 			while (index < text.size() && !is_space(text[index]) &&
@@ -597,7 +634,8 @@ std::size_t Redactor::match_path(std::string_view text, std::size_t at, bool is_
 		if (path.starts_with("/root/")) {
 			const std::string_view node_part = std::string_view(path).substr(0, path.find(':'));
 			// The dot of a path that goes on after the cut may be there.
-			const bool may_go_on = is_cut && end == text.size();
+			const std::string_view after = text.substr(end);
+			const bool may_go_on = is_cut && std::all_of(after.begin(), after.end(), [](char one) { return closes(one) || is_space(one); });
 			if (node_part.find('.') == std::string_view::npos && !may_go_on) {
 				return 0;
 			}
@@ -650,6 +688,9 @@ Redaction Redactor::redact(std::string_view text, std::size_t unsure_bytes) cons
 			if (used == 0) {
 				used = match_name(text, at, out);
 			}
+		} else if (is_capital_in_word(text, at)) {
+			// The second word of `accessToken`.
+			used = match_secret(text, at, out);
 		}
 		if (used == 0) {
 			out.text.push_back(text[at]);

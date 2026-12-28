@@ -198,10 +198,12 @@ Answer read_logs(const LogRing &ring, const JsonObject &arguments) {
 	}
 	const std::int64_t most = std::clamp(arguments.number("most_bytes").value_or(MOST_LOG_BYTES), std::int64_t{ 1 }, MOST_LOG_BYTES);
 	const LogPage page = ring.read(arguments.number("after").value_or(0), static_cast<std::size_t>(most), *filter);
-	return { {}, log_text(page),
+	Answer answer{ {}, log_text(page),
 		{ { "next", page.next }, { "has_more", page.has_more }, { "lost", page.lost },
 				{ "entries", static_cast<std::int64_t>(page.entries.size()) } },
 		{} };
+	answer.redacted = page.redacted;
+	return answer;
 }
 
 } // namespace

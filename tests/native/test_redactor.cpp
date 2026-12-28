@@ -176,6 +176,15 @@ TEST_CASE("a secret goes whole where its name or its value is in quotes") {
 	CHECK(text(R"({\"api_key\": \"sword \\\"fish\",\"level\":2})") == R"({\"api_key\": \")" + mark + R"(\",\"level\":2})");
 	CHECK(text("'token' = 'two words' here") == "'token' = '" + mark + "' here");
 	CHECK(text("password: \"two words\nnext line") == "password: \"" + mark + "\nnext line");
+	// The quote after the colon ends the label, not the value.
+	CHECK(text(R"(["Password:", "Name:"])") == R"(["Password:", "Name:"])");
+	CHECK(text(R"(["Password:", 1, 2])") == R"(["Password:", 1, 2])");
+	CHECK(text(R"({"password":"abc\\","level":2})") == R"({"password":")" + mark + R"(","level":2})");
+	CHECK(text(R"({"token":["abc","d]ef"],"level":2})") == R"({"token":)" + mark + R"(,"level":2})");
+	CHECK(text(R"({"accessToken":"abc"})") == R"({"accessToken":")" + mark + R"("})");
+	CHECK(text("dbPassword=abc privateKey=abc db_password=abc") == "dbPassword=" + mark + " privateKey=" + mark + " db_password=" + mark);
+	CHECK(text("password=`two words`") == "password=`" + mark + "`");
+	CHECK(text("tokens: 5, Tokenizer: fast") == "tokens: 5, Tokenizer: fast");
 	CHECK(text("the \"password\" is wrong") == "the \"password\" is wrong");
 	const Redaction again = rules.redact(text(R"({"password":"swordfish"})"));
 	CHECK(total(again) == 0);
