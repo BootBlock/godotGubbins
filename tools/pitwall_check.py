@@ -369,13 +369,13 @@ def check_picture(checks: Checks, options: argparse.Namespace) -> None:
         copy.project = Path(folder) / "project"
         shutil.copytree(options.project, copy.project)
         (copy.project / "override.cfg").write_text(
-            "[display]\n\nwindow/size/mode=1\nwindow/size/no_focus=true\n"
+            "[display]\n\n"
             f"window/size/viewport_width={VIEW[0]}\nwindow/size/viewport_height={VIEW[1]}\n", encoding="utf-8")
         for method, thread, arguments in cases:
             case = " ".join((method, thread, *arguments))
             if options.case and case not in options.case:
                 continue
-            launcher = f'"{options.godot}" --xr-mode off --audio-driver Dummy --rendering-method {method} --render-thread {thread}'
+            launcher = f'"{options.godot}" --xr-mode off --rendering-method {method} --render-thread {thread}'
             with Client(copy, "--allow-picture", "--launcher", launcher) as client:
                 check_pictures_of(checks, client, case, options.keep)
 
@@ -383,7 +383,8 @@ def check_picture(checks: Checks, options: argparse.Namespace) -> None:
 def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | None) -> None:
     game = client.start("--colours", *case.split()[2:], headless=False)
     window = client.output(game, "window ")
-    checks.expect("window mode 1, " in window, f"{case}: the window is minimised", window)
+    checks.expect("window mode 1, " in window and "no focus true" in window and "audio Dummy" in window,
+                  f"{case}: the window is minimised, has no focus, and the game is silent", window)
     if "window mode 1, " not in window:
         client.call("session", action="stop")
         return
@@ -395,6 +396,8 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
         first = FIRST_COLOURS[client.last_tick(game) // COLOUR_TICKS % 2]
         began = time.monotonic()
         text, kind, file = client.picture(max_side=wanted_side)
+        shown, now = (int(re.search(where, text)[1]) if re.search(where, text) else -1 for where in (r"as frame (\d+) was drawn", r", frame (\d+)"))
+        checks.expect(0 < shown <= now, f"{case}: a picture tells its frame", text)
         took = time.monotonic() - began
         if kind != "image/png":
             checks.expect(False, f"{case}: a picture comes", text or kind)

@@ -92,8 +92,9 @@ std::optional<Project> find_project(const std::string &start) {
 	}
 }
 
-GameFinder::GameFinder(Project project, const std::string &folder) :
+GameFinder::GameFinder(Project project, const std::string &folder, bool read_only) :
 		project_(std::move(project)),
+		how_to_start_(read_only ? "The person can start one with GUBBINS_PITWALL=1 in its environment." : "Start one with session start."),
 		sessions_(remote::private_subfolder(folder, "sessions")),
 		sockets_(remote::private_subfolder(folder, "links")) {}
 
@@ -119,11 +120,11 @@ std::optional<Session> GameFinder::pick(std::string_view id, bool ended_too, Too
 		const auto found = std::find_if(sessions.begin(), sessions.end(), [id](const Session &session) { return session.id == id; });
 		if (found == sessions.end()) {
 			problem = refusal(code::NO_GAME, "No game of this project has the id " + std::string(id) + ". " +
-							(running.empty() ? "None runs." : "Running: " + running + "."));
+							(running.empty() ? "None runs. " + how_to_start_ : "Running: " + running + "."));
 			return std::nullopt;
 		}
 		if (found->ended != 0 && !ended_too) {
-			problem = refusal(code::GAME_ENDED, found->id + " ended " + duration_text(now_s() - found->ended) + " ago. Read its logs, or start a game.");
+			problem = refusal(code::GAME_ENDED, found->id + " ended " + duration_text(now_s() - found->ended) + " ago. Read its logs. " + how_to_start_);
 			return std::nullopt;
 		}
 		return std::move(*found);
@@ -138,7 +139,7 @@ std::optional<Session> GameFinder::pick(std::string_view id, bool ended_too, Too
 		return std::nullopt;
 	}
 	const std::string ended = ended_too ? named(sessions, false) : std::string();
-	problem = refusal(code::NO_GAME, "No game of this project runs with a link. Start one with session start." +
+	problem = refusal(code::NO_GAME, "No game of this project runs with a link. " + how_to_start_ +
 					(ended.empty() ? "" : " Give `game` to read the logs of one that ended: " + ended + "."));
 	return std::nullopt;
 }

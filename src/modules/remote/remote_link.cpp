@@ -5,6 +5,7 @@
 
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/resource_uid.hpp>
@@ -17,6 +18,7 @@
 #include "core/agent_link.h"
 #include "core/gubbins_info.h"
 #include "core/gubbins_redactor.h"
+#include "core/machine_names.h"
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
@@ -99,14 +101,27 @@ std::int64_t now_s() {
 
 std::unique_ptr<RemoteLink> RemoteLink::running_;
 
+bool RemoteLink::starts_behind() {
+	// The engine has no object for this yet.
+	return !environment_value(BEHIND_ENVIRONMENT).empty();
+}
+
+void RemoteLink::stay_behind() {
+	// Of the engine's objects, only this one is there at the core level.
+	godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
+	settings->set_setting("display/window/size/mode", static_cast<std::int64_t>(godot::DisplayServer::WINDOW_MODE_MINIMIZED));
+	settings->set_setting("display/window/size/no_focus", true);
+}
+
 void RemoteLink::open_if_asked() {
 	godot::OS *os = godot::OS::get_singleton();
 	const std::string asked = utf8_of(os->get_environment(ENVIRONMENT));
 	if (asked != ALONE && !is_token(asked)) {
 		return;
 	}
-	// A program that the game starts must not open a link of its own.
+	// A program that the game starts must not open a link of its own, and has windows of its own.
 	os->unset_environment(ENVIRONMENT);
+	os->unset_environment(BEHIND_ENVIRONMENT);
 	if (running_ != nullptr || godot::Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}

@@ -54,6 +54,8 @@ public:
 	struct Request {
 		std::string scene;
 		bool headless = false;
+		/// The window comes to the front and has the focus, and the game has sound.
+		bool in_front = false;
 		/// For the game, never for the engine.
 		std::vector<std::string> arguments;
 	};

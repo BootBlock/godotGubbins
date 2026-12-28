@@ -15,6 +15,13 @@ public:
 	/// The environment variable that asks for a link: "1", or for a game that belongs to the program that starts it, a
 	/// one-time value of that program's in the form of a token (`token_text`).
 	static constexpr const char *ENVIRONMENT = "GUBBINS_PITWALL";
+	/// Set to anything, it asks for a game whose window stays minimised and never takes the focus.
+	static constexpr const char *BEHIND_ENVIRONMENT = "GUBBINS_PITWALL_BEHIND";
+
+	/// Whether the one who starts the game wants it behind the person's windows.
+	static bool starts_behind();
+	/// The engine reads the settings of the first window after this. A project's file keeps its own.
+	static void stay_behind();
 
 	/// Opens the link where the environment asks for one and this is not the editor. Without it this is one read of the
 	/// environment, and nothing is made.

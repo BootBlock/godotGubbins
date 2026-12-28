@@ -32,6 +32,10 @@ public:
 		std::int64_t quit_ms = 5'000;
 		/// The person allowed pictures of the game.
 		bool allows_picture = false;
+		/// The person allowed a hold on, and the end of, a game that this program did not start.
+		bool allows_hold = false;
+		/// The definitions have no `start`, so no answer advises one.
+		bool read_only = false;
 	};
 	explicit Tools(Options options);
 
@@ -76,6 +80,8 @@ private:
 	ToolAnswer ended_logs(const remote::Session &session, const LogRequest &request, std::string_view note);
 
 	std::optional<Reached> reach(std::string_view id, ToolAnswer &problem);
+	/// Whether the agent may hold or end this game: its own, or any with the right for it. Else `problem` says why not.
+	bool may_hold(const remote::Session &session, ToolAnswer &problem) const;
 	/// The first line of an answer for a running game: its id, state and frame, and what another client did.
 	std::string head_of(const remote::Session &session, const GameReply &state) const;
 	/// The first line for a game that ended.
@@ -92,6 +98,7 @@ private:
 	Pages pages_;
 	std::int64_t quit_ms_;
 	bool allows_picture_;
+	bool allows_hold_;
 	/// The names of the person and the machine. The folders are each game's own.
 	logic::RedactionInputs names_;
 };

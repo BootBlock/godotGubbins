@@ -19,6 +19,8 @@ using remote::Session;
 using Clock = std::chrono::steady_clock;
 
 constexpr const char *LINK_VARIABLE = "GUBBINS_PITWALL";
+/// Asks the game to keep its window behind (`RemoteLink::BEHIND_ENVIRONMENT`).
+constexpr const char *BEHIND_VARIABLE = "GUBBINS_PITWALL_BEHIND";
 /// How often the folder of the session files is looked at while a game starts, and how often its files are read even
 /// where the system says that nothing in it changed: some systems keep that time only roughly.
 constexpr std::int64_t LOOK_MS = 20;
@@ -133,6 +135,8 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	start.command.insert(start.command.end(), { "--path", finder_.project().folder });
 	if (request.headless) {
 		start.command.emplace_back("--headless");
+	} else if (!request.in_front) {
+		start.command.insert(start.command.end(), { "--audio-driver", "Dummy" });
 	}
 	if (!request.scene.empty()) {
 		start.command.push_back(request.scene);
@@ -144,6 +148,9 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	start.folder = finder_.project().folder;
 	start.output = game->output;
 	start.environment = { { LINK_VARIABLE, game->value } };
+	if (!request.headless && !request.in_front) {
+		start.environment.push_back({ BEHIND_VARIABLE, "1" });
+	}
 	game->process = ChildProcess::start(start, result.problem);
 	if (game->process == nullptr) {
 		return result;

@@ -70,6 +70,8 @@ int main() {
 	tool_options.folder = folder;
 	tool_options.engine = options->engine;
 	tool_options.allows_picture = options->allows_picture;
+	tool_options.allows_hold = options->allows_hold;
+	tool_options.read_only = options->read_only;
 	Tools tools(std::move(tool_options));
 	McpServer::Options server_options;
 	server_options.version = GUBBINS_VERSION;

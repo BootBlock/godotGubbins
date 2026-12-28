@@ -86,7 +86,8 @@ func _show_colours() -> void:
 		add_child(part)
 		if index == 0:
 			_first_colour = part
-	print("window mode %d, can draw %s, by %s with %s" % [DisplayServer.window_get_mode(), DisplayServer.window_can_draw(), RenderingServer.get_video_adapter_name(),
+	print("window mode %d, no focus %s, audio %s, can draw %s, by %s with %s" % [DisplayServer.window_get_mode(),
+			DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS), AudioServer.get_driver_name(), DisplayServer.window_can_draw(), RenderingServer.get_video_adapter_name(),
 			RenderingServer.get_current_rendering_method()])
 
 

@@ -152,6 +152,7 @@ public:
 		draw_if_nobody_did();
 		if (!has_asked_) {
 			has_asked_ = true;
+			shown_frame_ = drawn_frame_;
 			return ask();
 		}
 		if (std::optional<Taken> taken = letterbox().take()) {
@@ -188,7 +189,7 @@ public:
 		Answer answer;
 		answer.fields = { { "type", std::string(is_png ? "image/png" : "image/webp") }, { "width", std::int64_t{ size.width } },
 			{ "height", std::int64_t{ size.height } }, { "view_width", std::int64_t{ taken_.size.width } },
-			{ "view_height", std::int64_t{ taken_.size.height } }, { "stopped_us", stopped_us_ } };
+			{ "view_height", std::int64_t{ taken_.size.height } }, { "stopped_us", stopped_us_ }, { "frame", shown_frame_ } };
 		answer.block.assign(reinterpret_cast<const char *>(file.ptr()), static_cast<std::size_t>(file.size()));
 		return answer;
 	}
@@ -200,7 +201,9 @@ private:
 			refusal_ = Answer::refusal(code::NO_PICTURE, "This game draws nothing. Start it without `headless`.");
 			return Progress::DONE;
 		}
-		last_drawn_ = godot::Engine::get_singleton()->get_frames_drawn();
+		const godot::Engine *engine = godot::Engine::get_singleton();
+		last_drawn_ = engine->get_frames_drawn();
+		last_frame_ = static_cast<std::int64_t>(engine->get_process_frames());
 		return Progress::NEXT_FRAME;
 	}
 
@@ -238,13 +241,20 @@ private:
 		stopped_us_ = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count();
 	}
 
-	/// The picture also comes only as further frames are drawn.
+	/// The picture also comes only as further frames are drawn. Where the engine left out one of the frames since the last
+	/// look, the last drawn one may be any of them, so this draws one too, and its number is always known.
 	void draw_if_nobody_did() {
-		godot::Engine *engine = godot::Engine::get_singleton();
-		if (engine->get_frames_drawn() == last_drawn_) {
+		const godot::Engine *engine = godot::Engine::get_singleton();
+		const auto frame = static_cast<std::int64_t>(engine->get_process_frames());
+		const std::int64_t drawn = engine->get_frames_drawn() - last_drawn_;
+		// The engine draws a frame at its end, and its number goes up after that.
+		drawn_frame_ = frame - 1;
+		if (drawn <= 0 || drawn < frame - last_frame_) {
 			godot::RenderingServer::get_singleton()->force_draw(false);
+			drawn_frame_ = frame;
 		}
 		last_drawn_ = engine->get_frames_drawn();
+		last_frame_ = frame;
 	}
 
 	const std::int32_t most_side_;
@@ -252,6 +262,10 @@ private:
 	bool has_asked_ = false;
 	std::int64_t number_ = 0;
 	std::int32_t last_drawn_ = 0;
+	std::int64_t last_frame_ = 0;
+	std::int64_t drawn_frame_ = 0;
+	/// The frame that the picture shows.
+	std::int64_t shown_frame_ = 0;
 	int frames_ = 0;
 	std::int64_t stopped_us_ = 0;
 	Taken taken_;

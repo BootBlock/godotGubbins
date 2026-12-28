@@ -31,6 +31,8 @@ TEST_CASE("the other arguments are read, and a wrong one is named") {
 	CHECK_FALSE(read_options({}, "", problem)->read_only);
 	CHECK_FALSE(options->allows_picture);
 	CHECK(read_options({ "--allow-picture" }, "", problem)->allows_picture);
+	CHECK_FALSE(options->allows_hold);
+	CHECK(read_options({ "--allow-hold" }, "", problem)->allows_hold);
 	CHECK(read_options({}, "", problem)->project == ".");
 	CHECK_FALSE(read_options({ "--readonly" }, "", problem).has_value());
 	CHECK(problem == "Unknown argument: --readonly");

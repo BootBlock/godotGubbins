@@ -34,7 +34,8 @@ std::int64_t now_s();
 class GameFinder {
 public:
 	/// `folder` is the private folder of the link (`remote::private_folder`).
-	GameFinder(Project project, const std::string &folder);
+	/// With `read_only`, nobody is told to start a game with this program.
+	GameFinder(Project project, const std::string &folder, bool read_only = false);
 
 	const Project &project() const { return project_; }
 	/// The folder of the session files.
@@ -52,6 +53,8 @@ private:
 	bool is_ours(const remote::Session &session) const;
 
 	Project project_;
+	/// How a game with a link comes to run, for whom none does.
+	std::string how_to_start_;
 	std::string sessions_;
 	std::string sockets_;
 };

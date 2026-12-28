@@ -113,7 +113,7 @@ struct FakeGame {
 				nullptr });
 		options.calls.push_back({ "picture", [](const JsonObject &arguments) {
 									 Answer answer;
-									 answer.fields = { { "type", std::string("image/png") }, { "width", arguments.number("max_side").value_or(0) }, { "height", std::int64_t{ 9 } }, { "view_width", std::int64_t{ 2560 } }, { "view_height", std::int64_t{ 1440 } }, { "stopped_us", std::int64_t{ 1'200 } } };
+									 answer.fields = { { "type", std::string("image/png") }, { "width", arguments.number("max_side").value_or(0) }, { "height", std::int64_t{ 9 } }, { "view_width", std::int64_t{ 2560 } }, { "view_height", std::int64_t{ 1440 } }, { "stopped_us", std::int64_t{ 1'200 } }, { "frame", std::int64_t{ 809 } } };
 									 answer.block = std::string("\x89PNG\0marigold", 13);
 									 return answer;
 								 },
@@ -217,7 +217,7 @@ TEST_CASE("a picture comes only where the person allowed it, with its bytes as t
 	options.allows_picture = true;
 	Tools tools(std::move(options));
 	const ToolAnswer answer = run(tools, "inspect", R"({"view":"screenshot","max_side":64})");
-	CHECK(answer.text == "main-0001: running, frame 812. Picture of 64 x 9 pixels, from 2560 x 1440. This renderer stopped the game for 2 ms to give it.");
+	CHECK(answer.text == "main-0001: running, frame 812. Picture of 64 x 9 pixels, from 2560 x 1440, as frame 809 was drawn. This renderer stopped the game for 2 ms to give it.");
 	CHECK(answer.picture == std::string("\x89PNG\0marigold", 13));
 	CHECK(answer.picture_type == "image/png");
 	CHECK(has(run(tools, "inspect", R"({"view":"screenshot"})").text, "Picture of 1024 x 9 "));
@@ -273,7 +273,9 @@ TEST_CASE("logs waits for an entry that has the text, and no longer") {
 TEST_CASE("a step that nobody waits for any more ends its call") {
 	const World world;
 	FakeGame game(world, "main-0001");
-	Tools tools(world.options());
+	Tools::Options options = world.options();
+	options.allows_hold = true;
+	Tools tools(std::move(options));
 	Interest interest;
 	std::thread client([&] {
 		comes_true([&game] { return game.steps > 0; });
@@ -309,11 +311,27 @@ TEST_CASE("the log of an ended game is read from its file, without what is priva
 	CHECK(run(tools, "logs", R"({"game":"main-0001"})").text.starts_with("not_found: "));
 }
 
+TEST_CASE("a game that a person started is neither held nor ended without the right for it") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	for (const char *action : { "pause", "resume", "step", "stop" }) {
+		const ToolAnswer answer = run(tools, "session", std::string(R"({"action":")") + action + "\"}");
+		CHECK_MESSAGE(answer.is_error, action);
+		CHECK_MESSAGE(answer.text.starts_with("not_allowed: "), answer.text);
+		CHECK(has(answer.text, "--allow-hold"));
+	}
+	CHECK(game.steps == 0);
+	CHECK(game.stops == 0);
+	CHECK_FALSE(run(tools, "logs", "{}").is_error);
+}
+
 TEST_CASE("a game that this program did not start is only asked to stop") {
 	const World world;
 	FakeGame game(world, "main-0001");
 	Tools::Options options = world.options();
 	options.quit_ms = 50;
+	options.allows_hold = true;
 	Tools tools(std::move(options));
 	// The fake game is this process, so an end by force would end the tests.
 	const ToolAnswer answer = run(tools, "session", R"({"action":"stop"})");

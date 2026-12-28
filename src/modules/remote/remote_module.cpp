@@ -24,4 +24,6 @@ const gubbins::ModuleDefinition gubbins_module_remote{
 	&register_remote_classes,
 	&gubbins::remote::RemoteLink::close,
 	&gubbins::remote::RemoteLink::open_if_asked,
+	&gubbins::remote::RemoteLink::starts_behind,
+	&gubbins::remote::RemoteLink::stay_behind,
 };

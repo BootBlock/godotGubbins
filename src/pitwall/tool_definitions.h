@@ -15,13 +15,14 @@ inline constexpr const char *INSTRUCTIONS =
 // at most 400, and all of them 7,000: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
-		R"({"name":"session","description":"Start, find and control running Godot games of this project. Start here: status lists the games and their state. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control the game's time.",)"
+		R"({"name":"session","description":"Start, find and control running Godot games of this project. Start here: status lists the games and their state. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control its time. A game that a person started is only yours to read.",)"
 		R"("annotations":{"destructiveHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["status","start","stop","pause","resume","step"]},)"
 		R"("game":{"type":"string","description":"Game id from status. Omit when one game runs."},)"
 		R"("scene":{"type":"string","description":"start: res:// scene; default the main scene."},)"
 		R"("headless":{"type":"boolean","description":"start: no window, no picture and no sound."},)"
+		R"("in_front":{"type":"boolean","description":"start: window in front, with sound, for a person who wants to watch. Default minimised and silent."},)"
 		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: arguments for the game, after --."},)"
 		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames to run, then pause again."}}}})";
 

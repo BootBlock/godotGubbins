@@ -76,11 +76,12 @@ void add_entries(std::string_view text, std::string_view match, std::string &fou
 } // namespace
 
 Tools::Tools(Options options) :
-		finder_(std::move(options.project), options.folder),
+		finder_(std::move(options.project), options.folder, options.read_only),
 		client_(client_name()),
 		started_(finder_, options.folder, client_, std::move(options.engine)),
 		quit_ms_(options.quit_ms),
 		allows_picture_(options.allows_picture),
+		allows_hold_(options.allows_hold),
 		names_(machine_redaction_inputs()) {}
 
 ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, const Interest &interest) {
@@ -215,6 +216,15 @@ std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &prob
 	return Reached{ std::move(*session), std::move(link) };
 }
 
+bool Tools::may_hold(const Session &session, ToolAnswer &problem) const {
+	if (allows_hold_ || started_.find(session) != nullptr) {
+		return true;
+	}
+	problem = refusal(remote::code::NOT_ALLOWED, "This server did not start " + session.id +
+					", so a person may be playing it. Start a game of your own with session start. The person can allow this with --allow-hold.");
+	return false;
+}
+
 ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	const Clock::time_point began = Clock::now();
 	const auto left_ms = [began] {
@@ -223,6 +233,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	StartedGames::Request request;
 	request.scene = std::string(arguments.text("scene").value_or(""));
 	request.headless = arguments.flag("headless").value_or(false);
+	request.in_front = arguments.flag("in_front").value_or(false);
 	for (const std::string_view argument : arguments.texts("args")) {
 		request.arguments.emplace_back(argument);
 	}
@@ -261,7 +272,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	ToolAnswer problem;
 	const std::optional<Session> session = finder_.pick(id, false, problem);
-	if (!session.has_value()) {
+	if (!session.has_value() || !may_hold(*session, problem)) {
 		return problem;
 	}
 	const std::shared_ptr<StartedGame> own = started_.find(*session);
@@ -306,7 +317,7 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 ToolAnswer Tools::control_time(const std::string &action, const JsonObject &arguments, const Interest &interest) {
 	ToolAnswer problem;
 	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
-	if (!game.has_value()) {
+	if (!game.has_value() || !may_hold(game->session, problem)) {
 		return problem;
 	}
 	const std::int64_t frames = arguments.number("frames").value_or(1);
@@ -401,7 +412,7 @@ ToolAnswer Tools::screenshot(const JsonObject &arguments, const Interest &intere
 		return std::to_string(fields.number(width).value_or(0)) + " x " + std::to_string(fields.number(height).value_or(0));
 	};
 	std::string head = head_of(game->session, game->link->ask("status")) + " Picture of " + size("width", "height") + " pixels, from " +
-			size("view_width", "view_height") + ".";
+			size("view_width", "view_height") + ", as frame " + std::to_string(fields.number("frame").value_or(0)) + " was drawn.";
 	if (const std::int64_t stopped_us = fields.number("stopped_us").value_or(0); stopped_us > 0) {
 		head += " This renderer stopped the game for " + std::to_string((stopped_us + 999) / 1000) + " ms to give it.";
 	}
