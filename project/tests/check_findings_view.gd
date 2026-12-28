@@ -57,7 +57,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_export(checks, tree)
 	await _check_layout(checks, tree)
 	await _check_motion(checks, tree)
-	_check_rewrite_advice(checks, tree)
+	await _check_rewrite_advice(checks, tree)
 	await _check_rewrite_prompt(checks, tree)
 	_check_no_rewrite_source(checks, tree)
 

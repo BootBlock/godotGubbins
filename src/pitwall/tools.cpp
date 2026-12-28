@@ -296,12 +296,14 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	while (remote::still_runs(*session) && Clock::now() < quits_by && interest.sleep(QUIT_LOOK_MS)) {
 	}
 	std::string how = "ended";
+	bool is_forced = false;
 	if (remote::still_runs(*session)) {
 		if (own == nullptr || interest.has_ended()) {
 			return refusal(remote::code::NOT_ANSWERING, session->id + " was asked to quit and still runs. This server ends only the games that it started.");
 		}
 		end_process(session->process_id, session->process_start);
 		how = "did not quit, and was ended by force";
+		is_forced = true;
 	}
 	std::string text = session->id + ": " + how;
 	if (own != nullptr) {
@@ -311,7 +313,8 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 		}
 		if (!own->process->has_ended()) {
 			own->process->end_all();
-		} else if (const std::optional<std::int64_t> exit_code = own->process->exit_code()) {
+		} else if (const std::optional<std::int64_t> exit_code = is_forced ? std::nullopt : own->process->exit_code()) {
+			// After force, a code would be the system's word for that force, and not the game's: Windows gives 1, Linux none.
 			text += ", exit code " + std::to_string(*exit_code);
 		}
 	}

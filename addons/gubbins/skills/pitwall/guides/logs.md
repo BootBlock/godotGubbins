@@ -50,7 +50,7 @@ harbour-4f2a: not_answering, its main thread has not answered for 2 s. No entrie
 1 running game with a Pitwall link in godotGubbins sample.
 harbour-4f2a: not_answering, its main thread has not answered for 4 s. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 10 s ago by this server.
 > session {"action": "stop"}
-harbour-4f2a: did not quit, and was ended by force, exit code 1. Its logs can still be read.
+harbour-4f2a: did not quit, and was ended by force. Its logs can still be read.
 ```
 
 While the main thread is stuck, `logs` still answers, but you cannot read nodes. Pitwall cannot say in which line a game hangs.
