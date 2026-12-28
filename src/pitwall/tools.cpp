@@ -9,6 +9,7 @@
 #include "core/machine_names.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/platform/system.h"
+#include "pitwall/guides.h"
 #include "pitwall/log_file.h"
 
 namespace gubbins::pitwall {
@@ -85,6 +86,9 @@ Tools::Tools(Options options) :
 		names_(machine_redaction_inputs()) {}
 
 ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, const Interest &interest) {
+	if (name == "guide") {
+		return { std::string(guide_text(arguments.text("topic").value_or(""))) };
+	}
 	if (name == "logs") {
 		return logs(arguments, interest);
 	}
@@ -243,7 +247,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 		return refusal(remote::code::BAD_VALUE, "`scene` must start with res:// or uid://.");
 	}
 	if (request.scene.starts_with(PROJECT) && !is_file(finder_.project().folder + "/" + request.scene.substr(PROJECT.size()))) {
-		return refusal(remote::code::NOT_FOUND, "The project has no file " + request.scene + ".");
+		return refusal(remote::code::NOT_FOUND, "The project has no file " + request.scene + ". Leave `scene` out for the main scene.");
 	}
 	const StartedGames::Result result = started_.start(request, MOST_WAIT_MS, interest);
 	if (!result.session.has_value()) {

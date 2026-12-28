@@ -9,6 +9,7 @@ set(GODOTCPP_API_VERSION "4.8" CACHE STRING "Godot API the bindings are generate
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(godot-native/GodotNative)
 include(GubbinsModules)
+include(PitwallGuides)
 godot_native_check_compilers()
 
 option(GUBBINS_BUILD_TESTS "Build the native unit tests (doctest, run by CTest)" ${PROJECT_IS_TOP_LEVEL})
@@ -289,12 +290,22 @@ if(WIN32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(GUBBINS_PITWALL_PLATFORM src/pitwall/platform/child_process_linux.cpp src/pitwall/platform/file_space_linux.cpp)
 endif()
+set(GUBBINS_SKILL addons/gubbins/skills/pitwall)
+set(GUBBINS_PITWALL_GUIDES "${CMAKE_CURRENT_BINARY_DIR}/generated/pitwall_guides.gen.cpp")
+gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
+    connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md picture=${GUBBINS_SKILL}/guides/picture.md
+    pages=${GUBBINS_SKILL}/guides/pages.md privacy=${GUBBINS_SKILL}/guides/privacy.md
+    faults=${GUBBINS_SKILL}/guides/faults.md reference=docs/pitwall.md)
 add_library(
     gubbins_pitwall_logic STATIC
+    "${GUBBINS_PITWALL_GUIDES}"
     src/pitwall/game_finder.cpp
     src/pitwall/game_finder.h
     src/pitwall/game_link.cpp
     src/pitwall/game_link.h
+    src/pitwall/guides.cpp
+    src/pitwall/guides.h
     src/pitwall/log_file.cpp
     src/pitwall/log_file.h
     src/pitwall/mcp_server.cpp

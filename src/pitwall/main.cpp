@@ -18,6 +18,7 @@
 #include "core/machine_names.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/game_finder.h"
+#include "pitwall/guides.h"
 #include "pitwall/mcp_server.h"
 #include "pitwall/program_options.h"
 #include "pitwall/tool_definitions.h"
@@ -79,6 +80,9 @@ int main() {
 	server_options.tools = tool_definitions(options->read_only, options->allows_picture);
 	server_options.run = [&tools](const std::string &name, const remote::JsonObject &given, const Interest &interest) {
 		return tools.run(name, given, interest);
+	};
+	server_options.with_help = [](ToolAnswer answer, std::string_view tool, const remote::JsonObject &given) {
+		return with_topic(std::move(answer), tool, given.text("view").value_or(""));
 	};
 	server_options.write = [](const std::string &line) {
 		std::fwrite(line.data(), 1, line.size(), stdout);

@@ -305,8 +305,11 @@ void McpServer::call_tool(const Request &request, JsonDocument document) {
 		none = remote::read_json("{}");
 		arguments = yyjson_doc_get_root(none.get());
 	}
+	const auto with_help = [this](ToolAnswer answer, const std::string &tool_name, yyjson_val *given) {
+		return options_.with_help ? options_.with_help(std::move(answer), tool_name, JsonObject(given)) : answer;
+	};
 	if (const std::string fault = schema_fault(yyjson_obj_get(definition, "inputSchema"), arguments); !fault.empty()) {
-		write(tool_line(request.id, request.is_modern, options_.version, { "bad_value: " + fault, true }));
+		write(tool_line(request.id, request.is_modern, options_.version, with_help({ "bad_value: " + fault, true }, name, arguments)));
 		return;
 	}
 	const std::lock_guard lock(mutex_);
@@ -316,16 +319,16 @@ void McpServer::call_tool(const Request &request, JsonDocument document) {
 	}
 	if (calls_.size() + ended_.size() >= MOST_CALLS) {
 		options_.write(tool_line(request.id, request.is_modern, options_.version,
-				{ "busy: " + std::to_string(MOST_CALLS) + " calls are under way. Wait for one of them.", true }));
+				with_help({ "busy: " + std::to_string(MOST_CALLS) + " calls are under way. Wait for one of them.", true }, name, arguments)));
 		return;
 	}
 	Call call;
 	call.interest = std::make_shared<Interest>();
 	call.is_over = std::make_shared<std::atomic<bool>>(false);
 	// The thread owns the documents that its arguments are in.
-	call.thread = std::thread([this, name, arguments, id = request.id, is_modern = request.is_modern, interest = call.interest, is_over = call.is_over,
+	call.thread = std::thread([this, with_help, name, arguments, id = request.id, is_modern = request.is_modern, interest = call.interest, is_over = call.is_over,
 									  owned = std::move(document), owned_none = std::move(none)] {
-		const ToolAnswer result = options_.run(name, JsonObject(arguments), *interest);
+		const ToolAnswer result = with_help(options_.run(name, JsonObject(arguments), *interest), name, arguments);
 		finish(id, *interest, tool_line(id, is_modern, options_.version, result));
 		*is_over = true;
 	});

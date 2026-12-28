@@ -57,7 +57,7 @@ TEST_CASE("the tools cost a conversation no more than their budget") {
 		const JsonDocument reply = read_json(size_checked_reply(read_only, !read_only));
 		REQUIRE(reply != nullptr);
 		yyjson_val *tools = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(reply.get()), "result"), "tools");
-		REQUIRE(yyjson_arr_size(tools) == 3);
+		REQUIRE(yyjson_arr_size(tools) == 4);
 		std::size_t all = 0;
 		std::size_t index = 0;
 		std::size_t count = 0;

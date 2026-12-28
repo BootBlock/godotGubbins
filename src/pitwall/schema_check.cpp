@@ -79,7 +79,15 @@ std::string object_fault(yyjson_val *schema, yyjson_val *value, const std::strin
 				return fault;
 			}
 		} else if (yyjson_is_false(yyjson_obj_get(schema, "additionalProperties"))) {
-			return "`" + inner + "` is not a parameter.";
+			std::string names;
+			std::size_t at = 0;
+			std::size_t most = 0;
+			yyjson_val *one = nullptr;
+			yyjson_val *ignored = nullptr;
+			yyjson_obj_foreach(properties, at, most, one, ignored) {
+				names += (names.empty() ? "" : ", ") + std::string(text_of(one));
+			}
+			return "`" + inner + "` is not a parameter. The parameters are: " + names + ".";
 		}
 	}
 	return {};

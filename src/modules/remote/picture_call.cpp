@@ -130,7 +130,7 @@ void ask_for_bytes(const godot::RID &texture, std::int64_t number) {
 		taken.size = { static_cast<std::int32_t>(format->get_width()), static_cast<std::int32_t>(format->get_height()) };
 	});
 	if (device->texture_get_data_async(on_card, 0, callable_mp_static(&on_bytes).bind(number)) != godot::OK) {
-		fail("The graphics card did not give the picture.");
+		fail("The graphics card did not give the picture. Ask again.");
 	}
 }
 
@@ -160,7 +160,7 @@ public:
 			return Progress::DONE;
 		}
 		if (++frames_ > MOST_FRAMES) {
-			taken_.problem = "The picture did not come in " + std::to_string(MOST_FRAMES) + " frames.";
+			taken_.problem = "The picture did not come in " + std::to_string(MOST_FRAMES) + " frames. Ask again, and read the logs if it does not come then.";
 			return Progress::DONE;
 		}
 		return Progress::NEXT_FRAME;
@@ -175,7 +175,7 @@ public:
 				? shrunk(taken_.bytes.ptr(), static_cast<std::size_t>(taken_.bytes.size()), taken_.form, taken_.size, size)
 				: std::nullopt;
 		if (!shown.has_value()) {
-			return Answer::refusal(code::NO_PICTURE, taken_.problem.empty() ? "The window has no picture." : taken_.problem);
+			return Answer::refusal(code::NO_PICTURE, taken_.problem.empty() ? "The window has no picture. Ask again." : taken_.problem);
 		}
 		godot::PackedByteArray pixels;
 		pixels.resize(static_cast<std::int64_t>(shown->size()));
@@ -211,7 +211,7 @@ private:
 	Progress ask() {
 		const godot::SceneTree *tree = running_tree();
 		if (tree == nullptr) {
-			refusal_ = Answer::refusal(code::NO_PICTURE, "The game ends.");
+			refusal_ = Answer::refusal(code::NO_PICTURE, "The game ends. Read its logs.");
 			return Progress::DONE;
 		}
 		const godot::Ref<godot::ViewportTexture> texture = tree->get_root()->get_texture();

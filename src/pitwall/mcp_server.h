@@ -63,6 +63,8 @@ public:
 		/// The definitions of the tools as a JSON array, in the order that a client sees.
 		std::string tools;
 		RunTool run;
+		/// Adds to an error of a tool where the agent finds help. Empty: nothing is added.
+		std::function<ToolAnswer(ToolAnswer answer, std::string_view tool, const remote::JsonObject &arguments)> with_help;
 		/// Takes one message, without its line end. Never called twice at once.
 		std::function<void(const std::string &line)> write;
 	};

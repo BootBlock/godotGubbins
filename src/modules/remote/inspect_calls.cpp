@@ -211,7 +211,7 @@ public:
 		// A getter of the game may free it.
 		const auto *node = godot::Object::cast_to<godot::Node>(godot::ObjectDB::get_instance(id_));
 		if (node == nullptr) {
-			refusal_ = Answer::refusal(code::NOT_FOUND, "The game freed the node during the call.");
+			refusal_ = Answer::refusal(code::NOT_FOUND, "The game freed the node during the call. Look for it again with `view` tree.");
 			return Progress::DONE;
 		}
 		if (next_property_ < properties_.size()) {

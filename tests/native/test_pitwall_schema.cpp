@@ -42,7 +42,7 @@ TEST_CASE("arguments that do not fit are refused, with the place") {
 	check("{}", "The value needs `action`.");
 	check(R"({"action":"fly"})", "`action` must be one of: start, stop.");
 	check(R"({"action":1})", "`action` must be one of: start, stop.");
-	check(R"({"action":"stop","speed":1})", "`speed` is not a parameter.");
+	check(R"({"action":"stop","speed":1})", "`speed` is not a parameter. The parameters are: action, frames, value, strength, steps.");
 	check(R"({"action":"stop","frames":"2"})", "`frames` must be of the type integer.");
 	check(R"({"action":"stop","frames":1.5})", "`frames` must be of the type integer.");
 	check(R"({"action":"stop","frames":2.0})", "");
@@ -54,5 +54,5 @@ TEST_CASE("arguments that do not fit are refused, with the place") {
 	check(R"({"action":"stop","steps":[]})", "`steps` needs at least 1 entries.");
 	check(R"({"action":"stop","steps":[{},{},{}]})", "`steps` takes at most 2 entries.");
 	check(R"({"action":"stop","steps":[{},{"key":5}]})", "`steps[1].key` must be of the type string.");
-	check(R"({"action":"stop","steps":[{"keys":""}]})", "`steps[0].keys` is not a parameter.");
+	check(R"({"action":"stop","steps":[{"keys":""}]})", "`steps[0].keys` is not a parameter. The parameters are: key, together.");
 }

@@ -197,6 +197,11 @@ jobs:
         timeout-minutes: 8
         run: |
           python tools/pitwall_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
+      - name: Check the guides for agents
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          python tools/pitwall_guides_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
       - name: Check the pitwall program with a public client
         shell: bash
         timeout-minutes: 3

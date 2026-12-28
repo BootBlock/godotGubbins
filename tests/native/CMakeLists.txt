@@ -62,6 +62,7 @@ add_executable(
     test_pitwall_child_process.cpp
     test_pitwall_definitions.cpp
     test_pitwall_finder.cpp
+    test_pitwall_guides.cpp
     test_pitwall_log_file.cpp
     test_pitwall_mcp.cpp
     test_pitwall_options.cpp

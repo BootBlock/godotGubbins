@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://samples/harbour/harbour.gd" id="1"]
+[ext_resource type="Script" path="res://samples/harbour/boat.gd" id="2"]
+
+[node name="Harbour" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Water" type="ColorRect" parent="."]
+offset_right = 1152.0
+offset_bottom = 648.0
+color = Color(0.1, 0.3, 0.45, 1)
+
+[node name="Pier" type="Node2D" parent="."]
+position = Vector2(400, 0)
+
+[node name="Lantern" type="Polygon2D" parent="Pier"]
+position = Vector2(40, 200)
+polygon = PackedVector2Array(-12, -12, 12, -12, 12, 12, -12, 12)
+
+[node name="Boats" type="Node2D" parent="."]
+
+[node name="Ferry" type="Polygon2D" parent="Boats"]
+position = Vector2(100, 300)
+color = Color(0.9, 0.9, 0.85, 1)
+polygon = PackedVector2Array(-30, -10, 30, -10, 20, 10, -20, 10)
+script = ExtResource("2")
+
+[node name="Tug" type="Polygon2D" parent="Boats"]
+position = Vector2(300, 420)
+color = Color(0.8, 0.3, 0.2, 1)
+polygon = PackedVector2Array(-15, -8, 15, -8, 10, 8, -10, 8)
+script = ExtResource("2")
+course = Vector2(1, 0)

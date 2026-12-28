@@ -35,7 +35,7 @@ async def check(mode: str, version: str, server: StdioServerParameters) -> list[
     async with Client(server, mode=mode, read_timeout_seconds=30) as client:
         expect(client.protocol_version == version, f"the two agree on {version}", client.protocol_version)
         tools = (await client.list_tools()).tools
-        expect([tool.name for tool in tools] == ["session", "inspect", "logs"], "the client lists the tools", tools)
+        expect([tool.name for tool in tools] == ["session", "inspect", "logs", "guide"], "the client lists the tools", tools)
         status = await client.call_tool("session", {"action": "status"})
         expect(not status.is_error and "with a link" in status.content[0].text, "a call is answered", status)
         refused = await client.call_tool("logs", {"game": "none-0000"})
