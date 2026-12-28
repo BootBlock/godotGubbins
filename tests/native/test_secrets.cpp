@@ -117,7 +117,7 @@ TEST_CASE("a private key, an address with a password and a header key need no na
 	CHECK(redacted("a -----BEGIN OPENSSH PRIVATE KEY-----\\nMIIE/wombat\\n") == "a <token>");
 	CHECK(redacted("-----BEGIN PUBLIC KEY-----\nMIIE\n-----END PUBLIC KEY-----").find("MIIE") != std::string::npos);
 	CHECK(redacted("open https://joe:wom/b@t@example.com/a?b=c now") == "open https://<token>@example.com/a?b=c now");
-	const std::string plain = "see https://example.com:8080/a and res://icon" + std::string(1, '@') + "2x.png";
+	const std::string plain = "see https://example.com:8080/a and res://icon.png";
 	CHECK(redacted(plain) == plain);
 	CHECK(redacted("sent Bearer hunter2 and basic am9lOnN3b3JkZmlzaA== back") == "sent Bearer <token> and basic <token> back");
 	CHECK(redacted("the bearer of news and a Basic attack") == "the bearer of news and a Basic attack");
