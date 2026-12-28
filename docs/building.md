@@ -10,7 +10,7 @@
 
 ## Steps
 
-1. Clone with the submodules (godot-cpp, the OpenXR headers, and doctest for the native tests):
+1. Clone with the submodules (godot-cpp, the OpenXR headers, yyjson, and doctest for the native tests):
    `git clone --recurse-submodules https://github.com/BootBlock/godotGubbins.git` (or run
    `git submodule update --init` in an existing clone).
 2. Configure into a folder outside the source tree. On Windows, run this from a

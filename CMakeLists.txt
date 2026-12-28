@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" GUBBINS_VERSION LIMIT_COUNT 1)
-project(godotGubbins VERSION ${GUBBINS_VERSION} LANGUAGES CXX)
+project(godotGubbins VERSION ${GUBBINS_VERSION} LANGUAGES C CXX)
 
 # Godot 4.8 only: the pinned godot-cpp ships the 4.8 API file, and it is the one API authority.
 set(GODOTCPP_API_VERSION "4.8" CACHE STRING "Godot API the bindings are generated from" FORCE)
@@ -236,10 +236,22 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 else()
     set(GUBBINS_REMOTE_PLATFORM src/modules/remote/platform/unsupported.cpp)
 endif()
+# The JSON reader of the link: one C file, compiled here so it takes the suite's own flags and no more.
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extern/yyjson/src/yyjson.c")
+    message(FATAL_ERROR "godotGubbins: the link needs the yyjson submodule; run `git submodule update --init`.")
+endif()
+add_library(yyjson STATIC extern/yyjson/src/yyjson.c)
+target_include_directories(yyjson SYSTEM PUBLIC extern/yyjson/src)
+set_target_properties(yyjson PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
 add_library(
     gubbins_remote_logic STATIC
+    src/modules/remote/logic/desk.cpp
+    src/modules/remote/logic/desk.h
+    src/modules/remote/logic/json.h
     src/modules/remote/logic/message.cpp
     src/modules/remote/logic/message.h
+    src/modules/remote/logic/session_file.cpp
+    src/modules/remote/logic/session_file.h
     src/modules/remote/logic/token.cpp
     src/modules/remote/logic/token.h
     src/modules/remote/platform/local_socket.h
@@ -247,7 +259,7 @@ add_library(
     ${GUBBINS_REMOTE_PLATFORM}
 )
 target_include_directories(gubbins_remote_logic PUBLIC src)
-target_link_libraries(gubbins_remote_logic PUBLIC gubbins_logic Threads::Threads)
+target_link_libraries(gubbins_remote_logic PUBLIC gubbins_logic yyjson Threads::Threads)
 if(WIN32)
     target_link_libraries(gubbins_remote_logic PRIVATE bcrypt advapi32)
 endif()

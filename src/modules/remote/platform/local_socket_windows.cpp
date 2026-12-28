@@ -173,9 +173,12 @@ struct LocalSocket::Impl {
 			if (error == ERROR_IO_PENDING) {
 				return;
 			}
-			if (error == ERROR_PIPE_CONNECTED &&
-					PostQueuedCompletionStatus(port, 0, PIPE_KEY, &pipe.connect.overlapped) != 0) {
-				return;
+			if (error == ERROR_PIPE_CONNECTED) {
+				// It is not an error, but its status is in the record, where `wait` would take it for one.
+				pipe.connect.overlapped = {};
+				if (PostQueuedCompletionStatus(port, 0, PIPE_KEY, &pipe.connect.overlapped) != 0) {
+					return;
+				}
 			}
 			DisconnectNamedPipe(pipe.handle);
 		}

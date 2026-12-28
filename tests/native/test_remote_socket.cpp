@@ -146,6 +146,22 @@ TEST_CASE("four clients are served, a fifth is not, and a place is free when its
 	}
 }
 
+TEST_CASE("clients that come at the same moment are all served") {
+	// The second comes while the socket makes the place for it, before it listens there.
+	for (int round = 0; round < 60; ++round) {
+		CAPTURE(round);
+		EchoServer server;
+		const std::unique_ptr<LocalClient> first = LocalClient::connect(server.address, HUNG_MS);
+		const std::unique_ptr<LocalClient> second = LocalClient::connect(server.address, HUNG_MS);
+		REQUIRE(first != nullptr);
+		REQUIRE(second != nullptr);
+		for (LocalClient *client : { second.get(), first.get() }) {
+			REQUIRE(client->send("hi", HUNG_MS));
+			REQUIRE(read_bytes(*client, 2) == "hi");
+		}
+	}
+}
+
 TEST_CASE("the last bytes before a close arrive, and then the end") {
 	EchoServer server;
 	const std::unique_ptr<LocalClient> client = LocalClient::connect(server.address, HUNG_MS);

@@ -61,7 +61,9 @@ add_executable(
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
+    test_remote_desk.cpp
     test_remote_message.cpp
+    test_remote_session_file.cpp
     test_remote_socket.cpp
     test_remote_system.cpp
     test_remote_token.cpp
