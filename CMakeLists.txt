@@ -268,6 +268,20 @@ endif()
 godot_native_cxx(gubbins_remote_logic LIBRARY)
 godot_native_warnings(gubbins_remote_logic)
 
+# The pitwall program's logic: the Model Context Protocol and the tools behind it, over the link. A static library of its
+# own for the program and the native tests. Nothing of it is in the extension.
+add_library(
+    gubbins_pitwall_logic STATIC
+    src/pitwall/mcp_server.cpp
+    src/pitwall/mcp_server.h
+    src/pitwall/schema_check.cpp
+    src/pitwall/schema_check.h
+)
+target_include_directories(gubbins_pitwall_logic PUBLIC src)
+target_link_libraries(gubbins_pitwall_logic PUBLIC gubbins_remote_logic)
+godot_native_cxx(gubbins_pitwall_logic LIBRARY)
+godot_native_warnings(gubbins_pitwall_logic)
+
 # The xr module's logic that needs no engine (whether the library loads early, the headset's refresh interval, its frames'
 # record and figures with why one has no value, and whether foveation applies): a static library of its own, linked into
 # the extension when the module is built and always into the native tests.

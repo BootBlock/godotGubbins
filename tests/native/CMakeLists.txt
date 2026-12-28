@@ -58,6 +58,8 @@ add_executable(
     test_quad_layers.cpp
     test_quad_slots.cpp
     test_measuring_window.cpp
+    test_pitwall_mcp.cpp
+    test_pitwall_schema.cpp
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
@@ -93,7 +95,7 @@ target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE
 target_link_libraries(
     gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic
     gubbins_counters_logic gubbins_gpu_passes_logic gubbins_benchmark_logic gubbins_advisor_logic gubbins_remote_logic
-    gubbins_xr_logic)
+    gubbins_pitwall_logic gubbins_xr_logic)
 # doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
 # printing needs.
 target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)

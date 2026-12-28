@@ -38,6 +38,10 @@ public:
 		const bool fits = yyjson_is_sint(value) || (yyjson_is_uint(value) && yyjson_get_uint(value) <= INT64_MAX);
 		return fits ? std::optional(yyjson_get_sint(value)) : std::nullopt;
 	}
+	std::optional<bool> flag(const char *name) const {
+		yyjson_val *value = yyjson_obj_get(object_, name);
+		return yyjson_is_bool(value) ? std::optional(yyjson_get_bool(value)) : std::nullopt;
+	}
 	JsonObject object(const char *name) const { return JsonObject(yyjson_obj_get(object_, name)); }
 
 private:
