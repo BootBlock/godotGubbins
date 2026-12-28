@@ -158,7 +158,9 @@ bool is_engine_place(std::string_view line, const Prefix &prefix) {
 
 /// Whether the engine reports a crash at `line`, by the line itself and the one after it.
 bool is_engine_crash(std::string_view line, std::string_view next) {
-	return (line == "CrashHandlerException: Program crashed" || line.starts_with("handle_crash: Program crashed with signal ")) && next.starts_with("Engine version: ");
+	constexpr std::string_view CRASHED = ": Program crashed";
+	const std::string_view end = line.substr(std::min(line.find(CRASHED), line.size()));
+	return starts_crash(line) && (end == CRASHED || end.starts_with(": Program crashed with signal ")) && next.starts_with("Engine version: ");
 }
 
 /// Whether a line may go on with what the lines before it began.

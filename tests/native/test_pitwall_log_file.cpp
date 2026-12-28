@@ -208,6 +208,7 @@ TEST_CASE("only the engine's own form of an error or a crash ends what a secret 
 	CHECK(shown("SCRIPT ERROR: bad\n          at: _ready (res://token.gd:7)\n          GDScript backtrace (most recent call first):\n              [0] wombat (res://token.gd:7)\n"));
 	CHECK(shown("ERROR: Unexpected token: [\r\n   at: wombat (res://a.gd:7)\r\n"));
 	CHECK(shown("CrashHandlerException: Program crashed\nEngine version: Godot Engine v4.8\nwombat\n"));
+	CHECK(shown("CrashHandlerException: Program crashed with signal 4\r\nEngine version: Godot Engine v4.8\r\nwombat\n"));
 	CHECK(shown("handle_crash: Program crashed with signal 11\nEngine version: Godot Engine v4.8\nwombat\n"));
 	CHECK_FALSE(shown("wombat\n"));
 	CHECK_FALSE(shown("ERROR: wombat\n"));
