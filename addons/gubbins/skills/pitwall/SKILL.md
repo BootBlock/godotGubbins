@@ -16,7 +16,8 @@ You have no tool named `session`? Then the server is not set up. Show the user
 1. See which games are running: `session` with `{"action": "status"}`.
 2. Start the scene you care about: `session` with `{"action": "start", "scene": "res://…", "headless": true}`. Leave out
    `headless` when you need a picture. The game ends when your client closes.
-3. Read what went wrong: `logs` with `{}`. You get errors and warnings, with the script's file and line.
+3. Read what went wrong: `logs` with `{}`. You get errors and warnings, with the script's file and line. If the fault needs
+   time to appear, let some pass with `{"after": <last number>, "wait_s": 10}`.
 4. Look at the nodes: `inspect` with `{"view": "tree"}`, then `{"view": "node", "path": "…"}` for one of them.
 5. Change the project's files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game does not load
    your change.

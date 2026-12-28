@@ -332,11 +332,16 @@ private:
 
 	void read_signal(const godot::Node &node, const std::string &signal) {
 		const godot::TypedArray<godot::Dictionary> connections = node.get_signal_connection_list(string_of(signal));
-		for (std::int64_t index = 0; index < std::min<std::int64_t>(connections.size(), MOST_NAMED); ++index) {
-			connections_.add("\n  " + signal + " -> " + value_text(godot::Dictionary(connections[index])["callable"]));
+		std::int64_t count = 0;
+		for (std::int64_t index = 0; index < connections.size(); ++index) {
+			const godot::Callable callable = godot::Dictionary(connections[index])["callable"];
+			// The engine connects itself to functions of its own, `Viewport::canvas_parent_mark_dirty`, which tell nobody anything.
+			if (!godot::String(callable.get_method()).contains("::") && ++count <= MOST_NAMED) {
+				connections_.add("\n  " + signal + " -> " + value_text(callable));
+			}
 		}
-		if (connections.size() > MOST_NAMED) {
-			connections_.add("\n  " + signal + " has " + std::to_string(connections.size()) + " connections");
+		if (count > MOST_NAMED) {
+			connections_.add("\n  " + signal + " has " + std::to_string(count) + " connections");
 		}
 	}
 

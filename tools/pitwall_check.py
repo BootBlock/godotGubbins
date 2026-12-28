@@ -278,6 +278,7 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
                  f"scored -> <Node {path}>._on_scored"):
         checks.expect(good and part in text, f"a node shows {part}", text)
     checks.expect("swordfish" not in text and "process_mode" not in text, "and no secret and no default", text)
+    checks.expect("Viewport::" not in text, "and no connection of the engine to itself", text)
     good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Person7_3", properties=["position:x", "visible", "nothing", "rotation:w", "positon:x"])
     checks.expect(good and "position:x = 0.0" in text and "visible = true" in text and "nothing: the node has no such property" in text,
                   "a node gives the properties that are asked", text)
