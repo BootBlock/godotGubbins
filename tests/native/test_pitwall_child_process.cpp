@@ -22,6 +22,8 @@
 
 #ifdef _WIN32
 #include "modules/remote/platform/windows_text.h"
+#else
+#include <unistd.h>
 #endif
 
 using namespace gubbins::pitwall;
@@ -70,6 +72,7 @@ int gubbins::pitwall::run_as_child() {
 		std::fprintf(stderr, "error output\n");
 		return 7;
 	}
+#ifdef _WIN32
 	if (what == "behind") {
 		ChildProcess::Start start;
 		start.command = { arguments.at(0), CHILD_ARGUMENT, "sleep" };
@@ -78,10 +81,17 @@ int gubbins::pitwall::run_as_child() {
 		std::string problem;
 		return ChildProcess::start(start, problem) == nullptr ? 1 : 0;
 	}
-#ifdef _WIN32
 	if (what == "handle") {
 		DWORD flags = 0;
 		return GetHandleInformation(reinterpret_cast<HANDLE>(std::stoull(arguments.at(3))), &flags) != 0 ? 1 : 0;
+	}
+#else
+	// As a script does it: what it starts stays in its group. `ChildProcess` would make a new one.
+	if (what == "behind") {
+		const pid_t later = fork();
+		if (later != 0) {
+			return later < 0 ? 1 : 0;
+		}
 	}
 #endif
 	std::printf("id %lld\n", static_cast<long long>(own_process_id()));
