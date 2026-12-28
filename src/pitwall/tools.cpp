@@ -240,8 +240,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 		if (!result.output.empty()) {
 			Session failed;
 			failed.project = finder_.project().folder;
-			// The file has no borders between messages, so all of it is one entry.
-			text += "\nThe end of its output:\n" + redactor_for(failed).redact(result.output).text;
+			text += "\nThe end of its output:\n" + redactor_for(failed).redact_each(log_file_entries(result.output)).text;
 		}
 		return refusal(code::START_FAILED, text);
 	}

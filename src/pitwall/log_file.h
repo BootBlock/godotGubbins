@@ -24,11 +24,16 @@ struct FileEnd {
 /// The last `most_bytes` of a file, from the start of a line, or nothing where it cannot be read. All of it is UTF-8.
 std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_bytes);
 
+/// The entries of a log file for the redactor. The file does not say where a printed message ends, so an entry goes on up to
+/// the next error or crash that is written as only the engine writes it: with its place, `   at: function (file:12)`, or its
+/// version, on the line below. A line `ERROR: ` alone ends nothing, because a game can print one. A value that has a whole
+/// error of the engine in it could still end its entry.
+logic::TextEntries log_file_entries(std::string_view text);
+
 /// Reads the text that the engine wrote to its log or its output, and adds the messages that `filter` takes to `ring`, as
 /// the game's own listener would have given them. What the engine writes of a crash is one error.
 ///
-/// Each passes `redactor` first, and the number of private values comes back. The file does not say where a printed message
-/// ends, so all the output between two errors is one entry for the redactor, and one message a line for the reader.
+/// Each passes `redactor` first (`log_file_entries`), and the number of private values comes back.
 std::int64_t read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring, const logic::Redactor &redactor);
 
 /// Frees the start of the file at `path`, all but its last `kept_bytes`, where more than `most_bytes` of it are left. The

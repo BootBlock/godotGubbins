@@ -6,6 +6,7 @@
 #include <system_error>
 #include <utility>
 
+#include "core/logic/letters.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/logic/valid_text.h"
 
@@ -141,6 +142,25 @@ LogEntry take_crash(std::string_view line, std::string_view &text) {
 	return entry;
 }
 
+/// Whether the engine wrote `line` under the first line of an error of the kind `prefix`: `   at: function (file:12)`. Its
+/// file has three spaces before it, and its output as many as the kind has letters.
+bool is_engine_place(std::string_view line, const Prefix &prefix) {
+	const std::size_t indent = std::min(line.find_first_not_of(' '), line.size());
+	if ((indent != PLACE_INDENT && indent != prefix.text.size() - std::string_view("at: ").size()) || !line.substr(indent).starts_with("at: ") || !line.ends_with(')')) {
+		return false;
+	}
+	line.remove_suffix(1);
+	const std::size_t colon = line.rfind(':');
+	const std::string_view number = line.substr(std::min(colon, line.size() - 1) + 1);
+	return colon != std::string_view::npos && line.substr(0, colon).find(" (") != std::string_view::npos && !number.empty() &&
+			std::all_of(number.begin(), number.end(), logic::is_digit);
+}
+
+/// Whether the engine reports a crash at `line`, by the line itself and the one after it.
+bool is_engine_crash(std::string_view line, std::string_view next) {
+	return (line == "CrashHandlerException: Program crashed" || line.starts_with("handle_crash: Program crashed with signal ")) && next.starts_with("Engine version: ");
+}
+
 /// Whether a line may go on with what the lines before it began.
 bool may_go_on(std::string_view line) {
 	return line.empty() || std::string_view(" \t]})\"'").find(line.front()) != std::string_view::npos;
@@ -169,6 +189,36 @@ void keep_file_end(const std::filesystem::path &path, std::size_t kept_bytes) {
 }
 
 } // namespace
+
+logic::TextEntries log_file_entries(std::string_view text) {
+	logic::TextEntries entries;
+	std::string entry;
+	const auto end_entry = [&] {
+		if (entry.empty()) {
+			return;
+		}
+		// The line end is no part of it, so what comes next stays on a line of its own.
+		entries.add(std::string_view(entry).substr(0, entry.size() - 1));
+		entries.add("\n");
+		entry.clear();
+	};
+	while (!text.empty()) {
+		const std::string_view line = take_line(text);
+		std::string_view rest = text;
+		const std::string_view next = take_line(rest);
+		const Prefix *prefix = prefix_of(line);
+		const bool is_error = prefix != nullptr && is_engine_place(next, *prefix);
+		if (is_error || is_engine_crash(line, next)) {
+			end_entry();
+		}
+		entry += std::string(line) + "\n";
+		if (is_error) {
+			end_entry();
+		}
+	}
+	end_entry();
+	return entries;
+}
 
 std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_bytes) {
 	FileEnd end;
@@ -201,43 +251,22 @@ std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_b
 }
 
 std::int64_t read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring, const logic::Redactor &redactor) {
-	std::int64_t redacted = 0;
-	const auto clean = [&](std::string &part) {
-		logic::Redaction done = redactor.redact(part);
-		redacted += static_cast<std::int64_t>(done.total());
-		part = std::move(done.text);
-	};
-	std::string output;
-	const auto add_output = [&] {
-		clean(output);
-		for (std::string_view lines = output; !lines.empty();) {
-			LogEntry entry;
-			entry.text = std::string(take_line(lines));
-			if (!entry.text.empty()) {
-				ring.add(std::move(entry));
-			}
+	const logic::Redaction clean = redactor.redact_each(log_file_entries(text));
+	for (std::string_view rest = clean.text; !rest.empty();) {
+		const std::string_view line = take_line(rest);
+		LogEntry entry;
+		if (const Prefix *prefix = prefix_of(line)) {
+			entry = take_error(*prefix, line, rest);
+		} else if (starts_crash(line)) {
+			entry = take_crash(line, rest);
+		} else {
+			entry.text = std::string(line);
 		}
-		output.clear();
-	};
-	while (!text.empty()) {
-		const std::string_view line = take_line(text);
-		const Prefix *prefix = prefix_of(line);
-		if (prefix == nullptr && !starts_crash(line)) {
-			if (filter.takes(LogKind::OUTPUT)) {
-				output += std::string(line) + "\n";
-			}
-			continue;
-		}
-		add_output();
-		LogEntry entry = prefix != nullptr ? take_error(*prefix, line, text) : take_crash(line, text);
 		if (!entry.text.empty() && filter.takes(entry.kind)) {
-			clean(entry.text);
-			clean(entry.stack);
 			ring.add(std::move(entry));
 		}
 	}
-	add_output();
-	return redacted;
+	return static_cast<std::int64_t>(clean.total());
 }
 
 void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut, bool (*free_start)(const std::string &, std::uint64_t)) {

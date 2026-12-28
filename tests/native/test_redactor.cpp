@@ -159,7 +159,7 @@ TEST_CASE("token-like strings go; identifiers, res:// paths and documentation li
 	const Redaction done = rules.redact("hash " + HEX_TOKEN + " key " + GITHUB_TOKEN + " id " + UUID + " bearer " +
 			MIXED_TOKEN + " api_key: \"abc\"");
 	CHECK(done.text ==
-			"hash <token> key <token> id <token> bearer <token> api_key: <token>");
+			"hash <token> key <token> id <token> bearer <token> api_key: [hidden: the rest of this entry after the word api_key]");
 	CHECK(count(done, RedactionKind::TOKEN) == 5);
 	const std::string kept = "See res://addons/gubbins/rules/core/01_cpu_script.tres and "
 							 "https://docs.godotengine.org/en/stable/tutorials/performance/index.html for "
@@ -190,10 +190,10 @@ TEST_CASE("a corpus of every kind keeps nothing personal and every project path"
 	corpus += "Cache " + MAC_ROOT + "/ada/Library/Caches/x and " + HOME_ROOT + "/ada/.config/godot\n";
 	corpus += "Device /data/user/0/org.example.game/files and " + BACKSLASH + BACKSLASH + "fileserver" + BACKSLASH +
 			"builds\n";
-	corpus += "Secrets: token=" + GITHUB_TOKEN + " sha " + HEX_TOKEN + " " + MIXED_TOKEN + " " + UUID +
-			" password: hunter2 at [" + IPV6 + "]\n";
 	corpus += "Script " + windows({ DRIVE, "WORK", "Sample Game", "player", "player.gd" }) + ":88 and " + USER_DATA +
 			"/logs/godot.log\n";
+	corpus += "Secrets: token=" + GITHUB_TOKEN + " sha " + HEX_TOKEN + " " + MIXED_TOKEN + " " + UUID +
+			" password: hunter2 at [" + IPV6 + "]\n";
 	const Redaction done = rules.redact(corpus);
 	for (const std::string &part : personal) {
 		CHECK_MESSAGE(!contains(done.text, part), "survived: " << part);

@@ -179,11 +179,13 @@ TEST_CASE("an output file has its limit also on a drive that cannot free a part 
 
 TEST_CASE("no secret of a log file leaves, and an error after it is still there") {
 	SecretTexts texts;
-	for (int round = 0; round < SecretTexts::ROUNDS / 10; ++round) {
+	const std::vector<std::string> before{ "", "ERROR: ", "WARNING: two\n", "ERROR: many\nlines " };
+	for (int round = 0; round < SecretTexts::ROUNDS; ++round) {
 		std::string printed = texts.next();
-		// The file does not say who wrote a line, so a game that prints one like the engine's ends its own message.
-		for (std::size_t at = printed.find("ERROR: "); at != std::string::npos; at = printed.find("ERROR: ")) {
-			printed.erase(at, 7);
+		// The limit that log_file_entries names: a value with a whole error of the engine in it.
+		printed = before[static_cast<std::size_t>(round) % before.size()] + printed;
+		if (log_file_entries(printed).ends.size() > 2) {
+			continue;
 		}
 		LogRing ring;
 		read_log("before\n" + printed + "\nERROR: bad\n   at: f (a.cpp:1)\nafter\n", EVERYTHING, ring, gubbins::logic::Redactor());
@@ -196,6 +198,24 @@ TEST_CASE("no secret of a log file leaves, and an error after it is still there"
 		REQUIRE(entries.back().text == "after");
 		REQUIRE(entries[entries.size() - 2].text.starts_with("bad\n"));
 	}
+}
+
+TEST_CASE("only the engine's own form of an error or a crash ends what a secret hides") {
+	const auto shown = [](const std::string &after) {
+		return gubbins::logic::Redactor().redact_each(log_file_entries("token: a\n" + after)).text.find("wombat") != std::string::npos;
+	};
+	CHECK(shown("ERROR: wombat\n   at: f (a.cpp:1)\n"));
+	CHECK(shown("SCRIPT ERROR: bad\n          at: _ready (res://token.gd:7)\n          GDScript backtrace (most recent call first):\n              [0] wombat (res://token.gd:7)\n"));
+	CHECK(shown("ERROR: Unexpected token: [\r\n   at: wombat (res://a.gd:7)\r\n"));
+	CHECK(shown("CrashHandlerException: Program crashed\nEngine version: Godot Engine v4.8\nwombat\n"));
+	CHECK(shown("handle_crash: Program crashed with signal 11\nEngine version: Godot Engine v4.8\nwombat\n"));
+	CHECK_FALSE(shown("wombat\n"));
+	CHECK_FALSE(shown("ERROR: wombat\n"));
+	CHECK_FALSE(shown(" ERROR: wombat\n   at: f (a.cpp:1)\n"));
+	CHECK_FALSE(shown("ERROR: wombat\n at: f (a.cpp:1)\n"));
+	CHECK_FALSE(shown("ERROR: wombat\n   at: f (a.cpp)\n"));
+	CHECK_FALSE(shown("ERROR: wombat\n   at: f\n"));
+	CHECK_FALSE(shown("CrashHandlerException: Program crashed\nwombat\n"));
 }
 
 TEST_CASE("a file that lost its start loses the rest of a value with it") {

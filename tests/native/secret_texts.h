@@ -26,10 +26,10 @@ public:
 	/// One entry, of one line or several.
 	std::string next() {
 		static const std::vector<std::string> BEFORE{ "", "Can't log in, ", "5\" screen, ", "{\"level\": 2, ", "[", "(", "\\\"", "it's `",
-			"https://example.com/?a=1&", "--", "data[", "\xE2\x80\xA2", "#1 output: ", "a\nb ", "<token> " };
+			"https://example.com/?a=1&", "--", "data[", "\xE2\x80\xA2", "#1 output: ", "a\nb ", "<token> ", "at res://a.gd:7 ", "https://joe:pw@example.com/ ", "\\r\\n" };
 		static const std::vector<std::string> QUOTES{ "", "\"", "'", "`", "\\\"", "\\\\\\\"", "&\"", "\xE2\x80\x9C" };
 		static const std::vector<std::string> SEPARATORS{ ":", "=", ": ", " = ", " := ", " == ", " => ", "=>", "\t: ", " != ", " += ", ": String = ",
-			":\n", ": |\n  ", " = \\\n", ":\r\n\r\n" };
+			" (res://net/a.gd:12): ", " (dev server): ", "[index] = ", " value: ", " is: ", ":\n", ": |\n  ", " = \\\n", ":\r\n\r\n" };
 		const std::string &quote = one_of(QUOTES);
 		return one_of(BEFORE) + quote + one_of(names()) + quote + one_of(SEPARATORS) + noise() + std::string(MARKER) + noise() + std::string(MARKER) + noise();
 	}
@@ -41,7 +41,7 @@ private:
 	std::string noise() {
 		static const std::vector<std::string> PIECES{ "\"", "'", "`", "\\", "\\\"", "[", "]", "{", "}", "(", ")", ",", ";", ":", "=", " ", "\t", "\n",
 			"\r\n", "\n\n", "\n\x1e", "a", "7", "<", ">", "|", "/", "@", "<token>", "<secret>", "\"\"\"", "\xE2\x80\x9C", "\xC3\xA9", "://", "true",
-			"\nERROR: ", "[hidden: the rest of this entry after the word token]", "level = 2, " };
+			"\nERROR: ", "\n   at: f (a.cpp:1)", "[hidden: the rest of this entry after the word token]", "level = 2, " };
 		std::string text;
 		for (std::size_t count = random_() % 7; count > 0; --count) {
 			text += one_of(PIECES);

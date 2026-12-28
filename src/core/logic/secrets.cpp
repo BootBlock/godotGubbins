@@ -29,11 +29,14 @@ struct Pair {
 	std::string_view both;
 };
 /// Two words in a row that name a secret only together.
-constexpr std::array<Pair, 12> SECRET_PAIRS{ Pair{ "api", "key", "api_key" }, Pair{ "access", "key", "access_key" },
+constexpr std::array<Pair, 14> SECRET_PAIRS{ Pair{ "api", "key", "api_key" }, Pair{ "access", "key", "access_key" },
 	Pair{ "private", "key", "private_key" }, Pair{ "auth", "key", "auth_key" }, Pair{ "encryption", "key", "encryption_key" },
 	Pair{ "signing", "key", "signing_key" }, Pair{ "session", "key", "session_key" }, Pair{ "license", "key", "license_key" },
-	Pair{ "ssh", "key", "ssh_key" }, Pair{ "pass", "word", "password" }, Pair{ "pass", "phrase", "passphrase" },
+	Pair{ "licence", "key", "license_key" }, Pair{ "pass", "code", "passcode" }, Pair{ "ssh", "key", "ssh_key" }, Pair{ "pass", "word", "password" }, Pair{ "pass", "phrase", "passphrase" },
 	Pair{ "set", "cookie", "cookie" } };
+
+/// Words between a name and its separator: `Token value: `.
+constexpr std::array<std::string_view, 4> FILLERS{ "value", "is", "was", "now" };
 
 constexpr std::string_view HIDDEN_BEGINS = "[hidden: the rest of this entry after the word ";
 constexpr std::string_view HIDDEN_ENDS = "]";
@@ -70,7 +73,8 @@ public:
 		look(SECRET_WORDS, [this](std::string_view part) { return word_ == part; });
 		// `api_keys` as well.
 		const std::string_view one = std::string_view(word_).substr(0, word_.size() - (word_.ends_with('s') ? 1 : 0));
-		const auto pair = std::find_if(SECRET_PAIRS.begin(), SECRET_PAIRS.end(), [this, one](const Pair &two) { return last_ == two.first && one == two.second; });
+		const auto pair = std::find_if(SECRET_PAIRS.begin(), SECRET_PAIRS.end(), [this, one](const Pair &two) { // `sessionkey` as well.
+			return one.ends_with(two.second) && (one.size() == two.second.size() ? last_ == two.first : one.substr(0, one.size() - two.second.size()).ends_with(two.first)); });
 		if (found.empty() && pair != SECRET_PAIRS.end()) {
 			found = pair->both;
 		}
@@ -97,8 +101,16 @@ bool begins_word(std::string_view name, std::size_t at) {
 	return is_capital(letter) && (!is_capital(previous) || (at + 1 < name.size() && is_small(name[at + 1])));
 }
 
-/// The word that makes `name` that of a secret, or empty. The words before `counts_from` only help to make a pair.
-std::string_view secret_word(std::string_view name, std::size_t counts_from) {
+/// What a name says.
+struct NameSays {
+	/// The word that makes it that of a secret, or empty.
+	std::string_view word;
+	/// It says something about a secret, as `token_count` does.
+	bool is_plain = false;
+};
+
+/// Reads `name`. The words before `counts_from` only help to make a pair.
+NameSays read_name(std::string_view name, std::size_t counts_from) {
 	NameWords words;
 	// `PassWORD` and the like: the whole name without regard to capitals.
 	NameWords whole;
@@ -123,7 +135,20 @@ std::string_view secret_word(std::string_view name, std::size_t counts_from) {
 	}
 	end(words, name.size());
 	end(whole, name.size());
-	return words.ends_plain() ? std::string_view() : found;
+	return words.ends_plain() && !found.empty() ? NameSays{ {}, true } : NameSays{ found, false };
+}
+
+/// `name` with a space in the place of each line break that is written as two characters, or empty where it has none.
+std::string without_written_breaks(std::string_view name) {
+	std::string text(name);
+	bool has_one = false;
+	for (std::size_t at = 0; at + 1 < text.size(); ++at) {
+		if (text[at] == '\\' && (text[at + 1] == 'n' || text[at + 1] == 'r' || text[at + 1] == 't')) {
+			text[at] = text[at + 1] = ' ';
+			has_one = true;
+		}
+	}
+	return has_one ? text : std::string();
 }
 
 bool is_blank(char c) {
@@ -144,37 +169,72 @@ std::size_t name_begin(std::string_view text, std::size_t from, std::size_t end)
 	return end;
 }
 
+/// The place of the bracket that the one before `end` closes, not before `from`, or `end` where none does.
+std::size_t bracket_begin(std::string_view text, std::size_t from, std::size_t end) {
+	if (end == from || (text[end - 1] != ')' && text[end - 1] != ']')) {
+		return end;
+	}
+	std::size_t depth = 0;
+	for (std::size_t at = end; at > from; --at) {
+		const char c = text[at - 1];
+		depth += c == ')' || c == ']' ? 1 : 0;
+		if ((c == '(' || c == '[') && --depth == 0) {
+			return at - 1;
+		}
+	}
+	return end;
+}
+
 /// The word that says that a secret follows the separator at `end`, or empty. `from` is the place after the separator
 /// before it, or the start of the line.
 std::string_view word_before(std::string_view text, std::size_t from, std::size_t end) {
-	for (std::size_t stem = 0; stem < STRONG_STEMS; ++stem) {
-		for (std::size_t at = from; at + SECRET_STEMS[stem].size() <= end; ++at) {
-			if (folded_at(text, at, SECRET_STEMS[stem])) {
-				return SECRET_STEMS[stem];
-			}
-		}
-	}
+	const std::size_t separator = end;
+	bool has_brackets = true;
 	while (end > from) {
-		// The signs of an operator (`!=`, `>=`), the end of `${API_KEY}`, and a run without a letter are no name.
-		while (end > from && (is_blank(text[end - 1]) || std::string_view("<>}").find(text[end - 1]) != std::string_view::npos)) {
+		// The signs of an operator (`!=`, `>=`) and the end of `${API_KEY}` are no name.
+		if (is_blank(text[end - 1]) || std::string_view("<>}").find(text[end - 1]) != std::string_view::npos) {
 			--end;
+			continue;
 		}
+		// `data["token"]` names one inside its brackets, `tokens[0]` and `Token (dev server)` before them.
+		if (const std::size_t bracket = has_brackets ? bracket_begin(text, from, end) : end; bracket < end) {
+			if (const std::string_view word = read_name(text.substr(bracket, end - bracket), 0).word; !word.empty()) {
+				return word;
+			}
+			end = bracket;
+			continue;
+		}
+		// Where one has no beginning, none is looked for again, or a line of them would take the square of its length.
+		has_brackets = has_brackets && text[end - 1] != ')' && text[end - 1] != ']';
 		const std::size_t begin = name_begin(text, from, end);
+		const std::string_view name = text.substr(begin, end - begin);
 		if (begin == end) {
-			return {};
+			break;
 		}
-		if (std::none_of(text.begin() + static_cast<std::ptrdiff_t>(begin), text.begin() + static_cast<std::ptrdiff_t>(end), is_alpha)) {
+		if (std::none_of(name.begin(), name.end(), is_alpha) || std::find(FILLERS.begin(), FILLERS.end(), name) != FILLERS.end()) {
 			end = begin;
 			continue;
 		}
 		// The word before a space only makes a pair: `API key: `.
 		const std::size_t before = begin > from && text[begin - 1] == ' ' ? name_begin(text, from, begin - 1) : begin;
-		const std::string_view word = secret_word(text.substr(before, end - before), begin - before);
-		// `Token (dev): ` is a name with a note.
-		if (!word.empty() || text[begin] != '(') {
-			return word;
+		const std::string_view both = text.substr(before, end - before);
+		const NameSays says = read_name(both, begin - before);
+		if (!says.word.empty() || says.is_plain) {
+			return says.word;
 		}
-		end = begin;
+		if (const std::string broken = without_written_breaks(both); !broken.empty()) {
+			if (const std::string_view word = read_name(broken, 0).word; !word.empty()) {
+				return word;
+			}
+		}
+		break;
+	}
+	for (std::size_t stem = 0; stem < STRONG_STEMS; ++stem) {
+		for (std::size_t at = from; at + SECRET_STEMS[stem].size() <= separator; ++at) {
+			if (folded_at(text, at, SECRET_STEMS[stem])) {
+				return SECRET_STEMS[stem];
+			}
+		}
 	}
 	return {};
 }
@@ -182,14 +242,23 @@ std::string_view word_before(std::string_view text, std::size_t from, std::size_
 /// Whether the colon at `at` stands between a file of code and a line number: `res://ui/token.gd:12`. The name of a file
 /// names no value, and a stack has one in each line.
 bool is_code_place(std::string_view text, std::size_t at) {
-	constexpr std::array<std::string_view, 6> ENDINGS{ ".gd", ".tscn", ".tres", ".gdshader", ".cs", ".cpp" };
+	constexpr std::array<std::string_view, 10> ENDINGS{ ".gd", ".cs", ".tscn", ".tres", ".gdshader", ".cpp", ".cc", ".c", ".h", ".hpp" };
 	const std::string_view name = text.substr(0, at);
 	std::size_t end = at + 1;
 	while (end < text.size() && is_digit(text[end])) {
 		++end;
 	}
-	return end > at + 1 && !is_word_at(text, end) &&
+	return text[at] == ':' && end > at + 1 && !is_word_at(text, end) &&
 			std::any_of(ENDINGS.begin(), ENDINGS.end(), [name](std::string_view ending) { return name.ends_with(ending); });
+}
+
+/// Whether the colon at `at` belongs to the beginning of an address: `res://`.
+bool is_address_colon(std::string_view text, std::size_t at) {
+	constexpr std::array<std::string_view, 5> SCHEMES{ "res", "user", "uid", "http", "https" };
+	const std::string_view name = text.substr(0, at);
+	return text.substr(at).starts_with("://") && std::any_of(SCHEMES.begin(), SCHEMES.end(), [name](std::string_view scheme) {
+		return name.ends_with(scheme) && !is_word_before(name, name.size() - scheme.size());
+	});
 }
 
 bool is_known_word(std::string_view word) {
@@ -219,12 +288,13 @@ void add_named_secret(std::string_view text, std::vector<SecretPart> &found) {
 			from = at + 1;
 			continue;
 		}
-		if (text[at] != ':' && text[at] != '=') {
+		// A colon that separates nothing leaves the name before it to the next one: `token (a.gd:12): `.
+		if ((text[at] != ':' && text[at] != '=') || is_code_place(text, at) || is_address_colon(text, at)) {
 			continue;
 		}
 		const std::string_view word = word_before(text, from, at);
 		from = at + 1;
-		if (word.empty() || is_code_place(text, at)) {
+		if (word.empty()) {
 			continue;
 		}
 		const std::size_t value = text.find_first_not_of(" \t\r\n", at + 1);
@@ -335,7 +405,7 @@ void add_header_keys(std::string_view text, std::vector<SecretPart> &found) {
 } // namespace
 
 bool is_secret_name(std::string_view name) {
-	return !secret_word(name, 0).empty();
+	return !read_name(name, 0).word.empty();
 }
 
 std::string hidden_mark(std::string_view word) {

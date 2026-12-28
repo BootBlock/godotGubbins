@@ -71,7 +71,7 @@ private:
 	}
 
 	void write_callable(const godot::Callable &callable) {
-		text_ += object_text(callable.get_object()) + "::" + utf8_of(godot::String(callable.get_method()));
+		text_ += object_text(callable.get_object()) + "." + utf8_of(godot::String(callable.get_method()));
 	}
 
 	void write_list(const godot::Variant &list, std::int64_t size, int level) {

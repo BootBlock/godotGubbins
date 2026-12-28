@@ -275,7 +275,7 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
     for part in (f"{path} (Node), 103 children", "Script: res://tests/remote/pitwall_game.gd (PitwallGame)",
                  "Scene: res://tests/remote/pitwall_game.tscn", "api_key = <secret>", "(1000 characters)",
                  "(1000000 values)", '"password": <secret>', '"home": (1.0, 2.0)', f'"self": <Node {path}>', "[1, [2, [... 2 values]]]",
-                 f"scored -> <Node {path}>::_on_scored"):
+                 f"scored -> <Node {path}>._on_scored"):
         checks.expect(good and part in text, f"a node shows {part}", text)
     checks.expect("swordfish" not in text and "process_mode" not in text, "and no secret and no default", text)
     good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Person7_3", properties=["position:x", "visible", "nothing", "rotation:w", "positon:x"])

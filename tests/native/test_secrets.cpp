@@ -63,6 +63,19 @@ TEST_CASE("the values that readers found a way to are hidden") {
 				 "Password for joe: wombat",
 				 "Token (dev): wombat",
 				 "${API_KEY}=wombat",
+				 "Token (dev server): wombat",
+				 "Token [dev]: wombat",
+				 "Token value: wombat",
+				 "Session token is: wombat",
+				 "tokens[index] = wombat",
+				 "password (login.gd:12): wombat",
+				 "password login.gd:12 = wombat",
+				 "password: login.gd:12 wombat",
+				 "token (res://net/a.gd:12): wombat",
+				 "a \\\"host: x\\r\\nauthorization: Digest wombat\\\"",
+				 "\\napi_key=wombat",
+				 "sessionkey=wombat",
+				 "see res://a.tscn and https://joe:wombat@example.com/a?token=wombat",
 				 "password = <secret>wombat",
 				 "password=[hidden: the rest of this entry after the word wombat]",
 		 }) {
@@ -111,11 +124,11 @@ TEST_CASE("a private key, an address with a password and a header key need no na
 }
 
 TEST_CASE("the words of a name say whether it is a secret, in every spelling") {
-	for (const std::string &name : NAMES) {
+	for (const std::string &name : SecretTexts::names()) {
 		CHECK_MESSAGE(is_secret_name(name), name);
 	}
 	for (const char *name : { "tokenizer", "Tokenizer", "tokenize", "keyboard", "author", "Authors", "passed", "passes", "bypass", "pass", "secretary",
-				 "key", "monkey", "position", "compass_word", "public_key", "api", "keys", "accessory", "token_count", "tokenPosition", "name", "text", "" }) {
+				 "key", "monkey", "position", "compass_word", "public_key", "api", "keys", "accessory", "token_count", "tokenPosition", "monkeys", "hockey", "name", "text", "" }) {
 		CHECK_FALSE_MESSAGE(is_secret_name(name), name);
 	}
 }
@@ -126,6 +139,10 @@ TEST_CASE("an ordinary line stays as it is") {
 				 "the \"password\" is wrong",
 				 "token count: 5",
 				 "   at: _ready (res://ui/password_field.gd:12)\n   at: open (res://token.gd:7)",
+				 "    refresh_token (res://net/client.gd:12)\n    _on_password_submitted (res://main.gd:3)",
+				 "  PasswordField (LineEdit) res://ui/field.gd, 2 children",
+				 "  text_submitted -> <Node /root/Main/Auth>._on_x",
+				 "  password_length = 8",
 				 "Unexpected token in line 4",
 				 "position = (1, 2), basic = [1, 2]",
 				 "token_count = 5, secret_size = 3",
@@ -190,13 +207,14 @@ TEST_CASE("a JSON text is still JSON, and only the secret values of it go") {
 }
 
 TEST_CASE("a long line takes a time that grows with its length") {
-	std::vector<std::string> pieces{ "a", ":", "token=", "://", "[]:", "\"'", "Bearer ", "bearer-", "basic-", "(a ", "token (a) ", "-----BEGIN ", "password ", "x@y:" };
+	std::vector<std::string> pieces{ "a", ":", "token=", "://", "[]:", "\"'", "Bearer ", "bearer-", "basic-", "(a ", ") ", "(a) ", "((a)", "token (a) ", "-----BEGIN ", "password ", "x@y:" };
 	for (const std::string &piece : pieces) {
 		std::string text;
 		text.reserve(std::size_t{ 1 } << 20);
 		while (text.size() < (std::size_t{ 1 } << 20)) {
 			text += piece;
 		}
+		text += ":x";
 		const auto start = std::chrono::steady_clock::now();
 		const std::size_t size = redacted(text).size();
 		const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
