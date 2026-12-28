@@ -5,13 +5,14 @@ pictures: ask them to add `--allow-picture` to the server's command.
 
 ```console drawn
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn"}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > session {"action": "pause"}
-<record>
+harbour-4f2a: paused by an agent, frame 4.
 > inspect {"view": "screenshot", "max_side": 512}
-<record>
+harbour-4f2a: paused by an agent, frame 29. Picture of 512 x 288 pixels, from 1152 x 648, as frame 19 was drawn.
+[a picture, image/png]
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 The answer has the picture itself, not a file, and a line with its size and the number of the frame it shows.

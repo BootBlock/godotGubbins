@@ -2,11 +2,12 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > session {"action": "status", "game": "harbour-4f2a"}
-<record>
+1 running game with a Pitwall link in godotGubbins sample.
+harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 The answer begins with the game's id. Without `game`, `status` lists every game of the project, and those that ended today.

@@ -4,13 +4,21 @@ This scene lights a lamp when it starts, and something is wrong:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > logs {}
-<record>
+harbour-4f2a: running, frame 4. 2 entries, the last number is #4.
+#3 error: Node not found: "Pier/Lamp" (relative to "/root/Harbour").
+    at: get_node (scene/main/node.cpp:1993)
+    _light_the_lamp (res://samples/harbour/harbour.gd:35)
+    _ready (res://samples/harbour/harbour.gd:21)
+#4 script error: Invalid assignment of property or key 'color' with value of type 'Color' on a base object of type 'null instance'.
+    _light_the_lamp (res://samples/harbour/harbour.gd:36)
+    _ready (res://samples/harbour/harbour.gd:21)
 > logs {"kinds": ["output"], "match": "at the quay", "wait_s": 20}
-<record>
+harbour-4f2a: running, frame 244. 1 entry, the last number is #5.
+#5 output: Tug is at the quay.
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 Read from the first entry down. The first error often causes the rest. The stack trace is below the message, with the
@@ -35,11 +43,14 @@ innermost function first. Open that file at that line.
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--stuck"]}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
+> logs {"after": 4, "wait_s": 5}
+harbour-4f2a: not_answering, its main thread has not answered for 2 s. No entries after #4, the last number is #4.
 > session {"action": "status", "game": "harbour-4f2a"}
-<record>
+1 running game with a Pitwall link in godotGubbins sample.
+harbour-4f2a: not_answering, its main thread has not answered for 4 s. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 10 s ago by this server.
 > session {"action": "stop"}
-<record>
+harbour-4f2a: did not quit, and was ended by force, exit code 1. Its logs can still be read.
 ```
 
 While the main thread is stuck, `logs` still answers, but you cannot read nodes. Pitwall cannot say in which line a game hangs.
@@ -52,11 +63,23 @@ far it came.
 
 ```console windows
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--crash"]}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > logs {"game": "harbour-4f2a", "match": "CrashHandler", "wait_s": 20}
-<record>
+harbour-4f2a: ended 1 s ago, exit code 3221225501. It ended during this call. 1 entry in its log file. In this file, the text of printerr counts as "output". 1 path or private value was rewritten.
+#4 error: CrashHandlerException: Program crashed with signal 4
+Engine version: Godot Engine v4.8.stable.official (<token>)
+Dumping the backtrace. Please include this when reporting the bug on: https://github.com/godotengine/godot/issues
+Load address: 7ff5d91a0000
+
+[...]
+-- END OF C++ BACKTRACE --
+GDScript backtrace (most recent call first):
+    [0] _do_planted_fault (res://samples/harbour/harbour.gd:50)
+    [1] _physics_process (res://samples/harbour/harbour.gd:31)
+-- END OF GDSCRIPT BACKTRACE --
 ```
 
-The crash has its own entry, with the engine's stack trace. Official Godot builds do not name the engine's functions, so also
-read the script errors and the last output before the crash, with `"kinds": ["error", "output"]`. Exit code 0 means that the game
+The crash has its own entry: the engine's stack trace, and below it the script's. Official Godot builds do not name the
+engine's functions, so start with the script's. Then read the last messages before the crash, with
+`"kinds": ["error", "output"]`. Exit code 0 means that the game
 ended normally.

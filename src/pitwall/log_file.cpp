@@ -135,9 +135,15 @@ LogEntry take_crash(std::string_view line, std::string_view &text) {
 			break;
 		}
 		add_line(entry.stack, next);
-		if (next.starts_with("-- END OF")) {
+		if (!next.starts_with("-- END OF")) {
+			continue;
+		}
+		// A line of signs, and then the stack of the scripts, which says more than the engine's.
+		std::string_view rest = text;
+		if (!take_line(rest).starts_with("====") || take_line(rest).find(" backtrace (") == std::string_view::npos) {
 			break;
 		}
+		take_line(text);
 	}
 	return entry;
 }

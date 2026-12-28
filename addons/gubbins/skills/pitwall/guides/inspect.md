@@ -4,9 +4,11 @@ The harbour's log says that the node `Pier/Lamp` is missing. Look at what is the
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 1 s ago by this server.
 > inspect {"view": "tree", "path": "Pier"}
-<record>
+harbour-4f2a: running, frame 6. 2 nodes, to depth 3.
+Pier (Node2D), 1 child
+  Lantern (Polygon2D)
 ```
 
 The node has another name. "Placed in" in the next answer names the scene file to correct. Now look for the boat that never
@@ -14,15 +16,32 @@ arrives:
 
 ```console
 > session {"action": "pause"}
-<record>
+harbour-4f2a: paused by an agent, frame 11.
 > inspect {"view": "node", "path": "Boats/Ferry"}
-<record>
+harbour-4f2a: paused by an agent, frame 17.
+/root/Harbour/Boats/Ferry (Polygon2D)
+Script: res://samples/harbour/boat.gd
+Placed in: res://samples/harbour/harbour.tscn
+Variables of the script:
+  speed = 60.0
+  course = (0.0, 0.0)
+Properties that differ from the default of the class:
+  position = (100.0, 300.0)
+  color = (0.9, 0.9, 0.85, 1.0)
+  polygon = [(-30.0, -10.0), (30.0, -10.0), (20.0, 10.0), (-20.0, 10.0)]
 > session {"action": "step", "frames": 60}
-<record>
+harbour-4f2a: paused by an agent, frame 167. 60 physics frames ran.
 > inspect {"view": "node", "path": "Boats/Ferry", "properties": ["position", "speed", "course"]}
-<record>
+harbour-4f2a: paused by an agent, frame 172.
+/root/Harbour/Boats/Ferry (Polygon2D)
+Script: res://samples/harbour/boat.gd
+Placed in: res://samples/harbour/harbour.tscn
+Properties:
+  position = (100.0, 300.0)
+  speed = 60.0
+  course = (0.0, 0.0)
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 The position is the same after 60 physics frames, because the course is zero.

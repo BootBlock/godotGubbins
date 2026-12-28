@@ -95,6 +95,13 @@ TEST_CASE("a crash is one error with what the engine wrote of it") {
 	const auto ends = entries_of("CrashHandlerException: Program crashed\n[0] main\n-- END OF C++ BACKTRACE --\nafter\n");
 	REQUIRE(ends.size() == 2);
 	CHECK(ends[1].text == "after");
+	const auto scripts = entries_of("CrashHandlerException: Program crashed\n-- END OF C++ BACKTRACE --\n================\n"
+									"GDScript backtrace (most recent call first):\n    [0] _sink (res://harbour.gd:52)\n"
+									"-- END OF GDSCRIPT BACKTRACE --\n================\nafter\n",
+			LogFilter());
+	REQUIRE(scripts.size() == 1);
+	CHECK(scripts[0].stack.find("[0] _sink (res://harbour.gd:52)") != std::string::npos);
+	CHECK(scripts[0].stack.find("after") == std::string::npos);
 	CHECK(entries_of("CrashHandlerException: Program crashed", LogFilter()).size() == 1);
 }
 

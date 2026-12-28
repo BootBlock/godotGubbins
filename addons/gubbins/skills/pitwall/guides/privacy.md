@@ -2,11 +2,16 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 1 s ago by this server.
 > inspect {"view": "node", "path": "/root/Harbour", "properties": ["harbour_master"]}
-<record>
+harbour-4f2a: running, frame 5.
+/root/Harbour (Node2D), 3 children
+Script: res://samples/harbour/harbour.gd
+Scene: res://samples/harbour/harbour.tscn
+Properties:
+  harbour_master = {"name": "Ada", "password": <secret>}
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 ## Hidden text
