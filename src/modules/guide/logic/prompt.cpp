@@ -230,7 +230,8 @@ BuiltPrompt build_prompt(const ParsedTemplate &parsed, std::span<const PromptBlo
 				filled += cut[part_blocks[index]] ? wording.cut_block : blocks[part_blocks[index]].text;
 			}
 		}
-		redaction = redactor.redact(tidied(filled));
+		// Each paragraph alone: one with a secret hides none after it.
+		redaction = redactor.redact_each(tidied(filled), "\n\n");
 		if (character_count(redaction.text) <= max_characters) {
 			break;
 		}

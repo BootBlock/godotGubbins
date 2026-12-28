@@ -3,17 +3,12 @@
 #include <algorithm>
 #include <utility>
 
-#include "core/logic/redactor.h"
-
 namespace gubbins::remote {
 
 namespace {
 
 constexpr std::string_view CLASS_PREFIX = "class:";
 constexpr std::string_view GROUP_PREFIX = "group:";
-
-/// What names a secret besides the redactor's own list, which looks only at a name before a colon or an equals sign.
-constexpr std::string_view MORE_SECRETS[] = { "passphrase", "credential" };
 
 /// Bytes that UTF-8 never has, around a marked string, so no text of the game can hold one.
 constexpr char STRING_BEGINS = '\xFF';
@@ -40,30 +35,6 @@ std::size_t after_character(std::string_view text, std::size_t at) {
 		++at;
 	}
 	return at;
-}
-
-/// `name` in small letters and without its separators, so `accessKey` and `access_key` are the same.
-std::string folded(std::string_view name) {
-	std::string small;
-	small.reserve(name.size());
-	for (const char letter : name) {
-		if (letter != '_' && letter != '-' && letter != ' ') {
-			small += lower(letter);
-		}
-	}
-	return small;
-}
-
-const std::vector<std::string> &secret_parts() {
-	static const std::vector<std::string> parts = [] {
-		std::vector<std::string> all;
-		for (const std::string_view key : logic::SECRET_KEYS) {
-			all.push_back(folded(key));
-		}
-		all.insert(all.end(), std::begin(MORE_SECRETS), std::end(MORE_SECRETS));
-		return all;
-	}();
-	return parts;
 }
 
 void add_escaped(std::string &out, std::string_view text) {
@@ -135,12 +106,6 @@ bool fits_pattern(std::string_view name, std::string_view pattern) {
 		}
 	}
 	return pattern.find_first_not_of('*', in_pattern) == std::string_view::npos;
-}
-
-bool is_secret_name(std::string_view name) {
-	const std::string small = folded(name);
-	return std::any_of(secret_parts().begin(), secret_parts().end(),
-			[&small](const std::string &part) { return small.find(part) != std::string::npos; });
 }
 
 std::string marked_string(std::string_view text, bool is_cut) {

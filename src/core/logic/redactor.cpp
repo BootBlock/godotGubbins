@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <array>
 
+#include "core/logic/letters.h"
+#include "core/logic/secrets.h"
+
 namespace gubbins::logic {
 
 namespace {
@@ -32,37 +35,12 @@ constexpr std::size_t MIXED_TOKEN_LENGTH = 24;
 constexpr std::size_t UUID_LENGTH = 36;
 constexpr std::size_t SHORTEST_TOKEN = PREFIXED_KEY_LENGTH;
 
-bool is_alpha(char c) {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
-bool is_digit(char c) {
-	return c >= '0' && c <= '9';
-}
-
-bool is_alnum(char c) {
-	return is_alpha(c) || is_digit(c);
-}
-
 bool is_hex(char c) {
 	return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
 
-/// Part of a word: a letter or digit, or any byte of a character beyond ASCII.
-bool is_wordy(char c) {
-	return is_alnum(c) || static_cast<unsigned char>(c) >= 0x80;
-}
-
-bool is_space(char c) {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
-}
-
 bool is_separator(char c) {
 	return c == '/' || c == '\\';
-}
-
-char fold(char c) {
-	return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
 /// Where a path stops.
@@ -101,19 +79,6 @@ char at_or_nul(std::string_view text, std::size_t at) {
 /// The character before `at`, or a line break at the start.
 char before(std::string_view text, std::size_t at) {
 	return at == 0 ? '\n' : text[at - 1];
-}
-
-/// Whether `text` holds `word` at `at`, without regard to ASCII case (`word` folded).
-bool folded_at(std::string_view text, std::size_t at, std::string_view word) {
-	if (at + word.size() > text.size()) {
-		return false;
-	}
-	for (std::size_t index = 0; index < word.size(); ++index) {
-		if (fold(text[at + index]) != word[index]) {
-			return false;
-		}
-	}
-	return true;
 }
 
 std::string folded(std::string_view text) {
@@ -226,113 +191,11 @@ std::size_t match_email(std::string_view text, std::size_t at, Redaction &out) {
 		}
 		break;
 	}
-	if (labels < 2 || !last_alpha || last_length < 2 || is_wordy(at_or_nul(text, end))) {
+	if (labels < 2 || !last_alpha || last_length < 2 || is_word_at(text, end)) {
 		return 0;
 	}
 	add(out, RedactionKind::EMAIL, EMAIL_MARK);
 	return end - at;
-}
-
-/// Whether a new word of a name such as `accessToken` begins at `at`.
-bool is_capital_in_word(std::string_view text, std::size_t at) {
-	const char previous = before(text, at);
-	return text[at] >= 'A' && text[at] <= 'Z' && !(previous >= 'A' && previous <= 'Z');
-}
-
-/// The place after a quote at `at`, which may be escaped (JSON inside a string of JSON), or `at` where none is.
-std::size_t after_quote(std::string_view text, std::size_t at) {
-	std::size_t index = at;
-	while (at_or_nul(text, index) == '\\') {
-		++index;
-	}
-	const char quote = at_or_nul(text, index);
-	return quote == '"' || quote == '\'' || quote == '`' ? index + 1 : at;
-}
-
-/// Where the value from `at` ends that `quote` opened, or else its line. In JSON inside a string, the quote itself has
-/// backslashes, and an escaped backslash of the value has twice as many as the quote and its own one.
-std::size_t quoted_end(std::string_view text, std::size_t at, std::string_view quote) {
-	const std::size_t line = std::min(text.find('\n', at), text.size());
-	const std::size_t slashes = quote.size() - 1;
-	for (std::size_t end = text.find(quote.back(), at); end < line; end = text.find(quote.back(), end + 1)) {
-		std::size_t begins = end;
-		while (begins > at && text[begins - 1] == '\\') {
-			--begins;
-		}
-		const std::size_t before_quote = end - begins;
-		if (before_quote <= slashes) {
-			return begins;
-		}
-		if (before_quote % (2 * quote.size()) == slashes) {
-			return end - slashes;
-		}
-	}
-	return line;
-}
-
-/// Where the list or the object that begins at `at` ends, or else its line. A bracket inside a string does not count.
-std::size_t bracket_end(std::string_view text, std::size_t at) {
-	std::size_t depth = 0;
-	bool in_string = false;
-	for (std::size_t index = at; index < text.size(); ++index) {
-		const char c = text[index];
-		if (c == '"') {
-			in_string = !in_string;
-		} else if (!in_string && (c == '[' || c == '{')) {
-			++depth;
-		} else if (!in_string && (c == ']' || c == '}') && --depth == 0) {
-			return index + 1;
-		}
-	}
-	return std::min(text.find('\n', at), text.size());
-}
-
-std::size_t match_secret(std::string_view text, std::size_t at, Redaction &out) {
-	for (const std::string_view key : SECRET_KEYS) {
-		if (!folded_at(text, at, key)) {
-			continue;
-		}
-		const char after = at_or_nul(text, at + key.size());
-		if (is_alnum(after) || after == '_' || after == '-') {
-			continue;
-		}
-		std::size_t index = after_quote(text, at + key.size());
-		while (at_or_nul(text, index) == ' ' || at_or_nul(text, index) == '\t') {
-			++index;
-		}
-		if (at_or_nul(text, index) != ':' && at_or_nul(text, index) != '=') {
-			return 0;
-		}
-		++index;
-		// In ["Password:", 1] the quote after the colon ends the label.
-		const std::size_t label_end = after_quote(text, index);
-		if (label_end > index && before(text, at) == text[label_end - 1] &&
-				after_quote(text, at + key.size()) == at + key.size()) {
-			return 0;
-		}
-		while (at_or_nul(text, index) == ' ' || at_or_nul(text, index) == '\t') {
-			++index;
-		}
-		const std::size_t value = after_quote(text, index);
-		if (at_or_nul(text, index) == '[' || at_or_nul(text, index) == '{') {
-			index = bracket_end(text, index);
-		} else if (value > index) {
-			index = quoted_end(text, value, text.substr(index, value - index));
-		} else {
-			while (index < text.size() && !is_space(text[index]) &&
-					std::string_view("\"'`,;<>").find(text[index]) == std::string_view::npos) {
-				++index;
-			}
-		}
-		// A text may pass twice, and its marks are no values.
-		if (index == value || text.substr(value).starts_with(TOKEN_MARK)) {
-			return 0;
-		}
-		out.text += text.substr(at, value - at);
-		add(out, RedactionKind::TOKEN, TOKEN_MARK);
-		return index - at;
-	}
-	return 0;
 }
 
 std::size_t match_ipv4(std::string_view text, std::size_t at, Redaction &out) {
@@ -359,7 +222,7 @@ std::size_t match_ipv4(std::string_view text, std::size_t at, Redaction &out) {
 		}
 	}
 	const char next = at_or_nul(text, index);
-	if (is_wordy(next) || (next == '.' && is_digit(at_or_nul(text, index + 1)))) {
+	if (is_word_at(text, index) || (next == '.' && is_digit(at_or_nul(text, index + 1)))) {
 		return 0;
 	}
 	add(out, RedactionKind::IP_ADDRESS, IP_MARK);
@@ -414,7 +277,7 @@ std::size_t match_ipv6(std::string_view text, std::size_t at, Redaction &out) {
 		++index;
 	}
 	const bool address = colons >= 2 && ((doubled && groups >= 1) || groups >= 6 || (groups >= 3 && letter));
-	if (!address || is_wordy(at_or_nul(text, index)) || at_or_nul(text, index) == '_') {
+	if (!address || is_word_at(text, index) || at_or_nul(text, index) == '_') {
 		return 0;
 	}
 	// An IPv4 address written into its last group (`::ffff:192.0.2.1`) goes with it.
@@ -647,7 +510,7 @@ std::size_t Redactor::match_path(std::string_view text, std::size_t at, bool is_
 
 std::size_t Redactor::match_name(std::string_view text, std::size_t at, Redaction &out) const {
 	for (const Name &name : names_) {
-		if (folded_at(text, at, name.text) && !is_wordy(at_or_nul(text, at + name.text.size()))) {
+		if (folded_at(text, at, name.text) && !is_word_at(text, at + name.text.size())) {
 			add(out, name.kind, name.kind == RedactionKind::USER_NAME ? USER_MARK : HOST_MARK);
 			return name.text.size();
 		}
@@ -664,33 +527,37 @@ Redaction Redactor::redact(std::string_view text, std::size_t unsure_bytes) cons
 		--sure;
 	}
 	out.text.reserve(sure);
+	const std::vector<TextRange> secrets = find_secrets(text);
+	auto secret = secrets.begin();
 	std::size_t at = 0;
 	while (at < sure) {
+		if (secret != secrets.end() && at == secret->begin) {
+			add(out, RedactionKind::TOKEN, TOKEN_MARK);
+			at = secret->end;
+			++secret;
+			continue;
+		}
+		// No other rule sees a secret, so none can end inside one.
+		const std::string_view open = text.substr(0, secret == secrets.end() ? text.size() : secret->begin);
 		// Every rule starts where a word does, so a place inside a word is copied at once.
 		std::size_t used = 0;
-		if (!is_wordy(before(text, at))) {
-			used = match_path(text, at, is_cut, out);
+		if (!is_word_before(open, at)) {
+			used = match_path(open, at, is_cut, out);
 			if (used == 0) {
-				used = match_email(text, at, out);
+				used = match_email(open, at, out);
 			}
 			if (used == 0) {
-				used = match_secret(text, at, out);
+				used = match_ipv6(open, at, out);
 			}
 			if (used == 0) {
-				used = match_ipv6(text, at, out);
+				used = match_ipv4(open, at, out);
 			}
 			if (used == 0) {
-				used = match_ipv4(text, at, out);
+				used = match_token(open, at, out);
 			}
 			if (used == 0) {
-				used = match_token(text, at, out);
+				used = match_name(open, at, out);
 			}
-			if (used == 0) {
-				used = match_name(text, at, out);
-			}
-		} else if (is_capital_in_word(text, at)) {
-			// The second word of `accessToken`.
-			used = match_secret(text, at, out);
 		}
 		if (used == 0) {
 			out.text.push_back(text[at]);
@@ -699,6 +566,138 @@ Redaction Redactor::redact(std::string_view text, std::size_t unsure_bytes) cons
 		at += used;
 	}
 	return out;
+}
+
+Redaction Redactor::redact_each(std::string_view text, std::string_view separator) const {
+	Redaction all;
+	all.text.reserve(text.size());
+	while (true) {
+		const std::size_t end = text.find(separator);
+		all.add(redact(text.substr(0, end)));
+		if (end == std::string_view::npos) {
+			return all;
+		}
+		all.text += separator;
+		text.remove_prefix(end + separator.size());
+	}
+}
+
+namespace {
+
+/// The place after the string of a JSON text that begins with the quote at `at`.
+std::size_t json_string_end(std::string_view text, std::size_t at) {
+	for (std::size_t index = at + 1; index < text.size(); ++index) {
+		if (text[index] == '\\') {
+			++index;
+		} else if (text[index] == '"') {
+			return index + 1;
+		}
+	}
+	return text.size();
+}
+
+/// The place after the JSON value that begins at `at`.
+std::size_t json_value_end(std::string_view text, std::size_t at) {
+	std::size_t depth = 0;
+	for (std::size_t index = at; index < text.size();) {
+		const char c = text[index];
+		if (c == '"') {
+			index = json_string_end(text, index);
+			if (depth == 0) {
+				return index;
+			}
+			continue;
+		}
+		if (c == '[' || c == '{') {
+			++depth;
+		} else if (c == ']' || c == '}') {
+			if (depth == 0) {
+				return index;
+			}
+			if (--depth == 0) {
+				return index + 1;
+			}
+		} else if (depth == 0 && (c == ',' || is_space(c))) {
+			return index;
+		}
+		++index;
+	}
+	return text.size();
+}
+
+/// The escapes of a JSON string that matter to a rule: what stands in the text, and the letter after the backslash. None
+/// of these characters is in such a string without one.
+constexpr std::array<std::array<char, 2>, 4> JSON_ESCAPES{ { { '\n', 'n' }, { '\t', 't' }, { '\r', 'r' }, { '"', '"' } } };
+
+std::string without_escapes(std::string_view json) {
+	std::string text;
+	text.reserve(json.size());
+	for (std::size_t at = 0; at < json.size(); ++at) {
+		if (json[at] != '\\' || at + 1 == json.size()) {
+			text += json[at];
+			continue;
+		}
+		const char letter = json[++at];
+		const auto known = std::find_if(JSON_ESCAPES.begin(), JSON_ESCAPES.end(), [letter](const auto &one) { return one[1] == letter; });
+		if (known != JSON_ESCAPES.end()) {
+			text += (*known)[0];
+		} else {
+			text += { '\\', letter };
+		}
+	}
+	return text;
+}
+
+std::string with_escapes(std::string_view text) {
+	std::string json;
+	json.reserve(text.size());
+	for (const char c : text) {
+		const auto known = std::find_if(JSON_ESCAPES.begin(), JSON_ESCAPES.end(), [c](const auto &one) { return one[0] == c; });
+		if (known != JSON_ESCAPES.end()) {
+			json += { '\\', (*known)[1] };
+		} else {
+			json += c;
+		}
+	}
+	return json;
+}
+
+} // namespace
+
+Redaction Redactor::redact_json(std::string_view json) const {
+	Redaction all;
+	all.text.reserve(json.size());
+	for (std::size_t at = 0; at < json.size();) {
+		if (json[at] != '"') {
+			const std::size_t next = std::min(json.find('"', at), json.size());
+			all.text += json.substr(at, next - at);
+			at = next;
+			continue;
+		}
+		const std::size_t end = json_string_end(json, at);
+		const std::string_view inside = json.substr(at + 1, end - std::min(end, at + 2));
+		all.text += '"';
+		if (inside.find('\\') == std::string_view::npos) {
+			all.add(redact(inside));
+		} else {
+			Redaction part = redact(without_escapes(inside));
+			part.text = with_escapes(part.text);
+			all.add(part);
+		}
+		all.text += '"';
+		at = end;
+		std::size_t value = std::min(json.find_first_not_of(" \t\r\n", at), json.size());
+		if (at_or_nul(json, value) != ':' || !is_secret_name(inside)) {
+			continue;
+		}
+		value = std::min(json.find_first_not_of(" \t\r\n", value + 1), json.size());
+		all.text += json.substr(at, value - at);
+		all.text += '"';
+		::gubbins::logic::add(all, RedactionKind::TOKEN, TOKEN_MARK);
+		all.text += '"';
+		at = json_value_end(json, value);
+	}
+	return all;
 }
 
 } // namespace gubbins::logic

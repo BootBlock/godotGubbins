@@ -100,9 +100,9 @@ TEST_CASE("a long text is cut between two characters, and says so") {
 	const std::string kept = ring.read(0, 1, EVERYTHING).entries.at(0).text;
 	const std::size_t end = kept.find("... (cut, ");
 	REQUIRE(end != std::string::npos);
-	CHECK((end - 2) % 3 == 0);
+	CHECK((end - 3) % 3 == 0);
 	CHECK(end > LogRing::MOST_TEXT - 3);
-	CHECK(kept.substr(end) == "... (cut, " + std::to_string(text.size()) + " bytes in all)");
+	CHECK(kept.substr(end - 1) == "\n... (cut, " + std::to_string(text.size()) + " bytes in all)");
 }
 
 TEST_CASE("a private value at the cut of a long text is taken out whole") {
@@ -132,7 +132,7 @@ TEST_CASE("the ring asks for what is past its cut, and counts what it takes out"
 	CHECK(unsure == 1'024);
 	const auto page = ring.read(0, LogRing::MOST_BYTES, EVERYTHING);
 	CHECK(page.redacted == 1);
-	CHECK(page.entries.at(0).text.starts_with("password=<token> ..."));
+	CHECK(page.entries.at(0).text.starts_with("password=<token>\n... (cut, "));
 }
 
 TEST_CASE("problems are read without the output between them, and its numbers are not asked again") {

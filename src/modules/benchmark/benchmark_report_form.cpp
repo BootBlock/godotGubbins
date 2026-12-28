@@ -11,6 +11,7 @@
 
 #include "core/gubbins_host.h"
 #include "core/gubbins_redactor.h"
+#include "core/logic/secrets.h"
 #include "core/text.h"
 #include "core/variant_number.h"
 
@@ -126,37 +127,31 @@ godot::String table_text(const godot::String &text) {
 }
 
 godot::Variant redacted(const godot::Variant &value, GubbinsRedactor &redactor, const godot::String &key) {
-	switch (value.get_type()) {
-		case godot::Variant::NIL:
-		case godot::Variant::BOOL:
-			return value;
-		case godot::Variant::DICTIONARY: {
-			const godot::Dictionary fields = value;
-			const godot::Array keys = fields.keys();
-			godot::Dictionary out;
-			for (int64_t index = 0; index < keys.size(); ++index) {
-				out[keys[index]] = redacted(fields[keys[index]], redactor, godot::String(keys[index]));
-			}
-			return out;
-		}
-		case godot::Variant::ARRAY: {
-			const godot::Array items = value;
-			godot::Array out;
-			for (int64_t index = 0; index < items.size(); ++index) {
-				out.push_back(redacted(items[index], redactor, key));
-			}
-			return out;
-		}
-		default:
-			break;
+	const godot::Variant::Type type = value.get_type();
+	if (type == godot::Variant::NIL || type == godot::Variant::BOOL) {
+		return value;
 	}
-	const bool text = value.get_type() == godot::Variant::STRING;
-	const godot::String clean = text ? redactor.redact(value) : godot::JSON::stringify(value);
-	// The redactor knows a secret by the name before it.
-	if (!key.is_empty() && !clean.is_empty() && !redactor.redact(key + godot::String(": ") + clean).ends_with(clean)) {
+	if (logic::is_secret_name(utf8_of(key))) {
 		return "<token>";
 	}
-	return text ? godot::Variant(clean) : value;
+	if (type == godot::Variant::DICTIONARY) {
+		const godot::Dictionary fields = value;
+		const godot::Array keys = fields.keys();
+		godot::Dictionary out;
+		for (int64_t index = 0; index < keys.size(); ++index) {
+			out[keys[index]] = redacted(fields[keys[index]], redactor, godot::String(keys[index]));
+		}
+		return out;
+	}
+	if (type == godot::Variant::ARRAY) {
+		const godot::Array items = value;
+		godot::Array out;
+		for (int64_t index = 0; index < items.size(); ++index) {
+			out.push_back(redacted(items[index], redactor, key));
+		}
+		return out;
+	}
+	return type == godot::Variant::STRING ? godot::Variant(redactor.redact(value)) : value;
 }
 
 godot::Error write_text(const godot::String &path, const godot::String &text) {

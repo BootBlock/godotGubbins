@@ -71,6 +71,7 @@ add_executable(
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
+    test_secrets.cpp
     test_remote_desk.cpp
     test_remote_json.cpp
     test_remote_log_ring.cpp

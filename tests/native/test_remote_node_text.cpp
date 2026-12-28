@@ -1,6 +1,6 @@
 // Pins how the scene tree is searched and written for an agent. The regressions each catches: a pattern that misses a node
-// or finds one that does not fit, a search that takes a class for a name, a secret that is shown, and a tree whose lines
-// do not show what is under what.
+// or finds one that does not fit, a search that takes a class for a name, and a tree whose lines do not show
+// what is under what.
 #include <doctest/doctest.h>
 
 #include "core/logic/redactor.h"
@@ -35,15 +35,6 @@ TEST_CASE("a search says what it looks for") {
 	CHECK(read_search("group:enemies").value().what == "enemies");
 	CHECK_FALSE(read_search("class:").has_value());
 	CHECK_FALSE(read_search("").has_value());
-}
-
-TEST_CASE("a name that says secret hides its value") {
-	for (const char *name : { "password", "db_Password", "API_KEY", "auth_token", "client_secret", "privateKey", "accessKey", "pwd", "api-key", "passphrase" }) {
-		CHECK_MESSAGE(is_secret_name(name), name);
-	}
-	for (const char *name : { "position", "key", "keyboard", "passes" }) {
-		CHECK_FALSE_MESSAGE(is_secret_name(name), name);
-	}
 }
 
 TEST_CASE("a string of the game passes the redactor before it is cut and escaped") {

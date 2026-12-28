@@ -35,7 +35,7 @@ godot::String WriteJob::file_name(std::string_view extension) const {
 }
 
 godot::Error WriteJob::write_file(std::string_view extension, const std::string &text) const {
-	const std::string redacted = redactor_.redact(text).text;
+	const std::string redacted = (extension.ends_with(".json") ? redactor_.redact_json(text) : redactor_.redact_each(text, "\n")).text;
 	const godot::Ref<godot::FileAccess> file =
 			godot::FileAccess::open(folder_.path_join(file_name(extension)), godot::FileAccess::WRITE);
 	if (file.is_null()) {

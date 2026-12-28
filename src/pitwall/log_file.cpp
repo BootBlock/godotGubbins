@@ -141,6 +141,25 @@ LogEntry take_crash(std::string_view line, std::string_view &text) {
 	return entry;
 }
 
+/// A message that the game printed. The file does not say where one ends, so lines that are further in, or that close a
+/// bracket, belong to the line before them, and a key block goes on to its end.
+LogEntry take_output(std::string_view line, std::string_view &text) {
+	LogEntry entry;
+	entry.text = std::string(line);
+	bool in_key = line.find("-----BEGIN ") != std::string_view::npos && line.find("-----END ") == std::string_view::npos;
+	while (!text.empty()) {
+		std::string_view rest = text;
+		const std::string_view next = take_line(rest);
+		if (prefix_of(next) != nullptr || starts_crash(next) || (!in_key && (next.empty() || std::string_view(" \t]})").find(next.front()) == std::string_view::npos))) {
+			break;
+		}
+		in_key = in_key && next.find("-----END ") == std::string_view::npos;
+		add_line(entry.text, next);
+		text = rest;
+	}
+	return entry;
+}
+
 /// Whether the log is of the game `id`.
 bool is_log_of(const std::filesystem::path &path, const std::string &id) {
 	bool is_cut = false;
@@ -194,7 +213,7 @@ void read_log(std::string_view text, const remote::LogFilter &filter, remote::Lo
 		} else if (starts_crash(line)) {
 			entry = take_crash(line, text);
 		} else {
-			entry.text = std::string(line);
+			entry = take_output(line, text);
 		}
 		if (!entry.text.empty() && filter.takes(entry.kind)) {
 			ring.add(std::move(entry));

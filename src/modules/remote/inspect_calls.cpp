@@ -18,6 +18,7 @@
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "core/logic/secrets.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "core/tree_walk.h"
@@ -299,7 +300,7 @@ private:
 
 	void read(const godot::Node &node, const Property &property) {
 		std::string &lines = property.is_variable ? variables_ : changed_;
-		if (is_secret_name(property.name)) {
+		if (logic::is_secret_name(property.name)) {
 			lines += "\n  " + property.name + " = <secret>";
 			return;
 		}

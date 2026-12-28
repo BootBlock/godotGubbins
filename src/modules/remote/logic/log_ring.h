@@ -120,8 +120,8 @@ private:
 	bool main_ends_with_script_error_ = false;
 };
 
-/// Stands between two entries of a text, so its reader can take them apart again. A path or a name in a message ends
-/// before it, so the redactor sees each entry as if it were alone.
+/// Stands between two entries of a text, so its reader can take them apart again, and the redactor sees each alone. The
+/// ring takes its last character out of the messages.
 inline constexpr std::string_view LOG_SEPARATOR = "\n\x1e";
 
 /// `entry` as a reader sees it: "#12 script error (3 times): text", then its stack.

@@ -35,8 +35,9 @@ struct Answer {
 	/// Raw bytes (a picture).
 	std::string block{};
 	/// A text that may be too long for the JSON of a message. It goes as the block, so an answer has only one of the two.
-	/// Its strings of the game are marked (`marked_string`).
+	/// Its strings of the game are marked (`marked_string`), or it has log entries (`LOG_SEPARATOR`).
 	std::string long_text{};
+	bool has_log_entries = false;
 	/// How many private values are gone from it already.
 	std::int64_t redacted = 0;
 

@@ -295,8 +295,13 @@ private:
 		};
 		clean(answer.text);
 		if (!answer.long_text.empty()) {
-			answer.long_text = finish_strings(answer.long_text, clean);
-			clean(answer.long_text);
+			if (answer.has_log_entries) {
+				logic::Redaction redaction = desk_.options_.redactor.redact_each(answer.long_text, LOG_SEPARATOR);
+				redacted += redaction.total();
+				answer.long_text = std::move(redaction.text);
+			} else {
+				answer.long_text = finish_strings(answer.long_text, clean);
+			}
 			answer.block = std::move(answer.long_text);
 		}
 		JsonDraft draft;

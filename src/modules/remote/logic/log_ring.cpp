@@ -77,11 +77,14 @@ std::int64_t LogRing::cut(std::string &text) const {
 	}
 	// The marks of private values may be longer than the values.
 	shorten(text, MOST_TEXT);
-	text += "... (cut, " + std::to_string(whole) + " bytes in all)";
+	text += "\n... (cut, " + std::to_string(whole) + " bytes in all)";
 	return redacted;
 }
 
 void LogRing::add(LogEntry entry) {
+	// No message may end its entry early.
+	std::replace(entry.text.begin(), entry.text.end(), LOG_SEPARATOR.back(), ' ');
+	std::replace(entry.stack.begin(), entry.stack.end(), LOG_SEPARATOR.back(), ' ');
 	entry.redacted = cut(entry.text) + cut(entry.stack);
 	const std::lock_guard lock(mutex_);
 	entry.first = entry.last = ++last_number_;

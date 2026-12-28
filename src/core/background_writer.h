@@ -41,7 +41,7 @@ protected:
 	/// Writes every file, on a worker thread, through `write_file`, and answers the first error. The folder is made.
 	virtual godot::Error write() = 0;
 
-	/// Writes `text`, redacted, to its file of `extension`.
+	/// Writes `text`, redacted, to its file of `extension`: as JSON where the extension says so, or else line by line.
 	godot::Error write_file(std::string_view extension, const std::string &text) const;
 
 private:

@@ -47,6 +47,7 @@ add_library(
     src/core/logic/headset_state.cpp
     src/core/logic/headset_state.h
     src/core/logic/id_set.h
+    src/core/logic/letters.h
     src/core/logic/listener_list.h
     src/core/logic/measured_frame.h
     src/core/logic/memory_reading.h
@@ -64,6 +65,8 @@ add_library(
     src/core/logic/rolling_stats.h
     src/core/logic/run_stats.cpp
     src/core/logic/run_stats.h
+    src/core/logic/secrets.cpp
+    src/core/logic/secrets.h
     src/core/logic/sampled_frames.cpp
     src/core/logic/sampled_frames.h
     src/core/logic/self_time.cpp

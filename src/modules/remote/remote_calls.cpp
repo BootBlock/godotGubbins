@@ -203,6 +203,7 @@ Answer read_logs(const LogRing &ring, const JsonObject &arguments) {
 				{ "entries", static_cast<std::int64_t>(page.entries.size()) } },
 		{} };
 	answer.redacted = page.redacted;
+	answer.has_log_entries = true;
 	return answer;
 }
 

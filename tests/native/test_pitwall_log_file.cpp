@@ -175,3 +175,12 @@ TEST_CASE("an output file has its limit also on a drive that cannot free a part 
 	}
 	CHECK(read_file_end(file, 1 << 20).value_or(FileEnd()).is_cut);
 }
+
+TEST_CASE("a printed text of several lines is one message where the file shows it") {
+	const auto entries = entries_of("save {\n\t\"password\": {\n\t\t\"a\": 1\n\t}\n}\nnext\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\nlast\n[\nERROR: no\n");
+	REQUIRE(entries.size() == 6);
+	CHECK(entries[0].text.ends_with("\t}\n}"));
+	CHECK(entries[1].text == "next");
+	CHECK(entries[2].text.ends_with("\n-----END PRIVATE KEY-----"));
+	CHECK(entries[3].text == "last");
+}

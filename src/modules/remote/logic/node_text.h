@@ -29,9 +29,6 @@ std::optional<NodeSearch> read_search(std::string_view text);
 /// not matter.
 bool fits_pattern(std::string_view name, std::string_view pattern);
 
-/// Whether a value with this name may be a secret, which no reply shows. The case and the separators do not matter.
-bool is_secret_name(std::string_view name);
-
 /// The most characters of a string that an agent sees.
 inline constexpr std::size_t SHOWN_CHARACTERS = 400;
 /// The most characters of a string that go into a `marked_string`. A private value that begins in the shown part has at

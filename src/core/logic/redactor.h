@@ -10,11 +10,6 @@
 
 namespace gubbins::logic {
 
-/// The names a secret's value follows, folded.
-inline constexpr std::array<std::string_view, 17> SECRET_KEYS{ "password", "passwd", "pwd", "secret", "token", "api_key",
-	"apikey", "api-key", "access_key", "access_token", "auth_token", "private_key", "client_secret", "secret_key",
-	"accesskey", "privatekey", "secretkey" };
-
 /// What the redactor rewrote or removed, one count a kind.
 enum class RedactionKind : std::uint8_t {
 	PROJECT_PATH, ///< An absolute path inside the project, rewritten to `res://...`.
@@ -52,6 +47,13 @@ struct Redaction {
 	RedactionCounts counts{};
 
 	std::size_t total() const { return std::accumulate(counts.begin(), counts.end(), std::size_t{ 0 }); }
+	/// Puts `part` after it.
+	void add(const Redaction &part) {
+		text += part.text;
+		for (std::size_t kind = 0; kind < counts.size(); ++kind) {
+			counts[kind] += part.counts[kind];
+		}
+	}
 };
 
 /// Takes what is personal out of a finished text (a prompt, an evidence bundle) before anyone sees it, in one pass from
@@ -71,10 +73,9 @@ struct Redaction {
 ///   hold a dot, so `/root/Main/Player` is kept as the node path it is.
 /// - **Email addresses**: a local part of letters, digits and `._%+-`, an `@` and a domain of two labels or more, the
 ///   last of two letters or more.
-/// - **Secrets by name**: a value (in quotes, all of it to the closing one) after `password`, `passwd`, `pwd`, `secret`, `secret_key`, `token`, `api_key` (or
-///   `apikey`, `api-key`), `access_key`, `access_token`, `auth_token`, `private_key` or `client_secret`, then `:` or
-///   `=`. The name may be in quotes too, and the value a list or an object, as in JSON. The name may end a longer one
-///   (`db_password`, `accessToken`).
+/// - **Secrets by name, and keys** (`find_secrets`, which hides in doubt): all of a line after `password:`, `token =` and
+///   the like, and private key blocks, `user:password@` in an address and the key after `Bearer`. No list of names is
+///   whole, so nothing here proves that a text holds no secret.
 /// - **IP addresses**: four numbers of 0 to 255 joined by dots; or groups of one to four hexadecimal digits joined by
 ///   colons, with a `::`, six groups or more, or three or more with a letter among them (so a time, `12:30:45`, is
 ///   left).
@@ -90,6 +91,8 @@ struct Redaction {
 ///   `user`, `users`, `guest`, `runner`, `default`, `public`, `home`, `localhost`), are not removed: they identify no
 ///   one and are everyday words in the text.
 ///
+/// A letter or digit of any script beside a value shields it. A quote, an arrow or another sign does not.
+///
 /// It allocates (it runs on a copy, never in a frame), but everything it matches against is prepared once, when it is
 /// made.
 class Redactor {
@@ -97,9 +100,14 @@ public:
 	Redactor() = default;
 	explicit Redactor(const RedactionInputs &inputs);
 
-	/// The redaction of `text`. A reader of a text that was cut gives `unsure_bytes`: how much of its end is only there so
+	/// The redaction of `text`, which is one message or one value: a secret in it may hide all that follows. A reader of a text that was cut gives `unsure_bytes`: how much of its end is only there so
 	/// that a private value which begins before it is known. Nothing that begins in that end is in the answer.
 	Redaction redact(std::string_view text, std::size_t unsure_bytes = 0) const;
+	/// The redaction of several texts with `separator` between them, each alone, so that none hides another.
+	Redaction redact_each(std::string_view text, std::string_view separator) const;
+	/// The redaction of a JSON text that this program made. It is still JSON: each string is redacted alone, and the value
+	/// of a key with a secret name becomes the string `<token>`.
+	Redaction redact_json(std::string_view json) const;
 
 private:
 	struct Root {
