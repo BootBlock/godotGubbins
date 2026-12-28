@@ -42,7 +42,7 @@ SHOWN_GAME = "harbour-4f2a"
 CURSOR = re.compile(r"next=(\w+-\d+)")
 # What differs between two runs of the same call.
 VARIES = ((GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
-          (re.compile(r"exit code -?\d{2,}"), "exit code …"), (re.compile(r"\b0x[0-9a-fA-F]+|\(\S*0x\S*\)"), "0x…"))
+          (re.compile(r"exit code -?\d{2,}"), "exit code …"), (re.compile(r"Load address: [0-9a-f]+"), "Load address: …"), (re.compile(r"\b0x[0-9a-fA-F]+|\(\S*0x\S*\)"), "0x…"))
 
 
 def text_of(topic: str) -> str:

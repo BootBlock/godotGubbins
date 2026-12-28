@@ -466,7 +466,9 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 		}
 		// It ended meanwhile. The last of its log may come just after its link closed.
 		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
-		while (remote::still_runs(*session) && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
+		const std::shared_ptr<StartedGame> own = started_.find(*session);
+		// The program that started the game ends just after it, and only then has it an exit code.
+		while ((remote::still_runs(*session) || (own != nullptr && !own->process->has_ended())) && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
 		}
 		session->ended = now_s();
 		note = " It ended during this call.";
