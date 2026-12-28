@@ -21,8 +21,8 @@ using Clock = std::chrono::steady_clock;
 constexpr std::int64_t CONNECT_MS = 2'000;
 /// How soon a call that nobody waits for any more is seen.
 constexpr std::int64_t INTEREST_LOOK_MS = 100;
-/// How soon a game whose address is gone is looked at again. It ends then, or its link is just being closed.
-constexpr std::chrono::milliseconds GONE_LOOK{ 20 };
+/// How soon a game that took no connection is asked again: it has none free, or it is about to end.
+constexpr std::chrono::milliseconds CONNECT_AGAIN{ 50 };
 
 GameReply failure(const char *code, std::string text) {
 	GameReply reply;
@@ -40,8 +40,19 @@ std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::st
 		return most_ms - std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
 	};
 	const std::int64_t connect_ms = std::max(CONNECT_MS, patience_ms);
-	std::unique_ptr<LocalClient> socket;
-	while ((socket = LocalClient::connect(session.address, std::clamp<std::int64_t>(left(connect_ms), 0, INTEREST_LOOK_MS))) == nullptr) {
+	for (;;) {
+		if (std::unique_ptr<LocalClient> socket = LocalClient::connect(session.address, std::clamp<std::int64_t>(left(connect_ms), 0, INTEREST_LOOK_MS))) {
+			std::unique_ptr<GameLink> link(new GameLink(std::move(socket), session.id));
+			GameReply greeting = link->greet(session.token, client, starter, allows_picture, std::max<std::int64_t>(ANSWER_MS, left(patience_ms)), interest);
+			if (greeting.is_good()) {
+				return link;
+			}
+			// On Linux, a game that has all its connections takes one more and closes it at once.
+			if (greeting.code != code::GAME_ENDED) {
+				problem = std::move(greeting);
+				return nullptr;
+			}
+		}
 		if (!remote::still_runs(session)) {
 			problem = failure(code::GAME_ENDED, session.id + " ended. Read its logs.");
 			return nullptr;
@@ -50,24 +61,21 @@ std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::st
 			problem = failure(remote::code::BUSY, session.id + " has no free connection. Ask again later.");
 			return nullptr;
 		}
-		std::this_thread::sleep_for(GONE_LOOK);
+		std::this_thread::sleep_for(CONNECT_AGAIN);
 	}
-	std::unique_ptr<GameLink> link(new GameLink(std::move(socket), session.id));
+}
+
+GameReply GameLink::greet(std::string_view token, std::string_view client, std::string_view starter, bool allows_picture, std::int64_t timeout_ms, const Interest *interest) {
 	JsonDraft draft;
 	yyjson_mut_val *hello = remote::start_object(draft);
-	yyjson_mut_obj_add_int(draft.get(), hello, "id", link->last_);
+	yyjson_mut_obj_add_int(draft.get(), hello, "id", last_);
 	remote::add_text(draft, hello, "call", "hello");
-	remote::add_text(draft, hello, "token", session.token);
+	remote::add_text(draft, hello, "token", token);
 	remote::add_text(draft, hello, "client", client);
 	remote::add_text(draft, hello, "starter", starter);
 	yyjson_mut_obj_add_bool(draft.get(), hello, "allow_picture", allows_picture);
-	link->send_json(remote::written(draft));
-	GameReply greeting = link->receive(std::max(ANSWER_MS, left(patience_ms)), interest);
-	if (!greeting.is_good()) {
-		problem = std::move(greeting);
-		return nullptr;
-	}
-	return link;
+	send_json(remote::written(draft));
+	return receive(timeout_ms, interest);
 }
 
 void GameLink::send(std::string_view call, std::string_view arguments) {

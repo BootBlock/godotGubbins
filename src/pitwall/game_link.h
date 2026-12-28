@@ -57,6 +57,7 @@ public:
 
 private:
 	GameLink(std::unique_ptr<remote::LocalClient> socket, std::string game) : socket_(std::move(socket)), game_(std::move(game)) {}
+	GameReply greet(std::string_view token, std::string_view client, std::string_view starter, bool allows_picture, std::int64_t timeout_ms, const Interest *interest);
 	void send_json(const std::string &json);
 
 	std::unique_ptr<remote::LocalClient> socket_;

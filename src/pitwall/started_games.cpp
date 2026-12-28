@@ -50,8 +50,16 @@ void remove_old_outputs(const std::string &folder, const std::vector<Session> &s
 } // namespace
 
 GameReply StartedGame::ask_to_stop(std::int64_t timeout_ms, const Interest &interest) {
-	const std::lock_guard lock(lifeline_mutex);
 	const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
+	std::unique_lock lock(lifeline_mutex, std::defer_lock);
+	while (!lock.try_lock_for(std::chrono::milliseconds(ASK_AGAIN_MS))) {
+		if (Clock::now() >= deadline || interest.has_ended()) {
+			GameReply reply;
+			reply.code = remote::code::NOT_ANSWERING;
+			reply.text = "The game has not answered another call to stop it.";
+			return reply;
+		}
+	}
 	for (;;) {
 		GameReply reply = lifeline->ask("stop", "{}", GameLink::ANSWER_MS, &interest);
 		const bool is_late = reply.code == remote::code::BUSY || reply.code == remote::code::NOT_ANSWERING;
@@ -183,8 +191,12 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 		}
 		return result;
 	}
-	if (game->process->has_ended()) {
-		const std::optional<std::int64_t> code = game->process->exit_code();
+	const bool has_starter_ended = game->process->has_ended();
+	if (has_starter_ended || (game->game != nullptr && game->game->exit_code().has_value())) {
+		const std::optional<std::int64_t> code = game->exit_code();
+		if (!has_starter_ended) {
+			game->process->end_all();
+		}
 		result.problem = "The game ended before it opened its link" + (code.has_value() ? " (exit code " + std::to_string(*code) + ")" : std::string()) + ".";
 	} else if (session.has_value()) {
 		game->process->end_all();

@@ -25,7 +25,8 @@ inline constexpr const char *SESSION_TOOL =
 		R"("headless":{"type":"boolean","description":"start: no window, no picture and no sound."},)"
 		R"("in_front":{"type":"boolean","description":"start: window in front, with sound, for a user who wants to watch. Default minimised and silent."},)"
 		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: arguments for the game, after --."},)"
-		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames to run in a paused game, which is then paused again."}}}})";
+		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames to run in a paused game, which is then paused again."},)"
+		R"("wait_s":{"type":"integer","minimum":5,"maximum":50,"default":5,"description":"stop: how long the game may take to quit. After that, a game that this server started is ended by force. Give more to a game that saves."}}}})";
 
 /// The same tool for a server that may only read.
 inline constexpr const char *SESSION_STATUS_TOOL =

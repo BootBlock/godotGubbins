@@ -40,6 +40,8 @@ SCENE = "res://tests/remote/pitwall_game.tscn"
 MODERN = "2026-07-28"
 # Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
+# How a refusal begins where the main thread did not begin the call in 2 s.
+NOT_BEGUN = "not_answering: The game's main thread has not answered for "
 # With the lifeline, these calls have every connection that a game takes.
 MOST_WAITING = 3
 STEP_FRAMES = 7
@@ -118,7 +120,13 @@ class Client:
         return self.send("tools/call", name=tool, arguments=arguments)
 
     def call(self, tool: str, **arguments: object) -> tuple[bool, str]:
-        return self.end(self.begin(tool, **arguments))
+        """Asks again where the answer says so: the game's main thread had no processor time, and did not begin the call."""
+        deadline = time.monotonic() + HUNG_S
+        good, text = self.end(self.begin(tool, **arguments))
+        while not good and text.startswith(NOT_BEGUN) and time.monotonic() < deadline:
+            print(f"The game was too busy to begin `{tool}` {arguments}. Asked again.")
+            good, text = self.end(self.begin(tool, **arguments))
+        return good, text
 
     def end(self, number: int) -> tuple[bool, str]:
         """Whether the call went well, and its text."""
@@ -138,6 +146,10 @@ class Client:
         if not good:
             raise SystemExit("The game did not start:\n" + text)
         return text.split(":", 1)[0]
+
+    def stop(self) -> tuple[bool, str]:
+        """Stops the only game, which may take as long as a busy machine needs. Where it does not quit, the text says so."""
+        return self.call("session", action="stop", wait_s=50)
 
     def output(self, game: str, match: str) -> str:
         """The entries with `match`, once there is one."""
@@ -159,8 +171,7 @@ class Client:
         refused = 0
         while refused < 2 and time.monotonic() < deadline:
             status = self.call("session", action="status", game=game)[1]
-            # Windows refuses the connection. Linux takes it, and the game does not greet.
-            refused = refused + 1 if f"{game}: busy." in status or f"{game}: not_answering." in status else 0
+            refused = refused + 1 if f"{game}: busy." in status else 0
         return refused == 2
 
 
@@ -223,7 +234,7 @@ def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     process_id = client.process_id(game)
     waiting = [client.begin("logs", match="never printed", wait_s=50) for _ in range(MOST_WAITING)]
     checks.expect(client.is_full(game), "the calls that wait have every connection")
-    good, stopped = client.call("session", action="stop")
+    good, stopped = client.stop()
     checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets a busy game quit", stopped)
     ended = [client.end(number)[1] for number in waiting]
     checks.expect(all("It ended during this call." in text for text in ended), "and the calls that waited end", ended)
@@ -245,7 +256,7 @@ def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         checks.expect(good and wanted in text and "not_answering, its main thread has not answered for " in text,
                       f"`{tool}` answers while the game hangs", text)
     good, stopped = client.call("session", action="stop")
-    checks.expect(good and "ended by force" in stopped and not runs(process_id), "a game that hangs is ended", stopped)
+    checks.expect(good and " s, and was ended by force" in stopped and not runs(process_id), "a game that hangs is ended", stopped)
     good, logs = client.call("logs", game=game)
     checks.expect(good and " by force" in logs.splitlines()[0] and "exit code" not in logs.splitlines()[0],
                   "and its log says how", logs)
@@ -310,8 +321,8 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
     with Client(options, "--allow-picture") as seeing:
         good, text = seeing.call("inspect", view="screenshot")
         checks.expect(not good and text.startswith("no_picture"), "a game without a window has no picture", text)
-    good, text = client.call("session", action="stop")
-    checks.expect(good, "the game ends", text)
+    good, text = client.stop()
+    checks.expect(good and "ended, exit code 0" in text, "the game ends", text)
 
 
 def check_launcher(checks: Checks, options: argparse.Namespace) -> None:
@@ -321,7 +332,9 @@ def check_launcher(checks: Checks, options: argparse.Namespace) -> None:
         script.write_text(f"import subprocess, sys, time\nsubprocess.run(sys.argv[1:])\ntime.sleep({HUNG_S})\n", encoding="utf-8")
         with Client(options, "--launcher", f'"{sys.executable}" "{script}" "{options.godot}"') as client:
             game = client.start()
-            good, stopped = client.call("session", action="stop")
+            # It is up, so it quits when it is asked.
+            client.output(game, "tick ")
+            good, stopped = client.stop()
             # On Linux, only the program that started a process can read its exit code.
             wanted = "ended, exit code 0" if sys.platform == "win32" else "ended. Its exit code is not known, because"
             checks.expect(good and wanted in stopped, "a late launcher does not hide the game's exit code", stopped)
@@ -418,7 +431,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect("window mode 1, " in window and "no focus true" in window and "audio Dummy" in window,
                   f"{case}: the window is minimised, has no focus, and the game is silent", window)
     if "window mode 1, " not in window:
-        client.call("session", action="stop")
+        client.stop()
         return
     client.output(game, "tick 30 ")
     client.call("session", action="pause")
@@ -456,7 +469,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     good, logs = client.call("logs", game=game)
     checks.expect(good and re.findall(r"^#\d+ (.*error): ", logs, re.MULTILINE) == ["script error"],
                   f"{case}: a picture prints no error", logs)
-    good, stopped = client.call("session", action="stop")
+    good, stopped = client.stop()
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 

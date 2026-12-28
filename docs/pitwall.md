@@ -49,10 +49,11 @@ Finds, starts and controls games.
 | `in_front` | `start`: the window comes to the front, with sound. Default: minimised, without the focus, silent |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
+| `wait_s` | `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
 - `start` waits up to 50 seconds for the game to answer.
-- `stop` asks the game to quit. If a game that this server started has not ended after 5 seconds, the server ends it by
-  force. Any other game is only asked.
+- `stop` asks the game to quit. If a game that this server started has not ended after `wait_s` seconds, the server ends
+  it by force. Give more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.

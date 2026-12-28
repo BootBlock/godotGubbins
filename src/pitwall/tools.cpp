@@ -112,7 +112,7 @@ ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest)
 	if (action == "start") {
 		return start(arguments, interest);
 	}
-	return action == "stop" ? stop(id, interest) : control_time(action, arguments, interest);
+	return action == "stop" ? stop(id, arguments.number("wait_s"), interest) : control_time(action, arguments, interest);
 }
 
 std::string Tools::head_of(const Session &session, const GameReply &state) const {
@@ -276,7 +276,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	// The first scene may load for longer than one answer waits.
 	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state, false, left_ms(), &interest)) {
 		do {
-			state = link->ask("status");
+			state = link->ask("status", "{}", std::max<std::int64_t>(GameLink::ANSWER_MS, left_ms()), &interest);
 		} while (state.is_good() && text_field(state, "state") == "not_answering" && left_ms() > 0 && !interest.has_ended());
 	}
 	if (state.code == code::GAME_ENDED) {
@@ -285,18 +285,24 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	return pages_.first({ described(session, state), {} }, Pages::DEFAULT_CHARACTERS);
 }
 
-ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
+ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest) {
 	ToolAnswer problem;
 	const std::optional<Session> session = finder_.pick(id, false, problem);
 	if (!session.has_value() || !may_hold(*session, problem)) {
 		return problem;
 	}
 	const std::shared_ptr<StartedGame> own = started_.find(*session);
+	const Clock::time_point began = Clock::now();
+	const std::int64_t wait_ms = wait_s.has_value() ? *wait_s * 1'000 : quit_ms_;
+	const Clock::time_point waits_until = began + std::chrono::milliseconds(wait_ms);
+	const auto waited = [began] {
+		return duration_text(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count());
+	};
 	GameReply asked;
 	if (own != nullptr) {
-		asked = own->ask_to_stop(quit_ms_, interest);
-	} else if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked)) {
-		asked = link->ask("stop");
+		asked = own->ask_to_stop(wait_ms, interest);
+	} else if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked, false, wait_ms, &interest)) {
+		asked = link->ask("stop", "{}", patience_ms(waits_until), &interest);
 	}
 	// A game that ends may close the link before its answer is out.
 	const bool was_asked = asked.is_good() || asked.code == code::GAME_ENDED;
@@ -304,17 +310,21 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	if (!was_asked && (own == nullptr || asked.code == remote::code::BUSY)) {
 		return refusal_of(asked);
 	}
-	const Clock::time_point quits_by = Clock::now() + std::chrono::milliseconds(was_asked ? quit_ms_ : 0);
+	// A game that was slow to hear the question still has the shortest time to quit.
+	const Clock::time_point quits_by = was_asked ? std::max(waits_until, Clock::now() + std::chrono::milliseconds(quit_ms_)) : Clock::now();
 	while (remote::still_runs(*session) && Clock::now() < quits_by && interest.sleep(QUIT_LOOK_MS)) {
 	}
 	std::string how = "ended";
 	if (remote::still_runs(*session)) {
 		if (own == nullptr || interest.has_ended()) {
-			return refusal(remote::code::NOT_ANSWERING, session->id + " was asked to quit and still runs. This server ends only the games that it started.");
+			return refusal(remote::code::NOT_ANSWERING, session->id + " was asked to quit and still runs after " + waited() + ". This server ends only the games that it started.");
 		}
+		how = "did not quit in " + waited() + ", and was ended by force";
 		own->was_forced.store(true);
 		end_process(session->process_id, session->process_start);
-		how = "did not quit, and was ended by force";
+	}
+	if (own != nullptr && own->was_forced.load() && how == "ended") {
+		how = "was ended by force by another call";
 	}
 	std::string text = session->id + ": " + how;
 	if (own != nullptr) {

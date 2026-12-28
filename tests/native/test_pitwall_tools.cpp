@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -20,6 +21,9 @@
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/platform/system.h"
+#include "pitwall/log_file.h"
+#include "pitwall/platform/child_process.h"
+#include "pitwall/started_games.h"
 #include "pitwall/tools.h"
 #include "remote_support.h"
 
@@ -278,6 +282,18 @@ TEST_CASE("logs waits for an entry that has the text, and no longer") {
 	CHECK(std::chrono::steady_clock::now() - left < std::chrono::milliseconds(HUNG_MS));
 }
 
+TEST_CASE("a call that may not wait asks a game that hangs only once") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	game.state = "not_answering";
+	CHECK(has(run(tools, "session", R"({"action":"status"})").text, "main-0001: not_answering"));
+	CHECK(game.status_calls == 1);
+	CHECK(has(run(tools, "logs", "{}").text, "main-0001: not_answering"));
+	CHECK(game.status_calls == 2);
+	CHECK(game.log_calls == 1);
+}
+
 TEST_CASE("logs that may wait also waits for a game that is slow to connect or to answer") {
 	const World world;
 	FakeGame game(world, "main-0001");
@@ -395,6 +411,56 @@ TEST_CASE("a game that this program did not start is only asked to stop") {
 	CHECK(game.stops == 1);
 	CHECK(answer.is_error);
 	CHECK(has(answer.text, "still runs"));
+}
+
+TEST_CASE("a call to stop does not wait for another one longer than its own time") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	StartedGame started;
+	GameReply problem;
+	started.lifeline = GameLink::open(game.session, "test", {}, problem);
+	REQUIRE_MESSAGE(started.lifeline != nullptr, problem.text);
+	{
+		const std::lock_guard other(started.lifeline_mutex);
+		GameReply reply;
+		// A thread of its own, because a thread may not wait for a lock that it has.
+		std::thread([&] { reply = started.ask_to_stop(50, Interest()); }).join();
+		CHECK(reply.code == gubbins::remote::code::NOT_ANSWERING);
+		CHECK(game.stops == 0);
+	}
+	CHECK(started.ask_to_stop(50, Interest()).is_good());
+	CHECK(game.stops == 1);
+}
+
+TEST_CASE("a game that quits late has the time that the call gives it") {
+	const World world;
+	std::error_code error;
+	ChildProcess::Start start;
+	start.command = { text_of(std::filesystem::absolute(path_of(command_line().front()), error)), CHILD_ARGUMENT, "sleep" };
+	start.folder = world.path;
+	start.output = world.path + "/child.txt";
+	std::string problem;
+	const auto process = ChildProcess::start(start, problem);
+	REQUIRE_MESSAGE(process != nullptr, problem);
+	std::string printed;
+	REQUIRE(comes_true([&] { return (printed = read_file_end(start.output, 100).value_or(FileEnd()).text).find('\n') != std::string::npos; }));
+	FakeGame game(world, "main-0001");
+	game.session.process_id = std::stoll(printed.substr(3));
+	game.session.process_start = process_start(game.session.process_id).value_or(0);
+	REQUIRE(write_session(game.folder, game.session));
+	Tools::Options options = world.options();
+	options.quit_ms = 50;
+	options.allows_hold = true;
+	Tools tools(std::move(options));
+	CHECK(has(run(tools, "session", R"({"action":"stop"})").text, "still runs after "));
+	std::thread quitting([&] {
+		comes_true([&game] { return game.stops == 2; });
+		std::this_thread::sleep_for(std::chrono::milliseconds(500));
+		process->end_all();
+	});
+	const ToolAnswer answer = run(tools, "session", R"({"action":"stop","wait_s":50})");
+	quitting.join();
+	CHECK_MESSAGE(answer.text == "main-0001: ended. Its logs can still be read.", answer.text);
 }
 
 TEST_CASE("a start that fails says why, and shows the end of the output") {
