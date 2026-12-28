@@ -13,14 +13,18 @@
 
 Pitwall removes these from the game's text before you see it:
 
-- **The value of a name such as password, token, secret or API key:** `<secret>` in a node, `<token>` in other text. In a log
-  line, everything after the name goes, and the rest of the message too if a quote or a bracket is open.
-- **Keys and passwords without a name:** private keys, long random keys, and the password in a web address.
+- **What follows a name such as password, token, secret or API key.** A node shows `<secret>` as the value. In a log, the rest
+  of the message goes too, because nobody can say for sure where the value ends. You then see `[hidden: the rest of this
+  entry after the word token]`. The next messages are complete.
+- **Keys and passwords without a name:** private keys, long random keys, and the password in a web address. You see `<token>`.
 - **What a user typed into a password field.**
 - **Who and where:** `<user>`, `<host>`, `<email>`, `<ip address>`, and `<outside project>` for a path outside the project. Paths
   inside it begin with `res://` or `user://`.
 
 You cannot switch this off. If you need such a value, ask the user.
+
+After a game has ended, its log file does not show where a message ends. All output between a secret and the next error is then
+hidden. To see it, read the logs while the game runs.
 
 This cannot find everything: no list of names is complete, and pictures are not checked at all. Tell the user to read a log or
 look at a picture before they share it.
