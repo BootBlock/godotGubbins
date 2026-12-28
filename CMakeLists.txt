@@ -259,6 +259,8 @@ add_library(
     src/modules/remote/logic/path_text.h
     src/modules/remote/logic/pause_hold.cpp
     src/modules/remote/logic/pause_hold.h
+    src/modules/remote/logic/picture.cpp
+    src/modules/remote/logic/picture.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
     src/modules/remote/logic/token.cpp
@@ -729,6 +731,8 @@ gubbins_module(
         src/modules/remote/inspect_calls.h
         src/modules/remote/log_keeper.cpp
         src/modules/remote/log_keeper.h
+        src/modules/remote/picture_call.cpp
+        src/modules/remote/picture_call.h
         src/modules/remote/remote_calls.cpp
         src/modules/remote/remote_calls.h
         src/modules/remote/remote_link.cpp

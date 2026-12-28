@@ -44,11 +44,15 @@ inline constexpr const char *LOGS_TOOL =
 		R"("cursor":{"type":"string","description":"The next page of a reply; all else but max_chars is ignored."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
-inline constexpr const char *INSPECT_TOOL =
-		R"({"name":"inspect","description":"Read the running game: its scene tree, or one node with its properties, script variables, groups, signal connections and scene file. Changes nothing, and works while the game is paused.",)"
+/// `inspect`, with the view `screenshot` where the person allowed pictures.
+inline std::string inspect_tool(bool allows_picture) {
+	return std::string(R"({"name":"inspect","description":"Read the running game: its scene tree, or one node with its properties, script variables, groups, signal connections and scene file)") +
+		(allows_picture ? ", or a picture of its window" : "") +
+		R"(. Changes nothing, and works while the game is paused.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["view"],"properties":{)"
-		R"("view":{"enum":["tree","node"]},)"
+		R"("view":{"enum":["tree","node")" +
+		(allows_picture ? R"(,"screenshot"]},"max_side":{"type":"integer","minimum":64,"maximum":2048,"default":1024,"description":"screenshot: longest side in pixels."},)" : "]},") +
 		R"("game":{"type":"string"},)"
 		R"("path":{"type":"string","description":"Node path, from /root or from the current scene. tree: where to start, default /root."},)"
 		R"("find":{"type":"string","description":"tree: search at every depth by name pattern (* and ?), class:Name or group:name."},)"
@@ -56,10 +60,11 @@ inline constexpr const char *INSPECT_TOOL =
 		R"("properties":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"node: only these, also as position:x; default those that differ from the class default."},)"
 		R"("cursor":{"type":"string","description":"The next page of a reply; all else but max_chars is ignored."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
+}
 
 /// The definitions as a JSON array.
-inline std::string tool_definitions(bool read_only) {
-	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + INSPECT_TOOL + "," + LOGS_TOOL + "]";
+inline std::string tool_definitions(bool read_only, bool allows_picture) {
+	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(allows_picture) + "," + LOGS_TOOL + "]";
 }
 
 } // namespace gubbins::pitwall

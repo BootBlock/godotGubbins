@@ -30,7 +30,8 @@ GameReply failure(const char *code, std::string text) {
 
 } // namespace
 
-std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem) {
+std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem,
+		bool allows_picture) {
 	std::unique_ptr<LocalClient> socket = LocalClient::connect(session.address, CONNECT_MS);
 	if (socket == nullptr) {
 		problem = remote::still_runs(session)
@@ -46,6 +47,7 @@ std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::st
 	remote::add_text(draft, hello, "token", session.token);
 	remote::add_text(draft, hello, "client", client);
 	remote::add_text(draft, hello, "starter", starter);
+	yyjson_mut_obj_add_bool(draft.get(), hello, "allow_picture", allows_picture);
 	link->send_json(remote::written(draft));
 	GameReply greeting = link->receive();
 	if (!greeting.is_good()) {

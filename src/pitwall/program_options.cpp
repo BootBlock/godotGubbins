@@ -19,6 +19,8 @@ std::optional<ProgramOptions> read_options(const std::vector<std::string> &argum
 		const std::string &name = arguments[index];
 		if (name == "--read-only") {
 			options.read_only = true;
+		} else if (name == "--allow-picture") {
+			options.allows_picture = true;
 		} else if (name == "--version") {
 			options.shows_version = true;
 		} else if (name == "--project" || name == "--godot" || name == "--launcher") {

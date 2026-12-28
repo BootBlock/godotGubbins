@@ -24,6 +24,7 @@
 #include "modules/remote/log_keeper.h"
 #include "modules/remote/logic/token.h"
 #include "modules/remote/platform/system.h"
+#include "modules/remote/picture_call.h"
 #include "modules/remote/remote_calls.h"
 #include "modules/remote/time_control.h"
 
@@ -179,6 +180,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	options.greeting.fields = { { "game", session_.id }, { "version", session_.version } };
 	options.calls = base_calls(log.ring());
 	add_inspect_calls(options.calls);
+	options.calls.push_back(picture_call());
 	options.redactor = redactor;
 	options.starter = session_.starter;
 	options.ask_end = [] { callable_mp_static(&quit_game).call_deferred(); };

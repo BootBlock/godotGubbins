@@ -40,8 +40,10 @@ public:
 	static constexpr std::int64_t ANSWER_MS = 5'000;
 
 	/// Connects to the game of `session` and gives its token. `client` names this program, and `starter` is the one-time
-	/// value of a game that this program started, whose link keeps the game alive. Null with the reason in `problem`.
-	static std::unique_ptr<GameLink> open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem);
+	/// value of a game that this program started, whose link keeps the game alive. `allows_picture` says that the person
+	/// allowed pictures. Null with the reason in `problem`.
+	static std::unique_ptr<GameLink> open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem,
+			bool allows_picture = false);
 
 	/// Sends the request `call`, whose answer `receive` gives. `arguments` is a JSON object.
 	void send(std::string_view call, std::string_view arguments = "{}");

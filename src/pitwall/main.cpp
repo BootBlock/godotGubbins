@@ -69,11 +69,12 @@ int main() {
 	tool_options.project = std::move(*project);
 	tool_options.folder = folder;
 	tool_options.engine = options->engine;
+	tool_options.allows_picture = options->allows_picture;
 	Tools tools(std::move(tool_options));
 	McpServer::Options server_options;
 	server_options.version = GUBBINS_VERSION;
 	server_options.instructions = INSTRUCTIONS;
-	server_options.tools = tool_definitions(options->read_only);
+	server_options.tools = tool_definitions(options->read_only, options->allows_picture);
 	server_options.run = [&tools](const std::string &name, const remote::JsonObject &given, const Interest &interest) {
 		return tools.run(name, given, interest);
 	};

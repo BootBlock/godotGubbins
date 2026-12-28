@@ -25,10 +25,10 @@ constexpr std::size_t MOST_ONE = 1'600;
 constexpr std::size_t MOST_DESCRIPTION = 400;
 constexpr std::size_t MOST_INSTRUCTIONS = 600;
 
-std::string size_checked_reply(bool read_only) {
+std::string size_checked_reply(bool read_only, bool allows_picture) {
 	McpServer::Options options;
 	std::string reply;
-	options.tools = tool_definitions(read_only);
+	options.tools = tool_definitions(read_only, allows_picture);
 	options.write = [&reply](const std::string &line) { reply = line; };
 	McpServer server(std::move(options));
 	server.take(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})");
@@ -36,8 +36,8 @@ std::string size_checked_reply(bool read_only) {
 }
 
 /// What the definition of `tool` says is wrong with `arguments`, or empty.
-std::string fault(bool read_only, const std::string &tool, const std::string &arguments) {
-	const JsonDocument tools = read_json(tool_definitions(read_only));
+std::string fault(bool read_only, const std::string &tool, const std::string &arguments, bool allows_picture = false) {
+	const JsonDocument tools = read_json(tool_definitions(read_only, allows_picture));
 	const JsonDocument given = read_json(arguments);
 	std::size_t index = 0;
 	std::size_t count = 0;
@@ -54,7 +54,7 @@ std::string fault(bool read_only, const std::string &tool, const std::string &ar
 
 TEST_CASE("the tools cost a conversation no more than their budget") {
 	for (const bool read_only : { false, true }) {
-		const JsonDocument reply = read_json(size_checked_reply(read_only));
+		const JsonDocument reply = read_json(size_checked_reply(read_only, !read_only));
 		REQUIRE(reply != nullptr);
 		yyjson_val *tools = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(reply.get()), "result"), "tools");
 		REQUIRE(yyjson_arr_size(tools) == 3);
@@ -83,6 +83,9 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(false, "logs", R"({"kinds":["output","error"],"match":"x","after":3,"wait_s":50,"max_chars":500})").empty());
 	CHECK_FALSE(fault(false, "logs", R"({"kinds":["trace"]})").empty());
 	CHECK(fault(true, "session", R"({"action":"status"})").empty());
+	CHECK(fault(false, "inspect", R"({"view":"screenshot","max_side":2048})", true).empty());
+	CHECK_FALSE(fault(false, "inspect", R"({"view":"screenshot"})").empty());
+	CHECK(fault(false, "inspect", R"({"view":"tree"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"start"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"stop"})").empty());
 }

@@ -107,6 +107,13 @@ struct FakeGame {
 									 return answer;
 								 },
 				nullptr });
+		options.calls.push_back({ "picture", [](const JsonObject &arguments) {
+									 Answer answer;
+									 answer.fields = { { "type", std::string("image/png") }, { "width", arguments.number("max_side").value_or(0) }, { "height", std::int64_t{ 9 } }, { "view_width", std::int64_t{ 2560 } }, { "view_height", std::int64_t{ 1440 } }, { "stopped_us", std::int64_t{ 1'200 } } };
+									 answer.block = std::string("\x89PNG\0marigold", 13);
+									 return answer;
+								 },
+				nullptr, false, true });
 		options.redactor = gubbins::logic::Redactor({ {}, {}, { "marigold" }, {} });
 		options.ask_main = [] {};
 		options.begin_ms = 10 * HUNG_MS;
@@ -192,6 +199,24 @@ TEST_CASE("a node is read by its path, with the properties that the call names")
 	CHECK(run(tools, "inspect", R"({"view":"node"})").text.starts_with("bad_value: "));
 	CHECK(run(tools, "inspect", R"({"view":"node","path":"Main/\"A","properties":["position:x","speed"]})").text ==
 			"main-0001: running, frame 812.\nMain/\"A|position:x|speed");
+}
+
+TEST_CASE("a picture comes only where the person allowed it, with its bytes as they are") {
+	const World world;
+	const FakeGame game(world, "main-0001");
+	Tools careful(world.options());
+	const ToolAnswer refused = run(careful, "inspect", R"({"view":"screenshot"})");
+	CHECK(refused.is_error);
+	CHECK(refused.text.starts_with("not_allowed: "));
+	CHECK(refused.picture.empty());
+	Tools::Options options = world.options();
+	options.allows_picture = true;
+	Tools tools(std::move(options));
+	const ToolAnswer answer = run(tools, "inspect", R"({"view":"screenshot","max_side":64})");
+	CHECK(answer.text == "main-0001: running, frame 812. Picture of 64 x 9 pixels, from 2560 x 1440. This renderer stopped the game for 2 ms to give it.");
+	CHECK(answer.picture == std::string("\x89PNG\0marigold", 13));
+	CHECK(answer.picture_type == "image/png");
+	CHECK(has(run(tools, "inspect", R"({"view":"screenshot"})").text, "Picture of 1024 x 9 "));
 }
 
 TEST_CASE("logs gives every entry once, though the game sends them in parts") {

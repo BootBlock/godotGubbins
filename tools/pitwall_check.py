@@ -145,7 +145,7 @@ def ends(process_id: int) -> bool:
     return False
 
 
-def check_play(checks: Checks, client: Client) -> None:
+def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     tools = [tool["name"] for tool in client.ask("tools/list")["result"]["tools"]]
     checks.expect(tools == ["session", "inspect", "logs"], "the program offers its tools", tools)
     game = client.start("--level=2", "two words")
@@ -196,7 +196,7 @@ def check_play(checks: Checks, client: Client) -> None:
     checks.expect(not good and none.startswith("no_game") and game in none, "and is not guessed", none)
 
 
-def check_hang(checks: Checks, client: Client) -> None:
+def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--hang")
     process_id = client.process_id(game)
     client.output(game, "tick 5")
@@ -211,7 +211,7 @@ def check_hang(checks: Checks, client: Client) -> None:
     checks.expect(good and "ended by force" in stopped and not runs(process_id), "a game that hangs is ended", stopped)
 
 
-def check_crash(checks: Checks, client: Client) -> None:
+def check_crash(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--crash")
     deadline = time.monotonic() + HUNG_S
     while f"{game}: ended" not in client.call("session", action="status")[1] and time.monotonic() < deadline:
@@ -222,7 +222,7 @@ def check_crash(checks: Checks, client: Client) -> None:
     checks.expect(good and "planted crash" in logs and "_plant_script_error" in logs, "a crash is in the logs", logs)
 
 
-def check_inspect(checks: Checks, client: Client) -> None:
+def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -> None:
     game = client.start("--crowd")
     path = "/root/PitwallGame"
     good, text = client.call("inspect", view="tree")
@@ -260,6 +260,9 @@ def check_inspect(checks: Checks, client: Client) -> None:
     good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Nobody")
     checks.expect(not good and text.startswith("not_found") and f"{path}/Crowd7, with the children Person7_0" in text,
                   "a wrong path names what is near", text)
+    with Client(options, "--allow-picture") as seeing:
+        good, text = seeing.call("inspect", view="screenshot")
+        checks.expect(not good and text.startswith("no_picture"), "a game without a window has no picture", text)
     good, text = client.call("session", action="stop")
     checks.expect(good, "the game ends", text)
 
@@ -300,7 +303,7 @@ def main(argv: list[str]) -> int:
     with Client(options) as client:
         for name, part in ONE_ENGINE.items():
             if name in parts:
-                part(checks, client)
+                part(checks, client, options)
     checks.expect(not client.strays, "the program writes nothing but messages", client.strays)
     checks.expect(client.process.returncode == 0, "the program ends with its input", client.process.returncode)
     with Client(options, "--read-only") as client:

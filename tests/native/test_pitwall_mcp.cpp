@@ -49,6 +49,9 @@ struct Server {
 			if (text == "deaf") {
 				comes_true([this] { return lets_go.load(); });
 			}
+			if (text.starts_with("picture")) {
+				return ToolAnswer{ "seen", false, text.substr(7), "image/png" };
+			}
 			return ToolAnswer{ name + ": " + text, text == "bad" };
 		};
 		options.write = [this](const std::string &line) {
@@ -98,6 +101,14 @@ TEST_CASE("a client of the new revision needs no handshake") {
 	CHECK(server.ask(request("7", "tools/call", META + R"(,"name":"echo","arguments":{"text":"hi"})")) ==
 			R"({"jsonrpc":"2.0","id":7,"result":{"resultType":"complete","_meta":)" + INFO +
 					R"(,"content":[{"type":"text","text":"echo: hi"}],"isError":false}})");
+	const auto picture = [&server](const std::string &bytes) {
+		return server.ask(request("9", "tools/call", META + R"(,"name":"echo","arguments":{"text":"picture)" + bytes + R"("})"));
+	};
+	CHECK(has(picture("abc"), R"("content":[{"type":"text","text":"seen"},{"type":"image","data":"YWJj","mimeType":"image/png"}],"isError":false)"));
+	CHECK(has(picture("ab"), R"("data":"YWI=")"));
+	CHECK(has(picture("a"), R"("data":"YQ==")"));
+	CHECK(has(picture("\xC3\xBF?>"), R"("data":"w78/Pg==")"));
+	CHECK_FALSE(has(picture(""), "image"));
 	CHECK(server.ask(request("8", "server/discover", META)) ==
 			R"({"jsonrpc":"2.0","id":8,"result":{"resultType":"complete","_meta":)" + INFO +
 					R"(,"supportedVersions":["2026-07-28","2025-11-25","2025-06-18","2024-11-05"],"capabilities":{"tools":{}},)" +

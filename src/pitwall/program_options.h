@@ -7,10 +7,12 @@
 namespace gubbins::pitwall {
 
 inline constexpr const char *USAGE =
-		"Usage: pitwall [--project <folder>] [--godot <file>] [--launcher <command>] [--read-only] [--version]\n"
+		"Usage: pitwall [--project <folder>] [--godot <file>] [--launcher <command>] [--allow-picture] [--read-only]\n"
+		"               [--version]\n"
 		"  --project   The Godot project. Default: the nearest folder upwards that has project.godot.\n"
 		"  --godot     The Godot editor program that starts a game. Default: the environment variable GODOT.\n"
 		"  --launcher  A command that starts Godot, in place of --godot. The arguments for Godot follow it.\n"
+		"  --allow-picture Lets the agent take pictures of the game. A picture can show private things.\n"
 		"  --read-only Lets the agent read games, and not start, stop or pause one.";
 
 /// What the arguments of the program ask for.
@@ -20,6 +22,7 @@ struct ProgramOptions {
 	/// Godot, or a command that starts it, or empty.
 	std::vector<std::string> engine;
 	bool read_only = false;
+	bool allows_picture = false;
 	bool shows_version = false;
 };
 

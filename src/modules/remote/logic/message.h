@@ -15,6 +15,7 @@ inline constexpr const char *BAD_VALUE = "bad_value";
 inline constexpr const char *BUSY = "busy";
 inline constexpr const char *NOT_ANSWERING = "not_answering";
 inline constexpr const char *TOO_LONG = "too_long";
+inline constexpr const char *NO_PICTURE = "no_picture";
 inline constexpr const char *VERSION_DIFFERS = "version_differs";
 } // namespace code
 

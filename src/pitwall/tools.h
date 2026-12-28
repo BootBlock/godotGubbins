@@ -30,6 +30,8 @@ public:
 		std::vector<std::string> engine;
 		/// How long a game may take to quit. Only a test gives another time.
 		std::int64_t quit_ms = 5'000;
+		/// The person allowed pictures of the game.
+		bool allows_picture = false;
 	};
 	explicit Tools(Options options);
 
@@ -66,6 +68,7 @@ private:
 	ToolAnswer control_time(const std::string &action, const remote::JsonObject &arguments, const Interest &interest);
 
 	ToolAnswer inspect(const remote::JsonObject &arguments, const Interest &interest);
+	ToolAnswer screenshot(const remote::JsonObject &arguments, const Interest &interest);
 
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`. A code in the answer says why that stopped.
@@ -88,6 +91,7 @@ private:
 	StartedGames started_;
 	Pages pages_;
 	std::int64_t quit_ms_;
+	bool allows_picture_;
 	/// The names of the person and the machine. The folders are each game's own.
 	logic::RedactionInputs names_;
 };

@@ -35,6 +35,9 @@ private:
 struct ToolAnswer {
 	std::string text;
 	bool is_error = false;
+	/// The bytes of a picture file, or empty, and what kind of file it is.
+	std::string picture{};
+	std::string picture_type{};
 };
 
 /// Runs the tool `name`. Its arguments fit the tool's definition. Several calls run at once, each on a thread of its own.

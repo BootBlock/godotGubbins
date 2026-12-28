@@ -28,6 +28,8 @@ constexpr std::int64_t LOG_LOOK_MS = 200;
 constexpr std::int64_t QUIT_LOOK_MS = 20;
 /// How deep a tree is listed where the call does not say.
 constexpr std::int64_t DEFAULT_DEPTH = 3;
+/// The longest side of a picture where the call does not say.
+constexpr std::int64_t DEFAULT_SIDE = 1'024;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
 
@@ -79,6 +81,7 @@ Tools::Tools(Options options) :
 		client_(client_name()),
 		started_(finder_, options.folder, client_, std::move(options.engine)),
 		quit_ms_(options.quit_ms),
+		allows_picture_(options.allows_picture),
 		names_(machine_redaction_inputs()) {}
 
 ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, const Interest &interest) {
@@ -205,7 +208,7 @@ std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &prob
 		return std::nullopt;
 	}
 	GameReply refused;
-	std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, refused);
+	std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, refused, allows_picture_);
 	if (link == nullptr) {
 		problem = refusal_of(refused);
 		return std::nullopt;
@@ -334,6 +337,9 @@ ToolAnswer Tools::inspect(const JsonObject &arguments, const Interest &interest)
 	if (const auto cursor = arguments.text("cursor")) {
 		return pages_.next(*cursor, most_characters);
 	}
+	if (arguments.text("view") == "screenshot") {
+		return screenshot(arguments, interest);
+	}
 	const bool is_tree = arguments.text("view") == "tree";
 	const std::string path(arguments.text("path").value_or(""));
 	if (!is_tree && path.empty()) {
@@ -378,6 +384,32 @@ ToolAnswer Tools::inspect(const JsonObject &arguments, const Interest &interest)
 	}
 	reply.head += redacted_note(done.redacted);
 	return pages_.first(std::move(reply), most_characters);
+}
+
+ToolAnswer Tools::screenshot(const JsonObject &arguments, const Interest &interest) {
+	ToolAnswer problem;
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	if (!game.has_value()) {
+		return problem;
+	}
+	const std::int64_t most_side = arguments.number("max_side").value_or(DEFAULT_SIDE);
+	GameReply done = game->link->ask("picture", "{\"max_side\":" + std::to_string(most_side) + "}", MOST_WAIT_MS, &interest);
+	if (!done.is_good()) {
+		return refusal_of(done);
+	}
+	const JsonObject fields = done.fields();
+	const auto size = [&fields](const char *width, const char *height) {
+		return std::to_string(fields.number(width).value_or(0)) + " x " + std::to_string(fields.number(height).value_or(0));
+	};
+	std::string head = head_of(game->session, game->link->ask("status")) + " Picture of " + size("width", "height") + " pixels, from " +
+			size("view_width", "view_height") + ".";
+	if (const std::int64_t stopped_us = fields.number("stopped_us").value_or(0); stopped_us > 0) {
+		head += " This renderer stopped the game for " + std::to_string((stopped_us + 999) / 1000) + " ms to give it.";
+	}
+	ToolAnswer answer = pages_.first({ std::move(head), {} }, Pages::DEFAULT_CHARACTERS);
+	answer.picture = std::move(done.block);
+	answer.picture_type = text_field(done, "type");
+	return answer;
 }
 
 ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {

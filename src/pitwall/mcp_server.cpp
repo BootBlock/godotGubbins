@@ -97,12 +97,36 @@ std::string error_line(const std::string &id, int code, std::string_view text) {
 	return message.line();
 }
 
+std::string base64(std::string_view bytes) {
+	constexpr std::string_view LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	std::string text;
+	text.reserve((bytes.size() + 2) / 3 * 4);
+	for (std::size_t at = 0; at < bytes.size(); at += 3) {
+		const std::size_t count = std::min<std::size_t>(3, bytes.size() - at);
+		std::uint32_t group = 0;
+		for (std::size_t index = 0; index < 3; ++index) {
+			group = group << 8 | (index < count ? static_cast<unsigned char>(bytes[at + index]) : 0U);
+		}
+		for (std::size_t index = 0; index < 4; ++index) {
+			text += index <= count ? LETTERS[group >> (18 - 6 * index) & 63U] : '=';
+		}
+	}
+	return text;
+}
+
 std::string tool_line(const std::string &id, bool is_modern, const std::string &version, const ToolAnswer &answer) {
 	Message message = result_of(id, is_modern, version);
 	yyjson_mut_val *content = yyjson_mut_obj_add_arr(message.draft.get(), message.body, "content");
 	yyjson_mut_val *part = yyjson_mut_arr_add_obj(message.draft.get(), content);
 	remote::add_text(message.draft, part, "type", "text");
 	remote::add_text(message.draft, part, "text", answer.text);
+	const std::string picture = base64(answer.picture);
+	if (!picture.empty()) {
+		part = yyjson_mut_arr_add_obj(message.draft.get(), content);
+		remote::add_text(message.draft, part, "type", "image");
+		remote::add_text(message.draft, part, "data", picture);
+		remote::add_text(message.draft, part, "mimeType", answer.picture_type);
+	}
 	yyjson_mut_obj_add_bool(message.draft.get(), message.body, "isError", answer.is_error);
 	return message.line();
 }
