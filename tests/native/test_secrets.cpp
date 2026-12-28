@@ -101,7 +101,7 @@ TEST_CASE("a cut shows no more of a secret than the whole text") {
 		CHECK_MESSAGE(!shows(redacted(text)), text);
 		for (std::size_t length = 0; length <= text.size(); ++length) {
 			const std::string_view part = std::string_view(text).substr(0, length);
-			for (const std::size_t unsure : { 0, 1, 9, 30 }) {
+			for (const std::size_t unsure : { 0U, 1U, 9U, 30U }) {
 				// An address or a key is only known by what comes after it, so those need the unsure end.
 				if (unsure < 30 && text.starts_with("at ftp")) {
 					continue;
