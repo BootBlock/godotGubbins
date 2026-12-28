@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "modules/remote/logic/token.h"
 
@@ -33,6 +34,9 @@ bool write_private_file(const std::string &path, std::string_view text);
 
 /// The text of a file, or nothing where it cannot be read or is larger than `most_bytes`.
 std::optional<std::string> read_file(const std::string &path, std::size_t most_bytes);
+
+/// The whole command line of this process, the program first. The engine keeps some of its own arguments from a script.
+std::vector<std::string> command_line();
 
 /// This process's id.
 std::int64_t own_process_id();

@@ -61,6 +61,12 @@ bool has(const std::string &text, const std::string &part) {
 	return text.find(part) != std::string::npos;
 }
 
+/// The number after `name` in a reply, or -1.
+std::int64_t number_after(const std::string &text, const std::string &name) {
+	const std::size_t at = text.find(name);
+	return at == std::string::npos ? -1 : std::stoll(text.substr(at + name.size()));
+}
+
 /// A work of `steps` steps, each of `step_ms`, that counts what it did.
 struct Steps : Work {
 	Steps(std::atomic<int> &done, std::int64_t steps, std::int64_t step_ms) : done(done), left(steps), step_ms(step_ms) {}
@@ -70,6 +76,11 @@ struct Steps : Work {
 		return --left == 0;
 	}
 	Answer answer() override { return { {}, "worked", {}, {} }; }
+	Answer not_begun(std::int64_t silent_ms) const override {
+		Answer answer = Work::not_begun(silent_ms);
+		answer.fields = { { "silent_ms", silent_ms } };
+		return answer;
+	}
 	std::atomic<int> &done;
 	std::int64_t left;
 	std::int64_t step_ms;
@@ -242,6 +253,20 @@ TEST_CASE("a request that the main thread does not begin is taken back, and neve
 	REQUIRE(client.send(R"({"id":4,"call":"work","arguments":{"steps":1}})"));
 	REQUIRE(game.serve_until([&] { return game.done == 1; }));
 	CHECK(has(client.next(), R"("id":4,"ok":true)"));
+}
+
+TEST_CASE("the main thread is silent since it was asked, not since it last had work") {
+	Game game(100);
+	Client client(game.address);
+	REQUIRE(client.greet());
+	// Nobody asks for longer than the whole test needs after it.
+	std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+	const std::string ask = R"({"id":2,"call":"work","arguments":{"steps":1}})";
+	const std::int64_t first = number_after(client.ask(ask), R"("silent_ms":)");
+	CHECK(first >= 100);
+	CHECK(first < 3000);
+	// Still silent: the time goes on from the first request.
+	CHECK(number_after(client.ask(ask), R"("silent_ms":)") >= first + 100);
 }
 
 TEST_CASE("a request that waits behind a long one is taken back too, and never happens") {

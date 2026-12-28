@@ -5,6 +5,7 @@
 #include "modules/remote/platform/windows_text.h"
 
 #include <bcrypt.h>
+#include <shellapi.h>
 
 namespace gubbins::remote {
 
@@ -96,6 +97,17 @@ std::optional<std::string> read_file(const std::string &path, std::size_t most_b
 	}
 	text.resize(count);
 	return text;
+}
+
+std::vector<std::string> command_line() {
+	std::vector<std::string> arguments;
+	int count = 0;
+	wchar_t **wide = CommandLineToArgvW(GetCommandLineW(), &count);
+	for (int index = 0; wide != nullptr && index < count; ++index) {
+		arguments.push_back(narrow_of(wide[index]));
+	}
+	LocalFree(wide);
+	return arguments;
 }
 
 std::int64_t own_process_id() {

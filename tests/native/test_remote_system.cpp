@@ -61,6 +61,16 @@ TEST_CASE("a private file is written whole, replaced whole, and read back") {
 #endif
 }
 
+TEST_CASE("the command line starts with this program and has each argument") {
+	const std::vector<std::string> arguments = command_line();
+	REQUIRE_FALSE(arguments.empty());
+	CHECK(arguments[0].find("gubbins_native_tests") != std::string::npos);
+	// How CTest and the scripts start the tests: always with an argument, and none is empty.
+	for (const std::string &argument : arguments) {
+		CHECK_FALSE(argument.empty());
+	}
+}
+
 TEST_CASE("the start of a process is a fixed number, and a process that is gone has none") {
 	const auto own = process_start(own_process_id());
 	REQUIRE(own.has_value());

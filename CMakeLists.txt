@@ -263,7 +263,7 @@ add_library(
 target_include_directories(gubbins_remote_logic PUBLIC src)
 target_link_libraries(gubbins_remote_logic PUBLIC gubbins_logic yyjson Threads::Threads)
 if(WIN32)
-    target_link_libraries(gubbins_remote_logic PRIVATE bcrypt advapi32)
+    target_link_libraries(gubbins_remote_logic PRIVATE bcrypt advapi32 shell32)
 endif()
 godot_native_cxx(gubbins_remote_logic LIBRARY)
 godot_native_warnings(gubbins_remote_logic)

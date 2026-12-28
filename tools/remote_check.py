@@ -14,9 +14,9 @@ The project is staged and imported. It runs one engine at a time and exits with 
 from __future__ import annotations
 
 import argparse
-import getpass
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -30,6 +30,8 @@ HUNG_S = 90.0
 # The main thread sleeps far longer than the desk waits for it (2 s) and than an answer may take.
 SLEEP_MS = 8000
 MOST_ANSWER_S = 3.0
+# The redactor leaves a name that names nobody, and a build machine's account has one, so the game gets this name.
+USER_NAME = "marigold"
 
 
 class Checks:
@@ -52,12 +54,16 @@ class Game:
         self.probe_path = options.probe
         self.signals = folder / name
         self.output = folder / f"{name}.txt"
+        self.log_file = folder / f"{name}.log"
         environment = {key: value for key, value in os.environ.items() if key != VARIABLE}
+        environment["USERNAME" if os.name == "nt" else "USER"] = USER_NAME
         if asked:
             environment[VARIABLE] = "1"
+        # The process of the game itself. Godot's console program on Windows only starts it.
+        self.process_id = 0
         with self.output.open("w", encoding="utf-8") as output:
             self.process = subprocess.Popen(
-                [options.godot, "--headless", "--xr-mode", "off", "--path", str(options.project), "--script",
+                [options.godot, "--headless", "--xr-mode", "off", "--log-file", str(self.log_file), "--path", str(options.project), "--script",
                  "res://tests/remote/game.gd", "--", f"--signals={self.signals}", f"--sleep-ms={SLEEP_MS}"],
                 stdout=output, stderr=subprocess.STDOUT, env=environment)
 
@@ -66,10 +72,13 @@ class Game:
 
     def __exit__(self, *_: object) -> None:
         if self.process.poll() is None:
-            self.process.kill()
-        self.process.wait()
+            if self.process_id != 0:
+                os.kill(self.process_id, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
+            else:
+                self.process.kill()
+        self.process.wait(HUNG_S)
 
-    def signal(self, name: str) -> None:
+    def give_signal(self, name: str) -> None:
         Path(f"{self.signals}.{name}").touch()
 
     def ready(self) -> dict:
@@ -78,13 +87,15 @@ class Game:
         while time.monotonic() < deadline and self.process.poll() is None:
             for line in self.output.read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("READY "):
-                    return json.loads(line[len("READY "):])
+                    seen = json.loads(line[len("READY "):])
+                    self.process_id = int(seen["process_id"])
+                    return seen
             time.sleep(0.05)
         raise SystemExit("The game did not start:\n" + self.output.read_text(encoding="utf-8", errors="replace"))
 
     def probe(self, *arguments: str) -> tuple[int, object]:
         command, *rest = arguments
-        result = subprocess.run([self.probe_path, command, str(self.process.pid), *rest], capture_output=True,
+        result = subprocess.run([self.probe_path, command, str(self.process_id), *rest], capture_output=True,
                                 encoding="utf-8", timeout=HUNG_S)
         return result.returncode, json.loads(result.stdout) if result.stdout else None
 
@@ -104,7 +115,8 @@ def check_off(checks: Checks, options: argparse.Namespace, folder: Path) -> None
         seen = game.ready()
         checks.expect(not seen["open"] and seen["id"] == "", "a game that nobody asks opens no link", seen)
         checks.expect(not seen["listener"], "and has no listener of the log", seen)
-        checks.expect(game.probe("threads")[1] == 0, "and no thread", game.probe("threads"))
+        threads = game.probe("threads")[1]
+        checks.expect(threads["all"] > 0 and threads["link"] == 0, "and no thread", threads)
         checks.expect(game.probe("file")[0] == 3, "and no session file", game.probe("file"))
         checks.expect(set(pipes()) <= set(before), "and no pipe", pipes())
 
@@ -130,7 +142,8 @@ def check_open(checks: Checks, options: argparse.Namespace, folder: Path, killed
         seen = game.ready()
         checks.expect(seen["open"] and seen["id"].startswith("game-"), "the link has the script's name", seen)
         checks.expect(not seen["asked"], "a program that the game starts is not asked for a link", seen)
-        checks.expect(game.probe("threads")[1] == 1, "one thread serves the link", game.probe("threads"))
+        threads = game.probe("threads")[1]
+        checks.expect(threads["link"] == 1, "one thread serves the link", threads)
         gone = killed.probe("file")[1] or {}
         checks.expect(gone.get("token") == "0" and gone.get("ended", 0) > 0, "the next game ends the file of a killed one", gone)
 
@@ -138,6 +151,7 @@ def check_open(checks: Checks, options: argparse.Namespace, folder: Path, killed
         checks.expect(file.get("id") == seen["id"], "the file has the game's name", file)
         checks.expect(file.get("scene") == "res://tests/remote/game.gd", "and what it was started with", file)
         checks.expect(Path(file.get("project", ".")) == options.project, "and its project", file)
+        checks.expect(Path(file.get("log_file", "")) == game.log_file and game.log_file.is_file(), "and its log", file)
         checks.expect(file.get("version") == (ROOT / "VERSION").read_text(encoding="utf-8").strip(), "and its version", file)
 
         status = game.ask("status")
@@ -154,11 +168,11 @@ def check_open(checks: Checks, options: argparse.Namespace, folder: Path, killed
         checks.expect("planted output" not in text, "and no output unless it is asked for", problems)
         whole = game.ask("logs", kinds="all", max_chars=40000)
         checks.expect("planted output of <user>" in whole["text"], "the user's name is removed from the output", whole)
-        checks.expect(getpass.getuser() not in json.dumps(whole), "and from the whole reply", whole)
+        checks.expect(USER_NAME not in json.dumps(whole), "and from the whole reply", whole)
         later = game.ask("logs", kinds="all", after=whole["fields"].get("next", 0))
         checks.expect(later["ok"] and later["text"] == "", "what was read does not come again", later)
 
-        game.signal("sleep")
+        game.give_signal("sleep")
         time.sleep(0.5)
         for call, state in (("status", "not_answering"), ("logs", None)):
             began = time.monotonic()
@@ -172,7 +186,7 @@ def check_open(checks: Checks, options: argparse.Namespace, folder: Path, killed
             time.sleep(0.2)
         checks.expect(game.ask("status")["fields"].get("state") == "running", "and the game answers again after it")
 
-        game.signal("quit")
+        game.give_signal("quit")
         try:
             code = game.process.wait(HUNG_S)
         except subprocess.TimeoutExpired:

@@ -1,6 +1,7 @@
 #include "modules/remote/remote_link.h"
 
 #include <utility>
+#include <vector>
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
@@ -61,12 +62,17 @@ godot::String start_of(const godot::PackedStringArray &arguments) {
 }
 
 /// The file that the engine writes its log to, or empty.
-godot::String log_file_of(const godot::PackedStringArray &arguments) {
-	const godot::String given = argument_after(arguments, "--log-file", "--log-file");
-	if (!given.is_empty()) {
-		return given;
-	}
+godot::String log_file_of() {
 	const godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
+	// The engine takes this argument out of the command line that it gives a script.
+	const std::vector<std::string> arguments = command_line();
+	for (std::size_t index = 0; index + 1 < arguments.size() && arguments[index] != "--"; ++index) {
+		if (arguments[index] == "--log-file") {
+			const godot::String given = settings->globalize_path(string_of(arguments[index + 1]));
+			// Relative to the project's folder, which the engine makes its own.
+			return given.is_relative_path() ? settings->globalize_path("res://").path_join(given) : given;
+		}
+	}
 	if (!static_cast<bool>(settings->get_setting_with_override("debug/file_logging/enable_file_logging"))) {
 		return {};
 	}
@@ -122,7 +128,7 @@ bool RemoteLink::open(std::string &problem) {
 		session_.project = utf8_of(settings->globalize_path("res://"));
 	}
 	session_.version = utf8_of(GubbinsInfo::get_version());
-	session_.log_file = utf8_of(log_file_of(arguments));
+	session_.log_file = utf8_of(log_file_of());
 	session_.process_id = own_process_id();
 	session_.process_start = process_start(session_.process_id).value_or(0);
 	session_.opened = now_s();

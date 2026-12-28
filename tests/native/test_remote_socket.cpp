@@ -272,6 +272,16 @@ TEST_CASE("the pipe's access list names this user and nobody else, and no handle
 	CloseHandle(pipe);
 }
 
+TEST_CASE("a client takes no pipe of another user") {
+	// The system's own workstation service, which every user may open.
+	const std::string address = "\\\\.\\pipe\\wkssvc";
+	const HANDLE pipe =
+			CreateFileW(wide_of(address).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+	REQUIRE(pipe != INVALID_HANDLE_VALUE);
+	CloseHandle(pipe);
+	CHECK(LocalClient::connect(address, 1'000) == nullptr);
+}
+
 TEST_CASE("the pipe is not there under the machine's network name") {
 	EchoServer server;
 	wchar_t machine[MAX_COMPUTERNAME_LENGTH + 1]{};

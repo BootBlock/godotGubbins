@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_thread.start(func() -> void: push_error("planted in a thread"))
 	_thread.wait_to_finish()
 	print("READY ", JSON.stringify({
+		"process_id": OS.get_process_id(),
 		"open": GubbinsRemote.is_open(),
 		"id": GubbinsRemote.get_session_id(),
 		"listener": GubbinsRemote.has_log_listener(),

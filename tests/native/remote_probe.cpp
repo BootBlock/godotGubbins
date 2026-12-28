@@ -2,7 +2,7 @@
 // the session file, the socket and the message form. Each command prints one line of JSON.
 //   gubbins_remote_probe ask <process id> <request JSON> [<milliseconds>]   the reply to the request
 //   gubbins_remote_probe file <process id>                                  the session file, its token as its length
-//   gubbins_remote_probe threads <process id>                               how many threads serve a link
+//   gubbins_remote_probe threads <process id>                               its threads, and those that serve a link
 // Exit code 0, or 2 for a wrong command, 3 for no session of that process, 4 for no connection, 5 for no reply.
 #include <algorithm>
 #include <chrono>
@@ -44,8 +44,13 @@ std::optional<Session> session_of(std::int64_t process_id) {
 	return std::nullopt;
 }
 
-int count_threads(std::int64_t process_id) {
-	int count = 0;
+struct Threads {
+	int all = 0;
+	int link = 0;
+};
+
+Threads count_threads(std::int64_t process_id) {
+	Threads count;
 #ifdef _WIN32
 	const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
 	THREADENTRY32 entry{};
@@ -56,7 +61,8 @@ int count_threads(std::int64_t process_id) {
 				: nullptr;
 		wchar_t *name = nullptr;
 		if (thread != nullptr && SUCCEEDED(GetThreadDescription(thread, &name))) {
-			count += narrow_of(name) == THREAD_NAME ? 1 : 0;
+			++count.all;
+			count.link += narrow_of(name) == THREAD_NAME ? 1 : 0;
 			LocalFree(name);
 		}
 		if (thread != nullptr) {
@@ -68,7 +74,8 @@ int count_threads(std::int64_t process_id) {
 	std::error_code error;
 	const std::string tasks = "/proc/" + std::to_string(process_id) + "/task";
 	for (const auto &task : std::filesystem::directory_iterator(tasks, error)) {
-		count += read_file(task.path().string() + "/comm", 100) == std::string(THREAD_NAME) + "\n" ? 1 : 0;
+		++count.all;
+		count.link += read_file(task.path().string() + "/comm", 100) == std::string(THREAD_NAME) + "\n" ? 1 : 0;
 	}
 #endif
 	return count;
@@ -117,7 +124,8 @@ int main(int count, char **arguments) {
 	const std::string command = count > 2 ? arguments[1] : "";
 	const std::int64_t process_id = count > 2 ? std::atoll(arguments[2]) : 0;
 	if (command == "threads") {
-		std::printf("%d\n", count_threads(process_id));
+		const Threads threads = count_threads(process_id);
+		std::printf("{\"all\":%d,\"link\":%d}\n", threads.all, threads.link);
 		return 0;
 	}
 	if (command != "file" && (command != "ask" || count < 4)) {

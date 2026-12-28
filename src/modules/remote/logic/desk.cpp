@@ -162,7 +162,12 @@ private:
 		job->connection = id;
 		job->request = number;
 		job->work = std::move(work);
-		job->begin_by = Clock::now() + std::chrono::milliseconds(desk_.options_.begin_ms);
+		const Clock::time_point now = Clock::now();
+		job->begin_by = now + std::chrono::milliseconds(desk_.options_.begin_ms);
+		// An idle link asks nothing of the main thread, so that time is no silence.
+		if (desk_.served_.load(std::memory_order_acquire) >= silent_since_) {
+			silent_since_ = now;
+		}
 		jobs_.push_back(job);
 		bool asks = false;
 		{
@@ -206,8 +211,7 @@ private:
 			if (now < job->begin_by || !take_back(*job)) {
 				return false;
 			}
-			reply(job->connection, job->request,
-					job->work->not_begun(milliseconds_since(desk_.served_.load(std::memory_order_acquire))));
+			reply(job->connection, job->request, job->work->not_begun(milliseconds_since(silent_since_)));
 			return true;
 		});
 	}
@@ -269,6 +273,8 @@ private:
 	std::map<ConnectionId, Connection> connections_;
 	/// Each request that waits for its answer.
 	std::vector<std::shared_ptr<Job>> jobs_;
+	/// When the main thread was asked for the first time since it last served the desk.
+	Clock::time_point silent_since_ = Clock::time_point::min();
 };
 
 Desk::Desk(Options options) : options_(std::move(options)), served_(Clock::now()) {

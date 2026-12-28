@@ -53,6 +53,9 @@ void LogRing::add(LogEntry entry) {
 	} else if (entry.kind != LogKind::OUTPUT) {
 		++counts_.errors;
 	}
+	if (entry.on_main_thread) {
+		main_ends_with_script_error_ = entry.kind == LogKind::SCRIPT_ERROR;
+	}
 	if (!entries_.empty() && entries_.back().is_same(entry)) {
 		entries_.back().last = last_number_;
 		return;
@@ -97,7 +100,7 @@ LogRing::Counts LogRing::counts() const {
 
 bool LogRing::ends_with_main_script_error() const {
 	const std::lock_guard lock(mutex_);
-	return !entries_.empty() && entries_.back().kind == LogKind::SCRIPT_ERROR && entries_.back().on_main_thread;
+	return main_ends_with_script_error_;
 }
 
 std::string log_text(const LogEntry &entry) {

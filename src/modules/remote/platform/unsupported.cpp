@@ -49,6 +49,9 @@ bool write_private_file(const std::string & /*path*/, std::string_view /*text*/)
 std::optional<std::string> read_file(const std::string & /*path*/, std::size_t /*most_bytes*/) {
 	return std::nullopt;
 }
+std::vector<std::string> command_line() {
+	return {};
+}
 std::int64_t own_process_id() {
 	return 0;
 }

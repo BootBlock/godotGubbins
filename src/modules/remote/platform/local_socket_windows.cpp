@@ -10,6 +10,7 @@
 
 #include "modules/remote/platform/windows_text.h"
 
+#include <aclapi.h>
 #include <sddl.h>
 
 namespace gubbins::remote {
@@ -24,25 +25,40 @@ constexpr std::size_t BUFFER_BYTES = std::size_t{ 32 } << 10;
 constexpr ULONG_PTR WAKE_KEY = 1;
 constexpr ULONG_PTR PIPE_KEY = 2;
 
-/// The access list of the pipe: all rights for the user that runs this process, and none for anybody else.
-class OwnerOnly {
+/// The user that runs this process.
+class OwnUser {
 public:
-	OwnerOnly() {
+	OwnUser() {
 		HANDLE token = nullptr;
 		if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token) == 0) {
 			return;
 		}
-		alignas(TOKEN_USER) std::array<unsigned char, sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE> user{};
 		DWORD size = 0;
+		is_known_ = GetTokenInformation(token, TokenUser, data_.data(), static_cast<DWORD>(data_.size()), &size) != 0;
+		CloseHandle(token);
+	}
+	/// Null where the system does not say.
+	PSID sid() { return is_known_ ? reinterpret_cast<TOKEN_USER *>(data_.data())->User.Sid : nullptr; }
+
+private:
+	alignas(TOKEN_USER) std::array<unsigned char, sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE> data_{};
+	bool is_known_ = false;
+};
+
+/// The security of the pipe: owned by the user that runs this process, with all rights for that user and none for
+/// anybody else.
+class OwnerOnly {
+public:
+	OwnerOnly() {
+		OwnUser user;
 		wchar_t *sid = nullptr;
-		if (GetTokenInformation(token, TokenUser, user.data(), static_cast<DWORD>(user.size()), &size) != 0 &&
-				ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER *>(user.data())->User.Sid, &sid) != 0) {
-			const std::wstring rights = std::wstring(L"D:P(A;;GA;;;") + sid + L")";
+		if (user.sid() != nullptr && ConvertSidToStringSidW(user.sid(), &sid) != 0) {
+			// The owner is named, because that of an elevated process would be the group of administrators.
+			const std::wstring rights = std::wstring(L"O:") + sid + L"D:P(A;;GA;;;" + sid + L")";
 			ConvertStringSecurityDescriptorToSecurityDescriptorW(
 					rights.c_str(), SDDL_REVISION_1, &attributes_.lpSecurityDescriptor, nullptr);
 			LocalFree(sid);
 		}
-		CloseHandle(token);
 	}
 	~OwnerOnly() { LocalFree(attributes_.lpSecurityDescriptor); }
 	OwnerOnly(const OwnerOnly &) = delete;
@@ -55,6 +71,20 @@ private:
 	/// No handle that it makes is inherited.
 	SECURITY_ATTRIBUTES attributes_{ sizeof(SECURITY_ATTRIBUTES), nullptr, FALSE };
 };
+
+/// Whether the user that runs this process owns `pipe`. Pipe names are no secret on the machine, so another user can
+/// take the name of a game that ended. Only an administrator can make a pipe that somebody else owns.
+bool is_own_pipe(HANDLE pipe) {
+	OwnUser user;
+	PSID owner = nullptr;
+	PSECURITY_DESCRIPTOR descriptor = nullptr;
+	const bool is_own = user.sid() != nullptr &&
+			GetSecurityInfo(pipe, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr,
+					&descriptor) == ERROR_SUCCESS &&
+			EqualSid(owner, user.sid()) != 0;
+	LocalFree(descriptor);
+	return is_own;
+}
 
 struct Operation {
 	/// First, so the completion port's pointer to it is the pointer to the operation.
@@ -434,7 +464,7 @@ std::unique_ptr<LocalClient> LocalClient::connect(const std::string &address, st
 		}
 	}
 	impl->event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-	if (impl->event == nullptr) {
+	if (impl->event == nullptr || !is_own_pipe(impl->pipe)) {
 		return nullptr;
 	}
 	return std::unique_ptr<LocalClient>(new LocalClient(std::move(impl)));

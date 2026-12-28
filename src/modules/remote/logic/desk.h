@@ -59,8 +59,8 @@ public:
 	virtual bool step() = 0;
 	/// The worker's, once after the last step.
 	virtual Answer answer() = 0;
-	/// The worker's, where the main thread did not begin in time. It last served the desk `silent_ms` ago. By default a
-	/// refusal.
+	/// The worker's, where the main thread did not begin in time. The desk has waited for it for `silent_ms`. By
+	/// default a refusal.
 	virtual Answer not_begun(std::int64_t silent_ms) const;
 };
 

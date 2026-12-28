@@ -70,7 +70,8 @@ public:
 	};
 	Counts counts() const;
 
-	/// Whether the last message is a script error of the main thread: with a debugger, the game stands still there.
+	/// Whether the last message of the main thread is a script error: with a debugger, the game stands still there, while
+	/// other threads go on and print.
 	bool ends_with_main_script_error() const;
 
 private:
@@ -79,6 +80,7 @@ private:
 	std::size_t bytes_ = 0;
 	std::int64_t last_number_ = 0;
 	Counts counts_;
+	bool main_ends_with_script_error_ = false;
 };
 
 /// `entry` as a reader sees it: "#12 script error (3 times): text", then its stack.

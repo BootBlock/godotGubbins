@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <charconv>
 #include <cstdio>
@@ -119,6 +120,18 @@ std::optional<std::string> read_file(const std::string &path, std::size_t most_b
 	std::optional<std::string> text = read_all(descriptor, most_bytes);
 	close(descriptor);
 	return text;
+}
+
+std::vector<std::string> command_line() {
+	const std::string text = read_file("/proc/self/cmdline", std::size_t{ 4 } << 20).value_or(std::string());
+	std::vector<std::string> arguments;
+	// A zero byte ends each one.
+	for (std::size_t at = 0; at < text.size();) {
+		const std::size_t end = std::min(text.find('\0', at), text.size());
+		arguments.push_back(text.substr(at, end - at));
+		at = end + 1;
+	}
+	return arguments;
 }
 
 std::int64_t own_process_id() {

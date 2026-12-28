@@ -127,6 +127,11 @@ TEST_CASE("only a last script error of the main thread can have stopped the game
 	error.on_main_thread = true;
 	ring.add(error);
 	CHECK(ring.ends_with_main_script_error());
+	// Another thread goes on while the debugger holds the main thread.
+	LogEntry other = entry_of("still loading");
+	other.on_main_thread = false;
+	ring.add(other);
+	CHECK(ring.ends_with_main_script_error());
 	ring.add(entry_of("it goes on"));
 	CHECK_FALSE(ring.ends_with_main_script_error());
 }
