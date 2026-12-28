@@ -9,6 +9,10 @@
 
 namespace gubbins::logic {
 
+/// The names a secret's value follows, folded.
+inline constexpr std::array<std::string_view, 14> SECRET_KEYS{ "password", "passwd", "pwd", "secret", "token", "api_key",
+	"apikey", "api-key", "access_key", "access_token", "auth_token", "private_key", "client_secret", "secret_key" };
+
 /// What the redactor rewrote or removed, one count a kind.
 enum class RedactionKind : std::uint8_t {
 	PROJECT_PATH, ///< An absolute path inside the project, rewritten to `res://...`.

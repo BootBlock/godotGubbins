@@ -4,6 +4,7 @@
 #include <map>
 #include <numeric>
 
+#include "modules/remote/logic/node_text.h"
 #include "modules/remote/logic/token.h"
 #include "modules/remote/platform/system.h"
 
@@ -295,6 +296,7 @@ private:
 		};
 		clean(answer.text);
 		if (!answer.long_text.empty()) {
+			answer.long_text = finish_strings(answer.long_text, clean);
 			clean(answer.long_text);
 			answer.block = std::move(answer.long_text);
 		}

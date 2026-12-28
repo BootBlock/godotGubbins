@@ -148,6 +148,12 @@ public:
 			has_begun_ = true;
 			return begin();
 		}
+		// A minimised or an unchanged game may draw no frame, and then its last one may be old.
+		draw_if_nobody_did();
+		if (!has_asked_) {
+			has_asked_ = true;
+			return ask();
+		}
 		if (std::optional<Taken> taken = letterbox().take()) {
 			taken_ = std::move(*taken);
 			return Progress::DONE;
@@ -156,7 +162,6 @@ public:
 			taken_.problem = "The picture did not come in " + std::to_string(MOST_FRAMES) + " frames.";
 			return Progress::DONE;
 		}
-		draw_if_nobody_did();
 		return Progress::NEXT_FRAME;
 	}
 
@@ -195,6 +200,17 @@ private:
 			refusal_ = Answer::refusal(code::NO_PICTURE, "This game draws nothing. Start it without `headless`.");
 			return Progress::DONE;
 		}
+		last_drawn_ = godot::Engine::get_singleton()->get_frames_drawn();
+		return Progress::NEXT_FRAME;
+	}
+
+	/// Asks for the picture of the frame that was just drawn.
+	Progress ask() {
+		const godot::SceneTree *tree = running_tree();
+		if (tree == nullptr) {
+			refusal_ = Answer::refusal(code::NO_PICTURE, "The game ends.");
+			return Progress::DONE;
+		}
 		const godot::Ref<godot::ViewportTexture> texture = tree->get_root()->get_texture();
 		godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 		if (server->get_rendering_device() == nullptr) {
@@ -206,7 +222,6 @@ private:
 			refusal_ = Answer::refusal(code::BUSY, "Another picture is under way. Ask again.");
 			return Progress::DONE;
 		}
-		last_drawn_ = godot::Engine::get_singleton()->get_frames_drawn();
 		server->call_on_render_thread(callable_mp_static(&ask_for_bytes).bind(texture->get_rid(), number_));
 		return Progress::NEXT_FRAME;
 	}
@@ -223,7 +238,7 @@ private:
 		stopped_us_ = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count();
 	}
 
-	/// The picture comes only as frames are drawn, and a minimised or an unchanged game may draw none.
+	/// The picture also comes only as further frames are drawn.
 	void draw_if_nobody_did() {
 		godot::Engine *engine = godot::Engine::get_singleton();
 		if (engine->get_frames_drawn() == last_drawn_) {
@@ -234,6 +249,7 @@ private:
 
 	const std::int32_t most_side_;
 	bool has_begun_ = false;
+	bool has_asked_ = false;
 	std::int64_t number_ = 0;
 	std::int32_t last_drawn_ = 0;
 	int frames_ = 0;

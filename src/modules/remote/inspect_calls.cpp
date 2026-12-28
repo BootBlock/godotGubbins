@@ -11,6 +11,7 @@
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/script.hpp>
@@ -184,6 +185,12 @@ private:
 	Answer refusal_;
 };
 
+/// Whether `name` of `holder` is what the person typed into a field that hides it.
+bool is_hidden_entry(const godot::Variant &holder, const std::string &name) {
+	const auto *field = godot::Object::cast_to<godot::LineEdit>(holder.get_type() == godot::Variant::OBJECT ? holder.get_validated_object() : nullptr);
+	return field != nullptr && field->is_secret() && name == "text";
+}
+
 /// Reads one node: what it is, its properties, its groups, and what its signals call.
 class NodeWork : public Work {
 public:
@@ -238,7 +245,8 @@ private:
 	}
 
 	void begin(const godot::Node &node) {
-		header_ = path_text(node) + " (" + utf8_of(node.get_class()) + ")";
+		class_ = node.get_class();
+		header_ = path_text(node) + " (" + utf8_of(class_) + ")";
 		if (const std::int32_t children = node.get_child_count(true); children > 0) {
 			header_ += ", " + std::to_string(children) + (children == 1 ? " child" : " children");
 		}
@@ -271,6 +279,11 @@ private:
 			}
 		}
 		header_ += groups.empty() ? "" : "\nGroups: " + groups;
+		const godot::TypedArray<godot::Dictionary> signals = node.get_signal_list();
+		for (std::int64_t index = 0; index < signals.size(); ++index) {
+			signals_.push_back(utf8_of(godot::Dictionary(signals[index])["name"]));
+		}
+		// The last use of the node: the game's own list of properties may free it.
 		const godot::TypedArray<godot::Dictionary> properties = node.get_property_list();
 		for (std::int64_t index = 0; index < properties.size(); ++index) {
 			const godot::Dictionary property = properties[index];
@@ -282,10 +295,6 @@ private:
 				properties_.push_back({ std::move(name), is_variable });
 			}
 		}
-		const godot::TypedArray<godot::Dictionary> signals = node.get_signal_list();
-		for (std::int64_t index = 0; index < signals.size(); ++index) {
-			signals_.push_back(utf8_of(godot::Dictionary(signals[index])["name"]));
-		}
 	}
 
 	void read(const godot::Node &node, const Property &property) {
@@ -294,17 +303,24 @@ private:
 			lines += "\n  " + property.name + " = <secret>";
 			return;
 		}
-		const godot::StringName name = string_of(property.name);
+		// The node is not used after this: a getter of the game may free it.
+		godot::Variant value(&node);
 		bool is_there = true;
-		godot::Variant value;
-		if (property.name.find(':') == std::string::npos) {
-			value = godot::Variant(&node).get_named(name, is_there);
-		} else {
-			value = node.get_indexed(godot::NodePath(string_of(property.name)));
+		// `position:x` is the x of the position.
+		for (std::size_t at = 0; is_there && at <= property.name.size();) {
+			const std::size_t end = std::min(property.name.find(':', at), property.name.size());
+			const std::string part = property.name.substr(at, end - at);
+			if (is_hidden_entry(value, part)) {
+				lines += "\n  " + property.name + " = <secret>";
+				return;
+			}
+			value = value.get_named(string_of(part), is_there);
+			at = end + 1;
 		}
 		if (!is_there) {
 			lines += "\n  " + property.name + ": the node has no such property";
-		} else if (property.is_variable || value != godot::ClassDBSingleton::get_singleton()->class_get_property_default_value(node.get_class(), name)) {
+		} else if (property.is_variable ||
+				value != godot::ClassDBSingleton::get_singleton()->class_get_property_default_value(class_, string_of(property.name))) {
 			lines += "\n  " + property.name + " = " + value_text(value);
 		}
 	}
@@ -323,6 +339,7 @@ private:
 	std::vector<std::string> asked_;
 	bool has_begun_ = false;
 	godot::ObjectID id_;
+	godot::String class_;
 	std::vector<Property> properties_;
 	std::vector<std::string> signals_;
 	std::size_t next_property_ = 0;

@@ -147,9 +147,9 @@ func _check_census(checks: Checks, tree: SceneTree) -> void:
 	subtree.free()
 
 
-## A walk spread over frames while the tree changes under it. The census walks the last child first, so a subtree added
-## last is the first the walk enters: after its first frame some of the subtree's nodes are counted and the rest are
-## still queued, by id.
+## A walk spread over frames while the tree changes under it. The census walks the children in their order, so a subtree
+## moved to the front is the first the walk enters: after its first frame some of the subtree's nodes are counted and the
+## rest are still queued, by id.
 func _check_walk_under_change(checks: Checks, tree: SceneTree) -> void:
 	var probes := GubbinsProbes.new()
 	var census := probes.acquire_census()
@@ -159,15 +159,16 @@ func _check_walk_under_change(checks: Checks, tree: SceneTree) -> void:
 	var base_lights := census.get_count(GubbinsCensus.COUNT_SHADOW_LIGHTS)
 
 	# A subtree taken out of the tree (kept, not freed) while the walk has its nodes queued: its shadowed lights, its
-	# first children, are visited after its tickers, so they are still queued when it goes.
+	# last children, are visited after its tickers, so they are still queued when it goes.
 	var removed := Node3D.new()
+	for index in MANY:
+		removed.add_child(Ticker.new())
 	for index in REMOVED_LIGHTS:
 		var light := OmniLight3D.new()
 		light.shadow_enabled = true
 		removed.add_child(light)
-	for index in MANY:
-		removed.add_child(Ticker.new())
 	tree.root.add_child(removed)
+	tree.root.move_child(removed, 0)
 	var walks := census.get_walks()
 	await tree.process_frame
 	checks.expect_eq(census.get_walks(), walks, "a walk of the subtree is under way after one frame")
@@ -183,11 +184,12 @@ func _check_walk_under_change(checks: Checks, tree: SceneTree) -> void:
 	tree.root.add_child(later)
 	var ticking := _ticking_subtree(MANY)
 	tree.root.add_child(ticking)
+	tree.root.move_child(ticking, 0)
 	census = probes.acquire_census()
 	walks = census.get_walks()
 	await tree.process_frame
 	checks.expect_eq(census.get_walks(), walks, "a walk of the moving subtree is under way after one frame")
-	for moved: Node in [ticking.get_child(ticking.get_child_count() - 1), ticking.get_child(0)]:
+	for moved: Node in [ticking.get_child(0), ticking.get_child(ticking.get_child_count() - 1)]:
 		ticking.remove_child(moved)
 		later.add_child(moved)
 	checks.expect(await _walked(tree, census, 1, WALK_SECONDS), "the walk over the moved nodes ends")

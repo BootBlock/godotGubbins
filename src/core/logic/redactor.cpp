@@ -22,10 +22,6 @@ constexpr std::array<std::string_view, 11> GENERIC_NAMES{ "root", "admin", "admi
 	"runner", "default", "public", "home", "localhost" };
 constexpr std::size_t SHORTEST_NAME = 3;
 
-/// The names a secret's value follows, folded.
-constexpr std::array<std::string_view, 14> SECRET_KEYS{ "password", "passwd", "pwd", "secret", "token", "api_key",
-	"apikey", "api-key", "access_key", "access_token", "auth_token", "private_key", "client_secret", "secret_key" };
-
 /// The prefixes of well-known keys, as they are written.
 constexpr std::array<std::string_view, 16> KEY_PREFIXES{ "github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_",
 	"glpat-", "xoxb-", "xoxp-", "xoxa-", "sk_live_", "sk_test_", "pk_live_", "sk-", "AKIA", "AIza" };

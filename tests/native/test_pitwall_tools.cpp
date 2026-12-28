@@ -17,6 +17,7 @@
 #include "child_program.h"
 #include "modules/remote/logic/desk.h"
 #include "modules/remote/logic/log_ring.h"
+#include "modules/remote/logic/node_text.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/tools.h"
@@ -104,6 +105,7 @@ struct FakeGame {
 									 for (const std::string_view name : arguments.texts("properties")) {
 										 answer.long_text += "|" + std::string(name);
 									 }
+									 answer.long_text += "|" + marked_string("Hello\nmarigold");
 									 return answer;
 								 },
 				nullptr });
@@ -198,7 +200,7 @@ TEST_CASE("a node is read by its path, with the properties that the call names")
 	const FakeGame game(world, "main-0001");
 	CHECK(run(tools, "inspect", R"({"view":"node"})").text.starts_with("bad_value: "));
 	CHECK(run(tools, "inspect", R"({"view":"node","path":"Main/\"A","properties":["position:x","speed"]})").text ==
-			"main-0001: running, frame 812.\nMain/\"A|position:x|speed");
+			"main-0001: running, frame 812. 1 path or private value was rewritten.\nMain/\"A|position:x|speed|\"Hello\\n<user>\"");
 }
 
 TEST_CASE("a picture comes only where the person allowed it, with its bytes as they are") {

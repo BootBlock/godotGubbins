@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -28,8 +29,20 @@ std::optional<NodeSearch> read_search(std::string_view text);
 /// not matter.
 bool fits_pattern(std::string_view name, std::string_view pattern);
 
-/// Whether a value with this name may be a secret, which no reply shows.
+/// Whether a value with this name may be a secret, which no reply shows. The case and the separators do not matter.
 bool is_secret_name(std::string_view name);
+
+/// The most characters of a string that an agent sees.
+inline constexpr std::size_t SHOWN_CHARACTERS = 400;
+/// The most characters of a string that go into a `marked_string`. A private value that begins in the shown part has at
+/// least 400 characters here, so the redactor knows it.
+inline constexpr std::size_t READ_CHARACTERS = 2 * SHOWN_CHARACTERS;
+
+/// A string of the game inside a longer text, as it is. The redactor must see it before it is cut and before its line
+/// breaks become letters, so `finish_strings` does both later.
+std::string marked_string(std::string_view text);
+/// Calls `clean` for each marked string of `text`, then cuts it, escapes it and puts it in quotes.
+std::string finish_strings(std::string_view text, const std::function<void(std::string &)> &clean);
 
 /// The nodes that a walk found, as plain values. Many nodes share few classes and scripts, so each of those is kept once.
 class NodeLines {

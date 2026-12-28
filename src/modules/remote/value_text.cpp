@@ -17,13 +17,9 @@ namespace gubbins::remote {
 
 namespace {
 
-constexpr std::int64_t MOST_CHARACTERS = 400;
+constexpr auto MOST_CHARACTERS = static_cast<std::int64_t>(SHOWN_CHARACTERS);
 /// Lists in lists past this level show only their size.
 constexpr int MOST_LEVELS = 3;
-
-std::string quoted(const godot::String &text) {
-	return "\"" + utf8_of(text.c_escape()) + "\"";
-}
 
 /// Writes one value until its text has its full length.
 class Writer {
@@ -66,12 +62,11 @@ private:
 
 	void write_string(const godot::String &text, int level) {
 		const std::int64_t length = text.length();
-		if (length <= MOST_CHARACTERS) {
-			text_ += quoted(text);
-			return;
+		constexpr auto MOST_READ = static_cast<std::int64_t>(READ_CHARACTERS);
+		text_ += marked_string(utf8_of(length <= MOST_READ ? text : text.substr(0, MOST_READ)));
+		if (length > MOST_CHARACTERS) {
+			note(length, "characters", level);
 		}
-		text_ += quoted(text.substr(0, MOST_CHARACTERS)) + "...";
-		note(length, "characters", level);
 	}
 
 	void write_callable(const godot::Callable &callable) {

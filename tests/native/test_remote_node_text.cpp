@@ -3,8 +3,10 @@
 // do not show what is under what.
 #include <doctest/doctest.h>
 
+#include "core/logic/redactor.h"
 #include "modules/remote/logic/node_text.h"
 
+using namespace gubbins;
 using namespace gubbins::remote;
 
 TEST_CASE("a name fits a pattern as a whole, with stars and question marks") {
@@ -36,12 +38,33 @@ TEST_CASE("a search says what it looks for") {
 }
 
 TEST_CASE("a name that says secret hides its value") {
-	for (const char *name : { "password", "db_Password", "API_KEY", "auth_token", "client_secret" }) {
+	for (const char *name : { "password", "db_Password", "API_KEY", "auth_token", "client_secret", "privateKey", "accessKey", "pwd", "api-key", "passphrase" }) {
 		CHECK_MESSAGE(is_secret_name(name), name);
 	}
 	for (const char *name : { "position", "key", "keyboard", "passes" }) {
 		CHECK_FALSE_MESSAGE(is_secret_name(name), name);
 	}
+}
+
+TEST_CASE("a string of the game passes the redactor before it is cut and escaped") {
+	const logic::Redactor redactor({ .user_names = { "marigold" } });
+	const auto finished = [&redactor](const std::string &text) {
+		return finish_strings("a = " + marked_string(text) + ", b = " + marked_string("two"), [&redactor](std::string &part) { part = redactor.redact(part).text; });
+	};
+	CHECK(finished("one") == "a = \"one\", b = \"two\"");
+	CHECK(finished("tab\tquote\" back\\ bell\x07 end\x0F") == "a = \"tab\\tquote\\\" back\\\\ bell\\x07 end?\", b = \"two\"");
+	CHECK(finished("Hello\nmarigold").find("marigold") == std::string::npos);
+	// It begins in the shown part and ends past it.
+	const std::string key = "0123456789abcdef0123456789abcdef";
+	const std::string cut = finished(std::string(SHOWN_CHARACTERS - 21, '.') + " " + key + std::string(200, '.'));
+	CHECK(cut.find("0123456789") == std::string::npos);
+	CHECK(cut.find("...\"..., b = ") != std::string::npos);
+	// Characters of two bytes stay whole.
+	std::string accents;
+	for (std::size_t index = 0; index <= SHOWN_CHARACTERS; ++index) {
+		accents += "\xC3\xA9";
+	}
+	CHECK(finished(accents).starts_with("a = \"" + accents.substr(0, 2 * SHOWN_CHARACTERS) + "\"..."));
 }
 
 TEST_CASE("each node has its line, further in than its parent's") {

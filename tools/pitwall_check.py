@@ -10,18 +10,28 @@ game of that server runs or its main thread hangs; and text on the program's out
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
 The project is staged and imported. It exits with 0 when every check passed. The parts follow each other, because each
 expects no other game of the project. Only `killed` runs two engines at a time.
+
+The part `picture` needs a graphics card, so it runs only where --part names it. It starts drawn games, minimised and
+without the focus, from a copy of the project, and takes a picture of four known colours on each renderer. The
+regressions it catches: a picture that is empty, old, upside down or in wrong colours, or that never comes, because the
+window is minimised, nothing changes, or another thread draws.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import queue
 import re
+import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +42,13 @@ HUNG_S = 90.0
 # The desk waits 2 s for a main thread that hangs. The rest is for a busy machine.
 MOST_ANSWER_S = 5.0
 STEP_FRAMES = 7
+# The four parts of the drawn game's window. The first one changes at each COLOUR_TICKS physics frames.
+FIRST_COLOURS = ((255, 0, 0), (255, 255, 0))
+OTHER_COLOURS = ((0, 200, 40), (10, 30, 240), (128, 128, 128))
+COLOUR_TICKS = 20
+VIEW = (1200, 800)
+# Rounding alone moves a value by one.
+MOST_COLOUR_FAULT = 1
 
 
 class Checks:
@@ -107,9 +124,16 @@ class Client:
         result = self.answer(number).get("result", {})
         return not result.get("isError", True), "".join(part.get("text", "") for part in result.get("content", []))
 
-    def start(self, *arguments: str) -> str:
+    def picture(self, **arguments: object) -> tuple[str, str, bytes]:
+        """The text, the type and the file of a picture. Both are empty where none came."""
+        content = self.answer(self.begin("inspect", view="screenshot", **arguments)).get("result", {}).get("content", [])
+        text = "".join(part.get("text", "") for part in content)
+        image = next((part for part in content if part["type"] == "image"), {})
+        return text, image.get("mimeType", ""), base64.b64decode(image.get("data", ""))
+
+    def start(self, *arguments: str, headless: bool = True) -> str:
         """Starts the small game and gives its id."""
-        good, text = self.call("session", action="start", scene=SCENE, headless=True, args=list(arguments))
+        good, text = self.call("session", action="start", scene=SCENE, headless=headless, args=list(arguments))
         if not good:
             raise SystemExit("The game did not start:\n" + text)
         return text.split(":", 1)[0]
@@ -226,7 +250,7 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
     game = client.start("--crowd")
     path = "/root/PitwallGame"
     good, text = client.call("inspect", view="tree")
-    checks.expect(good and "\n  PitwallGame (Node) res://tests/remote/pitwall_game.gd, 101 children\n" in text and "Person0_0 " in text
+    checks.expect(good and "\n  PitwallGame (Node) res://tests/remote/pitwall_game.gd, 102 children\n" in text and "Person0_0 " in text
                   and len(text) <= 8000, "the tree starts at the root and stays small", text)
     names: list[str] = []
     good, page = client.call("inspect", view="tree", depth=32, max_chars=40000)
@@ -248,15 +272,19 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
         checks.expect(good and f" {count} node" in text.splitlines()[0], f"a search finds {find}", text.splitlines()[0])
 
     good, text = client.call("inspect", view="node", path="PitwallGame")
-    for part in (f"{path} (Node), 101 children", "Script: res://tests/remote/pitwall_game.gd (PitwallGame)",
+    for part in (f"{path} (Node), 102 children", "Script: res://tests/remote/pitwall_game.gd (PitwallGame)",
                  "Scene: res://tests/remote/pitwall_game.tscn", "api_key = <secret>", "(1000 characters)",
                  "(1000000 values)", '"password": <secret>', '"home": (1.0, 2.0)', f'"self": <Node {path}>', "[1, [2, [... 2 values]]]",
                  f"scored -> <Node {path}>::_on_scored"):
         checks.expect(good and part in text, f"a node shows {part}", text)
     checks.expect("swordfish" not in text and "process_mode" not in text, "and no secret and no default", text)
-    good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Person7_3", properties=["position:x", "visible", "nothing"])
+    good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Person7_3", properties=["position:x", "visible", "nothing", "rotation:w", "positon:x"])
     checks.expect(good and "position:x = 0.0" in text and "visible = true" in text and "nothing: the node has no such property" in text,
                   "a node gives the properties that are asked", text)
+    checks.expect("rotation:w: the node has no such property" in text and "positon:x: the node" in text, "a wrong part of a property is told", text)
+    for properties in ([], ["text"]):
+        good, text = client.call("inspect", view="node", path=f"{path}/Entry", properties=properties)
+        checks.expect(good and "text = <secret>" in text and "swordfish" not in text, "a hidden entry stays hidden", text)
     good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Nobody")
     checks.expect(not good and text.startswith("not_found") and f"{path}/Crowd7, with the children Person7_0" in text,
                   "a wrong path names what is near", text)
@@ -286,8 +314,111 @@ def check_killed(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect(good and "process " in logs, "a later server reads its log", logs)
 
 
+def read_png(file: bytes) -> tuple[int, int, list[bytes]]:
+    """The width, the height and the rows of a PNG file with three bytes for each pixel."""
+    at, data, width, height = 8, b"", 0, 0
+    while at < len(file):
+        length, name = struct.unpack_from(">I4s", file, at)
+        body = file[at + 8:at + 8 + length]
+        at += length + 12
+        if name == b"IHDR":
+            width, height, depth, colours = struct.unpack_from(">IIBB", body)
+            if (depth, colours) != (8, 2):
+                raise SystemExit(f"The picture has the form {depth}, {colours}.")
+        elif name == b"IDAT":
+            data += body
+    raw, step, rows = zlib.decompress(data), width * 3, []
+    above = bytes(step)
+    for y in range(height):
+        kind, row = raw[y * (step + 1)], bytearray(raw[y * (step + 1) + 1:(y + 1) * (step + 1)])
+        for x in range(step):
+            left, up, corner = (row[x - 3], above[x], above[x - 3]) if x >= 3 else (0, above[x], 0)
+            if kind == 4:
+                guess = left + up - corner
+                near = min((left, up, corner), key=lambda value: abs(guess - value))
+            else:
+                near = (0, left, up, (left + up) // 2)[kind]
+            row[x] = (row[x] + near) & 0xFF
+        above = bytes(row)
+        rows.append(above)
+    return width, height, rows
+
+
+def colour_faults(file: bytes, first: tuple[int, int, int]) -> list[str]:
+    """Where the picture is not in its four colours: five points of each part, near its edges too."""
+    width, height, rows = read_png(file)
+    faults = []
+    for index, wanted in enumerate((first, *OTHER_COLOURS)):
+        for across, down in ((0.25, 0.25), (0.02, 0.03), (0.48, 0.03), (0.02, 0.47), (0.48, 0.47)):
+            x, y = int((across + index % 2 / 2) * width), int((down + index // 2 / 2) * height)
+            seen = tuple(rows[y][x * 3:x * 3 + 3])
+            if max(abs(one - other) for one, other in zip(seen, wanted)) > MOST_COLOUR_FAULT:
+                faults.append(f"{seen} at {x}, {y} in place of {wanted}")
+    return faults
+
+
+def check_picture(checks: Checks, options: argparse.Namespace) -> None:
+    cases = (("forward_plus", "safe", ()), ("forward_plus", "safe", ("--hdr", "--low-processor")), ("forward_plus", "separate", ()),
+             ("mobile", "safe", ()), ("mobile", "safe", ("--hdr",)), ("gl_compatibility", "safe", ()),
+             ("gl_compatibility", "safe", ("--hdr", "--low-processor")))
+    with tempfile.TemporaryDirectory(prefix="pitwall-picture-") as folder:
+        copy = argparse.Namespace(**vars(options))
+        copy.project = Path(folder) / "project"
+        shutil.copytree(options.project, copy.project)
+        (copy.project / "override.cfg").write_text(
+            "[display]\n\nwindow/size/mode=1\nwindow/size/no_focus=true\n"
+            f"window/size/viewport_width={VIEW[0]}\nwindow/size/viewport_height={VIEW[1]}\n", encoding="utf-8")
+        for method, thread, arguments in cases:
+            case = " ".join((method, thread, *arguments))
+            if options.case and case not in options.case:
+                continue
+            launcher = f'"{options.godot}" --xr-mode off --audio-driver Dummy --rendering-method {method} --render-thread {thread}'
+            with Client(copy, "--allow-picture", "--launcher", launcher) as client:
+                check_pictures_of(checks, client, case, options.keep)
+
+
+def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | None) -> None:
+    game = client.start("--colours", *case.split()[2:], headless=False)
+    window = client.output(game, "window ")
+    checks.expect("window mode 1" in window, f"{case}: the window is minimised", window)
+    if "window mode 1" not in window:
+        client.call("session", action="stop")
+        return
+    client.output(game, "tick 30")
+    client.call("session", action="pause")
+    sizes = []
+    # Each side of the change: the second picture must not be the first one again.
+    for wanted_side in (1024, 1024, 64, 2048):
+        first = FIRST_COLOURS[client.last_tick(game) // COLOUR_TICKS % 2]
+        began = time.monotonic()
+        text, kind, file = client.picture(max_side=wanted_side)
+        took = time.monotonic() - began
+        if kind != "image/png":
+            checks.expect(False, f"{case}: a picture comes", text or kind)
+            break
+        if keep is not None:
+            (keep / f"{case.replace(' ', '_')}-{len(sizes)}.png").write_bytes(file)
+        width, height, _ = read_png(file)
+        sizes.append((width, height))
+        faults = colour_faults(file, first)
+        checks.expect(not faults, f"{case}: a picture of {wanted_side} has its colours", faults[:4])
+        print(f"picture: {case}: {width} x {height}, {len(file)} bytes, {took * 1000:.0f} ms. {text.splitlines()[0]}")
+        client.call("session", action="step", frames=COLOUR_TICKS)
+    checks.expect(sizes == [(1024, 683), (1024, 683), (64, 43), VIEW], f"{case}: the pictures have their sizes", sizes)
+    client.call("session", action="resume")
+    text, kind, file = client.picture()
+    checks.expect(kind == "image/png" and len(file) > 0, f"{case}: a game that runs gives a picture", text)
+    # Before the stop: with a separate render thread, the engine prints an error of its own as it ends.
+    good, logs = client.call("logs", game=game)
+    checks.expect(good and re.findall(r"^#\d+ (.*error): ", logs, re.MULTILINE) == ["script error"],
+                  f"{case}: a picture prints no error", logs)
+    good, stopped = client.call("session", action="stop")
+    checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
+
+
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "hang": check_hang, "crash": check_crash}
-PARTS = (*ONE_ENGINE, "killed")
+DEFAULT_PARTS = (*ONE_ENGINE, "killed")
+PARTS = (*DEFAULT_PARTS, "picture")
 
 
 def main(argv: list[str]) -> int:
@@ -295,9 +426,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all)")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but picture)")
+    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
+    parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)
-    parts = options.part or list(PARTS)
+    parts = options.part or list(DEFAULT_PARTS)
     options.project = options.project.resolve()
     checks = Checks()
     with Client(options) as client:
@@ -311,6 +444,8 @@ def main(argv: list[str]) -> int:
         checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)
     if "killed" in parts:
         check_killed(checks, options)
+    if "picture" in parts:
+        check_picture(checks, options)
     print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")
     return 1 if checks.failed else 0
 

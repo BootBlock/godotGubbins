@@ -1,6 +1,7 @@
 ## A small game for tools/pitwall_check.py, which starts it through the pitwall program. It says who it is, plants an
 ## error, counts its physics frames, and hangs or crashes where its arguments ask for that.
-## Arguments after --: --hang, --crash, and --crowd for 10,000 nodes more.
+## Arguments after --: --hang, --crash, --crowd for 10,000 nodes more, and --colours for a window in four colours, with
+## --hdr and --low-processor.
 class_name PitwallGame
 extends Node
 
@@ -11,12 +12,18 @@ const TICKS_BEFORE_FAULT := 5
 const CROWDS := 100
 const CROWD := 99
 
+const COLOUR_TICKS := 20
+const FIRST_COLOURS: Array[Color] = [Color8(255, 0, 0), Color8(255, 255, 0)]
+const OTHER_COLOURS: Array[Color] = [Color8(0, 200, 40), Color8(10, 30, 240), Color8(128, 128, 128)]
+
 var api_key := "swordfish"
+var privateKey := "swordfish"
 var long_text := "x".repeat(1000)
 var many := PackedInt32Array()
 var nested := {"password": "swordfish", "home": Vector2(1, 2), "self": self, "list": [1, [2, [3, [4]]]]}
 
 var _ticks := 0
+var _first_colour: ColorRect
 
 
 func _ready() -> void:
@@ -24,8 +31,33 @@ func _ready() -> void:
 	_plant_script_error([])
 	scored.connect(_on_scored)
 	many.resize(1_000_000)
+	var entry := LineEdit.new()
+	entry.name = "Entry"
+	entry.visible = false
+	entry.secret = true
+	entry.text = "swordfish"
+	add_child(entry)
 	if "--crowd" in OS.get_cmdline_user_args():
 		_add_crowd()
+	if "--colours" in OS.get_cmdline_user_args():
+		_show_colours()
+
+
+func _show_colours() -> void:
+	get_viewport().use_hdr_2d = "--hdr" in OS.get_cmdline_user_args()
+	OS.low_processor_usage_mode = "--low-processor" in OS.get_cmdline_user_args()
+	for index in 4:
+		var part := ColorRect.new()
+		part.anchor_left = index % 2 * 0.5
+		part.anchor_right = part.anchor_left + 0.5
+		part.anchor_top = floorf(index / 2.0) * 0.5
+		part.anchor_bottom = part.anchor_top + 0.5
+		part.color = FIRST_COLOURS[0] if index == 0 else OTHER_COLOURS[index - 1]
+		add_child(part)
+		if index == 0:
+			_first_colour = part
+	print("window mode %d, drawn by %s with %s" % [DisplayServer.window_get_mode(), RenderingServer.get_video_adapter_name(),
+			RenderingServer.get_current_rendering_method()])
 
 
 func _add_crowd() -> void:
@@ -46,6 +78,8 @@ func _on_scored(_points: int) -> void:
 
 func _physics_process(_delta: float) -> void:
 	_ticks += 1
+	if _first_colour != null:
+		_first_colour.color = FIRST_COLOURS[floori(float(_ticks) / COLOUR_TICKS) % 2]
 	print("tick ", _ticks)
 	if _ticks != TICKS_BEFORE_FAULT:
 		return

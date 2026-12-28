@@ -7,7 +7,7 @@
 
 namespace gubbins::remote {
 
-/// `value` for an agent to read, on one line, in about 400 characters at most. A longer one is cut, and its full length
+/// `value` for an agent to read, with its strings marked for `finish_strings`. After that it is on one line, in about 400 characters at most. A longer one is cut, and its full length
 /// follows. It reads only the part that it shows, so a list of a million values costs no more than a short one, and it
 /// runs no script of the game. A value in a dictionary whose key names a secret is left out.
 std::string value_text(const godot::Variant &value);

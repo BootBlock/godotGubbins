@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "core/logic/redactor.h"
+
 namespace gubbins::remote {
 
 namespace {
@@ -10,8 +12,12 @@ namespace {
 constexpr std::string_view CLASS_PREFIX = "class:";
 constexpr std::string_view GROUP_PREFIX = "group:";
 
-constexpr std::string_view SECRET_PARTS[] = { "password", "passwd", "passphrase", "secret", "token", "api_key", "apikey", "access_key",
-	"private_key", "credential" };
+/// What names a secret besides the redactor's own list, which looks only at a name before a colon or an equals sign.
+constexpr std::string_view MORE_SECRETS[] = { "passphrase", "credential" };
+
+/// The control characters that no text needs, around a marked string.
+constexpr char STRING_BEGINS = '\x0E';
+constexpr char STRING_ENDS = '\x0F';
 
 char lower(char letter) {
 	return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
@@ -24,6 +30,59 @@ std::size_t after_character(std::string_view text, std::size_t at) {
 		++at;
 	}
 	return at;
+}
+
+/// `name` in small letters and without its separators, so `accessKey` and `access_key` are the same.
+std::string folded(std::string_view name) {
+	std::string small;
+	small.reserve(name.size());
+	for (const char letter : name) {
+		if (letter != '_' && letter != '-' && letter != ' ') {
+			small += lower(letter);
+		}
+	}
+	return small;
+}
+
+const std::vector<std::string> &secret_parts() {
+	static const std::vector<std::string> parts = [] {
+		std::vector<std::string> all;
+		for (const std::string_view key : logic::SECRET_KEYS) {
+			all.push_back(folded(key));
+		}
+		all.insert(all.end(), std::begin(MORE_SECRETS), std::end(MORE_SECRETS));
+		return all;
+	}();
+	return parts;
+}
+
+void add_escaped(std::string &out, std::string_view text) {
+	constexpr char DIGITS[] = "0123456789abcdef";
+	for (const char letter : text) {
+		const auto code = static_cast<unsigned char>(letter);
+		switch (letter) {
+			case '\n':
+				out += "\\n";
+				break;
+			case '\r':
+				out += "\\r";
+				break;
+			case '\t':
+				out += "\\t";
+				break;
+			case '"':
+			case '\\':
+				out += '\\';
+				out += letter;
+				break;
+			default:
+				if (code < 0x20 || code == 0x7F) {
+					out += { '\\', 'x', DIGITS[code >> 4], DIGITS[code & 0xF] };
+				} else {
+					out += letter;
+				}
+		}
+	}
 }
 
 } // namespace
@@ -69,10 +128,40 @@ bool fits_pattern(std::string_view name, std::string_view pattern) {
 }
 
 bool is_secret_name(std::string_view name) {
-	std::string small(name);
-	std::transform(small.begin(), small.end(), small.begin(), lower);
-	return std::any_of(std::begin(SECRET_PARTS), std::end(SECRET_PARTS),
-			[&small](std::string_view part) { return small.find(part) != std::string::npos; });
+	const std::string small = folded(name);
+	return std::any_of(secret_parts().begin(), secret_parts().end(),
+			[&small](const std::string &part) { return small.find(part) != std::string::npos; });
+}
+
+std::string marked_string(std::string_view text) {
+	std::string marked(1, STRING_BEGINS);
+	for (const char letter : text) {
+		marked += letter == STRING_BEGINS || letter == STRING_ENDS ? '?' : letter;
+	}
+	return marked + STRING_ENDS;
+}
+
+std::string finish_strings(std::string_view text, const std::function<void(std::string &)> &clean) {
+	std::string finished;
+	finished.reserve(text.size());
+	while (true) {
+		const std::size_t begins = text.find(STRING_BEGINS);
+		const std::size_t ends = begins == std::string_view::npos ? begins : text.find(STRING_ENDS, begins);
+		finished += text.substr(0, begins);
+		if (ends == std::string_view::npos) {
+			return finished;
+		}
+		std::string part(text.substr(begins + 1, ends - begins - 1));
+		clean(part);
+		std::size_t shown = 0;
+		for (std::size_t characters = 0; shown < part.size() && characters < SHOWN_CHARACTERS; ++characters) {
+			shown = after_character(part, shown);
+		}
+		finished += '"';
+		add_escaped(finished, std::string_view(part).substr(0, shown));
+		finished += shown < part.size() ? "\"..." : "\"";
+		text.remove_prefix(ends + 1);
+	}
 }
 
 std::size_t NodeLines::kind(const std::string &text) {
