@@ -1,0 +1,79 @@
+// Pins what the remote link asks of the operating system. The regressions each catches: a token that is not random; a
+// session file cut in half, left as a draft or open to others; a path with letters outside ASCII lost; a process id that
+// a later process has, taken for the game.
+#include <doctest/doctest.h>
+
+#include <string>
+
+#include "modules/remote/platform/system.h"
+#include "remote_support.h"
+
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+using namespace gubbins::remote;
+
+TEST_CASE("random bytes differ each time and fill the whole token") {
+	TokenBytes first{};
+	TokenBytes second{};
+	TokenBytes all{};
+	REQUIRE(random_bytes(first));
+	REQUIRE(random_bytes(second));
+	CHECK(first != second);
+	// A byte that is never filled stays 0 through every round.
+	for (int round = 0; round < 32; ++round) {
+		REQUIRE(random_bytes(first));
+		for (std::size_t index = 0; index < all.size(); ++index) {
+			all[index] = static_cast<unsigned char>(all[index] | first[index]);
+		}
+	}
+	for (const unsigned char byte : all) {
+		CHECK(byte != 0);
+	}
+}
+
+TEST_CASE("a private file is written whole, replaced whole, and read back") {
+	const std::string folder = private_subfolder(test_folder(), test_name() + "-\xC3\xA9");
+	REQUIRE_FALSE(folder.empty());
+	const std::string path = folder + "/file.json";
+	REQUIRE(write_private_file(path, "a longer first text"));
+	REQUIRE(write_private_file(path, "second\n"));
+	CHECK(read_file(path, 100) == "second\n");
+	CHECK(read_file(path, 7) == "second\n");
+	CHECK_FALSE(read_file(path, 6).has_value());
+	CHECK_FALSE(read_file(folder + "/none", 100).has_value());
+	CHECK_FALSE(write_private_file(folder + "/none/file.json", "x"));
+#ifndef _WIN32
+	struct stat info {};
+	REQUIRE(stat(path.c_str(), &info) == 0);
+	CHECK((info.st_mode & 0777) == 0600);
+	REQUIRE(chmod(folder.c_str(), 0750) == 0);
+	CHECK(private_subfolder(test_folder(), folder.substr(folder.rfind('/') + 1)).empty());
+#endif
+}
+
+TEST_CASE("the start of a process is a fixed number, and a process that is gone has none") {
+	const auto own = process_start(own_process_id());
+	REQUIRE(own.has_value());
+	CHECK(*own != 0);
+	CHECK(process_start(own_process_id()) == own);
+	CHECK_FALSE(process_start(0x7FFFFFFC).has_value());
+#ifndef _WIN32
+	const pid_t child = fork();
+	if (child == 0) {
+		pause();
+		_exit(0);
+	}
+	CHECK(process_start(child).has_value());
+	kill(child, SIGKILL);
+	siginfo_t gone{};
+	REQUIRE(waitid(P_PID, static_cast<id_t>(child), &gone, WEXITED | WNOWAIT) == 0);
+	// Ended, and not collected yet by its parent.
+	CHECK_FALSE(process_start(child).has_value());
+	waitpid(child, nullptr, 0);
+#endif
+}

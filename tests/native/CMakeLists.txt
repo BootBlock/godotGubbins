@@ -10,6 +10,7 @@ add_executable(
     advisor_scene.h
     core_rewrite_rules.h
     main.cpp
+    remote_support.h
     scripted_metrics.h
     test_adapter_kind.cpp
     test_bands.cpp
@@ -61,6 +62,8 @@ add_executable(
     test_redactor.cpp
     test_refresh_spread.cpp
     test_remote_message.cpp
+    test_remote_socket.cpp
+    test_remote_system.cpp
     test_remote_token.cpp
     test_rolling_stats.cpp
     test_rule_engine.cpp

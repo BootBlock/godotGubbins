@@ -223,17 +223,34 @@ target_link_libraries(gubbins_benchmark_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_benchmark_logic LIBRARY)
 godot_native_warnings(gubbins_benchmark_logic)
 
-# The remote module's logic that needs no engine (the message form of the link and the session's token): a static library
-# of its own, for the game's end of the link, the pitwall program's end and the native tests, so all three run the same
-# code.
+# The remote module's link, which needs no engine (its message form, token, carrier, session file and desk): a static
+# library of its own, over the core's (the redactor), for the game's end of the link, the pitwall program's end and the
+# native tests, so all three run the same code. Its carrier and what it asks of the system are one pair of files a
+# platform.
+if(WIN32)
+    set(GUBBINS_REMOTE_PLATFORM src/modules/remote/platform/local_socket_windows.cpp
+        src/modules/remote/platform/system_windows.cpp src/modules/remote/platform/windows_text.h)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GUBBINS_REMOTE_PLATFORM src/modules/remote/platform/local_socket_linux.cpp
+        src/modules/remote/platform/system_linux.cpp)
+else()
+    set(GUBBINS_REMOTE_PLATFORM src/modules/remote/platform/unsupported.cpp)
+endif()
 add_library(
     gubbins_remote_logic STATIC
     src/modules/remote/logic/message.cpp
     src/modules/remote/logic/message.h
     src/modules/remote/logic/token.cpp
     src/modules/remote/logic/token.h
+    src/modules/remote/platform/local_socket.h
+    src/modules/remote/platform/system.h
+    ${GUBBINS_REMOTE_PLATFORM}
 )
 target_include_directories(gubbins_remote_logic PUBLIC src)
+target_link_libraries(gubbins_remote_logic PUBLIC gubbins_logic Threads::Threads)
+if(WIN32)
+    target_link_libraries(gubbins_remote_logic PRIVATE bcrypt advapi32)
+endif()
 godot_native_cxx(gubbins_remote_logic LIBRARY)
 godot_native_warnings(gubbins_remote_logic)
 
