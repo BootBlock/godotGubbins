@@ -90,6 +90,10 @@ TEST_CASE("a crash is one error with what the engine wrote of it") {
 	CHECK(entries[0].text == "handle_crash: Program crashed with signal 11");
 	CHECK(entries[0].stack.find("[1] /lib/libc.so.6") != std::string::npos);
 	CHECK(entries[0].stack.find("after") == std::string::npos);
+	// Windows writes no line of its own after the end.
+	const auto ends = entries_of("CrashHandlerException: Program crashed\n[0] main\n-- END OF C++ BACKTRACE --\nafter\n");
+	REQUIRE(ends.size() == 2);
+	CHECK(ends[1].text == "after");
 	CHECK(entries_of("CrashHandlerException: Program crashed", LogFilter()).size() == 1);
 }
 

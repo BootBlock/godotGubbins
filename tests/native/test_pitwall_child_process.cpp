@@ -92,7 +92,7 @@ int gubbins::pitwall::run_as_child() {
 
 TEST_CASE("a program gets its arguments, its variable and its folder, and its output goes to the end of the file") {
 	const Folder folder;
-	const std::vector<std::string> arguments = { "plain", "", "two words", "a\"quote", "slash\\", "two words\\", "\\\"", "\xC3\x89t\xC3\xA9", "%PATH%", "$HOME" };
+	const std::vector<std::string> arguments = { "plain", "", "two words", "a\"quote", "slash\\", "two words\\", "\\\"", "a\\\"b c", "\xC3\x89t\xC3\xA9", "%PATH%", "$HOME" };
 	ChildProcess::Start start = start_of(folder, "print", arguments);
 	start.environment = { { VARIABLE, "\xC3\xA9 = 1" } };
 	REQUIRE(write_private_file(start.output, "before\n"));

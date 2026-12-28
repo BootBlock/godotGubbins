@@ -24,8 +24,7 @@ using Clock = std::chrono::steady_clock;
 constexpr std::int64_t MOST_WAIT_MS = 50'000;
 /// How often a game is asked for new entries. Its main thread takes no part in that.
 constexpr std::int64_t LOG_LOOK_MS = 200;
-/// How long a game may take to quit, and how often that is looked at.
-constexpr std::int64_t QUIT_MS = 5'000;
+/// How often a game that quits is looked at.
 constexpr std::int64_t QUIT_LOOK_MS = 20;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
@@ -77,6 +76,7 @@ Tools::Tools(Options options) :
 		finder_(std::move(options.project), options.folder),
 		client_(client_name()),
 		started_(finder_, options.folder, client_, std::move(options.engine)),
+		quit_ms_(options.quit_ms),
 		names_(machine_redaction_inputs()) {}
 
 ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, const Interest &interest) {
@@ -267,7 +267,7 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	if (!was_asked && own == nullptr) {
 		return refusal_of(asked);
 	}
-	const Clock::time_point quits_by = Clock::now() + std::chrono::milliseconds(was_asked ? QUIT_MS : 0);
+	const Clock::time_point quits_by = Clock::now() + std::chrono::milliseconds(was_asked ? quit_ms_ : 0);
 	while (remote::still_runs(*session) && Clock::now() < quits_by && interest.sleep(QUIT_LOOK_MS)) {
 	}
 	std::string how = "ended";
@@ -281,7 +281,7 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	std::string text = session->id + ": " + how;
 	if (own != nullptr) {
 		// The program that started the game ends just after it.
-		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(QUIT_MS);
+		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
 		while (!own->process->has_ended() && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
 		}
 		if (!own->process->has_ended()) {
@@ -358,7 +358,7 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 			return refusal_of(state);
 		}
 		// It ended meanwhile. The last of its log may come just after its link closed.
-		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(QUIT_MS);
+		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
 		while (remote::still_runs(*session) && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
 		}
 		session->ended = now_s();

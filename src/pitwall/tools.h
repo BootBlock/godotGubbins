@@ -28,6 +28,8 @@ public:
 		std::string folder;
 		/// Godot, or a command that starts it (`StartedGames`).
 		std::vector<std::string> engine;
+		/// How long a game may take to quit. Only a test gives another time.
+		std::int64_t quit_ms = 5'000;
 	};
 	explicit Tools(Options options);
 
@@ -83,6 +85,7 @@ private:
 	std::string client_;
 	StartedGames started_;
 	Pages pages_;
+	std::int64_t quit_ms_;
 	/// The names of the person and the machine. The folders are each game's own.
 	logic::RedactionInputs names_;
 };

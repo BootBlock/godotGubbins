@@ -11,6 +11,8 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "child_program.h"
 #include "modules/remote/logic/desk.h"
@@ -39,7 +41,7 @@ struct World {
 		std::filesystem::remove_all(path_of(path), ignored);
 	}
 	Tools::Options options(std::vector<std::string> engine = {}) const {
-		return { find_project(path + "/game").value(), path, std::move(engine) };
+		return { find_project(path + "/game").value(), path, std::move(engine), 5'000 };
 	}
 	const std::string path = private_subfolder(test_folder(), test_name());
 };
@@ -192,11 +194,11 @@ TEST_CASE("the log of an ended game is read from its file, without what is priva
 TEST_CASE("a game that this program did not start is only asked to stop") {
 	const World world;
 	FakeGame game(world, "main-0001");
-	Tools tools(world.options());
-	Interest gone;
-	gone.end();
+	Tools::Options options = world.options();
+	options.quit_ms = 50;
+	Tools tools(std::move(options));
 	// The fake game is this process, so an end by force would end the tests.
-	const ToolAnswer answer = run(tools, "session", R"({"action":"stop"})", gone);
+	const ToolAnswer answer = run(tools, "session", R"({"action":"stop"})");
 	CHECK(game.stops == 1);
 	CHECK(answer.is_error);
 	CHECK(has(answer.text, "still runs"));

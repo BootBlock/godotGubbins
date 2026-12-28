@@ -65,7 +65,11 @@ int main() {
 #endif
 	std::ios::sync_with_stdio(false);
 
-	Tools tools({ std::move(*project), folder, options->engine });
+	Tools::Options tool_options;
+	tool_options.project = std::move(*project);
+	tool_options.folder = folder;
+	tool_options.engine = options->engine;
+	Tools tools(std::move(tool_options));
 	McpServer::Options server_options;
 	server_options.version = GUBBINS_VERSION;
 	server_options.instructions = INSTRUCTIONS;
