@@ -85,7 +85,7 @@ TEST_CASE("the sessions of a folder are listed, the newest first, and no other f
 	REQUIRE(write_session(folder.path, own_session("new-0002")));
 	// A copy under another name, so its id names the other file.
 	REQUIRE(write_private_file(folder.path + "/copy.json", session_text(old_one)));
-	REQUIRE(write_private_file(folder.path + "/draft.tmp", session_text(old_one)));
+	REQUIRE(write_private_file(folder.path + "/old-0001.txt", session_text(old_one)));
 	REQUIRE(write_private_file(folder.path + "/broken.json", "{"));
 	const auto sessions = list_sessions(folder.path);
 	REQUIRE(sessions.size() == 2);

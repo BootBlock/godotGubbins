@@ -1,0 +1,118 @@
+#include "modules/remote/logic/log_ring.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace gubbins::remote {
+
+namespace {
+
+std::size_t size_of(const LogEntry &entry) {
+	return sizeof(LogEntry) + entry.text.size() + entry.stack.size();
+}
+
+/// Cuts `text` to `most` bytes, never inside a character.
+void cut(std::string &text, std::size_t most) {
+	if (text.size() <= most) {
+		return;
+	}
+	const std::size_t whole = text.size();
+	std::size_t end = most;
+	while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
+		--end;
+	}
+	text.resize(end);
+	text += "... (cut, " + std::to_string(whole) + " bytes in all)";
+}
+
+} // namespace
+
+const char *log_kind_name(LogKind kind) {
+	switch (kind) {
+		case LogKind::OUTPUT:
+			return "output";
+		case LogKind::WARNING:
+			return "warning";
+		case LogKind::ENGINE_ERROR:
+			return "error";
+		case LogKind::SCRIPT_ERROR:
+			return "script error";
+		case LogKind::SHADER_ERROR:
+			return "shader error";
+	}
+	return "";
+}
+
+void LogRing::add(LogEntry entry) {
+	cut(entry.text, MOST_TEXT);
+	cut(entry.stack, MOST_TEXT);
+	const std::lock_guard lock(mutex_);
+	entry.first = entry.last = ++last_number_;
+	if (entry.kind == LogKind::WARNING) {
+		++counts_.warnings;
+	} else if (entry.kind != LogKind::OUTPUT) {
+		++counts_.errors;
+	}
+	if (!entries_.empty() && entries_.back().is_same(entry)) {
+		entries_.back().last = last_number_;
+		return;
+	}
+	bytes_ += size_of(entry);
+	entries_.push_back(std::move(entry));
+	while (entries_.size() > MOST_ENTRIES || bytes_ > MOST_BYTES) {
+		bytes_ -= size_of(entries_.front());
+		entries_.pop_front();
+	}
+}
+
+LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, bool problems_only) const {
+	const std::lock_guard lock(mutex_);
+	LogPage page;
+	page.next = std::max(after, last_number_);
+	const std::int64_t oldest = entries_.empty() ? last_number_ + 1 : entries_.front().first;
+	page.lost = std::max<std::int64_t>(0, oldest - std::max<std::int64_t>(after, 0) - 1);
+	std::size_t bytes = 0;
+	const auto from = std::partition_point(
+			entries_.begin(), entries_.end(), [after](const LogEntry &entry) { return entry.last <= after; });
+	for (auto entry = from; entry != entries_.end(); ++entry) {
+		if (problems_only && entry->kind == LogKind::OUTPUT) {
+			continue;
+		}
+		const std::size_t size = entry->text.size() + entry->stack.size();
+		if (!page.entries.empty() && bytes + size > most_bytes) {
+			page.has_more = true;
+			page.next = page.entries.back().last;
+			break;
+		}
+		bytes += size;
+		page.entries.push_back(*entry);
+	}
+	return page;
+}
+
+LogRing::Counts LogRing::counts() const {
+	const std::lock_guard lock(mutex_);
+	return counts_;
+}
+
+bool LogRing::ends_with_main_script_error() const {
+	const std::lock_guard lock(mutex_);
+	return !entries_.empty() && entries_.back().kind == LogKind::SCRIPT_ERROR && entries_.back().on_main_thread;
+}
+
+std::string log_text(const LogEntry &entry) {
+	std::string text = "#" + std::to_string(entry.last) + " " + log_kind_name(entry.kind);
+	if (entry.count() > 1) {
+		text += " (" + std::to_string(entry.count()) + " times)";
+	}
+	if (!entry.on_main_thread) {
+		text += " (other thread)";
+	}
+	text += ": " + entry.text;
+	if (!entry.stack.empty()) {
+		text += "\n" + entry.stack;
+	}
+	return text;
+}
+
+} // namespace gubbins::remote

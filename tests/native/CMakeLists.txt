@@ -62,6 +62,7 @@ add_executable(
     test_redactor.cpp
     test_refresh_spread.cpp
     test_remote_desk.cpp
+    test_remote_log_ring.cpp
     test_remote_message.cpp
     test_remote_session_file.cpp
     test_remote_socket.cpp
@@ -104,3 +105,9 @@ godot_native_cxx(gubbins_native_tests)
 godot_native_warnings(gubbins_native_tests)
 
 add_test(NAME gubbins_native_tests COMMAND gubbins_native_tests --no-intro --duration=false)
+
+# A client of the link to a running game, for tools/remote_check.py.
+add_executable(gubbins_remote_probe remote_probe.cpp)
+target_link_libraries(gubbins_remote_probe PRIVATE gubbins_remote_logic)
+godot_native_cxx(gubbins_remote_probe)
+godot_native_warnings(gubbins_remote_probe)

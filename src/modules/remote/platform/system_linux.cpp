@@ -63,7 +63,10 @@ bool random_bytes(TokenBytes &bytes) {
 std::string private_folder() {
 	const char *runtime = std::getenv("XDG_RUNTIME_DIR");
 	if (runtime != nullptr && runtime[0] == '/') {
-		return made(std::string(runtime) + "/godotGubbins");
+		// A container may name a folder that is not there.
+		if (std::string folder = made(std::string(runtime) + "/godotGubbins"); !folder.empty()) {
+			return folder;
+		}
 	}
 	return made("/tmp/godotGubbins-" + std::to_string(geteuid()));
 }

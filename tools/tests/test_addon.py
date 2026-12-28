@@ -1,5 +1,5 @@
 """Tests of the addon tools: the libraries named by the .gdextension, and the package's refusal
-to ship without every one of them."""
+to ship without every one of them, or with the link for agents in a release library."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import addon  # noqa: E402
+import package  # noqa: E402
 
 V1_TAGS = {"windows.debug.x86_64", "windows.release.x86_64", "linux.debug.x86_64", "linux.release.x86_64"}
 
@@ -62,14 +63,16 @@ class StageTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
-    def run_package(self, libraries: list[str]) -> tuple[int, Path]:
+    def run_package(self, libraries: list[str], linked: str = "template_debug") -> tuple[int, Path]:
+        """Packages libraries of which those with `linked` in their name have the link's names."""
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         folder = Path(temporary.name)
         built = folder / "bin"
         built.mkdir()
         for name in libraries:
-            (built / name).write_bytes(name.encode("utf-8"))
+            link = b" ".join(package.LINK_NAMES) if linked in name else b""
+            (built / name).write_bytes(name.encode("utf-8") + link)
         out = folder / "out" / "gubbins.zip"
         result = subprocess.run([sys.executable, str(TOOLS / "package.py"), "--bin", str(built), "--out", str(out)],
                                 capture_output=True)
@@ -102,6 +105,18 @@ class PackageTests(unittest.TestCase):
     def test_package_refuses_a_missing_library(self) -> None:
         names = [path.name for path in addon.library_files().values()][1:]
         code, out = self.run_package(names)
+        self.assertEqual(code, 1)
+        self.assertFalse(out.exists())
+
+    def test_package_refuses_a_release_library_with_the_link(self) -> None:
+        names = [path.name for path in addon.library_files().values()]
+        code, out = self.run_package(names, linked="template_")
+        self.assertEqual(code, 1)
+        self.assertFalse(out.exists())
+
+    def test_package_refuses_when_the_links_names_are_in_no_library(self) -> None:
+        names = [path.name for path in addon.library_files().values()]
+        code, out = self.run_package(names, linked="nothing")
         self.assertEqual(code, 1)
         self.assertFalse(out.exists())
 

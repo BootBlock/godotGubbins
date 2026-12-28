@@ -248,6 +248,8 @@ add_library(
     src/modules/remote/logic/desk.cpp
     src/modules/remote/logic/desk.h
     src/modules/remote/logic/json.h
+    src/modules/remote/logic/log_ring.cpp
+    src/modules/remote/logic/log_ring.h
     src/modules/remote/logic/message.cpp
     src/modules/remote/logic/message.h
     src/modules/remote/logic/session_file.cpp
@@ -427,6 +429,8 @@ gubbins_module(
         src/core/gpu_pass_track.h
         src/core/host_tooltip.h
         src/core/load_resource.h
+        src/core/log_listener.cpp
+        src/core/log_listener.h
         src/core/machine_names.cpp
         src/core/machine_names.h
         src/core/module_definition.h
@@ -654,6 +658,23 @@ gubbins_module(
         src/modules/benchmark/gubbins_benchmark_report.h
         src/modules/benchmark/gubbins_benchmark_run.cpp
         src/modules/benchmark/gubbins_benchmark_run.h
+)
+# The link opens only in a development build: a game that players have cannot be read or changed through it.
+gubbins_module(
+    remote
+    DEBUG_ONLY
+    DEPENDS core
+    LIBRARIES gubbins_remote_logic
+    SOURCES
+        src/modules/remote/gubbins_remote.cpp
+        src/modules/remote/gubbins_remote.h
+        src/modules/remote/log_keeper.cpp
+        src/modules/remote/log_keeper.h
+        src/modules/remote/remote_calls.cpp
+        src/modules/remote/remote_calls.h
+        src/modules/remote/remote_link.cpp
+        src/modules/remote/remote_link.h
+        src/modules/remote/remote_module.cpp
 )
 gubbins_module(
     xr

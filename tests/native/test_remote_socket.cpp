@@ -77,6 +77,11 @@ private:
 	std::thread thread_;
 };
 
+/// The milliseconds since `then`.
+std::int64_t since(std::chrono::steady_clock::time_point then) {
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - then).count();
+}
+
 /// Reads until `size` bytes are there or the connection ends.
 std::string read_bytes(LocalClient &client, std::size_t size) {
 	std::string got;
@@ -166,19 +171,27 @@ TEST_CASE("the last bytes before a close arrive, and then the end") {
 	EchoServer server;
 	const std::unique_ptr<LocalClient> client = LocalClient::connect(server.address, HUNG_MS);
 	REQUIRE(client != nullptr);
+	const auto began = std::chrono::steady_clock::now();
 	REQUIRE(client->send("close", HUNG_MS));
+	// A slow reader: the bytes wait for it.
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	CHECK(read_bytes(*client, 3) == "bye");
 	std::string more;
 	CHECK(client->receive(more, HUNG_MS) == LocalClient::Received::CLOSED);
 	CHECK(comes_true([&] { return server.open == 0; }));
+	CHECK(since(began) < LocalSocket::STALLED_MS);
 }
 
 TEST_CASE("a reader that leaves too much waiting is let go") {
 	EchoServer server;
 	const std::unique_ptr<LocalClient> client = LocalClient::connect(server.address, HUNG_MS);
 	REQUIRE(client != nullptr);
+	REQUIRE(comes_true([&] { return server.open == 1; }));
+	const auto began = std::chrono::steady_clock::now();
 	REQUIRE(client->send("flood", HUNG_MS));
 	CHECK(comes_true([&] { return server.open == 0; }));
+	// For the bytes, and long before its time.
+	CHECK(since(began) < LocalSocket::STALLED_MS);
 }
 
 TEST_CASE("a reader that takes nothing for too long is let go") {
@@ -202,9 +215,7 @@ TEST_CASE("a reader that takes nothing for too long is let go") {
 	const std::unique_ptr<LocalClient> client = LocalClient::connect(address, HUNG_MS);
 	REQUIRE(client != nullptr);
 	const auto began = std::chrono::steady_clock::now();
-	const auto passed = [&] {
-		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
-	};
+	const auto passed = [&] { return since(began); };
 	while (!slow.open && passed() < HUNG_MS) {
 		slow.socket->wait(HUNG_MS, slow);
 	}

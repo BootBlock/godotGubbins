@@ -3,7 +3,6 @@
 #include <string>
 
 #include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/script_backtrace.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
@@ -13,9 +12,6 @@
 namespace gubbins {
 
 namespace {
-
-/// Whether this thread is reading a place: what that prints is not the game's.
-thread_local bool reading_place = false;
 
 /// The innermost place of the scripts that run on this thread ("res://enemy.gd:41"), or empty where none does.
 std::string running_place() {
@@ -32,52 +28,39 @@ std::string running_place() {
 
 } // namespace
 
-godot::Ref<LogMeter> LogMeter::shared_;
 std::int64_t LogMeter::holders_ = 0;
 
+LogMeter &LogMeter::shared() {
+	static LogMeter meter;
+	return meter;
+}
+
 void LogMeter::acquire() {
-	if (shared_.is_null()) {
-		shared_.instantiate();
-		godot::OS::get_singleton()->add_logger(shared_);
-	}
 	if (holders_++ == 0) {
-		shared_->tally_.clear();
-		shared_->held_.store(true, std::memory_order_release);
+		shared().tally_.clear();
+		LogListener::add(shared());
 	}
 }
 
 void LogMeter::release() {
 	if (holders_ > 0 && --holders_ == 0) {
-		shared_->held_.store(false, std::memory_order_release);
+		LogListener::remove(shared());
 	}
 }
 
 const diagnose::LogTally *LogMeter::tally() {
-	return holders_ > 0 ? &shared_->tally_ : nullptr;
+	return holders_ > 0 ? &shared().tally_ : nullptr;
 }
 
-void LogMeter::shut_down() {
-	if (shared_.is_valid()) {
-		shared_->held_.store(false, std::memory_order_release);
-		godot::OS::get_singleton()->remove_logger(shared_);
-		shared_.unref();
-	}
-	holders_ = 0;
-}
-
-void LogMeter::_log_message(const godot::String & /*message*/, bool error) {
-	if (!held_.load(std::memory_order_acquire) || error || reading_place) {
+void LogMeter::on_message(const godot::String & /*message*/, bool error) {
+	if (error) {
 		return;
 	}
 	const std::uint64_t chosen =
 			tally_.add(static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec()));
-	if (chosen == diagnose::LogTally::NOT_CHOSEN) {
-		return;
+	if (chosen != diagnose::LogTally::NOT_CHOSEN) {
+		tally_.place(chosen, running_place());
 	}
-	reading_place = true;
-	const std::string where = running_place();
-	reading_place = false;
-	tally_.place(chosen, where);
 }
 
 } // namespace gubbins

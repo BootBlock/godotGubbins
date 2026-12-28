@@ -3,6 +3,8 @@
 // a later process has, taken for the game.
 #include <doctest/doctest.h>
 
+#include <filesystem>
+#include <iterator>
 #include <string>
 
 #include "modules/remote/platform/system.h"
@@ -43,6 +45,9 @@ TEST_CASE("a private file is written whole, replaced whole, and read back") {
 	REQUIRE(write_private_file(path, "a longer first text"));
 	REQUIRE(write_private_file(path, "second\n"));
 	CHECK(read_file(path, 100) == "second\n");
+	// No draft stays beside it.
+	const std::filesystem::path written(std::u8string(folder.begin(), folder.end()));
+	CHECK(std::distance(std::filesystem::directory_iterator(written), std::filesystem::directory_iterator()) == 1);
 	CHECK(read_file(path, 7) == "second\n");
 	CHECK_FALSE(read_file(path, 6).has_value());
 	CHECK_FALSE(read_file(folder + "/none", 100).has_value());

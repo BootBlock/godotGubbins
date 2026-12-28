@@ -38,18 +38,23 @@ public:
 				return std::string(reader_.json());
 			}
 			std::string bytes;
-			if (socket_->receive(bytes, HUNG_MS) != LocalClient::Received::BYTES) {
+			const LocalClient::Received received = socket_->receive(bytes, HUNG_MS);
+			if (received != LocalClient::Received::BYTES) {
+				has_ended_ = received == LocalClient::Received::CLOSED;
 				return {};
 			}
 			reader_.add(bytes);
 		}
 	}
+	/// Whether the game ends the connection, with no reply before.
+	bool ends() { return next().empty() && has_ended_; }
 	std::string ask(const std::string &json) { return send(json) ? next() : std::string(); }
 	bool greet() { return ask(R"({"id":1,"call":"hello","token":")" + TOKEN + "\"}").find(R"("ok":true)") != std::string::npos; }
 
 private:
 	std::unique_ptr<LocalClient> socket_;
 	MessageReader reader_{ OPEN_LIMITS };
+	bool has_ended_ = false;
 };
 
 bool has(const std::string &text, const std::string &part) {
@@ -129,7 +134,7 @@ TEST_CASE("nothing is answered without the token, and three wrong ones end the c
 	CHECK(has(client.ask(R"({"id":4,"call":"echo"})"), R"("id":4,"ok":false,"code":"not_allowed")"));
 	CHECK(has(client.ask(R"({"id":5,"call":"hello","token":""})"), "not_allowed"));
 	CHECK(has(client.ask(R"({"id":6,"call":"hello","token":"aaaa"})"), "not_allowed"));
-	CHECK(client.next().empty());
+	CHECK(client.ends());
 	// The game goes on for the one who has it.
 	Client known(game.address);
 	CHECK(has(known.ask(R"({"id":1,"call":"hello","token":")" + TOKEN + "\"}"), R"("fields":{"session":"harbour-4f2a"})"));
@@ -143,7 +148,7 @@ TEST_CASE("a client that gives no token is let go, and one that gave it stays") 
 	Client known(game.address);
 	REQUIRE(known.greet());
 	CHECK(has(silent.next(), "not_allowed"));
-	CHECK(silent.next().empty());
+	CHECK(silent.ends());
 	CHECK(has(known.ask(R"({"id":2,"call":"echo"})"), R"("ok":true)"));
 }
 
@@ -151,7 +156,15 @@ TEST_CASE("a stranger may not send more than a token") {
 	Game game;
 	Client client(game.address);
 	CHECK(has(client.ask(R"({"call":"hello","token":")" + std::string(2000, 'a') + "\"}"), "too_long"));
-	CHECK(client.next().empty());
+	CHECK(client.ends());
+}
+
+TEST_CASE("a client with the token may send more than a token") {
+	Game game;
+	Client client(game.address);
+	REQUIRE(client.greet());
+	const std::string text(LOCKED_LIMITS.json_bytes * 10, 'x');
+	CHECK(has(client.ask(R"({"id":2,"call":"echo","arguments":{"text":")" + text + "\"}}"), text));
 }
 
 TEST_CASE("a request that is wrong gets its reason, and the next one its answer") {
@@ -231,6 +244,22 @@ TEST_CASE("a request that the main thread does not begin is taken back, and neve
 	CHECK(has(client.next(), R"("id":4,"ok":true)"));
 }
 
+TEST_CASE("a request that waits behind a long one is taken back too, and never happens") {
+	Game game(500);
+	Client client(game.address);
+	REQUIRE(client.greet());
+	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1,"step_ms":1500}})"));
+	REQUIRE(client.send(R"({"id":3,"call":"work","arguments":{"steps":1}})"));
+	REQUIRE(client.send(R"({"id":4,"call":"echo"})"));
+	REQUIRE(has(client.next(), R"("id":4)"));
+	// The main thread takes both, and is in the first when the time of the second is over.
+	game.desk->serve();
+	CHECK(has(client.next(), R"("id":3,"ok":false,"code":"not_answering")"));
+	CHECK(has(client.next(), R"("id":2,"ok":true)"));
+	game.desk->serve();
+	CHECK(game.done == 1);
+}
+
 TEST_CASE("a work that began takes its whole time") {
 	Game game(100);
 	Client client(game.address);
@@ -282,6 +311,6 @@ TEST_CASE("a desk ends at once, with a request that waits and a client that is t
 	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1}})"));
 	REQUIRE(comes_true([&] { return game.asks == 1; }));
 	game.desk.reset();
-	CHECK(client.next().empty());
+	CHECK(client.ends());
 	CHECK(game.done == 0);
 }

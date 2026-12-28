@@ -51,7 +51,11 @@ built module off at run time with the Project Setting `gubbins/modules/<name>/en
 applies it). The sample project's checks prove a switched-off module does nothing: write
 `[gubbins]` and `modules/<name>/enabled=false` to `project/override.cfg`, run the checks with
 `-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off`, `--capture-off`,
-`--counters-off`, `--gpu-passes-off`, `--benchmark-off`, `--xr-off` or `--advisor-off`), then delete the file.
+`--counters-off`, `--gpu-passes-off`, `--benchmark-off`, `--xr-off`, `--remote-off` or `--advisor-off`), then delete the file.
+
+The remote module (the link for a coding agent) is never in a `template_release` library, and the
+package tool refuses one that has it. To check an open link, stage and import the sample project, then run
+`python tools/remote_check.py --godot <editor binary> --probe <build folder>/tests/native/gubbins_remote_probe`.
 
 XR (`-DGUBBINS_MODULE_XR=OFF` to leave it out) needs the `extern/openxr-sdk` submodule, for its
 headers alone. To check a project that measures a headset where none is, write `[gubbins]`,

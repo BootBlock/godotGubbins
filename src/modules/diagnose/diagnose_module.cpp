@@ -14,7 +14,6 @@
 #include "modules/diagnose/gubbins_verify_source.h"
 #include "modules/diagnose/hook_scan.h"
 #include "modules/diagnose/log_figures.h"
-#include "modules/diagnose/log_meter.h"
 #include "modules/diagnose/rule_packs.h"
 
 namespace {
@@ -22,7 +21,6 @@ namespace {
 constexpr std::array<std::string_view, 1> DIAGNOSE_NEEDS{ "core" };
 
 void register_diagnose_classes() {
-	GDREGISTER_INTERNAL_CLASS(gubbins::LogMeter);
 	GDREGISTER_INTERNAL_CLASS(gubbins::HookScan);
 	GDREGISTER_CLASS(gubbins::GubbinsBoundBy);
 	GDREGISTER_CLASS(gubbins::GubbinsRule);
@@ -42,7 +40,6 @@ void start_diagnose() {
 void unload_diagnose() {
 	gubbins::unregister_figure_family(gubbins::log_family());
 	gubbins::unregister_figure_family(gubbins::bound_by_family());
-	gubbins::LogMeter::shut_down();
 	gubbins::HookScan::shut_down();
 	gubbins::GubbinsVerifySource::install(godot::Ref<gubbins::GubbinsVerifySource>());
 }

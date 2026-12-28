@@ -97,6 +97,15 @@ jobs:
             build/addons/gubbins/bin/*.dll
             build/addons/gubbins/bin/*.so
           if-no-files-found: error
+      - name: Upload the client of the link
+        if: matrix.publish && matrix.target == 'template_debug'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remote-probe-${{ matrix.platform }}
+          path: |
+            build/tests/native/gubbins_remote_probe
+            build/tests/native/gubbins_remote_probe.exe
+          if-no-files-found: error
       - name: Configure the calibration pairs
         run: >
           cmake -S project/calibration/native -B build-calibration -G Ninja
@@ -160,6 +169,18 @@ jobs:
         run: |
           python tools/trace_check.py "$RUNNER_TEMP/capture.trace.json"
           python tools/trace_check.py "$RUNNER_TEMP/hitch.trace.json"
+      - name: Download the client of the link
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remote-probe-${{ matrix.platform }}
+          path: ${{ runner.temp }}/probe
+      - name: Check the link for agents
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          probe="$(echo "$RUNNER_TEMP"/probe/gubbins_remote_probe*)"
+          chmod +x "$probe"
+          python tools/remote_check.py --godot "$GODOT_BIN" --probe "$probe"
       - name: Run the bench scene briefly
         shell: bash
         timeout-minutes: 5
@@ -202,6 +223,7 @@ jobs:
           - counters-off
           - gpu-passes-off
           - benchmark-off
+          - remote-off
           - xr-off
           - xr-on
           - advisor-off
@@ -234,6 +256,9 @@ jobs:
       - name: Run the checks
         shell: bash
         timeout-minutes: 8
+        env:
+          # The environment asks for a link, which the module must not open while it is switched off.
+          GUBBINS_PITWALL: ${{ matrix.mode == 'remote-off' && '1' || '' }}
         # No runner has an OpenXR runtime, so the engine does not look for one.
         run: '"$GODOT_BIN" --headless --xr-mode off --path project --script res://tests/run_tests.gd -- "--$MODE"'
 

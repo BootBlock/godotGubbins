@@ -16,11 +16,13 @@
 #include "core/gubbins_sampler.h"
 #include "core/gubbins_source.h"
 #include "core/gubbins_ui_theme.h"
+#include "core/log_listener.h"
 #include "core/module_definition.h"
 
 namespace {
 
 void register_core_classes() {
+	GDREGISTER_INTERNAL_CLASS(gubbins::LogListener);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsInfo);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsModules);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsChildEngine);
@@ -44,6 +46,7 @@ void unload_core() {
 	gubbins::GubbinsProbes::free_shared();
 	gubbins::GubbinsHost::free_installed();
 	gubbins::GubbinsMachineMemory::shut_down();
+	gubbins::LogListener::shut_down();
 }
 
 } // namespace

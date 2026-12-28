@@ -1,0 +1,132 @@
+// Pins the log of the link. The regressions each catches: a message lost or given twice between two reads; a repeat that
+// fills the log; a ring that grows without limit; a text cut inside a character; output that hides the problems; a
+// script error of a worker thread taken for a stop of the game.
+#include <doctest/doctest.h>
+
+#include <string>
+
+#include "modules/remote/logic/log_ring.h"
+
+using namespace gubbins::remote;
+
+namespace {
+
+LogEntry entry_of(const std::string &text, LogKind kind = LogKind::OUTPUT) {
+	LogEntry entry;
+	entry.text = text;
+	entry.kind = kind;
+	return entry;
+}
+
+constexpr std::size_t ALL = 1'000'000;
+
+} // namespace
+
+TEST_CASE("pages of a log give each message once, in order") {
+	LogRing ring;
+	for (int index = 1; index <= 10; ++index) {
+		ring.add(entry_of("message " + std::to_string(index)));
+	}
+	std::string all;
+	std::int64_t after = 0;
+	int pages = 0;
+	for (bool more = true; more; ++pages) {
+		const LogPage page = ring.read(after, 25, false);
+		REQUIRE_FALSE(page.entries.empty());
+		for (const LogEntry &entry : page.entries) {
+			all += entry.text.substr(8) + " ";
+		}
+		CHECK(page.lost == 0);
+		after = page.next;
+		more = page.has_more;
+	}
+	CHECK(all == "1 2 3 4 5 6 7 8 9 10 ");
+	CHECK(pages == 5);
+	CHECK(ring.read(after, ALL, false).entries.empty());
+	ring.add(entry_of("new"));
+	const LogPage page = ring.read(after, ALL, false);
+	REQUIRE(page.entries.size() == 1);
+	CHECK(page.entries[0].text == "new");
+	CHECK(page.next == 11);
+}
+
+TEST_CASE("the same message in a row is one entry with its count, and comes again when it is printed again") {
+	LogRing ring;
+	for (int index = 0; index < 5; ++index) {
+		ring.add(entry_of("again", LogKind::WARNING));
+	}
+	ring.add(entry_of("again"));
+	LogPage page = ring.read(0, ALL, false);
+	REQUIRE(page.entries.size() == 2);
+	CHECK(page.entries[0].count() == 5);
+	CHECK(log_text(page.entries[0]) == "#5 warning (5 times): again");
+	CHECK(log_text(page.entries[1]) == "#6 output: again");
+	ring.add(entry_of("again"));
+	page = ring.read(6, ALL, false);
+	REQUIRE(page.entries.size() == 1);
+	CHECK(page.entries[0].last == 7);
+	CHECK(ring.counts().warnings == 5);
+}
+
+TEST_CASE("the ring keeps the last messages, in entries and in bytes, and says how many are lost") {
+	LogRing ring;
+	for (std::size_t index = 0; index < LogRing::MOST_ENTRIES + 10; ++index) {
+		ring.add(entry_of(std::to_string(index)));
+	}
+	LogPage page = ring.read(0, ALL, false);
+	CHECK(page.entries.size() == LogRing::MOST_ENTRIES);
+	CHECK(page.lost == 10);
+	CHECK(page.entries.front().text == "10");
+	CHECK(ring.read(5, ALL, false).lost == 5);
+	CHECK(ring.read(10, ALL, false).lost == 0);
+	for (int index = 0; index < 200; ++index) {
+		ring.add(entry_of(std::to_string(index) + std::string(LogRing::MOST_TEXT - 10, 'x')));
+	}
+	page = ring.read(0, LogRing::MOST_BYTES * 4, false);
+	CHECK(page.entries.size() < 70);
+	CHECK(page.entries.size() > 50);
+}
+
+TEST_CASE("a long text is cut between two characters, and says so") {
+	LogRing ring;
+	std::string text = "ab";
+	while (text.size() < LogRing::MOST_TEXT + 100) {
+		text += "\xE2\x82\xAC";
+	}
+	ring.add(entry_of(text));
+	const std::string kept = ring.read(0, 1, false).entries.at(0).text;
+	const std::size_t end = kept.find("... (cut, ");
+	REQUIRE(end != std::string::npos);
+	CHECK((end - 2) % 3 == 0);
+	CHECK(end > LogRing::MOST_TEXT - 3);
+	CHECK(kept.substr(end) == "... (cut, " + std::to_string(text.size()) + " bytes in all)");
+}
+
+TEST_CASE("problems are read without the output between them, and its numbers are not asked again") {
+	LogRing ring;
+	ring.add(entry_of("a", LogKind::ENGINE_ERROR));
+	ring.add(entry_of("noise"));
+	ring.add(entry_of("b", LogKind::SHADER_ERROR));
+	ring.add(entry_of("more noise"));
+	const LogPage page = ring.read(0, ALL, true);
+	REQUIRE(page.entries.size() == 2);
+	CHECK(page.entries[1].text == "b");
+	CHECK(page.next == 4);
+	CHECK(ring.counts().errors == 2);
+}
+
+TEST_CASE("only a last script error of the main thread can have stopped the game") {
+	LogRing ring;
+	CHECK_FALSE(ring.ends_with_main_script_error());
+	LogEntry error = entry_of("bad", LogKind::SCRIPT_ERROR);
+	error.on_main_thread = false;
+	error.stack = "    f (res://a.gd:4)";
+	ring.add(error);
+	CHECK_FALSE(ring.ends_with_main_script_error());
+	CHECK(log_text(error) == "#0 script error (other thread): bad\n    f (res://a.gd:4)");
+	error.on_main_thread = true;
+	ring.add(error);
+	CHECK(ring.ends_with_main_script_error());
+	ring.add(entry_of("it goes on"));
+	CHECK_FALSE(ring.ends_with_main_script_error());
+}

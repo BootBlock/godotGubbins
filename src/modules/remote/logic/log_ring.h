@@ -1,0 +1,87 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace gubbins::remote {
+
+enum class LogKind : std::uint8_t {
+	OUTPUT,
+	WARNING,
+	ENGINE_ERROR, ///< An error of the engine, of `push_error`, or a line of `printerr`.
+	SCRIPT_ERROR,
+	SHADER_ERROR,
+};
+
+/// The word for `kind` in a text: "output", "warning", "error", "script error" or "shader error".
+const char *log_kind_name(LogKind kind);
+
+/// A message of the game, or the same one several times in a row.
+struct LogEntry {
+	/// The numbers of the first and the last time. Each message of a game has a number, from 1.
+	std::int64_t first = 0;
+	std::int64_t last = 0;
+	LogKind kind = LogKind::OUTPUT;
+	bool on_main_thread = true;
+	std::string text;
+	/// The scripts that ran, the innermost first, or empty.
+	std::string stack;
+
+	std::int64_t count() const { return last - first + 1; }
+	bool is_same(const LogEntry &other) const {
+		return kind == other.kind && on_main_thread == other.on_main_thread && text == other.text && stack == other.stack;
+	}
+};
+
+/// What `LogRing::read` found.
+struct LogPage {
+	std::vector<LogEntry> entries;
+	/// The number to ask from next, so nothing comes twice.
+	std::int64_t next = 0;
+	/// Whether more entries are there after `next`.
+	bool has_more = false;
+	/// How many messages after the number asked are gone, because the ring was full.
+	std::int64_t lost = 0;
+};
+
+/// The last messages of a game, from any thread, so that they can be read while its main thread stands still.
+class LogRing {
+public:
+	static constexpr std::size_t MOST_ENTRIES = 2'000;
+	static constexpr std::size_t MOST_BYTES = std::size_t{ 1 } << 20;
+	/// The most of one text or one stack. The rest is cut, and the text says so.
+	static constexpr std::size_t MOST_TEXT = std::size_t{ 16 } << 10;
+
+	/// Keeps a message, with the next number. `first` and `last` need no value.
+	void add(LogEntry entry);
+
+	/// The entries after the number `after`, the oldest first, up to about `most_bytes` of text but at least one. With
+	/// `problems_only`, no output.
+	LogPage read(std::int64_t after, std::size_t most_bytes, bool problems_only) const;
+
+	/// How many errors of any kind, and how many warnings, came.
+	struct Counts {
+		std::int64_t errors = 0;
+		std::int64_t warnings = 0;
+	};
+	Counts counts() const;
+
+	/// Whether the last message is a script error of the main thread: with a debugger, the game stands still there.
+	bool ends_with_main_script_error() const;
+
+private:
+	mutable std::mutex mutex_;
+	std::deque<LogEntry> entries_;
+	std::size_t bytes_ = 0;
+	std::int64_t last_number_ = 0;
+	Counts counts_;
+};
+
+/// `entry` as a reader sees it: "#12 script error (3 times): text", then its stack.
+std::string log_text(const LogEntry &entry);
+
+} // namespace gubbins::remote
