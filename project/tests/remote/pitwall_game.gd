@@ -1,7 +1,8 @@
 ## A small game for tools/pitwall_check.py, which starts it through the pitwall program. It says who it is, plants an
 ## error, counts its physics frames, and hangs or crashes where its arguments ask for that.
 ## Arguments after --: --hang, --crash, --crowd for 10,000 nodes more, and --colours for a window in four colours, with
-## --hdr and --low-processor.
+## --hdr, --low-processor and --minimise: a window that starts minimised still draws, and one that is minimised later
+## does not.
 class_name PitwallGame
 extends Node
 
@@ -56,7 +57,9 @@ func _show_colours() -> void:
 		add_child(part)
 		if index == 0:
 			_first_colour = part
-	print("window mode %d, drawn by %s with %s" % [DisplayServer.window_get_mode(), RenderingServer.get_video_adapter_name(),
+	if "--minimise" in OS.get_cmdline_user_args():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+	print("window mode %d, draws %s, by %s with %s" % [DisplayServer.window_get_mode(), DisplayServer.window_can_draw(), RenderingServer.get_video_adapter_name(),
 			RenderingServer.get_current_rendering_method()])
 
 

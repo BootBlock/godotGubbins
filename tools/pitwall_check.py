@@ -358,9 +358,10 @@ def colour_faults(file: bytes, first: tuple[int, int, int]) -> list[str]:
 
 
 def check_picture(checks: Checks, options: argparse.Namespace) -> None:
-    cases = (("forward_plus", "safe", ()), ("forward_plus", "safe", ("--hdr", "--low-processor")), ("forward_plus", "separate", ()),
-             ("mobile", "safe", ()), ("mobile", "safe", ("--hdr",)), ("gl_compatibility", "safe", ()),
-             ("gl_compatibility", "safe", ("--hdr", "--low-processor")))
+    cases = (("forward_plus", "safe", ()), ("forward_plus", "safe", ("--hdr", "--low-processor", "--minimise")),
+             ("forward_plus", "separate", ()), ("forward_plus", "separate", ("--minimise",)),
+             ("mobile", "safe", ()), ("mobile", "safe", ("--hdr", "--minimise")), ("gl_compatibility", "safe", ()),
+             ("gl_compatibility", "safe", ("--hdr", "--low-processor", "--minimise")))
     with tempfile.TemporaryDirectory(prefix="pitwall-picture-") as folder:
         copy = argparse.Namespace(**vars(options))
         copy.project = Path(folder) / "project"
@@ -380,8 +381,9 @@ def check_picture(checks: Checks, options: argparse.Namespace) -> None:
 def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | None) -> None:
     game = client.start("--colours", *case.split()[2:], headless=False)
     window = client.output(game, "window ")
-    checks.expect("window mode 1" in window, f"{case}: the window is minimised", window)
-    if "window mode 1" not in window:
+    is_right = "window mode 1, " in window and ("--minimise" not in case or "draws false" in window)
+    checks.expect(is_right, f"{case}: the window is minimised", window)
+    if not is_right:
         client.call("session", action="stop")
         return
     client.output(game, "tick 30")
