@@ -89,7 +89,7 @@ public:
 	/// The requests under way, of all connections together.
 	static constexpr std::size_t MOST_REQUESTS = 16;
 	static constexpr int MOST_WRONG_TOKENS = 3;
-	/// The longest that one `serve` works, but for a step under way.
+	/// The longest that one `serve` works. Only a step that takes longer than those before it can pass it.
 	static constexpr std::int64_t SLICE_USEC = 1'000;
 	/// How long the clients are told of what another one did.
 	static constexpr std::int64_t TOLD_MS = 60'000;

@@ -379,7 +379,9 @@ bool Desk::serve() {
 	Jobs later;
 	const Clock::time_point began = Clock::now();
 	Clock::time_point now = began;
-	while (!serving_.empty() && now - began < std::chrono::microseconds(SLICE_USEC)) {
+	// The next step may take as long as the longest one so far.
+	Clock::duration longest = Clock::duration::zero();
+	while (!serving_.empty() && now - began + longest < std::chrono::microseconds(SLICE_USEC)) {
 		const std::shared_ptr<Job> job = std::move(serving_.front());
 		serving_.pop_front();
 		Job::State waiting = Job::State::WAITING;
@@ -389,6 +391,7 @@ bool Desk::serve() {
 		}
 		const Work::Progress progress = job->work->step();
 		const Clock::time_point after = Clock::now();
+		longest = std::max(longest, after - now);
 		job->main_usec += std::chrono::duration_cast<std::chrono::microseconds>(after - now).count();
 		now = after;
 		if (progress != Work::Progress::DONE) {

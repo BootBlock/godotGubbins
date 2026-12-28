@@ -47,7 +47,9 @@ TEST_CASE("a name that says secret hides its value") {
 }
 
 TEST_CASE("a string of the game passes the redactor before it is cut and escaped") {
-	const logic::Redactor redactor({ .user_names = { "marigold" } });
+	logic::RedactionInputs inputs;
+	inputs.user_names = { "marigold", "Mary Smith" };
+	const logic::Redactor redactor(inputs);
 	const auto finished = [&redactor](const std::string &text, bool is_cut = false) {
 		return finish_strings("a = " + marked_string(text, is_cut) + ", b = " + marked_string("two"), [&redactor](std::string &part) { part = redactor.redact(part).text; });
 	};
@@ -63,6 +65,15 @@ TEST_CASE("a string of the game passes the redactor before it is cut and escaped
 	const std::string path = "~/" + std::string(600, 'p') + "/save.dat ";
 	CHECK(finished(path + "then " + key.substr(0, 20), true) == "a = \"<outside project>\"..., b = \"two\"");
 	CHECK(finished(path + "one of marigo", true).find("marigo") == std::string::npos);
+	CHECK(finished("{\"path\":\"~/" + std::string(747, 'p') + "\",\"id\":\"" + key.substr(1), true).find("123456789") == std::string::npos);
+	for (const char *end : { "Mary Smith the", "Mary Smith", "Mary Smi", "Mary " }) {
+		CHECK_MESSAGE(finished(path + end, true).find("Mary") == std::string::npos, end);
+	}
+	CHECK(finished(std::string(SHOWN_CHARACTERS - 10, '.') + "Mary Smith " + std::string(389, 'x'), true).find("Mary") == std::string::npos);
+	CHECK(finished(std::string(SHOWN_CHARACTERS - 21, '.') + " " + key + std::string(388, '.'), true).find("0123456789") == std::string::npos);
+	// A cut string without a private value shows as much as another one, also with long words.
+	const std::string words = "Error > " + std::string(396, 'x') + " " + std::string(395, 'y');
+	CHECK(finished(words, true).starts_with("a = \"" + words.substr(0, SHOWN_CHARACTERS) + "\"..."));
 	CHECK(finished(std::string(READ_CHARACTERS, 'x'), true).starts_with("a = \"" + std::string(SHOWN_CHARACTERS, 'x') + "\"..."));
 	// A name with any control character hides nothing after it.
 	CHECK(finish_strings("odd\x0E name\nnext", [](std::string &) {}) == "odd\x0E name\nnext");
@@ -71,6 +82,8 @@ TEST_CASE("a string of the game passes the redactor before it is cut and escaped
 	for (std::size_t index = 0; index <= SHOWN_CHARACTERS; ++index) {
 		accents += "\xC3\xA9";
 	}
+	// Where the unsure end begins inside one, that one goes too.
+	CHECK(finished("\xE2\x82\xAC" + std::string(READ_CHARACTERS - SHOWN_CHARACTERS - 1, 'x'), true) == "a = \"\"..., b = \"two\"");
 	CHECK(finished(accents).starts_with("a = \"" + accents.substr(0, 2 * SHOWN_CHARACTERS) + "\"..."));
 }
 

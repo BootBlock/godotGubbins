@@ -29,7 +29,7 @@ namespace gubbins::remote {
 namespace {
 
 /// The nodes that one step of a walk looks at.
-constexpr std::int64_t NODES_A_STEP = 64;
+constexpr std::int64_t NODES_A_STEP = 16;
 /// The most nodes of one answer.
 constexpr std::size_t MOST_LISTED = 50'000;
 constexpr std::int64_t MOST_DEPTH = 1'000;

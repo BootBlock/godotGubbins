@@ -73,12 +73,18 @@ std::int64_t number_after(const std::string &text, const std::string &name) {
 	return at == std::string::npos ? -1 : std::stoll(text.substr(at + name.size()));
 }
 
-/// A work of `steps` steps, each of `step_ms`, that counts what it did.
+/// A work of `steps` steps, each of `step_us`, that counts what it did.
 struct Steps : Work {
-	Steps(std::atomic<int> &counter, std::int64_t steps, std::int64_t each_ms, Progress between_steps = Progress::GOES_ON) :
-			done(counter), left(steps), step_ms(each_ms), between(between_steps) {}
+	Steps(std::atomic<int> &counter, std::int64_t steps, std::int64_t each_us, Progress between_steps = Progress::GOES_ON) :
+			done(counter), left(steps), step_us(each_us), between(between_steps) {}
 	Progress step() override {
-		std::this_thread::sleep_for(std::chrono::milliseconds(step_ms));
+		const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(step_us);
+		if (step_us >= 1'000) {
+			std::this_thread::sleep_until(until);
+		}
+		// A sleep is too long for a short step.
+		while (std::chrono::steady_clock::now() < until) {
+		}
 		++done;
 		return --left == 0 ? Progress::DONE : between;
 	}
@@ -90,7 +96,7 @@ struct Steps : Work {
 	}
 	std::atomic<int> &done;
 	std::int64_t left;
-	std::int64_t step_ms;
+	std::int64_t step_us;
 	Progress between;
 };
 
@@ -126,7 +132,7 @@ struct Game {
 										 refusal = Answer::refusal(code::BAD_VALUE, "No steps.");
 										 return nullptr;
 									 }
-									 return std::make_unique<Steps>(done, *steps, arguments.number("step_ms").value_or(0));
+									 return std::make_unique<Steps>(done, *steps, arguments.number("step_us").value_or(0));
 								 } });
 		options.calls.push_back({ "act", nullptr, [this](const JsonObject &, Answer &) { return std::make_unique<Steps>(done, 1, 0); }, true });
 		options.calls.push_back({ "frames", nullptr, [this](const JsonObject &, Answer &) { return std::make_unique<Steps>(done, 3, 0, Work::Progress::NEXT_FRAME); } });
@@ -240,7 +246,7 @@ TEST_CASE("one turn of the main thread ends in time, and each request gets its t
 	Game game;
 	Client client(game.address);
 	REQUIRE(client.greet());
-	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":50,"step_ms":2}})"));
+	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":50,"step_us":2000}})"));
 	REQUIRE(client.send(R"({"id":3,"call":"work","arguments":{"steps":1}})"));
 	REQUIRE(client.send(R"({"id":4,"call":"echo"})"));
 	REQUIRE(has(client.next(), R"("id":4)"));
@@ -255,6 +261,19 @@ TEST_CASE("one turn of the main thread ends in time, and each request gets its t
 	CHECK(has(reply, R"("id":2,"ok":true)"));
 	// Its own cost: 50 steps of 2 ms or more.
 	CHECK_FALSE(has(reply, R"("main_us":0,)"));
+}
+
+TEST_CASE("a turn does not begin a step that would end past its slice") {
+	Game game;
+	Client client(game.address);
+	REQUIRE(client.greet());
+	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":3,"step_us":600}})"));
+	REQUIRE(client.send(R"({"id":3,"call":"echo"})"));
+	REQUIRE(has(client.next(), R"("id":3)"));
+	for (int turn = 1; turn <= 3; ++turn) {
+		game.desk->serve();
+		CHECK(game.done == turn);
+	}
 }
 
 TEST_CASE("a request that the main thread does not begin is taken back, and never happens") {
@@ -289,7 +308,7 @@ TEST_CASE("a request that waits behind a long one is taken back too, and never h
 	Game game(PATIENT_MS);
 	Client client(game.address);
 	REQUIRE(client.greet());
-	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1,"step_ms":2500}})"));
+	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1,"step_us":2500000}})"));
 	REQUIRE(client.send(R"({"id":3,"call":"work","arguments":{"steps":1}})"));
 	REQUIRE(client.send(R"({"id":4,"call":"echo"})"));
 	REQUIRE(has(client.next(), R"("id":4)"));
@@ -305,7 +324,7 @@ TEST_CASE("a work that began takes its whole time") {
 	Game game(PATIENT_MS);
 	Client client(game.address);
 	REQUIRE(client.greet());
-	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":2,"step_ms":800}})"));
+	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":2,"step_us":800000}})"));
 	REQUIRE(game.serve_until([&] { return game.done == 2; }));
 	CHECK(has(client.next(), R"("id":2,"ok":true)"));
 }
@@ -315,7 +334,7 @@ TEST_CASE("a request whose client left never happens, nor does the rest of one t
 	{
 		Client client(game.address);
 		REQUIRE(client.greet());
-		REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1000,"step_ms":2}})"));
+		REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1000,"step_us":2000}})"));
 		REQUIRE(client.send(R"({"id":3,"call":"work","arguments":{"steps":1}})"));
 		REQUIRE(game.serve_until([&] { return game.done >= 1; }));
 	}

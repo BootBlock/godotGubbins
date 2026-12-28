@@ -250,7 +250,7 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
     game = client.start("--crowd")
     path = "/root/PitwallGame"
     good, text = client.call("inspect", view="tree")
-    checks.expect(good and "\n  PitwallGame (Node) res://tests/remote/pitwall_game.gd, 102 children\n" in text and "Person0_0 " in text
+    checks.expect(good and "\n  PitwallGame (Node) res://tests/remote/pitwall_game.gd, 103 children\n" in text and "Person0_0 " in text
                   and len(text) <= 8000, "the tree starts at the root and stays small", text)
     names: list[str] = []
     good, page = client.call("inspect", view="tree", depth=32, max_chars=40000)
@@ -272,7 +272,7 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
         checks.expect(good and f" {count} node" in text.splitlines()[0], f"a search finds {find}", text.splitlines()[0])
 
     good, text = client.call("inspect", view="node", path="PitwallGame")
-    for part in (f"{path} (Node), 102 children", "Script: res://tests/remote/pitwall_game.gd (PitwallGame)",
+    for part in (f"{path} (Node), 103 children", "Script: res://tests/remote/pitwall_game.gd (PitwallGame)",
                  "Scene: res://tests/remote/pitwall_game.tscn", "api_key = <secret>", "(1000 characters)",
                  "(1000000 values)", '"password": <secret>', '"home": (1.0, 2.0)', f'"self": <Node {path}>', "[1, [2, [... 2 values]]]",
                  f"scored -> <Node {path}>::_on_scored"):
@@ -285,6 +285,8 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
     for properties in ([], ["text"]):
         good, text = client.call("inspect", view="node", path=f"{path}/Entry", properties=properties)
         checks.expect(good and "text = <secret>" in text and "swordfish" not in text, "a hidden entry stays hidden", text)
+    good, text = client.call("inspect", view="node", path=f"{path}/Fleeting")
+    checks.expect(not good and text.startswith("not_found") and "The game freed the node" in text, "a node may end as it is read", text)
     good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Nobody")
     checks.expect(not good and text.startswith("not_found") and f"{path}/Crowd7, with the children Person7_0" in text,
                   "a wrong path names what is near", text)

@@ -20,17 +20,22 @@ constexpr char STRING_BEGINS = '\xFF';
 constexpr char CUT_STRING_BEGINS = '\xFE';
 constexpr char STRING_ENDS = '\xFD';
 constexpr std::string_view BEGINNINGS = "\xFF\xFE";
-/// The words that go from the end of a cut string. A name of a person may have two.
-constexpr int UNSURE_WORDS = 2;
+/// The end of a cut string that is never shown. What was read past the shown part has at least this length.
+constexpr std::size_t UNSURE_BYTES = READ_CHARACTERS - SHOWN_CHARACTERS;
 
 char lower(char letter) {
 	return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
 }
 
+/// Whether a character that began before `at` goes on there.
+bool is_in_character(std::string_view text, std::size_t at) {
+	return at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0) == 0x80;
+}
+
 /// The place after the character at `at`, which may have several bytes.
 std::size_t after_character(std::string_view text, std::size_t at) {
 	++at;
-	while (at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0) == 0x80) {
+	while (is_in_character(text, at)) {
 		++at;
 	}
 	return at;
@@ -60,17 +65,16 @@ const std::vector<std::string> &secret_parts() {
 	return parts;
 }
 
-/// Takes the last words from a cut string: the cut may be in a private value, which the redactor then does not know. A
-/// longer run than the shown part stays, because the redactor knows a private value by less.
+/// Takes the end from a cut string that the redactor has seen: the cut may be in a private value, which it then did not
+/// know. It knows a longer one than the end by less. A private value has no ">", so the text up to the last one stays,
+/// and with it each mark of the redactor.
 void drop_unsure_end(std::string &text) {
-	for (int word = 0; word < UNSURE_WORDS; ++word) {
-		const std::size_t last = text.find_last_not_of(" \t\r\n");
-		const std::size_t space = last == std::string::npos ? last : text.find_last_of(" \t\r\n", last);
-		if (space == std::string::npos || text.size() - space > SHOWN_CHARACTERS) {
-			return;
-		}
-		text.resize(space);
+	std::size_t sure = text.size() - std::min(text.size(), UNSURE_BYTES);
+	while (sure > 0 && is_in_character(text, sure)) {
+		--sure;
 	}
+	const std::size_t mark = text.rfind('>');
+	text.resize(mark == std::string::npos ? sure : std::max(sure, mark + 1));
 }
 
 void add_escaped(std::string &out, std::string_view text) {
@@ -168,10 +172,10 @@ std::string finish_strings(std::string_view text, const std::function<void(std::
 		}
 		std::string part(text.substr(begins + 1, ends - begins - 1));
 		const bool is_cut = text[begins] == CUT_STRING_BEGINS;
+		clean(part);
 		if (is_cut) {
 			drop_unsure_end(part);
 		}
-		clean(part);
 		std::size_t shown = 0;
 		for (std::size_t characters = 0; shown < part.size() && characters < SHOWN_CHARACTERS; ++characters) {
 			shown = after_character(part, shown);

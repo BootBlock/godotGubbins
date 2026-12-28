@@ -7,6 +7,31 @@ extends Node
 
 signal scored(points: int)
 
+## A node that ends as soon as its property is read. New arrays take its memory at once, so a later use of it crashes.
+class Fleeting:
+	extends Node
+
+	const LAST := &"last_words"
+	const MOST_BYTES := 1600
+
+	static var _in_its_place: Array[PackedByteArray] = []
+
+	func _get_property_list() -> Array[Dictionary]:
+		return [{"name": LAST, "type": TYPE_STRING, "usage": PROPERTY_USAGE_DEFAULT}]
+
+	func _get(property: StringName) -> Variant:
+		if property != LAST:
+			return null
+		free()
+		for size in range(16, MOST_BYTES, 16):
+			for _copy in 64:
+				var bytes := PackedByteArray()
+				bytes.resize(size)
+				bytes.fill(255)
+				_in_its_place.append(bytes)
+		return "gone"
+
+
 const TICKS_BEFORE_FAULT := 5
 
 const CROWDS := 100
@@ -39,6 +64,9 @@ func _ready() -> void:
 	entry.secret = true
 	entry.text = "swordfish"
 	add_child(entry)
+	var fleeting := Fleeting.new()
+	fleeting.name = "Fleeting"
+	add_child(fleeting)
 	if "--crowd" in OS.get_cmdline_user_args():
 		_add_crowd()
 	if "--colours" in OS.get_cmdline_user_args():
