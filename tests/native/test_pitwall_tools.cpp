@@ -302,7 +302,7 @@ TEST_CASE("the log of an ended game is read from its file, without what is priva
 	CHECK(text.starts_with("main-0001: ended "));
 	CHECK(has(text, "error: bad res://a.gd by <email>"));
 	CHECK(has(text, "2 paths or private values were rewritten."));
-	CHECK(has(text, "`after` does not apply"));
+	CHECK(has(text, "`after` has no effect"));
 	// The file cannot tell an error that the game printed itself, so an answer without output says so.
 	CHECK(has(text, "In this file, the text of printerr counts as \"output\"."));
 	CHECK_FALSE(has(run(tools, "logs", R"({"game":"main-0001","kinds":["error","output"]})").text, "printerr"));
