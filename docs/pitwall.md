@@ -144,7 +144,9 @@ An error begins with one of these words. Its text says what to do next, and its 
   the network.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
   game. The filter knows names such as `password` and `api_key`, and common forms of keys. No such list is complete, so it can
-  miss a value. After such a name, the rest of the message is hidden too, with a mark that says so. Read a log yourself before you share it. Pictures are not checked at all.
+  miss a value. After such a name, the rest of the message is hidden too, with a mark that says so.
+  In the log file of a game that ended, everything up to the next error of the engine is hidden. A value that contains a whole
+  error of the engine, with its place, could end that hidden part too early. Read a log yourself before you share it. Pictures are not checked at all.
 - A game that the server started ends with the server, also when the server is ended by force.
 
 ## What it cannot do

@@ -23,8 +23,8 @@ Pitwall removes these from the game's text before you see it:
 
 You cannot switch this off. If you need such a value, ask the user.
 
-After a game has ended, its log file does not show where a message ends. All output between a secret and the next error is then
-hidden. To see it, read the logs while the game runs.
+After a game has ended, its log file does not show where a message ends. All output between a secret and the next error of the
+engine is then hidden. To see it, read the logs while the game runs.
 
 This cannot find everything: no list of names is complete, and pictures are not checked at all. Tell the user to read a log or
 look at a picture before they share it.
