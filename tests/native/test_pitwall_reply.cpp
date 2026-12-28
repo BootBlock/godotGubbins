@@ -23,7 +23,7 @@ struct Read {
 std::string cursor_in(const std::string &text) {
 	const std::string head = text.substr(0, text.find('\n'));
 	const std::size_t at = head.find("next=");
-	return at == std::string::npos ? std::string() : head.substr(at + 5, head.find('.', at) - at - 5);
+	return at == std::string::npos ? std::string() : head.substr(at + 5);
 }
 
 /// Reads all pages. A page that ends with a line gives it without its line end, which is added again.
@@ -76,7 +76,7 @@ TEST_CASE("the first line says which lines a page has") {
 	}
 	const std::string first = pages.first({ "head.", body }, 500).text;
 	const std::string last_line = first.substr(first.rfind('\n') + 1);
-	CHECK(first.starts_with("head. Lines 1-" + last_line + " of 300, next="));
+	CHECK(first.starts_with("head. Lines 1-" + last_line + " of 300. next="));
 	const std::string second = pages.next(cursor_in(first), 500).text;
 	CHECK(second.starts_with("head. Lines " + std::to_string(std::stoi(last_line) + 1) + "-"));
 }

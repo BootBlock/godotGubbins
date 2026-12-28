@@ -153,14 +153,14 @@ ToolAnswer run(Tools &tools, const std::string &name, const std::string &argumen
 TEST_CASE("status describes each game of the project on a line") {
 	const World world;
 	Tools tools(world.options());
-	CHECK(run(tools, "session", R"({"action":"status"})").text == "No game of Harbour runs with a link.");
+	CHECK(run(tools, "session", R"({"action":"status"})").text == "No running game with a Pitwall link in Harbour.");
 	const FakeGame one(world, "main-0001");
 	const FakeGame two(world, "main-0002");
 	Session ended = one.session;
 	ended.id = "main-0003";
 	REQUIRE(end_session(one.folder, ended, now_s() - 5));
 	const std::string text = run(tools, "session", R"({"action":"status"})").text;
-	CHECK(text.starts_with("2 games of Harbour run with a link.\n"));
+	CHECK(text.starts_with("2 running games with a Pitwall link in Harbour.\n"));
 	CHECK(has(text, "main-0001: running, frame 812. Scene res://main.tscn (Main). 1 error, 0 warnings. Started "));
 	CHECK(has(text, "\nmain-0002: running"));
 	CHECK(has(text, "their logs can be read:\nmain-0003: ended "));
@@ -188,7 +188,7 @@ TEST_CASE("a tree that is longer than a message comes in pages without a loss, a
 		if (cursor == std::string::npos) {
 			break;
 		}
-		const std::string name = page.substr(cursor + 5, page.find('.', cursor) - cursor - 5);
+		const std::string name = page.substr(cursor + 5, page.find('\n', cursor) - cursor - 5);
 		page = run(tools, "inspect", R"({"view":"tree","max_chars":40000,"cursor":")" + name + "\"}").text;
 	}
 	CHECK(next == 40'000);
@@ -217,7 +217,7 @@ TEST_CASE("a picture comes only where the person allowed it, with its bytes as t
 	options.allows_picture = true;
 	Tools tools(std::move(options));
 	const ToolAnswer answer = run(tools, "inspect", R"({"view":"screenshot","max_side":64})");
-	CHECK(answer.text == "main-0001: running, frame 812. Picture of 64 x 9 pixels, from 2560 x 1440, as frame 809 was drawn. This renderer stopped the game for 2 ms to give it.");
+	CHECK(answer.text == "main-0001: running, frame 812. Picture of 64 x 9 pixels, from 2560 x 1440, as frame 809 was drawn. This renderer stopped the game for 2 ms to take the picture.");
 	CHECK(answer.picture == std::string("\x89PNG\0marigold", 13));
 	CHECK(answer.picture_type == "image/png");
 	CHECK(has(run(tools, "inspect", R"({"view":"screenshot"})").text, "Picture of 1024 x 9 "));
@@ -304,7 +304,7 @@ TEST_CASE("the log of an ended game is read from its file, without what is priva
 	CHECK(has(text, "2 paths or private values were rewritten."));
 	CHECK(has(text, "`after` does not apply"));
 	// The file cannot tell an error that the game printed itself, so an answer without output says so.
-	CHECK(has(text, "Text of printerr is \"output\" there."));
+	CHECK(has(text, "In this file, the text of printerr counts as \"output\"."));
 	CHECK_FALSE(has(run(tools, "logs", R"({"game":"main-0001","kinds":["error","output"]})").text, "printerr"));
 	std::error_code ignored;
 	std::filesystem::remove(path_of(session.log_file), ignored);

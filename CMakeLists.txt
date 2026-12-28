@@ -295,8 +295,7 @@ set(GUBBINS_PITWALL_GUIDES "${CMAKE_CURRENT_BINARY_DIR}/generated/pitwall_guides
 gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     inspect=${GUBBINS_SKILL}/guides/inspect.md picture=${GUBBINS_SKILL}/guides/picture.md
-    pages=${GUBBINS_SKILL}/guides/pages.md privacy=${GUBBINS_SKILL}/guides/privacy.md
-    faults=${GUBBINS_SKILL}/guides/faults.md reference=docs/pitwall.md)
+    privacy=${GUBBINS_SKILL}/guides/privacy.md reference=docs/pitwall.md)
 add_library(
     gubbins_pitwall_logic STATIC
     "${GUBBINS_PITWALL_GUIDES}"

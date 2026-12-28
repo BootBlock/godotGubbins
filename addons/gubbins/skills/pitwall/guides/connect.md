@@ -1,37 +1,39 @@
-# Find a game, or start one
+# Start a game, or read one that is running
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
 <record>
-> session {"action": "status"}
+> session {"action": "status", "game": "harbour-4f2a"}
 <record>
 > session {"action": "stop"}
 <record>
 ```
 
-The first word of each answer is the name of the game. When several games run, give it as `game`. With one game, leave it out.
+The answer begins with the game's id. Without `game`, `status` lists every game of the project, and those that ended today.
 
-## Start a game of your own
+## Start your own game
 
 - `scene` is a path in the project. Without it, the project's main scene starts.
-- `headless` gives a game without a window. It is quicker, and it is all you need for logs and nodes. It has no picture.
-- Without `headless`, the window starts minimised, never takes the focus, and has no sound, so it does not disturb the person
-  at the computer. Set `in_front` only when the person asks to watch.
-- `args` go to the game itself, which reads them with `OS.get_cmdline_user_args()`. They are not arguments for the engine.
-- `start` answers when the game does, after 50 seconds at most. If it fails, the answer has the end of the game's output.
-- The game ends together with your client. You can also end it with `stop`.
+- `headless` starts the game without a window. It is quicker, and enough for logs and nodes, but there is no picture.
+- Without `headless`, the window starts minimised and silent, and does not take the focus. If a script brings it to the
+  front, use `headless`. Set `in_front` only when the user asks to watch.
+- `args` are for the game, which reads them with `OS.get_cmdline_user_args()`. The engine does not see them.
+- `start` waits up to 50 seconds for the game to answer. If the answer says `not_answering`, the game is still loading, or it
+  hangs: see [logs](logs.md).
 
-## Read a game that a person started
+## Read a game that the user started
 
-A game can be read only if it was started with the environment variable `GUBBINS_PITWALL=1`. It then appears in `status`
-without the words "by this server". You can read its logs and nodes. To pause, step or stop it, you need a right that the
-person gives with `--allow-hold`. If they did not, start a game of your own.
+A game can be read only if it was started with the environment variable `GUBBINS_PITWALL=1`, for example from a terminal. The
+game then opens a link that only programs of the same user can reach. A game that is started with the editor's Play button has
+no link, so `status` does not list it.
 
-## When no game can be started
+You can read the logs and nodes of such a game. To pause, step or stop it, the user must start the server with
+`--allow-hold`. Otherwise, start your own game.
 
-| The answer says | What to do |
-|---|---|
-| Godot is not known | Ask the person to add `--godot <file>` to the server's command, or to set `GODOT` |
-| The game did not open its link | Check that the addon is in `addons/gubbins`, and that the project was opened in the editor once |
-| The game ended before it opened its link | Read the output below that line. A wrong scene or a broken project stops here |
-| `action` must be one of: status | The server was started with `--read-only`. Ask the person to start the game |
+## When a game does not start
+
+- **`Godot is not known`:** ask the user to add `--godot <file>` to the server's command, or to set `GODOT`.
+- **`did not open its link`:** check that the addon is in `addons/gubbins`, that the user has opened the project in the editor
+  once, and that the project setting `gubbins/modules/remote/enabled` is on.
+- **`game_ended`:** the game started and stopped again, often because a scene did not load. Read its `logs`.
+- **`action` accepts only `status`:** the server is read-only. Ask the user to start the game with `GUBBINS_PITWALL=1`.

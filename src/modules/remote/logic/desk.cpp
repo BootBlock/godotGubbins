@@ -66,7 +66,7 @@ public:
 				case ReadState::WRONG_VERSION:
 					refuse_and_close(id, connection, 0,
 							Answer::refusal(code::VERSION_DIFFERS,
-									"The game and the program speak different versions of the link. Install the same version of both."));
+									"The pitwall program and the addon in the game are different versions. Ask the user to install the same version of both."));
 					break;
 				case ReadState::TOO_LARGE:
 					refuse_and_close(id, connection, 0, Answer::refusal(code::TOO_LONG, "The message is too large."));
@@ -156,7 +156,7 @@ private:
 		} else if (call == calls.end()) {
 			reply(id, number, Answer::refusal(code::NOT_FOUND, "The game does not know this request."));
 		} else if (call->is_picture && !connection.allows_picture) {
-			reply(id, number, Answer::refusal(code::NOT_ALLOWED, "The person did not allow pictures. They must start this server with --allow-picture."));
+			reply(id, number, Answer::refusal(code::NOT_ALLOWED, "The user did not allow pictures. They must start this server with --allow-picture."));
 		} else if (call->now) {
 			reply(id, number, call->now(request.object("arguments")));
 		} else if (jobs_.size() == MOST_REQUESTS) {

@@ -1,41 +1,40 @@
 # What Pitwall hides, and what it does not let you do
 
-## Hidden text
-
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
 <record>
-> inspect {"view": "node", "path": "Harbour", "properties": ["harbour_master"]}
+> inspect {"view": "node", "path": "/root/Harbour", "properties": ["harbour_master"]}
 <record>
 > session {"action": "stop"}
 <record>
 ```
 
-Each text of the game loses its private parts before it reaches you:
+## Hidden text
 
-- Paths outside the project, the names of the person and the computer, e-mail addresses, IP addresses, and long random
-  keys.
-- The value of anything whose name says password, token, secret or key.
-- What a person typed into a field that hides its text.
+Pitwall removes these from the game's text before you see it:
 
-Paths in the project begin with `res://`. The first line says how many places were rewritten. You cannot switch this off. If
-you need such a value, ask the person. A picture is not checked in this way, so it needs a right of its own.
+- **The value of a name such as password, token, secret or API key:** `<secret>` in a node, `<token>` in other text. In a log
+  line, everything after the name goes, and the rest of the message too if a quote or a bracket is open.
+- **Keys and passwords without a name:** private keys, long random keys, and the password in a web address.
+- **What a user typed into a password field.**
+- **Who and where:** `<user>`, `<host>`, `<email>`, `<ip address>`, and `<outside project>` for a path outside the project. Paths
+  inside it begin with `res://` or `user://`.
 
-## Rights
+You cannot switch this off. If you need such a value, ask the user.
 
-The person gives rights in the server's command. You cannot give them to yourself.
+This cannot find everything: no list of names is complete, and pictures are not checked at all. Tell the user to read a log or
+look at a picture before they share it.
 
-| Argument | It allows |
+## Permissions
+
+The user gives permissions in the server's command. You cannot give them to yourself.
+
+| Argument | What it allows |
 |---|---|
-| none | Read every game with a link. Start, pause, step and stop your own |
+| none | Read every game of this project that has a link. Start games, and pause, step and stop those |
 | `--allow-picture` | Pictures of the game |
-| `--allow-hold` | Pause, step and stop a game that a person started |
-| `--read-only` | Reading only. You cannot start a game |
+| `--allow-hold` | Pause, step and stop a game that the user started |
+| `--read-only` | Reading only |
 
-After `not_allowed`, do not look for a way round it. Do what you can without that right, or tell the person which argument
-is needed and why.
-
-## The person at the computer
-
-Your games start behind the person's windows, without the focus and without sound. A game can still bring its own window to
-the front by script. If one does that, start it with `headless`. A game that is exported as a release has no link at all.
+After `not_allowed`, do not try to work around it. Do what you can without the permission, or tell the user which argument you
+need and why.

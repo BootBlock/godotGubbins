@@ -82,7 +82,7 @@ GameReply GameLink::receive(std::int64_t timeout_ms, const Interest *interest) {
 	for (;;) {
 		const ReadState state = reader_.next();
 		if (state == ReadState::WRONG_VERSION || state == ReadState::TOO_LARGE) {
-			return failure(remote::code::VERSION_DIFFERS, "The game and this program speak different versions of the link. Install the same version of both.");
+			return failure(remote::code::VERSION_DIFFERS, "The pitwall program and the addon in the game are different versions. Ask the user to install the same version of both.");
 		}
 		if (state == ReadState::NEEDS_MORE) {
 			std::string bytes;

@@ -65,7 +65,7 @@ std::string Pages::page_of(const Copy &copy, std::size_t start, std::size_t most
 			page.remove_suffix(1);
 		}
 		text += " Lines " + std::to_string(first_line) + "-" + std::to_string(first_line + line_ends(page)) + " of " +
-				std::to_string(copy.lines) + (has_more ? ", next=" + copy.id + "-" + std::to_string(end) : std::string()) + ".";
+				std::to_string(copy.lines) + (has_more ? ". next=" + copy.id + "-" + std::to_string(end) : std::string("."));
 	}
 	if (!page.empty()) {
 		text += "\n";

@@ -42,6 +42,7 @@ and a hidden board, view or recorder does no work at all.
 | **GPU passes** | The GPU time of each pass that your game marks and of each of the renderer's own: live figures for boards and rules, a recorded run of a fixed number of frames, and tracks in a capture's trace. | [docs/gpu_passes.md](docs/gpu_passes.md) |
 | **Benchmark** | A fixed piece of work measured the same way each time, from the command line: limits for any figure, an exit code for a build server, named baselines, and a before-and-after report that says whether a change is beyond the noise. | [docs/benchmark.md](docs/benchmark.md) |
 | **Advisor** | Which rewrite the hot path behind a finding needs, or that none fits, with its evidence and a step-by-step prompt for a coding agent. | [docs/advisor.md](docs/advisor.md) |
+| **Pitwall** | A server for coding agents (Model Context Protocol). An agent starts your game, reads its errors with stack traces, looks at the nodes and their live values, steps time and takes pictures. It changes nothing, and a release build of your game has no link to it. | [docs/pitwall.md](docs/pitwall.md) |
 | **XR** (in development) | A headset's frames as the game and its OpenXR runtime time them: the wait, the submission, the late frames, and the headset's refresh as the frame's budget. Off unless the project turns it on. Not yet run with a headset. | [docs/xr.md](docs/xr.md) |
 
 A figure that the suite cannot read is never shown as 0 or guessed. Counters, GPU passes and XR also
@@ -144,6 +145,9 @@ thread's scope spans and the counters beside them. With `gubbins/capture/gpu_pas
 have tracks of their own.
 
 ## Working with a coding agent
+
+An agent that can use tools can look into the running game itself with
+[Pitwall](docs/pitwall.md). For any other agent, copy a prompt.
 
 Every finding has **Copy prompt for an agent**. The prompt is plain Markdown, written for no one
 agent in particular, so it works in any coding agent or chat. It states the task, what was measured

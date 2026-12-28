@@ -54,7 +54,7 @@ int main() {
 	}
 	const std::string folder = remote::private_folder();
 	if (folder.empty()) {
-		return fail("The user has no folder that nobody else can read.");
+		return fail("Pitwall found no private folder for this user account.");
 	}
 #ifdef _WIN32
 	// A line ends with one byte for every client.

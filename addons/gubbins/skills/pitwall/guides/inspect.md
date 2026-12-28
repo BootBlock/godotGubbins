@@ -1,49 +1,49 @@
 # Find a node and read its values
 
-The logs say that `Pier/Lamp` is missing. Look at what is there:
+The harbour's log says that the node `Pier/Lamp` is missing. Look at what is there instead:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
 <record>
-> inspect {"view": "tree", "path": "Harbour"}
-<record>
-> inspect {"view": "node", "path": "Harbour"}
+> inspect {"view": "tree", "path": "Pier"}
 <record>
 ```
 
-The node has another name. Now look for the boat that never arrives:
+The node has another name. "Placed in" in the next answer names the scene file to correct. Now look for the boat that never
+arrives:
 
 ```console
 > session {"action": "pause"}
 <record>
-> inspect {"view": "node", "path": "Boats/Ferry", "properties": ["position", "speed", "course"]}
+> inspect {"view": "node", "path": "Boats/Ferry"}
 <record>
 > session {"action": "step", "frames": 60}
 <record>
-> inspect {"view": "node", "path": "Boats/Ferry", "properties": ["position"]}
+> inspect {"view": "node", "path": "Boats/Ferry", "properties": ["position", "speed", "course"]}
 <record>
 > session {"action": "stop"}
 <record>
 ```
 
-The position stays the same for 60 physics frames, because the course is zero. The line "Placed in" names the scene file to
-correct.
+The position is the same after 60 physics frames, because the course is zero.
 
 ## Find a node
 
-- `tree` lists nodes to a depth of 3. Give `path` to start lower, or `depth` for more.
-- `find` looks at every depth: a name such as `Boat*`, a class with `class:Node2D`, or a group with `group:moored`.
-- A path begins at `/root`, or at the current scene without the first slash.
-- A wrong path is answered with the nearest node and its children.
+- `tree` lists nodes to a depth of 3. Pass `path` to start lower, or `depth` for more levels.
+- `find` searches every depth. `*lamp*` finds part of a name, in capitals or not. `class:Light2D` finds a class and those that
+  extend it, also a script's `class_name`. `group:moored` finds a group.
+- A path starts at `/root`. Without the leading slash, it starts at the current scene: `Boats/Ferry` is a child of a child of
+  the scene's root.
+- If the path is wrong, the error names the nearest node and its children.
 
 ## Read a node
 
-- Without `properties`, you get the script's variables, and the properties that differ from the default of the class. What is
-  not listed has its default value.
+- Without `properties`, you get the script's variables, and the stored properties that differ from the default of the class.
 - With `properties`, you get only those. `position:x` gives one part of a value.
-- A long value is cut after 400 characters, and its full length follows.
+- To find out why something cannot be seen, read its parents too. A hidden parent hides a node whose own `visible` is true.
+- A text is cut after 400 characters.
 
 ## See how a value changes
 
-`pause` stops the game's time, `step` lets a number of physics frames pass, and `inspect` works in between. A node whose
-process mode is "always" goes on in a pause, and `pause` names such nodes. Use `resume` when you are done.
+Pause the game, let a number of physics frames pass with `step`, and use `inspect` in between. `step` needs a paused game. Nodes
+whose process mode is "always" keep running, and the answer to `pause` names the first ten. Use `resume` when you are done.

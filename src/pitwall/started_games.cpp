@@ -118,11 +118,11 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	Result result;
 	remote::TokenBytes bytes{};
 	if (outputs_.empty() || !remote::random_bytes(bytes)) {
-		result.problem = "The user has no folder that nobody else can read.";
+		result.problem = "Pitwall found no private folder for this user account.";
 		return result;
 	}
 	if (engine_.empty()) {
-		result.problem = "Godot is not known. The person must start this server with --godot <file>, or set the environment variable GODOT.";
+		result.problem = "Godot is not known. The user must start this server with --godot <file>, or set the environment variable GODOT.";
 		return result;
 	}
 	remove_old_outputs(outputs_, remote::list_sessions(finder_.sessions_folder()));
@@ -173,6 +173,9 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	if (game->process->has_ended()) {
 		const std::optional<std::int64_t> code = game->process->exit_code();
 		result.problem = "The game ended before it opened its link" + (code.has_value() ? " (exit code " + std::to_string(*code) + ")" : std::string()) + ".";
+	} else if (session.has_value()) {
+		game->process->end_all();
+		result.problem = "The game opened its link and then no longer answered, and was ended.";
 	} else {
 		game->process->end_all();
 		result.problem = "The game did not open its link in " + std::to_string(timeout_ms / 1000) +

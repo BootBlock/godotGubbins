@@ -21,13 +21,13 @@ constexpr Help HELP[] = {
 	{ code::SEVERAL_GAMES, "connect" },
 	{ code::START_FAILED, "connect" },
 	{ code::GAME_ENDED, "logs" },
-	{ code::CURSOR_EXPIRED, "pages" },
-	{ remote::code::TOO_LONG, "pages" },
+	{ code::CURSOR_EXPIRED, "start" },
+	{ remote::code::TOO_LONG, "start" },
 	{ remote::code::NO_PICTURE, "picture" },
 	{ remote::code::NOT_ALLOWED, "privacy" },
-	{ remote::code::NOT_ANSWERING, "faults" },
-	{ remote::code::VERSION_DIFFERS, "faults" },
-	{ remote::code::BUSY, "faults" },
+	{ remote::code::NOT_ANSWERING, "logs" },
+	{ remote::code::VERSION_DIFFERS, "reference" },
+	{ remote::code::BUSY, "reference" },
 };
 
 } // namespace

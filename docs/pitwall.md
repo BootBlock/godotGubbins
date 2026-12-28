@@ -1,13 +1,15 @@
 # Pitwall
 
-Pitwall lets a coding agent look into a running Godot game. A small program, the server, speaks the Model Context Protocol to
-the agent's client. A part of the addon in the game answers it. The server starts and stops games, reads their logs and their
+Pitwall lets a coding agent look into a running Godot game. The agent's client talks to a small server program over the Model
+Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
 nodes, and takes pictures. It changes no file of the project and no value in the game.
 
 This page is the reference. To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
 
 ## Set it up
+
+Pitwall runs on Windows and Linux, on x86-64 processors.
 
 1. Install the addon in `addons/gubbins`, and open the project in the editor once.
 2. Give the server to your client. For Claude Code, in the project's folder:
@@ -16,17 +18,18 @@ and its guides first.
    claude mcp add pitwall -- <project>/addons/gubbins/bin/pitwall --project <project> --godot <Godot program>
    ```
 
-   Other clients take the same program and arguments in their own settings. On Windows the program is `pitwall.exe`.
-3. If your client has skills, copy or link the folder `addons/gubbins/skills/pitwall` into its folder of skills. For Claude
-   Code, that is `.claude/skills/pitwall` in the project. Without skills, the tool `guide` gives the same pages.
+   On Windows the program is `pitwall.exe`. Add `--allow-picture` at the end if the agent may take pictures. Other clients
+   take the same program and arguments in their own settings. Restart the client if it does not show the new tools.
+3. If your client has skills, copy the folder `addons/gubbins/skills/pitwall` into its skills folder. For Claude Code, that is
+   `.claude/skills/pitwall` in the project. Without skills, the tool `guide` gives the same pages.
 
-The program has no signature, so Windows or a virus scanner may show a warning. Each release has a `.sha256` file beside its
-package, to compare with your download.
+The program is not signed, so Windows or a virus scanner may warn you. To check your download, compare it with the `.sha256`
+file beside each release package.
 
 | Argument of the server | Use |
 |---|---|
-| `--project <folder>` | The project. Default: the nearest folder upwards that has `project.godot` |
-| `--godot <file>` | The Godot program that starts a game. Default: the environment variable `GODOT` |
+| `--project <folder>` | The project. Default: the nearest folder with a `project.godot`, searching upwards |
+| `--godot <file>` | The Godot program that starts a game, not a `.bat` or `.cmd` file. Default: the environment variable `GODOT` |
 | `--launcher <command>` | A command that starts Godot, in place of `--godot`. The arguments for Godot follow it |
 | `--allow-picture` | The agent may take pictures of the game. A picture can show private things |
 | `--allow-hold` | The agent may pause, step and stop a game that it did not start |
@@ -40,42 +43,44 @@ Finds, starts and controls games.
 | Parameter | Meaning |
 |---|---|
 | `action` | `status`, `start`, `stop`, `pause`, `resume` or `step`. Required |
-| `game` | The name of a game, from `status`. Needed only when several run |
+| `game` | The id of a game, from `status`. Needed only when several are running |
 | `scene` | `start`: a path with `res://` or `uid://`. Default: the main scene |
 | `headless` | `start`: no window, no picture and no sound |
 | `in_front` | `start`: the window comes to the front, with sound. Default: minimised, without the focus, silent |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
-| `frames` | `step`: physics frames to run, 1 to 600. Default 1 |
+| `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
 
 - `start` waits up to 50 seconds for the game to answer.
 - `stop` asks the game to quit. If a game that this server started has not ended after 5 seconds, the server ends it by
   force. Any other game is only asked.
-- `pause` keeps the pause that the game set itself, and `resume` takes back only the agent's. Nodes whose process mode is
-  "always" go on.
+- `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
+  "always" keep running, and the answer names the first ten.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
 - `status` also lists the last five games that ended in the last day.
 
 | State | Meaning | What answers |
 |---|---|---|
 | `running`, `paused` | The main thread answers | Every tool |
-| `not_answering` | The main thread gave no answer in 2 seconds: it hangs or loads | `status`, `logs`, `stop` |
-| `stopped_at_error` | A debugger holds the game at a script error | `status`, `logs` |
+| `not_answering` | The main thread gave no answer in 2 seconds: it hangs or loads | `status`, `logs`, and `stop` for a game that this server started |
+| `stopped_at_error` | A debugger holds the game at a script error | `status`, `logs`, and `stop` for a game that this server started |
 | `ended` | The game is gone | `logs`, with the game's name |
 
 ## `logs`
 
-Reads the messages of a game, also while it hangs and after it ended.
+Reads the messages of a game, even while it hangs or after it has ended.
 
 | Parameter | Meaning |
 |---|---|
 | `kinds` | Any of `error`, `warning`, `output`. Default: errors and warnings |
-| `match` | Only entries with this text, in the same case |
+| `match` | Only entries that contain this text. Case-sensitive |
 | `after` | Only entries after this number |
-| `wait_s` | Wait up to 50 seconds for a new entry |
-| `game`, `cursor`, `max_chars` | As for every tool |
+| `wait_s` | Wait up to 50 seconds until an entry fits. Pass `after` too, or an old entry answers at once |
+| `game` | The id of a game, also of one that ended |
+| `cursor`, `max_chars` | See [Sizes](#sizes) |
 
-A running game keeps its last 2,000 messages, 1 MiB at most. One message is cut after 16 KiB, and says so. For a game that
-ended, the entries come from its output file. Their numbers are those of the file, so `after` has no effect there.
+A running game keeps its last 2,000 messages, 1 MiB at most. One message is cut after 16 KiB, with a note of its full length. For a game that
+ended, the entries come from its log file: at most the last 1 MiB, for one day. Their numbers are those of the file, so `after`
+has no effect. If the user started the game and the project writes no log file, nothing is left to read.
 
 ## `inspect`
 
@@ -83,44 +88,67 @@ Reads nodes, or takes a picture. It changes nothing.
 
 | Parameter | Meaning |
 |---|---|
-| `view` | `tree`, `node`, or `screenshot` where the person allowed it. Required |
+| `view` | `tree`, `node`, or `screenshot` where the user allowed it. Required |
 | `path` | A node's path, from `/root` or from the current scene. Needed for `node`. For `tree`, where to start |
 | `find` | `tree`: a name with `*` and `?`, `class:Name` or `group:name`. It looks at every depth |
 | `depth` | `tree` without `find`: 1 to 32 levels. Default 3 |
-| `properties` | `node`: up to 64 names, also `position:x`. Default: what differs from the class, and the script's variables |
+| `properties` | `node`: up to 64 names, also `position:x`. Default: the script's variables, and the stored properties that differ from the class |
 | `max_side` | `screenshot`: the longest side, 64 to 2048 pixels. Default 1024 |
-| `game`, `cursor`, `max_chars` | As for every tool |
+| `game` | The id of a game |
+| `cursor`, `max_chars` | See [Sizes](#sizes) |
 
 One answer has at most 50,000 nodes, and says when it leaves some out. A string is cut after 400 characters. A picture is a
-PNG file, or WebP where that would be larger than 2 MiB. In the Compatibility renderer the game stops for a moment while it
-gives the picture, and the answer says for how long.
+PNG file, or WebP where that would be larger than 2 MiB. With the Compatibility renderer, taking a
+picture stops the game briefly. The answer says for how long.
 
 ## `guide`
 
-Gives a page of the skill, or this one. `topic` is `start`, `connect`, `logs`, `inspect`, `picture`, `pages`, `privacy`,
-`faults` or `reference`.
+Gives a page of the skill, or this one. `topic` is `start`, `connect`, `logs`, `inspect`, `picture`, `privacy` or
+`reference`.
+
+## Errors
+
+An error begins with one of these words. Its text says what to do next, and its last line names the guide that helps.
+
+| Word | Meaning |
+|---|---|
+| `no_game` | No game with a link is running, or none has that id |
+| `several_games` | Several are running. Pass one of the ids as `game` |
+| `start_failed` | The game did not start. The answer has the end of its output |
+| `game_ended` | The game is gone. Its logs can be read |
+| `not_answering` | The game did not answer in time: it hangs, loads, or did not quit when it was asked |
+| `busy` | Too many calls at once. Ask again |
+| `not_allowed` | The user did not give this permission |
+| `not_found` | There is no such node, scene or log |
+| `bad_value` | A parameter is wrong, or does not fit the state of the game |
+| `no_picture` | The game has no window, or no picture came |
+| `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |
+| `too_long` | The request or the answer is too large. Ask for less |
+| `version_differs` | The server and the addon are different versions. Install the same version of both |
 
 ## Sizes
 
 | Limit | Value |
 |---|---|
 | One answer | 8,000 characters, or `max_chars` from 500 to 40,000 |
-| A copy for further pages (`cursor`) | 60 seconds after its last use |
-| Calls at the same time | 8 |
+| Further pages (`cursor`) | From a copy that is kept for 60 seconds after its last use |
+| Calls at the same time | 8, and 3 for one game |
 
 ## Privacy and safety
 
-- The link is off until somebody starts the game with `GUBBINS_PITWALL` in its environment. The server does this for its own
-  games. For a game that you start yourself, set it to `1`. No project setting and no script can open the link.
+- The link is off until somebody starts the game with `GUBBINS_PITWALL=1` in its environment. The server does this for its own
+  games. The editor has no link, and neither has a game that you start with its Play button. No project setting and no script
+  can open the link.
 - A release library of the addon has no link, so nobody can open an exported release through it.
 - The link is a local pipe or socket that only your own user can open, and each game has a key of its own. Nothing goes over
   the network.
-- Paths outside the project, names of the person and the computer, addresses, keys and passwords are taken out of each text
-  before it leaves the game. This looks for known forms, so it cannot find everything. A picture is not checked.
+- Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
+  game. The filter knows names such as `password` and `api_key`, and common forms of keys. No such list is complete, so it can
+  miss a value. Read a log yourself before you share it. Pictures are not checked at all.
 - A game that the server started ends with the server, also when the server is ended by force.
 
 ## What it cannot do
 
 - It cannot say in which line a game hangs.
-- It names the functions of the engine in a crash only when that build of Godot has its symbols.
-- It cannot read a game that was started without the link.
+- It names the engine's functions in a crash only when that build of Godot has its symbols.
+- It cannot choose another camera for a picture.

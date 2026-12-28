@@ -37,7 +37,7 @@ async def check(mode: str, version: str, server: StdioServerParameters) -> list[
         tools = (await client.list_tools()).tools
         expect([tool.name for tool in tools] == ["session", "inspect", "logs", "guide"], "the client lists the tools", tools)
         status = await client.call_tool("session", {"action": "status"})
-        expect(not status.is_error and "with a link" in status.content[0].text, "a call is answered", status)
+        expect(not status.is_error and "with a Pitwall link" in status.content[0].text, "a call is answered", status)
         refused = await client.call_tool("logs", {"game": "none-0000"})
         expect(refused.is_error and refused.content[0].text.startswith("no_game: "), "a refusal is the tool's error", refused)
     return faults

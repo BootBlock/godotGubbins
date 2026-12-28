@@ -94,7 +94,7 @@ std::optional<Project> find_project(const std::string &start) {
 
 GameFinder::GameFinder(Project project, const std::string &folder, bool read_only) :
 		project_(std::move(project)),
-		how_to_start_(read_only ? "The person can start one with GUBBINS_PITWALL=1 in its environment." : "Start one with session start."),
+		how_to_start_(read_only ? "The user can start one with GUBBINS_PITWALL=1 in its environment." : "Start one with session start."),
 		sessions_(remote::private_subfolder(folder, "sessions")),
 		sockets_(remote::private_subfolder(folder, "links")) {}
 
@@ -135,11 +135,11 @@ std::optional<Session> GameFinder::pick(std::string_view id, bool ended_too, Too
 		return std::move(*std::find_if(sessions.begin(), sessions.end(), runs));
 	}
 	if (count > 1) {
-		problem = refusal(code::SEVERAL_GAMES, "Several games run. Give `game`: " + running + ".");
+		problem = refusal(code::SEVERAL_GAMES, "Several games are running. Give `game`: " + running + ".");
 		return std::nullopt;
 	}
 	const std::string ended = ended_too ? named(sessions, false) : std::string();
-	problem = refusal(code::NO_GAME, "No game of this project runs with a link. " + how_to_start_ +
+	problem = refusal(code::NO_GAME, "No game of this project is running with a Pitwall link. " + how_to_start_ +
 					(ended.empty() ? "" : " Give `game` to read the logs of one that ended: " + ended + "."));
 	return std::nullopt;
 }

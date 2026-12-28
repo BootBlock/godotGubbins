@@ -143,7 +143,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	const std::string sockets = private_subfolder(folder, "links");
 	TokenBytes bytes{};
 	if (sessions_.empty() || sockets.empty()) {
-		problem = "The user has no folder that nobody else can read.";
+		problem = "Pitwall found no private folder for this user account.";
 		return false;
 	}
 	tidy_sessions(sessions_, sockets, now_s());

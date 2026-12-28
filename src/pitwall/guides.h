@@ -16,7 +16,7 @@ struct Guide {
 	std::string_view text;
 };
 
-inline constexpr std::size_t GUIDE_COUNT = 9;
+inline constexpr std::size_t GUIDE_COUNT = 7;
 /// Every guide, the skill itself first and the reference last.
 extern const std::array<Guide, GUIDE_COUNT> GUIDES;
 

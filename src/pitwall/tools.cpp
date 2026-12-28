@@ -121,7 +121,7 @@ std::string Tools::head_of(const Session &session, const GameReply &state) const
 		head += ", frame " + std::to_string(*frame);
 	}
 	if (const auto silent_ms = state.fields().number("silent_ms")) {
-		head += ", its main thread is silent for " + duration_text(*silent_ms / 1000);
+		head += ", its main thread has not answered for " + duration_text(*silent_ms / 1000);
 	}
 	head += ".";
 	if (!state.other_action.empty()) {
@@ -197,8 +197,8 @@ ToolAnswer Tools::status(std::string_view id) {
 		running += "\n" + described(session, state);
 	}
 	Reply reply;
-	reply.head = (running_count == 0 ? "No game" : count_text(static_cast<std::int64_t>(running_count), "game", "games")) + " of " +
-			(finder_.project().name.empty() ? "this project" : finder_.project().name) + (running_count == 1 || running_count == 0 ? " runs" : " run") + " with a link.";
+	reply.head = (running_count == 0 ? "No running game" : count_text(static_cast<std::int64_t>(running_count), "running game", "running games")) +
+			" with a Pitwall link in " + (finder_.project().name.empty() ? "this project" : finder_.project().name) + ".";
 	reply.body = running.empty() ? running : running.substr(1);
 	if (!ended.empty()) {
 		reply.body += (reply.body.empty() ? "" : "\n") + std::string("Ended in the last day, their logs can be read:") + ended;
@@ -225,7 +225,7 @@ bool Tools::may_hold(const Session &session, ToolAnswer &problem) const {
 		return true;
 	}
 	problem = refusal(remote::code::NOT_ALLOWED, "This server did not start " + session.id +
-					", so a person may be playing it. Start a game of your own with session start. The person can allow this with --allow-hold.");
+					", so the user may be playing it. Start your own game with session start. The user can allow this with --allow-hold.");
 	return false;
 }
 
@@ -337,7 +337,7 @@ ToolAnswer Tools::control_time(const std::string &action, const JsonObject &argu
 				(ran < frames ? ", because another call ended the step." : ".");
 	} else if (action == "pause") {
 		if (const std::int64_t always = done.fields().number("always").value_or(0); always > 0) {
-			reply.head += " " + count_text(always, "node goes on in a pause", "nodes go on in a pause") + ":";
+			reply.head += " " + count_text(always, "node keeps running during the pause", "nodes keep running during the pause") + ":";
 			reply.body = done.text;
 		}
 	} else if (!done.fields().flag("was_held").value_or(false)) {
@@ -418,7 +418,7 @@ ToolAnswer Tools::screenshot(const JsonObject &arguments, const Interest &intere
 	std::string head = head_of(game->session, game->link->ask("status")) + " Picture of " + size("width", "height") + " pixels, from " +
 			size("view_width", "view_height") + ", as frame " + std::to_string(fields.number("frame").value_or(0)) + " was drawn.";
 	if (const std::int64_t stopped_us = fields.number("stopped_us").value_or(0); stopped_us > 0) {
-		head += " This renderer stopped the game for " + std::to_string((stopped_us + 999) / 1000) + " ms to give it.";
+		head += " This renderer stopped the game for " + std::to_string((stopped_us + 999) / 1000) + " ms to take the picture.";
 	}
 	ToolAnswer answer = pages_.first({ std::move(head), {} }, Pages::DEFAULT_CHARACTERS);
 	answer.picture = std::move(done.block);
@@ -520,13 +520,13 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 	}
 	if (!filter.takes(remote::LogKind::OUTPUT)) {
 		// The file does not say which of its plain lines are errors, as the running game does.
-		reply.head += " Text of printerr is \"output\" there.";
+		reply.head += " In this file, the text of printerr counts as \"output\".";
 	}
 	if (page.lost > 0) {
 		reply.head += " " + count_text(page.lost, "older message is", "older messages are") + " left out.";
 	}
 	if (request.after > 0) {
-		reply.head += " `after` does not apply to a file, whose numbers are its own.";
+		reply.head += " `after` has no effect here, because the log file has its own numbers.";
 	}
 	reply.head += redacted_note(redacted);
 	return pages_.first(std::move(reply), request.most_characters);
