@@ -43,6 +43,25 @@ private:
 	std::unique_ptr<Impl> impl_;
 };
 
+/// A process that another program started, held so that its exit code can be read after its end.
+class HeldProcess {
+public:
+	/// Null where the process `id` that started at `start` (`remote::process_start`) is gone, or the system refuses it.
+	/// Null on Linux, where only the program that started a process can read its exit code.
+	static std::unique_ptr<HeldProcess> hold(std::int64_t id, std::uint64_t start);
+	~HeldProcess();
+	HeldProcess(const HeldProcess &) = delete;
+	HeldProcess &operator=(const HeldProcess &) = delete;
+
+	/// Nothing while it runs. From any thread.
+	std::optional<std::int64_t> exit_code() const;
+
+private:
+	struct Impl;
+	explicit HeldProcess(std::unique_ptr<Impl> impl);
+	std::unique_ptr<Impl> impl_;
+};
+
 /// Ends the process `id` at once, if it is still the one that started at `start` (`remote::process_start`).
 void end_process(std::int64_t id, std::uint64_t start);
 

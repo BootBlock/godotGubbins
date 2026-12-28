@@ -41,9 +41,10 @@ public:
 
 	/// Connects to the game of `session` and gives its token. `client` names this program, and `starter` is the one-time
 	/// value of a game that this program started, whose link keeps the game alive. `allows_picture` says that the person
-	/// allowed pictures. Null with the reason in `problem`.
+	/// allowed pictures. A caller that may wait gives `patience_ms`: for so long a game may be too busy to take the
+	/// connection or to greet, unless `interest` ends before. Null with the reason in `problem`.
 	static std::unique_ptr<GameLink> open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem,
-			bool allows_picture = false);
+			bool allows_picture = false, std::int64_t patience_ms = 0, const Interest *interest = nullptr);
 
 	/// Sends the request `call`, whose answer `receive` gives. `arguments` is a JSON object.
 	void send(std::string_view call, std::string_view arguments = "{}");

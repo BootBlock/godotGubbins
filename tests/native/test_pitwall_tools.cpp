@@ -75,6 +75,7 @@ struct FakeGame {
 				nullptr });
 		options.calls.push_back({ "logs", [this](const JsonObject &arguments) {
 									 ++log_calls;
+									 std::this_thread::sleep_for(std::chrono::milliseconds(first_log_ms.exchange(0)));
 									 const LogPage page = ring.read(arguments.number("after").value_or(0), most_bytes, log_filter(arguments.texts("kinds")).value());
 									 Answer answer{ {}, {}, { { "next", page.next }, { "has_more", page.has_more }, { "lost", page.lost } }, {} };
 									 answer.messages = log_entries(page);
@@ -139,6 +140,8 @@ struct FakeGame {
 	std::atomic<const char *> state{ "running" };
 	std::atomic<int> status_calls{ 0 };
 	std::atomic<int> log_calls{ 0 };
+	/// How long the next answer to `logs` takes.
+	std::atomic<std::int64_t> first_log_ms{ 0 };
 	std::atomic<int> stops{ 0 };
 	std::atomic<int> steps{ 0 };
 	std::atomic<std::int64_t> asked_depth{ 0 };
@@ -270,7 +273,32 @@ TEST_CASE("logs waits for an entry that has the text, and no longer") {
 	// A client that no longer waits ends the call.
 	Interest gone;
 	gone.end();
-	CHECK_FALSE(run(tools, "logs", R"({"after":3,"wait_s":50})", gone).is_error);
+	const auto left = std::chrono::steady_clock::now();
+	run(tools, "logs", R"({"after":3,"wait_s":50})", gone);
+	CHECK(std::chrono::steady_clock::now() - left < std::chrono::milliseconds(HUNG_MS));
+}
+
+TEST_CASE("logs that may wait also waits for a game that is slow to connect or to answer") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	game.add("wanted");
+	// Each is longer than a call that may not wait gives the game: 2 s for a connection, 5 s for an answer.
+	constexpr std::chrono::milliseconds FULL(2'500);
+	game.first_log_ms = 5'500;
+	std::vector<std::unique_ptr<LocalClient>> others;
+	for (std::size_t count = 0; count < LocalSocket::MOST_CONNECTIONS; ++count) {
+		others.push_back(LocalClient::connect(game.session.address, HUNG_MS));
+		REQUIRE(others.back() != nullptr);
+	}
+	std::thread leaving([&others, FULL] {
+		std::this_thread::sleep_for(FULL);
+		others.clear();
+	});
+	const ToolAnswer answer = run(tools, "logs", R"({"match":"wanted","wait_s":50})");
+	leaving.join();
+	CHECK_MESSAGE(has(answer.text, "#1 error: wanted"), answer.text);
+	CHECK_FALSE(answer.is_error);
 }
 
 TEST_CASE("logs waits for the end of a game that crashed, and says so where it does not come") {

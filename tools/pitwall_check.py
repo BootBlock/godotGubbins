@@ -4,7 +4,8 @@ games (project/tests/remote/pitwall_game.tscn).
 
 The regressions it catches: a game that is not found after its start, or whose error, stack or arguments do not arrive; a
 step that lets another number of physics frames pass; a game that hangs and makes `status` or `logs` wait, or that cannot
-be stopped; a crash that is not in the logs; a game that stays after its server was ended by force, also while a later
+be stopped; a call that may wait 50 s and gives up sooner, because the game is busy; a crash that is not in the logs; an
+exit code that is lost, because the program that started the game ends late; a game that stays after its server was ended by force, also while a later
 game of that server runs or its main thread hangs; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
@@ -39,8 +40,8 @@ SCENE = "res://tests/remote/pitwall_game.tscn"
 MODERN = "2026-07-28"
 # Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
-# The desk waits 2 s for a main thread that hangs. The rest is for a busy machine.
-MOST_ANSWER_S = 5.0
+# With the lifeline, these calls have every connection that a game takes.
+MOST_WAITING = 3
 STEP_FRAMES = 7
 # The four parts of the drawn game's window. The first one changes at each COLOUR_TICKS physics frames.
 FIRST_COLOURS = ((255, 0, 0), (255, 255, 0))
@@ -140,13 +141,27 @@ class Client:
 
     def output(self, game: str, match: str) -> str:
         """The entries with `match`, once there is one."""
-        return self.call("logs", game=game, kinds=["output"], match=match, wait_s=50, max_chars=40000)[1]
+        good, text = self.call("logs", game=game, kinds=["output"], match=match, wait_s=50, max_chars=40000)
+        if not good or "\n" not in text:
+            raise SystemExit(f"The output {match!r} of {game} did not come:\n{text}")
+        return text
 
     def process_id(self, game: str) -> int:
         return int(re.search(r"process (\d+)", self.output(game, "process ")).group(1))
 
     def last_tick(self, game: str) -> int:
         return int(re.findall(r"tick (\d+)", self.output(game, "tick "))[-1])
+
+    def is_full(self, game: str) -> bool:
+        """Whether calls that wait have every connection of the game: two calls in turn get none. One is not enough,
+        because the game may not have seen yet that an earlier call left."""
+        deadline = time.monotonic() + HUNG_S
+        refused = 0
+        while refused < 2 and time.monotonic() < deadline:
+            status = self.call("session", action="status", game=game)[1]
+            # Windows refuses the connection. Linux takes it, and the game does not greet.
+            refused = refused + 1 if f"{game}: busy." in status or f"{game}: not_answering." in status else 0
+        return refused == 2
 
 
 def runs(process_id: int) -> bool:
@@ -206,9 +221,8 @@ def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect(not good and refused.startswith("bad_value"), "a step needs a pause", refused)
 
     process_id = client.process_id(game)
-    # With the lifeline, these have every connection that a game takes.
-    waiting = [client.begin("logs", match="never printed", wait_s=50) for _ in range(3)]
-    time.sleep(1)
+    waiting = [client.begin("logs", match="never printed", wait_s=50) for _ in range(MOST_WAITING)]
+    checks.expect(client.is_full(game), "the calls that wait have every connection")
     good, stopped = client.call("session", action="stop")
     checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets a busy game quit", stopped)
     ended = [client.end(number)[1] for number in waiting]
@@ -226,13 +240,15 @@ def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.output(game, "tick 120 ")
     time.sleep(0.5)
     for tool, arguments, wanted in (("session", {"action": "status"}, "not_answering"), ("logs", {}, "script error")):
-        began = time.monotonic()
         good, text = client.call(tool, **arguments)
-        took = time.monotonic() - began
-        checks.expect(good and wanted in text and "not_answering" in text, f"`{tool}` answers while the game hangs", text)
-        checks.expect(took < MOST_ANSWER_S, f"`{tool}` answers in {MOST_ANSWER_S} s", took)
+        # Only the game's own link knows that time, so the answer did not wait for the main thread.
+        checks.expect(good and wanted in text and "not_answering, its main thread has not answered for " in text,
+                      f"`{tool}` answers while the game hangs", text)
     good, stopped = client.call("session", action="stop")
     checks.expect(good and "ended by force" in stopped and not runs(process_id), "a game that hangs is ended", stopped)
+    good, logs = client.call("logs", game=game)
+    checks.expect(good and " by force" in logs.splitlines()[0] and "exit code" not in logs.splitlines()[0],
+                  "and its log says how", logs)
 
 
 def check_crash(checks: Checks, client: Client, _: argparse.Namespace) -> None:
@@ -296,6 +312,21 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
         checks.expect(not good and text.startswith("no_picture"), "a game without a window has no picture", text)
     good, text = client.call("session", action="stop")
     checks.expect(good, "the game ends", text)
+
+
+def check_launcher(checks: Checks, options: argparse.Namespace) -> None:
+    """The program that starts the game goes on after it, as on a machine where it gets no processor time."""
+    with tempfile.TemporaryDirectory(prefix="pitwall-launcher-") as folder:
+        script = Path(folder) / "launcher.py"
+        script.write_text(f"import subprocess, sys, time\nsubprocess.run(sys.argv[1:])\ntime.sleep({HUNG_S})\n", encoding="utf-8")
+        with Client(options, "--launcher", f'"{sys.executable}" "{script}" "{options.godot}"') as client:
+            game = client.start()
+            good, stopped = client.call("session", action="stop")
+            # On Linux, only the program that started a process can read its exit code.
+            wanted = "ended, exit code 0" if sys.platform == "win32" else "ended. Its exit code is not known, because"
+            checks.expect(good and wanted in stopped, "a late launcher does not hide the game's exit code", stopped)
+            good, logs = client.call("logs", game=game)
+            checks.expect(good and ("exit code 0" in logs.splitlines()[0]) == (sys.platform == "win32"), "also in the logs", logs)
 
 
 def check_killed(checks: Checks, options: argparse.Namespace) -> None:
@@ -430,7 +461,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "hang": check_hang, "crash": check_crash}
-DEFAULT_PARTS = (*ONE_ENGINE, "killed")
+DEFAULT_PARTS = (*ONE_ENGINE, "launcher", "killed")
 PARTS = (*DEFAULT_PARTS, "picture")
 
 
@@ -455,6 +486,8 @@ def main(argv: list[str]) -> int:
     with Client(options, "--read-only") as client:
         good, refused = client.call("session", action="start")
         checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)
+    if "launcher" in parts:
+        check_launcher(checks, options)
     if "killed" in parts:
         check_killed(checks, options)
     if "picture" in parts:

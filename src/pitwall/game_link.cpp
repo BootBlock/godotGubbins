@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <utility>
 
 #include "pitwall/reply.h"
@@ -20,6 +21,8 @@ using Clock = std::chrono::steady_clock;
 constexpr std::int64_t CONNECT_MS = 2'000;
 /// How soon a call that nobody waits for any more is seen.
 constexpr std::int64_t INTEREST_LOOK_MS = 100;
+/// How soon a game whose address is gone is looked at again. It ends then, or its link is just being closed.
+constexpr std::chrono::milliseconds GONE_LOOK{ 20 };
 
 GameReply failure(const char *code, std::string text) {
 	GameReply reply;
@@ -31,13 +34,23 @@ GameReply failure(const char *code, std::string text) {
 } // namespace
 
 std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem,
-		bool allows_picture) {
-	std::unique_ptr<LocalClient> socket = LocalClient::connect(session.address, CONNECT_MS);
-	if (socket == nullptr) {
-		problem = remote::still_runs(session)
-				? failure(remote::code::BUSY, session.id + " has no free connection. Ask again later.")
-				: failure(code::GAME_ENDED, session.id + " ended. Read its logs.");
-		return nullptr;
+		bool allows_picture, std::int64_t patience_ms, const Interest *interest) {
+	const Clock::time_point began = Clock::now();
+	const auto left = [began](std::int64_t most_ms) {
+		return most_ms - std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
+	};
+	const std::int64_t connect_ms = std::max(CONNECT_MS, patience_ms);
+	std::unique_ptr<LocalClient> socket;
+	while ((socket = LocalClient::connect(session.address, std::clamp<std::int64_t>(left(connect_ms), 0, INTEREST_LOOK_MS))) == nullptr) {
+		if (!remote::still_runs(session)) {
+			problem = failure(code::GAME_ENDED, session.id + " ended. Read its logs.");
+			return nullptr;
+		}
+		if (left(connect_ms) <= 0 || (interest != nullptr && interest->has_ended())) {
+			problem = failure(remote::code::BUSY, session.id + " has no free connection. Ask again later.");
+			return nullptr;
+		}
+		std::this_thread::sleep_for(GONE_LOOK);
 	}
 	std::unique_ptr<GameLink> link(new GameLink(std::move(socket), session.id));
 	JsonDraft draft;
@@ -49,7 +62,7 @@ std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::st
 	remote::add_text(draft, hello, "starter", starter);
 	yyjson_mut_obj_add_bool(draft.get(), hello, "allow_picture", allows_picture);
 	link->send_json(remote::written(draft));
-	GameReply greeting = link->receive();
+	GameReply greeting = link->receive(std::max(ANSWER_MS, left(patience_ms)), interest);
 	if (!greeting.is_good()) {
 		problem = std::move(greeting);
 		return nullptr;

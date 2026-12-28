@@ -127,6 +127,19 @@ void ChildProcess::end_all() {
 	kill(-impl_->id, SIGKILL);
 }
 
+struct HeldProcess::Impl {};
+
+HeldProcess::HeldProcess(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+HeldProcess::~HeldProcess() = default;
+
+std::unique_ptr<HeldProcess> HeldProcess::hold(std::int64_t, std::uint64_t) {
+	return nullptr;
+}
+
+std::optional<std::int64_t> HeldProcess::exit_code() const {
+	return std::nullopt;
+}
+
 void end_process(std::int64_t id, std::uint64_t start) {
 	const pid_t process = static_cast<pid_t>(id);
 	const int handle = static_cast<int>(syscall(SYS_pidfd_open, process, 0));

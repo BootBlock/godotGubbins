@@ -118,6 +118,14 @@ private:
 	bool is_complete_ = false;
 };
 
+std::optional<std::int64_t> exit_code_of(const Handle &process) {
+	DWORD code = 0;
+	if (WaitForSingleObject(process.get(), 0) != WAIT_OBJECT_0 || GetExitCodeProcess(process.get(), &code) == 0) {
+		return std::nullopt;
+	}
+	return static_cast<std::int64_t>(code);
+}
+
 } // namespace
 
 struct ChildProcess::Impl {
@@ -183,17 +191,34 @@ bool ChildProcess::has_ended() {
 }
 
 std::optional<std::int64_t> ChildProcess::exit_code() {
-	DWORD code = 0;
-	if (WaitForSingleObject(impl_->process.get(), 0) != WAIT_OBJECT_0 || GetExitCodeProcess(impl_->process.get(), &code) == 0) {
-		return std::nullopt;
-	}
-	return static_cast<std::int64_t>(code);
+	return exit_code_of(impl_->process);
 }
 
 void ChildProcess::end_all() {
 	TerminateJobObject(impl_->job.get(), 1);
 	// A program of the Microsoft Store may have left the job.
 	TerminateProcess(impl_->process.get(), 1);
+}
+
+struct HeldProcess::Impl {
+	Handle process;
+};
+
+HeldProcess::HeldProcess(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+HeldProcess::~HeldProcess() = default;
+
+std::unique_ptr<HeldProcess> HeldProcess::hold(std::int64_t id, std::uint64_t start) {
+	auto impl = std::make_unique<Impl>();
+	impl->process = Handle(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(id)));
+	// The handle keeps the id from another process while the start is compared.
+	if (!impl->process.is_open() || remote::process_start(id) != start) {
+		return nullptr;
+	}
+	return std::unique_ptr<HeldProcess>(new HeldProcess(std::move(impl)));
+}
+
+std::optional<std::int64_t> HeldProcess::exit_code() const {
+	return exit_code_of(impl_->process);
 }
 
 void end_process(std::int64_t id, std::uint64_t start) {

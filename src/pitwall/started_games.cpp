@@ -82,6 +82,16 @@ std::string StartedGames::output_of(const Session &session) const {
 	return remote::is_token(session.starter) ? output_file(session.starter) : std::string();
 }
 
+std::optional<std::int64_t> StartedGame::exit_code() const {
+	if (was_forced.load()) {
+		return std::nullopt;
+	}
+	if (const std::optional<std::int64_t> code = game == nullptr ? std::nullopt : game->exit_code()) {
+		return code;
+	}
+	return was_starter_forced.load() ? std::nullopt : process->exit_code();
+}
+
 std::shared_ptr<StartedGame> StartedGames::find(const Session &session) const {
 	const std::lock_guard lock(mutex_);
 	const auto found = std::find_if(games_.begin(), games_.end(), [&](const auto &game) { return game->value == session.starter; });
@@ -116,6 +126,7 @@ std::optional<Session> StartedGames::wait_for_session(StartedGame &game, std::in
 
 StartedGames::Result StartedGames::start(const Request &request, std::int64_t timeout_ms, const Interest &interest) {
 	Result result;
+	const Clock::time_point began = Clock::now();
 	remote::TokenBytes bytes{};
 	if (outputs_.empty() || !remote::random_bytes(bytes)) {
 		result.problem = "Pitwall found no private folder for this user account.";
@@ -159,7 +170,9 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	std::optional<Session> session = wait_for_session(*game, timeout_ms, interest);
 	if (session.has_value() && session->ended == 0) {
 		GameReply refused;
-		game->lifeline = GameLink::open(*session, client_, game->value, refused);
+		const std::int64_t left_ms = timeout_ms - std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
+		game->game = HeldProcess::hold(session->process_id, session->process_start);
+		game->lifeline = GameLink::open(*session, client_, game->value, refused, false, left_ms, &interest);
 	}
 	if (game->lifeline != nullptr) {
 		result.session = std::move(session);

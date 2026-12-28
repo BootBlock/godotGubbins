@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -24,17 +25,27 @@ struct StartedGame {
 	std::string value;
 	/// The file that has all its output.
 	std::string output;
+	/// The program that started the game: the game itself, or one that stands between, as Godot's console program does.
 	std::unique_ptr<ChildProcess> process;
+	/// The game itself, where the system lets this program read its exit code.
+	std::unique_ptr<HeldProcess> game;
 	/// Open for as long as this program lives.
 	std::unique_ptr<GameLink> lifeline;
 	/// Held by the call that asks through the lifeline.
 	std::mutex lifeline_mutex;
+	/// This program ended the game by force, or only the program that started it. The system's code for that says nothing
+	/// about the game.
+	std::atomic<bool> was_forced{ false };
+	std::atomic<bool> was_starter_forced{ false };
 	/// The bytes at the start of `output` that are gone. The watcher's.
 	std::uint64_t output_cut = 0;
 
 	/// Asks the game to quit, again and again for `timeout_ms` while its main thread does not answer. It goes through the
 	/// lifeline, so calls that have all other connections of the game do not stand in its way.
 	GameReply ask_to_stop(std::int64_t timeout_ms, const Interest &interest);
+	/// What the game gave at its end, from the game itself where that is possible. The program that started it may end
+	/// much later. Nothing while the game runs, or after force.
+	std::optional<std::int64_t> exit_code() const;
 };
 
 /// The games that this program started.

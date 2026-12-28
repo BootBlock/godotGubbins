@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -75,8 +76,8 @@ private:
 	ToolAnswer screenshot(const remote::JsonObject &arguments, const Interest &interest);
 
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
-	/// Reads the log of a running game into `found`. A code in the answer says why that stopped.
-	GameReply read_running(GameLink &link, const LogRequest &request, const Interest &interest, Found &found);
+	/// Reads the log of a running game into `found`, until an entry fits or `waits_until` comes. A code in the answer says why that stopped.
+	GameReply read_running(GameLink &link, const LogRequest &request, std::chrono::steady_clock::time_point waits_until, const Interest &interest, Found &found);
 	ToolAnswer ended_logs(const remote::Session &session, const LogRequest &request, std::string_view note);
 
 	std::optional<Reached> reach(std::string_view id, ToolAnswer &problem);

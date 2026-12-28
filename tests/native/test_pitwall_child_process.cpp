@@ -150,6 +150,25 @@ TEST_CASE("a game behind a launcher that is gone still runs, and ends with all")
 	CHECK(comes_true([&] { return !process_start(id).has_value(); }));
 }
 
+#ifdef _WIN32
+TEST_CASE("a process that is held gives its exit code after its end, and only the one that started then is held") {
+	const Folder folder;
+	std::string problem;
+	const auto child = ChildProcess::start(start_of(folder, "sleep"), problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	REQUIRE(comes_true([&] { return output_of(folder).find('\n') != std::string::npos; }));
+	const std::int64_t id = std::stoll(output_of(folder).substr(3));
+	const std::uint64_t started = process_start(id).value_or(0);
+	CHECK(HeldProcess::hold(id, started + 1) == nullptr);
+	const auto held = HeldProcess::hold(id, started);
+	REQUIRE(held != nullptr);
+	CHECK_FALSE(held->exit_code().has_value());
+	child->end_all();
+	CHECK(comes_true([&] { return held->exit_code().has_value(); }));
+	CHECK(held->exit_code() == 1);
+}
+#endif
+
 TEST_CASE("only the process that started then is ended") {
 	const Folder folder;
 	std::string problem;

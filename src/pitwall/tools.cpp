@@ -76,6 +76,12 @@ void add_entries(std::string_view text, std::string_view match, std::string &fou
 	}
 }
 
+/// How long one answer of a game may take in a call that waits until `waits_until`: a game that is slow to answer has the
+/// same time as an entry that is slow to come.
+std::int64_t patience_ms(Clock::time_point waits_until) {
+	return std::max<std::int64_t>(GameLink::ANSWER_MS, std::chrono::ceil<std::chrono::milliseconds>(waits_until - Clock::now()).count());
+}
+
 } // namespace
 
 Tools::Tools(Options options) :
@@ -137,7 +143,9 @@ std::string Tools::head_of(const Session &session, const GameReply &state) const
 std::string Tools::ended_head(const Session &session) const {
 	std::string head = session.id + ": ended " + duration_text(now_s() - session.ended) + " ago";
 	if (const std::shared_ptr<StartedGame> game = started_.find(session)) {
-		if (const std::optional<std::int64_t> code = game->process->exit_code()) {
+		if (game->was_forced.load()) {
+			head += " by force";
+		} else if (const std::optional<std::int64_t> code = game->exit_code()) {
 			head += ", exit code " + std::to_string(*code);
 		}
 	}
@@ -266,7 +274,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	const Session &session = *result.session;
 	GameReply state;
 	// The first scene may load for longer than one answer waits.
-	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state)) {
+	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state, false, left_ms(), &interest)) {
 		do {
 			state = link->ask("status");
 		} while (state.is_good() && text_field(state, "state") == "not_answering" && left_ms() > 0 && !interest.has_ended());
@@ -300,14 +308,13 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	while (remote::still_runs(*session) && Clock::now() < quits_by && interest.sleep(QUIT_LOOK_MS)) {
 	}
 	std::string how = "ended";
-	bool is_forced = false;
 	if (remote::still_runs(*session)) {
 		if (own == nullptr || interest.has_ended()) {
 			return refusal(remote::code::NOT_ANSWERING, session->id + " was asked to quit and still runs. This server ends only the games that it started.");
 		}
+		own->was_forced.store(true);
 		end_process(session->process_id, session->process_start);
 		how = "did not quit, and was ended by force";
-		is_forced = true;
 	}
 	std::string text = session->id + ": " + how;
 	if (own != nullptr) {
@@ -316,10 +323,13 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 		while (!own->process->has_ended() && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
 		}
 		if (!own->process->has_ended()) {
+			own->was_starter_forced.store(true);
 			own->process->end_all();
-		} else if (const std::optional<std::int64_t> exit_code = is_forced ? std::nullopt : own->process->exit_code()) {
-			// After force, a code would be the system's word for that force, and not the game's: Windows gives 1, Linux none.
+		}
+		if (const std::optional<std::int64_t> exit_code = own->exit_code()) {
 			text += ", exit code " + std::to_string(*exit_code);
+		} else if (own->was_starter_forced.load() && !own->was_forced.load()) {
+			text += ". Its exit code is not known, because the program that started it did not end and was ended by force";
 		}
 	}
 	return pages_.first({ text + ". Its logs can still be read.", {} }, Pages::DEFAULT_CHARACTERS);
@@ -453,12 +463,12 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 	if (session->ended == 0) {
 		GameReply state;
 		Found found;
-		if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, state)) {
-			state = read_running(*link, request, interest, found);
+		if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, state, false, request.wait_s * 1'000, &interest)) {
+			state = read_running(*link, request, waits_until, interest, found);
 			// The whole report of a crash is in the log file, once the game is gone.
 			const Clock::time_point gone_by = std::max(waits_until, Clock::now() + std::chrono::milliseconds(quit_ms_));
 			if (state.is_good()) {
-				state = link->ask("status");
+				state = link->ask("status", "{}", patience_ms(waits_until), &interest);
 			}
 			while (state.is_good() && text_field(state, "state") == CRASHED && Clock::now() < gone_by && interest.sleep(QUIT_LOOK_MS)) {
 				state = link->ask("status");
@@ -485,16 +495,15 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 		note = " It ended during this call.";
 	}
 	if (const std::shared_ptr<StartedGame> own = started_.find(*session)) {
-		// The program that started the game ends just after it, and only then has it an exit code.
+		// Where only the program that started the game can tell the exit code, it does so at its own end.
 		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
-		while (!own->process->has_ended() && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
+		while (!own->exit_code().has_value() && !own->process->has_ended() && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
 		}
 	}
 	return ended_logs(*session, request, note);
 }
 
-GameReply Tools::read_running(GameLink &link, const LogRequest &request, const Interest &interest, Found &found) {
-	const Clock::time_point until = Clock::now() + std::chrono::seconds(request.wait_s);
+GameReply Tools::read_running(GameLink &link, const LogRequest &request, Clock::time_point waits_until, const Interest &interest, Found &found) {
 	std::string kinds;
 	for (const std::string_view kind : request.kinds) {
 		// The definition allows only words without a character that JSON would escape.
@@ -502,7 +511,7 @@ GameReply Tools::read_running(GameLink &link, const LogRequest &request, const I
 	}
 	found.last = request.after;
 	for (;;) {
-		GameReply part = link.ask("logs", "{\"after\":" + std::to_string(found.last) + ",\"kinds\":[" + kinds + "]}");
+		GameReply part = link.ask("logs", "{\"after\":" + std::to_string(found.last) + ",\"kinds\":[" + kinds + "]}", patience_ms(waits_until), &interest);
 		if (!part.is_good()) {
 			return part;
 		}
@@ -514,7 +523,7 @@ GameReply Tools::read_running(GameLink &link, const LogRequest &request, const I
 		if (fields.flag("has_more").value_or(false)) {
 			continue;
 		}
-		if (found.entries > 0 || Clock::now() >= until || !interest.sleep(LOG_LOOK_MS)) {
+		if (found.entries > 0 || Clock::now() >= waits_until || !interest.sleep(LOG_LOOK_MS)) {
 			return part;
 		}
 	}
