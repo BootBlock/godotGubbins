@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -45,6 +46,9 @@ struct Server {
 				++given_up;
 			}
 			const std::string text(arguments.text("text").value_or("nothing"));
+			if (text == "deaf") {
+				comes_true([this] { return lets_go.load(); });
+			}
 			return ToolAnswer{ name + ": " + text, text == "bad" };
 		};
 		options.write = [this](const std::string &line) {
@@ -70,6 +74,8 @@ struct Server {
 
 	std::atomic<int> begun{ 0 };
 	std::atomic<int> given_up{ 0 };
+	/// Ends the call that asks nobody whether its answer is wanted.
+	std::atomic<bool> lets_go{ false };
 	std::mutex mutex;
 	std::vector<std::string> lines;
 	std::size_t read = 0;
@@ -171,6 +177,24 @@ TEST_CASE("a call that waits holds up no other, and a cancelled one gets no answ
 	server.mcp->take(R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"1"}})");
 	REQUIRE(comes_true([&] { return server.given_up == 2; }));
 	// The end waits for both threads, so an answer of theirs would be here.
+	server.mcp.reset();
+	CHECK(server.count() == server.read);
+}
+
+TEST_CASE("a cancelled call that still works holds up nobody, and keeps its place") {
+	Server server;
+	server.mcp->take(request("1", "tools/call", R"("name":"echo","arguments":{"text":"deaf"})"));
+	REQUIRE(comes_true([&] { return server.begun == 1; }));
+	server.mcp->take(R"({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}})");
+	const auto asked = std::chrono::steady_clock::now();
+	server.mcp->take(request("2", "ping", ""));
+	CHECK(std::chrono::steady_clock::now() - asked < std::chrono::milliseconds(HUNG_MS / 2));
+	CHECK(server.next() == R"({"jsonrpc":"2.0","id":2,"result":{}})");
+	for (std::size_t index = 1; index < McpServer::MOST_CALLS; ++index) {
+		server.mcp->take(request(std::to_string(index + 10), "tools/call", WAITING));
+	}
+	CHECK(has(server.ask(request("99", "tools/call", R"("name":"echo")")), "busy: "));
+	server.lets_go = true;
 	server.mcp.reset();
 	CHECK(server.count() == server.read);
 }
