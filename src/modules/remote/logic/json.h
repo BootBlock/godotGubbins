@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <yyjson.h>
 
@@ -41,6 +43,17 @@ public:
 	std::optional<bool> flag(const char *name) const {
 		yyjson_val *value = yyjson_obj_get(object_, name);
 		return yyjson_is_bool(value) ? std::optional(yyjson_get_bool(value)) : std::nullopt;
+	}
+	/// The texts of an array, or none where the value is no array. Any other entry comes as an empty text.
+	std::vector<std::string_view> texts(const char *name) const {
+		std::vector<std::string_view> texts;
+		std::size_t index = 0;
+		std::size_t count = 0;
+		yyjson_val *entry = nullptr;
+		yyjson_arr_foreach(yyjson_obj_get(object_, name), index, count, entry) {
+			texts.push_back(yyjson_is_str(entry) ? std::string_view(yyjson_get_str(entry), yyjson_get_len(entry)) : std::string_view());
+		}
+		return texts;
 	}
 	JsonObject object(const char *name) const { return JsonObject(yyjson_obj_get(object_, name)); }
 

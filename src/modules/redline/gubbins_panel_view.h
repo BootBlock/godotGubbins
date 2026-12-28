@@ -159,6 +159,8 @@ private:
 	std::vector<godot::Rect2> tab_rects_;
 	int32_t tab_lines_ = 0;
 	draw::TextCell footer_label_;
+	/// The sign of an open link for agents, on a line of its own under the costs. Empty without one.
+	draw::TextCell footer_link_;
 	draw::TextCell footer_mean_;
 	draw::TextCell footer_worst_;
 	logic::RateClock footer_clock_{ 1'000'000 };

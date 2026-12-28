@@ -171,10 +171,10 @@ def check_open(checks: Checks, options: argparse.Namespace, folder: Path, killed
         checks.expect("_plant_script_error (res://tests/remote/game.gd:" in text, "and the error's stack", problems)
         checks.expect("error (other thread): planted in a thread" in text, "and the thread's error", problems)
         checks.expect("planted output" not in text, "and no output unless it is asked for", problems)
-        whole = game.ask("logs", kinds="all", max_chars=40000)
+        whole = game.ask("logs", kinds=["error", "warning", "output"])
         checks.expect("planted output of <user>" in whole["text"], "the user's name is removed from the output", whole)
         checks.expect(USER_NAME not in json.dumps(whole), "and from the whole reply", whole)
-        later = game.ask("logs", kinds="all", after=whole["fields"].get("next", 0))
+        later = game.ask("logs", kinds=["error", "warning", "output"], after=whole["fields"].get("next", 0))
         checks.expect(later["ok"] and later["text"] == "", "what was read does not come again", later)
 
         game.give_signal("sleep")

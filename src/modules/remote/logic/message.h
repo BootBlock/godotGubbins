@@ -7,6 +7,17 @@
 
 namespace gubbins::remote {
 
+/// Why a request was refused, as a word that the other end knows.
+namespace code {
+inline constexpr const char *NOT_ALLOWED = "not_allowed";
+inline constexpr const char *NOT_FOUND = "not_found";
+inline constexpr const char *BAD_VALUE = "bad_value";
+inline constexpr const char *BUSY = "busy";
+inline constexpr const char *NOT_ANSWERING = "not_answering";
+inline constexpr const char *TOO_LONG = "too_long";
+inline constexpr const char *VERSION_DIFFERS = "version_differs";
+} // namespace code
+
 /// The version of the message form. A reader refuses any other, so the two ends of a link always agree.
 inline constexpr std::uint32_t MESSAGE_VERSION = 1;
 

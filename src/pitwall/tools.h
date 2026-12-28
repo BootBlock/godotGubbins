@@ -1,0 +1,90 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/logic/redactor.h"
+#include "modules/remote/logic/json.h"
+#include "modules/remote/logic/log_ring.h"
+#include "modules/remote/logic/session_file.h"
+#include "pitwall/game_finder.h"
+#include "pitwall/game_link.h"
+#include "pitwall/mcp_server.h"
+#include "pitwall/reply.h"
+#include "pitwall/started_games.h"
+
+namespace gubbins::pitwall {
+
+/// The tools behind the definitions of `tool_definitions.h`. Several calls run at once.
+class Tools {
+public:
+	struct Options {
+		Project project;
+		/// The private folder of the link.
+		std::string folder;
+		/// Godot, or a command that starts it (`StartedGames`).
+		std::vector<std::string> engine;
+	};
+	explicit Tools(Options options);
+
+	/// Runs the tool `name` with arguments that fit its definition.
+	ToolAnswer run(const std::string &name, const remote::JsonObject &arguments, const Interest &interest);
+
+private:
+	/// A running game with a connection to it.
+	struct Reached {
+		remote::Session session;
+		std::unique_ptr<GameLink> link;
+	};
+	/// What `logs` found, before it is written.
+	struct Found {
+		std::string text;
+		std::size_t entries = 0;
+		std::int64_t last = 0;
+		std::int64_t lost = 0;
+		std::int64_t redacted = 0;
+	};
+	struct LogRequest {
+		std::vector<std::string_view> kinds;
+		std::string_view match;
+		std::int64_t after = 0;
+		std::int64_t wait_s = 0;
+		std::size_t most_characters = 0;
+	};
+
+	ToolAnswer session(const remote::JsonObject &arguments, const Interest &interest);
+	ToolAnswer status(std::string_view id);
+	ToolAnswer start(const remote::JsonObject &arguments, const Interest &interest);
+	ToolAnswer stop(std::string_view id, const Interest &interest);
+	/// `pause`, `resume` or `step`.
+	ToolAnswer control_time(const std::string &action, const remote::JsonObject &arguments);
+
+	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
+	/// Reads the log of a running game into `found`. A code in the answer says why that stopped.
+	GameReply read_running(GameLink &link, const LogRequest &request, const Interest &interest, Found &found);
+	ToolAnswer ended_logs(const remote::Session &session, const LogRequest &request, std::string_view note);
+
+	std::optional<Reached> reach(std::string_view id, ToolAnswer &problem);
+	/// The first line of an answer for a running game: its id, state and frame, and what another client did.
+	std::string head_of(const remote::Session &session, const GameReply &state) const;
+	/// The first line for a game that ended.
+	std::string ended_head(const remote::Session &session) const;
+	/// One line of `status` for a running game.
+	std::string described(const remote::Session &session, const GameReply &state) const;
+
+	/// Rewrites what is personal in a text that this program read itself, as the game does with its own.
+	logic::Redaction redacted(const remote::Session &session, std::string_view text) const;
+
+	GameFinder finder_;
+	std::string client_;
+	StartedGames started_;
+	Pages pages_;
+	/// The names of the person and the machine. The folders are each game's own.
+	logic::RedactionInputs names_;
+};
+
+} // namespace gubbins::pitwall

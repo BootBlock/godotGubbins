@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace gubbins::remote {
@@ -37,6 +39,21 @@ struct LogEntry {
 	}
 };
 
+/// Which messages a reader wants.
+struct LogFilter {
+	bool errors = true; ///< Of any kind.
+	bool warnings = true;
+	bool output = false;
+
+	bool takes(LogKind kind) const {
+		return kind == LogKind::OUTPUT ? output : kind == LogKind::WARNING ? warnings : errors;
+	}
+};
+
+/// The filter that takes the kinds of `words` ("error", "warning", "output"), the default one for no words, and nothing
+/// where a word is no kind.
+std::optional<LogFilter> log_filter(const std::vector<std::string_view> &words);
+
 /// What `LogRing::read` found.
 struct LogPage {
 	std::vector<LogEntry> entries;
@@ -59,9 +76,8 @@ public:
 	/// Keeps a message, with the next number. `first` and `last` need no value.
 	void add(LogEntry entry);
 
-	/// The entries after the number `after`, the oldest first, up to about `most_bytes` of text but at least one. With
-	/// `problems_only`, no output.
-	LogPage read(std::int64_t after, std::size_t most_bytes, bool problems_only) const;
+	/// The entries after the number `after`, the oldest first, up to about `most_bytes` of text but at least one.
+	LogPage read(std::int64_t after, std::size_t most_bytes, const LogFilter &filter) const;
 
 	/// How many errors of any kind, and how many warnings, came.
 	struct Counts {
@@ -86,7 +102,13 @@ private:
 	bool main_ends_with_script_error_ = false;
 };
 
+/// Stands between two entries of a text, so its reader can take them apart again. A path or a name in a message ends
+/// before it, so the redactor sees each entry as if it were alone.
+inline constexpr std::string_view LOG_SEPARATOR = "\n\x1e";
+
 /// `entry` as a reader sees it: "#12 script error (3 times): text", then its stack.
 std::string log_text(const LogEntry &entry);
+/// The entries of `page` as readers see them, with `LOG_SEPARATOR` between them.
+std::string log_text(const LogPage &page);
 
 } // namespace gubbins::remote

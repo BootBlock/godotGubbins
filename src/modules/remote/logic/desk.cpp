@@ -28,7 +28,12 @@ Answer Work::not_begun(std::int64_t silent_ms) const {
 /// The desk's end on its own thread.
 class Desk::Worker : public SocketEvents {
 public:
-	explicit Worker(Desk &desk) : desk_(desk) {}
+	explicit Worker(Desk &desk) : desk_(desk) {
+		if (!desk_.options_.starter.empty()) {
+			lonely_ = Lonely::WAITS;
+			lonely_until_ = Clock::now() + std::chrono::milliseconds(desk_.options_.starter_first_ms);
+		}
+	}
 
 	void run() {
 		while (!desk_.stops_.load(std::memory_order_acquire)) {
@@ -36,12 +41,12 @@ public:
 			answer_done();
 			take_back_late();
 			close_strangers();
+			end_if_lonely();
 		}
 	}
 
 	void on_open(ConnectionId connection) override {
-		connections_.emplace(connection, Connection{ MessageReader(LOCKED_LIMITS), false, 0,
-				Clock::now() + std::chrono::milliseconds(desk_.options_.token_ms) });
+		connections_.emplace(connection, Connection{ MessageReader(LOCKED_LIMITS), Clock::now() + std::chrono::milliseconds(desk_.options_.token_ms) });
 	}
 
 	void on_bytes(ConnectionId id, std::string_view bytes) override {
@@ -71,7 +76,14 @@ public:
 	}
 
 	void on_closed(ConnectionId id) override {
+		const auto closed = connections_.find(id);
+		const bool was_starter = closed != connections_.end() && closed->second.is_starter;
 		connections_.erase(id);
+		if (was_starter && lonely_ == Lonely::NOT &&
+				std::none_of(connections_.begin(), connections_.end(), [](const auto &one) { return one.second.is_starter; })) {
+			lonely_ = Lonely::WAITS;
+			lonely_until_ = Clock::now() + std::chrono::milliseconds(desk_.options_.starter_back_ms);
+		}
 		std::erase_if(jobs_, [&](const std::shared_ptr<Job> &job) {
 			if (job->connection != id) {
 				return false;
@@ -86,11 +98,23 @@ public:
 private:
 	struct Connection {
 		MessageReader reader;
-		bool is_known = false;
-		int wrong_tokens = 0;
 		/// When it must have given its token.
 		Clock::time_point token_by;
+		bool is_known = false;
+		/// It belongs to the program that started the game.
+		bool is_starter = false;
+		int wrong_tokens = 0;
 		bool closes = false;
+		/// The name that its program gave.
+		std::string client{};
+	};
+
+	/// A game that a program started, without a connection of that program.
+	enum class Lonely : std::uint8_t {
+		NOT,
+		WAITS, ///< For the program, until `lonely_until_`.
+		ENDS, ///< The main thread was asked to end the game, and has until `lonely_until_`.
+		GONE, ///< The process was ended.
 	};
 
 	/// The time to the next thing that no message brings, or -1.
@@ -106,6 +130,9 @@ private:
 				next = std::min(next, connection.token_by);
 			}
 		}
+		if (lonely_ == Lonely::WAITS || lonely_ == Lonely::ENDS) {
+			next = std::min(next, lonely_until_);
+		}
 		if (next == Clock::time_point::max()) {
 			return -1;
 		}
@@ -118,7 +145,7 @@ private:
 		const std::int64_t number = request.number("id").value_or(0);
 		const std::string_view name = request.text("call").value_or(std::string_view());
 		if (!connection.is_known) {
-			greet(id, connection, number, name == "hello" ? request.text("token").value_or(std::string_view()) : "");
+			greet(id, connection, number, name == "hello" ? request : JsonObject());
 			return;
 		}
 		const std::vector<Call> &calls = desk_.options_.calls;
@@ -136,9 +163,15 @@ private:
 		}
 	}
 
-	void greet(ConnectionId id, Connection &connection, std::int64_t number, std::string_view token) {
-		if (token_matches(desk_.options_.token, token)) {
+	void greet(ConnectionId id, Connection &connection, std::int64_t number, const JsonObject &hello) {
+		if (token_matches(desk_.options_.token, hello.text("token").value_or(""))) {
 			connection.is_known = true;
+			connection.client = std::string(hello.text("client").value_or(""));
+			if (token_matches(desk_.options_.starter, hello.text("starter").value_or(""))) {
+				connection.is_starter = true;
+				// A main thread that was asked to end the game may be on its way already.
+				lonely_ = lonely_ == Lonely::WAITS ? Lonely::NOT : lonely_;
+			}
 			connection.reader.set_limits(OPEN_LIMITS);
 			reply(id, number, desk_.options_.greeting);
 			return;
@@ -162,6 +195,7 @@ private:
 		job->connection = id;
 		job->request = number;
 		job->work = std::move(work);
+		job->call = &call;
 		const Clock::time_point now = Clock::now();
 		job->begin_by = now + std::chrono::milliseconds(desk_.options_.begin_ms);
 		// An idle link asks nothing of the main thread, so that time is no silence.
@@ -188,7 +222,11 @@ private:
 		}
 		for (const std::shared_ptr<Job> &job : done) {
 			if (std::erase(jobs_, job) > 0) {
-				reply(job->connection, job->request, job->work->answer(), job->main_usec);
+				Answer answer = job->work->answer();
+				if (job->call->acts && answer.code.empty()) {
+					last_action_ = { job->call->name, connections_.at(job->connection).client, Clock::now() };
+				}
+				reply(job->connection, job->request, std::move(answer), job->main_usec);
 			}
 		}
 	}
@@ -222,6 +260,18 @@ private:
 			if (!connection.is_known && !connection.closes && now >= connection.token_by) {
 				refuse_and_close(id, connection, 0, Answer::refusal(code::NOT_ALLOWED, "No token came in time."));
 			}
+		}
+	}
+
+	void end_if_lonely() {
+		const Clock::time_point now = Clock::now();
+		if (lonely_ == Lonely::WAITS && now >= lonely_until_) {
+			lonely_ = Lonely::ENDS;
+			lonely_until_ = now + std::chrono::milliseconds(desk_.options_.end_ms);
+			desk_.options_.ask_end();
+		} else if (lonely_ == Lonely::ENDS && now >= lonely_until_) {
+			lonely_ = Lonely::GONE;
+			desk_.options_.force_end();
 		}
 	}
 
@@ -261,6 +311,12 @@ private:
 		}
 		yyjson_mut_obj_add_int(draft.get(), root, "main_us", main_usec);
 		yyjson_mut_obj_add_uint(draft.get(), root, "redacted", redacted);
+		const auto asker = connections_.find(id);
+		const std::int64_t acted_ms = milliseconds_since(last_action_.when);
+		if (!last_action_.name.empty() && acted_ms < TOLD_MS && asker != connections_.end() && asker->second.client != last_action_.client) {
+			add_text(draft, root, "other_action", last_action_.name);
+			yyjson_mut_obj_add_int(draft.get(), root, "other_action_ms", acted_ms);
+		}
 		std::string message;
 		if (append_message(message, written(draft), answer.block)) {
 			desk_.options_.socket->send(id, std::move(message));
@@ -273,6 +329,15 @@ private:
 	std::map<ConnectionId, Connection> connections_;
 	/// Each request that waits for its answer.
 	std::vector<std::shared_ptr<Job>> jobs_;
+	/// The last call that changed what the game does.
+	struct Action {
+		std::string name;
+		std::string client;
+		Clock::time_point when;
+	};
+	Action last_action_;
+	Lonely lonely_ = Lonely::NOT;
+	Clock::time_point lonely_until_;
 	/// When the main thread was asked for the first time since it last served the desk.
 	Clock::time_point silent_since_ = Clock::time_point::min();
 };
@@ -301,6 +366,7 @@ bool Desk::serve() {
 		serving_.insert(serving_.end(), asked_.begin(), asked_.end());
 		asked_.clear();
 	}
+	Jobs later;
 	const Clock::time_point began = Clock::now();
 	Clock::time_point now = began;
 	while (!serving_.empty() && now - began < std::chrono::microseconds(SLICE_USEC)) {
@@ -311,12 +377,12 @@ bool Desk::serve() {
 		if (job->state.load(std::memory_order_acquire) != Job::State::BEGUN || job->dropped.load(std::memory_order_acquire)) {
 			continue;
 		}
-		const bool is_done = job->work->step();
+		const Work::Progress progress = job->work->step();
 		const Clock::time_point after = Clock::now();
 		job->main_usec += std::chrono::duration_cast<std::chrono::microseconds>(after - now).count();
 		now = after;
-		if (!is_done) {
-			serving_.push_back(job);
+		if (progress != Work::Progress::DONE) {
+			(progress == Work::Progress::GOES_ON ? serving_ : later).push_back(job);
 			continue;
 		}
 		{
@@ -325,6 +391,7 @@ bool Desk::serve() {
 		}
 		options_.socket->wake();
 	}
+	serving_.insert(serving_.end(), later.begin(), later.end());
 	served_.store(now, std::memory_order_release);
 	is_serving_ = false;
 	const std::lock_guard lock(mutex_);

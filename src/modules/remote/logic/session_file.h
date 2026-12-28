@@ -29,6 +29,10 @@ struct Session {
 	std::string version;
 	/// The file that the engine writes its log to, or empty where it writes none.
 	std::string log_file;
+	/// The folder that the project calls `user://`, for the redactor of a log that the pitwall program reads itself.
+	std::string user_folder;
+	/// The one-time value that the program which started the game gave it, or empty. It opens nothing.
+	std::string starter;
 	/// Seconds since 1970: when the link opened, and when the game ended (0 while it runs).
 	std::int64_t opened = 0;
 	std::int64_t ended = 0;
@@ -61,7 +65,8 @@ bool still_runs(const Session &session);
 bool end_session(const std::string &folder, Session session, std::int64_t now);
 
 /// Ends the sessions of `folder` whose process is gone, and removes what they left in `socket_folder`. Removes the files
-/// that ended longer than `KEEP_ENDED_S` ago, and those that are no session's and as old.
-void tidy_sessions(const std::string &folder, const std::string &socket_folder, std::int64_t now);
+/// that ended longer than `KEEP_ENDED_S` ago, and those that are no session's and as old. Gives the sessions left, as
+/// `list_sessions` does.
+std::vector<Session> tidy_sessions(const std::string &folder, const std::string &socket_folder, std::int64_t now);
 
 } // namespace gubbins::remote

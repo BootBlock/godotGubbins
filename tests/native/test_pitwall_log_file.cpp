@@ -1,0 +1,142 @@
+// Pins how the log of an ended game is read. The regressions each catches: an error without its stack or its second
+// line, output taken for an error, a crash that is not reported, the log of a later game shown for an earlier one, and an
+// output file that grows without end or loses its last lines when it is cut.
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+#include "modules/remote/logic/log_ring.h"
+#include "modules/remote/platform/system.h"
+#include "pitwall/log_file.h"
+#include "remote_support.h"
+
+using namespace gubbins::pitwall;
+using namespace gubbins::remote;
+
+namespace {
+
+constexpr LogFilter EVERYTHING{ true, true, true };
+
+std::vector<LogEntry> entries_of(const std::string &text, const LogFilter &filter = EVERYTHING) {
+	LogRing ring;
+	read_log(text, filter, ring);
+	return ring.read(0, LogRing::MOST_BYTES, EVERYTHING).entries;
+}
+
+struct TestFolder {
+	const std::string path = private_subfolder(test_folder(), test_name());
+	~TestFolder() {
+		std::error_code ignored;
+		std::filesystem::remove_all(path, ignored);
+	}
+	std::string file(const std::string &name, const std::string &text) const {
+		REQUIRE(write_private_file(path + "/" + name, text));
+		return path + "/" + name;
+	}
+};
+
+const std::string LOG = "Godot Engine v4.8\r\n"
+						"SCRIPT ERROR: Out of bounds get index '3'\r\n"
+						"          at: _plant (res://game.gd:71)\r\n"
+						"          GDScript backtrace (most recent call first):\r\n"
+						"              [0] _plant (res://game.gd:71)\r\n"
+						"              [1] _ready (res://game.gd:30)\r\n"
+						"hello\r\n"
+						"\r\n"
+						"WARNING: two\n"
+						"lines\n"
+						"     at: push_warning (core/variant/variant_utility.cpp:1034)\n"
+						"ERROR: no place\n"
+						"ERROR: again\n"
+						"   at: f (a.cpp:1)\n"
+						"   indented output after an error is its own\n"
+						"last\n";
+
+} // namespace
+
+TEST_CASE("the messages of a log file are those that the game gave") {
+	const auto entries = entries_of(LOG);
+	REQUIRE(entries.size() == 8);
+	CHECK(entries[0].text == "Godot Engine v4.8");
+	CHECK(entries[1].kind == LogKind::SCRIPT_ERROR);
+	CHECK(entries[1].text == "Out of bounds get index '3'\n          at: _plant (res://game.gd:71)");
+	CHECK(entries[1].stack.find("[1] _ready (res://game.gd:30)") != std::string::npos);
+	CHECK(entries[1].stack.find("hello") == std::string::npos);
+	CHECK(entries[2].text == "hello");
+	CHECK(entries[3].kind == LogKind::WARNING);
+	CHECK(entries[3].text.starts_with("two\nlines\n"));
+	CHECK(entries[4].text == "no place");
+	CHECK(entries[5].text == "again\n   at: f (a.cpp:1)");
+	CHECK(entries[6].text.ends_with("is its own"));
+	CHECK(entries[7].text == "last");
+	CHECK(entries_of(LOG, LogFilter()).size() == 4);
+}
+
+TEST_CASE("a crash is one error with what the engine wrote of it") {
+	const auto entries = entries_of("before\n"
+									"================================================================\n"
+									"handle_crash: Program crashed with signal 11\n"
+									"Engine version: Godot Engine v4.8\n"
+									"[1] /lib/libc.so.6(+0x45330)\n"
+									"-- END OF C++ BACKTRACE --\n"
+									"================================================================\n"
+									"after\n",
+			LogFilter());
+	REQUIRE(entries.size() == 1);
+	CHECK(entries[0].text == "handle_crash: Program crashed with signal 11");
+	CHECK(entries[0].stack.find("[1] /lib/libc.so.6") != std::string::npos);
+	CHECK(entries[0].stack.find("after") == std::string::npos);
+	CHECK(entries_of("CrashHandlerException: Program crashed", LogFilter()).size() == 1);
+}
+
+TEST_CASE("the log of a game is found after a later game took its file") {
+	const TestFolder folder;
+	const auto log_of = [](const std::string &id) { return "Godot\nThe name of this game is " + id + ".\nI am " + id + "\n"; };
+	Session session;
+	session.id = "game-0001";
+	session.log_file = folder.file("godot.log", log_of("game-0001"));
+	CHECK(ended_log(session, "").value_or("").ends_with("I am game-0001\n"));
+	folder.file("godot2026-12-28T10.00.00.log", log_of("game-0001"));
+	folder.file("godot2026-12-28T09.00.00.log", log_of("game-0003"));
+	folder.file("other.log", log_of("game-0004"));
+	folder.file("godot.log", log_of("game-0002"));
+	CHECK(ended_log(session, "").value_or("").ends_with("I am game-0001\n"));
+	session.id = "game-0004";
+	CHECK_FALSE(ended_log(session, "").has_value());
+	// The output has more than the log: also what a crash wrote.
+	CHECK(ended_log(session, folder.file("output", "out")) == "out");
+	CHECK_FALSE(ended_log(Session(), folder.path + "/none").has_value());
+}
+
+TEST_CASE("the end of a file starts with a whole line") {
+	const TestFolder folder;
+	const std::string file = folder.file("a.log", "first line\nsecond\nthird\n");
+	CHECK(read_file_end(file, 1'000) == "first line\nsecond\nthird\n");
+	CHECK(read_file_end(file, 15) == "second\nthird\n");
+	CHECK_FALSE(read_file_end(folder.path + "/none", 10).has_value());
+}
+
+TEST_CASE("an output file is cut while its writer goes on, and keeps its last lines") {
+	const TestFolder folder;
+	const std::string file = folder.path + "/out.log";
+	std::ofstream writer(std::filesystem::path(file), std::ios::binary | std::ios::app);
+	for (int line = 0; line < 1'000; ++line) {
+		writer << "line " << line << "\n";
+	}
+	writer.flush();
+	cut_output(file, 1 << 20, 100);
+	CHECK(std::filesystem::file_size(file) > 5'000);
+	cut_output(file, 1'000, 100);
+	CHECK(std::filesystem::file_size(file) == 0);
+	writer << "goes on\n"
+		   << std::flush;
+	CHECK(read_file_end(file, 1'000) == "goes on\n");
+	CHECK(read_file_end(earlier_output(file), 1'000).value_or("").ends_with("line 999\n"));
+	// A crash just after the cut is still read with the lines before it.
+	const std::string both = ended_log(Session(), file).value_or("");
+	CHECK(both.find("line 999\ngoes on\n") != std::string::npos);
+}

@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -132,6 +133,10 @@ std::vector<std::string> command_line() {
 		at = end + 1;
 	}
 	return arguments;
+}
+
+void end_own_process() {
+	kill(getpid(), SIGKILL);
 }
 
 std::int64_t own_process_id() {

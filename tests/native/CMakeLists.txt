@@ -9,6 +9,7 @@ add_executable(
     gubbins_native_tests
     advisor_scene.h
     core_rewrite_rules.h
+    child_program.h
     main.cpp
     remote_support.h
     scripted_metrics.h
@@ -58,8 +59,15 @@ add_executable(
     test_quad_layers.cpp
     test_quad_slots.cpp
     test_measuring_window.cpp
+    test_pitwall_child_process.cpp
+    test_pitwall_definitions.cpp
+    test_pitwall_finder.cpp
+    test_pitwall_log_file.cpp
     test_pitwall_mcp.cpp
+    test_pitwall_options.cpp
+    test_pitwall_reply.cpp
     test_pitwall_schema.cpp
+    test_pitwall_tools.cpp
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp

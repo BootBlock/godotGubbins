@@ -43,6 +43,25 @@ const char *log_kind_name(LogKind kind) {
 	return "";
 }
 
+std::optional<LogFilter> log_filter(const std::vector<std::string_view> &words) {
+	if (words.empty()) {
+		return LogFilter();
+	}
+	LogFilter filter{ false, false, false };
+	for (const std::string_view word : words) {
+		if (word == "error") {
+			filter.errors = true;
+		} else if (word == "warning") {
+			filter.warnings = true;
+		} else if (word == "output") {
+			filter.output = true;
+		} else {
+			return std::nullopt;
+		}
+	}
+	return filter;
+}
+
 void LogRing::add(LogEntry entry) {
 	cut(entry.text, MOST_TEXT);
 	cut(entry.stack, MOST_TEXT);
@@ -68,7 +87,7 @@ void LogRing::add(LogEntry entry) {
 	}
 }
 
-LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, bool problems_only) const {
+LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, const LogFilter &filter) const {
 	const std::lock_guard lock(mutex_);
 	LogPage page;
 	page.next = std::max(after, last_number_);
@@ -78,7 +97,7 @@ LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, bool problems_
 	const auto from = std::partition_point(
 			entries_.begin(), entries_.end(), [after](const LogEntry &entry) { return entry.last <= after; });
 	for (auto entry = from; entry != entries_.end(); ++entry) {
-		if (problems_only && entry->kind == LogKind::OUTPUT) {
+		if (!filter.takes(entry->kind)) {
 			continue;
 		}
 		const std::size_t size = entry->text.size() + entry->stack.size();
@@ -119,6 +138,17 @@ std::string log_text(const LogEntry &entry) {
 	text += ": " + entry.text;
 	if (!entry.stack.empty()) {
 		text += "\n" + entry.stack;
+	}
+	return text;
+}
+
+std::string log_text(const LogPage &page) {
+	std::string text;
+	for (const LogEntry &entry : page.entries) {
+		if (!text.empty()) {
+			text += LOG_SEPARATOR;
+		}
+		text += log_text(entry);
 	}
 	return text;
 }

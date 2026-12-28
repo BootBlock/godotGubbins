@@ -1,0 +1,33 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace gubbins::pitwall {
+
+inline constexpr const char *USAGE =
+		"Usage: pitwall [--project <folder>] [--godot <file>] [--launcher <command>] [--read-only] [--version]\n"
+		"  --project   The Godot project. Default: the nearest folder upwards that has project.godot.\n"
+		"  --godot     The Godot editor program that starts a game. Default: the environment variable GODOT.\n"
+		"  --launcher  A command that starts Godot, in place of --godot. The arguments for Godot follow it.\n"
+		"  --read-only Lets the agent read games, and not start, stop or pause one.";
+
+/// What the arguments of the program ask for.
+struct ProgramOptions {
+	/// A folder in the project.
+	std::string project = ".";
+	/// Godot, or a command that starts it, or empty.
+	std::vector<std::string> engine;
+	bool read_only = false;
+	bool shows_version = false;
+};
+
+/// Reads `arguments`, without the program's name. `godot` is what the environment names. Nothing with the reason in
+/// `problem` for an argument that is unknown or has no value.
+std::optional<ProgramOptions> read_options(const std::vector<std::string> &arguments, const std::string &godot, std::string &problem);
+
+/// The program and its first arguments in the text of a command: split at spaces, with parts in double quotes kept whole.
+std::vector<std::string> split_command(const std::string &text);
+
+} // namespace gubbins::pitwall

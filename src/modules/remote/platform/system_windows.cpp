@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "core/machine_names.h"
 #include "modules/remote/platform/windows_text.h"
 
 #include <bcrypt.h>
@@ -10,15 +11,6 @@
 namespace gubbins::remote {
 
 namespace {
-
-std::string environment(const wchar_t *name) {
-	std::wstring value(static_cast<std::size_t>(GetEnvironmentVariableW(name, nullptr, 0)), L'\0');
-	if (value.empty()) {
-		return {};
-	}
-	value.resize(static_cast<std::size_t>(GetEnvironmentVariableW(name, value.data(), static_cast<DWORD>(value.size()))));
-	return narrow_of(value);
-}
 
 /// Makes `folder`, with the rights of the folder above it: that of the local application data is the user's own.
 std::string made(std::string folder) {
@@ -48,7 +40,7 @@ bool random_bytes(TokenBytes &bytes) {
 }
 
 std::string private_folder() {
-	const std::string base = environment(L"LOCALAPPDATA");
+	const std::string base = environment_value("LOCALAPPDATA");
 	return base.empty() ? std::string() : made(base + "\\godotGubbins");
 }
 
@@ -108,6 +100,10 @@ std::vector<std::string> command_line() {
 	}
 	LocalFree(wide);
 	return arguments;
+}
+
+void end_own_process() {
+	TerminateProcess(GetCurrentProcess(), 1);
 }
 
 std::int64_t own_process_id() {

@@ -52,7 +52,10 @@ public:
 	/// Whether the game ends the connection, with no reply before.
 	bool ends() { return next().empty() && has_ended_; }
 	std::string ask(const std::string &json) { return send(json) ? next() : std::string(); }
-	bool greet() { return ask(R"({"id":1,"call":"hello","token":")" + TOKEN + "\"}").find(R"("ok":true)") != std::string::npos; }
+	bool greet(const std::string &name = {}, const std::string &starter = {}) {
+		return ask(R"({"id":1,"call":"hello","token":")" + TOKEN + R"(","client":")" + name + R"(","starter":")" + starter + "\"}").find(R"("ok":true)") !=
+				std::string::npos;
+	}
 
 private:
 	std::unique_ptr<LocalClient> socket_;
@@ -72,11 +75,12 @@ std::int64_t number_after(const std::string &text, const std::string &name) {
 
 /// A work of `steps` steps, each of `step_ms`, that counts what it did.
 struct Steps : Work {
-	Steps(std::atomic<int> &counter, std::int64_t steps, std::int64_t each_ms) : done(counter), left(steps), step_ms(each_ms) {}
-	bool step() override {
+	Steps(std::atomic<int> &counter, std::int64_t steps, std::int64_t each_ms, Progress between_steps = Progress::GOES_ON) :
+			done(counter), left(steps), step_ms(each_ms), between(between_steps) {}
+	Progress step() override {
 		std::this_thread::sleep_for(std::chrono::milliseconds(step_ms));
 		++done;
-		return --left == 0;
+		return --left == 0 ? Progress::DONE : between;
 	}
 	Answer answer() override { return { {}, "worked", {}, {} }; }
 	Answer not_begun(std::int64_t silent_ms) const override {
@@ -87,11 +91,12 @@ struct Steps : Work {
 	std::atomic<int> &done;
 	std::int64_t left;
 	std::int64_t step_ms;
+	Progress between;
 };
 
 /// A desk at an address of its own, whose main thread is the test's.
 struct Game {
-	explicit Game(std::int64_t begin_ms = HUNG_MS, std::int64_t token_ms = HUNG_MS) {
+	explicit Game(std::int64_t begin_ms = HUNG_MS, std::int64_t token_ms = HUNG_MS, std::string starter = {}, std::int64_t starter_ms = HUNG_MS) {
 		Desk::Options options;
 		std::string problem;
 		options.socket = LocalSocket::listen(address, problem);
@@ -123,6 +128,12 @@ struct Game {
 									 }
 									 return std::make_unique<Steps>(done, *steps, arguments.number("step_ms").value_or(0));
 								 } });
+		options.calls.push_back({ "act", nullptr, [this](const JsonObject &, Answer &) { return std::make_unique<Steps>(done, 1, 0); }, true });
+		options.calls.push_back({ "frames", nullptr, [this](const JsonObject &, Answer &) { return std::make_unique<Steps>(done, 3, 0, Work::Progress::NEXT_FRAME); } });
+		options.starter = std::move(starter);
+		options.ask_end = [this] { ++ends; };
+		options.force_end = [this] { ++forced; };
+		options.starter_first_ms = options.starter_back_ms = options.end_ms = starter_ms;
 		desk = std::make_unique<Desk>(std::move(options));
 	}
 	/// Serves until `is_true`, as the frames of a game do.
@@ -137,6 +148,8 @@ struct Game {
 	const std::string address = socket_address(test_folder(), "test", test_name());
 	std::atomic<int> asks{ 0 };
 	std::atomic<int> done{ 0 };
+	std::atomic<int> ends{ 0 };
+	std::atomic<int> forced{ 0 };
 	std::unique_ptr<Desk> desk;
 };
 
@@ -341,4 +354,66 @@ TEST_CASE("a desk ends at once, with a request that waits and a client that is t
 	game.desk.reset();
 	CHECK(client.ends());
 	CHECK(game.done == 0);
+}
+
+TEST_CASE("work that waits for a frame does one step in each") {
+	Game game;
+	Client client(game.address);
+	REQUIRE(client.greet());
+	REQUIRE(client.send(R"({"id":2,"call":"frames"})"));
+	REQUIRE(comes_true([&] { return game.asks == 1; }));
+	CHECK(game.desk->serve());
+	CHECK(game.done == 1);
+	CHECK(game.desk->serve());
+	CHECK(game.done == 2);
+	CHECK_FALSE(game.desk->serve());
+	CHECK(has(client.next(), R"("id":2,"ok":true)"));
+}
+
+TEST_CASE("every client but the one that acted is told of it") {
+	Game game;
+	Client one(game.address);
+	Client again(game.address);
+	Client other(game.address);
+	REQUIRE(one.greet("one"));
+	REQUIRE(again.greet("one"));
+	REQUIRE(other.greet("other"));
+	CHECK_FALSE(has(other.ask(R"({"id":2,"call":"echo"})"), "other_action"));
+	REQUIRE(one.send(R"({"id":2,"call":"act"})"));
+	REQUIRE(game.serve_until([&] { return game.done == 1; }));
+	CHECK_FALSE(has(one.next(), "other_action"));
+	CHECK_FALSE(has(again.ask(R"({"id":3,"call":"echo"})"), "other_action"));
+	CHECK(has(other.ask(R"({"id":3,"call":"echo"})"), R"("other_action":"act","other_action_ms":)"));
+}
+
+TEST_CASE("a game without its starter is asked to end, and then ended by force") {
+	Game game(HUNG_MS, HUNG_MS, TOKEN, PATIENT_MS);
+	{
+		Client starter(game.address);
+		REQUIRE(starter.greet("one", TOKEN));
+		// Longer than it would wait alone.
+		std::this_thread::sleep_for(std::chrono::milliseconds(PATIENT_MS * 3 / 2));
+		CHECK(game.ends == 0);
+	}
+	{
+		// It may come back, and a client that is not the starter does not count.
+		Client starter(game.address);
+		REQUIRE(starter.greet("one", TOKEN));
+		std::this_thread::sleep_for(std::chrono::milliseconds(PATIENT_MS * 3 / 2));
+		CHECK(game.ends == 0);
+	}
+	Client other(game.address);
+	REQUIRE(other.greet("other", "wrong"));
+	REQUIRE(comes_true([&] { return game.ends == 1; }));
+	CHECK(game.forced == 0);
+	REQUIRE(comes_true([&] { return game.forced == 1; }));
+	CHECK(has(other.ask(R"({"id":3,"call":"echo"})"), R"("ok":true)"));
+	CHECK(game.ends == 1);
+}
+
+TEST_CASE("a starter that never comes counts as gone, and a game without one stays") {
+	Game lonely(HUNG_MS, HUNG_MS, TOKEN, 50);
+	Game free(HUNG_MS, HUNG_MS, {}, 50);
+	REQUIRE(comes_true([&] { return lonely.forced == 1; }));
+	CHECK(free.ends == 0);
 }

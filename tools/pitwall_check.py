@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Check the pitwall program from outside: an agent's client starts it, and it starts, reads, pauses and stops real, headless
+games (project/tests/remote/pitwall_game.tscn).
+
+The regressions it catches: a game that is not found after its start, or whose error, stack or arguments do not arrive; a
+step that lets another number of physics frames pass; a game that hangs and makes `status` or `logs` wait, or that cannot
+be stopped; a crash that is not in the logs; a game that stays after its server was ended by force, also while a later
+game of that server runs or its main thread hangs; and text on the program's output that is no message.
+
+Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
+The project is staged and imported. It exits with 0 when every check passed. The parts follow each other, because each
+expects no other game of the project. Only `killed` runs two engines at a time.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENE = "res://tests/remote/pitwall_game.tscn"
+MODERN = "2026-07-28"
+# Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
+HUNG_S = 90.0
+# The desk waits 2 s for a main thread that hangs. The rest is for a busy machine.
+MOST_ANSWER_S = 5.0
+STEP_FRAMES = 7
+
+
+class Checks:
+    def __init__(self) -> None:
+        self.failed = 0
+        self.passed = 0
+
+    def expect(self, condition: bool, what: str, seen: object = "") -> None:
+        if condition:
+            self.passed += 1
+        else:
+            self.failed += 1
+            print(f"FAIL: {what}. Seen: {seen}")
+
+
+class Client:
+    """The pitwall program, as an agent's client starts it. It ends with the `with` block."""
+
+    def __init__(self, options: argparse.Namespace, *more: str) -> None:
+        self.process = subprocess.Popen(
+            [options.pitwall, "--project", str(options.project), "--godot", options.godot, *more],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+        self.last_id = 0
+        self.lines: queue.Queue[str] = queue.Queue()
+        self.strays: list[str] = []
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        for line in self.process.stdout:
+            self.lines.put(line)
+
+    def __enter__(self) -> "Client":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.process.stdin.close()
+        self.process.wait(HUNG_S)
+
+    def ask(self, method: str, **parameters: object) -> dict:
+        self.last_id += 1
+        meta = {"io.modelcontextprotocol/protocolVersion": MODERN, "io.modelcontextprotocol/clientCapabilities": {}}
+        message = {"jsonrpc": "2.0", "id": self.last_id, "method": method, "params": {"_meta": meta, **parameters}}
+        self.process.stdin.write(json.dumps(message) + "\n")
+        self.process.stdin.flush()
+        while True:
+            line = self.lines.get(timeout=HUNG_S)
+            try:
+                reply = json.loads(line)
+            except ValueError:
+                self.strays.append(line)
+                continue
+            if reply.get("id") == self.last_id:
+                return reply
+
+    def call(self, tool: str, **arguments: object) -> tuple[bool, str]:
+        """Whether the call went well, and its text."""
+        result = self.ask("tools/call", name=tool, arguments=arguments).get("result", {})
+        return not result.get("isError", True), "".join(part.get("text", "") for part in result.get("content", []))
+
+    def start(self, *arguments: str) -> str:
+        """Starts the small game and gives its id."""
+        good, text = self.call("session", action="start", scene=SCENE, headless=True, args=list(arguments))
+        if not good:
+            raise SystemExit("The game did not start:\n" + text)
+        return text.split(":", 1)[0]
+
+    def output(self, game: str, match: str) -> str:
+        """The entries with `match`, once there is one."""
+        return self.call("logs", game=game, kinds=["output"], match=match, wait_s=50, max_chars=40000)[1]
+
+    def process_id(self, game: str) -> int:
+        return int(re.search(r"process (\d+)", self.output(game, "process ")).group(1))
+
+    def last_tick(self, game: str) -> int:
+        return int(re.findall(r"tick (\d+)", self.output(game, "tick "))[-1])
+
+
+def runs(process_id: int) -> bool:
+    if sys.platform == "win32":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {process_id}", "/NH", "/FO", "CSV"], capture_output=True, text=True)
+        return f'"{process_id}"' in listed.stdout
+    try:
+        stat = Path(f"/proc/{process_id}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return stat[stat.rfind(")") + 2] != "Z"
+
+
+def ends(process_id: int) -> bool:
+    deadline = time.monotonic() + HUNG_S
+    while time.monotonic() < deadline:
+        if not runs(process_id):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def check_play(checks: Checks, client: Client) -> None:
+    tools = [tool["name"] for tool in client.ask("tools/list")["result"]["tools"]]
+    checks.expect(tools == ["session", "logs"], "the program offers its tools", tools)
+    game = client.start("--level=2", "two words")
+    checks.expect(game.startswith("pitwall-game-"), "the game has the name of its scene", game)
+    good, status = client.call("session", action="status")
+    checks.expect(good and f"{game}: running" in status and "(PitwallGame)" in status and "by this server" in status,
+                  "status finds the game", status)
+    checks.expect("--level=2 two words" in client.output(game, "arguments"), "the game has its arguments", client.output(game, "arguments"))
+    good, logs = client.call("logs")
+    checks.expect(good and "script error" in logs and "_plant_script_error (res://tests/remote/pitwall_game.gd:" in logs
+                  and "tick" not in logs, "the error comes with its stack, and no output", logs)
+
+    good, paused = client.call("session", action="pause")
+    checks.expect(good and "paused by an agent" in paused and "PitwallGame/Always" in paused,
+                  "a pause names what goes on", paused)
+    before = client.last_tick(game)
+    time.sleep(0.3)
+    checks.expect(client.last_tick(game) == before, "a paused game stands still", client.last_tick(game))
+    good, stepped = client.call("session", action="step", frames=STEP_FRAMES)
+    checks.expect(good and "paused by an agent" in stepped, "a step ends in a pause", stepped)
+    checks.expect(client.last_tick(game) == before + STEP_FRAMES, "a step runs as many physics frames as asked",
+                  (before, client.last_tick(game)))
+    good, resumed = client.call("session", action="resume")
+    checks.expect(good and ": running" in resumed, "the game goes on", resumed)
+    good, refused = client.call("session", action="step")
+    checks.expect(not good and refused.startswith("bad_value"), "a step needs a pause", refused)
+
+    process_id = client.process_id(game)
+    good, stopped = client.call("session", action="stop")
+    checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets the game quit", stopped)
+    good, logs = client.call("logs", game=game)
+    checks.expect(good and f"{game}: ended" in logs and "script error" in logs and "_plant_script_error" in logs,
+                  "the log of the ended game is there", logs)
+    good, none = client.call("logs")
+    checks.expect(not good and none.startswith("no_game") and game in none, "and is not guessed", none)
+
+
+def check_hang(checks: Checks, client: Client) -> None:
+    game = client.start("--hang")
+    process_id = client.process_id(game)
+    client.output(game, "tick 5")
+    time.sleep(0.5)
+    for tool, arguments, wanted in (("session", {"action": "status"}, "not_answering"), ("logs", {}, "script error")):
+        began = time.monotonic()
+        good, text = client.call(tool, **arguments)
+        took = time.monotonic() - began
+        checks.expect(good and wanted in text and "not_answering" in text, f"`{tool}` answers while the game hangs", text)
+        checks.expect(took < MOST_ANSWER_S, f"`{tool}` answers in {MOST_ANSWER_S} s", took)
+    good, stopped = client.call("session", action="stop")
+    checks.expect(good and "ended by force" in stopped and not runs(process_id), "a game that hangs is ended", stopped)
+
+
+def check_crash(checks: Checks, client: Client) -> None:
+    game = client.start("--crash")
+    deadline = time.monotonic() + HUNG_S
+    while f"{game}: ended" not in client.call("session", action="status")[1] and time.monotonic() < deadline:
+        time.sleep(0.2)
+    good, logs = client.call("logs", game=game)
+    checks.expect(good and "exit code" in logs.splitlines()[0] and "exit code 0" not in logs.splitlines()[0]
+                  or sys.platform != "win32", "a crash has its exit code", logs)
+    checks.expect(good and "planted crash" in logs and "_plant_script_error" in logs, "a crash is in the logs", logs)
+
+
+def check_killed(checks: Checks, options: argparse.Namespace) -> None:
+    client = Client(options)
+    first = client.start()
+    second = client.start("--hang")
+    process_ids = [client.process_id(first), client.process_id(second)]
+    client.output(second, "tick 5")
+    checks.expect(all(runs(process_id) for process_id in process_ids), "two games run", process_ids)
+    good, several = client.call("logs")
+    checks.expect(not good and several.startswith("several_games") and first in several and second in several,
+                  "nothing is guessed between two games", several)
+    client.process.kill()
+    client.process.wait(HUNG_S)
+    checks.expect(ends(process_ids[0]), "a game ends with its server, though a later game had started", first)
+    checks.expect(ends(process_ids[1]), "also one that hangs", second)
+    with Client(options) as later:
+        good, logs = later.call("logs", game=first, kinds=["output"], match="arguments")
+        checks.expect(good and "process " in logs, "a later server reads its log", logs)
+
+
+ONE_ENGINE = {"play": check_play, "hang": check_hang, "crash": check_crash}
+PARTS = (*ONE_ENGINE, "killed")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--godot", required=True)
+    parser.add_argument("--pitwall", required=True)
+    parser.add_argument("--project", type=Path, default=ROOT / "project")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all)")
+    options = parser.parse_args(argv)
+    parts = options.part or list(PARTS)
+    options.project = options.project.resolve()
+    checks = Checks()
+    with Client(options) as client:
+        for name, part in ONE_ENGINE.items():
+            if name in parts:
+                part(checks, client)
+    checks.expect(not client.strays, "the program writes nothing but messages", client.strays)
+    checks.expect(client.process.returncode == 0, "the program ends with its input", client.process.returncode)
+    with Client(options, "--read-only") as client:
+        good, refused = client.call("session", action="start")
+        checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)
+    if "killed" in parts:
+        check_killed(checks, options)
+    print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")
+    return 1 if checks.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

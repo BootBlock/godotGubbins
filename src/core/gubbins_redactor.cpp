@@ -1,6 +1,5 @@
 #include "core/gubbins_redactor.h"
 
-#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -12,22 +11,6 @@
 #include "core/text.h"
 
 namespace gubbins {
-
-namespace {
-
-/// Adds `name` to `names`, unless it is empty or there already.
-void add_name(godot::PackedStringArray &names, const godot::String &name) {
-	if (!name.is_empty() && !names.has(name)) {
-		names.push_back(name);
-	}
-}
-
-/// Adds the environment variable `name`'s value to `names`, when it has one.
-void add_environment(godot::PackedStringArray &names, const char *name) {
-	add_name(names, godot::OS::get_singleton()->get_environment(name).strip_edges());
-}
-
-} // namespace
 
 void GubbinsRedactor::_bind_methods() {
 	using godot::ClassDB;
@@ -58,25 +41,13 @@ godot::Ref<GubbinsRedactor> GubbinsRedactor::for_this_game() {
 	godot::OS *os = godot::OS::get_singleton();
 	redactor->project_path_ = godot::ProjectSettings::get_singleton()->globalize_path("res://");
 	redactor->user_path_ = os->get_user_data_dir();
-	godot::PackedStringArray users;
-	add_environment(users, "USERNAME");
-	add_environment(users, "USER");
-	add_environment(users, "LOGNAME");
-	// The home folder's own name: on most machines the account's, and the one a path shows.
-	for (const char *home : { "USERPROFILE", "HOME" }) {
-		add_name(users, os->get_environment(home).replace("\\", "/").trim_suffix("/").get_file());
+	const logic::RedactionInputs names = machine_redaction_inputs();
+	for (const std::string &name : names.user_names) {
+		redactor->user_names_.push_back(string_of(name));
 	}
-	// The machine's names from the system itself, which a desktop launch's environment often lacks, then the
-	// environment's.
-	godot::PackedStringArray hosts;
-	for (const std::string &name : machine_host_names()) {
-		add_name(hosts, string_of(name));
+	for (const std::string &name : names.host_names) {
+		redactor->host_names_.push_back(string_of(name));
 	}
-	add_environment(hosts, "COMPUTERNAME");
-	add_environment(hosts, "HOSTNAME");
-	add_environment(hosts, "HOST");
-	redactor->user_names_ = users;
-	redactor->host_names_ = hosts;
 	return redactor;
 }
 

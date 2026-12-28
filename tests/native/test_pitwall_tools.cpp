@@ -1,0 +1,220 @@
+// Pins what the agent reads and what its calls do, against a desk of the link without an engine. The regressions each
+// catches: a call that reaches another game or waits for one that hangs, a log entry lost or given twice, a wait that ends
+// late or never, a private value that this program lets through, and a game that is ended although this program did not start
+// it. tools/pitwall_check.py does the same with the real engine.
+#include <doctest/doctest.h>
+
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <system_error>
+#include <thread>
+
+#include "child_program.h"
+#include "modules/remote/logic/desk.h"
+#include "modules/remote/logic/log_ring.h"
+#include "modules/remote/logic/path_text.h"
+#include "modules/remote/platform/system.h"
+#include "pitwall/tools.h"
+#include "remote_support.h"
+
+using namespace gubbins::pitwall;
+using namespace gubbins::remote;
+
+namespace {
+
+bool has(const std::string &text, const std::string &part) {
+	return text.find(part) != std::string::npos;
+}
+
+struct World {
+	World() {
+		std::filesystem::create_directories(path_of(path + "/game"));
+		REQUIRE(write_private_file(path + "/game/project.godot", "[application]\nconfig/name=\"Harbour\"\n"));
+	}
+	~World() {
+		std::error_code ignored;
+		std::filesystem::remove_all(path_of(path), ignored);
+	}
+	Tools::Options options(std::vector<std::string> engine = {}) const {
+		return { find_project(path + "/game").value(), path, std::move(engine) };
+	}
+	const std::string path = private_subfolder(test_folder(), test_name());
+};
+
+/// A desk whose main thread is asked by nobody: `work` answers as if it had begun, or not at all.
+struct FakeGame {
+	FakeGame(const World &world, const std::string &id) : folder(private_subfolder(world.path, "sessions")) {
+		session.id = id;
+		session.process_id = own_process_id();
+		session.process_start = process_start(session.process_id).value_or(0);
+		session.address = socket_address(test_folder(), "test", test_name());
+		session.token = std::string(64, 'a');
+		session.project = world.path + "/game";
+		session.scene = "res://main.tscn";
+		session.opened = now_s();
+		Desk::Options options;
+		std::string problem;
+		options.socket = LocalSocket::listen(session.address, problem);
+		REQUIRE_MESSAGE(options.socket != nullptr, problem);
+		options.token = session.token;
+		options.calls.push_back({ "status", [](const JsonObject &) {
+									 return Answer{ {}, {}, { { "state", std::string("running") }, { "scene", std::string("Main") }, { "scene_file", std::string("res://main.tscn") }, { "errors", std::int64_t{ 1 } }, { "warnings", std::int64_t{ 0 } }, { "frame", std::int64_t{ 812 } } }, {} };
+								 },
+				nullptr });
+		options.calls.push_back({ "logs", [this](const JsonObject &arguments) {
+									 ++log_calls;
+									 const LogPage page = ring.read(arguments.number("after").value_or(0), most_bytes, log_filter(arguments.texts("kinds")).value());
+									 return Answer{ {}, log_text(page), { { "next", page.next }, { "has_more", page.has_more }, { "lost", page.lost } }, {} };
+								 },
+				nullptr });
+		options.calls.push_back({ "stop", [this](const JsonObject &) {
+									 ++stops;
+									 return Answer();
+								 },
+				nullptr });
+		desk = std::make_unique<Desk>(std::move(options));
+		REQUIRE(write_session(folder, session));
+	}
+	void add(const std::string &text, LogKind kind = LogKind::ENGINE_ERROR) {
+		LogEntry entry;
+		entry.kind = kind;
+		entry.text = text;
+		ring.add(std::move(entry));
+	}
+
+	const std::string folder;
+	Session session;
+	LogRing ring;
+	std::size_t most_bytes = 60;
+	std::atomic<int> log_calls{ 0 };
+	std::atomic<int> stops{ 0 };
+	std::unique_ptr<Desk> desk;
+};
+
+ToolAnswer run(Tools &tools, const std::string &name, const std::string &arguments, const Interest &interest = Interest()) {
+	const JsonDocument document = read_json(arguments);
+	REQUIRE(document != nullptr);
+	return tools.run(name, JsonObject(yyjson_doc_get_root(document.get())), interest);
+}
+
+} // namespace
+
+TEST_CASE("status describes each game of the project on a line") {
+	const World world;
+	Tools tools(world.options());
+	CHECK(run(tools, "session", R"({"action":"status"})").text == "No game of Harbour runs with a link.");
+	const FakeGame one(world, "main-0001");
+	const FakeGame two(world, "main-0002");
+	Session ended = one.session;
+	ended.id = "main-0003";
+	REQUIRE(end_session(one.folder, ended, now_s() - 5));
+	const std::string text = run(tools, "session", R"({"action":"status"})").text;
+	CHECK(text.starts_with("2 games of Harbour run with a link.\n"));
+	CHECK(has(text, "main-0001: running, frame 812. Scene res://main.tscn (Main). 1 error, 0 warnings. Started "));
+	CHECK(has(text, "\nmain-0002: running"));
+	CHECK(has(text, "their logs can be read:\nmain-0003: ended "));
+	const std::string only = run(tools, "session", R"({"action":"status","game":"main-0002"})").text;
+	CHECK(has(only, "main-0002"));
+	CHECK_FALSE(has(only, "main-0001"));
+	CHECK(run(tools, "session", R"({"action":"status","game":"none-1"})").text.starts_with("no_game: "));
+}
+
+TEST_CASE("logs gives every entry once, though the game sends them in parts") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	std::string expected;
+	for (int count = 1; count <= 30; ++count) {
+		game.add("problem " + std::to_string(count) + " of\nthe game");
+		game.add("noise", LogKind::OUTPUT);
+		expected += "\n#" + std::to_string(count * 2 - 1) + " error: problem " + std::to_string(count) + " of\nthe game";
+	}
+	const ToolAnswer all = run(tools, "logs", "{}");
+	CHECK_FALSE(all.is_error);
+	CHECK(all.text == "main-0001: running, frame 812. 30 entries, the last number is #60." + expected);
+	CHECK(game.log_calls > 5);
+	const std::string later = run(tools, "logs", R"({"after":57,"kinds":["error","output"]})").text;
+	CHECK(has(later, "3 entries after #57"));
+	CHECK_FALSE(has(later, "problem 29"));
+	CHECK(has(later, "problem 30"));
+	const std::string matched = run(tools, "logs", R"({"match":"problem 7 of"})").text;
+	CHECK(has(matched, "1 entry, the last number is #60.\n#13 error: problem 7 of\nthe game"));
+	const std::string none = run(tools, "logs", R"({"match":"PROBLEM"})").text;
+	CHECK(none.ends_with("No entries, the last number is #60."));
+}
+
+TEST_CASE("logs waits for an entry that has the text, and no longer") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	game.add("old");
+	std::thread printer([&game] {
+		comes_true([&game] { return game.log_calls > 1; });
+		game.add("other");
+		comes_true([&game, seen = game.log_calls.load()] { return game.log_calls > seen + 1; });
+		game.add("wanted");
+	});
+	const auto began = std::chrono::steady_clock::now();
+	const std::string text = run(tools, "logs", R"({"after":1,"match":"wanted","wait_s":50})").text;
+	printer.join();
+	CHECK(has(text, "#3 error: wanted"));
+	CHECK_FALSE(has(text, "other"));
+	CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(HUNG_MS));
+	// A client that no longer waits ends the call.
+	Interest gone;
+	gone.end();
+	CHECK_FALSE(run(tools, "logs", R"({"after":3,"wait_s":50})", gone).is_error);
+}
+
+TEST_CASE("the log of an ended game is read from its file, without what is private") {
+	const World world;
+	Tools tools(world.options());
+	Session session;
+	session.id = "main-0001";
+	session.process_id = 1;
+	session.project = world.path + "/game";
+	session.log_file = world.path + "/godot.log";
+	REQUIRE(write_private_file(session.log_file, "The name of this game is main-0001.\nERROR: bad " + session.project + "/a.gd by someone@example.com\n   at: f (a.cpp:1)\n"));
+	REQUIRE(end_session(private_subfolder(world.path, "sessions"), session, now_s()));
+	const std::string text = run(tools, "logs", R"({"game":"main-0001","after":9})").text;
+	CHECK(text.starts_with("main-0001: ended "));
+	CHECK(has(text, "error: bad res://a.gd by <email>"));
+	CHECK(has(text, "2 paths or private values were rewritten."));
+	CHECK(has(text, "`after` does not apply"));
+	std::error_code ignored;
+	std::filesystem::remove(path_of(session.log_file), ignored);
+	CHECK(run(tools, "logs", R"({"game":"main-0001"})").text.starts_with("not_found: "));
+}
+
+TEST_CASE("a game that this program did not start is only asked to stop") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	Interest gone;
+	gone.end();
+	// The fake game is this process, so an end by force would end the tests.
+	const ToolAnswer answer = run(tools, "session", R"({"action":"stop"})", gone);
+	CHECK(game.stops == 1);
+	CHECK(answer.is_error);
+	CHECK(has(answer.text, "still runs"));
+}
+
+TEST_CASE("a start that fails says why, and shows the end of the output") {
+	const World world;
+	Tools unknown(world.options());
+	CHECK(run(unknown, "session", R"({"action":"start"})").text.starts_with("start_failed: Godot is not known."));
+	std::error_code error;
+	const std::string self = text_of(std::filesystem::absolute(path_of(command_line().front()), error));
+	Tools tools(world.options({ self, CHILD_ARGUMENT, "print" }));
+	CHECK(run(tools, "session", R"({"action":"start","scene":"--script"})").text.starts_with("bad_value: "));
+	CHECK(run(tools, "session", R"({"action":"start","scene":"res://none.tscn"})").text.starts_with("not_found: "));
+	const ToolAnswer answer = run(tools, "session", R"({"action":"start","headless":true,"args":["--level","two words"]})");
+	CHECK(answer.is_error);
+	CHECK(has(answer.text, "start_failed: The game ended before it opened its link (exit code 7)."));
+	std::string text = answer.text;
+	std::erase(text, '\r');
+	CHECK(has(text, "\n<--path>\n<res://>\n<--headless>\n<-->\n<--level>\n<two words>\n"));
+}

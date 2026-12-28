@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/transform2d.hpp>
 
+#include "core/agent_link.h"
 #include "core/changed_signal.h"
 #include "core/load_resource.h"
 #include "core/motion.h"
@@ -81,6 +82,7 @@ GubbinsPanelView::GubbinsPanelView() {
 	footer_text_.create(footer_.rid());
 	tab_titles_.reserve(8);
 	footer_label_.create(footer_text_);
+	footer_link_.create(footer_text_);
 	footer_mean_.create(footer_text_);
 	footer_worst_.create(footer_text_);
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
@@ -210,6 +212,10 @@ void GubbinsPanelView::on_built() {
 				label_style())) {
 		count_text_write();
 	}
+	if (AgentLink::is_open() &&
+			footer_link_.show_text(host()->translate("Pitwall: open to an agent"), colour(ROLE_TEXT_MUTED), label_style())) {
+		count_text_write();
+	}
 	update_minimum_size();
 }
 
@@ -227,7 +233,7 @@ float GubbinsPanelView::body_top() const {
 }
 
 float GubbinsPanelView::footer_height() const {
-	return rule() + scaled(FOOTER_BELOW) + row_pitch();
+	return rule() + scaled(FOOTER_BELOW) + row_pitch() * (AgentLink::is_open() ? 2.0f : 1.0f);
 }
 
 void GubbinsPanelView::place_rows() {
@@ -487,6 +493,7 @@ void GubbinsPanelView::place_footer() {
 	}
 	const float line = rule() + scaled(FOOTER_BELOW);
 	footer_label_.move_to(godot::Vector2(padding, line + text_inset(label_style())));
+	footer_link_.move_to(godot::Vector2(padding, line + row_pitch() + text_inset(label_style())));
 	footer_worst_.move_to(godot::Vector2(padding, line + text_inset(figure_style())));
 	footer_mean_.move_to(godot::Vector2(padding, line + text_inset(figure_style())));
 	// A placement shows the whole footer at once: it redraws everything anyway.
@@ -671,7 +678,7 @@ int64_t GubbinsPanelView::own_draw_item_count() const {
 	for (const draw::TextCell &title : tab_titles_) {
 		count += title.owns_item() ? 1 : 0;
 	}
-	for (const draw::TextCell *cell : { &footer_label_, &footer_mean_, &footer_worst_ }) {
+	for (const draw::TextCell *cell : { &footer_label_, &footer_link_, &footer_mean_, &footer_worst_ }) {
 		count += cell->owns_item() ? 1 : 0;
 	}
 	return count;
@@ -683,7 +690,8 @@ godot::Vector2 GubbinsPanelView::_get_minimum_size() const {
 	const float rows = padding * 3.0f + widest_label() + column_width();
 	// The footer: its label and its two values, a padding apart; the values end two paddings from the right edge.
 	const float footer = padding * 4.0f + footer_label_.width() + value_width() * (1.0f + FOOTER_MEAN_SHIFT);
-	return godot::Vector2(std::max({ scaled(MINIMUM_WIDTH), rows, footer }), scaled(MINIMUM_HEIGHT));
+	const float link = AgentLink::is_open() ? padding * 2.0f + footer_link_.width() : 0.0f;
+	return godot::Vector2(std::max({ scaled(MINIMUM_WIDTH), rows, footer, link }), scaled(MINIMUM_HEIGHT));
 }
 
 } // namespace gubbins

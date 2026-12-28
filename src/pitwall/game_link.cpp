@@ -1,0 +1,112 @@
+#include "pitwall/game_link.h"
+
+#include <algorithm>
+#include <chrono>
+#include <utility>
+
+#include "pitwall/reply.h"
+
+namespace gubbins::pitwall {
+
+namespace {
+
+using remote::JsonDraft;
+using remote::JsonObject;
+using remote::LocalClient;
+using remote::ReadState;
+using Clock = std::chrono::steady_clock;
+
+/// How long a game that has all its connections may take to have one free.
+constexpr std::int64_t CONNECT_MS = 2'000;
+
+GameReply failure(const char *code, std::string text) {
+	GameReply reply;
+	reply.code = code;
+	reply.text = std::move(text);
+	return reply;
+}
+
+} // namespace
+
+std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem) {
+	std::unique_ptr<LocalClient> socket = LocalClient::connect(session.address, CONNECT_MS);
+	if (socket == nullptr) {
+		problem = remote::still_runs(session)
+				? failure(remote::code::BUSY, session.id + " has no free connection. Ask again later.")
+				: failure(code::GAME_ENDED, session.id + " ended. Read its logs.");
+		return nullptr;
+	}
+	std::unique_ptr<GameLink> link(new GameLink(std::move(socket), session.id));
+	JsonDraft draft;
+	yyjson_mut_val *hello = remote::start_object(draft);
+	yyjson_mut_obj_add_int(draft.get(), hello, "id", link->last_);
+	remote::add_text(draft, hello, "call", "hello");
+	remote::add_text(draft, hello, "token", session.token);
+	remote::add_text(draft, hello, "client", client);
+	remote::add_text(draft, hello, "starter", starter);
+	link->send_json(remote::written(draft));
+	GameReply greeting = link->receive();
+	if (!greeting.is_good()) {
+		problem = std::move(greeting);
+		return nullptr;
+	}
+	return link;
+}
+
+void GameLink::send(std::string_view call, std::string_view arguments) {
+	JsonDraft draft;
+	yyjson_mut_val *request = remote::start_object(draft);
+	yyjson_mut_obj_add_int(draft.get(), request, "id", ++last_);
+	remote::add_text(draft, request, "call", call);
+	yyjson_mut_obj_add_val(draft.get(), request, "arguments", yyjson_mut_rawn(draft.get(), arguments.data(), arguments.size()));
+	send_json(remote::written(draft));
+}
+
+void GameLink::send_json(const std::string &json) {
+	std::string message;
+	is_closed_ = !remote::append_message(message, json) || !socket_->send(message, ANSWER_MS);
+}
+
+GameReply GameLink::receive(std::int64_t timeout_ms) {
+	const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
+	const auto left = [deadline] {
+		return std::max<std::int64_t>(0, std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()).count());
+	};
+	if (is_closed_) {
+		return failure(code::GAME_ENDED, game_ + " closed the link. Read its logs.");
+	}
+	for (;;) {
+		const ReadState state = reader_.next();
+		if (state == ReadState::WRONG_VERSION || state == ReadState::TOO_LARGE) {
+			return failure(remote::code::VERSION_DIFFERS, "The game and this program speak different versions of the link. Install the same version of both.");
+		}
+		if (state == ReadState::NEEDS_MORE) {
+			std::string bytes;
+			const LocalClient::Received received = socket_->receive(bytes, left());
+			if (received == LocalClient::Received::CLOSED) {
+				return failure(code::GAME_ENDED, game_ + " closed the link. Read its logs.");
+			}
+			if (received == LocalClient::Received::TIMED_OUT) {
+				return failure(remote::code::NOT_ANSWERING, game_ + " did not answer in time. Read its logs.");
+			}
+			reader_.add(bytes);
+			continue;
+		}
+		GameReply reply;
+		reply.document = remote::read_json(reader_.json());
+		const JsonObject root(yyjson_doc_get_root(reply.document.get()));
+		if (root.number("id") != last_) {
+			continue;
+		}
+		reply.text = std::string(root.text("text").value_or(""));
+		reply.redacted = root.number("redacted").value_or(0);
+		reply.other_action = std::string(root.text("other_action").value_or(""));
+		reply.other_action_ms = root.number("other_action_ms").value_or(0);
+		if (!root.flag("ok").value_or(false)) {
+			reply.code = std::string(root.text("code").value_or(remote::code::VERSION_DIFFERS));
+		}
+		return reply;
+	}
+}
+
+} // namespace gubbins::pitwall

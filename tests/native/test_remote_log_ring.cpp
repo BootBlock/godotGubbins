@@ -19,6 +19,7 @@ LogEntry entry_of(const std::string &text, LogKind kind = LogKind::OUTPUT) {
 }
 
 constexpr std::size_t ALL = 1'000'000;
+constexpr LogFilter EVERYTHING{ true, true, true };
 
 } // namespace
 
@@ -31,7 +32,7 @@ TEST_CASE("pages of a log give each message once, in order") {
 	std::int64_t after = 0;
 	int pages = 0;
 	for (bool more = true; more; ++pages) {
-		const LogPage page = ring.read(after, 25, false);
+		const LogPage page = ring.read(after, 25, EVERYTHING);
 		REQUIRE_FALSE(page.entries.empty());
 		for (const LogEntry &entry : page.entries) {
 			all += entry.text.substr(8) + " ";
@@ -42,9 +43,9 @@ TEST_CASE("pages of a log give each message once, in order") {
 	}
 	CHECK(all == "1 2 3 4 5 6 7 8 9 10 ");
 	CHECK(pages == 5);
-	CHECK(ring.read(after, ALL, false).entries.empty());
+	CHECK(ring.read(after, ALL, EVERYTHING).entries.empty());
 	ring.add(entry_of("new"));
-	const LogPage page = ring.read(after, ALL, false);
+	const LogPage page = ring.read(after, ALL, EVERYTHING);
 	REQUIRE(page.entries.size() == 1);
 	CHECK(page.entries[0].text == "new");
 	CHECK(page.next == 11);
@@ -56,13 +57,13 @@ TEST_CASE("the same message in a row is one entry with its count, and comes agai
 		ring.add(entry_of("again", LogKind::WARNING));
 	}
 	ring.add(entry_of("again"));
-	LogPage page = ring.read(0, ALL, false);
+	LogPage page = ring.read(0, ALL, EVERYTHING);
 	REQUIRE(page.entries.size() == 2);
 	CHECK(page.entries[0].count() == 5);
 	CHECK(log_text(page.entries[0]) == "#5 warning (5 times): again");
 	CHECK(log_text(page.entries[1]) == "#6 output: again");
 	ring.add(entry_of("again"));
-	page = ring.read(6, ALL, false);
+	page = ring.read(6, ALL, EVERYTHING);
 	REQUIRE(page.entries.size() == 1);
 	CHECK(page.entries[0].last == 7);
 	CHECK(ring.counts().warnings == 5);
@@ -73,16 +74,16 @@ TEST_CASE("the ring keeps the last messages, in entries and in bytes, and says h
 	for (std::size_t index = 0; index < LogRing::MOST_ENTRIES + 10; ++index) {
 		ring.add(entry_of(std::to_string(index)));
 	}
-	LogPage page = ring.read(0, ALL, false);
+	LogPage page = ring.read(0, ALL, EVERYTHING);
 	CHECK(page.entries.size() == LogRing::MOST_ENTRIES);
 	CHECK(page.lost == 10);
 	CHECK(page.entries.front().text == "10");
-	CHECK(ring.read(5, ALL, false).lost == 5);
-	CHECK(ring.read(10, ALL, false).lost == 0);
+	CHECK(ring.read(5, ALL, EVERYTHING).lost == 5);
+	CHECK(ring.read(10, ALL, EVERYTHING).lost == 0);
 	for (int index = 0; index < 200; ++index) {
 		ring.add(entry_of(std::to_string(index) + std::string(LogRing::MOST_TEXT - 10, 'x')));
 	}
-	page = ring.read(0, LogRing::MOST_BYTES * 4, false);
+	page = ring.read(0, LogRing::MOST_BYTES * 4, EVERYTHING);
 	CHECK(page.entries.size() < 70);
 	CHECK(page.entries.size() > 50);
 }
@@ -94,7 +95,7 @@ TEST_CASE("a long text is cut between two characters, and says so") {
 		text += "\xE2\x82\xAC";
 	}
 	ring.add(entry_of(text));
-	const std::string kept = ring.read(0, 1, false).entries.at(0).text;
+	const std::string kept = ring.read(0, 1, EVERYTHING).entries.at(0).text;
 	const std::size_t end = kept.find("... (cut, ");
 	REQUIRE(end != std::string::npos);
 	CHECK((end - 2) % 3 == 0);
@@ -108,7 +109,7 @@ TEST_CASE("problems are read without the output between them, and its numbers ar
 	ring.add(entry_of("noise"));
 	ring.add(entry_of("b", LogKind::SHADER_ERROR));
 	ring.add(entry_of("more noise"));
-	const LogPage page = ring.read(0, ALL, true);
+	const LogPage page = ring.read(0, ALL, LogFilter());
 	REQUIRE(page.entries.size() == 2);
 	CHECK(page.entries[1].text == "b");
 	CHECK(page.next == 4);

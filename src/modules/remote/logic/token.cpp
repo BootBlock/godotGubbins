@@ -13,6 +13,10 @@ std::string token_text(const TokenBytes &bytes) {
 	return text;
 }
 
+bool is_token(std::string_view text) {
+	return text.size() == 2 * TokenBytes().size() && text.find_first_not_of("0123456789abcdef") == std::string_view::npos;
+}
+
 bool token_matches(std::string_view expected, std::string_view given) {
 	if (expected.empty() || expected.size() != given.size()) {
 		return false;

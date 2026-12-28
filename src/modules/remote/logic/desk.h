@@ -22,17 +22,6 @@
 
 namespace gubbins::remote {
 
-/// Why a request was refused, as a word that the other end knows.
-namespace code {
-inline constexpr const char *NOT_ALLOWED = "not_allowed";
-inline constexpr const char *NOT_FOUND = "not_found";
-inline constexpr const char *BAD_VALUE = "bad_value";
-inline constexpr const char *BUSY = "busy";
-inline constexpr const char *NOT_ANSWERING = "not_answering";
-inline constexpr const char *TOO_LONG = "too_long";
-inline constexpr const char *VERSION_DIFFERS = "version_differs";
-} // namespace code
-
 /// What a request gets.
 struct Answer {
 	using Value = std::variant<std::string, std::int64_t, bool>;
@@ -54,9 +43,14 @@ struct Answer {
 class Work {
 public:
 	virtual ~Work() = default;
-	/// The main thread's: does a part that takes far less than `Desk::SLICE_USEC`, and answers whether all is done. Reads,
-	/// and makes no text.
-	virtual bool step() = 0;
+	enum class Progress : std::uint8_t {
+		DONE,
+		GOES_ON, ///< The next part can follow at once.
+		NEXT_FRAME, ///< The next part must wait for a later frame of the game.
+	};
+
+	/// The main thread's: does a part that takes far less than `Desk::SLICE_USEC`. Makes no text.
+	virtual Progress step() = 0;
 	/// The worker's, once after the last step.
 	virtual Answer answer() = 0;
 	/// The worker's, where the main thread did not begin in time. The desk has waited for it for `silent_ms`. By
@@ -71,6 +65,8 @@ struct Call {
 	std::function<Answer(const JsonObject &arguments)> now;
 	/// Gives the work for the main thread, or null with the reason in `refusal`.
 	std::function<std::unique_ptr<Work>(const JsonObject &arguments, Answer &refusal)> work;
+	/// Changes what the game does, so every other client is told of it.
+	bool acts = false;
 };
 
 /// The game's end of the link. Its worker thread owns the socket, checks the token, and answers each request, with the
@@ -78,8 +74,10 @@ struct Call {
 /// did not begin in time is taken back and answered without it, and then nothing of it happens later.
 ///
 /// A request is a message whose JSON has `id` (a number that comes back in its reply), `call` and `arguments`. The first
-/// one must be `hello` with the token. A reply has `id`, `ok`, `code` for a refusal, `text`, `fields`, `main_us` (what it
-/// cost the main thread) and `redacted` (how many texts the redactor changed).
+/// one must be `hello` with the token, and with `client`, a name of the program that no other one has. `starter` in it is
+/// the one-time value of the game's start: the game ends itself when no connection that gave it is left. A reply has `id`, `ok`, `code` for a refusal, `text`, `fields`, `main_us` (what it
+/// cost the main thread) and `redacted` (how many texts the redactor changed). Where another client acted on the game in
+/// the last minute, it also has `other_action` and `other_action_ms`, the time since then.
 class Desk {
 public:
 	/// The requests under way, of all connections together.
@@ -87,6 +85,8 @@ public:
 	static constexpr int MOST_WRONG_TOKENS = 3;
 	/// The longest that one `serve` works, but for a step under way.
 	static constexpr std::int64_t SLICE_USEC = 1'000;
+	/// How long the clients are told of what another one did.
+	static constexpr std::int64_t TOLD_MS = 60'000;
 
 	struct Options {
 		std::unique_ptr<LocalSocket> socket;
@@ -102,6 +102,18 @@ public:
 		std::int64_t begin_ms = 2'000;
 		/// How long a connection may stay without its token.
 		std::int64_t token_ms = 5'000;
+
+		/// The one-time value of who started the game, or empty for a game that belongs to no program.
+		std::string starter;
+		/// Asks the main thread to end the game, because its starter is gone. The worker's.
+		std::function<void()> ask_end;
+		/// Ends the process at once, because the main thread did not. The worker's.
+		std::function<void()> force_end;
+		/// How long the starter may take for its first connection, how long the game waits for it to come back, and how long
+		/// the main thread may take to end the game.
+		std::int64_t starter_first_ms = 20'000;
+		std::int64_t starter_back_ms = 5'000;
+		std::int64_t end_ms = 5'000;
 	};
 
 	/// Starts the worker.
@@ -128,6 +140,8 @@ private:
 		ConnectionId connection = 0;
 		std::int64_t request = 0;
 		std::unique_ptr<Work> work;
+		/// The call, which lives as long as the desk.
+		const Call *call = nullptr;
 		std::atomic<State> state{ State::WAITING };
 		/// Nobody waits for it any more.
 		std::atomic<bool> dropped{ false };

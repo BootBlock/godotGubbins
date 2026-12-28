@@ -52,6 +52,8 @@ std::optional<std::string> read_file(const std::string & /*path*/, std::size_t /
 std::vector<std::string> command_line() {
 	return {};
 }
+void end_own_process() {}
+
 std::int64_t own_process_id() {
 	return 0;
 }

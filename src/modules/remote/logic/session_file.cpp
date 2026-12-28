@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "modules/remote/logic/json.h"
+#include "modules/remote/logic/path_text.h"
 #include "modules/remote/platform/system.h"
 
 namespace gubbins::remote {
@@ -17,15 +18,6 @@ constexpr std::string_view EXTENSION = ".json";
 constexpr std::size_t MOST_FILE_BYTES = std::size_t{ 64 } << 10;
 constexpr std::size_t MOST_STEM = 24;
 constexpr std::size_t ID_DIGITS = 4;
-
-std::filesystem::path path_of(const std::string &text) {
-	return std::filesystem::path(std::u8string(text.begin(), text.end()));
-}
-
-std::string text_of(const std::filesystem::path &path) {
-	const std::u8string text = path.u8string();
-	return std::string(text.begin(), text.end());
-}
 
 std::string file_of(const std::string &folder, const std::string &id) {
 	return folder + "/" + id + std::string(EXTENSION);
@@ -51,6 +43,12 @@ std::optional<Session> session_at(const std::filesystem::path &path) {
 	const std::optional<std::string> text = read_file(text_of(path), MOST_FILE_BYTES);
 	std::optional<Session> session = text.has_value() ? read_session(*text) : std::nullopt;
 	return session.has_value() && session->id == text_of(path.stem()) ? std::move(session) : std::nullopt;
+}
+
+void sort_newest_first(std::vector<Session> &sessions) {
+	std::sort(sessions.begin(), sessions.end(), [](const Session &left, const Session &right) {
+		return left.opened != right.opened ? left.opened > right.opened : left.id < right.id;
+	});
 }
 
 /// The seconds since the file was written, or 0 where that is not known.
@@ -111,6 +109,8 @@ std::string session_text(const Session &session) {
 	add_text(draft, root, "scene", session.scene);
 	add_text(draft, root, "version", session.version);
 	add_text(draft, root, "log_file", session.log_file);
+	add_text(draft, root, "user_folder", session.user_folder);
+	add_text(draft, root, "starter", session.starter);
 	yyjson_mut_obj_add_int(draft.get(), root, "opened", session.opened);
 	yyjson_mut_obj_add_int(draft.get(), root, "ended", session.ended);
 	return written(draft);
@@ -137,6 +137,8 @@ std::optional<Session> read_session(std::string_view text) {
 	session.scene = text_at("scene");
 	session.version = text_at("version");
 	session.log_file = text_at("log_file");
+	session.user_folder = text_at("user_folder");
+	session.starter = text_at("starter");
 	session.opened = root.number("opened").value_or(0);
 	session.ended = root.number("ended").value_or(0);
 	return session;
@@ -158,9 +160,7 @@ std::vector<Session> list_sessions(const std::string &folder) {
 			sessions.push_back(std::move(*session));
 		}
 	}
-	std::sort(sessions.begin(), sessions.end(), [](const Session &left, const Session &right) {
-		return left.opened != right.opened ? left.opened > right.opened : left.id < right.id;
-	});
+	sort_newest_first(sessions);
 	return sessions;
 }
 
@@ -174,24 +174,32 @@ bool end_session(const std::string &folder, Session session, std::int64_t now) {
 	return write_session(folder, session);
 }
 
-void tidy_sessions(const std::string &folder, const std::string &socket_folder, std::int64_t now) {
+std::vector<Session> tidy_sessions(const std::string &folder, const std::string &socket_folder, std::int64_t now) {
+	std::vector<Session> sessions;
 	for (const std::filesystem::path &path : files_in(folder)) {
-		const std::optional<Session> session = session_at(path);
+		std::optional<Session> session = session_at(path);
 		std::error_code ignored;
 		if (!session.has_value()) {
 			// It may be a draft that another game writes now.
 			if (age_s(path) > KEEP_ENDED_S) {
 				std::filesystem::remove(path, ignored);
 			}
-		} else if (session->ended != 0) {
-			if (now - session->ended > KEEP_ENDED_S) {
-				std::filesystem::remove(path, ignored);
-			}
-		} else if (!still_runs(*session)) {
+			continue;
+		}
+		if (session->ended != 0 && now - session->ended > KEEP_ENDED_S) {
+			std::filesystem::remove(path, ignored);
+			continue;
+		}
+		if (session->ended == 0 && !still_runs(*session)) {
 			remove_dead_socket(socket_folder, session->address);
 			end_session(folder, *session, now);
+			session->token.clear();
+			session->ended = now;
 		}
+		sessions.push_back(std::move(*session));
 	}
+	sort_newest_first(sessions);
+	return sessions;
 }
 
 } // namespace gubbins::remote

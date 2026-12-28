@@ -99,6 +99,15 @@ jobs:
             build/addons/gubbins/bin/*.dll
             build/addons/gubbins/bin/*.so
           if-no-files-found: error
+      - name: Upload the pitwall program
+        if: matrix.publish && matrix.target == 'template_release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bin-${{ matrix.platform }}-pitwall
+          path: |
+            build/addons/gubbins/bin/pitwall
+            build/addons/gubbins/bin/pitwall.exe
+          if-no-files-found: error
       - name: Upload the client of the link
         if: matrix.publish && matrix.target == 'template_debug'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -183,6 +192,11 @@ jobs:
           probe="$(echo "$RUNNER_TEMP"/probe/gubbins_remote_probe*)"
           chmod +x "$probe"
           python tools/remote_check.py --godot "$GODOT_BIN" --probe "$probe"
+      - name: Check the pitwall program
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          python tools/pitwall_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
       - name: Run the bench scene briefly
         shell: bash
         timeout-minutes: 5

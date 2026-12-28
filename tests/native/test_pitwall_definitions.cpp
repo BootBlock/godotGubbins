@@ -1,0 +1,88 @@
+// Pins what the agent is told of the tools. The regressions each catches: a description that grows past what every
+// conversation pays for, a definition that is no JSON or that its own check cannot read, and a server that may only read
+// but offers to act.
+#include <doctest/doctest.h>
+
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "modules/remote/logic/json.h"
+#include "pitwall/mcp_server.h"
+#include "pitwall/schema_check.h"
+#include "pitwall/tool_definitions.h"
+
+using namespace gubbins::pitwall;
+using gubbins::remote::JsonDocument;
+using gubbins::remote::JsonObject;
+using gubbins::remote::read_json;
+
+namespace {
+
+constexpr std::size_t MOST_ALL = 7'000;
+constexpr std::size_t MOST_ONE = 1'600;
+constexpr std::size_t MOST_DESCRIPTION = 400;
+constexpr std::size_t MOST_INSTRUCTIONS = 600;
+
+std::string size_checked_reply(bool read_only) {
+	McpServer::Options options;
+	std::string reply;
+	options.tools = tool_definitions(read_only);
+	options.write = [&reply](const std::string &line) { reply = line; };
+	McpServer server(std::move(options));
+	server.take(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})");
+	return reply;
+}
+
+/// What the definition of `tool` says is wrong with `arguments`, or empty.
+std::string fault(bool read_only, const std::string &tool, const std::string &arguments) {
+	const JsonDocument tools = read_json(tool_definitions(read_only));
+	const JsonDocument given = read_json(arguments);
+	std::size_t index = 0;
+	std::size_t count = 0;
+	yyjson_val *one = nullptr;
+	yyjson_arr_foreach(yyjson_doc_get_root(tools.get()), index, count, one) {
+		if (JsonObject(one).text("name") == tool) {
+			return schema_fault(yyjson_obj_get(one, "inputSchema"), yyjson_doc_get_root(given.get()));
+		}
+	}
+	return "no such tool";
+}
+
+} // namespace
+
+TEST_CASE("the tools cost a conversation no more than their budget") {
+	for (const bool read_only : { false, true }) {
+		const JsonDocument reply = read_json(size_checked_reply(read_only));
+		REQUIRE(reply != nullptr);
+		yyjson_val *tools = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(reply.get()), "result"), "tools");
+		REQUIRE(yyjson_arr_size(tools) == 2);
+		std::size_t all = 0;
+		std::size_t index = 0;
+		std::size_t count = 0;
+		yyjson_val *tool = nullptr;
+		yyjson_arr_foreach(tools, index, count, tool) {
+			std::size_t size = 0;
+			const std::unique_ptr<char, gubbins::remote::FreeJson> text(yyjson_val_write(tool, YYJSON_WRITE_NOFLAG, &size));
+			CHECK(size <= MOST_ONE);
+			CHECK(JsonObject(tool).text("description").value_or("").size() <= MOST_DESCRIPTION);
+			CHECK_FALSE(JsonObject(tool).text("description").value_or("").empty());
+			all += size;
+		}
+		CHECK(all <= MOST_ALL);
+	}
+	CHECK(std::string(INSTRUCTIONS).size() <= MOST_INSTRUCTIONS);
+}
+
+TEST_CASE("the definitions take the calls that an agent makes, and no other") {
+	CHECK(fault(false, "session", R"({"action":"start","scene":"res://a.tscn","headless":true,"args":["--level=2"]})").empty());
+	CHECK(fault(false, "session", R"({"action":"step","game":"a-1","frames":600})").empty());
+	CHECK_FALSE(fault(false, "session", R"({"action":"step","frames":601})").empty());
+	CHECK_FALSE(fault(false, "session", R"({})").empty());
+	CHECK(fault(false, "logs", R"({"kinds":["output","error"],"match":"x","after":3,"wait_s":50,"max_chars":500})").empty());
+	CHECK_FALSE(fault(false, "logs", R"({"kinds":["trace"]})").empty());
+	CHECK(fault(true, "session", R"({"action":"status"})").empty());
+	CHECK_FALSE(fault(true, "session", R"({"action":"start"})").empty());
+	CHECK_FALSE(fault(true, "session", R"({"action":"stop"})").empty());
+}

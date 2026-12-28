@@ -72,6 +72,8 @@ add_library(
     src/core/logic/value_format.cpp
     src/core/logic/value_format.h
     src/core/logic/worker_reading.h
+    src/core/machine_names.cpp
+    src/core/machine_names.h
 )
 target_include_directories(gubbins_logic PUBLIC src)
 target_link_libraries(gubbins_logic PUBLIC Threads::Threads)
@@ -252,6 +254,7 @@ add_library(
     src/modules/remote/logic/log_ring.h
     src/modules/remote/logic/message.cpp
     src/modules/remote/logic/message.h
+    src/modules/remote/logic/path_text.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
     src/modules/remote/logic/token.cpp
@@ -270,17 +273,51 @@ godot_native_warnings(gubbins_remote_logic)
 
 # The pitwall program's logic: the Model Context Protocol and the tools behind it, over the link. A static library of its
 # own for the program and the native tests. Nothing of it is in the extension.
+if(WIN32)
+    set(GUBBINS_PITWALL_PLATFORM src/pitwall/platform/child_process_windows.cpp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GUBBINS_PITWALL_PLATFORM src/pitwall/platform/child_process_linux.cpp)
+endif()
 add_library(
     gubbins_pitwall_logic STATIC
+    src/pitwall/game_finder.cpp
+    src/pitwall/game_finder.h
+    src/pitwall/game_link.cpp
+    src/pitwall/game_link.h
+    src/pitwall/log_file.cpp
+    src/pitwall/log_file.h
     src/pitwall/mcp_server.cpp
     src/pitwall/mcp_server.h
+    src/pitwall/platform/child_process.h
+    src/pitwall/program_options.cpp
+    src/pitwall/program_options.h
+    src/pitwall/reply.cpp
+    src/pitwall/reply.h
     src/pitwall/schema_check.cpp
     src/pitwall/schema_check.h
+    src/pitwall/started_games.cpp
+    src/pitwall/started_games.h
+    src/pitwall/tool_definitions.h
+    src/pitwall/tools.cpp
+    src/pitwall/tools.h
+    ${GUBBINS_PITWALL_PLATFORM}
 )
 target_include_directories(gubbins_pitwall_logic PUBLIC src)
 target_link_libraries(gubbins_pitwall_logic PUBLIC gubbins_remote_logic)
 godot_native_cxx(gubbins_pitwall_logic LIBRARY)
 godot_native_warnings(gubbins_pitwall_logic)
+
+# The program that a coding agent's client starts, beside the libraries of the addon.
+add_executable(pitwall src/pitwall/main.cpp)
+target_link_libraries(pitwall PRIVATE gubbins_pitwall_logic)
+target_compile_definitions(pitwall PRIVATE GUBBINS_VERSION="${PROJECT_VERSION}")
+godot_native_cxx(pitwall)
+set_target_properties(pitwall PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/addons/gubbins/bin>")
+godot_native_warnings(pitwall)
+if(NOT MSVC)
+    # As in the libraries: the program must run where the compiler's own libraries are older or missing.
+    target_link_options(pitwall PRIVATE -static-libgcc -static-libstdc++)
+endif()
 
 # The xr module's logic that needs no engine (whether the library loads early, the headset's refresh interval, its frames'
 # record and figures with why one has no value, and whether foveation applies): a static library of its own, linked into
@@ -376,6 +413,7 @@ gubbins_module(
     core
     REQUIRED
     SOURCES
+        src/core/agent_link.h
         src/core/background_writer.cpp
         src/core/background_writer.h
         src/core/baseline_list.cpp
@@ -445,8 +483,6 @@ gubbins_module(
         src/core/load_resource.h
         src/core/log_listener.cpp
         src/core/log_listener.h
-        src/core/machine_names.cpp
-        src/core/machine_names.h
         src/core/module_definition.h
         src/core/project_setting.h
         src/core/resource_packs.cpp
@@ -689,6 +725,8 @@ gubbins_module(
         src/modules/remote/remote_link.cpp
         src/modules/remote/remote_link.h
         src/modules/remote/remote_module.cpp
+        src/modules/remote/time_control.cpp
+        src/modules/remote/time_control.h
 )
 gubbins_module(
     xr

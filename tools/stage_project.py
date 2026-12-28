@@ -41,12 +41,12 @@ def main(argv: list[str]) -> int:
     host = "windows" if os.name == "nt" else "linux"
     host_tags = [tag for tag in addon.library_files() if tag.startswith(host + ".")]
     for tag in sorted(missing):
-        print(f"stage_project: no library for {tag} ({missing[tag].name}).", file=sys.stderr)
+        print(f"stage_project: no file for {tag} ({missing[tag].name}).", file=sys.stderr)
     if all(tag in missing for tag in host_tags):
         print(f"stage_project: no {host} library found in " + ", ".join(map(str, options.bin)), file=sys.stderr)
         return 1
     list_extension(options.project / ".godot" / "extension_list.cfg", addon.RES_PREFIX + addon.GDEXTENSION.name)
-    staged = len(addon.library_files()) - len(missing)
+    staged = len(set(addon.library_files()) - set(missing))
     print(f"Staged the addon with {staged} librar{'y' if staged == 1 else 'ies'} into {destination}.")
     return 0
 

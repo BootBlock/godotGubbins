@@ -38,6 +38,9 @@ std::optional<std::string> read_file(const std::string &path, std::size_t most_b
 /// The whole command line of this process, the program first. The engine keeps some of its own arguments from a script.
 std::vector<std::string> command_line();
 
+/// Ends this process at once, with nothing written and nobody asked.
+void end_own_process();
+
 /// This process's id.
 std::int64_t own_process_id();
 

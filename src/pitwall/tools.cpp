@@ -1,0 +1,429 @@
+#include "pitwall/tools.h"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <numeric>
+#include <system_error>
+#include <utility>
+
+#include "core/machine_names.h"
+#include "modules/remote/logic/path_text.h"
+#include "modules/remote/platform/system.h"
+#include "pitwall/log_file.h"
+
+namespace gubbins::pitwall {
+
+namespace {
+
+using remote::JsonObject;
+using remote::Session;
+using Clock = std::chrono::steady_clock;
+
+/// The longest that a call waits. An agent's client may give up on a longer one.
+constexpr std::int64_t MOST_WAIT_MS = 50'000;
+/// How often a game is asked for new entries. Its main thread takes no part in that.
+constexpr std::int64_t LOG_LOOK_MS = 200;
+/// How long a game may take to quit, and how often that is looked at.
+constexpr std::int64_t QUIT_MS = 5'000;
+constexpr std::int64_t QUIT_LOOK_MS = 20;
+/// The games that ended that `status` names.
+constexpr std::size_t MOST_ENDED = 5;
+
+/// A random name, by which a game tells this program from another client.
+std::string client_name() {
+	remote::TokenBytes bytes{};
+	remote::random_bytes(bytes);
+	return remote::token_text(bytes).substr(0, 16);
+}
+
+bool is_file(const std::string &path) {
+	std::error_code error;
+	return std::filesystem::is_regular_file(remote::path_of(path), error);
+}
+
+std::string count_text(std::int64_t count, const char *one, const char *many) {
+	return std::to_string(count) + " " + (count == 1 ? one : many);
+}
+
+ToolAnswer refusal_of(const GameReply &reply) {
+	return refusal(reply.code, reply.text);
+}
+
+std::string text_field(const GameReply &reply, const char *name) {
+	return std::string(reply.fields().text(name).value_or(""));
+}
+
+std::string redacted_note(std::int64_t count) {
+	return count == 0 ? std::string() : " " + count_text(count, "path or private value was", "paths or private values were") + " rewritten.";
+}
+
+/// Adds the entries of `text` that have `match` to `found`.
+void add_entries(std::string_view text, std::string_view match, std::string &found, std::size_t &count) {
+	while (!text.empty()) {
+		const std::size_t end = text.find(remote::LOG_SEPARATOR);
+		const std::string_view entry = text.substr(0, end);
+		text.remove_prefix(end == std::string_view::npos ? text.size() : end + remote::LOG_SEPARATOR.size());
+		if (entry.find(match) != std::string_view::npos) {
+			found += (found.empty() ? "" : "\n") + std::string(entry);
+			++count;
+		}
+	}
+}
+
+} // namespace
+
+Tools::Tools(Options options) :
+		finder_(std::move(options.project), options.folder),
+		client_(client_name()),
+		started_(finder_, options.folder, client_, std::move(options.engine)),
+		names_(machine_redaction_inputs()) {}
+
+ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, const Interest &interest) {
+	return name == "logs" ? logs(arguments, interest) : session(arguments, interest);
+}
+
+ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest) {
+	const std::string action(arguments.text("action").value_or("status"));
+	const std::string_view id = arguments.text("game").value_or("");
+	if (action == "status") {
+		return status(id);
+	}
+	if (action == "start") {
+		return start(arguments, interest);
+	}
+	return action == "stop" ? stop(id, interest) : control_time(action, arguments);
+}
+
+std::string Tools::head_of(const Session &session, const GameReply &state) const {
+	std::string head = session.id + ": ";
+	if (!state.is_good()) {
+		return head + state.code + ".";
+	}
+	const std::string name = text_field(state, "state");
+	head += name;
+	if (const std::string by = text_field(state, "paused_by"); !by.empty()) {
+		head += by == "agent" ? " by an agent" : " by the game itself";
+	}
+	if (const auto frame = state.fields().number("frame")) {
+		head += ", frame " + std::to_string(*frame);
+	}
+	if (const auto silent_ms = state.fields().number("silent_ms")) {
+		head += ", its main thread is silent for " + duration_text(*silent_ms / 1000);
+	}
+	head += ".";
+	if (!state.other_action.empty()) {
+		head += " Another agent used `" + state.other_action + "` " + duration_text(state.other_action_ms / 1000) + " ago.";
+	}
+	return head;
+}
+
+std::string Tools::ended_head(const Session &session) const {
+	std::string head = session.id + ": ended " + duration_text(now_s() - session.ended) + " ago";
+	if (const std::shared_ptr<StartedGame> game = started_.find(session)) {
+		if (const std::optional<std::int64_t> code = game->process->exit_code()) {
+			head += ", exit code " + std::to_string(*code);
+		}
+	}
+	return head + ".";
+}
+
+std::string Tools::described(const Session &session, const GameReply &state) const {
+	std::string line = head_of(session, state);
+	const std::string file = state.is_good() ? text_field(state, "scene_file") : std::string();
+	const std::string name = state.is_good() ? text_field(state, "scene") : std::string();
+	line += " Scene " + (file.empty() ? (session.scene.empty() ? std::string("unknown") : session.scene) : file) + (name.empty() ? "" : " (" + name + ")") + ".";
+	if (state.is_good()) {
+		line += " " + count_text(state.fields().number("errors").value_or(0), "error", "errors") + ", " +
+				count_text(state.fields().number("warnings").value_or(0), "warning", "warnings") + ".";
+	}
+	line += " Started " + duration_text(now_s() - session.opened) + " ago" + (started_.find(session) != nullptr ? " by this server" : "") + ".";
+	return line + (session.project.empty() ? " Exported." : "");
+}
+
+ToolAnswer Tools::status(std::string_view id) {
+	std::vector<Session> sessions = finder_.list();
+	if (!id.empty()) {
+		std::erase_if(sessions, [id](const Session &session) { return session.id != id; });
+		if (sessions.empty()) {
+			ToolAnswer problem;
+			finder_.pick(id, true, problem);
+			return problem;
+		}
+	}
+	// All are asked before one answers, so several games that hang take no longer than one.
+	struct Asked {
+		std::unique_ptr<GameLink> link;
+		GameReply state;
+	};
+	std::vector<Asked> asked(sessions.size());
+	for (std::size_t index = 0; index < sessions.size(); ++index) {
+		if (sessions[index].ended == 0) {
+			asked[index].link = GameLink::open(sessions[index], client_, {}, asked[index].state);
+			if (asked[index].link != nullptr) {
+				asked[index].link->send("status");
+			}
+		}
+	}
+	std::string running;
+	std::string ended;
+	std::size_t running_count = 0;
+	std::size_t ended_count = 0;
+	for (std::size_t index = 0; index < sessions.size(); ++index) {
+		const Session &session = sessions[index];
+		if (session.ended != 0) {
+			if (++ended_count <= MOST_ENDED) {
+				ended += "\n" + ended_head(session) + (session.scene.empty() ? "" : " Scene " + session.scene + ".");
+			}
+			continue;
+		}
+		++running_count;
+		GameReply &state = asked[index].state;
+		if (asked[index].link != nullptr) {
+			state = asked[index].link->receive();
+		}
+		running += "\n" + described(session, state);
+	}
+	Reply reply;
+	reply.head = (running_count == 0 ? "No game" : count_text(static_cast<std::int64_t>(running_count), "game", "games")) + " of " +
+			(finder_.project().name.empty() ? "this project" : finder_.project().name) + (running_count == 1 || running_count == 0 ? " runs" : " run") + " with a link.";
+	reply.body = running.empty() ? running : running.substr(1);
+	if (!ended.empty()) {
+		reply.body += (reply.body.empty() ? "" : "\n") + std::string("Ended in the last day, their logs can be read:") + ended;
+	}
+	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
+}
+
+std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &problem) {
+	std::optional<Session> session = finder_.pick(id, false, problem);
+	if (!session.has_value()) {
+		return std::nullopt;
+	}
+	GameReply refused;
+	std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, refused);
+	if (link == nullptr) {
+		problem = refusal_of(refused);
+		return std::nullopt;
+	}
+	return Reached{ std::move(*session), std::move(link) };
+}
+
+ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
+	const Clock::time_point began = Clock::now();
+	const auto left_ms = [began] {
+		return MOST_WAIT_MS - std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
+	};
+	StartedGames::Request request;
+	request.scene = std::string(arguments.text("scene").value_or(""));
+	request.headless = arguments.flag("headless").value_or(false);
+	for (const std::string_view argument : arguments.texts("args")) {
+		request.arguments.emplace_back(argument);
+	}
+	// Anything else could be an argument of the engine.
+	constexpr std::string_view PROJECT = "res://";
+	if (!request.scene.empty() && !request.scene.starts_with(PROJECT) && !request.scene.starts_with("uid://")) {
+		return refusal(remote::code::BAD_VALUE, "`scene` must start with res:// or uid://.");
+	}
+	if (request.scene.starts_with(PROJECT) && !is_file(finder_.project().folder + "/" + request.scene.substr(PROJECT.size()))) {
+		return refusal(remote::code::NOT_FOUND, "The project has no file " + request.scene + ".");
+	}
+	const StartedGames::Result result = started_.start(request, MOST_WAIT_MS, interest);
+	if (!result.session.has_value()) {
+		std::string text = result.problem;
+		if (!result.output.empty()) {
+			Session failed;
+			failed.project = finder_.project().folder;
+			text += "\nThe end of its output:\n" + redacted(failed, result.output).text;
+		}
+		return refusal(code::START_FAILED, text);
+	}
+	const Session &session = *result.session;
+	GameReply state;
+	// The first scene may load for longer than one answer waits.
+	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state)) {
+		do {
+			state = link->ask("status");
+		} while (state.is_good() && text_field(state, "state") == "not_answering" && left_ms() > 0 && !interest.has_ended());
+	}
+	if (state.code == code::GAME_ENDED) {
+		return refusal(code::GAME_ENDED, session.id + " ended soon after its start. Read its logs.");
+	}
+	return pages_.first({ described(session, state), {} }, Pages::DEFAULT_CHARACTERS);
+}
+
+ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
+	ToolAnswer problem;
+	const std::optional<Session> session = finder_.pick(id, false, problem);
+	if (!session.has_value()) {
+		return problem;
+	}
+	const std::shared_ptr<StartedGame> own = started_.find(*session);
+	GameReply asked;
+	if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked)) {
+		asked = link->ask("stop");
+	}
+	// A game that ends may close the link before its answer is out.
+	const bool was_asked = asked.is_good() || asked.code == code::GAME_ENDED;
+	if (!was_asked && own == nullptr) {
+		return refusal_of(asked);
+	}
+	const Clock::time_point quits_by = Clock::now() + std::chrono::milliseconds(was_asked ? QUIT_MS : 0);
+	while (remote::still_runs(*session) && Clock::now() < quits_by && interest.sleep(QUIT_LOOK_MS)) {
+	}
+	std::string how = "ended";
+	if (remote::still_runs(*session)) {
+		if (own == nullptr || interest.has_ended()) {
+			return refusal(remote::code::NOT_ANSWERING, session->id + " was asked to quit and still runs. This server ends only the games that it started.");
+		}
+		end_process(session->process_id, session->process_start);
+		how = "did not quit, and was ended by force";
+	}
+	std::string text = session->id + ": " + how;
+	if (own != nullptr) {
+		// The program that started the game ends just after it.
+		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(QUIT_MS);
+		while (!own->process->has_ended() && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
+		}
+		if (!own->process->has_ended()) {
+			own->process->end_all();
+		} else if (const std::optional<std::int64_t> exit_code = own->process->exit_code()) {
+			text += ", exit code " + std::to_string(*exit_code);
+		}
+	}
+	return pages_.first({ text + ". Its logs can still be read.", {} }, Pages::DEFAULT_CHARACTERS);
+}
+
+ToolAnswer Tools::control_time(const std::string &action, const JsonObject &arguments) {
+	ToolAnswer problem;
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	if (!game.has_value()) {
+		return problem;
+	}
+	const std::int64_t frames = arguments.number("frames").value_or(1);
+	const GameReply done = action == "step" ? game->link->ask("step", "{\"frames\":" + std::to_string(frames) + "}", MOST_WAIT_MS) : game->link->ask(action);
+	if (!done.is_good()) {
+		return refusal_of(done);
+	}
+	const GameReply state = game->link->ask("status");
+	Reply reply{ head_of(game->session, state), {} };
+	if (action == "step") {
+		reply.head += " " + count_text(frames, "physics frame", "physics frames") + " ran.";
+	} else if (action == "pause") {
+		if (const std::int64_t always = done.fields().number("always").value_or(0); always > 0) {
+			reply.head += " " + count_text(always, "node goes on in a pause", "nodes go on in a pause") + ":";
+			reply.body = done.text;
+		}
+	} else if (!done.fields().flag("was_held").value_or(false)) {
+		reply.head += " No agent had paused it, so nothing changed.";
+	}
+	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
+}
+
+ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
+	LogRequest request;
+	request.most_characters = static_cast<std::size_t>(arguments.number("max_chars").value_or(Pages::DEFAULT_CHARACTERS));
+	if (const auto cursor = arguments.text("cursor")) {
+		return pages_.next(*cursor, request.most_characters);
+	}
+	request.kinds = arguments.texts("kinds");
+	request.match = arguments.text("match").value_or("");
+	request.after = arguments.number("after").value_or(0);
+	request.wait_s = arguments.number("wait_s").value_or(0);
+	ToolAnswer problem;
+	std::optional<Session> session = finder_.pick(arguments.text("game").value_or(""), true, problem);
+	if (!session.has_value()) {
+		return problem;
+	}
+	std::string_view note;
+	if (session->ended == 0) {
+		GameReply state;
+		Found found;
+		if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, state)) {
+			state = read_running(*link, request, interest, found);
+			if (state.is_good()) {
+				state = link->ask("status");
+			}
+		}
+		if (state.is_good()) {
+			Reply reply{ head_of(*session, state), std::move(found.text) };
+			reply.head += " " + (found.entries == 0 ? std::string("No entries") : count_text(static_cast<std::int64_t>(found.entries), "entry", "entries")) +
+					(request.after > 0 ? " after #" + std::to_string(request.after) : "") + ", the last number is #" + std::to_string(found.last) + ".";
+			if (found.lost > 0) {
+				reply.head += " " + count_text(found.lost, "older message is", "older messages are") + " gone.";
+			}
+			reply.head += redacted_note(found.redacted);
+			return pages_.first(std::move(reply), request.most_characters);
+		}
+		if (state.code != code::GAME_ENDED) {
+			return refusal_of(state);
+		}
+		// It ended meanwhile. The last of its log may come just after its link closed.
+		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(QUIT_MS);
+		while (remote::still_runs(*session) && Clock::now() < ends_by && interest.sleep(QUIT_LOOK_MS)) {
+		}
+		session->ended = now_s();
+		note = " It ended during this call.";
+	}
+	return ended_logs(*session, request, note);
+}
+
+GameReply Tools::read_running(GameLink &link, const LogRequest &request, const Interest &interest, Found &found) {
+	const Clock::time_point until = Clock::now() + std::chrono::seconds(request.wait_s);
+	std::string kinds;
+	for (const std::string_view kind : request.kinds) {
+		// The definition allows only words without a character that JSON would escape.
+		kinds += (kinds.empty() ? "\"" : ",\"") + std::string(kind) + "\"";
+	}
+	found.last = request.after;
+	for (;;) {
+		GameReply part = link.ask("logs", "{\"after\":" + std::to_string(found.last) + ",\"kinds\":[" + kinds + "]}");
+		if (!part.is_good()) {
+			return part;
+		}
+		const JsonObject fields = part.fields();
+		add_entries(part.text, request.match, found.text, found.entries);
+		found.last = fields.number("next").value_or(found.last);
+		found.lost += fields.number("lost").value_or(0);
+		found.redacted += part.redacted;
+		if (fields.flag("has_more").value_or(false)) {
+			continue;
+		}
+		if (found.entries > 0 || Clock::now() >= until || !interest.sleep(LOG_LOOK_MS)) {
+			return part;
+		}
+	}
+}
+
+ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, std::string_view note) {
+	const std::optional<std::string> text = ended_log(session, started_.output_of(session));
+	if (!text.has_value()) {
+		return refusal(remote::code::NOT_FOUND, session.id + " ended, and no log file of it is left.");
+	}
+	remote::LogRing ring;
+	const std::optional<remote::LogFilter> filter = remote::log_filter(request.kinds);
+	read_log(*text, filter.value_or(remote::LogFilter()), ring);
+	const remote::LogPage page = ring.read(0, remote::LogRing::MOST_BYTES, remote::LogFilter{ true, true, true });
+	const logic::Redaction clean = redacted(session, remote::log_text(page));
+	std::string entries;
+	std::size_t count = 0;
+	add_entries(clean.text, request.match, entries, count);
+	Reply reply{ ended_head(session) + std::string(note), std::move(entries) };
+	reply.head += " " + (count == 0 ? std::string("No entries") : count_text(static_cast<std::int64_t>(count), "entry", "entries")) + " in its log file.";
+	if (page.lost > 0) {
+		reply.head += " " + count_text(page.lost, "older message is", "older messages are") + " left out.";
+	}
+	if (request.after > 0) {
+		reply.head += " `after` does not apply to a file, whose numbers are its own.";
+	}
+	reply.head += redacted_note(static_cast<std::int64_t>(std::accumulate(clean.counts.begin(), clean.counts.end(), std::size_t{ 0 })));
+	return pages_.first(std::move(reply), request.most_characters);
+}
+
+logic::Redaction Tools::redacted(const Session &session, std::string_view text) const {
+	logic::RedactionInputs inputs = names_;
+	inputs.project_dir = session.project;
+	inputs.user_dir = session.user_folder;
+	return logic::Redactor(inputs).redact(text);
+}
+
+} // namespace gubbins::pitwall

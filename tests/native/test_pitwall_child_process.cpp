@@ -1,0 +1,181 @@
+// Pins how the program starts another one. The regressions each catches: an argument that arrives changed, output that is
+// lost or written over, a handle of this program that the new one keeps open, a program behind a launcher that is taken
+// for ended or that stays after the end of all, and a later process that is ended in place of the one meant.
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#include "child_program.h"
+#include "core/machine_names.h"
+#include "modules/remote/logic/path_text.h"
+#include "modules/remote/platform/system.h"
+#include "pitwall/log_file.h"
+#include "pitwall/platform/child_process.h"
+#include "remote_support.h"
+
+#ifdef _WIN32
+#include "modules/remote/platform/windows_text.h"
+#endif
+
+using namespace gubbins::pitwall;
+using namespace gubbins::remote;
+
+namespace {
+
+constexpr const char *VARIABLE = "GUBBINS_TEST_VALUE";
+
+struct Folder {
+	const std::string path = private_subfolder(test_folder(), test_name());
+	~Folder() {
+		std::error_code ignored;
+		std::filesystem::remove_all(path_of(path), ignored);
+	}
+};
+
+/// A start of this test program as `what`, with its output in `folder`.
+ChildProcess::Start start_of(const Folder &folder, const std::string &what, const std::vector<std::string> &more = {}) {
+	ChildProcess::Start start;
+	std::error_code error;
+	start.command = { text_of(std::filesystem::absolute(path_of(command_line().front()), error)), CHILD_ARGUMENT, what };
+	start.command.insert(start.command.end(), more.begin(), more.end());
+	start.folder = folder.path;
+	start.output = folder.path + "/out.txt";
+	return start;
+}
+
+std::string output_of(const Folder &folder) {
+	return read_file_end(folder.path + "/out.txt", 100'000).value_or("");
+}
+
+} // namespace
+
+/// `print <arguments>`: prints them, the variable and the folder, and gives 7. `behind`: starts `sleep` and is gone.
+/// `sleep`: prints its id, and runs until it is ended. `handle <number>`: whether this process has that handle.
+int gubbins::pitwall::run_as_child() {
+	const std::vector<std::string> arguments = command_line();
+	const std::string what = arguments.at(2);
+	if (what == "print") {
+		for (std::size_t index = 3; index < arguments.size(); ++index) {
+			std::printf("<%s>\n", arguments[index].c_str());
+		}
+		std::printf("value %s\nfolder %s\n", gubbins::environment_value(VARIABLE).c_str(), text_of(std::filesystem::current_path().filename()).c_str());
+		std::fflush(stdout);
+		std::fprintf(stderr, "error output\n");
+		return 7;
+	}
+	if (what == "behind") {
+		ChildProcess::Start start;
+		start.command = { arguments.at(0), CHILD_ARGUMENT, "sleep" };
+		start.folder = ".";
+		start.output = arguments.at(3);
+		std::string problem;
+		return ChildProcess::start(start, problem) == nullptr ? 1 : 0;
+	}
+#ifdef _WIN32
+	if (what == "handle") {
+		DWORD flags = 0;
+		return GetHandleInformation(reinterpret_cast<HANDLE>(std::stoull(arguments.at(3))), &flags) != 0 ? 1 : 0;
+	}
+#endif
+	std::printf("id %lld\n", static_cast<long long>(own_process_id()));
+	std::fflush(stdout);
+	std::this_thread::sleep_for(std::chrono::milliseconds(HUNG_MS));
+	return 0;
+}
+
+TEST_CASE("a program gets its arguments, its variable and its folder, and its output goes to the end of the file") {
+	const Folder folder;
+	const std::vector<std::string> arguments = { "plain", "", "two words", "a\"quote", "slash\\", "two words\\", "\\\"", "\xC3\x89t\xC3\xA9", "%PATH%", "$HOME" };
+	ChildProcess::Start start = start_of(folder, "print", arguments);
+	start.environment = { { VARIABLE, "\xC3\xA9 = 1" } };
+	REQUIRE(write_private_file(start.output, "before\n"));
+	std::string problem;
+	const auto child = ChildProcess::start(start, problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	REQUIRE(comes_true([&] { return child->has_ended(); }));
+	CHECK(child->exit_code() == 7);
+	std::string text = output_of(folder);
+	std::erase(text, '\r');
+	std::string expected = "before\n";
+	for (const std::string &argument : arguments) {
+		expected += "<" + argument + ">\n";
+	}
+	CHECK(text == expected + "value \xC3\xA9 = 1\nfolder " + text_of(path_of(folder.path).filename()) + "\nerror output\n");
+}
+
+TEST_CASE("a program that is not there is refused with the reason") {
+	const Folder folder;
+	ChildProcess::Start start = start_of(folder, "print");
+	start.command = { "gubbins-no-such-program" };
+	std::string problem;
+	CHECK(ChildProcess::start(start, problem) == nullptr);
+	CHECK(problem == "The program to start was not found.");
+#ifdef _WIN32
+	start.command = { "tools/Start.CMD", "&calc" };
+	CHECK(ChildProcess::start(start, problem) == nullptr);
+	CHECK(problem.starts_with("A batch file"));
+#endif
+}
+
+TEST_CASE("a game behind a launcher that is gone still runs, and ends with all") {
+	const Folder folder;
+	std::string problem;
+	const auto child = ChildProcess::start(start_of(folder, "behind", { folder.path + "/out.txt" }), problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	REQUIRE(comes_true([&] { return child->exit_code().has_value() && output_of(folder).find('\n') != std::string::npos; }));
+	CHECK(child->exit_code() == 0);
+	CHECK_FALSE(child->has_ended());
+	const std::int64_t id = std::stoll(output_of(folder).substr(3));
+	REQUIRE(process_start(id).has_value());
+	child->end_all();
+	CHECK(comes_true([&] { return child->has_ended(); }));
+	// The system counts a process as gone a moment before it writes down its end.
+	CHECK(comes_true([&] { return !process_start(id).has_value(); }));
+}
+
+TEST_CASE("only the process that started then is ended") {
+	const Folder folder;
+	std::string problem;
+	const auto child = ChildProcess::start(start_of(folder, "sleep"), problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	REQUIRE(comes_true([&] { return output_of(folder).find('\n') != std::string::npos; }));
+	const std::int64_t id = std::stoll(output_of(folder).substr(3));
+	const std::uint64_t started = process_start(id).value_or(0);
+	end_process(id, started + 1);
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	CHECK(process_start(id) == started);
+	end_process(id, started);
+	CHECK(comes_true([&] { return child->has_ended(); }));
+}
+
+#ifdef _WIN32
+TEST_CASE("a program inherits no handle of this one but its output") {
+	const Folder folder;
+	SECURITY_ATTRIBUTES inheritable{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+	// Many, because the new program has handles of its own under some numbers.
+	const HANDLE event = CreateEventW(&inheritable, TRUE, FALSE, nullptr);
+	HANDLE far_one = nullptr;
+	REQUIRE(event != nullptr);
+	std::vector<HANDLE> all;
+	for (int count = 0; count < 2'000; ++count) {
+		DuplicateHandle(GetCurrentProcess(), event, GetCurrentProcess(), &far_one, 0, TRUE, DUPLICATE_SAME_ACCESS);
+		all.push_back(far_one);
+	}
+	std::string problem;
+	const auto child = ChildProcess::start(start_of(folder, "handle", { std::to_string(reinterpret_cast<std::uintptr_t>(far_one)) }), problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	REQUIRE(comes_true([&] { return child->has_ended(); }));
+	CHECK(child->exit_code() == 0);
+	for (const HANDLE one : all) {
+		CloseHandle(one);
+	}
+	CloseHandle(event);
+}
+#endif

@@ -20,6 +20,8 @@ import package  # noqa: E402
 
 V1_TAGS = {"windows.debug.x86_64", "windows.release.x86_64", "linux.debug.x86_64", "linux.release.x86_64"}
 
+PROGRAM_NAMES = ["pitwall.exe", "pitwall"]
+
 
 class LibraryTests(unittest.TestCase):
     def test_gdextension_names_both_builds_of_each_v1_platform(self) -> None:
@@ -63,14 +65,15 @@ class StageTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
-    def run_package(self, libraries: list[str], linked: str = "template_debug") -> tuple[int, Path]:
+    def run_package(self, libraries: list[str], linked: str = "template_debug",
+                    programs: list[str] | None = None) -> tuple[int, Path]:
         """Packages libraries of which those with `linked` in their name have the link's names."""
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         folder = Path(temporary.name)
         built = folder / "bin"
         built.mkdir()
-        for name in libraries:
+        for name in libraries + (list(PROGRAM_NAMES) if programs is None else programs):
             link = b" ".join(package.LINK_NAMES) if linked in name else b""
             (built / name).write_bytes(name.encode("utf-8") + link)
         out = folder / "out" / "gubbins.zip"
@@ -85,7 +88,7 @@ class PackageTests(unittest.TestCase):
         with zipfile.ZipFile(out) as archive:
             members = archive.namelist()
         self.assertTrue(all(member.startswith("addons/gubbins/") for member in members))
-        for name in names + ["gubbins.gdextension", "LICENSE", "THIRD-PARTY-NOTICES.md"]:
+        for name in names + PROGRAM_NAMES + ["gubbins.gdextension", "LICENSE", "THIRD-PARTY-NOTICES.md"]:
             self.assertTrue(any(member.endswith("/" + name) for member in members), name)
         self.assertTrue(out.with_name("gubbins.zip.sha256").is_file())
 
@@ -101,6 +104,21 @@ class PackageTests(unittest.TestCase):
         parser.read_string(descriptor)
         recorded = {tag: value.strip('"') for tag, value in parser[addon.BUILD_SECTION].items()}
         self.assertEqual(recorded, digests)
+
+    def test_package_has_the_programs_with_the_right_to_run(self) -> None:
+        code, out = self.run_package([path.name for path in addon.library_files().values()])
+        self.assertEqual(code, 0)
+        with zipfile.ZipFile(out) as archive:
+            for name in PROGRAM_NAMES:
+                member = archive.getinfo(f"addons/gubbins/bin/{name}")
+                self.assertEqual((member.external_attr >> 16) & 0o777, 0o755, name)
+                self.assertEqual(member.create_system, 3, name)
+
+    def test_package_refuses_a_missing_program(self) -> None:
+        names = [path.name for path in addon.library_files().values()]
+        code, out = self.run_package(names, programs=PROGRAM_NAMES[:1])
+        self.assertEqual(code, 1)
+        self.assertFalse(out.exists())
 
     def test_package_refuses_a_missing_library(self) -> None:
         names = [path.name for path in addon.library_files().values()][1:]

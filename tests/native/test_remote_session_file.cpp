@@ -30,6 +30,8 @@ Session own_session(const std::string &id) {
 	session.scene = "res://harbour.tscn";
 	session.version = "1.2.3";
 	session.log_file = "/logs/godot.log";
+	session.user_folder = "/users/data";
+	session.starter = "value";
 	session.opened = NOW - 100;
 	return session;
 }
@@ -59,6 +61,8 @@ TEST_CASE("a session file gives back each value that was written") {
 	CHECK(read->scene == session.scene);
 	CHECK(read->version == session.version);
 	CHECK(read->log_file == session.log_file);
+	CHECK(read->user_folder == session.user_folder);
+	CHECK(read->starter == session.starter);
 	CHECK(read->opened == session.opened);
 	CHECK(read->ended == 0);
 	for (const char *text : { "", "[]", "7", "{}", R"({"id":"a"})", R"({"id":"","process_id":1,"process_start":1})",
@@ -125,7 +129,12 @@ TEST_CASE("a tidy ends what is gone, keeps what runs, and removes what is old") 
 	std::filesystem::last_write_time(old_draft,
 			std::filesystem::file_time_type::clock::now() - std::chrono::seconds(KEEP_ENDED_S + 60));
 
-	tidy_sessions(folder.path, folder.path, NOW);
+	const auto left = tidy_sessions(folder.path, folder.path, NOW);
+	REQUIRE(left.size() == 3);
+	for (const Session &session : left) {
+		CHECK((session.ended == 0) == (session.id == "runs-0001"));
+		CHECK(session.token.empty() == (session.id == "gone-0002"));
+	}
 
 	const auto read = [&](const char *id) { return read_session(read_file(folder.path + "/" + id + ".json", 4096).value_or("")); };
 	REQUIRE(read("runs-0001").has_value());

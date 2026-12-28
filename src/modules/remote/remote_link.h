@@ -12,7 +12,8 @@ namespace gubbins::remote {
 /// until somebody asks for it from outside the game: no project setting and no script opens one.
 class RemoteLink {
 public:
-	/// The environment variable that asks for a link, with the value "1".
+	/// The environment variable that asks for a link: "1", or for a game that belongs to the program that starts it, a
+	/// one-time value of that program's in the form of a token (`token_text`).
 	static constexpr const char *ENVIRONMENT = "GUBBINS_PITWALL";
 
 	/// Opens the link where the environment asks for one and this is not the editor. Without it this is one read of the
@@ -33,7 +34,7 @@ private:
 	RemoteLink() = default;
 
 	/// Opens everything, or answers false with the reason in `problem`.
-	bool open(std::string &problem);
+	bool open(const std::string &asked, std::string &problem);
 	/// The main thread's: serves the desk now, and again in the next frame while work is left.
 	static void serve();
 

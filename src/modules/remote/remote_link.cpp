@@ -14,6 +14,7 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include "core/agent_link.h"
 #include "core/gubbins_info.h"
 #include "core/gubbins_redactor.h"
 #include "core/project_setting.h"
@@ -23,6 +24,7 @@
 #include "modules/remote/logic/token.h"
 #include "modules/remote/platform/system.h"
 #include "modules/remote/remote_calls.h"
+#include "modules/remote/time_control.h"
 
 namespace gubbins::remote {
 
@@ -30,6 +32,15 @@ namespace {
 
 /// How many random texts are drawn for an id that no other session has.
 constexpr int MOST_DRAWS = 64;
+/// The value of the environment variable for a link of a game that belongs to no program.
+constexpr const char *ALONE = "1";
+
+/// Ends the game as its own quit does.
+void quit_game() {
+	if (godot::SceneTree *tree = running_tree()) {
+		tree->quit();
+	}
+}
 
 /// The value after the engine's argument `name` or `other_name`, or empty.
 godot::String argument_after(const godot::PackedStringArray &arguments, const char *name, const char *other_name) {
@@ -88,7 +99,8 @@ std::unique_ptr<RemoteLink> RemoteLink::running_;
 
 void RemoteLink::open_if_asked() {
 	godot::OS *os = godot::OS::get_singleton();
-	if (os->get_environment(ENVIRONMENT) != "1") {
+	const std::string asked = utf8_of(os->get_environment(ENVIRONMENT));
+	if (asked != ALONE && !is_token(asked)) {
 		return;
 	}
 	// A program that the game starts must not open a link of its own.
@@ -98,16 +110,17 @@ void RemoteLink::open_if_asked() {
 	}
 	std::unique_ptr<RemoteLink> link(new RemoteLink);
 	std::string problem;
-	if (!link->open(problem)) {
+	if (!link->open(asked, problem)) {
 		ERR_PRINT("godotGubbins: the link for agents did not open. " + string_of(problem));
 		return;
 	}
 	running_ = std::move(link);
+	AgentLink::set_open(true);
 	godot::UtilityFunctions::print(
 			"godotGubbins: a link for agents is open. The name of this game is " + string_of(running_->session_.id) + ".");
 }
 
-bool RemoteLink::open(std::string &problem) {
+bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	const std::string folder = private_folder();
 	sessions_ = private_subfolder(folder, "sessions");
 	const std::string sockets = private_subfolder(folder, "links");
@@ -128,6 +141,8 @@ bool RemoteLink::open(std::string &problem) {
 	}
 	session_.version = utf8_of(GubbinsInfo::get_version());
 	session_.log_file = utf8_of(log_file_of());
+	session_.user_folder = utf8_of(godot::OS::get_singleton()->get_user_data_dir());
+	session_.starter = asked == ALONE ? std::string() : asked;
 	session_.process_id = own_process_id();
 	session_.process_start = process_start(session_.process_id).value_or(0);
 	session_.opened = now_s();
@@ -161,6 +176,9 @@ bool RemoteLink::open(std::string &problem) {
 	options.greeting.fields = { { "game", session_.id }, { "version", session_.version } };
 	options.calls = base_calls(log.ring());
 	options.redactor = GubbinsRedactor::for_this_game()->rules();
+	options.starter = session_.starter;
+	options.ask_end = [] { callable_mp_static(&quit_game).call_deferred(); };
+	options.force_end = &end_own_process;
 	options.ask_main = [] { callable_mp_static(&RemoteLink::serve).call_deferred(); };
 	if (!write_session(sessions_, session_)) {
 		problem = "The file of the session could not be written.";
@@ -174,6 +192,7 @@ bool RemoteLink::open(std::string &problem) {
 RemoteLink::~RemoteLink() {
 	if (desk_ != nullptr) {
 		desk_.reset();
+		TimeControl::clear();
 		LogKeeper::shared().stop();
 		end_session(sessions_, std::move(session_), now_s());
 	}
@@ -181,6 +200,7 @@ RemoteLink::~RemoteLink() {
 
 void RemoteLink::close() {
 	running_.reset();
+	AgentLink::set_open(false);
 }
 
 void RemoteLink::serve() {

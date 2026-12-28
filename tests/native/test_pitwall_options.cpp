@@ -1,0 +1,40 @@
+// Pins the arguments of the pitwall program. The regressions each catches: an argument that is not understood and passed
+// over in silence, a launcher whose path with spaces falls apart, and a server that acts although it may only read.
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+#include "pitwall/program_options.h"
+
+using namespace gubbins::pitwall;
+using Parts = std::vector<std::string>;
+
+TEST_CASE("the engine is the launcher, or the file given, or the one of the environment") {
+	std::string problem;
+	CHECK(read_options({}, "", problem)->engine.empty());
+	CHECK(read_options({}, "/env/godot", problem)->engine == Parts{ "/env/godot" });
+	CHECK(read_options({ "--godot", "/my godot" }, "/env/godot", problem)->engine == Parts{ "/my godot" });
+	CHECK(read_options({ "--launcher", "pwsh -File \"/my tools/godot.ps1\" --", "--godot", "/g" }, "", problem)->engine ==
+			Parts{ "pwsh", "-File", "/my tools/godot.ps1", "--" });
+}
+
+TEST_CASE("the other arguments are read, and a wrong one is named") {
+	std::string problem;
+	const auto options = read_options({ "--project", "/game", "--read-only" }, "", problem);
+	REQUIRE(options.has_value());
+	CHECK(options->project == "/game");
+	CHECK(options->read_only);
+	CHECK_FALSE(read_options({}, "", problem)->read_only);
+	CHECK(read_options({}, "", problem)->project == ".");
+	CHECK_FALSE(read_options({ "--readonly" }, "", problem).has_value());
+	CHECK(problem == "Unknown argument: --readonly");
+	CHECK_FALSE(read_options({ "--project" }, "", problem).has_value());
+	CHECK(problem == "--project needs a value.");
+}
+
+TEST_CASE("a command is split at spaces outside quotes") {
+	CHECK(split_command("  a   b ") == Parts{ "a", "b" });
+	CHECK(split_command("\"tools\\a b\\c.exe\" \"\" x\"y z\"") == Parts{ "tools\\a b\\c.exe", "", "xy z" });
+	CHECK(split_command("").empty());
+}
