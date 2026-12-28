@@ -387,10 +387,6 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
         return
     client.output(game, "tick 30 ")
     client.call("session", action="pause")
-    # Before the first picture, which draws frames of its own. A minimised window alone may still draw.
-    drawn = [int(count) for count in re.findall(r"tick [123]0 drawn (\d+)", client.output(game, "0 drawn"))]
-    is_still = len(drawn) == 3 and drawn[0] == drawn[2]
-    checks.expect(is_still == ("--still" in case), f"{case}: the engine draws frames, or none with --still", drawn)
     sizes = []
     # Each side of the change: the second picture must not be the first one again.
     for wanted_side in (1024, 1024, 64, 2048):
@@ -413,6 +409,12 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     client.call("session", action="resume")
     text, kind, file = client.picture()
     checks.expect(kind == "image/png" and len(file) > 0, f"{case}: a game that runs gives a picture", text)
+    client.output(game, "tick 340 ")
+    drawn = {int(tick): int(count) for tick, count in re.findall(r"tick (\d+) drawn (\d+)", client.output(game, " drawn "))}
+    # The pictures draw frames of their own, so no picture is taken between these ticks. A minimised window still draws.
+    spans = {(1, 9): True, (15, 30): "--still" not in case, (240, 290): "--still" not in case, (310, 340): True}
+    seen = {span: drawn.get(span[1], -1) > drawn.get(span[0], -1) for span in spans}
+    checks.expect(seen == spans, f"{case}: the engine draws frames as before, and none while it is still", (seen, drawn.get(1), drawn.get(340)))
     # Before the stop: with a separate render thread, the engine prints an error of its own as it ends.
     good, logs = client.call("logs", game=game)
     checks.expect(good and re.findall(r"^#\d+ (.*error): ", logs, re.MULTILINE) == ["script error"],

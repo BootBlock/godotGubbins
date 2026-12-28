@@ -1,7 +1,7 @@
 ## A small game for tools/pitwall_check.py, which starts it through the pitwall program. It says who it is, plants an
 ## error, counts its physics frames, and hangs or crashes where its arguments ask for that.
 ## Arguments after --: --hang, --crash, --crowd for 10,000 nodes more, and --colours for a window in four colours, with
-## --hdr, --low-processor and --still, where the engine draws no frame by itself.
+## --hdr, --low-processor and --still, where the engine draws no frame by itself from STILL_FROM to STILL_TO.
 class_name PitwallGame
 extends Node
 
@@ -13,6 +13,8 @@ const CROWDS := 100
 const CROWD := 99
 
 const COLOUR_TICKS := 20
+const STILL_FROM := 10
+const STILL_TO := 300
 const FIRST_COLOURS: Array[Color] = [Color8(255, 0, 0), Color8(255, 255, 0)]
 const OTHER_COLOURS: Array[Color] = [Color8(0, 200, 40), Color8(10, 30, 240), Color8(128, 128, 128)]
 
@@ -56,7 +58,6 @@ func _show_colours() -> void:
 		add_child(part)
 		if index == 0:
 			_first_colour = part
-	RenderingServer.render_loop_enabled = "--still" not in OS.get_cmdline_user_args()
 	print("window mode %d, can draw %s, by %s with %s" % [DisplayServer.window_get_mode(), DisplayServer.window_can_draw(), RenderingServer.get_video_adapter_name(),
 			RenderingServer.get_current_rendering_method()])
 
@@ -80,6 +81,8 @@ func _on_scored(_points: int) -> void:
 func _physics_process(_delta: float) -> void:
 	_ticks += 1
 	if _first_colour != null:
+		if _ticks in [STILL_FROM, STILL_TO] and "--still" in OS.get_cmdline_user_args():
+			RenderingServer.render_loop_enabled = _ticks == STILL_TO
 		_first_colour.color = FIRST_COLOURS[floori(float(_ticks) / COLOUR_TICKS) % 2]
 	print("tick ", _ticks, " drawn ", Engine.get_frames_drawn())
 	if _ticks != TICKS_BEFORE_FAULT:
