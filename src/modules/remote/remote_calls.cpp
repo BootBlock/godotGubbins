@@ -150,24 +150,26 @@ public:
 	Progress step() override {
 		if (!has_begun_) {
 			has_begun_ = true;
+			if (TimeControl::is_stepping()) {
+				refusal_ = Answer::refusal(code::BUSY, "Another step is under way. Wait for its end.");
+				return Progress::DONE;
+			}
 			if (TimeControl::paused_by() == PausedBy::NOBODY) {
 				refusal_ = Answer::refusal(code::BAD_VALUE, "The game is not paused. Use `pause` first.");
 				return Progress::DONE;
 			}
-			if (!TimeControl::start_step(frames_)) {
-				refusal_ = Answer::refusal(code::BUSY, "Another step is under way. Wait for its end.");
-				return Progress::DONE;
-			}
+			step_ = TimeControl::start_step(frames_);
 		}
-		return TimeControl::is_stepping() ? Progress::NEXT_FRAME : Progress::DONE;
+		return step_ == nullptr || step_->is_over ? Progress::DONE : Progress::NEXT_FRAME;
 	}
 	Answer answer() override {
-		return refusal_.code.empty() ? Answer{ {}, {}, { { "frames", frames_ } }, {} } : std::move(refusal_);
+		return refusal_.code.empty() ? Answer{ {}, {}, { { "frames", step_ == nullptr ? 0 : step_->ran } }, {} } : std::move(refusal_);
 	}
 
 private:
 	const std::int64_t frames_;
 	bool has_begun_ = false;
+	std::shared_ptr<const PauseHold::Step> step_;
 	Answer refusal_;
 };
 

@@ -63,7 +63,7 @@ private:
 	ToolAnswer start(const remote::JsonObject &arguments, const Interest &interest);
 	ToolAnswer stop(std::string_view id, const Interest &interest);
 	/// `pause`, `resume` or `step`.
-	ToolAnswer control_time(const std::string &action, const remote::JsonObject &arguments);
+	ToolAnswer control_time(const std::string &action, const remote::JsonObject &arguments, const Interest &interest);
 
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`. A code in the answer says why that stopped.

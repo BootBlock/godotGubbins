@@ -46,6 +46,11 @@ struct World {
 	const std::string path = private_subfolder(test_folder(), test_name());
 };
 
+struct Endless : Work {
+	Progress step() override { return Progress::NEXT_FRAME; }
+	Answer answer() override { return {}; }
+};
+
 /// A desk whose main thread is asked by nobody: `work` answers as if it had begun, or not at all.
 struct FakeGame {
 	FakeGame(const World &world, const std::string &id) : folder(private_subfolder(world.path, "sessions")) {
@@ -77,6 +82,13 @@ struct FakeGame {
 									 return Answer();
 								 },
 				nullptr });
+		// Nobody serves the main thread's work, and it is not taken back while a test runs.
+		options.calls.push_back({ "step", nullptr, [this](const JsonObject &, Answer &) {
+									 ++steps;
+									 return std::make_unique<Endless>();
+								 } });
+		options.ask_main = [] {};
+		options.begin_ms = 10 * HUNG_MS;
 		desk = std::make_unique<Desk>(std::move(options));
 		REQUIRE(write_session(folder, session));
 	}
@@ -93,6 +105,7 @@ struct FakeGame {
 	std::size_t most_bytes = 60;
 	std::atomic<int> log_calls{ 0 };
 	std::atomic<int> stops{ 0 };
+	std::atomic<int> steps{ 0 };
 	std::unique_ptr<Desk> desk;
 };
 
@@ -171,6 +184,22 @@ TEST_CASE("logs waits for an entry that has the text, and no longer") {
 	CHECK_FALSE(run(tools, "logs", R"({"after":3,"wait_s":50})", gone).is_error);
 }
 
+TEST_CASE("a step that nobody waits for any more ends its call") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	Interest interest;
+	std::thread client([&] {
+		comes_true([&game] { return game.steps > 0; });
+		interest.end();
+	});
+	const auto began = std::chrono::steady_clock::now();
+	CHECK(run(tools, "session", R"({"action":"step","frames":600})", interest).is_error);
+	client.join();
+	CHECK(game.steps == 1);
+	CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(HUNG_MS));
+}
+
 TEST_CASE("the log of an ended game is read from its file, without what is private") {
 	const World world;
 	Tools tools(world.options());
@@ -186,6 +215,9 @@ TEST_CASE("the log of an ended game is read from its file, without what is priva
 	CHECK(has(text, "error: bad res://a.gd by <email>"));
 	CHECK(has(text, "2 paths or private values were rewritten."));
 	CHECK(has(text, "`after` does not apply"));
+	// The file cannot tell an error that the game printed itself, so an answer without output says so.
+	CHECK(has(text, "Text of printerr is \"output\" there."));
+	CHECK_FALSE(has(run(tools, "logs", R"({"game":"main-0001","kinds":["error","output"]})").text, "printerr"));
 	std::error_code ignored;
 	std::filesystem::remove(path_of(session.log_file), ignored);
 	CHECK(run(tools, "logs", R"({"game":"main-0001"})").text.starts_with("not_found: "));

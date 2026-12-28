@@ -7,79 +7,66 @@
 
 namespace gubbins::remote {
 
-bool TimeControl::is_held_ = false;
-bool TimeControl::game_paused_ = false;
-std::int64_t TimeControl::frames_left_ = -1;
+PauseHold TimeControl::hold_;
 
 PausedBy TimeControl::paused_by() {
-	if (is_held_) {
-		return PausedBy::AGENT;
-	}
 	const godot::SceneTree *tree = running_tree();
-	return tree != nullptr && tree->is_paused() ? PausedBy::GAME : PausedBy::NOBODY;
+	return tree == nullptr ? PausedBy::NOBODY : hold_.paused_by(tree->is_paused());
 }
 
 void TimeControl::pause() {
-	godot::SceneTree *tree = running_tree();
-	if (is_held_ || tree == nullptr) {
-		return;
+	if (godot::SceneTree *tree = running_tree()) {
+		hold_.take(tree->is_paused());
+		tree->set_pause(true);
+		watch_frames(false);
 	}
-	is_held_ = true;
-	game_paused_ = tree->is_paused();
-	tree->set_pause(true);
 }
 
 bool TimeControl::resume() {
-	if (!is_held_) {
+	godot::SceneTree *tree = running_tree();
+	if (tree == nullptr) {
 		return false;
 	}
-	if (is_stepping()) {
-		end_step();
-	}
-	is_held_ = false;
-	if (godot::SceneTree *tree = running_tree()) {
-		tree->set_pause(game_paused_);
-	}
-	return true;
+	const bool was_held = hold_.give_back(tree->is_paused());
+	tree->set_pause(hold_.own());
+	watch_frames(false);
+	return was_held;
 }
 
-bool TimeControl::start_step(std::int64_t frames) {
+std::shared_ptr<const PauseHold::Step> TimeControl::start_step(std::int64_t frames) {
 	godot::SceneTree *tree = running_tree();
-	if (is_stepping() || tree == nullptr) {
-		return false;
+	if (tree == nullptr) {
+		return nullptr;
 	}
-	pause();
-	frames_left_ = frames;
-	tree->connect("physics_frame", callable_mp_static(&TimeControl::on_physics_frame));
-	return true;
+	std::shared_ptr<const PauseHold::Step> step = hold_.begin_step(tree->is_paused(), frames);
+	tree->set_pause(true);
+	watch_frames(true);
+	return step;
 }
 
 void TimeControl::on_physics_frame() {
-	godot::SceneTree *tree = running_tree();
-	if (tree == nullptr) {
-		return;
+	if (godot::SceneTree *tree = running_tree()) {
+		tree->set_pause(hold_.next_frame(tree->is_paused()));
+		watch_frames(hold_.is_stepping());
 	}
-	if (frames_left_ > 0) {
-		--frames_left_;
-		tree->set_pause(false);
-		return;
-	}
-	tree->set_pause(true);
-	end_step();
 }
 
-void TimeControl::end_step() {
-	frames_left_ = -1;
-	if (godot::SceneTree *tree = running_tree()) {
-		tree->disconnect("physics_frame", callable_mp_static(&TimeControl::on_physics_frame));
+void TimeControl::watch_frames(bool watches) {
+	godot::SceneTree *tree = running_tree();
+	const godot::Callable callback = callable_mp_static(&TimeControl::on_physics_frame);
+	if (tree == nullptr || tree->is_connected("physics_frame", callback) == watches) {
+		return;
+	}
+	if (watches) {
+		tree->connect("physics_frame", callback);
+	} else {
+		tree->disconnect("physics_frame", callback);
 	}
 }
 
 void TimeControl::clear() {
-	if (is_stepping()) {
-		end_step();
-	}
-	is_held_ = false;
+	hold_ = PauseHold();
+	watch_frames(false);
 }
 
 } // namespace gubbins::remote

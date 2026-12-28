@@ -7,7 +7,8 @@
 #include <utility>
 
 #include "modules/remote/logic/path_text.h"
-#include "modules/remote/platform/system.h"
+#include "modules/remote/logic/valid_text.h"
+#include "pitwall/platform/file_space.h"
 
 namespace gubbins::pitwall {
 
@@ -150,13 +151,22 @@ bool is_log_of(const std::filesystem::path &path, const std::string &id) {
 
 } // namespace
 
-std::optional<std::string> read_file_end(const std::string &path, std::size_t most_bytes) {
-	bool is_cut = false;
-	std::optional<std::string> text = read_part(path_of(path), most_bytes, true, is_cut);
-	if (text.has_value() && is_cut) {
+std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_bytes) {
+	FileEnd end;
+	std::optional<std::string> text = read_part(path_of(path), most_bytes, true, end.is_cut);
+	if (!text.has_value()) {
+		return std::nullopt;
+	}
+	// What `cut_output` freed reads as zeros.
+	if (const std::size_t freed = std::min(text->find_first_not_of('\0'), text->size()); freed > 0) {
+		text->erase(0, freed);
+		end.is_cut = true;
+	}
+	if (end.is_cut) {
 		text->erase(0, text->find('\n') + 1);
 	}
-	return text;
+	end.text = remote::valid_text(std::move(*text));
+	return end;
 }
 
 void read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring) {
@@ -176,27 +186,21 @@ void read_log(std::string_view text, const remote::LogFilter &filter, remote::Lo
 	}
 }
 
-std::string earlier_output(const std::string &path) {
-	return path + ".earlier";
-}
-
-void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes) {
+void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut) {
 	std::error_code error;
-	const std::filesystem::path file = path_of(path);
-	const std::uintmax_t size = std::filesystem::file_size(file, error);
-	if (error || size <= most_bytes) {
+	const std::uintmax_t size = std::filesystem::file_size(path_of(path), error);
+	if (error || size <= cut + most_bytes || size <= kept_bytes) {
 		return;
 	}
-	const std::optional<std::string> kept = read_file_end(path, kept_bytes);
-	if (kept.has_value() && remote::write_private_file(earlier_output(path), *kept)) {
-		std::filesystem::resize_file(file, 0, error);
+	if (const std::uint64_t start = size - kept_bytes; free_file_start(path, start)) {
+		cut = start;
 	}
 }
 
-std::optional<std::string> ended_log(const remote::Session &session, const std::string &output) {
+std::optional<FileEnd> ended_log(const remote::Session &session, const std::string &output) {
 	if (!output.empty()) {
-		if (std::optional<std::string> text = read_file_end(output, MOST_LOG_BYTES)) {
-			return read_file_end(earlier_output(output), MOST_LOG_BYTES).value_or("") + *text;
+		if (std::optional<FileEnd> end = read_file_end(output, MOST_LOG_BYTES)) {
+			return end;
 		}
 	}
 	if (session.log_file.empty()) {

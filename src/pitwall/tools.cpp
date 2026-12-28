@@ -92,7 +92,7 @@ ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest)
 	if (action == "start") {
 		return start(arguments, interest);
 	}
-	return action == "stop" ? stop(id, interest) : control_time(action, arguments);
+	return action == "stop" ? stop(id, interest) : control_time(action, arguments, interest);
 }
 
 std::string Tools::head_of(const Session &session, const GameReply &state) const {
@@ -259,12 +259,15 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	}
 	const std::shared_ptr<StartedGame> own = started_.find(*session);
 	GameReply asked;
-	if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked)) {
+	if (own != nullptr) {
+		asked = own->ask_to_stop(quit_ms_, interest);
+	} else if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked)) {
 		asked = link->ask("stop");
 	}
 	// A game that ends may close the link before its answer is out.
 	const bool was_asked = asked.is_good() || asked.code == code::GAME_ENDED;
-	if (!was_asked && own == nullptr) {
+	// Force is only for a game that did not quit, and never for one that had no time to answer.
+	if (!was_asked && (own == nullptr || asked.code == remote::code::BUSY)) {
 		return refusal_of(asked);
 	}
 	const Clock::time_point quits_by = Clock::now() + std::chrono::milliseconds(was_asked ? quit_ms_ : 0);
@@ -293,21 +296,23 @@ ToolAnswer Tools::stop(std::string_view id, const Interest &interest) {
 	return pages_.first({ text + ". Its logs can still be read.", {} }, Pages::DEFAULT_CHARACTERS);
 }
 
-ToolAnswer Tools::control_time(const std::string &action, const JsonObject &arguments) {
+ToolAnswer Tools::control_time(const std::string &action, const JsonObject &arguments, const Interest &interest) {
 	ToolAnswer problem;
 	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
 	if (!game.has_value()) {
 		return problem;
 	}
 	const std::int64_t frames = arguments.number("frames").value_or(1);
-	const GameReply done = action == "step" ? game->link->ask("step", "{\"frames\":" + std::to_string(frames) + "}", MOST_WAIT_MS) : game->link->ask(action);
+	const GameReply done = action == "step" ? game->link->ask("step", "{\"frames\":" + std::to_string(frames) + "}", MOST_WAIT_MS, &interest) : game->link->ask(action);
 	if (!done.is_good()) {
 		return refusal_of(done);
 	}
 	const GameReply state = game->link->ask("status");
 	Reply reply{ head_of(game->session, state), {} };
 	if (action == "step") {
-		reply.head += " " + count_text(frames, "physics frame", "physics frames") + " ran.";
+		const std::int64_t ran = done.fields().number("frames").value_or(frames);
+		reply.head += " " + (ran < frames ? std::to_string(ran) + " of " : std::string()) + count_text(frames, "physics frame", "physics frames") + " ran" +
+				(ran < frames ? ", because another call ended the step." : ".");
 	} else if (action == "pause") {
 		if (const std::int64_t always = done.fields().number("always").value_or(0); always > 0) {
 			reply.head += " " + count_text(always, "node goes on in a pause", "nodes go on in a pause") + ":";
@@ -395,13 +400,13 @@ GameReply Tools::read_running(GameLink &link, const LogRequest &request, const I
 }
 
 ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, std::string_view note) {
-	const std::optional<std::string> text = ended_log(session, started_.output_of(session));
-	if (!text.has_value()) {
+	const std::optional<FileEnd> log = ended_log(session, started_.output_of(session));
+	if (!log.has_value()) {
 		return refusal(remote::code::NOT_FOUND, session.id + " ended, and no log file of it is left.");
 	}
 	remote::LogRing ring;
-	const std::optional<remote::LogFilter> filter = remote::log_filter(request.kinds);
-	read_log(*text, filter.value_or(remote::LogFilter()), ring);
+	const remote::LogFilter filter = remote::log_filter(request.kinds).value_or(remote::LogFilter());
+	read_log(log->text, filter, ring);
 	const remote::LogPage page = ring.read(0, remote::LogRing::MOST_BYTES, remote::LogFilter{ true, true, true });
 	const logic::Redaction clean = redacted(session, remote::log_text(page));
 	std::string entries;
@@ -409,6 +414,13 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 	add_entries(clean.text, request.match, entries, count);
 	Reply reply{ ended_head(session) + std::string(note), std::move(entries) };
 	reply.head += " " + (count == 0 ? std::string("No entries") : count_text(static_cast<std::int64_t>(count), "entry", "entries")) + " in its log file.";
+	if (log->is_cut) {
+		reply.head += " The start of the file is left out.";
+	}
+	if (!filter.takes(remote::LogKind::OUTPUT)) {
+		// The file does not say which of its plain lines are errors, as the running game does.
+		reply.head += " Text of printerr is \"output\" there.";
+	}
 	if (page.lost > 0) {
 		reply.head += " " + count_text(page.lost, "older message is", "older messages are") + " left out.";
 	}

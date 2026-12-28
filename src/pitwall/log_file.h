@@ -13,21 +13,25 @@ namespace gubbins::pitwall {
 /// The most that is read of a log file: its end.
 inline constexpr std::size_t MOST_LOG_BYTES = std::size_t{ 1 } << 20;
 
-/// The last `most_bytes` of a file, from the start of a line, or nothing where it cannot be read.
-std::optional<std::string> read_file_end(const std::string &path, std::size_t most_bytes);
+struct FileEnd {
+	std::string text;
+	/// The file had more before it.
+	bool is_cut = false;
+};
+/// The last `most_bytes` of a file, from the start of a line, or nothing where it cannot be read. All of it is UTF-8.
+std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_bytes);
 
 /// Reads the text that the engine wrote to its log or its output, and adds the messages that `filter` takes to `ring`, as
 /// the game's own listener would have given them. What the engine writes of a crash is one error.
 void read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring);
 
-/// Cuts the file at `path` to nothing where it is larger than `most_bytes`, after its last `kept_bytes` went to
-/// `earlier_output(path)`. The game that writes to it goes on at the new end.
-void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes);
-std::string earlier_output(const std::string &path);
+/// Frees the start of the file at `path`, all but its last `kept_bytes`, where more than `most_bytes` of it are left. The
+/// game may write to it meanwhile, and nothing of that is lost. `cut` is the number of the freed bytes.
+void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut);
 
-/// The text that is left of the game that ended: from `output`, the file that its output went to with what was cut off it, or where that is empty or
-/// gone, from the engine's log file. A later game of the project moves that file away, so the one that names the game is
+/// The text that is left of the game that ended: from `output`, the file that its output went to, or where that is empty or gone,
+/// from the engine's log file. A later game of the project moves that file away, so the one that names the game is
 /// searched beside it. Nothing where no file is left.
-std::optional<std::string> ended_log(const remote::Session &session, const std::string &output);
+std::optional<FileEnd> ended_log(const remote::Session &session, const std::string &output);
 
 } // namespace gubbins::pitwall

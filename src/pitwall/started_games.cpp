@@ -24,6 +24,8 @@ constexpr const char *LINK_VARIABLE = "GUBBINS_PITWALL";
 constexpr std::int64_t LOOK_MS = 20;
 constexpr std::chrono::milliseconds READ_AT_LEAST{ 500 };
 constexpr std::int64_t WATCH_MS = 2'000;
+/// How long after an answer without the main thread the game is asked to quit again.
+constexpr std::int64_t ASK_AGAIN_MS = 100;
 /// What an error shows of a game that did not start.
 constexpr std::size_t SHOWN_OUTPUT_BYTES = 4'000;
 
@@ -44,6 +46,18 @@ void remove_old_outputs(const std::string &folder, const std::vector<Session> &s
 }
 
 } // namespace
+
+GameReply StartedGame::ask_to_stop(std::int64_t timeout_ms, const Interest &interest) {
+	const std::lock_guard lock(lifeline_mutex);
+	const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
+	for (;;) {
+		GameReply reply = lifeline->ask("stop", "{}", GameLink::ANSWER_MS, &interest);
+		const bool is_late = reply.code == remote::code::BUSY || reply.code == remote::code::NOT_ANSWERING;
+		if (!is_late || Clock::now() >= deadline || !interest.sleep(ASK_AGAIN_MS)) {
+			return reply;
+		}
+	}
+}
 
 StartedGames::StartedGames(const GameFinder &finder, const std::string &folder, std::string client, std::vector<std::string> engine) :
 		finder_(finder),
@@ -157,7 +171,7 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 		result.problem = "The game did not open its link in " + std::to_string(timeout_ms / 1000) +
 				" s, and was ended. Check that the godotGubbins addon is installed in the project and imported.";
 	}
-	result.output = read_file_end(game->output, SHOWN_OUTPUT_BYTES).value_or("");
+	result.output = read_file_end(game->output, SHOWN_OUTPUT_BYTES).value_or(FileEnd()).text;
 	return result;
 }
 
@@ -170,7 +184,7 @@ void StartedGames::watch() {
 		}
 		for (const std::shared_ptr<StartedGame> &game : games) {
 			if (!game->process->has_ended()) {
-				cut_output(game->output, MOST_OUTPUT_BYTES, KEPT_OUTPUT_BYTES);
+				cut_output(game->output, MOST_OUTPUT_BYTES, KEPT_OUTPUT_BYTES, game->output_cut);
 			}
 		}
 	}

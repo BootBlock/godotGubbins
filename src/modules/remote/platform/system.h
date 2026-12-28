@@ -16,7 +16,8 @@ namespace gubbins::remote {
 bool random_bytes(TokenBytes &bytes);
 
 /// The folder that only the user who runs this process may read, and that both ends of the link find: `godotGubbins` in
-/// the user's local application data on Windows, in `$XDG_RUNTIME_DIR` on Linux, and where that has none,
+/// the user's local application data on Windows, in `$XDG_RUNTIME_DIR` on Linux, or in `/run/user/<user id>`,
+/// its usual value, where a program was started without the variable, and where neither is there,
 /// `/tmp/godotGubbins-<user id>`. Made where it is missing. Empty where it cannot be made, or is not the user's own.
 std::string private_folder();
 

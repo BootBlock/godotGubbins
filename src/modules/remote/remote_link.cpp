@@ -134,7 +134,9 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	const godot::PackedStringArray arguments = godot::OS::get_singleton()->get_cmdline_args();
 	const godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
 	const godot::String start = start_of(arguments);
-	session_.scene = utf8_of(start);
+	// A script can be anywhere on the machine, and every client reads this.
+	const logic::Redactor redactor = GubbinsRedactor::for_this_game()->rules();
+	session_.scene = redactor.redact(utf8_of(start)).text;
 	session_.name = utf8_of(read_setting<godot::String>("application/config/name", godot::String()));
 	if (godot::OS::get_singleton()->has_feature("editor")) {
 		session_.project = utf8_of(settings->globalize_path("res://"));
@@ -175,7 +177,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	options.greeting.text = "This is the game " + session_.id + ".";
 	options.greeting.fields = { { "game", session_.id }, { "version", session_.version } };
 	options.calls = base_calls(log.ring());
-	options.redactor = GubbinsRedactor::for_this_game()->rules();
+	options.redactor = redactor;
 	options.starter = session_.starter;
 	options.ask_end = [] { callable_mp_static(&quit_game).call_deferred(); };
 	options.force_end = &end_own_process;

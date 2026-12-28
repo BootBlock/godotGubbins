@@ -9,6 +9,7 @@
 #include "modules/remote/logic/message.h"
 #include "modules/remote/logic/session_file.h"
 #include "modules/remote/platform/local_socket.h"
+#include "pitwall/mcp_server.h"
 
 namespace gubbins::pitwall {
 
@@ -42,11 +43,11 @@ public:
 
 	/// Sends the request `call`, whose answer `receive` gives. `arguments` is a JSON object.
 	void send(std::string_view call, std::string_view arguments = "{}");
-	/// The answer to the last request.
-	GameReply receive(std::int64_t timeout_ms = ANSWER_MS);
-	GameReply ask(std::string_view call, std::string_view arguments = "{}", std::int64_t timeout_ms = ANSWER_MS) {
+	/// The answer to the last request. It stops to wait soon after the end of `interest`, where one is given.
+	GameReply receive(std::int64_t timeout_ms = ANSWER_MS, const Interest *interest = nullptr);
+	GameReply ask(std::string_view call, std::string_view arguments = "{}", std::int64_t timeout_ms = ANSWER_MS, const Interest *interest = nullptr) {
 		send(call, arguments);
-		return receive(timeout_ms);
+		return receive(timeout_ms, interest);
 	}
 
 private:

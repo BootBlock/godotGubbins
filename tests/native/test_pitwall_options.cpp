@@ -2,12 +2,15 @@
 // over in silence, a launcher whose path with spaces falls apart, and a server that acts although it may only read.
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
+#include "modules/remote/logic/path_text.h"
 #include "pitwall/program_options.h"
 
 using namespace gubbins::pitwall;
+using gubbins::remote::text_of;
 using Parts = std::vector<std::string>;
 
 TEST_CASE("the engine is the launcher, or the file given, or the one of the environment") {
@@ -31,6 +34,15 @@ TEST_CASE("the other arguments are read, and a wrong one is named") {
 	CHECK(problem == "Unknown argument: --readonly");
 	CHECK_FALSE(read_options({ "--project" }, "", problem).has_value());
 	CHECK(problem == "--project needs a value.");
+}
+
+TEST_CASE("a relative program is searched from the folder of this program, and a name by the system") {
+	std::string problem;
+	const std::string expected = text_of(std::filesystem::absolute("tools/godot"));
+	CHECK(read_options({ "--godot", "tools/godot" }, "", problem)->engine == Parts{ expected });
+	CHECK(read_options({}, "tools/godot", problem)->engine == Parts{ expected });
+	CHECK(read_options({ "--launcher", "tools/godot --verbose tools/a" }, "", problem)->engine == Parts{ expected, "--verbose", "tools/a" });
+	CHECK(read_options({ "--godot", "godot" }, "", problem)->engine == Parts{ "godot" });
 }
 
 TEST_CASE("a command is split at spaces outside quotes") {

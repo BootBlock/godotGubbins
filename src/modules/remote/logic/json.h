@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -11,6 +12,8 @@
 
 #include <yyjson.h>
 
+#include "modules/remote/logic/valid_text.h"
+
 namespace gubbins::remote {
 
 struct FreeJson {
@@ -20,6 +23,19 @@ struct FreeJson {
 };
 using JsonDocument = std::unique_ptr<yyjson_doc, FreeJson>;
 using JsonDraft = std::unique_ptr<yyjson_mut_doc, FreeJson>;
+
+/// A whole number that fits, also where its writer gave it a point: 3.0 is 3.
+inline std::optional<std::int64_t> whole_number(yyjson_val *value) {
+	if (yyjson_is_real(value)) {
+		// Doubles have no 2^63 - 1, so the limit itself is out.
+		constexpr double LIMIT = 9223372036854775808.0;
+		const double real = yyjson_get_real(value);
+		return real >= -LIMIT && real < LIMIT && std::trunc(real) == real ? std::optional(static_cast<std::int64_t>(real)) : std::nullopt;
+	}
+	// Above the largest signed number, the value would come back below 0.
+	const bool fits = yyjson_is_sint(value) || (yyjson_is_uint(value) && yyjson_get_uint(value) <= INT64_MAX);
+	return fits ? std::optional(yyjson_get_sint(value)) : std::nullopt;
+}
 
 /// The values of a JSON object by their names. Its views end with the document.
 class JsonObject {
@@ -35,10 +51,7 @@ public:
 	}
 	/// A whole number.
 	std::optional<std::int64_t> number(const char *name) const {
-		yyjson_val *value = yyjson_obj_get(object_, name);
-		// Above the largest signed number, the value would come back below 0.
-		const bool fits = yyjson_is_sint(value) || (yyjson_is_uint(value) && yyjson_get_uint(value) <= INT64_MAX);
-		return fits ? std::optional(yyjson_get_sint(value)) : std::nullopt;
+		return whole_number(yyjson_obj_get(object_, name));
 	}
 	std::optional<bool> flag(const char *name) const {
 		yyjson_val *value = yyjson_obj_get(object_, name);
@@ -80,10 +93,13 @@ inline void add_text(const JsonDraft &draft, yyjson_mut_val *object, const char 
 
 inline std::string written(const JsonDraft &draft) {
 	std::size_t size = 0;
-	// A text of the game that is not whole UTF-8 goes out as it is, rather than no reply at all.
-	const std::unique_ptr<char, FreeJson> text(
-			yyjson_mut_write(draft.get(), YYJSON_WRITE_ALLOW_INVALID_UNICODE, &size));
-	return text == nullptr ? std::string() : std::string(text.get(), size);
+	std::unique_ptr<char, FreeJson> text(yyjson_mut_write(draft.get(), YYJSON_WRITE_NOFLAG, &size));
+	if (text != nullptr) {
+		return std::string(text.get(), size);
+	}
+	// A text in it is not UTF-8. Only the inside of a text has bytes above ASCII, so the JSON around it stays whole.
+	text.reset(yyjson_mut_write(draft.get(), YYJSON_WRITE_ALLOW_INVALID_UNICODE, &size));
+	return text == nullptr ? std::string() : valid_text(std::string(text.get(), size));
 }
 
 } // namespace gubbins::remote

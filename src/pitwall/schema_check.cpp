@@ -1,9 +1,10 @@
 #include "pitwall/schema_check.h"
 
-#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <string_view>
+
+#include "modules/remote/logic/json.h"
 
 namespace gubbins::pitwall {
 
@@ -31,8 +32,7 @@ bool is_of_type(yyjson_val *value, std::string_view type) {
 		return yyjson_is_bool(value);
 	}
 	if (type == "integer") {
-		// 3.0 is a whole number too.
-		return yyjson_is_int(value) || (yyjson_is_real(value) && std::trunc(yyjson_get_real(value)) == yyjson_get_real(value));
+		return remote::whole_number(value).has_value();
 	}
 	return type == "number" && yyjson_is_num(value);
 }

@@ -51,7 +51,7 @@ ChildProcess::Start start_of(const Folder &folder, const std::string &what, cons
 }
 
 std::string output_of(const Folder &folder) {
-	return read_file_end(folder.path + "/out.txt", 100'000).value_or("");
+	return read_file_end(folder.path + "/out.txt", 100'000).value_or(FileEnd()).text;
 }
 
 } // namespace

@@ -25,14 +25,22 @@ struct StartedGame {
 	/// The file that has all its output.
 	std::string output;
 	std::unique_ptr<ChildProcess> process;
-	/// Open for as long as this program lives. Nothing more is sent through it.
+	/// Open for as long as this program lives.
 	std::unique_ptr<GameLink> lifeline;
+	/// Held by the call that asks through the lifeline.
+	std::mutex lifeline_mutex;
+	/// The bytes at the start of `output` that are gone. The watcher's.
+	std::uint64_t output_cut = 0;
+
+	/// Asks the game to quit, again and again for `timeout_ms` while its main thread does not answer. It goes through the
+	/// lifeline, so calls that have all other connections of the game do not stand in its way.
+	GameReply ask_to_stop(std::int64_t timeout_ms, const Interest &interest);
 };
 
 /// The games that this program started.
 class StartedGames {
 public:
-	/// The size at which an output file is cut, and what stays of it.
+	/// The size at which the start of an output file is cut off, and what stays of it.
 	static constexpr std::uint64_t MOST_OUTPUT_BYTES = std::uint64_t{ 8 } << 20;
 	static constexpr std::size_t KEPT_OUTPUT_BYTES = std::size_t{ 1 } << 20;
 

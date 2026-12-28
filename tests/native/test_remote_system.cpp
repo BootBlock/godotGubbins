@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <iterator>
 #include <string>
@@ -92,3 +93,22 @@ TEST_CASE("the start of a process is a fixed number, and a process that is gone 
 	waitpid(child, nullptr, 0);
 #endif
 }
+
+#ifndef _WIN32
+TEST_CASE("a program that was started with few variables finds the same private folder") {
+	const char *named = std::getenv("XDG_RUNTIME_DIR");
+	const std::string before = named == nullptr ? "" : named;
+	const std::string usual = "/run/user/" + std::to_string(geteuid());
+	unsetenv("XDG_RUNTIME_DIR");
+	const std::string without = private_folder();
+	setenv("XDG_RUNTIME_DIR", usual.c_str(), 1);
+	const std::string with = private_folder();
+	if (named == nullptr) {
+		unsetenv("XDG_RUNTIME_DIR");
+	} else {
+		setenv("XDG_RUNTIME_DIR", before.c_str(), 1);
+	}
+	CHECK_FALSE(without.empty());
+	CHECK(without == with);
+}
+#endif

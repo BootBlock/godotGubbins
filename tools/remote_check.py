@@ -66,7 +66,8 @@ class Game:
         with self.output.open("w", encoding="utf-8") as output:
             self.process = subprocess.Popen(
                 [options.godot, "--headless", "--xr-mode", "off", "--log-file", self.log_file, "--path", str(options.project), "--script",
-                 "res://tests/remote/game.gd", "--", f"--signals={self.signals}", f"--sleep-ms={SLEEP_MS}"],
+                 # By its full path, which must not reach a client.
+                 str(options.project / "tests/remote/game.gd"), "--", f"--signals={self.signals}", f"--sleep-ms={SLEEP_MS}"],
                 stdout=output, stderr=subprocess.STDOUT, env=environment)
 
     def __enter__(self) -> "Game":

@@ -103,24 +103,29 @@ TEST_CASE("the log of a game is found after a later game took its file") {
 	Session session;
 	session.id = "game-0001";
 	session.log_file = folder.file("godot.log", log_of("game-0001"));
-	CHECK(ended_log(session, "").value_or("").ends_with("I am game-0001\n"));
+	CHECK(ended_log(session, "").value_or(FileEnd()).text.ends_with("I am game-0001\n"));
 	folder.file("godot2026-12-28T10.00.00.log", log_of("game-0001"));
 	folder.file("godot2026-12-28T09.00.00.log", log_of("game-0003"));
 	folder.file("other.log", log_of("game-0004"));
 	folder.file("godot.log", log_of("game-0002"));
-	CHECK(ended_log(session, "").value_or("").ends_with("I am game-0001\n"));
+	CHECK(ended_log(session, "").value_or(FileEnd()).text.ends_with("I am game-0001\n"));
 	session.id = "game-0004";
 	CHECK_FALSE(ended_log(session, "").has_value());
 	// The output has more than the log: also what a crash wrote.
-	CHECK(ended_log(session, folder.file("output", "out")) == "out");
+	CHECK(ended_log(session, folder.file("output", "out")).value_or(FileEnd()).text == "out");
 	CHECK_FALSE(ended_log(Session(), folder.path + "/none").has_value());
 }
 
 TEST_CASE("the end of a file starts with a whole line") {
 	const TestFolder folder;
 	const std::string file = folder.file("a.log", "first line\nsecond\nthird\n");
-	CHECK(read_file_end(file, 1'000) == "first line\nsecond\nthird\n");
-	CHECK(read_file_end(file, 15) == "second\nthird\n");
+	CHECK(read_file_end(file, 1'000).value_or(FileEnd()).text == "first line\nsecond\nthird\n");
+	CHECK_FALSE(read_file_end(file, 1'000).value_or(FileEnd()).is_cut);
+	const FileEnd end = read_file_end(file, 15).value_or(FileEnd());
+	CHECK(end.text == "second\nthird\n");
+	CHECK(end.is_cut);
+	// A launcher may write in an old code page.
+	CHECK(read_file_end(folder.file("b.log", "caf\x82\n"), 10).value_or(FileEnd()).text == "caf\ufffd\n");
 	CHECK_FALSE(read_file_end(folder.path + "/none", 10).has_value());
 }
 
@@ -132,15 +137,23 @@ TEST_CASE("an output file is cut while its writer goes on, and keeps its last li
 		writer << "line " << line << "\n";
 	}
 	writer.flush();
-	cut_output(file, 1 << 20, 100);
-	CHECK(std::filesystem::file_size(file) > 5'000);
-	cut_output(file, 1'000, 100);
-	CHECK(std::filesystem::file_size(file) == 0);
+	std::uint64_t cut = 0;
+	cut_output(file, 1 << 20, 100, cut);
+	CHECK(cut == 0);
+	const std::uint64_t size = std::filesystem::file_size(file);
+	cut_output(file, 1'000, 100, cut);
+	CHECK(cut == size - 100);
+	const FileEnd end = read_file_end(file, 1 << 20).value_or(FileEnd());
+	CHECK(end.is_cut);
+	CHECK(end.text.starts_with("line 9"));
+	CHECK(end.text.ends_with("line 999\n"));
+	CHECK(end.text.size() <= 100);
+	// The writer goes on where it was, and only what came since counts for the next cut.
 	writer << "goes on\n"
 		   << std::flush;
-	CHECK(read_file_end(file, 1'000) == "goes on\n");
-	CHECK(read_file_end(earlier_output(file), 1'000).value_or("").ends_with("line 999\n"));
-	// A crash just after the cut is still read with the lines before it.
-	const std::string both = ended_log(Session(), file).value_or("");
-	CHECK(both.find("line 999\ngoes on\n") != std::string::npos);
+	cut_output(file, 1'000, 10, cut);
+	CHECK(cut == size - 100);
+	CHECK(ended_log(Session(), file).value_or(FileEnd()).text == end.text + "goes on\n");
+	cut_output(file, 100, 10, cut);
+	CHECK(ended_log(Session(), file).value_or(FileEnd()).text == "goes on\n");
 }

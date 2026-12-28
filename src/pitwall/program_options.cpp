@@ -1,7 +1,11 @@
 #include "pitwall/program_options.h"
 
 #include <cstddef>
+#include <filesystem>
+#include <system_error>
 #include <utility>
+
+#include "modules/remote/logic/path_text.h"
 
 namespace gubbins::pitwall {
 
@@ -36,6 +40,14 @@ std::optional<ProgramOptions> read_options(const std::vector<std::string> &argum
 	}
 	if (!launcher.empty()) {
 		options.engine = split_command(launcher);
+	}
+	if (!options.engine.empty()) {
+		// The game starts in its project's folder, and Linux would search a relative path from there.
+		std::error_code error;
+		const std::filesystem::path program = remote::path_of(options.engine.front());
+		if (program.has_parent_path() && program.root_path().empty()) {
+			options.engine.front() = remote::text_of(std::filesystem::absolute(program, error));
+		}
 	}
 	return options;
 }

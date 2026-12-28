@@ -18,6 +18,8 @@ using Clock = std::chrono::steady_clock;
 
 /// How long a game that has all its connections may take to have one free.
 constexpr std::int64_t CONNECT_MS = 2'000;
+/// How soon a call that nobody waits for any more is seen.
+constexpr std::int64_t INTEREST_LOOK_MS = 100;
 
 GameReply failure(const char *code, std::string text) {
 	GameReply reply;
@@ -67,7 +69,7 @@ void GameLink::send_json(const std::string &json) {
 	is_closed_ = !remote::append_message(message, json) || !socket_->send(message, ANSWER_MS);
 }
 
-GameReply GameLink::receive(std::int64_t timeout_ms) {
+GameReply GameLink::receive(std::int64_t timeout_ms, const Interest *interest) {
 	const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
 	const auto left = [deadline] {
 		return std::max<std::int64_t>(0, std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()).count());
@@ -82,11 +84,14 @@ GameReply GameLink::receive(std::int64_t timeout_ms) {
 		}
 		if (state == ReadState::NEEDS_MORE) {
 			std::string bytes;
-			const LocalClient::Received received = socket_->receive(bytes, left());
+			const LocalClient::Received received = socket_->receive(bytes, interest == nullptr ? left() : std::min(left(), INTEREST_LOOK_MS));
 			if (received == LocalClient::Received::CLOSED) {
 				return failure(code::GAME_ENDED, game_ + " closed the link. Read its logs.");
 			}
 			if (received == LocalClient::Received::TIMED_OUT) {
+				if (left() > 0 && (interest == nullptr || !interest->has_ended())) {
+					continue;
+				}
 				return failure(remote::code::NOT_ANSWERING, game_ + " did not answer in time. Read its logs.");
 			}
 			reader_.add(bytes);

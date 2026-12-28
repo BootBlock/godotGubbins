@@ -255,10 +255,14 @@ add_library(
     src/modules/remote/logic/message.cpp
     src/modules/remote/logic/message.h
     src/modules/remote/logic/path_text.h
+    src/modules/remote/logic/pause_hold.cpp
+    src/modules/remote/logic/pause_hold.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
     src/modules/remote/logic/token.cpp
     src/modules/remote/logic/token.h
+    src/modules/remote/logic/valid_text.cpp
+    src/modules/remote/logic/valid_text.h
     src/modules/remote/platform/local_socket.h
     src/modules/remote/platform/system.h
     ${GUBBINS_REMOTE_PLATFORM}
@@ -274,9 +278,9 @@ godot_native_warnings(gubbins_remote_logic)
 # The pitwall program's logic: the Model Context Protocol and the tools behind it, over the link. A static library of its
 # own for the program and the native tests. Nothing of it is in the extension.
 if(WIN32)
-    set(GUBBINS_PITWALL_PLATFORM src/pitwall/platform/child_process_windows.cpp)
+    set(GUBBINS_PITWALL_PLATFORM src/pitwall/platform/child_process_windows.cpp src/pitwall/platform/file_space_windows.cpp)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(GUBBINS_PITWALL_PLATFORM src/pitwall/platform/child_process_linux.cpp)
+    set(GUBBINS_PITWALL_PLATFORM src/pitwall/platform/child_process_linux.cpp src/pitwall/platform/file_space_linux.cpp)
 endif()
 add_library(
     gubbins_pitwall_logic STATIC
@@ -289,6 +293,7 @@ add_library(
     src/pitwall/mcp_server.cpp
     src/pitwall/mcp_server.h
     src/pitwall/platform/child_process.h
+    src/pitwall/platform/file_space.h
     src/pitwall/program_options.cpp
     src/pitwall/program_options.h
     src/pitwall/reply.cpp

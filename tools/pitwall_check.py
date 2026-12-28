@@ -55,6 +55,7 @@ class Client:
             [options.pitwall, "--project", str(options.project), "--godot", options.godot, *more],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
         self.last_id = 0
+        self.answers: dict[int, dict] = {}
         self.lines: queue.Queue[str] = queue.Queue()
         self.strays: list[str] = []
         threading.Thread(target=self._read, daemon=True).start()
@@ -70,25 +71,40 @@ class Client:
         self.process.stdin.close()
         self.process.wait(HUNG_S)
 
-    def ask(self, method: str, **parameters: object) -> dict:
+    def send(self, method: str, **parameters: object) -> int:
+        """Sends a request and gives its number."""
         self.last_id += 1
         meta = {"io.modelcontextprotocol/protocolVersion": MODERN, "io.modelcontextprotocol/clientCapabilities": {}}
         message = {"jsonrpc": "2.0", "id": self.last_id, "method": method, "params": {"_meta": meta, **parameters}}
         self.process.stdin.write(json.dumps(message) + "\n")
         self.process.stdin.flush()
-        while True:
+        return self.last_id
+
+    def answer(self, number: int) -> dict:
+        """The answer to the request `number`. Those to other requests are kept."""
+        while number not in self.answers:
             line = self.lines.get(timeout=HUNG_S)
             try:
                 reply = json.loads(line)
             except ValueError:
                 self.strays.append(line)
                 continue
-            if reply.get("id") == self.last_id:
-                return reply
+            self.answers[reply.get("id")] = reply
+        return self.answers.pop(number)
+
+    def ask(self, method: str, **parameters: object) -> dict:
+        return self.answer(self.send(method, **parameters))
+
+    def begin(self, tool: str, **arguments: object) -> int:
+        """Begins a call that `end` waits for."""
+        return self.send("tools/call", name=tool, arguments=arguments)
 
     def call(self, tool: str, **arguments: object) -> tuple[bool, str]:
+        return self.end(self.begin(tool, **arguments))
+
+    def end(self, number: int) -> tuple[bool, str]:
         """Whether the call went well, and its text."""
-        result = self.ask("tools/call", name=tool, arguments=arguments).get("result", {})
+        result = self.answer(number).get("result", {})
         return not result.get("isError", True), "".join(part.get("text", "") for part in result.get("content", []))
 
     def start(self, *arguments: str) -> str:
@@ -152,14 +168,27 @@ def check_play(checks: Checks, client: Client) -> None:
     checks.expect(good and "paused by an agent" in stepped, "a step ends in a pause", stepped)
     checks.expect(client.last_tick(game) == before + STEP_FRAMES, "a step runs as many physics frames as asked",
                   (before, client.last_tick(game)))
+    long_step = client.begin("session", action="step", frames=600)
+    client.output(game, f"tick {before + STEP_FRAMES + 5}")
+    good, paused = client.call("session", action="pause")
+    good_step, stepped = client.end(long_step)
+    before = client.last_tick(game)
+    time.sleep(0.3)
+    checks.expect(good and "paused by an agent" in paused and client.last_tick(game) == before, "a pause ends a step", paused)
+    checks.expect(good_step and " of 600 physics frames ran, because" in stepped, "and the step says how far it came", stepped)
     good, resumed = client.call("session", action="resume")
     checks.expect(good and ": running" in resumed, "the game goes on", resumed)
     good, refused = client.call("session", action="step")
     checks.expect(not good and refused.startswith("bad_value"), "a step needs a pause", refused)
 
     process_id = client.process_id(game)
+    # With the lifeline, these have every connection that a game takes.
+    waiting = [client.begin("logs", match="never printed", wait_s=50) for _ in range(3)]
+    time.sleep(1)
     good, stopped = client.call("session", action="stop")
-    checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets the game quit", stopped)
+    checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets a busy game quit", stopped)
+    ended = [client.end(number)[1] for number in waiting]
+    checks.expect(all("It ended during this call." in text for text in ended), "and the calls that waited end", ended)
     good, logs = client.call("logs", game=game)
     checks.expect(good and f"{game}: ended" in logs and "script error" in logs and "_plant_script_error" in logs,
                   "the log of the ended game is there", logs)

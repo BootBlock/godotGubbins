@@ -45,6 +45,8 @@ TEST_CASE("arguments that do not fit are refused, with the place") {
 	check(R"({"action":"stop","speed":1})", "`speed` is not a parameter.");
 	check(R"({"action":"stop","frames":"2"})", "`frames` must be of the type integer.");
 	check(R"({"action":"stop","frames":1.5})", "`frames` must be of the type integer.");
+	check(R"({"action":"stop","frames":2.0})", "");
+	check(R"({"action":"stop","frames":-1e300})", "`frames` must be of the type integer.");
 	check(R"({"action":"stop","frames":0})", "`frames` must be 1 or more.");
 	check(R"({"action":"stop","frames":601})", "`frames` must be 600 or less.");
 	check(R"({"action":"stop","strength":-1.5})", "`strength` must be -1 or more.");
