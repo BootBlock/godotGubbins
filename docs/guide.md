@@ -331,9 +331,12 @@ there:
   user's home only when it holds a dot before any colon: Godot's node paths start with `/root`, and a
   node's name never holds a dot, so `/root/Main/Player` is kept.
 - **Email addresses** become `<email>`.
-- **Secrets by name**: the value after `password`, `passwd`, `pwd`, `secret`, `secret_key`, `token`,
-  `api_key` (`apikey`, `api-key`), `access_key`, `access_token`, `auth_token`, `private_key` or
-  `client_secret` and a `:` or `=` becomes `<token>`.
+- **Secrets by name**: after a name such as `password`, `token`, `secret`, `credentials` or `api_key` and a `:` or `=`,
+  the rest of the line becomes `<token>`. If a quote or a bracket is open where the line ends, the rest of
+  that paragraph goes too. The words of a name are compared, so `DBPassword` and `db_password` are both
+  known, and `tokenizer` is kept. In the JSON of a bundle, only the value itself goes.
+- **Keys**: a private key block, the user and password in a web address, and the key after `Bearer` or
+  `Basic` become `<token>`.
 - **IP addresses**, IPv4 (four numbers of 0 to 255) and IPv6 (hexadecimal groups joined by colons,
   with a `::`, six groups or more, or three or more with a letter, so a time such as `12:30:45` is
   kept), become `<ip address>`.
@@ -347,6 +350,9 @@ there:
   three characters and the generic account names (`root`, `admin`, `administrator`, `user`, `users`,
   `guest`, `runner`, `default`, `public`, `home`, `localhost`) are left: they identify no one and are
   everyday words.
+
+In doubt, it takes out too much rather than too little. Still, no list of names is complete, so it cannot
+prove that a text holds nothing private. Read a prompt or a bundle before you share it.
 
 It counts what it did by kind: `project_path`, `user_path`, `outside_path`, `user_name`, `host_name`,
 `email`, `ip_address` and `token` (`get_counts()`, `GubbinsPrompt.get_redactions()`). Its rules are
