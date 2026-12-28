@@ -17,12 +17,18 @@ inline constexpr std::int64_t HUNG_MS = 20'000;
 /// Whether `is_true` becomes true before `HUNG_MS`.
 template <typename Condition>
 bool comes_true(const Condition &is_true) {
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(HUNG_MS);
+	const auto began = std::chrono::steady_clock::now();
 	while (!is_true()) {
-		if (std::chrono::steady_clock::now() > deadline) {
+		const auto waited = std::chrono::steady_clock::now() - began;
+		if (waited > std::chrono::milliseconds(HUNG_MS)) {
 			return false;
 		}
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		// The shortest sleep of Windows is a tick of its clock, 15.6 ms, and most answers come far sooner.
+		if (waited < std::chrono::milliseconds(2)) {
+			std::this_thread::yield();
+		} else {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
 	}
 	return true;
 }

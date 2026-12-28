@@ -7,6 +7,7 @@
 
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/session_file.h"
+#include "pitwall/platform/file_space.h"
 
 namespace gubbins::pitwall {
 
@@ -26,8 +27,10 @@ std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_b
 void read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring);
 
 /// Frees the start of the file at `path`, all but its last `kept_bytes`, where more than `most_bytes` of it are left. The
-/// game may write to it meanwhile, and nothing of that is lost. `cut` is the number of the freed bytes.
-void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut);
+/// game may write to it meanwhile, and nothing of that is lost. `cut` is the number of the freed bytes. On a drive that
+/// cannot free a part of a file, the file is written anew with its end. Only a test gives another `free_start`.
+void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut,
+		bool (*free_start)(const std::string &path, std::uint64_t bytes) = &free_file_start);
 
 /// The text that is left of the game that ended: from `output`, the file that its output went to, or where that is empty or gone,
 /// from the engine's log file. A later game of the project moves that file away, so the one that names the game is

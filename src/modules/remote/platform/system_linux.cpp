@@ -65,10 +65,14 @@ bool random_bytes(TokenBytes &bytes) {
 std::string private_folder() {
 	const std::string user = std::to_string(geteuid());
 	const char *named = std::getenv("XDG_RUNTIME_DIR");
+	// A container may name a folder that is not there, and `su` leaves the name of another user's folder.
+	if (named != nullptr && named[0] == '/') {
+		if (std::string folder = made(std::string(named) + "/godotGubbins"); !folder.empty()) {
+			return folder;
+		}
+	}
 	// A client may start the program with few variables, and the game has them all: both must find one folder.
-	const std::string runtime = named != nullptr && named[0] == '/' ? std::string(named) : "/run/user/" + user;
-	// A container may name a folder that is not there.
-	if (std::string folder = made(runtime + "/godotGubbins"); !folder.empty()) {
+	if (std::string folder = made("/run/user/" + user + "/godotGubbins"); !folder.empty()) {
 		return folder;
 	}
 	return made("/tmp/godotGubbins-" + user);

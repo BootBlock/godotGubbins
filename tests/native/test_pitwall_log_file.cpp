@@ -157,3 +157,21 @@ TEST_CASE("an output file is cut while its writer goes on, and keeps its last li
 	cut_output(file, 100, 10, cut);
 	CHECK(ended_log(Session(), file).value_or(FileEnd()).text == "goes on\n");
 }
+
+TEST_CASE("an output file has its limit also on a drive that cannot free a part of a file") {
+	const TestFolder folder;
+	const std::string file = folder.path + "/out.log";
+	std::ofstream writer(std::filesystem::path(file), std::ios::binary | std::ios::app);
+	const auto cannot = [](const std::string &, std::uint64_t) { return false; };
+	std::uint64_t cut = 0;
+	for (int line = 0; line < 300; ++line) {
+		writer << "line " << line << "\n"
+			   << std::flush;
+		cut_output(file, 1'000, 100, cut, cannot);
+		REQUIRE(std::filesystem::file_size(file) <= 1'000);
+		const FileEnd end = read_file_end(file, 1 << 20).value_or(FileEnd());
+		REQUIRE(end.text.starts_with("line "));
+		REQUIRE(end.text.ends_with("line " + std::to_string(line) + "\n"));
+	}
+	CHECK(read_file_end(file, 1 << 20).value_or(FileEnd()).is_cut);
+}

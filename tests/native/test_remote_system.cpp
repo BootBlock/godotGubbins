@@ -103,6 +103,9 @@ TEST_CASE("a program that was started with few variables finds the same private 
 	const std::string without = private_folder();
 	setenv("XDG_RUNTIME_DIR", usual.c_str(), 1);
 	const std::string with = private_folder();
+	// As `su` leaves it: the folder of another user, or one that is not there.
+	setenv("XDG_RUNTIME_DIR", "/none", 1);
+	const std::string with_wrong = private_folder();
 	if (named == nullptr) {
 		unsetenv("XDG_RUNTIME_DIR");
 	} else {
@@ -110,5 +113,6 @@ TEST_CASE("a program that was started with few variables finds the same private 
 	}
 	CHECK_FALSE(without.empty());
 	CHECK(without == with);
+	CHECK(without == with_wrong);
 }
 #endif

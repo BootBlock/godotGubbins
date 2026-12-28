@@ -8,7 +8,6 @@
 
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/logic/valid_text.h"
-#include "pitwall/platform/file_space.h"
 
 namespace gubbins::pitwall {
 
@@ -149,6 +148,21 @@ bool is_log_of(const std::filesystem::path &path, const std::string &id) {
 	return head.has_value() && head->find(" " + id + ".") != std::string::npos;
 }
 
+/// Writes the file anew with only its last `kept_bytes`. The game writes at the end of the file, wherever that is, so it
+/// goes on after them. What it writes during this moment may be lost.
+void keep_file_end(const std::filesystem::path &path, std::size_t kept_bytes) {
+	bool is_cut = false;
+	const std::optional<std::string> kept = read_part(path, kept_bytes, true, is_cut);
+	std::error_code error;
+	if (kept.has_value()) {
+		std::filesystem::resize_file(path, 0, error);
+	}
+	if (kept.has_value() && !error) {
+		// One zero says that something was before it, as the zeros of a freed start do.
+		std::ofstream(path, std::ios::binary | std::ios::app) << '\0' << *kept;
+	}
+}
+
 } // namespace
 
 std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_bytes) {
@@ -186,14 +200,18 @@ void read_log(std::string_view text, const remote::LogFilter &filter, remote::Lo
 	}
 }
 
-void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut) {
+void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut, bool (*free_start)(const std::string &, std::uint64_t)) {
 	std::error_code error;
 	const std::uintmax_t size = std::filesystem::file_size(path_of(path), error);
 	if (error || size <= cut + most_bytes || size <= kept_bytes) {
 		return;
 	}
-	if (const std::uint64_t start = size - kept_bytes; free_file_start(path, start)) {
+	const std::uint64_t start = size - kept_bytes;
+	if (free_start(path, start)) {
 		cut = start;
+	} else {
+		keep_file_end(path_of(path), kept_bytes);
+		cut = 0;
 	}
 }
 
