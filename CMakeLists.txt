@@ -223,6 +223,20 @@ target_link_libraries(gubbins_benchmark_logic PUBLIC gubbins_logic)
 godot_native_cxx(gubbins_benchmark_logic LIBRARY)
 godot_native_warnings(gubbins_benchmark_logic)
 
+# The remote module's logic that needs no engine (the message form of the link and the session's token): a static library
+# of its own, for the game's end of the link, the pitwall program's end and the native tests, so all three run the same
+# code.
+add_library(
+    gubbins_remote_logic STATIC
+    src/modules/remote/logic/message.cpp
+    src/modules/remote/logic/message.h
+    src/modules/remote/logic/token.cpp
+    src/modules/remote/logic/token.h
+)
+target_include_directories(gubbins_remote_logic PUBLIC src)
+godot_native_cxx(gubbins_remote_logic LIBRARY)
+godot_native_warnings(gubbins_remote_logic)
+
 # The xr module's logic that needs no engine (whether the library loads early, the headset's refresh interval, its frames'
 # record and figures with why one has no value, and whether foveation applies): a static library of its own, linked into
 # the extension when the module is built and always into the native tests.

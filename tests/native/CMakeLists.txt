@@ -60,6 +60,8 @@ add_executable(
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
+    test_remote_message.cpp
+    test_remote_token.cpp
     test_rolling_stats.cpp
     test_rule_engine.cpp
     test_scope_names.cpp
@@ -84,7 +86,8 @@ target_sources(gubbins_native_tests PRIVATE "${PROJECT_SOURCE_DIR}/${GUBBINS_COU
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
     gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic
-    gubbins_counters_logic gubbins_gpu_passes_logic gubbins_benchmark_logic gubbins_advisor_logic gubbins_xr_logic)
+    gubbins_counters_logic gubbins_gpu_passes_logic gubbins_benchmark_logic gubbins_advisor_logic gubbins_remote_logic
+    gubbins_xr_logic)
 # doctest includes the standard headers rather than declaring parts of them itself, which MSVC's own string_view
 # printing needs.
 target_compile_definitions(gubbins_native_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
