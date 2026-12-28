@@ -39,8 +39,8 @@ inline constexpr std::size_t SHOWN_CHARACTERS = 400;
 inline constexpr std::size_t READ_CHARACTERS = 2 * SHOWN_CHARACTERS;
 
 /// A string of the game inside a longer text, as it is. The redactor must see it before it is cut and before its line
-/// breaks become letters, so `finish_strings` does both later.
-std::string marked_string(std::string_view text);
+/// breaks become letters, so `finish_strings` does both later. `is_cut` says that the string goes on after `text`.
+std::string marked_string(std::string_view text, bool is_cut = false);
 /// Calls `clean` for each marked string of `text`, then cuts it, escapes it and puts it in quotes.
 std::string finish_strings(std::string_view text, const std::function<void(std::string &)> &clean);
 

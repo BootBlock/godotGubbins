@@ -48,17 +48,24 @@ TEST_CASE("a name that says secret hides its value") {
 
 TEST_CASE("a string of the game passes the redactor before it is cut and escaped") {
 	const logic::Redactor redactor({ .user_names = { "marigold" } });
-	const auto finished = [&redactor](const std::string &text) {
-		return finish_strings("a = " + marked_string(text) + ", b = " + marked_string("two"), [&redactor](std::string &part) { part = redactor.redact(part).text; });
+	const auto finished = [&redactor](const std::string &text, bool is_cut = false) {
+		return finish_strings("a = " + marked_string(text, is_cut) + ", b = " + marked_string("two"), [&redactor](std::string &part) { part = redactor.redact(part).text; });
 	};
 	CHECK(finished("one") == "a = \"one\", b = \"two\"");
-	CHECK(finished("tab\tquote\" back\\ bell\x07 end\x0F") == "a = \"tab\\tquote\\\" back\\\\ bell\\x07 end?\", b = \"two\"");
+	CHECK(finished("tab\tquote\" back\\ bell\x07 end\x0E") == "a = \"tab\\tquote\\\" back\\\\ bell\\x07 end\\x0e\", b = \"two\"");
 	CHECK(finished("Hello\nmarigold").find("marigold") == std::string::npos);
 	// It begins in the shown part and ends past it.
 	const std::string key = "0123456789abcdef0123456789abcdef";
 	const std::string cut = finished(std::string(SHOWN_CHARACTERS - 21, '.') + " " + key + std::string(200, '.'));
 	CHECK(cut.find("0123456789") == std::string::npos);
 	CHECK(cut.find("...\"..., b = ") != std::string::npos);
+	// What the redactor made shorter still says that it is cut, and shows nothing of the value at the cut.
+	const std::string path = "~/" + std::string(600, 'p') + "/save.dat ";
+	CHECK(finished(path + "then " + key.substr(0, 20), true) == "a = \"<outside project>\"..., b = \"two\"");
+	CHECK(finished(path + "one of marigo", true).find("marigo") == std::string::npos);
+	CHECK(finished(std::string(READ_CHARACTERS, 'x'), true).starts_with("a = \"" + std::string(SHOWN_CHARACTERS, 'x') + "\"..."));
+	// A name with any control character hides nothing after it.
+	CHECK(finish_strings("odd\x0E name\nnext", [](std::string &) {}) == "odd\x0E name\nnext");
 	// Characters of two bytes stay whole.
 	std::string accents;
 	for (std::size_t index = 0; index <= SHOWN_CHARACTERS; ++index) {

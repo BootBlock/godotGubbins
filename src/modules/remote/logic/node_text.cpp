@@ -15,9 +15,13 @@ constexpr std::string_view GROUP_PREFIX = "group:";
 /// What names a secret besides the redactor's own list, which looks only at a name before a colon or an equals sign.
 constexpr std::string_view MORE_SECRETS[] = { "passphrase", "credential" };
 
-/// The control characters that no text needs, around a marked string.
-constexpr char STRING_BEGINS = '\x0E';
-constexpr char STRING_ENDS = '\x0F';
+/// Bytes that UTF-8 never has, around a marked string, so no text of the game can hold one.
+constexpr char STRING_BEGINS = '\xFF';
+constexpr char CUT_STRING_BEGINS = '\xFE';
+constexpr char STRING_ENDS = '\xFD';
+constexpr std::string_view BEGINNINGS = "\xFF\xFE";
+/// The words that go from the end of a cut string. A name of a person may have two.
+constexpr int UNSURE_WORDS = 2;
 
 char lower(char letter) {
 	return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
@@ -54,6 +58,19 @@ const std::vector<std::string> &secret_parts() {
 		return all;
 	}();
 	return parts;
+}
+
+/// Takes the last words from a cut string: the cut may be in a private value, which the redactor then does not know. A
+/// longer run than the shown part stays, because the redactor knows a private value by less.
+void drop_unsure_end(std::string &text) {
+	for (int word = 0; word < UNSURE_WORDS; ++word) {
+		const std::size_t last = text.find_last_not_of(" \t\r\n");
+		const std::size_t space = last == std::string::npos ? last : text.find_last_of(" \t\r\n", last);
+		if (space == std::string::npos || text.size() - space > SHOWN_CHARACTERS) {
+			return;
+		}
+		text.resize(space);
+	}
 }
 
 void add_escaped(std::string &out, std::string_view text) {
@@ -133,11 +150,9 @@ bool is_secret_name(std::string_view name) {
 			[&small](const std::string &part) { return small.find(part) != std::string::npos; });
 }
 
-std::string marked_string(std::string_view text) {
-	std::string marked(1, STRING_BEGINS);
-	for (const char letter : text) {
-		marked += letter == STRING_BEGINS || letter == STRING_ENDS ? '?' : letter;
-	}
+std::string marked_string(std::string_view text, bool is_cut) {
+	std::string marked(1, is_cut ? CUT_STRING_BEGINS : STRING_BEGINS);
+	marked += text;
 	return marked + STRING_ENDS;
 }
 
@@ -145,13 +160,17 @@ std::string finish_strings(std::string_view text, const std::function<void(std::
 	std::string finished;
 	finished.reserve(text.size());
 	while (true) {
-		const std::size_t begins = text.find(STRING_BEGINS);
+		const std::size_t begins = text.find_first_of(BEGINNINGS);
 		const std::size_t ends = begins == std::string_view::npos ? begins : text.find(STRING_ENDS, begins);
 		finished += text.substr(0, begins);
 		if (ends == std::string_view::npos) {
 			return finished;
 		}
 		std::string part(text.substr(begins + 1, ends - begins - 1));
+		const bool is_cut = text[begins] == CUT_STRING_BEGINS;
+		if (is_cut) {
+			drop_unsure_end(part);
+		}
 		clean(part);
 		std::size_t shown = 0;
 		for (std::size_t characters = 0; shown < part.size() && characters < SHOWN_CHARACTERS; ++characters) {
@@ -159,7 +178,7 @@ std::string finish_strings(std::string_view text, const std::function<void(std::
 		}
 		finished += '"';
 		add_escaped(finished, std::string_view(part).substr(0, shown));
-		finished += shown < part.size() ? "\"..." : "\"";
+		finished += is_cut || shown < part.size() ? "\"..." : "\"";
 		text.remove_prefix(ends + 1);
 	}
 }

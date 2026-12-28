@@ -223,7 +223,7 @@ def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--hang")
     process_id = client.process_id(game)
-    client.output(game, "tick 5")
+    client.output(game, "tick 5 ")
     time.sleep(0.5)
     for tool, arguments, wanted in (("session", {"action": "status"}, "not_answering"), ("logs", {}, "script error")):
         began = time.monotonic()
@@ -358,10 +358,10 @@ def colour_faults(file: bytes, first: tuple[int, int, int]) -> list[str]:
 
 
 def check_picture(checks: Checks, options: argparse.Namespace) -> None:
-    cases = (("forward_plus", "safe", ()), ("forward_plus", "safe", ("--hdr", "--low-processor", "--minimise")),
-             ("forward_plus", "separate", ()), ("forward_plus", "separate", ("--minimise",)),
-             ("mobile", "safe", ()), ("mobile", "safe", ("--hdr", "--minimise")), ("gl_compatibility", "safe", ()),
-             ("gl_compatibility", "safe", ("--hdr", "--low-processor", "--minimise")))
+    cases = (("forward_plus", "safe", ()), ("forward_plus", "safe", ("--hdr", "--low-processor", "--still")),
+             ("forward_plus", "separate", ()), ("forward_plus", "separate", ("--still",)),
+             ("mobile", "safe", ()), ("mobile", "safe", ("--hdr", "--still")), ("gl_compatibility", "safe", ()),
+             ("gl_compatibility", "safe", ("--hdr", "--low-processor", "--still")))
     with tempfile.TemporaryDirectory(prefix="pitwall-picture-") as folder:
         copy = argparse.Namespace(**vars(options))
         copy.project = Path(folder) / "project"
@@ -381,13 +381,16 @@ def check_picture(checks: Checks, options: argparse.Namespace) -> None:
 def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | None) -> None:
     game = client.start("--colours", *case.split()[2:], headless=False)
     window = client.output(game, "window ")
-    is_right = "window mode 1, " in window and ("--minimise" not in case or "draws false" in window)
-    checks.expect(is_right, f"{case}: the window is minimised", window)
-    if not is_right:
+    checks.expect("window mode 1, " in window, f"{case}: the window is minimised", window)
+    if "window mode 1, " not in window:
         client.call("session", action="stop")
         return
-    client.output(game, "tick 30")
+    client.output(game, "tick 30 ")
     client.call("session", action="pause")
+    # Before the first picture, which draws frames of its own. A minimised window alone may still draw.
+    drawn = [int(count) for count in re.findall(r"tick [123]0 drawn (\d+)", client.output(game, "0 drawn"))]
+    is_still = len(drawn) == 3 and drawn[0] == drawn[2]
+    checks.expect(is_still == ("--still" in case), f"{case}: the engine draws frames, or none with --still", drawn)
     sizes = []
     # Each side of the change: the second picture must not be the first one again.
     for wanted_side in (1024, 1024, 64, 2048):

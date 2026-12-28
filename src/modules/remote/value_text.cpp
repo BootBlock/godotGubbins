@@ -63,7 +63,7 @@ private:
 	void write_string(const godot::String &text, int level) {
 		const std::int64_t length = text.length();
 		constexpr auto MOST_READ = static_cast<std::int64_t>(READ_CHARACTERS);
-		text_ += marked_string(utf8_of(length <= MOST_READ ? text : text.substr(0, MOST_READ)));
+		text_ += marked_string(utf8_of(length <= MOST_READ ? text : text.substr(0, MOST_READ)), length > MOST_READ);
 		if (length > MOST_CHARACTERS) {
 			note(length, "characters", level);
 		}
