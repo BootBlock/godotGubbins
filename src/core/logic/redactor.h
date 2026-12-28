@@ -56,6 +56,34 @@ struct Redaction {
 	}
 };
 
+/// Several texts in one string, each an entry by itself. Who adds them knows where one ends, and the redactor asks for it
+/// here, because nobody can find it in the text: a value may look like the end of an entry.
+struct TextEntries {
+	std::string text;
+	/// Where each entry ends in `text`.
+	std::vector<std::size_t> ends;
+
+	void add(std::string_view entry) {
+		text += entry;
+		ends.push_back(text.size());
+	}
+	void add(const TextEntries &others) {
+		for (const std::size_t end : others.ends) {
+			ends.push_back(text.size() + end);
+		}
+		text += others.text;
+	}
+	/// Calls `each` with each entry, in order.
+	template <typename Each>
+	void for_each(const Each &each) const {
+		std::size_t begin = 0;
+		for (const std::size_t end : ends) {
+			each(std::string_view(text).substr(begin, end - begin));
+			begin = end;
+		}
+	}
+};
+
 /// Takes what is personal out of a finished text (a prompt, an evidence bundle) before anyone sees it, in one pass from
 /// the start, each place matched by the first rule that matches there and never looked at again:
 ///
@@ -73,8 +101,8 @@ struct Redaction {
 ///   hold a dot, so `/root/Main/Player` is kept as the node path it is.
 /// - **Email addresses**: a local part of letters, digits and `._%+-`, an `@` and a domain of two labels or more, the
 ///   last of two letters or more.
-/// - **Secrets by name, and keys** (`find_secrets`, which hides in doubt): all of a line after `password:`, `token =` and
-///   the like, and private key blocks, `user:password@` in an address and the key after `Bearer`. No list of names is
+/// - **Secrets by name, and keys** (`find_secrets`): all that follows `password:`, `token =` and the like up to the end of
+///   the entry, and private key blocks, `user:password@` in an address and the key after `Bearer`. No list of names is
 ///   whole, so nothing here proves that a text holds no secret.
 /// - **IP addresses**: four numbers of 0 to 255 joined by dots; or groups of one to four hexadecimal digits joined by
 ///   colons, with a `::`, six groups or more, or three or more with a letter among them (so a time, `12:30:45`, is
@@ -100,11 +128,11 @@ public:
 	Redactor() = default;
 	explicit Redactor(const RedactionInputs &inputs);
 
-	/// The redaction of `text`, which is one message or one value: a secret in it may hide all that follows. A reader of a text that was cut gives `unsure_bytes`: how much of its end is only there so
+	/// The redaction of `text`, which is one entry: a secret name in it hides all that follows. A reader of a text that was cut gives `unsure_bytes`: how much of its end is only there so
 	/// that a private value which begins before it is known. Nothing that begins in that end is in the answer.
 	Redaction redact(std::string_view text, std::size_t unsure_bytes = 0) const;
-	/// The redaction of several texts with `separator` between them, each alone, so that none hides another.
-	Redaction redact_each(std::string_view text, std::string_view separator) const;
+	/// The redaction of each entry alone, so that none hides another, one after the other.
+	Redaction redact_each(const TextEntries &entries) const;
 	/// The redaction of a JSON text that this program made. It is still JSON: each string is redacted alone, and the value
 	/// of a key with a secret name becomes the string `<token>`.
 	Redaction redact_json(std::string_view json) const;

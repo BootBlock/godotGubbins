@@ -4,7 +4,7 @@
 // placeholder, which nothing would fill, or a rewrite's that refuses one of either; an empty block that leaves a run of
 // blank lines; a prompt over its cap; a cut that takes part of a table, or blocks out of the template's order, or a block that was not
 // needed; a last-resort cut that lands inside a table, a list or a code block; a cut that the prompt does not name;
-// redaction that runs on the blocks alone rather than the whole text, or whose counts are lost; a length counted in
+// redaction that misses the blocks or the template, or whose counts are lost; a length counted in
 // bytes rather than characters; and a token estimate that is not characters / 4 rounded up.
 #include <doctest/doctest.h>
 
@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/logic/redactor.h"
+#include "secret_texts.h"
 #include "modules/guide/logic/prompt.h"
 
 using gubbins::guide::build_prompt;
@@ -188,7 +189,17 @@ TEST_CASE("a prompt cut short is cut where a block starts, never inside a table,
 	CHECK(tiny.text == "(cut ");
 }
 
-TEST_CASE("the redactor runs on the whole filled text, and its counts are the prompt's") {
+TEST_CASE("no secret of a block leaves a prompt, and none hides the next block") {
+	SecretTexts texts;
+	for (int round = 0; round < SecretTexts::ROUNDS / 10; ++round) {
+		const std::vector<PromptBlock> filled{ PromptBlock{ "causes", "", texts.next() }, PromptBlock{ "rule_id", "", "TEST-001" } };
+		const BuiltPrompt built = build_prompt(parsed("A {{causes}}\nfor {{rule_id}}.\n"), filled, {}, 100'000, Redactor(), wording());
+		REQUIRE_MESSAGE(!SecretTexts::shows(built.text), built.text);
+		REQUIRE(built.text.ends_with("\nfor TEST-001.\n"));
+	}
+}
+
+TEST_CASE("the redactor runs on every part of a prompt, and its counts are the prompt's") {
 	RedactionInputs inputs;
 	inputs.project_dir = "/" + std::string("work") + "/sample";
 	inputs.user_names = { "zorbled" };

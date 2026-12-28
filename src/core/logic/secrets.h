@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -11,22 +12,26 @@ namespace gubbins::logic {
 /// `tokenizer` nor `keyboard` is a secret.
 bool is_secret_name(std::string_view name);
 
-/// A part of a text, from `begin` up to `end`.
-struct TextRange {
+/// A part of a text, from `begin` up to `end`, that may hold a secret.
+struct SecretPart {
 	std::size_t begin = 0;
 	std::size_t end = 0;
+	/// The word before it that says so, from the list of such words and never from the text, or empty.
+	std::string_view word;
 };
 
-/// The parts of `text` that may hold a secret, in order and apart from one another. In doubt it is a secret:
+/// The parts of `entry` that may hold a secret, in order and apart from one another:
 ///
-/// - After a secret name and a `:` or `=`, the rest of the line. Nothing looks for the end of the value there, because a
-///   wrong guess would show the rest of it. If a quote or a bracket is open where the line ends, or may be, the rest of
-///   the text goes too. If the rest of the line is blank, the next line with a text goes.
-/// - A private key block, up to its end or that of the text.
-/// - The user and the password in a web address, and the key after `Bearer` or `Basic`.
+/// - All that follows a secret name and a `:` or `=`, up to the end of the entry. Nothing looks for the end of the value,
+///   because every wrong guess would show the rest of it.
+/// - A private key block, the user and the password in a web address, and the key after `Bearer` or `Basic`.
 ///
-/// `text` is one message or one value. Two of them in one text could hide each other. A value that this finds always comes
-/// after what names it, so a text that lost its end shows no more than the whole one.
-std::vector<TextRange> find_secrets(std::string_view text);
+/// `entry` is one text by itself: one message of a log, one value, one cell. Who makes the text knows its borders, and
+/// nothing here looks for them. A value that this finds comes after what names it, so an entry that lost its end shows no
+/// more than the whole one.
+std::vector<SecretPart> find_secrets(std::string_view entry);
+
+/// What stands in the place of a part that `word` names.
+std::string hidden_mark(std::string_view word);
 
 } // namespace gubbins::logic

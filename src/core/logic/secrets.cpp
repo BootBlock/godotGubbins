@@ -15,19 +15,32 @@ namespace {
 /// A word that has one of these in it names a secret.
 constexpr std::array<std::string_view, 8> SECRET_STEMS{ "password", "passwd", "passphrase", "credential", "apikey", "privatekey",
 	"secretkey", "accesskey" };
+/// How many of those also name one from further back in the line: `Password for joe: `.
+constexpr std::size_t STRONG_STEMS = 3;
 /// A word that ends in one of these does: `authtoken`, but not `tokenizer`.
 constexpr std::array<std::string_view, 4> SECRET_ENDS{ "token", "tokens", "secret", "secrets" };
 constexpr std::array<std::string_view, 6> SECRET_WORDS{ "pwd", "bearer", "passcode", "auth", "authorization", "authorisation" };
+/// A name that ends in one of these says something about the secret, and not the secret.
+constexpr std::array<std::string_view, 8> PLAIN_ENDS{ "count", "index", "size", "length", "limit", "position", "total", "type" };
 
-using Pair = std::pair<std::string_view, std::string_view>;
+struct Pair {
+	std::string_view first;
+	std::string_view second;
+	std::string_view both;
+};
 /// Two words in a row that name a secret only together.
-constexpr std::array<Pair, 12> SECRET_PAIRS{ Pair{ "api", "key" }, Pair{ "access", "key" }, Pair{ "private", "key" },
-	Pair{ "auth", "key" }, Pair{ "encryption", "key" }, Pair{ "signing", "key" }, Pair{ "session", "key" },
-	Pair{ "license", "key" }, Pair{ "ssh", "key" }, Pair{ "pass", "word" }, Pair{ "pass", "phrase" }, Pair{ "set", "cookie" } };
+constexpr std::array<Pair, 12> SECRET_PAIRS{ Pair{ "api", "key", "api_key" }, Pair{ "access", "key", "access_key" },
+	Pair{ "private", "key", "private_key" }, Pair{ "auth", "key", "auth_key" }, Pair{ "encryption", "key", "encryption_key" },
+	Pair{ "signing", "key", "signing_key" }, Pair{ "session", "key", "session_key" }, Pair{ "license", "key", "license_key" },
+	Pair{ "ssh", "key", "ssh_key" }, Pair{ "pass", "word", "password" }, Pair{ "pass", "phrase", "passphrase" },
+	Pair{ "set", "cookie", "cookie" } };
 
-/// What the redactor and its users write in the place of a value.
+constexpr std::string_view HIDDEN_BEGINS = "[hidden: the rest of this entry after the word ";
+constexpr std::string_view HIDDEN_ENDS = "]";
+/// What stands in the place of a value.
 constexpr std::array<std::string_view, 2> MARKS{ "<token>", "<secret>" };
-constexpr std::string_view AFTER_MARK = "\"'`)]}>,.\\ \t\r";
+/// What may close a text around a mark.
+constexpr std::string_view AFTER_MARK = "\"'`)]}>,.\\ \t\r\n";
 
 constexpr std::string_view KEY_BLOCK_BEGINS = "-----BEGIN ";
 constexpr std::string_view KEY_BLOCK_ENDS = "-----END ";
@@ -40,24 +53,34 @@ constexpr std::size_t LONG_BEARER = 16;
 /// The words of a name, folded, one after the other. It keeps only the last two.
 class NameWords {
 public:
-	/// Whether the name so far, up to the word that ends here, names a secret.
-	bool end_word() {
+	/// The word of the lists that the word ending here is, or makes with the one before it, or empty.
+	std::string_view end_word() {
 		if (word_.empty()) {
-			return false;
+			return {};
 		}
-		const auto has = [this](std::string_view part) { return word_.find(part) != std::string::npos; };
-		const auto ends = [this](std::string_view part) { return word_.ends_with(part); };
-		const auto is = [this](std::string_view part) { return word_ == part; };
+		std::string_view found;
+		const auto look = [&found](const auto &list, const auto &fits) {
+			const auto one = std::find_if(list.begin(), list.end(), fits);
+			if (found.empty() && one != list.end()) {
+				found = *one;
+			}
+		};
+		look(SECRET_STEMS, [this](std::string_view part) { return word_.find(part) != std::string::npos; });
+		look(SECRET_ENDS, [this](std::string_view part) { return word_.ends_with(part); });
+		look(SECRET_WORDS, [this](std::string_view part) { return word_ == part; });
 		// `api_keys` as well.
 		const std::string_view one = std::string_view(word_).substr(0, word_.size() - (word_.ends_with('s') ? 1 : 0));
-		const auto is_pair = [this, one](const Pair &pair) { return last_ == pair.first && one == pair.second; };
-		const bool found = std::any_of(SECRET_STEMS.begin(), SECRET_STEMS.end(), has) || std::any_of(SECRET_ENDS.begin(), SECRET_ENDS.end(), ends) ||
-				std::any_of(SECRET_WORDS.begin(), SECRET_WORDS.end(), is) || std::any_of(SECRET_PAIRS.begin(), SECRET_PAIRS.end(), is_pair);
+		const auto pair = std::find_if(SECRET_PAIRS.begin(), SECRET_PAIRS.end(), [this, one](const Pair &two) { return last_ == two.first && one == two.second; });
+		if (found.empty() && pair != SECRET_PAIRS.end()) {
+			found = pair->both;
+		}
 		last_ = std::move(word_);
 		word_.clear();
 		return found;
 	}
 	void add(char letter) { word_ += fold(letter); }
+	/// Whether the last word is one of `PLAIN_ENDS`.
+	bool ends_plain() const { return std::find(PLAIN_ENDS.begin(), PLAIN_ENDS.end(), last_) != PLAIN_ENDS.end(); }
 
 private:
 	std::string last_;
@@ -74,26 +97,33 @@ bool begins_word(std::string_view name, std::size_t at) {
 	return is_capital(letter) && (!is_capital(previous) || (at + 1 < name.size() && is_small(name[at + 1])));
 }
 
-/// Whether the words of `name` from `counts_from` on name a secret. The words before it only help to make a pair.
-bool names_secret(std::string_view name, std::size_t counts_from) {
+/// The word that makes `name` that of a secret, or empty. The words before `counts_from` only help to make a pair.
+std::string_view secret_word(std::string_view name, std::size_t counts_from) {
 	NameWords words;
 	// `PassWORD` and the like: the whole name without regard to capitals.
 	NameWords whole;
-	bool found = false;
+	std::string_view found;
+	const auto end = [&found, counts_from](NameWords &of, std::size_t at) {
+		const std::string_view word = of.end_word();
+		if (at > counts_from && !word.empty()) {
+			found = word;
+		}
+	};
 	for (std::size_t at = 0; at < name.size(); ++at) {
 		if (!is_alnum(name[at])) {
-			const bool counts = at > counts_from;
-			found = (words.end_word() && counts) || (whole.end_word() && counts) || found;
+			end(words, at);
+			end(whole, at);
 			continue;
 		}
 		if (at > 0 && is_alnum(name[at - 1]) && begins_word(name, at)) {
-			found = (words.end_word() && at > counts_from) || found;
+			end(words, at);
 		}
 		words.add(name[at]);
 		whole.add(name[at]);
 	}
-	const bool last = words.end_word();
-	return whole.end_word() || last || found;
+	end(words, name.size());
+	end(whole, name.size());
+	return words.ends_plain() ? std::string_view() : found;
 }
 
 bool is_blank(char c) {
@@ -106,42 +136,51 @@ bool in_name(char c) {
 	return !is_space(c) && std::string_view(",;{}=:|/<>").find(c) == std::string_view::npos;
 }
 
-/// Whether the name that ends before `separator` is that of a secret. `line` is where its line begins.
-bool follows_secret_name(std::string_view text, std::size_t line, std::size_t separator) {
-	std::size_t end = separator;
-	std::size_t begin = separator;
-	// The signs of an operator (`!=`, `>=`, `+=`) are no name, and neither is a run without a letter.
-	while (true) {
-		while (end > line && (is_blank(text[end - 1]) || text[end - 1] == '<' || text[end - 1] == '>')) {
+/// The place where the name begins that ends at `end`, not before `from`.
+std::size_t name_begin(std::string_view text, std::size_t from, std::size_t end) {
+	while (end > from && in_name(text[end - 1])) {
+		--end;
+	}
+	return end;
+}
+
+/// The word that says that a secret follows the separator at `end`, or empty. `from` is the place after the separator
+/// before it, or the start of the line.
+std::string_view word_before(std::string_view text, std::size_t from, std::size_t end) {
+	for (std::size_t stem = 0; stem < STRONG_STEMS; ++stem) {
+		for (std::size_t at = from; at + SECRET_STEMS[stem].size() <= end; ++at) {
+			if (folded_at(text, at, SECRET_STEMS[stem])) {
+				return SECRET_STEMS[stem];
+			}
+		}
+	}
+	while (end > from) {
+		// The signs of an operator (`!=`, `>=`), the end of `${API_KEY}`, and a run without a letter are no name.
+		while (end > from && (is_blank(text[end - 1]) || std::string_view("<>}").find(text[end - 1]) != std::string_view::npos)) {
 			--end;
 		}
-		begin = end;
-		bool has_letter = false;
-		while (begin > line && in_name(text[begin - 1])) {
-			--begin;
-			has_letter = has_letter || is_alpha(text[begin]);
-		}
-		if (has_letter) {
-			break;
-		}
+		const std::size_t begin = name_begin(text, from, end);
 		if (begin == end) {
-			return false;
+			return {};
+		}
+		if (std::none_of(text.begin() + static_cast<std::ptrdiff_t>(begin), text.begin() + static_cast<std::ptrdiff_t>(end), is_alpha)) {
+			end = begin;
+			continue;
+		}
+		// The word before a space only makes a pair: `API key: `.
+		const std::size_t before = begin > from && text[begin - 1] == ' ' ? name_begin(text, from, begin - 1) : begin;
+		const std::string_view word = secret_word(text.substr(before, end - before), begin - before);
+		// `Token (dev): ` is a name with a note.
+		if (!word.empty() || text[begin] != '(') {
+			return word;
 		}
 		end = begin;
 	}
-	// The word before a space only makes a pair: `API key: `.
-	std::size_t from = begin;
-	if (from > line && text[from - 1] == ' ') {
-		--from;
-		while (from > line && in_name(text[from - 1])) {
-			--from;
-		}
-	}
-	return names_secret(text.substr(from, end - from), begin - from);
+	return {};
 }
 
 /// Whether the colon at `at` stands between a file of code and a line number: `res://ui/token.gd:12`. The name of a file
-/// names no value.
+/// names no value, and a stack has one in each line.
 bool is_code_place(std::string_view text, std::size_t at) {
 	constexpr std::array<std::string_view, 6> ENDINGS{ ".gd", ".tscn", ".tres", ".gdshader", ".cs", ".cpp" };
 	const std::string_view name = text.substr(0, at);
@@ -153,110 +192,50 @@ bool is_code_place(std::string_view text, std::size_t at) {
 			std::any_of(ENDINGS.begin(), ENDINGS.end(), [name](std::string_view ending) { return name.ends_with(ending); });
 }
 
-/// What may be open in a text so far. In doubt it is open: a closing bracket counts only where nothing says that it may
-/// be inside a string.
-class OpenSigns {
-public:
-	void add(char c) {
-		if (c == '\r') {
-			return;
-		}
-		switch (c) {
-			case '"':
-			case '\'':
-			case '`': {
-				Quote &quote = quotes_[c == '"' ? 0 : c == '\'' ? 1 : 2];
-				quote.is_odd = !quote.is_odd;
-				if (slashes_ % 2 == 0) {
-					quote.is_bare_odd = !quote.is_bare_odd;
-				}
-				if (slashes_ > 0) {
-					is_unsure_ = true;
-				}
-				run_ = c == last_ ? run_ + 1 : 1;
-				is_unsure_ = is_unsure_ || run_ == 3;
-				break;
-			}
-			case '[':
-			case '{':
-			case '(':
-				++depth_;
-				break;
-			case ']':
-			case '}':
-			case ')':
-				if (depth_ > 0 && !is_unsure_ && !in_quote()) {
-					--depth_;
-				}
-				break;
-			default:
-				break;
-		}
-		slashes_ = c == '\\' ? slashes_ + 1 : 0;
-		last_ = c;
-	}
-	/// Whether a value may go on after the line that ends here.
-	bool may_go_on() const { return depth_ > 0 || is_unsure_ || in_quote() || last_ == '\\'; }
+bool is_known_word(std::string_view word) {
+	const auto has = [word](const auto &list) { return std::find(list.begin(), list.end(), word) != list.end(); };
+	return has(SECRET_STEMS) || has(SECRET_ENDS) || has(SECRET_WORDS) ||
+			std::any_of(SECRET_PAIRS.begin(), SECRET_PAIRS.end(), [word](const Pair &pair) { return pair.both == word; });
+}
 
-private:
-	struct Quote {
-		bool is_odd = false;
-		/// Without those that a backslash escapes.
-		bool is_bare_odd = false;
-	};
-	bool in_quote() const {
-		return std::any_of(quotes_.begin(), quotes_.end(), [](const Quote &quote) { return quote.is_odd || quote.is_bare_odd; });
-	}
-
-	std::array<Quote, 3> quotes_{};
-	std::size_t depth_ = 0;
-	std::size_t slashes_ = 0;
-	int run_ = 0;
-	char last_ = '\0';
-	/// An escaped quote or a triple one: nothing after it says for sure where a string is.
-	bool is_unsure_ = false;
-};
-
-/// Whether `value` is only a mark that stands for a value already, so that a text may pass twice.
+/// Whether `value`, up to the end of its entry, is only a mark for a value that is gone already, so that a text may pass
+/// twice.
 bool is_mark(std::string_view value) {
-	return std::any_of(MARKS.begin(), MARKS.end(), [value](std::string_view mark) {
-		return value.starts_with(mark) && value.find_first_not_of(AFTER_MARK, mark.size()) == std::string_view::npos;
-	});
+	std::size_t end = 0;
+	for (const std::string_view mark : MARKS) {
+		end = value.starts_with(mark) ? mark.size() : end;
+	}
+	if (value.starts_with(HIDDEN_BEGINS)) {
+		const std::string_view word = value.substr(HIDDEN_BEGINS.size(), value.find(HIDDEN_ENDS) - HIDDEN_BEGINS.size());
+		end = is_known_word(word) ? HIDDEN_BEGINS.size() + word.size() + HIDDEN_ENDS.size() : 0;
+	}
+	return end > 0 && value.find_first_not_of(AFTER_MARK, end) == std::string_view::npos;
 }
 
-void add_named_secrets(std::string_view text, std::vector<TextRange> &found) {
-	constexpr std::size_t NONE = std::string_view::npos;
-	OpenSigns signs;
-	bool goes_on = false;
-	for (std::size_t line = 0; line < text.size();) {
-		const std::size_t end = std::min(text.find('\n', line), text.size());
-		std::size_t value = goes_on ? line : NONE;
-		for (std::size_t at = line; at < end; ++at) {
-			signs.add(text[at]);
-			if (value == NONE && (text[at] == ':' || text[at] == '=') && follows_secret_name(text, line, at) && !is_code_place(text, at)) {
-				value = at + 1;
-			}
+void add_named_secret(std::string_view text, std::vector<SecretPart> &found) {
+	std::size_t from = 0;
+	for (std::size_t at = 0; at < text.size(); ++at) {
+		if (text[at] == '\n') {
+			from = at + 1;
+			continue;
 		}
-		if (value != NONE) {
-			while (value < end && is_blank(text[value])) {
-				++value;
-			}
-			// YAML puts `|` or `>` where the value is on the next lines.
-			goes_on = text.substr(value, end - value).find_first_not_of("|>+- \t\r") == std::string_view::npos;
-			if (value < end && !is_mark(text.substr(value, end - value))) {
-				const bool to_the_end = signs.may_go_on();
-				found.push_back({ value, to_the_end ? text.size() : end });
-				if (to_the_end) {
-					return;
-				}
-			}
+		if (text[at] != ':' && text[at] != '=') {
+			continue;
 		}
-		signs.add('\n');
-		line = end + 1;
+		const std::string_view word = word_before(text, from, at);
+		from = at + 1;
+		if (word.empty() || is_code_place(text, at)) {
+			continue;
+		}
+		const std::size_t value = text.find_first_not_of(" \t\r\n", at + 1);
+		if (value != std::string_view::npos && !is_mark(text.substr(value))) {
+			found.push_back({ value, text.size(), word });
+		}
+		return;
 	}
 }
 
-void add_key_blocks(std::string_view text, std::vector<TextRange> &found) {
+void add_key_blocks(std::string_view text, std::vector<SecretPart> &found) {
 	for (std::size_t at = text.find(KEY_BLOCK_BEGINS); at != std::string_view::npos; at = text.find(KEY_BLOCK_BEGINS, at + 1)) {
 		const std::size_t name = at + KEY_BLOCK_BEGINS.size();
 		const std::size_t name_end = std::min(text.find(DASHES, name), text.size());
@@ -266,13 +245,13 @@ void add_key_blocks(std::string_view text, std::vector<TextRange> &found) {
 		const std::size_t last = text.find(KEY_BLOCK_ENDS, name_end);
 		const std::size_t dashes = last == std::string_view::npos ? last : text.find(DASHES, last + KEY_BLOCK_ENDS.size());
 		const std::size_t end = dashes == std::string_view::npos ? text.size() : dashes + DASHES.size();
-		found.push_back({ at, end });
+		found.push_back({ at, end, {} });
 		at = end - 1;
 	}
 }
 
 /// `user:password@` in an address.
-void add_address_secrets(std::string_view text, std::vector<TextRange> &found) {
+void add_address_secrets(std::string_view text, std::vector<SecretPart> &found) {
 	constexpr std::string_view BEGINS = "://";
 	for (std::size_t at = text.find(BEGINS); at != std::string_view::npos; at = text.find(BEGINS, at)) {
 		at += BEGINS.size();
@@ -281,7 +260,7 @@ void add_address_secrets(std::string_view text, std::vector<TextRange> &found) {
 		// A password may have an @ or a slash of its own, so the last @ is the end.
 		const std::size_t last = address.rfind('@');
 		if (last != std::string_view::npos && address.substr(0, last).find(':') != std::string_view::npos) {
-			found.push_back({ at, at + last });
+			found.push_back({ at, at + last, {} });
 		}
 		at = end;
 	}
@@ -320,7 +299,7 @@ bool is_bearer_key(std::string_view text) {
 }
 
 /// The key after the word `Bearer` or `Basic`.
-void add_header_keys(std::string_view text, std::vector<TextRange> &found) {
+void add_header_keys(std::string_view text, std::vector<SecretPart> &found) {
 	constexpr std::string_view BEARER = "bearer";
 	constexpr std::string_view BASIC = "basic";
 	const auto in_key = [](char c) { return is_alnum(c) || std::string_view("+/=._~-").find(c) != std::string_view::npos; };
@@ -334,6 +313,10 @@ void add_header_keys(std::string_view text, std::vector<TextRange> &found) {
 		while (begin < text.size() && is_blank(text[begin])) {
 			++begin;
 		}
+		// Without a blank, `Bearer-Bearer-` would be read again and again.
+		if (begin == after) {
+			continue;
+		}
 		std::size_t end = begin;
 		while (end < text.size() && in_key(text[end])) {
 			++end;
@@ -342,8 +325,8 @@ void add_header_keys(std::string_view text, std::vector<TextRange> &found) {
 			--end;
 		}
 		const std::string_view key = text.substr(begin, end - begin);
-		if (begin > after && (is_bearer ? is_bearer_key(key) : is_basic_key(key))) {
-			found.push_back({ begin, end });
+		if (is_bearer ? is_bearer_key(key) : is_basic_key(key)) {
+			found.push_back({ begin, end, {} });
 		}
 		at = std::max(at, begin - 1);
 	}
@@ -352,22 +335,29 @@ void add_header_keys(std::string_view text, std::vector<TextRange> &found) {
 } // namespace
 
 bool is_secret_name(std::string_view name) {
-	return names_secret(name, 0);
+	return !secret_word(name, 0).empty();
 }
 
-std::vector<TextRange> find_secrets(std::string_view text) {
-	std::vector<TextRange> found;
-	add_named_secrets(text, found);
-	add_key_blocks(text, found);
-	add_address_secrets(text, found);
-	add_header_keys(text, found);
-	std::sort(found.begin(), found.end(), [](const TextRange &left, const TextRange &right) { return left.begin < right.begin; });
-	std::vector<TextRange> apart;
-	for (const TextRange &range : found) {
-		if (!apart.empty() && range.begin <= apart.back().end) {
-			apart.back().end = std::max(apart.back().end, range.end);
+std::string hidden_mark(std::string_view word) {
+	return word.empty() ? std::string(MARKS[0]) : std::string(HIDDEN_BEGINS) + std::string(word) + std::string(HIDDEN_ENDS);
+}
+
+std::vector<SecretPart> find_secrets(std::string_view entry) {
+	std::vector<SecretPart> found;
+	add_named_secret(entry, found);
+	// What follows the name is hidden already.
+	const std::string_view rest = entry.substr(0, found.empty() ? entry.size() : found.front().begin);
+	add_key_blocks(rest, found);
+	add_address_secrets(rest, found);
+	add_header_keys(rest, found);
+	std::sort(found.begin(), found.end(), [](const SecretPart &left, const SecretPart &right) { return left.begin < right.begin; });
+	std::vector<SecretPart> apart;
+	for (const SecretPart &part : found) {
+		if (!apart.empty() && part.begin <= apart.back().end) {
+			apart.back().end = std::max(apart.back().end, part.end);
+			apart.back().word = part.word.empty() ? apart.back().word : part.word;
 		} else {
-			apart.push_back(range);
+			apart.push_back(part);
 		}
 	}
 	return apart;

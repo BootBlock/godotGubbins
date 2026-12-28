@@ -249,7 +249,8 @@ func _check_redacted(checks: Checks, measured: Dictionary) -> void:
 	var user := OS.get_environment("LOGNAME")
 	OS.set_environment("LOGNAME", "max")
 	var made := measured.duplicate(true)
-	made["host_settings"] = {"profile": "max", "password": "swordfish"}
+	made["host_settings"] = {"profile": "max", "password": "swordfish",
+			"db": {"tokens": ["swordfish"]}, "note": "Can't log in, password='abc\nswordfish'"}
 	checks.expect_eq(_report(made, [], 0.0, 0.5).save_baseline("redacted"), OK, "a baseline is saved")
 	var baseline := GubbinsBenchmarkReport.load_baseline("redacted")
 	var path := GubbinsBenchmarkReport.get_baseline_path("redacted")

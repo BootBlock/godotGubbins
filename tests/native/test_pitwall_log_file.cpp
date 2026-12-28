@@ -13,6 +13,7 @@
 #include "modules/remote/platform/system.h"
 #include "pitwall/log_file.h"
 #include "remote_support.h"
+#include "secret_texts.h"
 
 using namespace gubbins::pitwall;
 using namespace gubbins::remote;
@@ -23,7 +24,7 @@ constexpr LogFilter EVERYTHING{ true, true, true };
 
 std::vector<LogEntry> entries_of(const std::string &text, const LogFilter &filter = EVERYTHING) {
 	LogRing ring;
-	read_log(text, filter, ring);
+	read_log(text, filter, ring, gubbins::logic::Redactor());
 	return ring.read(0, LogRing::MOST_BYTES, EVERYTHING).entries;
 }
 
@@ -176,11 +177,35 @@ TEST_CASE("an output file has its limit also on a drive that cannot free a part 
 	CHECK(read_file_end(file, 1 << 20).value_or(FileEnd()).is_cut);
 }
 
-TEST_CASE("a printed text of several lines is one message where the file shows it") {
-	const auto entries = entries_of("save {\n\t\"password\": {\n\t\t\"a\": 1\n\t}\n}\nnext\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\nlast\n[\nERROR: no\n");
-	REQUIRE(entries.size() == 6);
-	CHECK(entries[0].text.ends_with("\t}\n}"));
-	CHECK(entries[1].text == "next");
-	CHECK(entries[2].text.ends_with("\n-----END PRIVATE KEY-----"));
-	CHECK(entries[3].text == "last");
+TEST_CASE("no secret of a log file leaves, and an error after it is still there") {
+	SecretTexts texts;
+	for (int round = 0; round < SecretTexts::ROUNDS / 10; ++round) {
+		std::string printed = texts.next();
+		// The file does not say who wrote a line, so a game that prints one like the engine's ends its own message.
+		for (std::size_t at = printed.find("ERROR: "); at != std::string::npos; at = printed.find("ERROR: ")) {
+			printed.erase(at, 7);
+		}
+		LogRing ring;
+		read_log("before\n" + printed + "\nERROR: bad\n   at: f (a.cpp:1)\nafter\n", EVERYTHING, ring, gubbins::logic::Redactor());
+		const auto entries = ring.read(0, LogRing::MOST_BYTES, EVERYTHING).entries;
+		for (const LogEntry &entry : entries) {
+			REQUIRE_MESSAGE(!SecretTexts::shows(entry.text + entry.stack), printed);
+		}
+		REQUIRE(entries.size() >= 4);
+		REQUIRE(entries.front().text == "before");
+		REQUIRE(entries.back().text == "after");
+		REQUIRE(entries[entries.size() - 2].text.starts_with("bad\n"));
+	}
+}
+
+TEST_CASE("a file that lost its start loses the rest of a value with it") {
+	const TestFolder folder;
+	const auto kept = [&folder](const std::string &tail) {
+		const std::string file = folder.file("cut", std::string(100, '.') + "\n" + tail);
+		return read_file_end(file, tail.size() + 10).value_or(FileEnd()).text;
+	};
+	CHECK(kept("\t\"wombat\"\n\t]\n}\nnext\n") == "next\n");
+	CHECK(kept("MIIE\nwombat\n-----END PRIVATE KEY-----\nnext\n") == "next\n");
+	CHECK(kept("next\n-----BEGIN X-----\n-----END X-----\n").starts_with("next\n"));
+	CHECK(kept("wombat\n-----END PRIVATE KEY-----").empty());
 }

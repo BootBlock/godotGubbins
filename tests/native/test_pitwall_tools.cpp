@@ -75,7 +75,9 @@ struct FakeGame {
 		options.calls.push_back({ "logs", [this](const JsonObject &arguments) {
 									 ++log_calls;
 									 const LogPage page = ring.read(arguments.number("after").value_or(0), most_bytes, log_filter(arguments.texts("kinds")).value());
-									 return Answer{ {}, log_text(page), { { "next", page.next }, { "has_more", page.has_more }, { "lost", page.lost } }, {} };
+									 Answer answer{ {}, {}, { { "next", page.next }, { "has_more", page.has_more }, { "lost", page.lost } }, {} };
+									 answer.messages = log_entries(page);
+									 return answer;
 								 },
 				nullptr });
 		options.calls.push_back({ "stop", [this](const JsonObject &) {
@@ -94,18 +96,18 @@ struct FakeGame {
 									 Answer answer;
 									 answer.fields = { { "nodes", std::int64_t{ 40'000 } }, { "looked_at", std::int64_t{ 50'000 } }, { "frames", std::int64_t{ 3 } }, { "is_cut", !arguments.text("find").has_value() } };
 									 for (int node = 0; node < 40'000; ++node) {
-										 answer.long_text += (node == 0 ? "" : "\n") + ("Node" + std::to_string(node)) + " (Node3D) of marigold";
+										 answer.long_text.add((node == 0 ? "" : "\n") + ("Node" + std::to_string(node)) + " (Node3D) of marigold");
 									 }
 									 return answer;
 								 },
 				nullptr });
 		options.calls.push_back({ "node", [](const JsonObject &arguments) {
 									 Answer answer;
-									 answer.long_text = std::string(arguments.text("path").value_or("none"));
+									 answer.long_text.add(arguments.text("path").value_or("none"));
 									 for (const std::string_view name : arguments.texts("properties")) {
-										 answer.long_text += "|" + std::string(name);
+										 answer.long_text.add("|" + std::string(name));
 									 }
-									 answer.long_text += "|" + marked_string("Hello\nmarigold");
+									 answer.long_text.add("|" + marked_string("Hello\nmarigold"));
 									 return answer;
 								 },
 				nullptr });

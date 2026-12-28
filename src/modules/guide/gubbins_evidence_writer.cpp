@@ -56,8 +56,8 @@ public:
 
 protected:
 	godot::Error write() override {
-		const godot::Error error = write_file(JSON_EXTENSION, utf8_of(godot::JSON::stringify(bundle, "\t", false)));
-		return error != godot::OK ? error : write_file(CSV_EXTENSION, frames_csv());
+		const godot::Error error = write_json(JSON_EXTENSION, utf8_of(godot::JSON::stringify(bundle, "\t", false)));
+		return error != godot::OK ? error : write_clean(CSV_EXTENSION, frames_csv());
 	}
 
 private:

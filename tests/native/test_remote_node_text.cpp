@@ -5,6 +5,7 @@
 
 #include "core/logic/redactor.h"
 #include "modules/remote/logic/node_text.h"
+#include "secret_texts.h"
 
 using namespace gubbins;
 using namespace gubbins::remote;
@@ -95,7 +96,7 @@ TEST_CASE("a string of the game passes the redactor before it is cut and escaped
 
 TEST_CASE("each node has its line, further in than its parent's") {
 	NodeLines lines;
-	CHECK(lines.text().empty());
+	CHECK(lines.entries().ends.empty());
 	const std::size_t plain = lines.kind("(Node3D)");
 	const std::size_t player = lines.kind("(CharacterBody3D) res://player.gd");
 	CHECK(lines.kind("(Node3D)") == plain);
@@ -103,5 +104,23 @@ TEST_CASE("each node has its line, further in than its parent's") {
 	lines.add("Player", player, 1, 2);
 	lines.add("Hand", plain, 2, 0);
 	CHECK(lines.size() == 3);
-	CHECK(lines.text() == "Main (Node3D), 1 child\n  Player (CharacterBody3D) res://player.gd, 2 children\n    Hand (Node3D)");
+	CHECK(lines.entries().ends.size() == 3);
+	CHECK(lines.entries().text == "Main (Node3D), 1 child\n  Player (CharacterBody3D) res://player.gd, 2 children\n    Hand (Node3D)");
+}
+
+TEST_CASE("no secret of a string leaves, cut or whole, and what stands between the strings passes the redactor too") {
+	const logic::Redactor redactor({ {}, {}, { "marigold" }, {} });
+	const auto clean = [&redactor](std::string &part, std::size_t unsure_bytes) { part = redactor.redact(part, unsure_bytes).text; };
+	SecretTexts texts;
+	for (int round = 0; round < SecretTexts::ROUNDS; ++round) {
+		std::string text = texts.next();
+		const bool is_cut = round % 2 == 0;
+		if (is_cut) {
+			text = (text + std::string(READ_CHARACTERS, 'x')).substr(0, READ_CHARACTERS);
+		}
+		const std::string done = finish_strings("  my_token_text = " + marked_string(text, is_cut) + ", b = <Node /root/marigold>", clean);
+		REQUIRE_MESSAGE(!SecretTexts::shows(done), text);
+		REQUIRE(done.ends_with(", b = <Node /root/<user>>"));
+	}
+	CHECK(finish_strings("  password = <secret>", clean) == "  password = <secret>");
 }

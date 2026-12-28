@@ -293,16 +293,17 @@ private:
 			redacted += redaction.total();
 			text = std::move(redaction.text);
 		};
-		clean(answer.text);
-		if (!answer.long_text.empty()) {
-			if (answer.has_log_entries) {
-				logic::Redaction redaction = desk_.options_.redactor.redact_each(answer.long_text, LOG_SEPARATOR);
-				redacted += redaction.total();
-				answer.long_text = std::move(redaction.text);
-			} else {
-				answer.long_text = finish_strings(answer.long_text, clean);
-			}
-			answer.block = std::move(answer.long_text);
+		if (answer.messages.ends.empty()) {
+			clean(answer.text);
+		} else {
+			logic::Redaction redaction = desk_.options_.redactor.redact_each(answer.messages);
+			redacted += redaction.total();
+			answer.text = std::move(redaction.text);
+		}
+		if (!answer.long_text.ends.empty()) {
+			std::string finished;
+			answer.long_text.for_each([&](std::string_view entry) { finished += finish_strings(entry, clean); });
+			answer.block = std::move(finished);
 		}
 		JsonDraft draft;
 		yyjson_mut_val *root = start_object(draft);

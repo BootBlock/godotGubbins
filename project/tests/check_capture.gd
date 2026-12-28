@@ -185,6 +185,10 @@ func _check_scopes(checks: Checks, tree: SceneTree, trace_out: String) -> void:
 	GubbinsScope.end()
 	GubbinsScope.begin(&"zorbled.tick")
 	GubbinsScope.end()
+	GubbinsScope.begin(&"Can't log in, password='abc\nswordfish'")
+	GubbinsScope.end()
+	GubbinsScope.begin(&"RefreshToken")
+	GubbinsScope.end()
 
 	# The faults: an end with nothing open, and a scope left open as a frame ends. Neither stops the game.
 	GubbinsScope.end()
@@ -245,6 +249,7 @@ func _check_writer(checks: Checks, tree: SceneTree, capture: GubbinsCapture, tra
 			"MsCPUBusy", "MsPhysics", "MsProcess", "MsDraw"]), "the CSV opens with its fixed columns (%s)" % heading)
 	for id in GubbinsCapture.get_counter_ids():
 		checks.expect(heading.has(id), "the CSV has a column for the counter %s" % id)
+	checks.expect(heading.has("Scope:RefreshToken:Calls"), "a scope that only speaks of a secret keeps its columns")
 	checks.expect(heading.has("Scope:check.main") and heading.has("Scope:check.main:Calls"),
 			"the CSV has each scope's time and calls")
 	checks.expect_eq(csv.strip_edges().split("\n").size(), capture.get_frame_count() + 1, "the CSV has a row a frame")
@@ -269,6 +274,7 @@ func _check_writer(checks: Checks, tree: SceneTree, capture: GubbinsCapture, tra
 	var json_text := FileAccess.get_file_as_string(FOLDER.path_join(name + ".json"))
 	for text in [csv, json_text, trace_text]:
 		checks.expect(not text.contains("zorbled"), "an export is redacted: no user name")
+		checks.expect(not text.contains("swordfish"), "an export is redacted: no secret in a scope's name")
 		checks.expect(not text.contains(ProjectSettings.globalize_path("res://")),
 				"an export is redacted: no path of this machine in a scope's name")
 		# Inside a finished text a path is seen only after a space, a bracket or a quote: never after `Scope:`.

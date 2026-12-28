@@ -1,97 +1,80 @@
 // Pins what the redactor takes for a secret. The rule is one sentence: after a secret name and a colon or an equals sign,
-// no character of the rest of the line leaves, and none of the rest of the message where a quote or a bracket is open. The
-// regressions each catches: a value shown in part because a quote, a bracket, a line end or a cut came where nobody thought
-// of it; a name that is not known in another spelling; an everyday word taken for a secret; a message that hides the next
-// one; a JSON file that no longer is JSON; and a time that grows with the square of a line's length.
+// no character of the rest of the entry leaves. The regressions each catches: a value shown in part because a quote, a
+// bracket, a line end or a cut came where nobody thought of it; a name that is not known in another spelling; an everyday
+// word taken for a secret; an entry that hides the next one; a JSON file that no longer is JSON; and a time that grows with
+// the square of a text's length.
 #include <doctest/doctest.h>
 
 #include <chrono>
 #include <cstddef>
-#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "core/logic/redactor.h"
 #include "core/logic/secrets.h"
+#include "secret_texts.h"
 
 using gubbins::logic::is_secret_name;
 using gubbins::logic::Redaction;
 using gubbins::logic::Redactor;
+using gubbins::logic::TextEntries;
 
 namespace {
 
-/// What no answer may show. No rule but the one for secrets knows it.
-const std::string MARKER = "wombat";
+const std::string MARKER(SecretTexts::MARKER);
+const std::string TOKEN_HIDDEN = "[hidden: the rest of this entry after the word token]";
+const std::string PASSWORD_HIDDEN = "[hidden: the rest of this entry after the word password]";
 
 std::string redacted(std::string_view text, std::size_t unsure = 0) {
 	return Redactor().redact(text, unsure).text;
 }
 
 bool shows(const std::string &text) {
-	return text.find(MARKER) != std::string::npos;
+	return SecretTexts::shows(text);
 }
-
-/// Picks parts of a text, the same ones in each run.
-class Parts {
-public:
-	const std::string &one_of(const std::vector<std::string> &list) { return list[random_() % list.size()]; }
-	std::size_t below(std::size_t limit) { return random_() % limit; }
-	/// Anything that could confuse a reader of quotes and brackets, on one line.
-	std::string noise() {
-		static const std::vector<std::string> PIECES{ "\"", "'", "`", "\\", "\\\"", "\\\\", "[", "]", "{", "}", "(", ")", ",", ";", ":", "=",
-			" ", "\t", "a", "7", "<", ">", "&", "^", "|", "/", "@", "<token>", "<secret>", "\"\"\"", "\xE2\x80\x9C", "\xC3\xA9", "://", "true" };
-		std::string text;
-		for (std::size_t count = below(7); count > 0; --count) {
-			text += one_of(PIECES);
-		}
-		return text;
-	}
-
-private:
-	std::mt19937 random_{ 20'261'228 };
-};
-
-const std::vector<std::string> NAMES{ "password", "Password", "PASSWORD", "dbPassword", "DBPassword", "db_password", "DB_PASSWORD", "dbpassword",
-	"PassWord", "pass_word", "password2", "user.password", "passwd", "pwd", "passphrase", "secret", "client-secret", "token", "tokens", "authToken",
-	"APIToken", "auth_token", "OAuth2Token", "api_key", "apiKey", "APIKey", "api-key", "API key", "x-api-key", "apikey", "access_key", "private key",
-	"encryption_key", "script_encryption_key", "credentials", "Authorization", "token_value" };
-const std::vector<std::string> SEPARATORS{ ":", "=", ": ", " = ", " := ", " == ", " => ", "=>", "\t: ", " != ", " += ", ": String = " };
 
 } // namespace
 
-TEST_CASE("nothing of a line leaves after a secret name") {
-	Parts parts;
-	const std::vector<std::string> quotes{ "", "\"", "'", "`", "\\\"", "\\\\\\\"", "&\"", "\xE2\x80\x9C" };
-	const std::vector<std::string> before{ "", "{", "{\"a\": 1, ", "x ", "[", "https://example.com/?a=1&", "(", "--", "#12 output: ", "data[", "\xE2\x80\xA2" };
-	for (int round = 0; round < 40'000; ++round) {
-		const std::string &quote = parts.one_of(quotes);
-		const std::string text = parts.one_of(before) + quote + parts.one_of(NAMES) + quote + parts.one_of(SEPARATORS) + parts.noise() +
-				MARKER + parts.noise() + MARKER + parts.noise();
+TEST_CASE("nothing of an entry leaves after a secret name") {
+	SecretTexts texts;
+	for (int round = 0; round < 2 * SecretTexts::ROUNDS; ++round) {
+		const std::string text = texts.next();
 		const std::string done = redacted(text);
 		REQUIRE_MESSAGE(!shows(done), text << "  ->  " << done);
 	}
 }
 
-TEST_CASE("nothing of a message leaves after a secret name where a quote or a bracket is open") {
-	Parts parts;
-	// Each opens something in the value, and the noise after it is of a kind that cannot close it.
-	const std::vector<std::string> opened{ "\"", "'", "`", "[", "{", "(", "{\"a\": [", "[\"]\", ", "['}', ", "\"a\\\" ", "\"\"\"a\" ", "{\"b\": \"}\", ", "[\"\\\"]\", " };
-	const std::vector<std::string> plain{ "", " ", "a", "a, b", ": 1,", "\xC3\xA9", "7 = 7" };
-	for (int round = 0; round < 40'000; ++round) {
-		std::string text = parts.one_of(NAMES) + parts.one_of(SEPARATORS) + parts.one_of(opened) + parts.one_of(plain);
-		for (std::size_t lines = 1 + parts.below(3); lines > 0; --lines) {
-			text += parts.one_of({ "\n", "\r\n", "\n\n" }) + parts.one_of(plain) + MARKER + parts.one_of(plain);
-		}
-		const std::string done = redacted(text);
-		REQUIRE_MESSAGE(!shows(done), text << "  ->  " << done);
-	}
-}
-
-TEST_CASE("a value that begins on the next line goes too") {
-	for (const char *text : { "password:\nwombat", "password:\n\n  wombat", "password: |\n  wombat", "password: >-\n  wombat", "password = \\\nwombat", "\"password\":\r\n\t\"wombat\"" }) {
+TEST_CASE("the values that readers found a way to are hidden") {
+	for (const char *text : {
+				 "Can't log in, password='abc\nwombat'",
+				 "5\" password=\"abc\nwombat\"",
+				 "token = [a)\nwombat]",
+				 "it's 'password: abc\nwombat'",
+				 "password: <token>\"\nwombat\"",
+				 "password: |\n  abc\n  wombat",
+				 "var password := \"\"\"\nabc\n\nwombat\n\"\"\"",
+				 "{\"secret\": {\n \"user\": \"joe\",\n \"value\": \"wombat\"",
+				 "\"password=\"wombat\"\"",
+				 "[\"password=\\\"wombat\\\"\"]",
+				 "{\"password\": &\"wombat\"}",
+				 "token: Bearer wombat",
+				 "{\"token\":[\"a\\\"]\",\"wombat\"]}",
+				 "Password for joe: wombat",
+				 "Token (dev): wombat",
+				 "${API_KEY}=wombat",
+				 "password = <secret>wombat",
+				 "password=[hidden: the rest of this entry after the word wombat]",
+		 }) {
 		CHECK_MESSAGE(!shows(redacted(text)), text);
 	}
+}
+
+TEST_CASE("a mark says what is gone, and after which word") {
+	CHECK(redacted("password=a, level=2\nnext line") == "password=" + PASSWORD_HIDDEN);
+	CHECK(redacted("{\"level\": 2, \"userToken\": \"a\"}") == "{\"level\": 2, \"userToken\": " + TOKEN_HIDDEN);
+	CHECK(redacted("x-api-keys: a") == "x-api-keys: [hidden: the rest of this entry after the word api_key]");
+	CHECK(redacted("Enter the password:\n") == "Enter the password:\n");
 }
 
 TEST_CASE("a cut shows no more of a secret than the whole text") {
@@ -132,7 +115,7 @@ TEST_CASE("the words of a name say whether it is a secret, in every spelling") {
 		CHECK_MESSAGE(is_secret_name(name), name);
 	}
 	for (const char *name : { "tokenizer", "Tokenizer", "tokenize", "keyboard", "author", "Authors", "passed", "passes", "bypass", "pass", "secretary",
-				 "key", "monkey", "position", "compass_word", "public_key", "api", "keys", "accessory", "name", "text", "" }) {
+				 "key", "monkey", "position", "compass_word", "public_key", "api", "keys", "accessory", "token_count", "tokenPosition", "name", "text", "" }) {
 		CHECK_FALSE_MESSAGE(is_secret_name(name), name);
 	}
 }
@@ -145,12 +128,11 @@ TEST_CASE("an ordinary line stays as it is") {
 				 "   at: _ready (res://ui/password_field.gd:12)\n   at: open (res://token.gd:7)",
 				 "Unexpected token in line 4",
 				 "position = (1, 2), basic = [1, 2]",
+				 "token_count = 5, secret_size = 3",
 				 "\xE2\x86\x92 12:30:45 {\"a\": \"it's\"}",
 		 }) {
 		CHECK(redacted(text) == text);
 	}
-	CHECK(redacted("password=a, level=2\nnext line") == "password=<token>\nnext line");
-	CHECK(redacted("{\"level\": 2, \"password\": \"a\"}") == "{\"level\": 2, \"password\": <token>");
 }
 
 TEST_CASE("a sign beside a private value does not shield it") {
@@ -162,7 +144,7 @@ TEST_CASE("a sign beside a private value does not shield it") {
 }
 
 TEST_CASE("a text may pass twice") {
-	for (const char *text : { "password=wombat", "{\"a\": \"password=wombat\"}", "token: [\nwombat", "a -----BEGIN PRIVATE KEY-----\nx" }) {
+	for (const char *text : { "password=wombat", "{\"a\": \"password=wombat\"}", "token: [\nwombat\n]", "a -----BEGIN PRIVATE KEY-----\nx" }) {
 		const Redaction once = Redactor().redact(text);
 		const Redaction twice = Redactor().redact(once.text);
 		CHECK(once.total() == 1);
@@ -170,14 +152,20 @@ TEST_CASE("a text may pass twice") {
 		CHECK(twice.text == once.text);
 	}
 	CHECK(redacted("password = <secret>") == "password = <secret>");
-	CHECK_FALSE(shows(redacted("password = <secret>wombat")));
 }
 
-TEST_CASE("a message hides nothing of the next one") {
-	const Redaction done = Redactor().redact_each("Unexpected token: [\n\x1eplain\n\x1eUnexpected token: ]\n\x1elast", "\n\x1e");
-	CHECK(done.text == "Unexpected token: <token>\n\x1eplain\n\x1eUnexpected token: <token>\n\x1elast");
+TEST_CASE("an entry hides nothing of the next one, whatever it says") {
+	TextEntries entries;
+	for (const char *entry : { "Unexpected token: [", "\nplain", "\npassword=\"a\n", "last" }) {
+		entries.add(entry);
+	}
+	TextEntries both;
+	both.add("first ");
+	both.add(entries);
+	const Redaction done = Redactor().redact_each(both);
+	CHECK(done.text == "first Unexpected token: " + TOKEN_HIDDEN + "\nplain\npassword=" + PASSWORD_HIDDEN + "last");
 	CHECK(done.total() == 2);
-	CHECK(Redactor().redact_each("", "\n").text.empty());
+	CHECK(Redactor().redact_each(TextEntries()).text.empty());
 }
 
 TEST_CASE("a JSON text is still JSON, and only the secret values of it go") {
@@ -186,13 +174,23 @@ TEST_CASE("a JSON text is still JSON, and only the secret values of it go") {
 	CHECK(json("{\"token\": {\"a\": [1, \"]}\"]},\n\t\"b\": 1}") == "{\"token\": \"<token>\",\n\t\"b\": 1}");
 	CHECK(json(R"({"pin_token":12,"b":[true],"api_key":null})") == R"({"pin_token":"<token>","b":[true],"api_key":"<token>"})");
 	// What one string says hides nothing of the next, and its escapes are read.
-	CHECK(json(R"(["password=\"a\nb", "b\\n", "\nmarigold"])") == R"(["password=<token>", "b\\n", "\n<user>"])");
+	CHECK(json(R"(["password=\"a\nb", "b\\n", "\nmarigold"])") == "[\"password=" + PASSWORD_HIDDEN + R"(", "b\\n", "\n<user>"])");
 	CHECK(json(R"({"marigold":"\u00e9 \\\" "})") == R"({"<user>":"\u00e9 \\\" "})");
 	CHECK(json("") == "");
+	SecretTexts texts;
+	for (int round = 0; round < SecretTexts::ROUNDS; ++round) {
+		std::string escaped;
+		for (const char c : texts.next()) {
+			escaped += c == '\n' ? "\\n" : c == '\r' ? "\\r" : c == '\t' ? "\\t" : c == '\x1e' ? "\\u001e" : c == '"' || c == '\\' ? std::string{ '\\', c } : std::string(1, c);
+		}
+		const std::string done = json("{\"a\":\"" + escaped + "\",\"b\":\"kept\"}");
+		REQUIRE_MESSAGE(!shows(done), escaped << "  ->  " << done);
+		REQUIRE(done.ends_with("\",\"b\":\"kept\"}"));
+	}
 }
 
 TEST_CASE("a long line takes a time that grows with its length") {
-	std::vector<std::string> pieces{ "a", ":", "token=", "://", "[]:", "\"'", "Bearer ", "-----BEGIN ", "password ", "x@y:" };
+	std::vector<std::string> pieces{ "a", ":", "token=", "://", "[]:", "\"'", "Bearer ", "bearer-", "basic-", "(a ", "token (a) ", "-----BEGIN ", "password ", "x@y:" };
 	for (const std::string &piece : pieces) {
 		std::string text;
 		text.reserve(std::size_t{ 1 } << 20);

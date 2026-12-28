@@ -219,19 +219,20 @@ BuiltPrompt build_prompt(const ParsedTemplate &parsed, std::span<const PromptBlo
 	logic::Redaction redaction;
 	while (true) {
 		const std::string notice = labels.empty() ? std::string() : wording.cut_notice + labels + ".";
-		std::string filled;
+		// Each block and each part of the template is an entry: no secret in one hides another.
+		logic::TextEntries filled;
 		for (std::size_t index = 0; index < parsed.parts.size(); ++index) {
 			const TemplatePart &part = parsed.parts[index];
 			if (!part.placeholder) {
-				filled += part.text;
+				filled.add(part.text);
 			} else if (part.text == CUT_NOTICE) {
-				filled += notice;
+				filled.add(notice);
 			} else if (part_blocks[index] != NO_BLOCK) {
-				filled += cut[part_blocks[index]] ? wording.cut_block : blocks[part_blocks[index]].text;
+				filled.add(cut[part_blocks[index]] ? wording.cut_block : blocks[part_blocks[index]].text);
 			}
 		}
-		// Each paragraph alone: one with a secret hides none after it.
-		redaction = redactor.redact_each(tidied(filled), "\n\n");
+		redaction = redactor.redact_each(filled);
+		redaction.text = tidied(redaction.text);
 		if (character_count(redaction.text) <= max_characters) {
 			break;
 		}

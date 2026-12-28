@@ -104,7 +104,7 @@ std::size_t character_count(std::string_view text);
 std::size_t token_estimate(std::size_t characters);
 
 /// Fills `parsed` with `blocks` (a placeholder with no block, or an empty one, is empty; `cut_notice` is the
-/// builder's), collapses any run of blank lines to one, and redacts the whole text with `redactor`. Then, while the
+/// builder's), redacts each block with `redactor`, and collapses any run of blank lines to one. Then, while the
 /// redacted text is over `max_characters`, it cuts the next block of `cut_order` that has content (each placeholder
 /// named there is cut whole, so a table or a list is never cut part-way) and builds again: the cut block's place says
 /// `wording.cut_block`, and `cut_notice` lists every cut block's label. A prompt still over the cap once every block of

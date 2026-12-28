@@ -120,7 +120,7 @@ public:
 		}
 		Answer answer;
 		answer.fields = { { "nodes", static_cast<std::int64_t>(lines_.size()) }, { "looked_at", looked_at_ }, { "frames", frames_ }, { "is_cut", is_cut_ } };
-		answer.long_text = lines_.text();
+		answer.long_text = lines_.entries();
 		return answer;
 	}
 
@@ -239,30 +239,32 @@ private:
 		bool is_variable = false;
 	};
 
-	static void add_part(std::string &text, const char *title, const std::string &lines) {
-		if (!lines.empty()) {
-			text += "\n" + std::string(title) + ":" + lines;
+	static void add_part(logic::TextEntries &text, const char *title, const logic::TextEntries &lines) {
+		if (!lines.ends.empty()) {
+			text.add("\n" + std::string(title) + ":");
+			text.add(lines);
 		}
 	}
 
 	void begin(const godot::Node &node) {
 		class_ = node.get_class();
-		header_ = path_text(node) + " (" + utf8_of(class_) + ")";
+		std::string first = path_text(node) + " (" + utf8_of(class_) + ")";
 		if (const std::int32_t children = node.get_child_count(true); children > 0) {
-			header_ += ", " + std::to_string(children) + (children == 1 ? " child" : " children");
+			first += ", " + std::to_string(children) + (children == 1 ? " child" : " children");
 		}
+		header_.add(first);
 		if (const godot::Ref<godot::Script> script = script_of(node); script.is_valid()) {
 			const std::string name = utf8_of(godot::String(script->get_global_name()));
-			header_ += "\nScript: " + utf8_of(script->get_path()) + (name.empty() ? "" : " (" + name + ")");
+			header_.add("\nScript: " + utf8_of(script->get_path()) + (name.empty() ? "" : " (" + name + ")"));
 		}
 		const godot::String scene = node.get_scene_file_path();
 		if (!scene.is_empty()) {
-			header_ += "\nScene: " + utf8_of(scene);
+			header_.add("\nScene: " + utf8_of(scene));
 		}
 		if (const godot::Node *owner = node.get_owner(); owner != nullptr && !owner->get_scene_file_path().is_empty()) {
-			header_ += "\nPlaced in: " + utf8_of(owner->get_scene_file_path());
+			header_.add("\nPlaced in: " + utf8_of(owner->get_scene_file_path()));
 		} else if (scene.is_empty()) {
-			header_ += "\nMade by code: no scene file has it.";
+			header_.add("\nMade by code: no scene file has it.");
 		}
 		if (!asked_.empty()) {
 			for (std::string &name : asked_) {
@@ -279,7 +281,9 @@ private:
 				groups += (groups.empty() ? "" : ", ") + group;
 			}
 		}
-		header_ += groups.empty() ? "" : "\nGroups: " + groups;
+		if (!groups.empty()) {
+			header_.add("\nGroups: " + groups);
+		}
 		const godot::TypedArray<godot::Dictionary> signals = node.get_signal_list();
 		for (std::int64_t index = 0; index < signals.size(); ++index) {
 			signals_.push_back(utf8_of(godot::Dictionary(signals[index])["name"]));
@@ -299,9 +303,9 @@ private:
 	}
 
 	void read(const godot::Node &node, const Property &property) {
-		std::string &lines = property.is_variable ? variables_ : changed_;
+		logic::TextEntries &lines = property.is_variable ? variables_ : changed_;
 		if (logic::is_secret_name(property.name)) {
-			lines += "\n  " + property.name + " = <secret>";
+			lines.add("\n  " + property.name + " = <secret>");
 			return;
 		}
 		// The node is not used after this: a getter of the game may free it.
@@ -312,27 +316,27 @@ private:
 			const std::size_t end = std::min(property.name.find(':', at), property.name.size());
 			const std::string part = property.name.substr(at, end - at);
 			if (is_hidden_entry(value, part)) {
-				lines += "\n  " + property.name + " = <secret>";
+				lines.add("\n  " + property.name + " = <secret>");
 				return;
 			}
 			value = value.get_named(string_of(part), is_there);
 			at = end + 1;
 		}
 		if (!is_there) {
-			lines += "\n  " + property.name + ": the node has no such property";
+			lines.add("\n  " + property.name + ": the node has no such property");
 		} else if (property.is_variable ||
 				value != godot::ClassDBSingleton::get_singleton()->class_get_property_default_value(class_, string_of(property.name))) {
-			lines += "\n  " + property.name + " = " + value_text(value);
+			lines.add("\n  " + property.name + " = " + value_text(value));
 		}
 	}
 
 	void read_signal(const godot::Node &node, const std::string &signal) {
 		const godot::TypedArray<godot::Dictionary> connections = node.get_signal_connection_list(string_of(signal));
 		for (std::int64_t index = 0; index < std::min<std::int64_t>(connections.size(), MOST_NAMED); ++index) {
-			connections_ += "\n  " + signal + " -> " + value_text(godot::Dictionary(connections[index])["callable"]);
+			connections_.add("\n  " + signal + " -> " + value_text(godot::Dictionary(connections[index])["callable"]));
 		}
 		if (connections.size() > MOST_NAMED) {
-			connections_ += "\n  " + signal + " has " + std::to_string(connections.size()) + " connections";
+			connections_.add("\n  " + signal + " has " + std::to_string(connections.size()) + " connections");
 		}
 	}
 
@@ -345,10 +349,10 @@ private:
 	std::vector<std::string> signals_;
 	std::size_t next_property_ = 0;
 	std::size_t next_signal_ = 0;
-	std::string header_;
-	std::string variables_;
-	std::string changed_;
-	std::string connections_;
+	logic::TextEntries header_;
+	logic::TextEntries variables_;
+	logic::TextEntries changed_;
+	logic::TextEntries connections_;
 	Answer refusal_;
 };
 

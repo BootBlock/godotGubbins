@@ -8,6 +8,7 @@
 
 #include "core/logic/redactor.h"
 #include "modules/remote/logic/log_ring.h"
+#include "secret_texts.h"
 
 using namespace gubbins::remote;
 
@@ -97,12 +98,10 @@ TEST_CASE("a long text is cut between two characters, and says so") {
 		text += "\xE2\x82\xAC";
 	}
 	ring.add(entry_of(text));
-	const std::string kept = ring.read(0, 1, EVERYTHING).entries.at(0).text;
-	const std::size_t end = kept.find("... (cut, ");
-	REQUIRE(end != std::string::npos);
-	CHECK((end - 3) % 3 == 0);
-	CHECK(end > LogRing::MOST_TEXT - 3);
-	CHECK(kept.substr(end - 1) == "\n... (cut, " + std::to_string(text.size()) + " bytes in all)");
+	const LogEntry kept = ring.read(0, 1, EVERYTHING).entries.at(0);
+	CHECK((kept.text.size() - 2) % 3 == 0);
+	CHECK(kept.text.size() > LogRing::MOST_TEXT - 3);
+	CHECK(log_text(kept).ends_with("\xE2\x82\xAC... (cut, " + std::to_string(text.size()) + " bytes in all)"));
 }
 
 TEST_CASE("a private value at the cut of a long text is taken out whole") {
@@ -114,10 +113,8 @@ TEST_CASE("a private value at the cut of a long text is taken out whole") {
 	for (std::size_t before = 0; before <= key.size() + 1; ++before) {
 		ring.add(entry_of(std::string(LogRing::MOST_TEXT - before - 1, '.') + " " + key + std::string(4'000, '.')));
 		const std::string kept = ring.read(static_cast<std::int64_t>(before), LogRing::MOST_BYTES, EVERYTHING).entries.back().text;
-		const std::size_t end = kept.find("... (cut, ");
-		REQUIRE(end != std::string::npos);
-		CHECK_MESSAGE(kept.substr(0, end).find('0') == std::string::npos, before);
-		CHECK(kept.size() < LogRing::MOST_TEXT + 60);
+		CHECK_MESSAGE(kept.find('0') == std::string::npos, before);
+		CHECK(kept.size() <= LogRing::MOST_TEXT);
 	}
 }
 
@@ -132,7 +129,7 @@ TEST_CASE("the ring asks for what is past its cut, and counts what it takes out"
 	CHECK(unsure == 1'024);
 	const auto page = ring.read(0, LogRing::MOST_BYTES, EVERYTHING);
 	CHECK(page.redacted == 1);
-	CHECK(page.entries.at(0).text.starts_with("password=<token>\n... (cut, "));
+	CHECK(log_text(page.entries.at(0)).starts_with("#1 output: password=[hidden: the rest of this entry after the word password]... (cut, "));
 }
 
 TEST_CASE("problems are read without the output between them, and its numbers are not asked again") {
@@ -171,4 +168,23 @@ TEST_CASE("only a last script error of the main thread can have stopped the game
 	ring.add(error);
 	ring.main_goes_on();
 	CHECK_FALSE(ring.ends_with_main_script_error());
+}
+
+TEST_CASE("no secret of a message or a stack leaves a page, and none hides its neighbour") {
+	SecretTexts texts;
+	const gubbins::logic::Redactor redactor;
+	for (int round = 0; round < SecretTexts::ROUNDS / 10; ++round) {
+		LogRing ring;
+		ring.add(entry_of("before"));
+		LogEntry error = entry_of(texts.next(), LogKind::ENGINE_ERROR);
+		error.stack = "at: ready (res://token.gd:7)\n" + texts.next();
+		ring.add(error);
+		ring.add(entry_of("Unexpected token: ["));
+		ring.add(entry_of("after"));
+		const std::string text = redactor.redact_each(log_entries(ring.read(0, LogRing::MOST_BYTES, EVERYTHING))).text;
+		REQUIRE_MESSAGE(!SecretTexts::shows(text), text);
+		REQUIRE(text.starts_with("#1 output: before\n\x1e#2 error: "));
+		REQUIRE(text.find("\nat: ready (res://token.gd:7)\n") != std::string::npos);
+		REQUIRE(text.ends_with("\n\x1e#4 output: after"));
+	}
 }

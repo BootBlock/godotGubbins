@@ -38,11 +38,13 @@ public:
 protected:
 	WriteJob() = default;
 
-	/// Writes every file, on a worker thread, through `write_file`, and answers the first error. The folder is made.
+	/// Writes every file, on a worker thread, through `write_json` or `write_clean`, and answers the first error. The folder is made.
 	virtual godot::Error write() = 0;
 
-	/// Writes `text`, redacted, to its file of `extension`: as JSON where the extension says so, or else line by line.
-	godot::Error write_file(std::string_view extension, const std::string &text) const;
+	/// Writes `json`, each string of it redacted, to its file of `extension`.
+	godot::Error write_json(std::string_view extension, const std::string &json) const;
+	/// Writes `text` as it is. For a table whose cells are numbers, or names that were redacted one by one.
+	godot::Error write_clean(std::string_view extension, const std::string &text) const;
 
 private:
 	friend class BackgroundWriter;

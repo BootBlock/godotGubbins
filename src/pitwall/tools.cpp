@@ -240,6 +240,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 		if (!result.output.empty()) {
 			Session failed;
 			failed.project = finder_.project().folder;
+			// The file has no borders between messages, so all of it is one entry.
 			text += "\nThe end of its output:\n" + redactor_for(failed).redact(result.output).text;
 		}
 		return refusal(code::START_FAILED, text);
@@ -492,14 +493,12 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 		return refusal(remote::code::NOT_FOUND, session.id + " ended, and no log file of it is left.");
 	}
 	remote::LogRing ring;
-	ring.clean_before_cut([redactor = redactor_for(session)](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
 	const remote::LogFilter filter = remote::log_filter(request.kinds).value_or(remote::LogFilter());
-	read_log(log->text, filter, ring);
+	const std::int64_t redacted = read_log(log->text, filter, ring, redactor_for(session));
 	const remote::LogPage page = ring.read(0, remote::LogRing::MOST_BYTES, remote::LogFilter{ true, true, true });
-	const logic::Redaction clean = redactor_for(session).redact_each(remote::log_text(page), remote::LOG_SEPARATOR);
 	std::string entries;
 	std::size_t count = 0;
-	add_entries(clean.text, request.match, entries, count);
+	add_entries(remote::log_entries(page).text, request.match, entries, count);
 	Reply reply{ ended_head(session) + std::string(note), std::move(entries) };
 	reply.head += " " + (count == 0 ? std::string("No entries") : count_text(static_cast<std::int64_t>(count), "entry", "entries")) + " in its log file.";
 	if (log->is_cut) {
@@ -515,7 +514,7 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 	if (request.after > 0) {
 		reply.head += " `after` does not apply to a file, whose numbers are its own.";
 	}
-	reply.head += redacted_note(page.redacted + static_cast<std::int64_t>(clean.total()));
+	reply.head += redacted_note(redacted);
 	return pages_.first(std::move(reply), request.most_characters);
 }
 

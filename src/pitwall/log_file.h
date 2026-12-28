@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 
+#include "core/logic/redactor.h"
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/session_file.h"
 #include "pitwall/platform/file_space.h"
@@ -24,7 +26,10 @@ std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_b
 
 /// Reads the text that the engine wrote to its log or its output, and adds the messages that `filter` takes to `ring`, as
 /// the game's own listener would have given them. What the engine writes of a crash is one error.
-void read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring);
+///
+/// Each passes `redactor` first, and the number of private values comes back. The file does not say where a printed message
+/// ends, so all the output between two errors is one entry for the redactor, and one message a line for the reader.
+std::int64_t read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring, const logic::Redactor &redactor);
 
 /// Frees the start of the file at `path`, all but its last `kept_bytes`, where more than `most_bytes` of it are left. The
 /// game may write to it meanwhile, and nothing of that is lost. `cut` is the number of the freed bytes. On a drive that

@@ -120,7 +120,11 @@ std::string finish_strings(std::string_view text, const std::function<void(std::
 	while (true) {
 		const std::size_t begins = text.find_first_of(BEGINNINGS);
 		const std::size_t ends = begins == std::string_view::npos ? begins : text.find(STRING_ENDS, begins);
-		finished += text.substr(0, begins);
+		std::string between(text.substr(0, begins));
+		if (!between.empty()) {
+			clean(between, 0);
+			finished += between;
+		}
 		if (ends == std::string_view::npos) {
 			return finished;
 		}
@@ -150,12 +154,11 @@ void NodeLines::add(std::string name, std::size_t kind, std::int32_t depth, std:
 	lines_.push_back({ std::move(name), kind, depth, children });
 }
 
-std::string NodeLines::text() const {
+logic::TextEntries NodeLines::entries() const {
+	logic::TextEntries entries;
 	std::string text;
 	for (const Line &line : lines_) {
-		if (!text.empty()) {
-			text += '\n';
-		}
+		text = entries.ends.empty() ? "" : "\n";
 		text.append(static_cast<std::size_t>(line.depth) * 2, ' ');
 		text += line.name;
 		text += ' ';
@@ -163,8 +166,9 @@ std::string NodeLines::text() const {
 		if (line.children > 0) {
 			text += ", " + std::to_string(line.children) + (line.children == 1 ? " child" : " children");
 		}
+		entries.add(text);
 	}
-	return text;
+	return entries;
 }
 
 } // namespace gubbins::remote

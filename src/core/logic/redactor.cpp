@@ -527,12 +527,12 @@ Redaction Redactor::redact(std::string_view text, std::size_t unsure_bytes) cons
 		--sure;
 	}
 	out.text.reserve(sure);
-	const std::vector<TextRange> secrets = find_secrets(text);
+	const std::vector<SecretPart> secrets = find_secrets(text);
 	auto secret = secrets.begin();
 	std::size_t at = 0;
 	while (at < sure) {
 		if (secret != secrets.end() && at == secret->begin) {
-			add(out, RedactionKind::TOKEN, TOKEN_MARK);
+			add(out, RedactionKind::TOKEN, hidden_mark(secret->word));
 			at = secret->end;
 			++secret;
 			continue;
@@ -568,18 +568,11 @@ Redaction Redactor::redact(std::string_view text, std::size_t unsure_bytes) cons
 	return out;
 }
 
-Redaction Redactor::redact_each(std::string_view text, std::string_view separator) const {
+Redaction Redactor::redact_each(const TextEntries &entries) const {
 	Redaction all;
-	all.text.reserve(text.size());
-	while (true) {
-		const std::size_t end = text.find(separator);
-		all.add(redact(text.substr(0, end)));
-		if (end == std::string_view::npos) {
-			return all;
-		}
-		all.text += separator;
-		text.remove_prefix(end + separator.size());
-	}
+	all.text.reserve(entries.text.size());
+	entries.for_each([this, &all](std::string_view entry) { all.add(redact(entry)); });
+	return all;
 }
 
 namespace {

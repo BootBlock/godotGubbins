@@ -74,7 +74,8 @@ protected:
 					text = capture::capture_trace(*record, names, summary_json);
 					break;
 			}
-			const godot::Error error = write_file(format.extension, text);
+			// The cells of the table are numbers and the names that `snapshot_names` redacted.
+			const godot::Error error = format.flag == GubbinsCaptureWriter::FORMAT_CSV ? write_clean(format.extension, text) : write_json(format.extension, text);
 			if (error != godot::OK) {
 				return error;
 			}

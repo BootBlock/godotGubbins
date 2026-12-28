@@ -36,12 +36,16 @@ struct LogEntry {
 	std::string text;
 	/// The scripts that ran, the innermost first, or empty.
 	std::string stack;
+	/// The bytes of the whole text and the whole stack where the ring cut them, or 0.
+	std::size_t whole_text = 0;
+	std::size_t whole_stack = 0;
 	/// How many private values the ring took out of a long one.
 	std::int64_t redacted = 0;
 
 	std::int64_t count() const { return last - first + 1; }
 	bool is_same(const LogEntry &other) const {
-		return kind == other.kind && on_main_thread == other.on_main_thread && text == other.text && stack == other.stack;
+		return kind == other.kind && on_main_thread == other.on_main_thread && text == other.text && stack == other.stack &&
+				whole_text == other.whole_text && whole_stack == other.whole_stack;
 	}
 };
 
@@ -78,7 +82,7 @@ class LogRing {
 public:
 	static constexpr std::size_t MOST_ENTRIES = 2'000;
 	static constexpr std::size_t MOST_BYTES = std::size_t{ 1 } << 20;
-	/// The most of one text or one stack. The rest is cut, and the text says so.
+	/// The most of one text or one stack. The rest is cut, and the reader is told.
 	static constexpr std::size_t MOST_TEXT = std::size_t{ 16 } << 10;
 
 	/// Takes what is private out of a text, and leaves its last bytes out, as many as the second value says.
@@ -108,8 +112,8 @@ public:
 	void main_goes_on();
 
 private:
-	/// Cuts a text, and gives how many private values went.
-	std::int64_t cut(std::string &text) const;
+	/// Cuts a text that is too long. Gives how many private values went, and in `whole` how long it was.
+	std::int64_t cut(std::string &text, std::size_t &whole) const;
 
 	Clean clean_;
 	mutable std::mutex mutex_;
@@ -120,13 +124,14 @@ private:
 	bool main_ends_with_script_error_ = false;
 };
 
-/// Stands between two entries of a text, so its reader can take them apart again, and the redactor sees each alone. The
-/// ring takes its last character out of the messages.
+/// Stands between two messages of a text that has passed the redactor, so its reader can take them apart again. The ring
+/// takes its last character out of the messages.
 inline constexpr std::string_view LOG_SEPARATOR = "\n\x1e";
 
 /// `entry` as a reader sees it: "#12 script error (3 times): text", then its stack.
 std::string log_text(const LogEntry &entry);
-/// The entries of `page` as readers see them, with `LOG_SEPARATOR` between them.
-std::string log_text(const LogPage &page);
+/// The messages of `page` as readers see them, with `LOG_SEPARATOR` between them. Each text and each stack is an entry for
+/// the redactor.
+logic::TextEntries log_entries(const LogPage &page);
 
 } // namespace gubbins::remote

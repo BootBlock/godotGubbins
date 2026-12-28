@@ -34,15 +34,18 @@ godot::String WriteJob::file_name(std::string_view extension) const {
 	return name_ + string_of(extension);
 }
 
-godot::Error WriteJob::write_file(std::string_view extension, const std::string &text) const {
-	const std::string redacted = (extension.ends_with(".json") ? redactor_.redact_json(text) : redactor_.redact_each(text, "\n")).text;
+godot::Error WriteJob::write_json(std::string_view extension, const std::string &json) const {
+	return write_clean(extension, redactor_.redact_json(json).text);
+}
+
+godot::Error WriteJob::write_clean(std::string_view extension, const std::string &text) const {
 	const godot::Ref<godot::FileAccess> file =
 			godot::FileAccess::open(folder_.path_join(file_name(extension)), godot::FileAccess::WRITE);
 	if (file.is_null()) {
 		return godot::FileAccess::get_open_error();
 	}
 	// The UTF-8 bytes as they are: no copy through an engine string, however long the text.
-	file->store_buffer(reinterpret_cast<const uint8_t *>(redacted.data()), static_cast<uint64_t>(redacted.size()));
+	file->store_buffer(reinterpret_cast<const uint8_t *>(text.data()), static_cast<uint64_t>(text.size()));
 	const godot::Error error = file->get_error();
 	file->close();
 	return error;

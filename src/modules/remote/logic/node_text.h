@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/logic/redactor.h"
+
 namespace gubbins::remote {
 
 /// What a search of the scene tree looks for.
@@ -38,7 +40,7 @@ inline constexpr std::size_t READ_CHARACTERS = 2 * SHOWN_CHARACTERS;
 /// A string of the game inside a longer text, as it is. The redactor must see it before it is cut and before its line
 /// breaks become letters, so `finish_strings` does both later. `is_cut` says that the string goes on after `text`.
 std::string marked_string(std::string_view text, bool is_cut = false);
-/// Calls `clean` for each marked string of `text`, then cuts it, escapes it and puts it in quotes. For a string that is cut
+/// Calls `clean` for each marked string of `text` and for each part between them, then cuts the string, escapes it and puts it in quotes. For a string that is cut
 /// already, `clean` gets the length of the end that it must leave out (`Redactor::redact`): the cut may be in a private value.
 std::string finish_strings(std::string_view text, const std::function<void(std::string &, std::size_t)> &clean);
 
@@ -54,8 +56,8 @@ public:
 	/// Adds a node. `name` is its name, or its path in a search, where `depth` is 0.
 	void add(std::string name, std::size_t kind, std::int32_t depth, std::int32_t children);
 	std::size_t size() const { return lines_.size(); }
-	/// One line a node, two spaces further in for each level.
-	std::string text() const;
+	/// One line and one entry a node, two spaces further in for each level.
+	logic::TextEntries entries() const;
 
 private:
 	struct Line {

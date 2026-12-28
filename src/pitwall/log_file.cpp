@@ -141,23 +141,9 @@ LogEntry take_crash(std::string_view line, std::string_view &text) {
 	return entry;
 }
 
-/// A message that the game printed. The file does not say where one ends, so lines that are further in, or that close a
-/// bracket, belong to the line before them, and a key block goes on to its end.
-LogEntry take_output(std::string_view line, std::string_view &text) {
-	LogEntry entry;
-	entry.text = std::string(line);
-	bool in_key = line.find("-----BEGIN ") != std::string_view::npos && line.find("-----END ") == std::string_view::npos;
-	while (!text.empty()) {
-		std::string_view rest = text;
-		const std::string_view next = take_line(rest);
-		if (prefix_of(next) != nullptr || starts_crash(next) || (!in_key && (next.empty() || std::string_view(" \t]})").find(next.front()) == std::string_view::npos))) {
-			break;
-		}
-		in_key = in_key && next.find("-----END ") == std::string_view::npos;
-		add_line(entry.text, next);
-		text = rest;
-	}
-	return entry;
+/// Whether a line may go on with what the lines before it began.
+bool may_go_on(std::string_view line) {
+	return line.empty() || std::string_view(" \t]})\"'").find(line.front()) != std::string_view::npos;
 }
 
 /// Whether the log is of the game `id`.
@@ -199,26 +185,59 @@ std::optional<FileEnd> read_file_end(const std::string &path, std::size_t most_b
 		// The rest of a line may begin inside a private value. Without a line end, all of it is such a rest.
 		const std::size_t line_end = text->find('\n');
 		text->erase(0, line_end == std::string::npos ? line_end : line_end + 1);
+		// So may the next ones, where they are the rest of a list or of a key.
+		constexpr std::string_view KEY_ENDS = "-----END ";
+		if (const std::size_t key_end = text->find(KEY_ENDS); key_end < text->find("-----BEGIN ")) {
+			text->erase(0, std::min(text->find('\n', key_end), text->size() - 1) + 1);
+		}
+		std::string_view rest = *text;
+		while (!rest.empty() && may_go_on(rest.substr(0, rest.find('\n')))) {
+			take_line(rest);
+		}
+		text->erase(0, text->size() - rest.size());
 	}
 	end.text = remote::valid_text(std::move(*text));
 	return end;
 }
 
-void read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring) {
+std::int64_t read_log(std::string_view text, const remote::LogFilter &filter, remote::LogRing &ring, const logic::Redactor &redactor) {
+	std::int64_t redacted = 0;
+	const auto clean = [&](std::string &part) {
+		logic::Redaction done = redactor.redact(part);
+		redacted += static_cast<std::int64_t>(done.total());
+		part = std::move(done.text);
+	};
+	std::string output;
+	const auto add_output = [&] {
+		clean(output);
+		for (std::string_view lines = output; !lines.empty();) {
+			LogEntry entry;
+			entry.text = std::string(take_line(lines));
+			if (!entry.text.empty()) {
+				ring.add(std::move(entry));
+			}
+		}
+		output.clear();
+	};
 	while (!text.empty()) {
 		const std::string_view line = take_line(text);
-		LogEntry entry;
-		if (const Prefix *prefix = prefix_of(line)) {
-			entry = take_error(*prefix, line, text);
-		} else if (starts_crash(line)) {
-			entry = take_crash(line, text);
-		} else {
-			entry = take_output(line, text);
+		const Prefix *prefix = prefix_of(line);
+		if (prefix == nullptr && !starts_crash(line)) {
+			if (filter.takes(LogKind::OUTPUT)) {
+				output += std::string(line) + "\n";
+			}
+			continue;
 		}
+		add_output();
+		LogEntry entry = prefix != nullptr ? take_error(*prefix, line, text) : take_crash(line, text);
 		if (!entry.text.empty() && filter.takes(entry.kind)) {
+			clean(entry.text);
+			clean(entry.stack);
 			ring.add(std::move(entry));
 		}
 	}
+	add_output();
+	return redacted;
 }
 
 void cut_output(const std::string &path, std::uint64_t most_bytes, std::size_t kept_bytes, std::uint64_t &cut, bool (*free_start)(const std::string &, std::uint64_t)) {

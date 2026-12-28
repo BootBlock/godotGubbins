@@ -332,9 +332,11 @@ there:
   node's name never holds a dot, so `/root/Main/Player` is kept.
 - **Email addresses** become `<email>`.
 - **Secrets by name**: after a name such as `password`, `token`, `secret`, `credentials` or `api_key` and a `:` or `=`,
-  the rest of the line becomes `<token>`. If a quote or a bracket is open where the line ends, the rest of
-  that paragraph goes too. The words of a name are compared, so `DBPassword` and `db_password` are both
-  known, and `tokenizer` is kept. In the JSON of a bundle, only the value itself goes.
+  all the rest of that block of the prompt goes, and a mark says so: `[hidden: the rest of this entry after
+  the word password]`. The redactor does not look for the end of the value, because a wrong guess would show a
+  part of it. The words of a name are compared, so `DBPassword` and `db_password` are both known, and
+  `tokenizer` is kept. In the JSON of a bundle, each text is a block of its own, and only the value of a
+  secret key goes.
 - **Keys**: a private key block, the user and password in a web address, and the key after `Bearer` or
   `Basic` become `<token>`.
 - **IP addresses**, IPv4 (four numbers of 0 to 255) and IPv6 (hexadecimal groups joined by colons,

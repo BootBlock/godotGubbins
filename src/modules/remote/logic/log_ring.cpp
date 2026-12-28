@@ -63,12 +63,12 @@ std::optional<LogFilter> log_filter(const std::vector<std::string_view> &words) 
 	return filter;
 }
 
-std::int64_t LogRing::cut(std::string &text) const {
-	const std::size_t whole = text.size();
+std::int64_t LogRing::cut(std::string &text, std::size_t &whole) const {
 	std::int64_t redacted = 0;
-	if (whole <= MOST_TEXT) {
+	if (text.size() <= MOST_TEXT) {
 		return redacted;
 	}
+	whole = text.size();
 	if (clean_) {
 		shorten(text, MOST_TEXT + READ_PAST_CUT);
 		logic::Redaction clean = clean_(text, text.size() - std::min(text.size(), MOST_TEXT));
@@ -77,7 +77,6 @@ std::int64_t LogRing::cut(std::string &text) const {
 	}
 	// The marks of private values may be longer than the values.
 	shorten(text, MOST_TEXT);
-	text += "\n... (cut, " + std::to_string(whole) + " bytes in all)";
 	return redacted;
 }
 
@@ -85,7 +84,7 @@ void LogRing::add(LogEntry entry) {
 	// No message may end its entry early.
 	std::replace(entry.text.begin(), entry.text.end(), LOG_SEPARATOR.back(), ' ');
 	std::replace(entry.stack.begin(), entry.stack.end(), LOG_SEPARATOR.back(), ' ');
-	entry.redacted = cut(entry.text) + cut(entry.stack);
+	entry.redacted = cut(entry.text, entry.whole_text) + cut(entry.stack, entry.whole_stack);
 	const std::lock_guard lock(mutex_);
 	entry.first = entry.last = ++last_number_;
 	if (entry.kind == LogKind::WARNING) {
@@ -149,30 +148,49 @@ void LogRing::main_goes_on() {
 	main_ends_with_script_error_ = false;
 }
 
-std::string log_text(const LogEntry &entry) {
-	std::string text = "#" + std::to_string(entry.last) + " " + log_kind_name(entry.kind);
-	if (entry.count() > 1) {
-		text += " (" + std::to_string(entry.count()) + " times)";
+namespace {
+
+/// Adds one text of a message, and says where it was cut.
+void add_text(logic::TextEntries &entries, std::string_view text, std::size_t whole) {
+	entries.add(text);
+	if (whole > 0) {
+		entries.add("... (cut, " + std::to_string(whole) + " bytes in all)");
 	}
-	if (!entry.on_main_thread) {
-		text += " (other thread)";
-	}
-	text += ": " + entry.text;
-	if (!entry.stack.empty()) {
-		text += "\n" + entry.stack;
-	}
-	return text;
 }
 
-std::string log_text(const LogPage &page) {
-	std::string text;
-	for (const LogEntry &entry : page.entries) {
-		if (!text.empty()) {
-			text += LOG_SEPARATOR;
-		}
-		text += log_text(entry);
+void add_message(logic::TextEntries &entries, const LogEntry &entry) {
+	std::string head = "#" + std::to_string(entry.last) + " " + log_kind_name(entry.kind);
+	if (entry.count() > 1) {
+		head += " (" + std::to_string(entry.count()) + " times)";
 	}
-	return text;
+	if (!entry.on_main_thread) {
+		head += " (other thread)";
+	}
+	entries.add(head + ": ");
+	add_text(entries, entry.text, entry.whole_text);
+	if (!entry.stack.empty()) {
+		entries.add("\n");
+		add_text(entries, entry.stack, entry.whole_stack);
+	}
+}
+
+} // namespace
+
+std::string log_text(const LogEntry &entry) {
+	logic::TextEntries entries;
+	add_message(entries, entry);
+	return std::move(entries.text);
+}
+
+logic::TextEntries log_entries(const LogPage &page) {
+	logic::TextEntries entries;
+	for (const LogEntry &entry : page.entries) {
+		if (!entries.text.empty()) {
+			entries.add(LOG_SEPARATOR);
+		}
+		add_message(entries, entry);
+	}
+	return entries;
 }
 
 } // namespace gubbins::remote
