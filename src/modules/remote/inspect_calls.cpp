@@ -287,7 +287,7 @@ private:
 		const godot::TypedArray<godot::Dictionary> properties = node.get_property_list();
 		for (std::int64_t index = 0; index < properties.size(); ++index) {
 			const godot::Dictionary property = properties[index];
-			const std::int64_t usage = property["usage"];
+			const std::uint64_t usage = property["usage"];
 			const bool is_variable = (usage & godot::PROPERTY_USAGE_SCRIPT_VARIABLE) != 0;
 			std::string name = utf8_of(property["name"]);
 			// The header names the script.
