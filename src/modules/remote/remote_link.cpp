@@ -3,6 +3,7 @@
 #include <utility>
 #include <vector>
 
+#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
@@ -65,13 +66,11 @@ godot::String start_of(const godot::PackedStringArray &arguments) {
 godot::String log_file_of() {
 	const godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
 	// The engine takes this argument out of the command line that it gives a script.
-	const std::vector<std::string> arguments = command_line();
-	for (std::size_t index = 0; index + 1 < arguments.size() && arguments[index] != "--"; ++index) {
-		if (arguments[index] == "--log-file") {
-			const godot::String given = settings->globalize_path(string_of(arguments[index + 1]));
-			// Relative to the project's folder, which the engine makes its own.
-			return given.is_relative_path() ? settings->globalize_path("res://").path_join(given) : given;
-		}
+	const std::string argument = log_file_argument(command_line());
+	if (!argument.empty()) {
+		const godot::String given = settings->globalize_path(string_of(argument));
+		// The engine opened a relative path from the folder that it works in, also in an exported game.
+		return given.is_relative_path() ? godot::DirAccess::open(".")->get_current_dir().path_join(given) : given;
 	}
 	if (!static_cast<bool>(settings->get_setting_with_override("debug/file_logging/enable_file_logging"))) {
 		return {};
@@ -185,7 +184,11 @@ void RemoteLink::close() {
 }
 
 void RemoteLink::serve() {
-	if (running_ == nullptr || !running_->desk_->serve()) {
+	if (running_ == nullptr) {
+		return;
+	}
+	LogKeeper::shared().main_goes_on();
+	if (!running_->desk_->serve()) {
 		return;
 	}
 	const godot::Callable again = callable_mp_static(&RemoteLink::serve);

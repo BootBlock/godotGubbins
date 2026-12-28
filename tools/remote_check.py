@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -27,9 +26,12 @@ ROOT = Path(__file__).resolve().parents[1]
 VARIABLE = "GUBBINS_PITWALL"
 # Longer than any start or end takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
-# The main thread sleeps far longer than the desk waits for it (2 s) and than an answer may take.
-SLEEP_MS = 8000
-MOST_ANSWER_S = 3.0
+# The main thread sleeps longer than two answers together may take. An answer needs the 2 s that the desk waits, and the
+# start of the client, which a busy machine makes long.
+SLEEP_MS = 12000
+MOST_ANSWER_S = 5.0
+# A log file as a person may give it, from the project's folder. The engine's own folder there is in no repository.
+RELATIVE_LOG = ".godot/remote_check.log"
 # The redactor leaves a name that names nobody, and a build machine's account has one, so the game gets this name.
 USER_NAME = "marigold"
 
@@ -50,20 +52,20 @@ class Checks:
 class Game:
     """A run of the small game. It ends with the `with` block."""
 
-    def __init__(self, options: argparse.Namespace, folder: Path, name: str, asked: bool) -> None:
+    def __init__(self, options: argparse.Namespace, folder: Path, name: str, asked: bool, log_file: str = "") -> None:
         self.probe_path = options.probe
         self.signals = folder / name
         self.output = folder / f"{name}.txt"
-        self.log_file = folder / f"{name}.log"
+        self.log_file = log_file or str(folder / f"{name}.log")
         environment = {key: value for key, value in os.environ.items() if key != VARIABLE}
         environment["USERNAME" if os.name == "nt" else "USER"] = USER_NAME
         if asked:
             environment[VARIABLE] = "1"
-        # The process of the game itself. Godot's console program on Windows only starts it.
+        # The process of the game itself. Godot's console program on Windows only starts it, so the end is for both.
         self.process_id = 0
         with self.output.open("w", encoding="utf-8") as output:
             self.process = subprocess.Popen(
-                [options.godot, "--headless", "--xr-mode", "off", "--log-file", str(self.log_file), "--path", str(options.project), "--script",
+                [options.godot, "--headless", "--xr-mode", "off", "--log-file", self.log_file, "--path", str(options.project), "--script",
                  "res://tests/remote/game.gd", "--", f"--signals={self.signals}", f"--sleep-ms={SLEEP_MS}"],
                 stdout=output, stderr=subprocess.STDOUT, env=environment)
 
@@ -72,8 +74,8 @@ class Game:
 
     def __exit__(self, *_: object) -> None:
         if self.process.poll() is None:
-            if self.process_id != 0:
-                os.kill(self.process_id, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
             else:
                 self.process.kill()
         self.process.wait(HUNG_S)
@@ -130,14 +132,17 @@ def check_editor(checks: Checks, options: argparse.Namespace) -> None:
 
 def check_killed(options: argparse.Namespace, folder: Path) -> Game:
     """A game that was killed, whose file the next game must end."""
-    with Game(options, folder, "killed", asked=True) as game:
+    with Game(options, folder, "killed", asked=True, log_file=RELATIVE_LOG) as game:
         game.ready()
     return game
 
 
 def check_open(checks: Checks, options: argparse.Namespace, folder: Path, killed: Game) -> None:
-    checks.expect((killed.probe("file")[1] or {}).get("token") == "64", "a game that was killed leaves its file as it was",
-                  killed.probe("file"))
+    left = killed.probe("file")[1] or {}
+    checks.expect(left.get("token") == "64", "a game that was killed leaves its file as it was", left)
+    log_file = options.project / RELATIVE_LOG
+    checks.expect(Path(left.get("log_file", "")) == log_file and log_file.is_file(), "a relative log file is found", left)
+    log_file.unlink(missing_ok=True)
     with Game(options, folder, "open", asked=True) as game:
         seen = game.ready()
         checks.expect(seen["open"] and seen["id"].startswith("game-"), "the link has the script's name", seen)
@@ -151,7 +156,7 @@ def check_open(checks: Checks, options: argparse.Namespace, folder: Path, killed
         checks.expect(file.get("id") == seen["id"], "the file has the game's name", file)
         checks.expect(file.get("scene") == "res://tests/remote/game.gd", "and what it was started with", file)
         checks.expect(Path(file.get("project", ".")) == options.project, "and its project", file)
-        checks.expect(Path(file.get("log_file", "")) == game.log_file and game.log_file.is_file(), "and its log", file)
+        checks.expect(Path(file.get("log_file", "")) == Path(game.log_file) and Path(game.log_file).is_file(), "and its log", file)
         checks.expect(file.get("version") == (ROOT / "VERSION").read_text(encoding="utf-8").strip(), "and its version", file)
 
         status = game.ask("status")

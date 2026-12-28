@@ -1,7 +1,7 @@
 // Pins the session file, by which the pitwall program finds a game. The regressions each catches: a value lost between
 // the two ends; a file of another kind taken for a game; an id that is no safe file name; a later process taken for the
 // game; a token that stays after its game ended; the file of a game that runs removed, or an old one kept for ever; a
-// file that names another file.
+// file that names another file; a log file that the engine does not write.
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -139,4 +139,14 @@ TEST_CASE("a tidy ends what is gone, keeps what runs, and removes what is old") 
 	CHECK_FALSE(has_session(folder.path, "old-0004"));
 	CHECK(std::filesystem::exists(draft));
 	CHECK_FALSE(std::filesystem::exists(old_draft));
+}
+
+TEST_CASE("the log file is the one that the engine takes from the command line") {
+	CHECK(log_file_argument({ "game", "--log-file", "a.log", "--path", "." }) == "a.log");
+	CHECK(log_file_argument({ "game", "--log-file", "a.log", "--log-file", "b.log" }) == "b.log");
+	CHECK(log_file_argument({ "game", "--log-file" }).empty());
+	for (const std::string own : { "--", "++" }) {
+		CHECK(log_file_argument({ "game", own, "--log-file", "own.log" }).empty());
+		CHECK(log_file_argument({ "game", "--log-file", "a.log", own, "--log-file", "own.log" }) == "a.log");
+	}
 }

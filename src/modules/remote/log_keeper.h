@@ -20,6 +20,8 @@ public:
 	void stop();
 
 	const LogRing &ring() const { return ring_; }
+	/// The main thread's, each time it serves the link.
+	void main_goes_on() { ring_.main_goes_on(); }
 
 	void on_message(const godot::String &message, bool error) override;
 	void on_error(const LogError &error) override;

@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -298,8 +299,16 @@ TEST_CASE("the pipe is not there under the machine's network name") {
 #else
 
 TEST_CASE("only this user may open the socket's folder and the socket, and no descriptor is inherited") {
-	EchoServer server;
+	// What starts the tests may have left a socket of its own open in them.
 	struct stat info {};
+	const auto is_socket = [&info](int descriptor) { return fstat(descriptor, &info) == 0 && S_ISSOCK(info.st_mode); };
+	std::set<int> foreign;
+	for (int descriptor = 3; descriptor < 64; ++descriptor) {
+		if (is_socket(descriptor)) {
+			foreign.insert(descriptor);
+		}
+	}
+	EchoServer server;
 	REQUIRE(stat(test_folder().c_str(), &info) == 0);
 	CHECK((info.st_mode & 0777) == 0700);
 	REQUIRE(stat(server.address.c_str(), &info) == 0);
@@ -308,7 +317,7 @@ TEST_CASE("only this user may open the socket's folder and the socket, and no de
 	REQUIRE(comes_true([&] { return server.open == 1; }));
 	int sockets = 0;
 	for (int descriptor = 3; descriptor < 64; ++descriptor) {
-		if (fstat(descriptor, &info) == 0 && S_ISSOCK(info.st_mode)) {
+		if (!foreign.contains(descriptor) && is_socket(descriptor)) {
 			++sockets;
 			CHECK((fcntl(descriptor, F_GETFD) & FD_CLOEXEC) != 0);
 		}

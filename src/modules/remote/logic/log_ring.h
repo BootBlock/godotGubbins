@@ -70,9 +70,12 @@ public:
 	};
 	Counts counts() const;
 
-	/// Whether the last message of the main thread is a script error: with a debugger, the game stands still there, while
+	/// Whether the last sign of the main thread is a script error: with a debugger, the game stands still there, while
 	/// other threads go on and print.
 	bool ends_with_main_script_error() const;
+	/// The main thread runs, so its last error did not stop it, or no longer does. A game that a debugger lets go on
+	/// may print nothing more.
+	void main_goes_on();
 
 private:
 	mutable std::mutex mutex_;

@@ -85,6 +85,19 @@ std::string session_id(std::string_view stem, std::string_view random) {
 	return (id.empty() ? "game" : id) + "-" + std::string(random.substr(0, ID_DIGITS));
 }
 
+std::string log_file_argument(const std::vector<std::string> &arguments) {
+	std::string file;
+	for (std::size_t index = 0; index + 1 < arguments.size(); ++index) {
+		if (arguments[index] == "--" || arguments[index] == "++") {
+			break;
+		}
+		if (arguments[index] == "--log-file") {
+			file = arguments[++index];
+		}
+	}
+	return file;
+}
+
 std::string session_text(const Session &session) {
 	JsonDraft draft;
 	yyjson_mut_val *root = start_object(draft);

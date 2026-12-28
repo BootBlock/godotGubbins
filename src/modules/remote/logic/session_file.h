@@ -40,6 +40,10 @@ inline constexpr std::int64_t KEEP_ENDED_S = 24 * 60 * 60;
 /// The id of a session: the small letters and digits of `stem`, then the first four digits of `random`.
 std::string session_id(std::string_view stem, std::string_view random);
 
+/// The value of the engine's argument `--log-file` in the command line of a game, or empty. The engine takes the last one,
+/// and what follows `--` or `++` is the game's own.
+std::string log_file_argument(const std::vector<std::string> &arguments);
+
 std::string session_text(const Session &session);
 /// Nothing for a text that is not a session's.
 std::optional<Session> read_session(std::string_view text);

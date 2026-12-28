@@ -134,4 +134,8 @@ TEST_CASE("only a last script error of the main thread can have stopped the game
 	CHECK(ring.ends_with_main_script_error());
 	ring.add(entry_of("it goes on"));
 	CHECK_FALSE(ring.ends_with_main_script_error());
+	// Let go by the debugger, it need not print to go on. Its next silence has another reason.
+	ring.add(error);
+	ring.main_goes_on();
+	CHECK_FALSE(ring.ends_with_main_script_error());
 }

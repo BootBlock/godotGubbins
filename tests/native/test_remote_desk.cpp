@@ -22,6 +22,9 @@ namespace {
 
 const std::string TOKEN(64, 'a');
 
+/// A limit that a test waits out, and that a busy machine still meets where the test must be inside it.
+constexpr std::int64_t PATIENT_MS = 1'000;
+
 /// A client that speaks the message form.
 class Client {
 public:
@@ -69,7 +72,7 @@ std::int64_t number_after(const std::string &text, const std::string &name) {
 
 /// A work of `steps` steps, each of `step_ms`, that counts what it did.
 struct Steps : Work {
-	Steps(std::atomic<int> &done, std::int64_t steps, std::int64_t step_ms) : done(done), left(steps), step_ms(step_ms) {}
+	Steps(std::atomic<int> &counter, std::int64_t steps, std::int64_t each_ms) : done(counter), left(steps), step_ms(each_ms) {}
 	bool step() override {
 		std::this_thread::sleep_for(std::chrono::milliseconds(step_ms));
 		++done;
@@ -154,7 +157,7 @@ TEST_CASE("nothing is answered without the token, and three wrong ones end the c
 }
 
 TEST_CASE("a client that gives no token is let go, and one that gave it stays") {
-	Game game(HUNG_MS, 150);
+	Game game(HUNG_MS, PATIENT_MS);
 	Client silent(game.address);
 	Client known(game.address);
 	REQUIRE(known.greet());
@@ -242,7 +245,7 @@ TEST_CASE("one turn of the main thread ends in time, and each request gets its t
 }
 
 TEST_CASE("a request that the main thread does not begin is taken back, and never happens") {
-	Game game(100);
+	Game game(PATIENT_MS);
 	Client client(game.address);
 	REQUIRE(client.greet());
 	CHECK(has(client.ask(R"({"id":2,"call":"work","arguments":{"steps":1}})"), R"("id":2,"ok":false,"code":"not_answering")"));
@@ -270,10 +273,10 @@ TEST_CASE("the main thread is silent since it was asked, not since it last had w
 }
 
 TEST_CASE("a request that waits behind a long one is taken back too, and never happens") {
-	Game game(500);
+	Game game(PATIENT_MS);
 	Client client(game.address);
 	REQUIRE(client.greet());
-	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1,"step_ms":1500}})"));
+	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":1,"step_ms":2500}})"));
 	REQUIRE(client.send(R"({"id":3,"call":"work","arguments":{"steps":1}})"));
 	REQUIRE(client.send(R"({"id":4,"call":"echo"})"));
 	REQUIRE(has(client.next(), R"("id":4)"));
@@ -286,10 +289,10 @@ TEST_CASE("a request that waits behind a long one is taken back too, and never h
 }
 
 TEST_CASE("a work that began takes its whole time") {
-	Game game(100);
+	Game game(PATIENT_MS);
 	Client client(game.address);
 	REQUIRE(client.greet());
-	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":2,"step_ms":300}})"));
+	REQUIRE(client.send(R"({"id":2,"call":"work","arguments":{"steps":2,"step_ms":800}})"));
 	REQUIRE(game.serve_until([&] { return game.done == 2; }));
 	CHECK(has(client.next(), R"("id":2,"ok":true)"));
 }

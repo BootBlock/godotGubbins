@@ -3,6 +3,7 @@
 // a later process has, taken for the game.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <iterator>
 #include <string>
@@ -65,10 +66,9 @@ TEST_CASE("the command line starts with this program and has each argument") {
 	const std::vector<std::string> arguments = command_line();
 	REQUIRE_FALSE(arguments.empty());
 	CHECK(arguments[0].find("gubbins_native_tests") != std::string::npos);
-	// How CTest and the scripts start the tests: always with an argument, and none is empty.
-	for (const std::string &argument : arguments) {
-		CHECK_FALSE(argument.empty());
-	}
+	// CTest gives this argument, and doctest read it from the arguments of `main`.
+	const bool given = std::find(arguments.begin(), arguments.end(), "--no-intro") != arguments.end();
+	CHECK(given == doctest::getContextOptions()->no_intro);
 }
 
 TEST_CASE("the start of a process is a fixed number, and a process that is gone has none") {

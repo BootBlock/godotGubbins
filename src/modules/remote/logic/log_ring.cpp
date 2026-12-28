@@ -103,6 +103,11 @@ bool LogRing::ends_with_main_script_error() const {
 	return main_ends_with_script_error_;
 }
 
+void LogRing::main_goes_on() {
+	const std::lock_guard lock(mutex_);
+	main_ends_with_script_error_ = false;
+}
+
 std::string log_text(const LogEntry &entry) {
 	std::string text = "#" + std::to_string(entry.last) + " " + log_kind_name(entry.kind);
 	if (entry.count() > 1) {
