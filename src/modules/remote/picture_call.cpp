@@ -201,7 +201,7 @@ private:
 			refusal_ = Answer::refusal(code::NO_PICTURE, "This game draws nothing. Start it without `headless`.");
 			return Progress::DONE;
 		}
-		const godot::Engine *engine = godot::Engine::get_singleton();
+		godot::Engine *engine = godot::Engine::get_singleton();
 		last_drawn_ = engine->get_frames_drawn();
 		last_frame_ = static_cast<std::int64_t>(engine->get_process_frames());
 		return Progress::NEXT_FRAME;
@@ -244,7 +244,7 @@ private:
 	/// The picture also comes only as further frames are drawn. Where the engine left out one of the frames since the last
 	/// look, the last drawn one may be any of them, so this draws one too, and its number is always known.
 	void draw_if_nobody_did() {
-		const godot::Engine *engine = godot::Engine::get_singleton();
+		godot::Engine *engine = godot::Engine::get_singleton();
 		const auto frame = static_cast<std::int64_t>(engine->get_process_frames());
 		const std::int64_t drawn = engine->get_frames_drawn() - last_drawn_;
 		// The engine draws a frame at its end, and its number goes up after that.
