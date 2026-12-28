@@ -23,6 +23,9 @@ enum class LogKind : std::uint8_t {
 	SHADER_ERROR,
 };
 
+/// Whether `line` begins the report that the engine writes of a crash.
+bool starts_crash(std::string_view line);
+
 /// The word for `kind` in a text: "output", "warning", "error", "script error" or "shader error".
 const char *log_kind_name(LogKind kind);
 
@@ -107,6 +110,8 @@ public:
 	/// Whether the last sign of the main thread is a script error: with a debugger, the game stands still there, while
 	/// other threads go on and print.
 	bool ends_with_main_script_error() const;
+	/// Whether the main thread crashed. The engine then writes a report, which can take seconds, before the game is gone.
+	bool main_crashed() const;
 	/// The main thread runs, so its last error did not stop it, or no longer does. A game that a debugger lets go on
 	/// may print nothing more.
 	void main_goes_on();
@@ -122,6 +127,7 @@ private:
 	std::int64_t last_number_ = 0;
 	Counts counts_;
 	bool main_ends_with_script_error_ = false;
+	bool main_crashed_ = false;
 };
 
 /// Stands between two messages of a text that has passed the redactor, so its reader can take them apart again. The ring

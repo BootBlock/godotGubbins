@@ -68,8 +68,9 @@ struct FakeGame {
 		options.socket = LocalSocket::listen(session.address, problem);
 		REQUIRE_MESSAGE(options.socket != nullptr, problem);
 		options.token = session.token;
-		options.calls.push_back({ "status", [](const JsonObject &) {
-									 return Answer{ {}, {}, { { "state", std::string("running") }, { "scene", std::string("Main") }, { "scene_file", std::string("res://main.tscn") }, { "errors", std::int64_t{ 1 } }, { "warnings", std::int64_t{ 0 } }, { "frame", std::int64_t{ 812 } } }, {} };
+		options.calls.push_back({ "status", [this](const JsonObject &) {
+									 ++status_calls;
+									 return Answer{ {}, {}, { { "state", std::string(state.load()) }, { "scene", std::string("Main") }, { "scene_file", std::string("res://main.tscn") }, { "errors", std::int64_t{ 1 } }, { "warnings", std::int64_t{ 0 } }, { "frame", std::int64_t{ 812 } } }, {} };
 								 },
 				nullptr });
 		options.calls.push_back({ "logs", [this](const JsonObject &arguments) {
@@ -135,6 +136,8 @@ struct FakeGame {
 	Session session;
 	LogRing ring;
 	std::size_t most_bytes = 60;
+	std::atomic<const char *> state{ "running" };
+	std::atomic<int> status_calls{ 0 };
 	std::atomic<int> log_calls{ 0 };
 	std::atomic<int> stops{ 0 };
 	std::atomic<int> steps{ 0 };
@@ -268,6 +271,32 @@ TEST_CASE("logs waits for an entry that has the text, and no longer") {
 	Interest gone;
 	gone.end();
 	CHECK_FALSE(run(tools, "logs", R"({"after":3,"wait_s":50})", gone).is_error);
+}
+
+TEST_CASE("logs waits for the end of a game that crashed, and says so where it does not come") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	game.session.log_file = world.path + "/godot.log";
+	REQUIRE(write_private_file(game.session.log_file, "The name of this game is main-0001.\nCrashHandlerException: Program crashed with signal 4\n[1] main\n-- END OF C++ BACKTRACE --\n"));
+	REQUIRE(write_session(game.folder, game.session));
+	game.state = "crashed";
+	game.add("CrashHandlerException: Program crashed with signal 4");
+	Tools::Options options = world.options();
+	options.quit_ms = 50;
+	Tools tools(std::move(options));
+	const std::string still = run(tools, "logs", R"({"match":"CrashHandler"})").text;
+	CHECK_MESSAGE(still.starts_with("main-0001: crashed, "), still);
+	CHECK(has(still, ", and the engine still writes its report. 1 entry"));
+	// Its end comes late, but while the call waits.
+	const int asked = game.status_calls;
+	std::thread end([&game, asked] {
+		comes_true([&game, asked] { return game.status_calls > asked + 2; });
+		game.desk.reset();
+	});
+	const std::string whole = run(tools, "logs", R"({"match":"CrashHandler","wait_s":50})").text;
+	end.join();
+	CHECK_MESSAGE(has(whole, "It ended during this call. 1 entry in its log file."), whole);
+	CHECK(has(whole, "-- END OF C++ BACKTRACE --"));
 }
 
 TEST_CASE("a step that nobody waits for any more ends its call") {

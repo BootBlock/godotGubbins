@@ -2,7 +2,8 @@
 """Check the guides for agents (addons/gubbins/skills/pitwall and docs/pitwall.md): each example in them is a real answer.
 
 A block that begins with ```console has calls, each a line "> tool {arguments}", and the answer below each. This runs them
-in order on the sample project and compares. Names of games, times, frame numbers and cursors may differ. A line [...] in
+in order on the sample project and compares. Names of games, times, frame numbers and cursors may differ,
+and so may whether a game ended before or during a call, and how many messages and private values it had by then. A line [...] in
 an answer stands for any lines. A cursor "<next>" is the one of the answer before.
 
 The regressions it catches: a guide with a call that the tools refuse, or with an answer that they no longer give; an
@@ -42,6 +43,8 @@ SHOWN_GAME = "harbour-4f2a"
 CURSOR = re.compile(r"next=(\w+-\d+)")
 # What differs between two runs of the same call.
 VARIES = ((GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
+          (re.compile(r"the last number is #\d+"), "the last number is #…"), (re.compile(r" It ended during this call\."), ""),
+          (re.compile(r"\d+ (path or private value was|paths or private values were) rewritten"), "… rewritten"),
           (re.compile(r"exit code -?\d{2,}"), "exit code …"), (re.compile(r"Load address: [0-9a-f]+"), "Load address: …"), (re.compile(r"\b0x[0-9a-fA-F]+|\(\S*0x\S*\)"), "0x…"))
 
 

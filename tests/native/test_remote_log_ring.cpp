@@ -188,3 +188,20 @@ TEST_CASE("no secret of a message or a stack leaves a page, and none hides its n
 		REQUIRE(text.ends_with("\n\x1e#4 output: after"));
 	}
 }
+
+TEST_CASE("a crash of the main thread is known until that thread goes on") {
+	LogRing ring;
+	LogEntry crash = entry_of("CrashHandlerException: Program crashed with signal 4", LogKind::ENGINE_ERROR);
+	crash.on_main_thread = false;
+	ring.add(crash);
+	CHECK_FALSE(ring.main_crashed());
+	ring.add(entry_of("CrashHandlerException: Program crashed with signal 4", LogKind::OUTPUT));
+	CHECK_FALSE(ring.main_crashed());
+	crash.on_main_thread = true;
+	ring.add(crash);
+	// The rest of the report comes as messages of its own.
+	ring.add(entry_of("Dumping the backtrace."));
+	CHECK(ring.main_crashed());
+	ring.main_goes_on();
+	CHECK_FALSE(ring.main_crashed());
+}

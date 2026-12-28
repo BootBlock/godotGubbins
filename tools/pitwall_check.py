@@ -223,7 +223,7 @@ def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--hang")
     process_id = client.process_id(game)
-    client.output(game, "tick 5 ")
+    client.output(game, "tick 120 ")
     time.sleep(0.5)
     for tool, arguments, wanted in (("session", {"action": "status"}, "not_answering"), ("logs", {}, "script error")):
         began = time.monotonic()
@@ -303,7 +303,7 @@ def check_killed(checks: Checks, options: argparse.Namespace) -> None:
     first = client.start()
     second = client.start("--hang")
     process_ids = [client.process_id(first), client.process_id(second)]
-    client.output(second, "tick 5")
+    client.output(second, "tick 120 ")
     checks.expect(all(runs(process_id) for process_id in process_ids), "two games run", process_ids)
     good, several = client.call("logs")
     checks.expect(not good and several.startswith("several_games") and first in several and second in several,
@@ -313,8 +313,8 @@ def check_killed(checks: Checks, options: argparse.Namespace) -> None:
     checks.expect(ends(process_ids[0]), "a game ends with its server, though a later game had started", first)
     checks.expect(ends(process_ids[1]), "also one that hangs", second)
     with Client(options) as later:
-        good, logs = later.call("logs", game=first, kinds=["output"], match="arguments")
-        checks.expect(good and "process " in logs, "a later server reads its log", logs)
+        good, logs = later.call("logs", game=first, kinds=["output"], match="tick ")
+        checks.expect(good and "output: tick " in logs, "a later server reads its log", logs)
 
 
 def read_png(file: bytes) -> tuple[int, int, list[bytes]]:

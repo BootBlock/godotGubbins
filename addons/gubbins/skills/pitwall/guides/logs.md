@@ -37,6 +37,7 @@ innermost function first. Open that file at that line.
 | `status` says | What it means | What to do |
 |---|---|---|
 | `not_answering` | The main thread is stuck, or loads something | Find the place as below, then `stop` it |
+| `crashed` | The engine still writes the report of a crash | Read `logs` again after a few seconds |
 | `paused` | The game or an agent paused it | `resume` ends an agent's pause. If the game paused itself, look for `get_tree().paused` |
 | `stopped_at_error` | A debugger holds the game at a script error | Read `logs`, then correct the error |
 | `running` | The game runs, but waits for something | [Read the nodes](inspect.md) that should move |

@@ -62,6 +62,7 @@ Finds, starts and controls games.
 |---|---|---|
 | `running`, `paused` | The main thread answers | Every tool |
 | `not_answering` | The main thread gave no answer in 2 seconds: it hangs or loads | `status`, `logs`, and `stop` for a game that this server started |
+| `crashed` | The main thread crashed, and the engine still writes its report. The state is soon `ended` | `status`, `logs`, and `stop` for a game that this server started |
 | `stopped_at_error` | A debugger holds the game at a script error | `status`, `logs`, and `stop` for a game that this server started |
 | `ended` | The game is gone | `logs`, with the game's name |
 

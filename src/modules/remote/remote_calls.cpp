@@ -74,7 +74,7 @@ public:
 
 	Answer not_begun(std::int64_t silent_ms) const override {
 		const bool stopped = has_debugger_ && ring_.ends_with_main_script_error();
-		Answer answer = described(stopped ? "stopped_at_error" : "not_answering");
+		Answer answer = described(ring_.main_crashed() ? "crashed" : stopped ? "stopped_at_error" : "not_answering");
 		answer.fields.emplace_back("silent_ms", silent_ms);
 		return answer;
 	}

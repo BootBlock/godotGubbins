@@ -1,11 +1,11 @@
 ## The small game that the guides of Pitwall look at (addons/gubbins/skills/pitwall). It has two faults on purpose: it looks
 ## for a node by an old name, and one boat has no course. Arguments after --: --stuck stops the main thread for good, and
-## --crash ends the program, both after TICKS_BEFORE_FAULT physics frames.
+## --crash ends the program, both after two seconds, so that a slow computer has told of the start before.
 extends Node2D
 
 signal boat_arrived(boat: Node2D)
 
-const TICKS_BEFORE_FAULT := 5
+const TICKS_BEFORE_FAULT := 120
 
 @export var quay_x := 400.0
 

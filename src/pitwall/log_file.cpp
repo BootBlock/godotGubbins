@@ -17,6 +17,7 @@ namespace {
 using remote::LogEntry;
 using remote::LogKind;
 using remote::path_of;
+using remote::starts_crash;
 
 /// The link prints the game's id as the library loads, so it is near the start of a log.
 constexpr std::size_t HEAD_BYTES = std::size_t{ 256 } << 10;
@@ -83,10 +84,6 @@ bool is_stack(std::string_view line) {
 
 bool is_place(std::string_view line) {
 	return is_indented(line) && line.substr(line.find_first_not_of(' ')).starts_with("at: ");
-}
-
-bool starts_crash(std::string_view line) {
-	return line.starts_with("CrashHandlerException: ") || line.starts_with("handle_crash: ");
 }
 
 void add_line(std::string &text, std::string_view line) {

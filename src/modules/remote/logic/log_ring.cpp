@@ -28,6 +28,10 @@ void shorten(std::string &text, std::size_t most) {
 
 } // namespace
 
+bool starts_crash(std::string_view line) {
+	return line.starts_with("CrashHandlerException: ") || line.starts_with("handle_crash: ");
+}
+
 const char *log_kind_name(LogKind kind) {
 	switch (kind) {
 		case LogKind::OUTPUT:
@@ -94,6 +98,8 @@ void LogRing::add(LogEntry entry) {
 	}
 	if (entry.on_main_thread) {
 		main_ends_with_script_error_ = entry.kind == LogKind::SCRIPT_ERROR;
+		// The rest of the report comes as messages of its own.
+		main_crashed_ = main_crashed_ || (entry.kind == LogKind::ENGINE_ERROR && starts_crash(entry.text));
 	}
 	if (!entries_.empty() && entries_.back().is_same(entry)) {
 		entries_.back().last = last_number_;
@@ -143,9 +149,15 @@ bool LogRing::ends_with_main_script_error() const {
 	return main_ends_with_script_error_;
 }
 
+bool LogRing::main_crashed() const {
+	const std::lock_guard lock(mutex_);
+	return main_crashed_;
+}
+
 void LogRing::main_goes_on() {
 	const std::lock_guard lock(mutex_);
 	main_ends_with_script_error_ = false;
+	main_crashed_ = false;
 }
 
 namespace {

@@ -32,7 +32,7 @@ class Fleeting:
 		return "gone"
 
 
-const TICKS_BEFORE_FAULT := 5
+const TICKS_BEFORE_FAULT := 120
 
 const CROWDS := 100
 const CROWD := 99
