@@ -13,6 +13,9 @@ GUBBINS_PII_DENY (entries separated by newlines or semicolons), or the file name
 GUBBINS_PII_DENY_FILE, or the user's config file (see deny_list_file()). A run with no deny
 list fails, so a missing list can never pass for a clean scan.
 
+A licence notice of another author is never changed, so an e-mail address in one is accepted in one place only: see
+LicenceText. Every other rule holds for that line too.
+
 Exit codes: 0 clean, 1 personal data found, 2 the scan could not run.
 """
 
@@ -39,6 +42,19 @@ DRIVE_PATH = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+(?=[^\s\\/])")
 # Also after a drive mount, as Git Bash, MSYS, Cygwin and WSL write a Windows home folder.
 HOME_PATH = re.compile(r"(?:(?<![A-Za-z0-9])|(?<=/[A-Za-z]))(?:/Users/|/home/)[A-Za-z0-9._-]+")
 MACHINE_NAME = re.compile(r"\b(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}\b|\bWIN-[A-Z0-9]{11}\b")
+
+
+@dataclass(frozen=True)
+class LicenceText:
+    """The licence of a pinned submodule, which one file of the repository repeats word for word. In that file, a line
+    equal to a line of the licence may hold its author's e-mail address."""
+
+    file: str
+    submodule: str
+    licence: str
+
+
+LICENCE_TEXTS = (LicenceText("THIRD-PARTY-NOTICES.md", "extern/yyjson", "LICENSE"),)
 
 
 @dataclass(frozen=True)
@@ -94,11 +110,12 @@ class Scanner:
     def __init__(self, deny_names: list[str]) -> None:
         self._names = [(name, name_pattern(name)) for name in deny_names]
 
-    def scan_text(self, where: str, text: str) -> list[Finding]:
+    def scan_text(self, where: str, text: str, licence_lines: frozenset[str] = frozenset()) -> list[Finding]:
+        """The findings of a text. A line that is one of `licence_lines` may hold an e-mail address, and nothing else."""
         findings: list[Finding] = []
         for number, line in enumerate(text.splitlines(), start=1):
             for match in EMAIL.finditer(line):
-                if not ALLOWED_EMAIL.match(match.group(0)):
+                if not ALLOWED_EMAIL.match(match.group(0)) and line not in licence_lines:
                     findings.append(Finding(where, number, "email address", match.group(0)))
             for match in DRIVE_PATH.finditer(line):
                 findings.append(Finding(where, number, "drive-letter path", line[match.start():match.start() + 12]))
@@ -117,8 +134,31 @@ class Scanner:
         return [Finding(where, 0, "identity", "not the repository's noreply identity")]
 
 
-def git(*args: str, cwd: Path | None = None) -> bytes:
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True).stdout
+def git(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> bytes:
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True).stdout
+
+
+def licence_lines(path: str) -> frozenset[str]:
+    """The lines of the licences that the file `path` repeats, each read from the submodule at its pinned commit. A
+    submodule that is not fetched gives no line, so its author's address is then a finding."""
+    lines: set[str] = set()
+    for text in LICENCE_TEXTS:
+        if text.file != path:
+            continue
+        root = Path(git("rev-parse", "--show-toplevel").decode().strip())
+        entry = git("ls-files", "-s", "--", text.submodule, cwd=root).decode().split()
+        if not entry or entry[0] != "160000":
+            continue
+        # A hook runs with the variables of the outer repository, which would lead git away from the submodule.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        try:
+            licence = git("cat-file", "blob", f"{entry[1]}:{text.licence}", cwd=root / text.submodule, env=env)
+        except (subprocess.CalledProcessError, OSError):
+            print(f"pii_scan: {path} repeats the licence of {text.submodule}, which is not fetched. "
+                  f"Run: git submodule update --init {text.submodule}", file=sys.stderr)
+            continue
+        lines.update(licence.decode("utf-8").splitlines())
+    return frozenset(lines)
 
 
 def decode(blob: bytes) -> str | None:
@@ -136,7 +176,7 @@ def scan_staged(scanner: Scanner) -> list[Finding]:
             continue
         text = decode(git("show", f":{path}"))
         if text is not None:
-            findings += scanner.scan_text(path, text)
+            findings += scanner.scan_text(path, text, licence_lines(path))
     return findings
 
 
@@ -151,7 +191,7 @@ def scan_tree(scanner: Scanner) -> list[Finding]:
             continue
         text = decode((root / path).read_bytes())
         if text is not None:
-            findings += scanner.scan_text(str(PurePosixPath(path)), text)
+            findings += scanner.scan_text(str(PurePosixPath(path)), text, licence_lines(path))
     return findings
 
 

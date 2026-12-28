@@ -98,8 +98,8 @@ class DenyListTests(unittest.TestCase):
         self.assertEqual(pii_scan.parse_deny_entries(f"{NAME};second\n# comment\n\nthird"), [NAME, "second", "third"])
 
 
-class CommandLineTests(unittest.TestCase):
-    """The hooks' and CI's entry points, on a real repository in a temporary folder."""
+class RepositoryTestCase(unittest.TestCase):
+    """A real repository in a temporary folder, which the scan reads through its command line."""
 
     def setUp(self) -> None:
         self.folder = tempfile.TemporaryDirectory()
@@ -126,6 +126,10 @@ class CommandLineTests(unittest.TestCase):
         target = self.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="\n")
+
+
+class CommandLineTests(RepositoryTestCase):
+    """The hooks' and CI's entry points."""
 
     def test_staged_file_with_personal_data_fails(self) -> None:
         self.write("src/a.cpp", "int main() { return 0; }\n")
@@ -168,6 +172,78 @@ class CommandLineTests(unittest.TestCase):
                     {**self.env, "GUBBINS_PII_DENY": " ; "} | {"GUBBINS_PII_DENY_FILE": str(empty_file)}]:
             with self.subTest(deny=env["GUBBINS_PII_DENY"]):
                 self.assertEqual(self.scan("--tree", env=env), 2)
+
+
+class LicenceTextTests(RepositoryTestCase):
+    """The one place where another author's address is accepted: his licence, repeated word for word."""
+
+    FILE, SUBMODULE = pii_scan.LICENCE_TEXTS[0].file, pii_scan.LICENCE_TEXTS[0].submodule
+    LICENCE_LINE = f"Copyright (c) {YEAR} Somebody <{PERSONAL_EMAIL}>"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.module = self.root / self.SUBMODULE
+        self.module.mkdir(parents=True)
+        self.git("init", "-q", "-b", "main", str(self.module))
+        self.commit_licence(self.LICENCE_LINE)
+        self.git("add", self.SUBMODULE)
+
+    def commit_licence(self, line: str) -> None:
+        (self.module / pii_scan.LICENCE_TEXTS[0].licence).write_bytes(f"MIT License\r\n\r\n{line}\r\n".encode())
+        self.git("-C", str(self.module), "add", "-A")
+        self.git("-C", str(self.module), "-c", "user.name=a", "-c", "user.email=a", "commit", "-q", "-m", "Licence")
+
+    def scan_file(self, path: str, text: str) -> set[int]:
+        self.write(path, text)
+        self.git("add", path)
+        found = {self.scan("--staged"), self.scan("--tree")}
+        self.git("rm", "-q", "-f", path)
+        return found
+
+    def test_the_licence_line_passes_and_every_other_address_fails(self) -> None:
+        other = AT.join(["other", "mail.test"])
+        cases = [
+            ("the licence", self.FILE, f"## A\n\n{self.LICENCE_LINE}\n", 0),
+            ("another address beside it", self.FILE, f"{self.LICENCE_LINE}\nAsk {other}\n", 1),
+            ("the same address in another line", self.FILE, f"Ask {PERSONAL_EMAIL}\n", 1),
+            ("more text on the licence line", self.FILE, f"{self.LICENCE_LINE} {other}\n", 1),
+            ("the licence line in another file", "README.md", f"{self.LICENCE_LINE}\n", 1),
+            ("the same file name in a folder", f"docs/{self.FILE}", f"{self.LICENCE_LINE}\n", 1),
+        ]
+        for label, path, text, code in cases:
+            with self.subTest(label):
+                self.assertEqual(self.scan_file(path, text), {code})
+
+    def test_the_other_rules_hold_on_a_licence_line(self) -> None:
+        self.commit_licence(NAMED_COPYRIGHT_LINE)
+        self.git("add", self.SUBMODULE)
+        self.assertEqual(self.scan_file(self.FILE, NAMED_COPYRIGHT_LINE + "\n"), {1})
+
+    def test_only_the_pinned_commit_gives_the_text(self) -> None:
+        newer = f"Ask {PERSONAL_EMAIL}"
+        self.commit_licence(newer)
+        self.assertEqual(self.scan_file(self.FILE, newer + "\n"), {1})
+        self.assertEqual(self.scan_file(self.FILE, self.LICENCE_LINE + "\n"), {0})
+
+    def test_a_submodule_that_is_not_fetched_gives_no_permission(self) -> None:
+        self.module.rename(self.root / "elsewhere")
+        self.module.mkdir()
+        self.assertEqual(self.scan_file(self.FILE, self.LICENCE_LINE + "\n"), {1})
+
+    def test_the_hook_of_a_worktree_reads_the_submodule(self) -> None:
+        self.write(self.FILE, self.LICENCE_LINE + "\n")
+        self.git("add", self.FILE)
+        hook = {**self.env, "GIT_DIR": str(self.root / ".git"), "GIT_INDEX_FILE": str(self.root / ".git" / "index"),
+                "GIT_WORK_TREE": str(self.root)}
+        self.assertEqual(self.scan("--staged", env=hook), 0)
+
+
+class NoticesTests(unittest.TestCase):
+    def test_the_notices_repeat_each_licence_word_for_word(self) -> None:
+        for text in pii_scan.LICENCE_TEXTS:
+            with self.subTest(text.submodule):
+                licence = (TOOLS.parent / text.submodule / text.licence).read_text(encoding="utf-8").strip()
+                self.assertIn(f"```\n{licence}\n```", (TOOLS.parent / text.file).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

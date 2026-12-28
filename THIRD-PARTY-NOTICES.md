@@ -142,7 +142,7 @@ release libraries have no link). Source: https://github.com/ibireme/yyjson
 ```
 MIT License
 
-Copyright (c) 2020 YaoYuan <ibireme at gmail.com>
+Copyright (c) 2020 YaoYuan <ibireme@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
