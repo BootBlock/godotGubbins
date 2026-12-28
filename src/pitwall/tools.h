@@ -65,6 +65,8 @@ private:
 	/// `pause`, `resume` or `step`.
 	ToolAnswer control_time(const std::string &action, const remote::JsonObject &arguments, const Interest &interest);
 
+	ToolAnswer inspect(const remote::JsonObject &arguments, const Interest &interest);
+
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`. A code in the answer says why that stopped.
 	GameReply read_running(GameLink &link, const LogRequest &request, const Interest &interest, Found &found);

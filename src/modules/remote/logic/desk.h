@@ -33,9 +33,11 @@ struct Answer {
 	/// What the program at the other end reads, by its name.
 	std::vector<std::pair<const char *, Value>> fields;
 	/// Raw bytes (a picture).
-	std::string block;
+	std::string block{};
+	/// A text that may be too long for the JSON of a message. It goes as the block, so an answer has only one of the two.
+	std::string long_text{};
 
-	static Answer refusal(const char *code, std::string text) { return { code, std::move(text), {}, {} }; }
+	static Answer refusal(const char *code, std::string text) { return { code, std::move(text), {} }; }
 };
 
 /// One request that needs the main thread. It keeps plain values and nothing of the engine's, because either thread may

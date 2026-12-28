@@ -147,7 +147,7 @@ def ends(process_id: int) -> bool:
 
 def check_play(checks: Checks, client: Client) -> None:
     tools = [tool["name"] for tool in client.ask("tools/list")["result"]["tools"]]
-    checks.expect(tools == ["session", "logs"], "the program offers its tools", tools)
+    checks.expect(tools == ["session", "inspect", "logs"], "the program offers its tools", tools)
     game = client.start("--level=2", "two words")
     checks.expect(game.startswith("pitwall-game-"), "the game has the name of its scene", game)
     good, status = client.call("session", action="status")
@@ -222,6 +222,48 @@ def check_crash(checks: Checks, client: Client) -> None:
     checks.expect(good and "planted crash" in logs and "_plant_script_error" in logs, "a crash is in the logs", logs)
 
 
+def check_inspect(checks: Checks, client: Client) -> None:
+    game = client.start("--crowd")
+    path = "/root/PitwallGame"
+    good, text = client.call("inspect", view="tree")
+    checks.expect(good and "\n  PitwallGame (Node) res://tests/remote/pitwall_game.gd, 101 children\n" in text and "Person0_0 " in text
+                  and len(text) <= 8000, "the tree starts at the root and stays small", text)
+    names: list[str] = []
+    good, page = client.call("inspect", view="tree", depth=32, max_chars=40000)
+    print("inspect:", page.splitlines()[0])
+    while good:
+        names += [line.split()[0] for line in page.splitlines()[1:]]
+        cursor = re.search(r"next=(\w+-\d+)", page.splitlines()[0])
+        if cursor is None:
+            break
+        good, page = client.call("inspect", view="tree", cursor=cursor.group(1), max_chars=40000)
+    crowd = [name for index in range(100) for name in (f"Crowd{index}", *(f"Person{index}_{one}" for one in range(99)))]
+    checks.expect([name for name in names if name.startswith(("Crowd", "Person"))] == crowd, "10,000 nodes come in pages without a loss",
+                  len(names))
+    good, text = client.call("inspect", view="tree", path=f"{path}/Crowd7", depth=1, find="person7_1?")
+    checks.expect(good and [line.split()[0] for line in text.splitlines()[1:]] == [f"{path}/Crowd7/Person7_{one}" for one in range(10, 20)],
+                  "a search finds by name", text)
+    for find, count in (("group:people", 9900), ("class:PitwallGame", 1), ("class:Node3D", 10000)):
+        good, text = client.call("inspect", view="tree", find=find)
+        checks.expect(good and f" {count} node" in text.splitlines()[0], f"a search finds {find}", text.splitlines()[0])
+
+    good, text = client.call("inspect", view="node", path="PitwallGame")
+    for part in (f"{path} (Node), 101 children", "Script: res://tests/remote/pitwall_game.gd (PitwallGame)",
+                 "Scene: res://tests/remote/pitwall_game.tscn", "api_key = <secret>", "(1000 characters)",
+                 "(1000000 values)", '"password": <secret>', '"home": (1.0, 2.0)', f'"self": <Node {path}>', "[1, [2, [... 2 values]]]",
+                 f"scored -> <Node {path}>::_on_scored"):
+        checks.expect(good and part in text, f"a node shows {part}", text)
+    checks.expect("swordfish" not in text and "process_mode" not in text, "and no secret and no default", text)
+    good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Person7_3", properties=["position:x", "visible", "nothing"])
+    checks.expect(good and "position:x = 0.0" in text and "visible = true" in text and "nothing: the node has no such property" in text,
+                  "a node gives the properties that are asked", text)
+    good, text = client.call("inspect", view="node", path=f"{path}/Crowd7/Nobody")
+    checks.expect(not good and text.startswith("not_found") and f"{path}/Crowd7, with the children Person7_0" in text,
+                  "a wrong path names what is near", text)
+    good, text = client.call("session", action="stop")
+    checks.expect(good, "the game ends", text)
+
+
 def check_killed(checks: Checks, options: argparse.Namespace) -> None:
     client = Client(options)
     first = client.start()
@@ -241,7 +283,7 @@ def check_killed(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect(good and "process " in logs, "a later server reads its log", logs)
 
 
-ONE_ENGINE = {"play": check_play, "hang": check_hang, "crash": check_crash}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "hang": check_hang, "crash": check_crash}
 PARTS = (*ONE_ENGINE, "killed")
 
 

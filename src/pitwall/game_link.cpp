@@ -104,6 +104,7 @@ GameReply GameLink::receive(std::int64_t timeout_ms, const Interest *interest) {
 			continue;
 		}
 		reply.text = std::string(root.text("text").value_or(""));
+		reply.block = std::string(reader_.block());
 		reply.redacted = root.number("redacted").value_or(0);
 		reply.other_action = std::string(root.text("other_action").value_or(""));
 		reply.other_action_ms = root.number("other_action_ms").value_or(0);

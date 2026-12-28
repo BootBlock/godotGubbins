@@ -75,6 +75,7 @@ add_executable(
     test_remote_json.cpp
     test_remote_log_ring.cpp
     test_remote_message.cpp
+    test_remote_node_text.cpp
     test_remote_pause_hold.cpp
     test_remote_session_file.cpp
     test_remote_socket.cpp

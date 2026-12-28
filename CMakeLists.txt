@@ -254,6 +254,8 @@ add_library(
     src/modules/remote/logic/log_ring.h
     src/modules/remote/logic/message.cpp
     src/modules/remote/logic/message.h
+    src/modules/remote/logic/node_text.cpp
+    src/modules/remote/logic/node_text.h
     src/modules/remote/logic/path_text.h
     src/modules/remote/logic/pause_hold.cpp
     src/modules/remote/logic/pause_hold.h
@@ -723,6 +725,8 @@ gubbins_module(
     SOURCES
         src/modules/remote/gubbins_remote.cpp
         src/modules/remote/gubbins_remote.h
+        src/modules/remote/inspect_calls.cpp
+        src/modules/remote/inspect_calls.h
         src/modules/remote/log_keeper.cpp
         src/modules/remote/log_keeper.h
         src/modules/remote/remote_calls.cpp
@@ -732,6 +736,8 @@ gubbins_module(
         src/modules/remote/remote_module.cpp
         src/modules/remote/time_control.cpp
         src/modules/remote/time_control.h
+        src/modules/remote/value_text.cpp
+        src/modules/remote/value_text.h
 )
 gubbins_module(
     xr

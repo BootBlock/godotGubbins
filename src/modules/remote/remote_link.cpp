@@ -20,6 +20,7 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/inspect_calls.h"
 #include "modules/remote/log_keeper.h"
 #include "modules/remote/logic/token.h"
 #include "modules/remote/platform/system.h"
@@ -177,6 +178,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	options.greeting.text = "This is the game " + session_.id + ".";
 	options.greeting.fields = { { "game", session_.id }, { "version", session_.version } };
 	options.calls = base_calls(log.ring());
+	add_inspect_calls(options.calls);
 	options.redactor = redactor;
 	options.starter = session_.starter;
 	options.ask_end = [] { callable_mp_static(&quit_game).call_deferred(); };

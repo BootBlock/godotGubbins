@@ -290,6 +290,10 @@ private:
 			text = std::move(redaction.text);
 		};
 		clean(answer.text);
+		if (!answer.long_text.empty()) {
+			clean(answer.long_text);
+			answer.block = std::move(answer.long_text);
+		}
 		JsonDraft draft;
 		yyjson_mut_val *root = start_object(draft);
 		yyjson_mut_obj_add_int(draft.get(), root, "id", number);

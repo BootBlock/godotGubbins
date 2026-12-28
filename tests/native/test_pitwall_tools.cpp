@@ -87,6 +87,27 @@ struct FakeGame {
 									 ++steps;
 									 return std::make_unique<Endless>();
 								 } });
+		// Its text is too long for the JSON of a message.
+		options.calls.push_back({ "tree", [this](const JsonObject &arguments) {
+									 asked_depth = arguments.number("depth").value_or(-1);
+									 Answer answer;
+									 answer.fields = { { "nodes", std::int64_t{ 40'000 } }, { "looked_at", std::int64_t{ 50'000 } }, { "frames", std::int64_t{ 3 } }, { "is_cut", !arguments.text("find").has_value() } };
+									 for (int node = 0; node < 40'000; ++node) {
+										 answer.long_text += (node == 0 ? "" : "\n") + ("Node" + std::to_string(node)) + " (Node3D) of marigold";
+									 }
+									 return answer;
+								 },
+				nullptr });
+		options.calls.push_back({ "node", [](const JsonObject &arguments) {
+									 Answer answer;
+									 answer.long_text = std::string(arguments.text("path").value_or("none"));
+									 for (const std::string_view name : arguments.texts("properties")) {
+										 answer.long_text += "|" + std::string(name);
+									 }
+									 return answer;
+								 },
+				nullptr });
+		options.redactor = gubbins::logic::Redactor({ {}, {}, { "marigold" }, {} });
 		options.ask_main = [] {};
 		options.begin_ms = 10 * HUNG_MS;
 		desk = std::make_unique<Desk>(std::move(options));
@@ -106,6 +127,7 @@ struct FakeGame {
 	std::atomic<int> log_calls{ 0 };
 	std::atomic<int> stops{ 0 };
 	std::atomic<int> steps{ 0 };
+	std::atomic<std::int64_t> asked_depth{ 0 };
 	std::unique_ptr<Desk> desk;
 };
 
@@ -135,6 +157,41 @@ TEST_CASE("status describes each game of the project on a line") {
 	CHECK(has(only, "main-0002"));
 	CHECK_FALSE(has(only, "main-0001"));
 	CHECK(run(tools, "session", R"({"action":"status","game":"none-1"})").text.starts_with("no_game: "));
+}
+
+TEST_CASE("a tree that is longer than a message comes in pages without a loss, and without what is private") {
+	const World world;
+	Tools tools(world.options());
+	const FakeGame game(world, "main-0001");
+	std::string page = run(tools, "inspect", R"({"view":"tree","max_chars":40000})").text;
+	CHECK(game.asked_depth == 3);
+	CHECK(page.starts_with("main-0001: running, frame 812. 40000 nodes, to depth 3, read over 3 frames. The rest is left out. Give a `path` or `find`. 40000 paths or private values were rewritten. Lines 1-"));
+	int next = 0;
+	for (;;) {
+		CHECK(page.size() <= 40'000);
+		const std::size_t cursor = page.find("next=");
+		for (std::size_t line = page.find('\n'); line != std::string::npos; line = page.find('\n', line + 1)) {
+			REQUIRE(page.substr(line + 1).starts_with("Node" + std::to_string(next) + " (Node3D) of <user>"));
+			++next;
+		}
+		if (cursor == std::string::npos) {
+			break;
+		}
+		const std::string name = page.substr(cursor + 5, page.find('.', cursor) - cursor - 5);
+		page = run(tools, "inspect", R"({"view":"tree","max_chars":40000,"cursor":")" + name + "\"}").text;
+	}
+	CHECK(next == 40'000);
+	CHECK(has(run(tools, "inspect", R"({"view":"tree","find":"class:Node3D"})").text, " 40000 nodes of 50000 found, "));
+	CHECK(game.asked_depth == -1);
+}
+
+TEST_CASE("a node is read by its path, with the properties that the call names") {
+	const World world;
+	Tools tools(world.options());
+	const FakeGame game(world, "main-0001");
+	CHECK(run(tools, "inspect", R"({"view":"node"})").text.starts_with("bad_value: "));
+	CHECK(run(tools, "inspect", R"({"view":"node","path":"Main/\"A","properties":["position:x","speed"]})").text ==
+			"main-0001: running, frame 812.\nMain/\"A|position:x|speed");
 }
 
 TEST_CASE("logs gives every entry once, though the game sends them in parts") {

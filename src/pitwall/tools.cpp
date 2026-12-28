@@ -26,6 +26,8 @@ constexpr std::int64_t MOST_WAIT_MS = 50'000;
 constexpr std::int64_t LOG_LOOK_MS = 200;
 /// How often a game that quits is looked at.
 constexpr std::int64_t QUIT_LOOK_MS = 20;
+/// How deep a tree is listed where the call does not say.
+constexpr std::int64_t DEFAULT_DEPTH = 3;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
 
@@ -80,7 +82,10 @@ Tools::Tools(Options options) :
 		names_(machine_redaction_inputs()) {}
 
 ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, const Interest &interest) {
-	return name == "logs" ? logs(arguments, interest) : session(arguments, interest);
+	if (name == "logs") {
+		return logs(arguments, interest);
+	}
+	return name == "inspect" ? inspect(arguments, interest) : session(arguments, interest);
 }
 
 ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest) {
@@ -322,6 +327,57 @@ ToolAnswer Tools::control_time(const std::string &action, const JsonObject &argu
 		reply.head += " No agent had paused it, so nothing changed.";
 	}
 	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
+}
+
+ToolAnswer Tools::inspect(const JsonObject &arguments, const Interest &interest) {
+	const auto most_characters = static_cast<std::size_t>(arguments.number("max_chars").value_or(Pages::DEFAULT_CHARACTERS));
+	if (const auto cursor = arguments.text("cursor")) {
+		return pages_.next(*cursor, most_characters);
+	}
+	const bool is_tree = arguments.text("view") == "tree";
+	const std::string path(arguments.text("path").value_or(""));
+	if (!is_tree && path.empty()) {
+		return refusal(remote::code::BAD_VALUE, "`view` node needs a `path`. Use `view` tree to find one.");
+	}
+	const std::string find(arguments.text("find").value_or(""));
+	const std::int64_t depth = arguments.number("depth").value_or(DEFAULT_DEPTH);
+	remote::JsonDraft draft;
+	yyjson_mut_val *asked = remote::start_object(draft);
+	if (!path.empty()) {
+		remote::add_text(draft, asked, "path", path);
+	}
+	if (!find.empty()) {
+		remote::add_text(draft, asked, "find", find);
+	} else if (is_tree) {
+		yyjson_mut_obj_add_int(draft.get(), asked, "depth", depth);
+	}
+	yyjson_mut_val *properties = yyjson_mut_obj_add_arr(draft.get(), asked, "properties");
+	for (const std::string_view name : arguments.texts("properties")) {
+		yyjson_mut_arr_add_strn(draft.get(), properties, name.data(), name.size());
+	}
+	ToolAnswer problem;
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	if (!game.has_value()) {
+		return problem;
+	}
+	GameReply done = game->link->ask(is_tree ? "tree" : "node", remote::written(draft), MOST_WAIT_MS, &interest);
+	if (!done.is_good()) {
+		return refusal_of(done);
+	}
+	Reply reply{ head_of(game->session, game->link->ask("status")), std::move(done.block) };
+	if (is_tree) {
+		const JsonObject fields = done.fields();
+		const std::int64_t nodes = fields.number("nodes").value_or(0);
+		const std::int64_t looked_at = fields.number("looked_at").value_or(0);
+		const std::int64_t frames = fields.number("frames").value_or(1);
+		reply.head += " " + count_text(nodes, "node", "nodes") + (find.empty() ? ", to depth " + std::to_string(depth) : " of " + std::to_string(looked_at) + " found") +
+				(frames > 1 ? ", read over " + std::to_string(frames) + " frames" : std::string()) + ".";
+		if (fields.flag("is_cut").value_or(false)) {
+			reply.head += " The rest is left out. Give a `path` or `find`.";
+		}
+	}
+	reply.head += redacted_note(done.redacted);
+	return pages_.first(std::move(reply), most_characters);
 }
 
 ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {

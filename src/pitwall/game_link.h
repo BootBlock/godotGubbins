@@ -19,6 +19,8 @@ struct GameReply {
 	std::string code;
 	/// The answer, or the reason with the next step.
 	std::string text;
+	/// The bytes of a picture, or a text that is too long for `text`.
+	std::string block;
 	std::int64_t redacted = 0;
 	/// What another client did to the game in the last minute, or empty, and how long ago.
 	std::string other_action;
