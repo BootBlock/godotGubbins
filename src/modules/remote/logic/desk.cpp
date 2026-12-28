@@ -289,8 +289,8 @@ private:
 	/// The only way out: each text of the game passes the redactor here.
 	void reply(ConnectionId id, std::int64_t number, Answer answer, std::int64_t main_usec = 0) {
 		std::size_t redacted = 0;
-		const auto clean = [&](std::string &text) {
-			logic::Redaction redaction = desk_.options_.redactor.redact(text);
+		const auto clean = [&](std::string &text, std::size_t unsure_bytes = 0) {
+			logic::Redaction redaction = desk_.options_.redactor.redact(text, unsure_bytes);
 			redacted += std::accumulate(redaction.counts.begin(), redaction.counts.end(), std::size_t{ 0 });
 			text = std::move(redaction.text);
 		};

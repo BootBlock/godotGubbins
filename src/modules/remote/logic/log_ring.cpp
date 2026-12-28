@@ -11,18 +11,19 @@ std::size_t size_of(const LogEntry &entry) {
 	return sizeof(LogEntry) + entry.text.size() + entry.stack.size();
 }
 
-/// Cuts `text` to `most` bytes, never inside a character.
-void cut(std::string &text, std::size_t most) {
+/// What is read past the cut, so that a private value which begins before it is known.
+constexpr std::size_t READ_PAST_CUT = 1'024;
+
+/// Takes the end from `text` where it has more than `most` bytes, never inside a character.
+void shorten(std::string &text, std::size_t most) {
 	if (text.size() <= most) {
 		return;
 	}
-	const std::size_t whole = text.size();
 	std::size_t end = most;
 	while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
 		--end;
 	}
 	text.resize(end);
-	text += "... (cut, " + std::to_string(whole) + " bytes in all)";
 }
 
 } // namespace
@@ -62,9 +63,23 @@ std::optional<LogFilter> log_filter(const std::vector<std::string_view> &words) 
 	return filter;
 }
 
+void LogRing::cut(std::string &text) const {
+	const std::size_t whole = text.size();
+	if (whole <= MOST_TEXT) {
+		return;
+	}
+	if (clean_) {
+		shorten(text, MOST_TEXT + READ_PAST_CUT);
+		text = clean_(text, text.size() - std::min(text.size(), MOST_TEXT));
+	}
+	// The marks of private values may be longer than the values.
+	shorten(text, MOST_TEXT);
+	text += "... (cut, " + std::to_string(whole) + " bytes in all)";
+}
+
 void LogRing::add(LogEntry entry) {
-	cut(entry.text, MOST_TEXT);
-	cut(entry.stack, MOST_TEXT);
+	cut(entry.text);
+	cut(entry.stack);
 	const std::lock_guard lock(mutex_);
 	entry.first = entry.last = ++last_number_;
 	if (entry.kind == LogKind::WARNING) {

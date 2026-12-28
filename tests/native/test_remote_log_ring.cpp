@@ -4,7 +4,9 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <string_view>
 
+#include "core/logic/redactor.h"
 #include "modules/remote/logic/log_ring.h"
 
 using namespace gubbins::remote;
@@ -101,6 +103,22 @@ TEST_CASE("a long text is cut between two characters, and says so") {
 	CHECK((end - 2) % 3 == 0);
 	CHECK(end > LogRing::MOST_TEXT - 3);
 	CHECK(kept.substr(end) == "... (cut, " + std::to_string(text.size()) + " bytes in all)");
+}
+
+TEST_CASE("a private value at the cut of a long text is taken out whole") {
+	LogRing ring;
+	const gubbins::logic::Redactor redactor({ {}, {}, { "marigold" }, {} });
+	ring.clean_before_cut([&redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes).text; });
+	const std::string key = "0123456789abcdef0123456789abcdef";
+	// From just before the cut to a whole one after it.
+	for (std::size_t before = 0; before <= key.size() + 1; ++before) {
+		ring.add(entry_of(std::string(LogRing::MOST_TEXT - before - 1, '.') + " " + key + std::string(4'000, '.')));
+		const std::string kept = ring.read(static_cast<std::int64_t>(before), LogRing::MOST_BYTES, EVERYTHING).entries.back().text;
+		const std::size_t end = kept.find("... (cut, ");
+		REQUIRE(end != std::string::npos);
+		CHECK_MESSAGE(kept.substr(0, end).find('0') == std::string::npos, before);
+		CHECK(kept.size() < LogRing::MOST_TEXT + 60);
+	}
 }
 
 TEST_CASE("problems are read without the output between them, and its numbers are not asked again") {

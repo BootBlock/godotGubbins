@@ -168,6 +168,30 @@ TEST_CASE("token-like strings go; identifiers, res:// paths and documentation li
 	CHECK(rules.redact(kept).text == kept);
 }
 
+TEST_CASE("a secret goes whole where its name or its value is in quotes") {
+	const Redactor rules = redactor();
+	const auto text = [&rules](const std::string &given) { return rules.redact(given).text; };
+	const std::string mark = text("password=swordfish").substr(9);
+	CHECK(text(R"({"password":"swordfish","level":2})") == R"({"password":")" + mark + R"(","level":2})");
+	CHECK(text(R"({\"api_key\": \"sword \\\"fish\",\"level\":2})") == R"({\"api_key\": \")" + mark + R"(\",\"level\":2})");
+	CHECK(text("'token' = 'two words' here") == "'token' = '" + mark + "' here");
+	CHECK(text("password: \"two words\nnext line") == "password: \"" + mark + "\nnext line");
+	CHECK(text("the \"password\" is wrong") == "the \"password\" is wrong");
+	const Redaction again = rules.redact(text(R"({"password":"swordfish"})"));
+	CHECK(total(again) == 0);
+	CHECK(contains(again.text, mark));
+}
+
+TEST_CASE("nothing that begins in the unsure end of a cut text is left") {
+	const Redactor rules = redactor();
+	const std::string sure = "0123456789 ";
+	CHECK(rules.redact(sure + "built by " + USER, 9 + USER.size()).text == sure);
+	// What begins before that end is known by what the end has of it.
+	CHECK(rules.redact(sure + USER, 2).text == sure + rules.redact(USER).text);
+	CHECK(rules.redact("ab\xC3\xA9", 1).text == "ab");
+	CHECK(rules.redact("abc", 9).text.empty());
+}
+
 TEST_CASE("a corpus of every kind keeps nothing personal and every project path") {
 	const Redactor rules = redactor();
 	const std::vector<std::string> personal{ USER, HOST_LABEL, EMAIL, "mail.example", IPV4, IPV6, HEX_TOKEN,

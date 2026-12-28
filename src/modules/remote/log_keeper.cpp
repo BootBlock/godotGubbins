@@ -45,7 +45,8 @@ LogKeeper &LogKeeper::shared() {
 	return keeper;
 }
 
-void LogKeeper::start() {
+void LogKeeper::start(LogRing::Clean clean) {
+	ring_.clean_before_cut(std::move(clean));
 	main_thread_ = std::this_thread::get_id();
 	LogListener::add(*this);
 }

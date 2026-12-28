@@ -51,7 +51,9 @@ TEST_CASE("a string of the game passes the redactor before it is cut and escaped
 	inputs.user_names = { "marigold", "Mary Smith" };
 	const logic::Redactor redactor(inputs);
 	const auto finished = [&redactor](const std::string &text, bool is_cut = false) {
-		return finish_strings("a = " + marked_string(text, is_cut) + ", b = " + marked_string("two"), [&redactor](std::string &part) { part = redactor.redact(part).text; });
+		return finish_strings("a = " + marked_string(text, is_cut) + ", b = " + marked_string("two"), [&redactor](std::string &part, std::size_t unsure_bytes) {
+			part = redactor.redact(part, unsure_bytes).text;
+		});
 	};
 	CHECK(finished("one") == "a = \"one\", b = \"two\"");
 	CHECK(finished("tab\tquote\" back\\ bell\x07 end\x0E") == "a = \"tab\\tquote\\\" back\\\\ bell\\x07 end\\x0e\", b = \"two\"");
@@ -71,12 +73,23 @@ TEST_CASE("a string of the game passes the redactor before it is cut and escaped
 	}
 	CHECK(finished(std::string(SHOWN_CHARACTERS - 10, '.') + "Mary Smith " + std::string(389, 'x'), true).find("Mary") == std::string::npos);
 	CHECK(finished(std::string(SHOWN_CHARACTERS - 21, '.') + " " + key + std::string(388, '.'), true).find("0123456789") == std::string::npos);
+	// A name inside the address is known at the cut, and the address no longer is.
+	const std::string near = "~/" + std::string(773, 'p') + " jane.doe@marigold-studio";
+	REQUIRE(near.size() == READ_CHARACTERS);
+	CHECK(finished(near, true) == "a = \"<outside project>\"..., b = \"two\"");
+	CHECK(finished(std::string(300, '.') + " " + near.substr(0, 470) + " joe-marigold-lap", true).find("joe") == std::string::npos);
+	// The dot that makes it a home of the root user comes after the cut.
+	std::string folders = "/root/";
+	while (folders.size() < READ_CHARACTERS) {
+		folders += "abc/";
+	}
+	CHECK(finished(folders.substr(0, READ_CHARACTERS), true) == "a = \"<outside project>\"..., b = \"two\"");
 	// A cut string without a private value shows as much as another one, also with long words.
 	const std::string words = "Error > " + std::string(396, 'x') + " " + std::string(395, 'y');
 	CHECK(finished(words, true).starts_with("a = \"" + words.substr(0, SHOWN_CHARACTERS) + "\"..."));
 	CHECK(finished(std::string(READ_CHARACTERS, 'x'), true).starts_with("a = \"" + std::string(SHOWN_CHARACTERS, 'x') + "\"..."));
 	// A name with any control character hides nothing after it.
-	CHECK(finish_strings("odd\x0E name\nnext", [](std::string &) {}) == "odd\x0E name\nnext");
+	CHECK(finish_strings("odd\x0E name\nnext", [](std::string &, std::size_t) {}) == "odd\x0E name\nnext");
 	// Characters of two bytes stay whole.
 	std::string accents;
 	for (std::size_t index = 0; index <= SHOWN_CHARACTERS; ++index) {

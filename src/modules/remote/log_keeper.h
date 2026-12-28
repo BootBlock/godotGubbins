@@ -15,8 +15,8 @@ public:
 	/// The one keeper, which lives until the library unloads, as each reader of the listener must.
 	static LogKeeper &shared();
 
-	/// The main thread's: from now on it knows that thread.
-	void start();
+	/// The main thread's: from now on it knows that thread. `clean` is for a text that is cut.
+	void start(LogRing::Clean clean);
 	void stop();
 
 	const LogRing &ring() const { return ring_; }

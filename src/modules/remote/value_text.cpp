@@ -117,7 +117,7 @@ private:
 			write(key, level + 1);
 			text_ += ": ";
 			const godot::Variant::Type type = key.get_type();
-			if ((type == godot::Variant::STRING || type == godot::Variant::STRING_NAME) && is_secret_name(utf8_of(key))) {
+			if ((type == godot::Variant::STRING || type == godot::Variant::STRING_NAME || type == godot::Variant::NODE_PATH) && is_secret_name(utf8_of(godot::String(key)))) {
 				text_ += "<secret>";
 			} else {
 				write(values.get_keyed(key, is_valid), level + 1);

@@ -41,9 +41,9 @@ inline constexpr std::size_t READ_CHARACTERS = 2 * SHOWN_CHARACTERS;
 /// A string of the game inside a longer text, as it is. The redactor must see it before it is cut and before its line
 /// breaks become letters, so `finish_strings` does both later. `is_cut` says that the string goes on after `text`.
 std::string marked_string(std::string_view text, bool is_cut = false);
-/// Calls `clean` for each marked string of `text`, then cuts it, escapes it and puts it in quotes. The end of a string that
-/// is cut already is never shown, because `clean` may not know a private value that is cut.
-std::string finish_strings(std::string_view text, const std::function<void(std::string &)> &clean);
+/// Calls `clean` for each marked string of `text`, then cuts it, escapes it and puts it in quotes. For a string that is cut
+/// already, `clean` gets the length of the end that it must leave out (`Redactor::redact`): the cut may be in a private value.
+std::string finish_strings(std::string_view text, const std::function<void(std::string &, std::size_t)> &clean);
 
 /// The nodes that a walk found, as plain values. Many nodes share few classes and scripts, so each of those is kept once.
 class NodeLines {

@@ -67,9 +67,9 @@ struct Redaction {
 ///   hold a dot, so `/root/Main/Player` is kept as the node path it is.
 /// - **Email addresses**: a local part of letters, digits and `._%+-`, an `@` and a domain of two labels or more, the
 ///   last of two letters or more.
-/// - **Secrets by name**: a value after `password`, `passwd`, `pwd`, `secret`, `secret_key`, `token`, `api_key` (or
+/// - **Secrets by name**: a value (in quotes, all of it to the closing one) after `password`, `passwd`, `pwd`, `secret`, `secret_key`, `token`, `api_key` (or
 ///   `apikey`, `api-key`), `access_key`, `access_token`, `auth_token`, `private_key` or `client_secret`, then `:` or
-///   `=`.
+///   `=`. The name may be in quotes too, as in JSON.
 /// - **IP addresses**: four numbers of 0 to 255 joined by dots; or groups of one to four hexadecimal digits joined by
 ///   colons, with a `::`, six groups or more, or three or more with a letter among them (so a time, `12:30:45`, is
 ///   left).
@@ -92,8 +92,9 @@ public:
 	Redactor() = default;
 	explicit Redactor(const RedactionInputs &inputs);
 
-	/// The redaction of `text`.
-	Redaction redact(std::string_view text) const;
+	/// The redaction of `text`. A reader of a text that was cut gives `unsure_bytes`: how much of its end is only there so
+	/// that a private value which begins before it is known. Nothing that begins in that end is in the answer.
+	Redaction redact(std::string_view text, std::size_t unsure_bytes = 0) const;
 
 private:
 	struct Root {
@@ -115,7 +116,7 @@ private:
 	/// and any case for a Windows folder), or 0 when it does not. The folder must end there: at a slash, or where the
 	/// path does.
 	static std::size_t root_end(std::string_view text, std::size_t at, const Root &root);
-	std::size_t match_path(std::string_view text, std::size_t at, Redaction &out) const;
+	std::size_t match_path(std::string_view text, std::size_t at, bool is_cut, Redaction &out) const;
 	std::size_t match_name(std::string_view text, std::size_t at, Redaction &out) const;
 
 	/// Longest first, so a folder inside another wins.

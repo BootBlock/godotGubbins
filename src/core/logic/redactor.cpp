@@ -233,6 +233,31 @@ std::size_t match_email(std::string_view text, std::size_t at, Redaction &out) {
 	return end - at;
 }
 
+/// The place after a quote at `at`, which may be escaped (JSON inside a string of JSON), or `at` where none is.
+std::size_t after_quote(std::string_view text, std::size_t at) {
+	std::size_t index = at;
+	while (at_or_nul(text, index) == '\\') {
+		++index;
+	}
+	const char quote = at_or_nul(text, index);
+	return quote == '"' || quote == '\'' ? index + 1 : at;
+}
+
+/// Where the value from `at` ends that `quote` opened: at the same quote with as many backslashes, or else with its line.
+std::size_t quoted_end(std::string_view text, std::size_t at, std::string_view quote) {
+	const std::size_t line = std::min(text.find('\n', at), text.size());
+	for (std::size_t end = text.find(quote.back(), at); end < line; end = text.find(quote.back(), end + 1)) {
+		std::size_t begins = end;
+		while (begins > at && text[begins - 1] == '\\') {
+			--begins;
+		}
+		if (end - begins < quote.size()) {
+			return begins;
+		}
+	}
+	return line;
+}
+
 std::size_t match_secret(std::string_view text, std::size_t at, Redaction &out) {
 	for (const std::string_view key : SECRET_KEYS) {
 		if (!folded_at(text, at, key)) {
@@ -242,7 +267,7 @@ std::size_t match_secret(std::string_view text, std::size_t at, Redaction &out) 
 		if (is_alnum(after) || after == '_' || after == '-') {
 			continue;
 		}
-		std::size_t index = at + key.size();
+		std::size_t index = after_quote(text, at + key.size());
 		while (at_or_nul(text, index) == ' ' || at_or_nul(text, index) == '\t') {
 			++index;
 		}
@@ -253,16 +278,17 @@ std::size_t match_secret(std::string_view text, std::size_t at, Redaction &out) 
 		while (at_or_nul(text, index) == ' ' || at_or_nul(text, index) == '\t') {
 			++index;
 		}
-		const char quote = at_or_nul(text, index);
-		if (quote == '"' || quote == '\'') {
-			++index;
+		const std::size_t value = after_quote(text, index);
+		if (value > index) {
+			index = quoted_end(text, value, text.substr(index, value - index));
+		} else {
+			while (index < text.size() && !is_space(text[index]) &&
+					std::string_view("\"'`,;<>").find(text[index]) == std::string_view::npos) {
+				++index;
+			}
 		}
-		const std::size_t value = index;
-		while (index < text.size() && !is_space(text[index]) &&
-				std::string_view("\"'`,;<>").find(text[index]) == std::string_view::npos) {
-			++index;
-		}
-		if (index == value) {
+		// A text may pass twice, and its marks are no values.
+		if (index == value || text.substr(value).starts_with(TOKEN_MARK)) {
 			return 0;
 		}
 		out.text += text.substr(at, value - at);
@@ -509,7 +535,7 @@ std::size_t Redactor::root_end(std::string_view text, std::size_t at, const Root
 	return is_separator(next) || ends_path(next) || closes(next) ? index : 0;
 }
 
-std::size_t Redactor::match_path(std::string_view text, std::size_t at, Redaction &out) const {
+std::size_t Redactor::match_path(std::string_view text, std::size_t at, bool is_cut, Redaction &out) const {
 	enum class Start : std::uint8_t {
 		NONE,
 		DRIVE,
@@ -570,7 +596,9 @@ std::size_t Redactor::match_path(std::string_view text, std::size_t at, Redactio
 		// Godot's node paths start with /root, and a node's name never holds a dot: the root user's home does.
 		if (path.starts_with("/root/")) {
 			const std::string_view node_part = std::string_view(path).substr(0, path.find(':'));
-			if (node_part.find('.') == std::string_view::npos) {
+			// The dot of a path that goes on after the cut may be there.
+			const bool may_go_on = is_cut && end == text.size();
+			if (node_part.find('.') == std::string_view::npos && !may_go_on) {
 				return 0;
 			}
 		}
@@ -589,15 +617,21 @@ std::size_t Redactor::match_name(std::string_view text, std::size_t at, Redactio
 	return 0;
 }
 
-Redaction Redactor::redact(std::string_view text) const {
+Redaction Redactor::redact(std::string_view text, std::size_t unsure_bytes) const {
 	Redaction out;
-	out.text.reserve(text.size());
+	const bool is_cut = unsure_bytes > 0;
+	std::size_t sure = text.size() - std::min(text.size(), unsure_bytes);
+	// Never inside a character of several bytes.
+	while (is_cut && sure > 0 && sure < text.size() && (static_cast<unsigned char>(text[sure]) & 0xC0) == 0x80) {
+		--sure;
+	}
+	out.text.reserve(sure);
 	std::size_t at = 0;
-	while (at < text.size()) {
+	while (at < sure) {
 		// Every rule starts where a word does, so a place inside a word is copied at once.
 		std::size_t used = 0;
 		if (!is_wordy(before(text, at))) {
-			used = match_path(text, at, out);
+			used = match_path(text, at, is_cut, out);
 			if (used == 0) {
 				used = match_email(text, at, out);
 			}

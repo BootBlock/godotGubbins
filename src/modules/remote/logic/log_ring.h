@@ -3,10 +3,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace gubbins::remote {
@@ -73,6 +75,12 @@ public:
 	/// The most of one text or one stack. The rest is cut, and the text says so.
 	static constexpr std::size_t MOST_TEXT = std::size_t{ 16 } << 10;
 
+	/// Takes what is private out of a text, and leaves its last bytes out, as many as the second value says.
+	using Clean = std::function<std::string(std::string_view, std::size_t)>;
+	/// What a text passes before it is cut, because nobody knows a private value of which the cut left only a part. Give it
+	/// before the first message.
+	void clean_before_cut(Clean clean) { clean_ = std::move(clean); }
+
 	/// Keeps a message, with the next number. `first` and `last` need no value.
 	void add(LogEntry entry);
 
@@ -94,6 +102,9 @@ public:
 	void main_goes_on();
 
 private:
+	void cut(std::string &text) const;
+
+	Clean clean_;
 	mutable std::mutex mutex_;
 	std::deque<LogEntry> entries_;
 	std::size_t bytes_ = 0;

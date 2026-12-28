@@ -84,7 +84,7 @@ private:
 	std::string described(const remote::Session &session, const GameReply &state) const;
 
 	/// Rewrites what is personal in a text that this program read itself, as the game does with its own.
-	logic::Redaction redacted(const remote::Session &session, std::string_view text) const;
+	logic::Redaction redacted(const remote::Session &session, std::string_view text, std::size_t unsure_bytes = 0) const;
 
 	GameFinder finder_;
 	std::string client_;

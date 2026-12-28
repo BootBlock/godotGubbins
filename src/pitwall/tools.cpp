@@ -493,6 +493,7 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 		return refusal(remote::code::NOT_FOUND, session.id + " ended, and no log file of it is left.");
 	}
 	remote::LogRing ring;
+	ring.clean_before_cut([this, &session](std::string_view text, std::size_t unsure_bytes) { return redacted(session, text, unsure_bytes).text; });
 	const remote::LogFilter filter = remote::log_filter(request.kinds).value_or(remote::LogFilter());
 	read_log(log->text, filter, ring);
 	const remote::LogPage page = ring.read(0, remote::LogRing::MOST_BYTES, remote::LogFilter{ true, true, true });
@@ -519,11 +520,11 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 	return pages_.first(std::move(reply), request.most_characters);
 }
 
-logic::Redaction Tools::redacted(const Session &session, std::string_view text) const {
+logic::Redaction Tools::redacted(const Session &session, std::string_view text, std::size_t unsure_bytes) const {
 	logic::RedactionInputs inputs = names_;
 	inputs.project_dir = session.project;
 	inputs.user_dir = session.user_folder;
-	return logic::Redactor(inputs).redact(text);
+	return logic::Redactor(inputs).redact(text, unsure_bytes);
 }
 
 } // namespace gubbins::pitwall

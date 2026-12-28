@@ -20,7 +20,8 @@ constexpr char STRING_BEGINS = '\xFF';
 constexpr char CUT_STRING_BEGINS = '\xFE';
 constexpr char STRING_ENDS = '\xFD';
 constexpr std::string_view BEGINNINGS = "\xFF\xFE";
-/// The end of a cut string that is never shown. What was read past the shown part has at least this length.
+/// The end of a cut string that only tells the redactor how a private value goes on. What was read past the shown part
+/// has at least this length.
 constexpr std::size_t UNSURE_BYTES = READ_CHARACTERS - SHOWN_CHARACTERS;
 
 char lower(char letter) {
@@ -63,18 +64,6 @@ const std::vector<std::string> &secret_parts() {
 		return all;
 	}();
 	return parts;
-}
-
-/// Takes the end from a cut string that the redactor has seen: the cut may be in a private value, which it then did not
-/// know. It knows a longer one than the end by less. A private value has no ">", so the text up to the last one stays,
-/// and with it each mark of the redactor.
-void drop_unsure_end(std::string &text) {
-	std::size_t sure = text.size() - std::min(text.size(), UNSURE_BYTES);
-	while (sure > 0 && is_in_character(text, sure)) {
-		--sure;
-	}
-	const std::size_t mark = text.rfind('>');
-	text.resize(mark == std::string::npos ? sure : std::max(sure, mark + 1));
 }
 
 void add_escaped(std::string &out, std::string_view text) {
@@ -160,7 +149,7 @@ std::string marked_string(std::string_view text, bool is_cut) {
 	return marked + STRING_ENDS;
 }
 
-std::string finish_strings(std::string_view text, const std::function<void(std::string &)> &clean) {
+std::string finish_strings(std::string_view text, const std::function<void(std::string &, std::size_t)> &clean) {
 	std::string finished;
 	finished.reserve(text.size());
 	while (true) {
@@ -172,10 +161,7 @@ std::string finish_strings(std::string_view text, const std::function<void(std::
 		}
 		std::string part(text.substr(begins + 1, ends - begins - 1));
 		const bool is_cut = text[begins] == CUT_STRING_BEGINS;
-		clean(part);
-		if (is_cut) {
-			drop_unsure_end(part);
-		}
+		clean(part, is_cut ? UNSURE_BYTES : 0);
 		std::size_t shown = 0;
 		for (std::size_t characters = 0; shown < part.size() && characters < SHOWN_CHARACTERS; ++characters) {
 			shown = after_character(part, shown);

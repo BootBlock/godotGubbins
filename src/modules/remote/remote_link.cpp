@@ -190,7 +190,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 		problem = "The file of the session could not be written.";
 		return false;
 	}
-	log.start();
+	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes).text; });
 	desk_ = std::make_unique<Desk>(std::move(options));
 	return true;
 }
