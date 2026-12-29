@@ -24,6 +24,8 @@ extends SceneTree
 const EXTENSION_PATH := "res://addons/gubbins/gubbins.gdextension"
 const GROUPS := [
 	"res://tests/check_library.gd",
+	# Before each group that reads "Bound by": it reads two counters, which starts the worker, and the idle worker stays.
+	"res://tests/check_counters.gd",
 	"res://tests/check_modules.gd",
 	"res://tests/check_scripts.gd",
 	"res://tests/check_docs.gd",
@@ -33,8 +35,6 @@ const GROUPS := [
 	"res://tests/check_host.gd",
 	"res://tests/check_ui_theme.gd",
 	"res://tests/check_source.gd",
-	# Before each group with a live diagnosis: "Bound by" reads two counters, which starts the worker, and it stays.
-	"res://tests/check_counters.gd",
 	"res://tests/check_redline.gd",
 	"res://tests/check_bound_by.gd",
 	"res://tests/check_diagnose.gd",
