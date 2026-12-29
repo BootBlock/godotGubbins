@@ -198,7 +198,7 @@ def ends(process_id: int) -> bool:
 
 def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     tools = [tool["name"] for tool in client.ask("tools/list")["result"]["tools"]]
-    checks.expect(tools == ["session", "inspect", "logs", "guide"], "the program offers its tools", tools)
+    checks.expect(tools == ["session", "inspect", "logs", "watch", "guide"], "the program offers its tools", tools)
     game = client.start("--level=2", "two words")
     checks.expect(game.startswith("pitwall-game-"), "the game has the name of its scene", game)
     good, status = client.call("session", action="status")

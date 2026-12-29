@@ -5,11 +5,18 @@ fine in one look, but the user says that it flickers:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness", "min": 0.9, "max": 1}, {"path": "Boats/Tug", "property": "position"}], "steps": 180}
-<record>
+harbour-4f2a: running, frame 443. 180 physics steps recorded, physics frames 5 to 184. 1 of 2 values left the range. Reading took 16 us a step.
+Pier/Lantern brightness, range 0.9 to 1
+  smallest 0.2 (step 56), largest 1 (step 1), mean 0.96
+    OUT OF RANGE in 9 of 180 steps: 56 to 58 (worst 0.2), 116 to 118 (worst 0.2), 176 to 178 (worst 0.2)
+Boats/Tug position
+  x: smallest 305 (step 1), largest 400 (step 96), mean 374.6667
+  y: always 420
+  length: smallest 519.0617 (step 1), largest 580 (step 96), mean 563.3241
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 The range found the fault. The figures of a value tell you that it was wrong, and the steps tell you when. Then read the
@@ -26,17 +33,21 @@ To see each step from a known moment, `pause` the game first. Then `start` answe
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-<record>
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > session {"action": "pause"}
-<record>
+harbour-4f2a: paused by an agent, frame 8.
 > watch {"action": "start", "values": [{"path": "Boats/Tug", "property": "position:x"}], "steps": 30}
-<record>
+harbour-4f2a: paused by an agent, frame 13. 0 of 30 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
 > session {"action": "step", "frames": 30}
-<record>
+harbour-4f2a: paused by an agent, frame 92. 30 physics frames ran.
 > watch {"action": "read", "from": 28, "to": 30}
-<record>
+harbour-4f2a: paused by an agent, frame 97. 30 physics steps recorded, physics frames 8 to 37. Lines of the steps 28 to 30. Reading took 13 us a step.
+step, physics frame | Boats/Tug position:x
+28, 35 | 331
+29, 36 | 332
+30, 37 | 333
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 `from` and `to` give the value of each step, at most 2,000 steps in one call.
