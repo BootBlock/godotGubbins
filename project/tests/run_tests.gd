@@ -58,12 +58,35 @@ const GROUPS := [
 const Checks := preload("res://tests/checks.gd")
 
 
+## Hears a script error in a check. The engine then leaves the function, so all checks below that line would be missing
+## without a word.
+class BrokenChecks extends Logger:
+	var _lock := Mutex.new()
+	var _found := PackedStringArray()
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int,
+			_script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT and file.begins_with("res://tests/check"):
+			_lock.lock()
+			_found.append("%s:%d stopped: %s" % [file, line, rationale if not rationale.is_empty() else code])
+			_lock.unlock()
+
+	func take() -> PackedStringArray:
+		_lock.lock()
+		var found := _found
+		_found = PackedStringArray()
+		_lock.unlock()
+		return found
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
 
 func _run() -> void:
 	var checks := Checks.new()
+	var broken := BrokenChecks.new()
+	OS.add_logger(broken)
 	if not GDExtensionManager.is_extension_loaded(EXTENSION_PATH):
 		checks.fail("%s is not loaded" % EXTENSION_PATH)
 	else:
@@ -75,7 +98,10 @@ func _run() -> void:
 			checks.group = path.get_file().get_basename()
 			var began := Time.get_ticks_msec()
 			await group.new().run(checks, self)
+			for fault in broken.take():
+				checks.fail(fault)
 			print("%s: %.1f s" % [checks.group, (Time.get_ticks_msec() - began) / 1000.0])
+	OS.remove_logger(broken)
 	for left_out in checks.not_run:
 		print("NOT RUN: ", left_out)
 	for failure in checks.failures:

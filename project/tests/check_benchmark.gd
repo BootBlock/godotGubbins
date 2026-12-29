@@ -114,7 +114,7 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 	recorder.finished.connect(func(measured: Dictionary) -> void: runs.append(measured))
 	GubbinsFigures.register_source(&"bench", CountedSource.new())
 	var benchmark := _benchmark()
-	benchmark.figures = PackedStringArray(["nodes", "no_such_figure", "bench/polls", "work"])
+	benchmark.figures = PackedStringArray(["nodes", "no_such_figure", "bench/polls", "work", "fps"])
 	checks.expect(recorder.record(benchmark, "a"), "a run starts")
 	for span in TOO_MANY_SPANS:
 		GubbinsScope.begin(&"benchmark.check")
