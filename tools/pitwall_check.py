@@ -888,6 +888,8 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect(text.count("dragged") == 1 and "anything to drag" not in text, "and the item is told of the first finger alone", text)
     sent("a finger brings it back", {"potion_at": '"Bag"'}, {"click": "Belt", "to": "Bag", "button": "touch"}, said=("on Panel, /root/InputGame/Bag. What was dragged was taken.",))
     sent("the mouse stays with the first finger", {"mouse_at": "(910.0, 500.0)"}, {"click": [900, 500], "button": "touch"}, {"click": [950, 500], "to": [1050, 500], "button": "touch2", "with": True}, {"move": [10, 0]})
+    # The main view keeps the end of its own last drag, which must not be told of the next one.
+    sent("a drag in the main view fails", {"potion_at": '"Bag"'}, {"click": "Bag", "to": [900, 500]}, said=("What was dragged was NOT taken.",))
     sent("a drag in a SubViewport tells that its item was taken", {"coin_at": '"Purse"'}, {"click": "Screen/View/Pocket", "to": "Screen/View/Purse"}, said=("on Panel, /root/InputGame/Screen/View/Purse. What was dragged was taken.",))
     sent("and back with a finger", {"coin_at": '"Pocket"'}, {"click": "Screen/View/Purse", "to": "Screen/View/Pocket", "button": "touch"}, said=("on Panel, /root/InputGame/Screen/View/Pocket. What was dragged was taken.",))
 
@@ -957,7 +959,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         before = counts(client, "drops", "drag_ends", "drag_begins")
         dragged = client.begin("input", do=entries)
         deadline = time.monotonic() + 8
-        # Both of one moment: the name is from the drag before until this one begins.
+        # Both in one call: the name is from the drag before until this one begins.
         while (now := counts(client, "asked", "drag_begins"))["asked"] != f'"{free}"' or now["drag_begins"] == before["drag_begins"]:
             if time.monotonic() > deadline:
                 break

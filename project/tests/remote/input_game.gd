@@ -29,7 +29,9 @@ var saves := 0
 var rings := 0
 var potion_at := ""
 var coin_at := ""
-var asked := ""
+var asked: String:
+	get:
+		return InputSlot.asked
 var drops := 0
 var drag_ends := 0
 var drag_begins := 0
@@ -103,7 +105,6 @@ func _process(_delta: float) -> void:
 	potion_at = ""
 	coin_at = ""
 	drops = 0
-	asked = InputSlot.asked
 	for slot: InputSlot in [$Bag, $Belt, $Screen/View/Pocket, $Screen/View/Purse]:
 		drops += slot.drops
 		if slot.item == "potion":
