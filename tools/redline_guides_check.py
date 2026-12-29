@@ -43,6 +43,8 @@ VARIES = ((re.compile(r"(`process` median \|) 0\.000 ms"), r"\1 nothing"),
           (re.compile(r"^(\| `frame` \w+ \|).*$", re.MULTILINE), r"\1 …"),
           (re.compile(r"^Other figures with no significant change: \d+\n\n", re.MULTILINE), ""),
           (re.compile(r"-?\b\d+\.\d+\b"), "…"), (re.compile(r"[+-]?\d+(\.\d+)? (B|KiB|MiB|GiB)\b"), "… bytes"),
+          # A recording is so many seconds long, so its count of frames differs by a few.
+          (re.compile(r"^frames: \d+$", re.MULTILINE), "frames: …"), (re.compile(r"\bin \d+ of \d+ frames\b"), "in … of … frames"),
           (re.compile(r"\b(capture|hitch)-\d{8}-\d{6}(-\d+)?"), r"\1-…"))
 # A folder of this computer never goes into a guide.
 FOLDER = re.compile(r"(?:[A-Za-z]:)?/[^\n]*?/app_userdata/[^/\n]+")

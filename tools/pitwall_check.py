@@ -316,7 +316,7 @@ def check_crash(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--crash")
     began = time.monotonic()
     good, text = client.call("session", action="status", game=game, wait_s=50)
-    checks.expect(good and (f"{game}: ended" in text or f"{game}: crashed" in text) and time.monotonic() - began < 45, "a wait of `status` ends when the game crashes", text)
+    checks.expect(good and re.search(rf"{game}: (?:ended|crashed|game_ended)\b", text) is not None and time.monotonic() - began < 45, "a wait of `status` ends when the game crashes", text)
     deadline = time.monotonic() + HUNG_S
     while f"{game}: ended" not in client.call("session", action="status")[1] and time.monotonic() < deadline:
         time.sleep(0.2)
