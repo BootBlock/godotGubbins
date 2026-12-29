@@ -161,9 +161,9 @@ std::string covered_text(const godot::Control &target) {
 	int covered = 0;
 	for (const float across : LOOKED_AT) {
 		for (const float down : LOOKED_AT) {
-			const godot::Control *control = map.at(place.xform(target.get_size() * godot::Vector2(across, down)));
+			godot::Control *control = map.at(place.xform(target.get_size() * godot::Vector2(across, down)));
 			// Where it does not take the mouse itself, or is cut off, one that holds it gets the click.
-			if (control != nullptr && control != &target && !target.is_ancestor_of(control) && !control->is_ancestor_of(&target)) {
+			if (control != nullptr && control != &target && !target.is_ancestor_of(control) && !control->is_ancestor_of(const_cast<godot::Control *>(&target))) {
 				other = other == nullptr ? control : other;
 				++covered;
 			}
