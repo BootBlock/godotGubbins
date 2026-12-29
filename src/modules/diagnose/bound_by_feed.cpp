@@ -11,6 +11,7 @@
 #include "core/gubbins_host.h"
 #include "core/gubbins_machine_memory.h"
 #include "core/gubbins_sampler.h"
+#include "core/logic/memory_reading.h"
 #include "core/text.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 
@@ -260,9 +261,8 @@ void BoundByFeed::add_video_memory(godot::Dictionary &pressure) const {
 	}
 	const double used = video_feed_->value(video_used_);
 	const double budget = video_feed_->value(video_budget_);
-	// Not true while one of them is unknown.
-	if (budget > 0.0 && used > budget) {
-		pressure["video_shortfall"] = static_cast<int64_t>(used - budget);
+	if (const std::int64_t shortfall = logic::video_shortfall(used, budget); shortfall > 0) {
+		pressure["video_shortfall"] = shortfall;
 		pressure["video_used_bytes"] = static_cast<int64_t>(used);
 		pressure["video_bytes"] = static_cast<int64_t>(budget);
 	}

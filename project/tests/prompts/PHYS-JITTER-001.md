@@ -12,7 +12,7 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 
 | Metric | Value | How it was read |
 |---|---|---|
-| `physics_interpolation` | 0 | at the window's end |
+| `physics_interpolation` | off | at the window's end |
 | `physics_ticks` | 60 | at the window's end |
 | `frame_cap` | 6.94 ms | at the window's end |
 | `physics_3d_active` | 5 | at the window's end |

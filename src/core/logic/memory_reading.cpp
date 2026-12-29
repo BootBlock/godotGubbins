@@ -17,6 +17,10 @@ std::int64_t free_of(std::int64_t limit, std::int64_t free) {
 
 } // namespace
 
+std::int64_t video_shortfall(double used, double budget) {
+	return budget > 0.0 && used > budget ? static_cast<std::int64_t>(std::ceil(used - budget)) : 0;
+}
+
 MemoryShortage MemoryReading::shortage(double physical_floor, double commit_floor) const {
 	MemoryShortage shortage;
 	const auto judge = [&shortage](std::int64_t free, double floor) {

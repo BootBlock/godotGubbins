@@ -32,6 +32,18 @@ constexpr std::string_view MEMINFO = "MemTotal:       16000000 kB\nMemFree:     
 
 } // namespace
 
+TEST_CASE("the video memory is short only by what is known to pass its budget") {
+	using gubbins::logic::video_shortfall;
+	constexpr double GIB = 1024.0 * 1024.0 * 1024.0;
+	constexpr double UNKNOWN = std::numeric_limits<double>::quiet_NaN();
+	CHECK(video_shortfall(3.0 * GIB, 2.0 * GIB) == 1024LL * 1024 * 1024);
+	CHECK(video_shortfall(2.0 * GIB, 2.0 * GIB) == 0);
+	CHECK(video_shortfall(1.0 * GIB, 2.0 * GIB) == 0);
+	CHECK(video_shortfall(3.0 * GIB, UNKNOWN) == 0);
+	CHECK(video_shortfall(UNKNOWN, 2.0 * GIB) == 0);
+	CHECK(video_shortfall(3.0 * GIB, 0.0) == 0);
+}
+
 TEST_CASE("a memory figure that the system does not give is unknown, and 0 is a figure") {
 	const MemoryReading none = MemoryReading::of(0, 6'000, -1, 5);
 	CHECK(none.physical == MemoryReading::UNKNOWN);

@@ -13,11 +13,11 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 | Metric | Value | How it was read |
 |---|---|---|
 | `gpu` | 16.00 ms | sampled 4 times a second, meaned over the window |
-| `sdfgi` | 1 | at the window's end |
-| `volumetric_fog` | 0 | at the window's end |
-| `ssil` | 0 | at the window's end |
+| `sdfgi` | on | at the window's end |
+| `volumetric_fog` | off | at the window's end |
+| `ssil` | off | at the window's end |
 | `voxel_gi` | 0 | at the window's end |
-| `gpu_integrated` | 0 | at the window's end |
+| `gpu_integrated` | no | at the window's end |
 | `render_pixels` | 2,073,600 | at the window's end |
 
 ## Where the game ran

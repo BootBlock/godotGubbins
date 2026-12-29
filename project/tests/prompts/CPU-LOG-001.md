@@ -13,7 +13,7 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 | Metric | Value | How it was read |
 |---|---|---|
 | `log.per_second` | 30 | at the window's end |
-| `log.per_frame` | 1 | at the window's end |
+| `log.per_frame` | 0.50 | at the window's end |
 | `process.mean` | 1.00 ms | mean of every frame in the 1 s window |
 
 Where it comes from:

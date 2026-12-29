@@ -16,7 +16,7 @@ namespace gubbins {
 namespace {
 
 constexpr const char *SLOPE_OPENING = "slope(";
-/// The fewest decimal places of a value that is not whole.
+/// The fewest decimal places of a value that is not whole. Bytes have a scale that suits them, so they take their own.
 constexpr std::int32_t PRECISION = 2;
 /// The decimal places of a value that no figure names.
 constexpr int64_t UNKNOWN_PRECISION = 3;
@@ -85,7 +85,9 @@ godot::String figure_name(const godot::String &expression, const GubbinsHost &ho
 	// These stand under a heading in the panel, and their labels say only which of its rows they are.
 	if (expression.begins_with("compiles_")) {
 		const std::optional<Figure> heading = resolve_figure("heading.pipelines", host);
-		return (heading.has_value() ? heading->label + ", " : godot::String()) + figure->label.to_lower();
+		if (heading.has_value()) {
+			return godot::String(", ").join({ heading->label, figure->label.to_lower() });
+		}
 	}
 	return figure->label;
 }
@@ -104,7 +106,8 @@ godot::String figure_value(const godot::String &expression, double value, const 
 	if (const godot::String word = setting_word(*figure, value, host); !word.is_empty()) {
 		return word;
 	}
-	return measured_text(value, figure->unit, std::max(figure->precision, PRECISION));
+	const bool is_bytes = figure->unit == logic::ValueUnit::BYTES;
+	return measured_text(value, figure->unit, is_bytes ? figure->precision : std::max(figure->precision, PRECISION));
 }
 
 } // namespace gubbins

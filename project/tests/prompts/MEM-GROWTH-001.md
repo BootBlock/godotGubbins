@@ -12,8 +12,8 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 
 | Metric | Value | How it was read |
 |---|---|---|
-| `static_memory` | 100.5 MiB | at the window's end |
-| `slope(static_memory, 30s)` | 58.6 KiB a second | how fast it changes, over the last windows |
+| `static_memory` | 100.52 MiB | at the window's end |
+| `slope(static_memory, 30s)` | 58.59 KiB a second | how fast it changes, over the last windows |
 | `slope(objects, 30s)` | 0 a second | how fast it changes, over the last windows |
 | `slope(resources, 30s)` | 0 a second | how fast it changes, over the last windows |
 | `nodes` | 300 | at the window's end |

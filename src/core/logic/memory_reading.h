@@ -17,6 +17,10 @@ struct MemoryShortage {
 	std::int64_t free = -1;
 };
 
+/// The bytes by which the video memory in use passes what the system lets the process have, or 0 where one of the two is
+/// not known (NAN, or a budget that is not above 0).
+std::int64_t video_shortfall(double used, double budget);
+
 /// One reading of the machine's memory, in bytes: the physical memory (RAM) and the commit memory, each with its limit.
 /// A figure that is not read yet, or that the system does not give, is `UNKNOWN`.
 ///

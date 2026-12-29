@@ -12,11 +12,11 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 
 | Metric | Value | How it was read |
 |---|---|---|
-| `counter.video_memory_used` | 7.5 GiB | at the window's end |
-| `counter.video_memory_budget` | 6.5 GiB | at the window's end |
-| `counter.video_memory_total` | 7.5 GiB | at the window's end |
-| `texture_memory` | 1.4 GiB | at the window's end |
-| `buffer_memory` | 381.5 MiB | at the window's end |
+| `counter.video_memory_used` | 7.54 GiB | at the window's end |
+| `counter.video_memory_budget` | 6.52 GiB | at the window's end |
+| `counter.video_memory_total` | 7.45 GiB | at the window's end |
+| `texture_memory` | 1.40 GiB | at the window's end |
+| `buffer_memory` | 381.47 MiB | at the window's end |
 
 ## Where the game ran
 

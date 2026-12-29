@@ -12,11 +12,11 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 
 | Metric | Value | How it was read |
 |---|---|---|
-| `machine_physical_free` | 286.1 MiB | at the window's end |
-| `machine_physical` | 14.9 GiB | at the window's end |
+| `machine_physical_free` | 286.10 MiB | at the window's end |
+| `machine_physical` | 14.90 GiB | at the window's end |
 | `machine_commit_free` | not measured | at the window's end |
 | `machine_commit_limit` | not measured | at the window's end |
-| `static_memory` | 95.4 MiB | at the window's end |
+| `static_memory` | 95.37 MiB | at the window's end |
 
 ## Where the game ran
 
