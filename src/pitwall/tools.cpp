@@ -159,6 +159,18 @@ std::string hold_note(const GameReply &state) {
 			: "\n  NOT PAUSED: the game ended the pause itself, or it runs without a SceneTree.";
 }
 
+/// What each description of a game with fixed time says, or empty.
+std::string fixed_time_note(const GameReply &state) {
+	const auto frames = state.fields().number("fixed_frames");
+	if (!frames.has_value()) {
+		return {};
+	}
+	const std::int64_t steps = state.fields().number("steps_a_second").value_or(0);
+	return " Fixed time: " + (steps == *frames ? "one frame for each physics step, " + std::to_string(steps) + " a second of the game"
+											 : std::to_string(*frames) + " frames and " + std::to_string(steps) + " physics steps a second of the game") +
+			". A second of the game is not a real second.";
+}
+
 /// What a start says of the seed that it was given.
 std::string seed_note(const GameReply &state, std::int64_t seed) {
 	if (!state.fields().flag("has_seed").value_or(false)) {
@@ -372,7 +384,7 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 	line += " Scene " + (file.empty() ? (session.scene.empty() ? std::string("unknown") : session.scene) : file) + (name.empty() ? "" : " (" + name + ")") + ".";
 	if (state.is_good()) {
 		line += " " + count_text(state.fields().number("errors").value_or(0), "error", "errors") + ", " +
-				count_text(state.fields().number("warnings").value_or(0), "warning", "warnings") + "." + pace_note(state.fields());
+				count_text(state.fields().number("warnings").value_or(0), "warning", "warnings") + "." + pace_note(state.fields()) + fixed_time_note(state);
 	}
 	line += " Started " + duration_text(now_s() - session.opened) + " ago" + (started_.find(session) != nullptr ? " by this server" : "") + ".";
 	line += session.project.empty() ? " Exported." : "";
@@ -418,11 +430,12 @@ void Tools::ask_states(std::vector<Asked> &games, const Interest &interest) cons
 	}
 }
 
-void Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const {
+std::map<std::string, std::int64_t> Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const {
 	const Clock::time_point until = Clock::now() + std::chrono::seconds(wait_s);
 	std::vector<Asked> games = games_of(id);
 	std::erase_if(games, [](const Asked &game) { return game.session.ended != 0; });
 	Clock::time_point next = Clock::now();
+	std::map<std::string, std::int64_t> steps_before;
 	look_until(until, LOOK_MS, interest, [&] {
 		if (games.empty() || !std::all_of(games.begin(), games.end(), [](const Asked &game) { return remote::still_runs(game.session); })) {
 			return true;
@@ -431,6 +444,11 @@ void Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const I
 			return false;
 		}
 		ask_states(games, interest);
+		for (const Asked &game : games) {
+			if (const auto steps = game.state.is_good() ? game.state.fields().number("physics_frame") : std::nullopt) {
+				steps_before.try_emplace(game.session.id, *steps);
+			}
+		}
 		next = Clock::now() + std::chrono::milliseconds(STATUS_LOOK_MS);
 		return std::any_of(games.begin(), games.end(), [](const Asked &game) { return has_stopped(game.state); });
 	});
@@ -439,12 +457,14 @@ void Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const I
 			await_end(game.session, interest);
 		}
 	}
+	return steps_before;
 }
 
 ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait_s, const Interest &interest) {
 	const Clock::time_point began = Clock::now();
+	std::map<std::string, std::int64_t> steps_before;
 	if (wait_s > 0) {
-		wait_while_all_run(id, wait_s, interest);
+		steps_before = wait_while_all_run(id, wait_s, interest);
 	}
 	const std::int64_t waited_s = std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count();
 	const Clock::time_point answers_by = began + std::chrono::milliseconds(MOST_WAIT_MS);
@@ -469,6 +489,11 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 		}
 		++running_count;
 		running += "\n" + described(session, game.state);
+		if (const auto before = steps_before.find(session.id); before != steps_before.end() && game.state.is_good() && text_field(game.state, "state") == "running" &&
+				game.state.fields().number("fixed_frames").has_value()) {
+			const std::int64_t steps = game.state.fields().number("physics_frame").value_or(before->second) - before->second;
+			running += "\n  " + count_text(steps, "physics step", "physics steps") + " ran in the " + std::to_string(waited_s) + " real seconds of this wait.";
+		}
 		if (with_waits && game.state.is_good()) {
 			// A search of a large or slow game takes many frames.
 			std::optional<GameReply> waits;
@@ -560,6 +585,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	request.headless = arguments.flag("headless").value_or(false);
 	request.in_front = arguments.flag("in_front").value_or(false);
 	request.held = arguments.flag("paused").value_or(false);
+	request.has_fixed_time = arguments.flag("fixed_time").value_or(false);
 	request.seed = arguments.number("seed");
 	for (const std::string_view argument : arguments.texts("args")) {
 		request.arguments.emplace_back(argument);
@@ -679,6 +705,8 @@ ToolAnswer Tools::control_time(const std::string &action, const JsonObject &argu
 		}
 	} else if (!done.fields().flag("was_held").value_or(false)) {
 		reply.head += " No agent had paused it, so nothing changed.";
+	} else if (text_field(state, "state") == "running" && state.fields().number("fixed_frames").has_value()) {
+		reply.head += " It has fixed time, so it now runs as fast as it can, and not in real time. For an exact number of steps, use `pause` and `step`.";
 	}
 	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
 }

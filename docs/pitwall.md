@@ -47,22 +47,24 @@ Finds, starts and controls games.
 | `scene` | `start`: a path with `res://` or `uid://`. Default: the main scene |
 | `headless` | `start`: no window, picture or sound. The view has the size of the project's window, unless the game sets another |
 | `in_front` | `start`: window in front, with sound. Default: minimised, without focus, silent |
-| `paused` | `start`: hold the game before its first physics step, so that two runs begin equal |
+| `paused` | `start`: hold the game before its first physics step |
+| `fixed_time` | `start`: one frame for each physics step, not in real time |
 | `seed` | `start`: a whole number that fixes the engine's global random numbers |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
-| `waits` | `status`: also which signals an `await` waits for, and the loops that can wait for the next frame. Default: no |
+| `waits` | `status`: also which signals an `await` waits for, and the loops that can wait for the next frame |
 | `wait_s` | `status`: answer after this pause, up to 50 seconds. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
 - `start` waits up to 50 seconds for the game to answer. With `paused`, `_ready` ran, and no `_process` of a node that a pause stops.
 - `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the game makes its first node. Still random: a `RandomNumberGenerator`
   without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process`.
-- `stop` asks the game to quit. If a game that this server started has not ended after `wait_s` seconds, the server ends
-  it by force. Give more time to a game that saves as it quits. Any other game is only asked.
+- `fixed_time` gives each frame the length of a physics step, so that `_process` gets the same times in two runs. See the guide `connect`.
+- `stop` asks the game to quit. After `wait_s` seconds, the server ends a game that it started by force. Give
+  more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten. So does a `create_timer` that the game did not tell to stop.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
-- `status` with `wait_s` answers after that time, or when a game ends or its main thread does not answer. With `game`, only that
+- `status` with `wait_s` answers after these real seconds, or when a game ends or its main thread does not answer. With `game`, only that
   game counts. It does not wait when no game runs.
 - `status` also lists the last five games that ended in the last day.
 - `status` gives the frames of the last full second that the engine counted, and the time since the last log line. There is no count in the
@@ -70,8 +72,8 @@ Finds, starts and controls games.
 - `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
   that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
-  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. Pitwall first tests if the
-  engine shows these, and else answers "not known". The first line is probably the oldest wait.
+  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. If the
+  engine does not show these, the answer is "not known". The first line is probably the oldest wait.
 - `waits` cannot say which function waits, because Godot 4.8 does not tell it. It sees no `await` in C#. An exported game was not tried.
 - The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
   took 6 to 8 ms of one frame on Windows.
@@ -153,7 +155,7 @@ A game has one record at a time. It keeps the last one until the next `start`. I
   first. A crash loses a record that still runs.
 - **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
   answer says how many. The figures cover every step.
-- **Cost:** a game without a record does no work for it. In a headless game on a desktop computer,
+- **Cost:** a game without a record does no work for it. In a headless game on a desktop,
   1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time in your game.
 
 ## `input`
@@ -207,24 +209,23 @@ An error begins with one of these words. Its text says what to do next, and its 
 | Limit | Value |
 |---|---|
 | One answer | 8,000 characters, or `max_chars` from 500 to 40,000 |
-| Further pages of `logs`, `inspect` and `watch` (`cursor`) | From a copy that is kept for 60 seconds after its last use |
+| Further pages of `logs`, `inspect` and `watch` (`cursor`) | From a copy, kept for 60 seconds after its last use |
 | Calls at the same time | 8, and 3 for one game |
 
 ## Privacy and safety
 
 - The link is off until somebody starts the game with `GUBBINS_PITWALL=1` in its environment. The server does this for its own
-  games. The editor has no link, and neither has a game that you start with its Play button. No project setting and no script
-  can open the link.
-- A release library of the addon has no link, so nobody can open an exported release through it.
+  games. The editor, its Play button, project settings and scripts open no link.
+- A release library of the addon has no link, so an exported release opens none.
 - The link is a local pipe or socket that only your own user can open, and each game has a key of its own. Nothing goes over
   the network.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
   game. The filter knows names such as `password` and `api_key`, and common forms of keys. No such list is complete, so it can
-  miss a value. After such a name, the rest of the message is hidden too, with a mark that says so.
+  miss a value. After such a name, the rest of the message is hidden too, with a mark.
   In the log file of a game that ended, everything up to the next error of the engine is hidden. A value that contains a whole
   error of the engine, with its place, could end that hidden part too early. Read a log yourself before you share it. Pictures are not checked at all.
 - Records of ended games are files for your user only, with numbers and the names of nodes and properties.
-- A game that the server started ends with the server, also when the server is ended by force.
+- A game that the server started ends with the server, also by force.
 
 ## What it cannot do
 

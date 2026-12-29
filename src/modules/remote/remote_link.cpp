@@ -22,6 +22,7 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/fixed_time.h"
 #include "modules/remote/game_start.h"
 #include "modules/remote/input_call.h"
 #include "modules/remote/inspect_calls.h"
@@ -222,7 +223,10 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	options.starter = session_.starter;
 	options.ask_end = [] { callable_mp_static(&quit_game).call_deferred(); };
 	options.force_end = &end_own_process;
-	options.ask_main = [] { callable_mp_static(&RemoteLink::serve).call_deferred(); };
+	options.ask_main = [] {
+		callable_mp_static(&RemoteLink::serve).call_deferred();
+		FixedTime::wake();
+	};
 	if (!write_session(sessions_, session_)) {
 		problem = "The file of the session could not be written.";
 		return false;
@@ -237,6 +241,7 @@ RemoteLink::~RemoteLink() {
 	if (desk_ != nullptr) {
 		desk_.reset();
 		clear_watch();
+		FixedTime::end();
 		TimeControl::clear();
 		LogKeeper::shared().stop();
 		end_session(sessions_, std::move(session_), now_s());
@@ -254,7 +259,9 @@ void RemoteLink::serve() {
 		return;
 	}
 	LogKeeper::shared().main_goes_on();
-	if (!running_->desk_->serve()) {
+	const bool is_left = running_->desk_->serve();
+	FixedTime::set_busy(is_left);
+	if (!is_left) {
 		return;
 	}
 	const godot::Callable again = callable_mp_static(&RemoteLink::serve);

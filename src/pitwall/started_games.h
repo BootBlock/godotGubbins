@@ -70,6 +70,8 @@ public:
 		bool in_front = false;
 		/// The game stands still before its first physics step.
 		bool held = false;
+		/// Each frame is one physics step long in the game, and nothing waits for real time.
+		bool has_fixed_time = false;
 		/// For the engine's global random numbers.
 		std::optional<std::int64_t> seed;
 		/// For the game, never for the engine.

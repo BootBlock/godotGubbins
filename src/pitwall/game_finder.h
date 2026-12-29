@@ -28,6 +28,9 @@ std::map<std::string, std::string> project_texts(std::string_view text, std::str
 /// The project's name in the text of a `project.godot`, or empty.
 std::string project_name(std::string_view text);
 
+/// The physics steps of a second that the project in `folder` sets, or the engine's default.
+std::int64_t physics_steps_a_second(const std::string &folder);
+
 /// "40 s", "3 min" or "2 h".
 std::string duration_text(std::int64_t seconds);
 /// Seconds since 1970.

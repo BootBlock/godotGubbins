@@ -4,6 +4,7 @@
 
 #include <godot_cpp/godot.hpp>
 
+#include "modules/remote/fixed_time.h"
 #include "modules/remote/headless_view.h"
 #include "modules/remote/random_seed.h"
 #include "modules/remote/time_control.h"
@@ -30,6 +31,7 @@ void GameStart::close() {
 void GameStart::on_startup() {
 	GubbinsRandomSeed::set_late();
 	HeadlessView::take_project_size();
+	FixedTime::begin();
 	if (wishes_.is_held) {
 		TimeControl::hold_first_step();
 	}

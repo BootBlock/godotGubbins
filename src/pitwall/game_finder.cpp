@@ -1,6 +1,7 @@
 #include "pitwall/game_finder.h"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <filesystem>
 #include <system_error>
@@ -18,6 +19,8 @@ using remote::path_of;
 using remote::Session;
 using remote::text_of;
 
+/// The physics steps of a second in a project that does not set them.
+constexpr std::int64_t DEFAULT_STEPS_A_SECOND = 60;
 constexpr std::size_t MOST_PROJECT_BYTES = std::size_t{ 4 } << 20;
 /// The games that an error names.
 constexpr std::size_t MOST_NAMED = 8;
@@ -50,9 +53,12 @@ std::string duration_text(std::int64_t seconds) {
 	return seconds < 7'200 ? std::to_string(seconds / 60) + " min" : std::to_string(seconds / 3'600) + " h";
 }
 
-std::map<std::string, std::string> project_texts(std::string_view text, std::string_view section) {
-	constexpr std::string_view BEGINS = "=\"";
-	std::map<std::string, std::string> texts;
+namespace {
+
+/// Calls `visit` with the name and the written value of each setting in `section` of the text of a `project.godot`. Of a value with
+/// several lines it gets the first one.
+template <typename Visit>
+void each_setting(std::string_view text, std::string_view section, Visit visit) {
 	bool is_in_section = false;
 	while (!text.empty()) {
 		std::string_view line = text.substr(0, text.find('\n'));
@@ -61,18 +67,38 @@ std::map<std::string, std::string> project_texts(std::string_view text, std::str
 			is_in_section = line.substr(1).starts_with(section) && line.substr(1 + section.size()).starts_with(']');
 			continue;
 		}
-		const std::size_t begins = line.find(BEGINS);
-		if (!is_in_section || begins == std::string_view::npos) {
-			continue;
-		}
-		std::string &value = texts[std::string(line.substr(0, begins))];
-		line.remove_prefix(begins + BEGINS.size());
-		for (std::size_t at = 0; at < line.size() && line[at] != '"'; ++at) {
-			at += line[at] == '\\' && at + 1 < line.size() ? 1 : 0;
-			value.push_back(line[at]);
+		if (const std::size_t equals = line.find('='); is_in_section && equals != std::string_view::npos) {
+			visit(line.substr(0, equals), line.substr(equals + 1));
 		}
 	}
+}
+
+} // namespace
+
+std::map<std::string, std::string> project_texts(std::string_view text, std::string_view section) {
+	std::map<std::string, std::string> texts;
+	each_setting(text, section, [&texts](std::string_view name, std::string_view written) {
+		if (!written.starts_with('"')) {
+			return;
+		}
+		std::string &value = texts[std::string(name)];
+		for (std::size_t at = 1; at < written.size() && written[at] != '"'; ++at) {
+			at += written[at] == '\\' && at + 1 < written.size() ? 1 : 0;
+			value.push_back(written[at]);
+		}
+	});
 	return texts;
+}
+
+std::int64_t physics_steps_a_second(const std::string &folder) {
+	std::int64_t steps = 0;
+	const std::string text = remote::read_file(folder + "/project.godot", MOST_PROJECT_BYTES).value_or("");
+	each_setting(text, "physics", [&steps](std::string_view name, std::string_view written) {
+		if (name == "common/physics_ticks_per_second") {
+			std::from_chars(written.data(), written.data() + written.size(), steps);
+		}
+	});
+	return steps > 0 ? steps : DEFAULT_STEPS_A_SECOND;
 }
 
 std::string project_name(std::string_view text) {

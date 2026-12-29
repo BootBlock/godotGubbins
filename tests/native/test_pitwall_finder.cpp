@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 
@@ -118,4 +119,15 @@ TEST_CASE("a time is short to read") {
 	CHECK(duration_text(119) == "119 s");
 	CHECK(duration_text(120) == "2 min");
 	CHECK(duration_text(7'200) == "2 h");
+}
+
+TEST_CASE("the physics steps of a project are those that it sets, or the engine's default") {
+	const World world;
+	CHECK(physics_steps_a_second(world.path + "/other") == 60);
+	const std::string file = world.path + "/other/project.godot";
+	std::ofstream(file) << "[display]\ncommon/physics_ticks_per_second=30\n\n[physics]\n\ncommon/physics_ticks_per_second=120\ncommon/max_physics_steps_per_frame=8\n";
+	CHECK(physics_steps_a_second(world.path + "/other") == 120);
+	std::ofstream(file) << "[physics]\ncommon/physics_ticks_per_second=0\n";
+	CHECK(physics_steps_a_second(world.path + "/other") == 60);
+	CHECK(physics_steps_a_second(world.path + "/nothing") == 60);
 }

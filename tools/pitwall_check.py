@@ -635,6 +635,52 @@ def check_held(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.stop()
 
 
+def check_fixed(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    """A start with `fixed_time`: one frame for each physics step, not in real time, and a rest while the game is held."""
+    fixed = "Fixed time: one frame for each physics step, 60 a second of the game. A second of the game is not a real second."
+    counts = [watched(name, "CompareGame") for name in ("tick", "frames", "way")]
+
+    def start(*arguments: str, **more: object) -> tuple[str, str]:
+        text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, fixed_time=True, args=list(arguments), **more)[1]
+        return text.split(":", 1)[0], text
+
+    def frame_of(game: str) -> int:
+        return int(re.search(r"frame (\d+)", client.call("session", action="status", game=game)[1]).group(1))
+
+    games = []
+    for _count in range(2):
+        game, text = start(paused=True)
+        checks.expect(": paused by an agent" in text and fixed in text, "a start says that its seconds are not real", text)
+        client.call("watch", action="start", game=game, values=counts, steps=600)
+        began = time.monotonic()
+        client.call("session", action="step", game=game, frames=600)
+        checks.expect(time.monotonic() - began < 10, "ten seconds of the game take less than that", time.monotonic() - began)
+        games.append(game)
+    text = client.call("watch", action="compare", game=games[0], **{"with": games[1]})[1]
+    checks.expect("exactly the same in all 600 steps" in text, "two runs count the same frames in each step", text)
+    text = client.call("inspect", game=games[0], view="node", path="CompareGame", properties=["tick", "frames"])[1]
+    checks.expect(re.findall(r"^\s*(?:tick|frames)\b\D*(\d+)", text, re.MULTILINE) == ["600", "600"], "each step is one frame", text)
+    client.call("session", action="stop", game=games[1])
+
+    before, began = frame_of(games[0]), time.monotonic()
+    time.sleep(2)
+    a_second = (frame_of(games[0]) - before) / (time.monotonic() - began)
+    checks.expect(0 < a_second < 1000, "a held game rests, and goes on with its frames", a_second)
+    text = client.call("session", action="resume", game=games[0])[1]
+    checks.expect(": running" in text and "it now runs as fast as it can, and not in real time" in text, "resume says that the game does not keep to real time", text)
+    text = client.call("session", action="status", game=games[0], wait_s=2)[1]
+    ran = re.search(r"\n  (\d+) physics steps ran in the 2 real seconds of this wait\.", text)
+    checks.expect("Waited 2 of 2 s." in text and fixed in text and ran is not None and int(ran.group(1)) > 240, "a wait is in real seconds, and tells the steps in them", text)
+    client.stop()
+
+    _game, text = start("--120", paused=True)
+    checks.expect("Fixed time: 60 frames and 120 physics steps a second of the game." in text, "a game that changes its physics steps is told", text)
+    client.stop()
+    text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True)[1]
+    checks.expect("Fixed time" not in text, "a game in real time says nothing of it", text)
+    client.stop()
+
+
 def check_alert(checks: Checks, options: argparse.Namespace) -> None:
     """`OS.alert` holds the main thread. Its window opens on a desktop that nobody sees, so the part runs there as a whole."""
     import hidden_desktop
@@ -1070,7 +1116,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
 OWN_CLIENTS = {"alert": check_alert, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")

@@ -158,6 +158,9 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	} else if (!request.in_front) {
 		start.command.insert(start.command.end(), { "--audio-driver", "Dummy" });
 	}
+	if (request.has_fixed_time) {
+		start.command.insert(start.command.end(), { "--fixed-fps", std::to_string(physics_steps_a_second(finder_.project().folder)) });
+	}
 	if (!request.scene.empty()) {
 		start.command.push_back(request.scene);
 	}

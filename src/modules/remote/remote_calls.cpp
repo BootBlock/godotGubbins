@@ -15,6 +15,7 @@
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "core/tree_walk.h"
+#include "modules/remote/fixed_time.h"
 #include "modules/remote/headless_view.h"
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/open_windows.h"
@@ -77,6 +78,7 @@ public:
 		}
 		paused_by_ = TimeControl::paused_by();
 		awaits_first_step_ = TimeControl::awaits_first_step();
+		steps_a_second_ = engine->get_physics_ticks_per_second();
 		// The engine counts its frames for a second, or for longer where one frame takes longer, and then says how many.
 		const godot::Performance *performance = godot::Performance::get_singleton();
 		longest_s_ = std::max(performance->get_monitor(godot::Performance::TIME_PROCESS),
@@ -94,6 +96,10 @@ public:
 		answer.fields.emplace_back("physics_frame", physics_frame_);
 		answer.fields.emplace_back("awaits_first_step", awaits_first_step_);
 		answer.fields.emplace_back("has_seed", GubbinsRandomSeed::is_set());
+		if (const auto frames = FixedTime::frames_a_second()) {
+			answer.fields.emplace_back("fixed_frames", *frames);
+			answer.fields.emplace_back("steps_a_second", steps_a_second_);
+		}
 		// Before the first count is over, the engine gives a number that it did not count, and no time.
 		if (longest_s_ > 0.0) {
 			answer.fields.emplace_back("frames_counted", frames_counted_);
@@ -145,6 +151,7 @@ private:
 	std::int64_t physics_frame_ = 0;
 	PausedBy paused_by_ = PausedBy::NOBODY;
 	bool awaits_first_step_ = false;
+	std::int64_t steps_a_second_ = 0;
 	LastScene scene_;
 	double longest_s_ = 0.0;
 	std::int64_t frames_counted_ = 0;
