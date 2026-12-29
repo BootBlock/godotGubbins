@@ -8,10 +8,15 @@
 #include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/input_event_mouse.hpp>
 #include <godot_cpp/classes/input_event_with_modifiers.hpp>
+#include <godot_cpp/core/object_id.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "modules/remote/logic/pad.h"
+
+namespace godot {
+class Viewport;
+} // namespace godot
 
 namespace gubbins::remote {
 
@@ -39,8 +44,16 @@ public:
 	/// Moves the mouse or the finger. A finger that is up only gets its place: the game hears nothing of it.
 	void move(int button, const godot::Vector2 &point);
 	void press(int button, bool is_down);
-	/// Lets a button go. A finger is taken away, which presses nothing.
+	/// Lets a button go. A finger is taken away, which presses nothing, and what a control gave to a drag goes back to it.
 	void cancel(int button);
+	/// Whether a press with `button` now is one of the game's mouse. The engine makes a mouse only of the first finger that is down.
+	bool will_be_mouse(int button) const;
+	/// Whether a control gives its item to a drag with `button`, which is down.
+	bool can_drag(int button) const { return button == 0 || (is_finger(button) && is_mouse(button - FIRST_FINGER)); }
+	/// Keeps the view that `button` went down in. Only that one knows the end of a drag that began in it.
+	void keep_view(int button, godot::ObjectID view);
+	/// That view, or null where the game took it away.
+	godot::Viewport *drag_view() const;
 
 private:
 	static constexpr int NO_FINGER = -1;
@@ -55,7 +68,7 @@ private:
 	void touch(int finger, bool is_down, bool is_cancelled);
 	/// Sends what tells the engine where the mouse is, so that it knows the control there.
 	static void send_place(const godot::Ref<godot::InputEvent> &event);
-	/// Whether the engine makes a mouse of `finger`, or would if it went down now.
+	/// Whether the engine makes a mouse of `finger`, which is down.
 	bool is_mouse(int finger) const;
 	void place(godot::InputEventMouse &event, const godot::Vector2 &point);
 
@@ -65,6 +78,7 @@ private:
 	godot::Vector2 fingers_[2];
 	/// The first one that went down, until it goes up.
 	int mouse_finger_ = NO_FINGER;
+	godot::ObjectID drag_view_;
 	/// Where the mouse of the game is, in its window. The next call goes on from there.
 	static godot::Vector2 pointer_;
 	static bool is_control_known_;

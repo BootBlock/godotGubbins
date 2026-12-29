@@ -6,6 +6,7 @@ extends Node
 const PICTURE := Vector2(60, 60)
 
 var presses := 0
+var knocks := 0
 var picked := ""
 ## Where the left button went up last: the body or the area there.
 var dropped := ""
@@ -95,7 +96,21 @@ func _ready() -> void:
 	_cover("Half cover", Rect2(520, 520, 60, 80))
 	_area(self, "Seen", Vector2(420, 560))
 	_cover("Film", Rect2(380, 520, 80, 80)).mouse_filter = Control.MOUSE_FILTER_PASS
-	_add_screen()
+	_add_screen("Screen", Vector2(20, 420), "Inside")
+	_add_screen("Deaf", Vector2(20, 280), "Unheard").mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_add_screen("Shut", Vector2(240, 280), "Unseen").get_node("View") as SubViewport).gui_disable_input = true
+	var long := BoxShape3D.new()
+	long.size = Vector3(16, 1, 1)
+	_body(self, "Long", Vector3(20, -5, 0), long, "Long")
+	_cover("Blind", Rect2(1040, 490, 112, 90))
+	var knob := Button.new()
+	knob.name = "Knob"
+	knob.position = Vector2(480, 380)
+	knob.size = Vector2(80, 40)
+	knob.pressed.connect(func() -> void: knocks += 1)
+	add_child(knob)
+	for index: int in 5:
+		_area(self, "Pile%d" % index, Vector2(700, 380))
 
 
 func _process(_delta: float) -> void:
@@ -130,12 +145,12 @@ func _pick(event: InputEvent, what: String) -> void:
 		dropped += what
 
 
-## A view with a world of its own, on the left at the bottom.
-func _add_screen() -> void:
+## A view with a world of its own, and a body in it.
+func _add_screen(title: String, at: Vector2, tells: String) -> SubViewportContainer:
 	var screen := SubViewportContainer.new()
-	screen.name = "Screen"
-	screen.position = Vector2(20, 420)
-	screen.size = Vector2(200, 200)
+	screen.name = title
+	screen.position = at
+	screen.size = Vector2(200, 130)
 	screen.stretch = true
 	add_child(screen)
 	var view := SubViewport.new()
@@ -146,7 +161,8 @@ func _add_screen() -> void:
 	var inner := Camera3D.new()
 	inner.position.z = 5
 	view.add_child(inner)
-	_body(view, "Inside", Vector3(1, 1, 0), _box(1), "Inside")
+	_body(view, tells, Vector3(1, 1, 0), _box(1), tells)
+	return screen
 
 
 func _cover(title: String, where: Rect2) -> Panel:

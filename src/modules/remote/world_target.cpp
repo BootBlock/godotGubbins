@@ -261,6 +261,11 @@ std::string picking_fault(godot::Viewport &viewport) {
 	return {};
 }
 
+/// What is where the view may show the edge of a node whose middle it does not show, or empty.
+std::string front_text(const godot::Vector2 &point, const godot::Node *front) {
+	return front == nullptr ? std::string() : ". A part of it may be at " + point_text(point) + ", but there is " + node_text(*front);
+}
+
 /// Whether `met` is `target`, a part of it, or the body that it is a part of.
 bool belongs(godot::Node *met, godot::Node &target, godot::Node *around) {
 	return met != nullptr && (met == &target || met == around || target.is_ancestor_of(met));
@@ -277,8 +282,13 @@ godot::Rect2 drawn_box(const godot::Node2D &node) {
 	return std::accumulate(corners.ptr(), corners.ptr() + corners.size(), godot::Rect2(corners[0], godot::Vector2()), [](const godot::Rect2 &box, const godot::Vector2 &corner) { return box.expand(corner); });
 }
 
-/// Gives `aim` its point in the view, before the caller brings it into the window.
-void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, WorldAim &aim) {
+/// Whether the view shows the middle of one of `parts`, or a place that one gave itself.
+bool is_any_seen(const std::vector<Part> &parts) {
+	return std::any_of(parts.begin(), parts.end(), [](const Part &part) { return !part.points.empty(); });
+}
+
+/// Gives `aim` its point in the view, before the caller brings it into the window. With `wanted` it is that one.
+void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, const std::optional<godot::Vector2> &wanted, WorldAim &aim) {
 	const godot::Camera3D *camera = viewport.get_camera_3d();
 	if (camera == nullptr) {
 		aim.problem = NO_CAMERA;
@@ -304,21 +314,28 @@ void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, WorldAim &aim) 
 	}
 	Met met;
 	const ControlMap controls(viewport);
+	std::optional<godot::Vector2> first_tried;
 	const auto reaches = [&](const godot::Vector2 &point) {
+		first_tried = first_tried.value_or(point);
 		if (stops_mouse(controls.at(point)) != nullptr) {
 			return false;
 		}
 		met = view.met_at(point);
 		return belongs(met.picked, target, around) || belongs(met.found, target, around);
 	};
-	aim.point = first_point(parts, viewport.get_visible_rect(), reaches);
+	aim.point = !wanted.has_value() ? first_point(parts, viewport.get_visible_rect(), reaches) : reaches(*wanted) ? wanted : std::nullopt;
 	if (!aim.point.has_value()) {
-		const auto seen = std::find_if(parts.begin(), parts.end(), [](const Part &part) { return !part.points.empty(); });
-		if (seen == parts.end()) {
+		if (!first_tried.has_value()) {
 			aim.problem = problem;
 			return;
 		}
-		aim.point = seen->points.front();
+		if (!wanted.has_value() && !is_any_seen(parts)) {
+			const godot::Control *control = stops_mouse(controls.at(*first_tried));
+			met = view.met_at(*first_tried);
+			aim.problem = problem + front_text(*first_tried, control != nullptr ? control : met.picked != nullptr ? met.picked : met.found);
+			return;
+		}
+		aim.point = first_tried;
 		aim.spot = { target.get_global_transform().affine_inverse().xform(view.place_beside(target, *aim.point)), true };
 		met = view.met_at(*aim.point);
 		godot::Node *front = met.picked != nullptr ? met.picked : met.found;
@@ -367,7 +384,7 @@ std::vector<godot::Node *> met_in_2d(godot::Node2D &target, godot::Viewport &vie
 	return met;
 }
 
-void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, WorldAim &aim) {
+void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, const std::optional<godot::Vector2> &wanted, WorldAim &aim) {
 	const godot::Rect2 view = viewport.get_visible_rect();
 	std::string problem;
 	std::vector<Part> parts;
@@ -410,22 +427,31 @@ void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, WorldAim &aim) 
 	}
 	std::vector<godot::Node *> met;
 	const ControlMap controls(viewport);
-	aim.point = first_point(parts, view, [&](const godot::Vector2 &point) {
+	const auto is_found = [&] {
+		return std::any_of(met.begin(), met.end(), [&](godot::Node *one) { return belongs(one, target, around); });
+	};
+	std::optional<godot::Vector2> first_tried;
+	const auto reaches = [&](const godot::Vector2 &point) {
+		first_tried = first_tried.value_or(point);
 		if (stops_mouse(controls.at(point)) != nullptr) {
 			return false;
 		}
 		met = met_in_2d(target, viewport, point);
-		return std::any_of(met.begin(), met.end(), [&](godot::Node *one) { return belongs(one, target, around); });
-	});
-	const bool is_met = aim.point.has_value();
+		return is_found();
+	};
+	aim.point = !wanted.has_value() ? first_point(parts, view, reaches) : reaches(*wanted) ? wanted : std::nullopt;
+	bool is_met = aim.point.has_value();
 	if (!is_met) {
-		const auto seen = std::find_if(parts.begin(), parts.end(), [](const Part &part) { return !part.points.empty(); });
-		if (seen == parts.end()) {
-			aim.problem = problem;
+		if (!first_tried.has_value() || (!wanted.has_value() && !is_any_seen(parts))) {
+			aim.problem = problem + (first_tried.has_value() ? front_text(*first_tried, stops_mouse(controls.at(*first_tried))) : std::string());
 			return;
 		}
-		aim.point = seen->points.front();
+		aim.point = first_tried;
 		met = met_in_2d(target, viewport, *aim.point);
+		// Then only controls are in the way, and the caller sees those itself.
+		is_met = is_found();
+	}
+	if (!is_met) {
 		aim.note = node_text(target) + (has_shape ? ". Nothing finds its collision shape. Look at its collision_layer" : missing_shape(is_empty));
 		aim.note += met.empty() ? ". No body is at that point" : "";
 	}
@@ -450,6 +476,9 @@ void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, WorldAim &aim) 
 	for (std::size_t index = 0; index < std::min(others.size(), MOST_NAMED); ++index) {
 		aim.note += (index == 0 ? ". At the same point: " : "; ") + name_of(others[index]);
 	}
+	if (others.size() > MOST_NAMED) {
+		aim.note += "; and " + std::to_string(others.size() - MOST_NAMED) + " more";
+	}
 	if (!others.empty() && viewport.get_physics_object_picking_first_only()) {
 		aim.note += ". Only one of them gets `_input_event`, because physics_object_picking_first_only is on";
 	}
@@ -471,16 +500,17 @@ bool is_shown(const godot::Node &target, const godot::Window &root, std::string 
 
 } // namespace
 
-WorldAim aim_at_world(godot::Node &target, const godot::Window &root) {
+WorldAim aim_at_world(godot::Node &target, const godot::Window &root, const std::optional<godot::Vector2> &wanted) {
 	WorldAim aim;
 	godot::Viewport *viewport = target.get_viewport();
 	if (!is_shown(target, root, aim.problem)) {
 		return aim;
 	}
+	const std::optional<godot::Vector2> shown = wanted.has_value() ? std::optional(viewport->get_screen_transform().affine_inverse().xform(*wanted)) : std::nullopt;
 	if (auto *in_3d = godot::Object::cast_to<godot::Node3D>(&target)) {
-		aim_in_3d(*in_3d, *viewport, aim);
+		aim_in_3d(*in_3d, *viewport, shown, aim);
 	} else if (auto *in_2d = godot::Object::cast_to<godot::Node2D>(&target)) {
-		aim_in_2d(*in_2d, *viewport, aim);
+		aim_in_2d(*in_2d, *viewport, shown, aim);
 	}
 	if (aim.point.has_value()) {
 		aim.point = viewport->get_screen_transform().xform(*aim.point);

@@ -15,7 +15,9 @@
 #include <godot_cpp/classes/input_event_screen_drag.hpp>
 #include <godot_cpp/classes/input_event_screen_touch.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
@@ -147,7 +149,22 @@ void InputSender::move(int button, const godot::Vector2 &point) {
 }
 
 bool InputSender::is_mouse(int finger) const {
-	return godot::Input::get_singleton()->is_emulating_mouse_from_touch() && (mouse_finger_ == NO_FINGER || mouse_finger_ == finger);
+	return godot::Input::get_singleton()->is_emulating_mouse_from_touch() && mouse_finger_ == finger;
+}
+
+bool InputSender::will_be_mouse(int button) const {
+	return !is_finger(button) || is_mouse(NO_FINGER);
+}
+
+void InputSender::keep_view(int button, godot::ObjectID view) {
+	if (can_drag(button)) {
+		drag_view_ = view;
+	}
+}
+
+godot::Viewport *InputSender::drag_view() const {
+	auto *view = godot::Object::cast_to<godot::Viewport>(godot::ObjectDB::get_instance(drag_view_));
+	return view != nullptr && view->is_inside_tree() ? view : nullptr;
 }
 
 void InputSender::move_mouse(const godot::Vector2 &point, const godot::Vector2 &relative) {
@@ -239,6 +256,10 @@ void InputSender::press(int button, bool is_down) {
 }
 
 void InputSender::cancel(int button) {
+	// Before the release, which would drop it.
+	if (godot::Viewport *view = can_drag(button) ? drag_view() : nullptr; view != nullptr && view->gui_is_dragging()) {
+		view->gui_cancel_drag();
+	}
 	if (!is_finger(button)) {
 		press(button, false);
 	} else if (changes(buttons_[button], false)) {
@@ -254,7 +275,7 @@ void InputSender::touch(int finger, bool is_down, bool is_cancelled) {
 	event->set_position(fingers_[finger]);
 	event->set_pressed(is_down);
 	event->set_canceled(is_cancelled);
-	if (is_mouse(finger)) {
+	if (is_mouse(is_down ? NO_FINGER : finger)) {
 		pointer_ = fingers_[finger];
 		mouse_finger_ = is_down ? finger : NO_FINGER;
 	}

@@ -12,11 +12,11 @@
 
 namespace gubbins::remote {
 
-namespace {
-
 godot::Vector2 in_view(const godot::Vector2 &point, const godot::Window &root) {
 	return root.get_screen_transform().affine_inverse().xform(point);
 }
+
+namespace {
 
 /// Takes away a point that the view does not show.
 void keep_inside(Aim &aim, const godot::Window &root) {

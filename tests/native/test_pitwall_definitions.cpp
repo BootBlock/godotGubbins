@@ -20,7 +20,7 @@ using gubbins::remote::read_json;
 
 namespace {
 
-// It was 7,000. Readers who had only the definitions missed words about dragging, touch and gamepads.
+// With less, readers who have only the definitions miss how to drag, touch and use a gamepad.
 constexpr std::size_t MOST_ALL = 7'300;
 constexpr std::size_t MOST_ONE = 1'600;
 constexpr std::size_t MOST_DESCRIPTION = 400;

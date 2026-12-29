@@ -148,9 +148,7 @@ public:
 	void end(bool was_cut) override {
 		if (was_cut) {
 			for (const std::size_t index : plan_.cut()) {
-				if (commands_[index].to.has_value()) {
-					InputDrag::cut(sender_, commands_[index]);
-				} else if (commands_[index].kind == InputCommand::Kind::CLICK) {
+				if (commands_[index].kind == InputCommand::Kind::CLICK) {
 					sender_.cancel(commands_[index].button);
 				} else {
 					release(index);
@@ -343,7 +341,7 @@ public:
 		std::int64_t steps = 0;
 		// Of the entries that go together, the longest one counts.
 		std::int64_t together = 0;
-		std::vector<int> buttons;
+		std::vector<std::string> parts;
 		// Whether those that go together have a drag, and anything that moves the mouse.
 		bool has_drag = false;
 		bool has_way = false;
@@ -355,7 +353,7 @@ public:
 				fault = fault_of_action(command.what);
 			}
 			if (!command.plan.with_last) {
-				buttons.clear();
+				parts.clear();
 				has_drag = has_way = false;
 			}
 			has_drag = has_drag || command.to.has_value();
@@ -365,10 +363,13 @@ public:
 				fault = "A drag moves the mouse or the finger in each step, so only `touch2` can go together with it. Leave out `with`.";
 			}
 			has_way = has_way || moves_mouse;
-			if (fault.empty() && command.kind == InputCommand::Kind::CLICK) {
-				// The game has one of each, so the second press would go to nobody.
-				fault = std::find(buttons.begin(), buttons.end(), command.button) == buttons.end() ? std::string() : "Two clicks with one button cannot begin together. Leave out `with`.";
-				buttons.push_back(command.button);
+			if (fault.empty() && (command.kind == InputCommand::Kind::CLICK || command.kind == InputCommand::Kind::PAD)) {
+				// The game has one of each, so the second press would go to nobody, or replace the first.
+				const std::string &part = command.plan.inputs.front();
+				if (std::find(parts.begin(), parts.end(), part) != parts.end()) {
+					fault = command.kind == InputCommand::Kind::CLICK ? "Two clicks with one button cannot begin together. Leave out `with`." : "Two entries for one part of the gamepad cannot begin together. Leave out `with`.";
+				}
+				parts.push_back(part);
 			}
 			if (!fault.empty()) {
 				refusal_ = Answer::refusal(code::BAD_VALUE, fault + " Nothing was sent.");

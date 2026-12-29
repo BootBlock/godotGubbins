@@ -39,6 +39,12 @@ UnderMouse under_mouse(const godot::Window &root, const godot::Vector2 &point);
 /// The same for a finger, which is nowhere before it goes down: this looks by itself. See `ControlMap`.
 UnderMouse under_finger(const godot::Window &root, const godot::Vector2 &point);
 
+/// What of `target` is at `point` of the view: itself, a control in it, or null. `under` is what is there for the whole window, and `is_looked_up` says that it is from `under_finger`.
+const godot::Control *part_under(const godot::Node &target, const godot::Window &root, const godot::Vector2 &point, const UnderMouse &under, bool is_looked_up);
+
+/// The open window that is one of the system and keeps all input from `root`, or null.
+const godot::Window *exclusive_window(const godot::Window &root);
+
 /// The control that stops a click on `control`: itself or one that holds it, as each one may pass the click on. Null where it goes on to the game's world.
 const godot::Control *stops_mouse(const godot::Control *control);
 

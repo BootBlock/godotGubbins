@@ -28,6 +28,14 @@ var inner_clicks := 0
 var saves := 0
 var rings := 0
 var potion_at := ""
+var coin_at := ""
+var asked := ""
+var drops := 0
+var drag_ends := 0
+var drag_begins := 0
+var deep_clicks := 0
+var motions := 0
+var mouse_at := Vector2.ZERO
 var touches := 0
 var fires := 0
 var fire_events := 0
@@ -52,6 +60,9 @@ func _enter_tree() -> void:
 	if "--stretch" in OS.get_cmdline_user_args():
 		get_window().content_scale_size = Vector2i(1920, 1080)
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	if "--exclusive" in OS.get_cmdline_user_args():
+		(%Dialog as Window).transient = true
+		(%Dialog as Window).exclusive = true
 	for action: String in ["move_forward", "jump", "fire"]:
 		InputMap.add_action(action)
 	var walk := InputEventKey.new()
@@ -85,10 +96,20 @@ func _ready() -> void:
 	($Ring as TextureButton).texture_click_mask = mask
 	($Ring as TextureButton).pressed.connect(func() -> void: rings += 1)
 	(%Hang as Button).pressed.connect(_hang)
+	($Twins/Second/Deep as Button).pressed.connect(func() -> void: deep_clicks += 1)
 
 
 func _process(_delta: float) -> void:
-	potion_at = "Bag" if ($Bag as InputSlot).item != "" else "Belt" if ($Belt as InputSlot).item != "" else ""
+	potion_at = ""
+	coin_at = ""
+	drops = 0
+	asked = InputSlot.asked
+	for slot: InputSlot in [$Bag, $Belt, $Screen/View/Pocket, $Screen/View/Purse]:
+		drops += slot.drops
+		if slot.item == "potion":
+			potion_at = slot.name
+		elif slot.item == "coin":
+			coin_at = slot.name
 	embeds = get_window().gui_embed_subwindows
 	peeked += int(peeked > 0)
 	if peeked > PEEK_FRAMES:
@@ -116,10 +137,17 @@ func _physics_process(_delta: float) -> void:
 	is_anything_down = Input.is_anything_pressed() or absf(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)) > 0.0
 
 
+func _notification(what: int) -> void:
+	drag_ends += int(what == NOTIFICATION_DRAG_END)
+	drag_begins += int(what == NOTIFICATION_DRAG_BEGIN)
+
+
 func _input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		looked += motion.relative
+		motions += 1
+		mouse_at = motion.position
 	fire_events += int(event is InputEventJoypadButton and event.is_pressed())
 	var touch := event as InputEventScreenTouch
 	if touch != null:

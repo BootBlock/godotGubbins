@@ -233,4 +233,4 @@ An error begins with one of these words. Its text says what to do next, and its 
 - It cannot say in which line a game hangs.
 - It names the engine's functions in a crash only when that build of Godot has its symbols.
 - It cannot choose another camera for a picture.
-- It cannot use a gamepad, touch or drag, and it cannot click on a node that is no `Control` by its path.
+- It cannot make a game find a connected gamepad.

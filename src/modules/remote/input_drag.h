@@ -19,12 +19,12 @@ public:
 	void move(InputSender &sender, const InputCommand &command, std::int64_t ran);
 	/// Lets go at the second place, and answers what is known of it.
 	std::string end(InputSender &sender, const InputCommand &command);
-	/// Lets go where the mouse is. What a control gave goes back to it, and drops nowhere.
-	static void cut(InputSender &sender, const InputCommand &command);
 
 private:
+	/// Looks where the end is now.
+	void find_end(const InputCommand &command, const godot::Window &root);
 	/// Moves the mouse by one of `left` equal parts of the way to the end.
-	void approach(InputSender &sender, const InputCommand &command, std::int64_t left);
+	void approach(InputSender &sender, const InputCommand &command, std::int64_t left) const;
 
 	Aim end_;
 	/// What the answer to the press said.

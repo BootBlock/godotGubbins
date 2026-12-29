@@ -33,8 +33,9 @@ struct WorldAim {
 };
 
 /// Looks as the engine's picking does, and as a script does that sends its own ray. Only at the start of a physics step:
-/// with physics on a thread of its own, there is nothing to ask at another time.
-WorldAim aim_at_world(godot::Node &target, const godot::Window &root);
+/// with physics on a thread of its own, there is nothing to ask at another time. With `wanted`, a point of the main window, it
+/// chooses none itself and says what is there.
+WorldAim aim_at_world(godot::Node &target, const godot::Window &root, const std::optional<godot::Vector2> &wanted = std::nullopt);
 
 /// Where `spot` of `target` is in the main window now, or the reason in `problem` why nobody sees it.
 std::optional<godot::Vector2> point_of_spot(const godot::Node &target, const WorldSpot &spot, const godot::Window &root, std::string &problem);

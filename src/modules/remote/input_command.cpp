@@ -1,6 +1,7 @@
 #include "modules/remote/input_command.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <optional>
@@ -47,10 +48,13 @@ std::string short_number(double value) {
 	return utf8_of(godot::String::num(value, 2));
 }
 
+/// Farther than any view reaches. A larger number may be infinite after the view's own scale.
+constexpr double MOST_PIXELS = 1'000'000.0;
+
 /// Reads two numbers. Answers false where `name` is something else.
 bool read_pair(const JsonObject &entry, const char *name, godot::Vector2 &pair) {
 	const std::vector<double> parts = entry.reals(name);
-	if (parts.size() != 2) {
+	if (parts.size() != 2 || !(std::abs(parts[0]) <= MOST_PIXELS && std::abs(parts[1]) <= MOST_PIXELS)) {
 		return false;
 	}
 	pair = godot::Vector2(static_cast<real_t>(parts[0]), static_cast<real_t>(parts[1]));

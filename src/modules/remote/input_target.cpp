@@ -131,6 +131,32 @@ UnderMouse under_finger(const godot::Window &root, const godot::Vector2 &point) 
 	return what_is_at(root, point, [&](const godot::Viewport &view) { return ControlMap(view).at(view.get_screen_transform().affine_inverse().xform(in_window)); });
 }
 
+const godot::Control *part_under(const godot::Node &target, const godot::Window &root, const godot::Vector2 &point, const UnderMouse &under, bool is_looked_up) {
+	const auto part = [&target](const godot::Control *control) {
+		return control != nullptr && (control == &target || target.is_ancestor_of(const_cast<godot::Control *>(control))) ? control : nullptr;
+	};
+	const godot::Viewport *view = target.get_viewport();
+	// A window or a SubViewport that holds the target may hold others in front of it, so its own view answers.
+	if (!is_looked_up) {
+		return part(view->gui_get_hovered_control());
+	}
+	// Each SubViewport of a container gets the finger, and `under` names a control of the first.
+	const bool is_beside = under.control != nullptr && under.control->get_viewport() != view && under.control->get_viewport()->get_parent() == view->get_parent() &&
+			godot::Object::cast_to<godot::SubViewportContainer>(view->get_parent()) != nullptr;
+	return part(is_beside ? ControlMap(*view).at(view->get_screen_transform().affine_inverse().xform(root.get_screen_transform().xform(point))) : under.control);
+}
+
+const godot::Window *exclusive_window(const godot::Window &root) {
+	const godot::TypedArray<godot::Node> windows = root.find_children("*", "Window", true, false);
+	for (std::int64_t index = 0; index < windows.size(); ++index) {
+		const auto *one = godot::Object::cast_to<godot::Window>(windows[index]);
+		if (one != nullptr && one->is_visible() && one->is_exclusive() && !one->is_embedded() && one->get_parent()->get_window() == &root) {
+			return one;
+		}
+	}
+	return nullptr;
+}
+
 const godot::Control *stops_mouse(const godot::Control *control) {
 	while (control != nullptr && control->get_mouse_filter_with_override() != godot::Control::MOUSE_FILTER_STOP) {
 		control = control->is_set_as_top_level() ? nullptr : control->get_parent_control();
@@ -140,13 +166,20 @@ const godot::Control *stops_mouse(const godot::Control *control) {
 
 bool gets_mouse(const godot::Viewport &view, const godot::Window &root, std::string &problem) {
 	for (const godot::Viewport *outer = &view; outer != &root;) {
+		if (outer->is_input_disabled()) {
+			problem = "gui_disable_input is on in its view, " + path_text(*outer);
+			return false;
+		}
 		if (const auto *window = godot::Object::cast_to<godot::Window>(outer)) {
 			if (!window->is_embedded()) {
 				problem = "it is in a window of its own. Only the main window gets input";
 				return false;
 			}
-		} else if (godot::Object::cast_to<godot::SubViewportContainer>(outer->get_parent()) == nullptr) {
+		} else if (const auto *container = godot::Object::cast_to<godot::SubViewportContainer>(outer->get_parent()); container == nullptr) {
 			problem = "it is in a SubViewport without a SubViewportContainer, which gets no mouse";
+			return false;
+		} else if (container->get_mouse_filter_with_override() == godot::Control::MOUSE_FILTER_IGNORE) {
+			problem = "the mouse filter of its SubViewportContainer is Ignore, so its view gets no mouse";
 			return false;
 		}
 		outer = outer->get_parent()->get_viewport();

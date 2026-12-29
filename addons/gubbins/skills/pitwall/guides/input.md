@@ -53,6 +53,7 @@ Each entry has one of these. They follow each other, at most 32 in a call.
 
 `click` takes the first point of the node's collision shapes that the camera sees and that no other body and no control covers.
 Without a collision shape it takes the middle of what the node draws, or else only its position. The answer says so, and names the body there.
+A node in a body, such as its mesh, counts as that body.
 
 - It is not clicked when it is hidden, out of view, or wholly behind another body. The answer says which.
 - A game finds what was clicked in one of two ways: the engine tells the body (`_input_event`), or a script sends a ray of its own. Where
@@ -61,10 +62,11 @@ Without a collision shape it takes the middle of what the node draws, or else on
 
 ## Drags, fingers and gamepads
 
-- The start of a drag is looked up once, when the button goes down, and the end in each step. So the end may move or appear later. The answer says where the button went up, what is
+- The start of a drag is looked up once, when the button goes down, and the end in each step. The end must exist, but it may move or become visible later. The answer says where the button went up, what is
   there, and whether a control took what was dragged. If the call is cut, the item goes back.
 - Two fingers: `[{"click": [500, 360], "to": [600, 360], "button": "touch"}, {"click": [780, 360], "to": [680, 360], "button": "touch2", "with": true}]`.
-- A project may turn off `emulate_mouse_from_touch`. Then a finger does not press a `Button`, and the answer says so.
+- The first finger is a mouse too. The second is none, and neither is the first when the project has `emulate_mouse_from_touch` off. A `Button` reacts to every
+  finger, but a control that knows only the mouse does not react to these. They drag no item. The answer says so.
 - `DisplayServer.is_touchscreen_available()` still answers for this computer.
 - The gamepad is device 0, but `Input.get_connected_joypads()` does not have it. A game that asks that first may ignore it. A real gamepad on
   this computer mixes in.

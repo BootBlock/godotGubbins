@@ -35,6 +35,14 @@ bool click(InputSender &sender, const InputCommand &command, std::string &note) 
 		note = "the game has no scene tree";
 		return false;
 	}
+	if (const godot::Window *other = exclusive_window(*root)) {
+		note = "another window of the game is open, which takes all input: " + UnderMouse{ nullptr, other }.text() + ". Close that window first";
+		return false;
+	}
+	if (root->is_input_disabled()) {
+		note = "gui_disable_input is on in the main window, so the game gets no input";
+		return false;
+	}
 	const Aim aim = aim_at(command.place, *root);
 	if (!aim.problem.empty() || !aim.point.has_value()) {
 		note = aim.problem;
@@ -51,8 +59,8 @@ bool click(InputSender &sender, const InputCommand &command, std::string &note) 
 		return false;
 	}
 	const bool is_touch = is_finger(command.button);
-	const godot::Vector2 in_view = root->get_screen_transform().affine_inverse().xform(point);
-	const UnderMouse under = is_touch ? under_finger(*root, in_view) : under_mouse(*root, in_view);
+	const godot::Vector2 shown = in_view(point, *root);
+	const UnderMouse under = is_touch ? under_finger(*root, shown) : under_mouse(*root, shown);
 	const std::string hand = is_touch ? "the finger" : "the mouse";
 	const std::string reaches = hand + " reaches ";
 	const bool is_known = is_touch || sender.is_control_known();
@@ -71,18 +79,20 @@ bool click(InputSender &sender, const InputCommand &command, std::string &note) 
 		}
 		note = place + ", on " + aim.note;
 	} else {
-		// A window or a SubViewport that holds the target may hold others in front of it, so ask its own view.
-		const godot::Control *hovered = is_touch ? under.control : target->get_viewport()->gui_get_hovered_control();
-		if (hovered == nullptr || (hovered != target && !target->is_ancestor_of(const_cast<godot::Control *>(hovered)))) {
+		const godot::Control *part = part_under(*target, *root, shown, under, is_touch);
+		if (part == nullptr) {
 			note = name.empty() ? hand + " does not reach it " + place : place + " " + reaches + name;
 			return false;
 		}
-		note = place + ", on " + name;
+		note = place + ", on " + node_text(*part);
 	}
-	if (is_touch && under.control != nullptr && !godot::Input::get_singleton()->is_emulating_mouse_from_touch()) {
-		note += ". The project has emulate_mouse_from_touch off, so a Button does not react";
+	if (is_touch && under.control != nullptr && !sender.will_be_mouse(command.button)) {
+		note += godot::Input::get_singleton()->is_emulating_mouse_from_touch() ? ". Another finger is down, and only the first one is a mouse too" : ". The project has emulate_mouse_from_touch off";
+		note += ". A Button reacts to it, but a control that knows only the mouse does not";
 	}
+	const godot::ObjectID view((under.control == nullptr ? root : under.control->get_viewport())->get_instance_id());
 	sender.press(command.button, true);
+	sender.keep_view(command.button, view);
 	return true;
 }
 

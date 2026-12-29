@@ -4,7 +4,6 @@
 #include <string>
 
 #include <godot_cpp/core/object_id.hpp>
-#include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "modules/remote/world_target.h"
@@ -43,7 +42,10 @@ void follow(Aim &aim, const godot::Window &root);
 /// The node of `aim`, or null where a script freed it or took it out of the tree.
 godot::Node *target_of(const Aim &aim);
 
-/// `point` of the main window in the pixels of its view, for the answer.
+/// `point` of the main window in the pixels of its view.
+godot::Vector2 in_view(const godot::Vector2 &point, const godot::Window &root);
+
+/// The same for the answer.
 std::string place_text(const godot::Vector2 &point, const godot::Window &root);
 
 } // namespace gubbins::remote

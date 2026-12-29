@@ -9,8 +9,9 @@ be stopped; a call that may wait 50 s and gives up sooner, because the game is b
 record that misses a step, names a wrong one, reads a value at another moment, or leaves work behind in the game; an
 exit code that is lost, because the program that started the game ends late; a game that stays after its server was ended by force, also while a later
 game of that server runs or its main thread hangs; a key or a mouse button that stays down after a call, in whatever way the call
-ended; a click on a control that something covers, or that lands beside it, or that never
-comes because the game's windows are windows of the system; a game that is not paused as before, or whose own pause
+ended; a click on a control or a body of the world that something covers, or that lands beside it, or that never
+comes because the game's windows are windows of the system; a drag that drops its item when it is cut, or whose end is
+told wrongly; a finger or a gamepad that presses something else, or nothing, while the answer says that it did; a game that is not paused as before, or whose own pause
 is lost; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
@@ -870,7 +871,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a drag to a hidden control picks up and stays", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Hidden"}, said=("at 640, 100, and no further, because it is not visible.",))
 
     sent("a finger presses a button", {"clicks": 1, "touches": 1, "lifts": 1}, {"click": "Start", "button": "touch"}, said=("touch Start: sent, down for 1 step, at 70, 40, on Button \"Start\", /root/InputGame/Start.",))
-    sent("a finger is named what covers a control, and the game hears nothing", {"covered": 0, "touches": 0}, {"click": "Covered", "button": "touch"},
+    sent("a finger is named what covers a control, and the game hears nothing", {"covered": 0, "touches": 0, "motions": 0}, {"click": "Covered", "button": "touch"},
          said=("touch Covered: NOT SENT, at 190, 40 the finger reaches Panel, /root/InputGame/Cover.",))
     sent("a finger reaches a control in a SubViewport", {"inner_clicks": 1}, {"click": "Screen/View/Inner", "button": "touch"}, said=("on Button \"Inner\"",))
     sent("a finger drags an item", {"potion_at": '"Belt"', "swiped": "(160.0, 80.0)", "touches": 1}, {"click": "Bag", "to": "Belt", "button": "touch"}, said=("touch Bag to Belt: sent, ", "What was dragged was taken.",))
@@ -878,21 +879,39 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("two fingers go together", {"swiped": "(120.0, 80.0)", "second_swiped": "(100.0, 0.0)", "touches": 2, "lifts": 1, "second_lifts": 1},
          {"click": [900, 500], "to": [860, 500], "button": "touch"}, {"click": [950, 500], "to": [1050, 500], "button": "touch2", "with": True}, said=("so the touch goes on to the game's world", "2 of 2 inputs sent"))
 
-    sent("a button of a gamepad reaches the action that has it", {"fires": 1, "fire_events": 1, "pads": 0}, {"pad": "x"}, said=("pad X: sent, down for 1 step, but the game finds no connected gamepad if it asks for one.",))
-    text = sent("a stick is pushed for its steps", {"walked": 20, "walks": 1, "stick_steps": 20}, {"pad": "left stick", "move": [0, -1], "steps": 20}, {"pad": "A"}, said=("pad left stick 0.0, -1.0: sent, down for 20 steps, but", "pad A: sent, down for 1 step."))
+    sent("a finger reaches a control in the second view of a container", {"deep_clicks": 1}, {"click": "Twins/Second/Deep", "button": "touch"}, said=("on Button \"Deep\", /root/InputGame/Twins/Second/Deep.",))
+    sent("and so does the mouse", {"deep_clicks": 1}, {"click": "Twins/Second/Deep"}, said=("on Button \"Deep\", /root/InputGame/Twins/Second/Deep.",))
+    sent("a second finger presses a button, and is told to be no mouse", {"clicks": 1}, {"click": [900, 500], "button": "touch", "steps": 5}, {"click": "Start", "button": "touch2", "with": True},
+         said=("on Button \"Start\", /root/InputGame/Start. Another finger is down, and only the first one is a mouse too. A Button reacts to it, but a control that knows only the mouse does not.",))
+    text = sent("a finger drags an item while a second one swipes", {"potion_at": '"Belt"'}, {"click": "Bag", "to": "Belt", "button": "touch", "steps": 20}, {"click": [950, 500], "to": [1050, 500], "button": "touch2", "steps": 15, "with": True},
+         said=("on Panel, /root/InputGame/Belt. What was dragged was taken.", "Let go at 1050, 500, on no control."))
+    checks.expect(text.count("dragged") == 1 and "anything to drag" not in text, "and the item is told of the first finger alone", text)
+    sent("a finger brings it back", {"potion_at": '"Bag"'}, {"click": "Belt", "to": "Bag", "button": "touch"}, said=("on Panel, /root/InputGame/Bag. What was dragged was taken.",))
+    sent("the mouse stays with the first finger", {"mouse_at": "(910.0, 500.0)"}, {"click": [900, 500], "button": "touch"}, {"click": [950, 500], "to": [1050, 500], "button": "touch2", "with": True}, {"move": [10, 0]})
+    sent("a drag in a SubViewport tells that its item was taken", {"coin_at": '"Purse"'}, {"click": "Screen/View/Pocket", "to": "Screen/View/Purse"}, said=("on Panel, /root/InputGame/Screen/View/Purse. What was dragged was taken.",))
+    sent("and back with a finger", {"coin_at": '"Pocket"'}, {"click": "Screen/View/Purse", "to": "Screen/View/Pocket", "button": "touch"}, said=("on Panel, /root/InputGame/Screen/View/Pocket. What was dragged was taken.",))
+
+    found = "but the game finds no connected gamepad if it asks for one." if counts(client, "pads")["pads"] == "0" else "and a real gamepad is connected too"
+    sent("a button of a gamepad reaches the action that has it", {"fires": 1, "fire_events": 1}, {"pad": "x"}, said=("pad X: sent, down for 1 step, " + found,))
+    text = sent("a stick is pushed for its steps", {"walked": 20, "walks": 1, "stick_steps": 20}, {"pad": "left stick", "move": [0, -1], "steps": 20}, {"pad": "A"}, said=("pad left stick 0.0, -1.0: sent, down for 20 steps, " + found[:3], "pad A: sent, down for 1 step."))
     sent("a trigger is pressed by half", {"gas": "0.5"}, {"pad": "RT", "move": 0.5}, said=("pad RT 0.5: sent",))
     sent("and in full", {"gas": "1.0"}, {"pad": "RT"})
     sent("a disabled button is told", {}, {"click": "Off"}, said=("on Button \"Off\", /root/InputGame/Off. It is disabled.",))
     for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("Nobody", "No node is at Nobody.")):
         sent(f"{path} is not clicked", {}, {"click": path}, said=(f"click {path}: NOT SENT, ", reason))
     for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`"), ({"move": [1]}, "takes a way [x, y]"), ({"pad": "Z"}, "A gamepad has no Z. The names are A, B, "), ({"pad": "left stick"}, "A stick needs `move`"), ({"pad": "A", "move": 1}, "A is a button."),
-                          ({"pad": "LT", "move": 2}, "a number from 0 to 1"), ({"key": "W", "to": "Belt"}, "goes with `click`"), ({"click": "Bag", "to": [1]}, "take the path of a node or a point")):
+                          ({"pad": "LT", "move": 2}, "a number from 0 to 1"), ({"key": "W", "to": "Belt"}, "goes with `click`"), ({"click": "Bag", "to": [1]}, "take the path of a node or a point"), ({"click": [1e39, 0]}, "take the path of a node or a point")):
         good, text = client.call("input", do=[{"press": "jump"}, entry])
         checks.expect(not good and text.startswith("bad_value") and reason in text and "Nothing was sent" in text, f"{entry} is refused before anything is sent", text)
 
     sent("a control that leaves the tree as the mouse comes is not clicked", {}, {"click": "Fleeting"}, said=("click Fleeting: NOT SENT, it left the game as the mouse came.",))
     good, text = client.call("input", do=[{"click": "Start"}, {"click": "Off", "with": True}])
     checks.expect(not good and "Two clicks with one button cannot begin together" in text, "one mouse button cannot click twice at once", text)
+    good, text = client.call("input", do=[{"pad": "left stick", "move": [0, -1], "steps": 9}, {"pad": "left stick", "move": [1, 0], "with": True}])
+    checks.expect(not good and "Two entries for one part of the gamepad cannot begin together" in text, "one stick is not pushed twice at once", text)
+    for number in (0, 33):
+        good, text = client.call("input", do=[{"press": "jump"}] * number)
+        checks.expect(not good and text.startswith("bad_value") and "32" in text, f"a call with {number} entries is refused", text)
     good, text = client.call("input", do=[{"click": "Bag", "to": "Belt"}, {"move": [9, 9], "with": True}])
     checks.expect(not good and "only `touch2` can go together with it" in text, "nothing else moves the mouse in a drag", text)
     pairs = [{"press": "jump"}, {"key": "W", "steps": 600, "with": True}]
@@ -929,18 +948,28 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         client.call("session", action="step", frames=2)
         checks.expect(counts(client, "is_anything_down")["is_anything_down"] == "false", f"and after the {action} nothing is down", text)
 
-    # Over the free slot, where a mere release would drop it.
-    dragged = client.begin("input", do=[{"click": "Bag", "to": "Belt", "steps": 600}])
-    deadline = time.monotonic() + 8
-    while counts(client, "potion_at") != {"potion_at": '""'} and time.monotonic() < deadline:
-        time.sleep(0.02)
-    client.call("session", action="step", frames=1)
-    client.call("session", action="pause")
-    good, text = client.end(dragged)
-    client.call("session", action="step", frames=2)
-    after = counts(client, "potion_at", "is_anything_down")
-    checks.expect(good and "sent, CUT after " in text and after == {"potion_at": '"Bag"', "is_anything_down": "false"}, "a drag that is cut gives its item back", (after, text))
+    # Over the free slot, where a mere release would drop it. A `click` with a `move` drags as a hand does.
+    for what, slot, item, free, entries in (
+            ("a drag that is cut", "Bag", "potion_at", "Belt", [{"click": "Bag", "to": "Belt", "steps": 240}]),
+            ("a click with a movement that is cut", "Bag", "potion_at", "Belt", [{"click": "Bag", "steps": 300}, {"move": [160, 80], "steps": 60, "with": True}]),
+            ("a finger's drag that is cut", "Bag", "potion_at", "Belt", [{"click": "Bag", "to": "Belt", "steps": 240, "button": "touch"}]),
+            ("a cut drag in a SubViewport", "Pocket", "coin_at", "Purse", [{"click": "Screen/View/Pocket", "steps": 300}, {"move": [146, 0], "steps": 60, "with": True}])):
+        before = counts(client, "drops", "drag_ends", "drag_begins")
+        dragged = client.begin("input", do=entries)
+        deadline = time.monotonic() + 8
+        # Both of one moment: the name is from the drag before until this one begins.
+        while (now := counts(client, "asked", "drag_begins"))["asked"] != f'"{free}"' or now["drag_begins"] == before["drag_begins"]:
+            if time.monotonic() > deadline:
+                break
+            time.sleep(0.02)
+        client.call("session", action="pause")
+        text = client.end(dragged)[1]
+        client.call("session", action="step", frames=2)
+        after = counts(client, item, "asked", "drops", "drag_ends", "is_anything_down")
+        checks.expect("sent, CUT after " in text and after == {item: f'"{slot}"', "asked": f'"{free}"', "drops": before["drops"], "drag_ends": str(int(before["drag_ends"]) + 1), "is_anything_down": "false"},
+                      what + " gives its item back, once, and drops it nowhere", (before, after, text))
     before = counts(client, "clicks", "touches", "lifts")
+    deadline = time.monotonic() + 8
     touched = client.begin("input", do=[{"click": "Start", "button": "touch", "steps": 600}])
     while counts(client, "touches")["touches"] == before["touches"] and time.monotonic() < deadline:
         time.sleep(0.02)
@@ -993,6 +1022,9 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a second click at one point does not pass an open window", {"clicks": 0}, {"click": "Open"}, {"wait": 5}, {"click": "Open"},
          said=("click Open: NOT SENT, another window of the game is open",))
     client.stop()
+    start_input_game(client, "--own-windows", "--exclusive")
+    sent("a finger does not pass a window that takes all input", {"touches": 0}, {"click": "Open"}, {"wait": 5}, {"click": "Start", "button": "touch"}, said=("touch Start: NOT SENT, another window of the game is open, which takes all input: the window \"\", /root/InputGame/Dialog. Close that window first.",))
+    client.stop()
     start_input_game(client, "--slow")
     sent("a slow game sees a press in _process once", {"jumps": 1, "jumps_in_process": 1, "held_in_process": 1, "releases": 1, "clicks": 1}, {"press": "jump"}, {"click": "Start"})
     before, after = counts(client, "looked"), client.call("input", do=[{"move": [30, 0]}]) and counts(client, "looked")
@@ -1041,13 +1073,18 @@ def check_input_world(checks: Checks, client: Client, _: argparse.Namespace) -> 
     misses("a body beside the view is not clicked", "Side", "it is outside the view of the camera, at ")
     misses("a hidden node is not clicked", "Gone", "it is not visible.")
     misses("a node without a place is not clicked", "Timer", "it is Timer, /root/InputGame/Timer, which has no place in the view.")
+    misses("a body in a view whose container ignores the mouse is not clicked", "Deaf/View/Unheard", "the mouse filter of its SubViewportContainer is Ignore")
+    misses("a body in a view that takes no input is not clicked", "Shut/View/Unseen", "gui_disable_input is on in its view, /root/InputGame/Shut/View.")
+    text = client.call("input", do=[{"click": "Long"}])[1]
+    checks.expect("NOT SENT, it is outside the view of the camera, at " in text and "A part of it may be at " in text and "but there is Panel, /root/InputGame/Blind." in text, "what covers the end of a long body is told", text)
+    sent("a pile of bodies in 2D is told to its last one", {"presses": 1}, {"click": "Pile0"}, said=("At the same point: ", "; and 1 more."))
     misses("a body under a control is not clicked", "Under", "at 700, 560 the mouse reaches Panel, /root/InputGame/Cover.")
     client.call("session", action="stop")
     start_input_game(client, "--no-mouse", scene=INPUT_WORLD_SCENE)
     touch = {"click": "Door", "button": "touch"}
     sent("a finger reaches a body in a game where it is no mouse", {"picked": '"Door"'}, touch, said=("touch Door: sent, down for 1 step, at ", ", on StaticBody3D, /root/InputGame/Door/Body."))
     sent("a finger moves from a body to another", {"picked": '"Door"', "dropped": '"Ring"'}, {**touch, "to": "Ring"})
-    sent("a finger on a control says that a button does not react", {"presses": 1}, {"click": [700, 560], "button": "touch"}, said=("on Panel, /root/InputGame/Cover. The project has emulate_mouse_from_touch off, so a Button does not react.",))
+    sent("a finger that is no mouse presses a button, and the answer says what does not react", {"presses": 1, "knocks": 1}, {"click": "Knob", "button": "touch"}, said=("on Button, /root/InputGame/Knob. The project has emulate_mouse_from_touch off. A Button reacts to it, but a control that knows only the mouse does not.",))
     client.call("session", action="stop")
     start_input_game(client, "--turn", scene=INPUT_WORLD_SCENE)
     sent("a drag finds its end while the camera turns", {"picked": '"Door"', "dropped": '"Ring"'}, {"click": "Door", "to": "Ring", "steps": 15}, said=("on StaticBody3D, /root/InputGame/Ring.",))

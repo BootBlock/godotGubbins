@@ -123,6 +123,46 @@ offset_right = 190.0
 offset_bottom = 28.0
 theme_override_font_sizes/font_size = 8
 
+[node name="Pocket" type="Panel" parent="Screen/View"]
+offset_left = 2.0
+offset_top = 32.0
+offset_right = 52.0
+offset_bottom = 98.0
+script = ExtResource("2")
+item = "coin"
+
+[node name="Purse" type="Panel" parent="Screen/View"]
+offset_left = 148.0
+offset_top = 32.0
+offset_right = 198.0
+offset_bottom = 98.0
+script = ExtResource("2")
+
+[node name="Twins" type="SubViewportContainer" parent="."]
+offset_left = 240.0
+offset_top = 190.0
+offset_right = 440.0
+offset_bottom = 240.0
+stretch = true
+
+[node name="First" type="SubViewport" parent="Twins"]
+size = Vector2i(200, 50)
+
+[node name="Haze" type="Panel" parent="Twins/First"]
+offset_right = 200.0
+offset_bottom = 50.0
+
+[node name="Second" type="SubViewport" parent="Twins"]
+transparent_bg = true
+size = Vector2i(200, 50)
+
+[node name="Deep" type="Button" parent="Twins/Second"]
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 190.0
+offset_bottom = 40.0
+text = "Deep"
+
 [node name="Bag" type="Panel" parent="."]
 offset_left = 600.0
 offset_top = 80.0
