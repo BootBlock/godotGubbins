@@ -127,6 +127,10 @@ struct Figure {
 	/// A family's figure: its family, which a module registered.
 	const FigureFamily *family = nullptr;
 
+	/// Whether it is the time of the whole frame, or the frames a second that come from it.
+	bool is_frame_time() const {
+		return source == FigureSource::FRAMES_PER_SECOND || (source == FigureSource::SAMPLER && part == GubbinsSampler::PART_FRAME);
+	}
 	/// Whether reading it needs the sampler held.
 	bool needs_sampler() const;
 	/// Whether reading it needs the viewport's render-time probe held.

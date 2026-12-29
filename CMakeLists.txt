@@ -50,6 +50,7 @@ add_library(
     src/core/logic/id_set.h
     src/core/logic/letters.h
     src/core/logic/listener_list.h
+    src/core/logic/log_kind.h
     src/core/logic/measured_frame.h
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
@@ -221,6 +222,9 @@ add_library(
     src/modules/benchmark/logic/frame_gate.h
     src/modules/benchmark/logic/judgement.cpp
     src/modules/benchmark/logic/judgement.h
+    src/modules/benchmark/logic/message_list.cpp
+    src/modules/benchmark/logic/message_list.h
+    src/modules/benchmark/logic/pace_watch.h
     src/modules/benchmark/logic/rank_statistics.cpp
     src/modules/benchmark/logic/rank_statistics.h
 )
@@ -235,7 +239,7 @@ godot_native_warnings(gubbins_benchmark_logic)
 # platform.
 if(WIN32)
     set(GUBBINS_REMOTE_PLATFORM src/modules/remote/platform/local_socket_windows.cpp
-        src/modules/remote/platform/system_windows.cpp src/modules/remote/platform/windows_text.h)
+        src/modules/remote/platform/system_windows.cpp)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(GUBBINS_REMOTE_PLATFORM src/modules/remote/platform/local_socket_linux.cpp
         src/modules/remote/platform/system_linux.cpp)
@@ -427,6 +431,13 @@ target_link_libraries(gubbins_advisor_logic PUBLIC gubbins_logic gubbins_diagnos
 godot_native_cxx(gubbins_advisor_logic LIBRARY)
 godot_native_warnings(gubbins_advisor_logic)
 
+# The core's engines on a desktop that no screen shows: one file a platform.
+if(WIN32)
+    set(GUBBINS_CORE_PLATFORM src/core/platform/unseen_process_windows.cpp src/core/platform/windows_text.h)
+else()
+    set(GUBBINS_CORE_PLATFORM src/core/platform/unseen_process_none.cpp)
+endif()
+
 # The counters' reader of the platform: one file a platform, the only place its calls are made.
 if(WIN32)
     set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_windows.cpp)
@@ -459,6 +470,8 @@ gubbins_module(
     core
     REQUIRED
     SOURCES
+        ${GUBBINS_CORE_PLATFORM}
+        src/core/platform/unseen_process.h
         src/core/agent_link.h
         src/core/background_writer.cpp
         src/core/background_writer.h
@@ -756,6 +769,8 @@ gubbins_module(
         src/modules/benchmark/gubbins_benchmark_report.h
         src/modules/benchmark/gubbins_benchmark_run.cpp
         src/modules/benchmark/gubbins_benchmark_run.h
+        src/modules/benchmark/run_log.cpp
+        src/modules/benchmark/run_log.h
 )
 # The link opens only in a development build: a game that players have cannot be read or changed through it.
 gubbins_module(

@@ -52,6 +52,11 @@ public:
 	/// The baseline's name, empty for a report that is not one.
 	godot::String get_name() const { return data_.get("name", godot::String()); }
 	godot::PackedStringArray get_condition_ids() const;
+	/// The errors and warnings of the runs of `condition`, each different one once: `kind`, `text`, `place`, `runs` (how
+	/// many had it), `times` in all of them, and `frame`, the first measured frame that had it or null.
+	godot::Array get_messages(const godot::String &condition) const;
+	/// Whether an error stopped a script, or a shader did not compile, in a run of `condition`. It has no result then.
+	bool has_failed_work(const godot::String &condition) const;
 	/// The runs of `condition`.
 	int64_t get_run_count(const godot::String &condition) const;
 
@@ -70,7 +75,8 @@ public:
 	godot::String to_markdown() const;
 	/// Writes the JSON to `path`.
 	godot::Error save(const godot::String &path) const;
-	/// Writes it as the baseline `name`, in place of the last of that name. An error for a report with no runs.
+	/// Writes it as the baseline `name`, in place of the last of that name. An error for a report with no runs, or
+	/// with a run in which work failed.
 	godot::Error save_baseline(const godot::String &name) const;
 
 	/// Native: each baseline as a prompt names it (`set_baseline_reader`).
@@ -90,6 +96,8 @@ public:
 	godot::PackedStringArray figures_of(const godot::String &condition) const;
 	/// Native: what the runs of `condition` ran under, or an empty dictionary.
 	godot::Dictionary where_of(const godot::String &condition) const;
+	/// Native: the figure that says what a frame of `condition` cost: "frame", or "work" where the frames were held back.
+	godot::String main_figure_of(const godot::String &condition) const;
 	/// Native: the benchmark's own part.
 	godot::Dictionary benchmark_fields() const { return data_.get("benchmark", godot::Dictionary()); }
 
@@ -100,6 +108,8 @@ private:
 	godot::Dictionary first_entry(const godot::String &figure) const;
 	/// The figures that the runs say they could not measure, each with the reason. Empty where there is none.
 	godot::String unmeasured_note() const;
+	/// The errors and warnings of each condition. Empty where there is none.
+	godot::String messages_note() const;
 	/// The redactor of this game, made at its first use.
 	GubbinsRedactor &redactor();
 	/// The runs of `condition`, in the order of their rounds.

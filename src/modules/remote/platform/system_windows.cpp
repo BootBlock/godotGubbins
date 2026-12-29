@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "core/machine_names.h"
-#include "modules/remote/platform/windows_text.h"
+#include "core/platform/windows_text.h"
 
 #include <bcrypt.h>
 #include <shellapi.h>

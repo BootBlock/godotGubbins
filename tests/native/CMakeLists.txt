@@ -17,6 +17,8 @@ add_executable(
     test_bands.cpp
     test_benchmark_frame_gate.cpp
     test_benchmark_judgement.cpp
+    test_benchmark_messages.cpp
+    test_benchmark_pace_watch.cpp
     test_benchmark_statistics.cpp
     test_bound_by.cpp
     test_capture_export.cpp

@@ -9,19 +9,6 @@ namespace gubbins::remote {
 
 namespace {
 
-LogKind kind_of(godot::Logger::ErrorType type) {
-	switch (type) {
-		case godot::Logger::ERROR_TYPE_WARNING:
-			return LogKind::WARNING;
-		case godot::Logger::ERROR_TYPE_SCRIPT:
-			return LogKind::SCRIPT_ERROR;
-		case godot::Logger::ERROR_TYPE_SHADER:
-			return LogKind::SHADER_ERROR;
-		default:
-			return LogKind::ENGINE_ERROR;
-	}
-}
-
 /// The frames of each language's scripts, a line each, the innermost first.
 std::string stack_of(const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> &traces) {
 	std::string stack;
@@ -68,7 +55,7 @@ void LogKeeper::on_message(const godot::String &message, bool error) {
 
 void LogKeeper::on_error(const LogError &error) {
 	LogEntry entry;
-	entry.kind = kind_of(error.type);
+	entry.kind = log_kind_of(error.type);
 	entry.on_main_thread = is_main_thread();
 	entry.text = utf8_of(error.rationale.is_empty() ? error.code : error.rationale);
 	entry.stack = stack_of(error.traces);

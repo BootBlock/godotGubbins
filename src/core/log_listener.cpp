@@ -14,6 +14,19 @@ thread_local bool is_in_reader = false;
 
 } // namespace
 
+logic::LogKind log_kind_of(godot::Logger::ErrorType type) {
+	switch (type) {
+		case godot::Logger::ERROR_TYPE_WARNING:
+			return logic::LogKind::WARNING;
+		case godot::Logger::ERROR_TYPE_SCRIPT:
+			return logic::LogKind::SCRIPT_ERROR;
+		case godot::Logger::ERROR_TYPE_SHADER:
+			return logic::LogKind::SHADER_ERROR;
+		default:
+			return logic::LogKind::ENGINE_ERROR;
+	}
+}
+
 godot::Ref<LogListener> LogListener::shared_;
 
 void LogListener::add(LogReader &reader) {

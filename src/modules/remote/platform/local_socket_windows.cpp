@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "modules/remote/platform/windows_text.h"
+#include "core/platform/windows_text.h"
 
 #include <aclapi.h>
 #include <sddl.h>

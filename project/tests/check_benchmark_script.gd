@@ -2,7 +2,7 @@
 ## catches: an exit code that does not say what the limits came to, or a script that ends well where it could not run; a
 ## run's process that is not started, not waited for or not read; a limit of a condition left out that spoils the rest; a
 ## loss that the default count of rounds cannot show; work that did not start and is measured; a condition whose options
-## never reach the starter; a run that fails and leaves its reason nowhere; an engine that never ends; and a report, a
+## never reach the starter; a run that fails and leaves its reason nowhere; a script error in a measured frame that passes; an engine that never ends; and a report, a
 ## baseline or a table that is not written. The heavy condition works 3 ms a frame and the light one 0.2, so no verdict
 ## here hangs on a machine's speed.
 extends RefCounted
@@ -12,6 +12,8 @@ const SCRIPT := "res://addons/gubbins/benchmark/run.gd"
 const SUMS := "--benchmark=res://benchmarks/sums.tres"
 const OVER := "--benchmark=res://tests/benchmark_over.tres"
 const NO_ANSWER := "--benchmark=res://tests/benchmark_no_answer.tres"
+const ERRORS := "--benchmark=res://tests/benchmark_errors.tres"
+const ERRORS_REPORT := "user://gubbins/checks/errors.json"
 const REPORT := "user://gubbins/checks/sums.json"
 const LIGHT_REPORT := "user://gubbins/checks/sums_light.json"
 ## Far longer than the longest script takes (30 rounds of 2 conditions): a script past it hangs.
@@ -35,6 +37,15 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(FileAccess.get_file_as_string(failed_log).contains("did not return a Dictionary"),
 			"the log of a failed run says why")
 	DirAccess.remove_absolute(failed_log)
+	await _expect_code(checks, tree, [ERRORS, "--runs=6", "--report=" + ERRORS_REPORT, "--save-baseline=errors"], 2,
+			"a script error in the measured frames leaves no verdict")
+	var spoilt := GubbinsBenchmarkReport.load(ERRORS_REPORT)
+	checks.expect(spoilt != null and spoilt.get_run_count("default") == 1, "and ends the rounds")
+	var told := spoilt.get_messages("default") if spoilt != null else []
+	checks.expect(told.size() == 1 and told[0]["kind"] == "script error" and told[0]["frame"] == 3.0
+			and String(told[0]["place"]).begins_with("res://tests/benchmark_errors.gd:"), "the report has the error (%s)" % [told])
+	checks.expect(not GubbinsBenchmarkReport.get_baselines().has("errors"), "and it is no baseline")
+	DirAccess.remove_absolute(ERRORS_REPORT)
 	await _expect_code(checks, tree, [SUMS, "--runs=6", "--conditions=light", "--report=" + LIGHT_REPORT], 0,
 			"limits that hold pass, without the condition left out")
 	await _expect_code(checks, tree, [SUMS, "--report=" + REPORT, "--markdown=" + TABLE, "--base=light", "--gate"], 1,

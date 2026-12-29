@@ -6,6 +6,7 @@
 #include <string>
 
 #include <godot_cpp/classes/display_server.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/time.hpp>
@@ -17,6 +18,7 @@
 #include "core/gubbins_host.h"
 #include "core/gubbins_modules.h"
 #include "core/logic/headset_state.h"
+#include "core/platform/unseen_process.h"
 #include "core/project_setting.h"
 #include "core/run_environment.h"
 #include "core/text.h"
@@ -24,6 +26,7 @@
 #include "modules/benchmark/benchmark_report_form.h"
 #include "modules/benchmark/benchmark_settings.h"
 #include "modules/benchmark/logic/judgement.h"
+#include "modules/benchmark/run_log.h"
 #include "modules/capture/capture_settings.h"
 
 namespace gubbins {
@@ -90,6 +93,8 @@ godot::Dictionary settings_now() {
 	settings["display"] = display->get_name();
 	settings["screen_refresh_rate"] = rounded(display->screen_get_refresh_rate());
 	settings["screen_scale"] = rounded(display->screen_get_scale());
+	// A window that a screen shows costs what the desktop makes of it, too.
+	settings["window_shown"] = display->get_name() != "headless" && !unseen_process::is_unseen();
 	settings["frame_cap_ms"] = rounded(GubbinsHost::get_installed()->frame_cap_ms());
 	settings["debug_build"] = godot::OS::get_singleton()->is_debug_build();
 	return settings;
@@ -102,6 +107,7 @@ void GubbinsBenchmarkRun::_bind_methods() {
 	using godot::D_METHOD;
 	using godot::PropertyInfo;
 	using godot::Variant;
+	ClassDB::bind_method(D_METHOD("listen"), &GubbinsBenchmarkRun::listen);
 	ClassDB::bind_method(D_METHOD("record", "benchmark", "condition"), &GubbinsBenchmarkRun::record,
 			DEFVAL(GubbinsBenchmark::ONLY_CONDITION));
 	ClassDB::bind_method(D_METHOD("stop"), &GubbinsBenchmarkRun::stop);
@@ -116,6 +122,16 @@ void GubbinsBenchmarkRun::_bind_methods() {
 
 GubbinsBenchmarkRun::~GubbinsBenchmarkRun() {
 	release_holds();
+	if (listening_) {
+		RunLog::release();
+	}
+}
+
+void GubbinsBenchmarkRun::listen() {
+	if (!listening_ && GubbinsModules::is_active(BENCHMARK_MODULE)) {
+		listening_ = true;
+		RunLog::acquire();
+	}
 }
 
 bool GubbinsBenchmarkRun::record(const godot::Ref<GubbinsBenchmark> &benchmark, const godot::String &condition) {
@@ -131,11 +147,16 @@ bool GubbinsBenchmarkRun::record(const godot::Ref<GubbinsBenchmark> &benchmark, 
 	condition_ = condition;
 	table_ = Table(static_cast<std::size_t>(benchmark->get_frames()));
 	hitches_ = 0;
+	pace_ = benchmark::PaceWatch();
+	first_frame_ = 0;
+	// Not asked in every frame: the system answers it slowly.
+	refresh_ms_ = logic::headset_interval_ms() > 0.0 ? 0.0 : 1000.0 / godot::DisplayServer::get_singleton()->screen_get_refresh_rate();
 	frames_done_ = false;
 	short_reason_ = benchmark::REASON_FRAMES_MISSING;
 	unmeasured_ = godot::Dictionary();
 	gpu_result_.unref();
 	recording_ = true;
+	listen();
 	kept_runs().emplace_back(this);
 	hold_figures();
 	gpu_run_.instantiate();
@@ -235,6 +256,11 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 	if (!measuring) {
 		return;
 	}
+	if (first_frame_ == 0) {
+		// The frame that closed is the one before the frame of this moment.
+		first_frame_ = godot::Engine::get_singleton()->get_process_frames() - 1;
+	}
+	watch_pace(frame);
 	hitches_ += hitch ? 1 : 0;
 	for (std::size_t part = 0; part < parts_.size(); ++part) {
 		table_.write(*parts_[part],
@@ -258,6 +284,32 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 	if (table_.full()) {
 		frames_done_ = true;
 		finish_later();
+	}
+}
+
+void GubbinsBenchmarkRun::watch_pace(const logic::FrameParts &frame) {
+	constexpr double USEC_PER_MSEC = 1000.0;
+	godot::OS *os = godot::OS::get_singleton();
+	const bool drawn = godot::DisplayServer::get_singleton()->window_can_draw();
+	const int max_fps = godot::Engine::get_singleton()->get_max_fps();
+	const double cap_ms = max_fps > 0 ? 1000.0 / max_fps : 0.0;
+	const double asked_ms = benchmark_->get_max_fps() > 0 ? 1000.0 / benchmark_->get_max_fps() : 0.0;
+	// The engine takes the longer of the two (`OS::add_frame_delay`). A cap that the benchmark asked for is no fault.
+	const double pause_ms =
+			drawn && !os->is_in_low_processor_usage_mode() ? 0.0 : os->get_low_processor_usage_mode_sleep_usec() / USEC_PER_MSEC;
+	const double hold_ms = std::max(pause_ms, cap_ms);
+	pace_.take(frame.frame_ms, frame.work_ms, { hold_ms > asked_ms ? hold_ms : 0.0, drawn && asked_ms <= 0.0 ? refresh_ms_ : 0.0 });
+}
+
+void GubbinsBenchmarkRun::judge_pace() {
+	if (!table_.full() || !pace_.paced()) {
+		return;
+	}
+	parts_[GubbinsSampler::PART_FRAME]->reason = benchmark::REASON_PACED;
+	for (const FigureRow &row : figures_) {
+		if (row.figure.is_frame_time()) {
+			row.samples->reason = benchmark::REASON_PACED;
+		}
 	}
 }
 
@@ -347,12 +399,15 @@ void GubbinsBenchmarkRun::finish() {
 		// No frame is judged before the detector has its window.
 		hitches.reason = "warm_up_too_short";
 	}
+	judge_pace();
 	add_gpu(*gpu_result_.ptr());
 	table_.finish(short_reason_);
 	const godot::Dictionary run = to_dictionary();
 	table_ = Table();
 	gpu_result_.unref();
 	benchmark_.unref();
+	listening_ = false;
+	RunLog::release();
 	emit_signal(SIGNAL_FINISHED, run);
 }
 
@@ -400,6 +455,26 @@ void GubbinsBenchmarkRun::add_gpu(const GubbinsGpuPassResult &result) {
 	}
 }
 
+godot::Dictionary GubbinsBenchmarkRun::messages_now() const {
+	const benchmark::MessageList::Found found = RunLog::found();
+	godot::Array kept;
+	for (const benchmark::RunMessage &message : found.kept) {
+		godot::Dictionary entry;
+		entry["kind"] = logic::log_kind_name(message.kind);
+		entry["text"] = string_of(message.text);
+		entry["place"] = string_of(message.place);
+		entry["times"] = message.times;
+		const bool measured = first_frame_ > 0 && message.frame >= first_frame_;
+		entry["frame"] = measured ? godot::Variant(message.frame - first_frame_ + 1) : godot::Variant();
+		kept.push_back(entry);
+	}
+	godot::Dictionary messages;
+	messages["kept"] = kept;
+	messages["not_kept"] = found.not_kept;
+	messages["work_failed"] = found.work_failed;
+	return messages;
+}
+
 godot::Dictionary GubbinsBenchmarkRun::to_dictionary() const {
 	godot::Dictionary run;
 	run["format"] = benchmark_form::RUN_FORMAT;
@@ -417,6 +492,7 @@ godot::Dictionary GubbinsBenchmarkRun::to_dictionary() const {
 	run["frames_measured"] = static_cast<int64_t>(table_.closed());
 	run["gpu_frames_missed"] = gpu_result_->get_missed_frames();
 	run["unmeasured"] = unmeasured_;
+	run["messages"] = messages_now();
 	godot::Dictionary figures;
 	for (const auto &[id, figure] : table_.figures()) {
 		godot::Dictionary entry;

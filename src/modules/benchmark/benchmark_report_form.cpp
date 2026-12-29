@@ -19,13 +19,16 @@ namespace gubbins::benchmark_form {
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, const char *>, 18> REASONS{ {
+constexpr std::array<std::pair<std::string_view, const char *>, 20> REASONS{ {
 		{ benchmark::REASON_NOT_MEASURED, "No run measured it. Check its name, and that its code still runs." },
 		{ benchmark::REASON_FRAMES_MISSING, "A run ended before it had every frame." },
 		{ benchmark::REASON_HEADSET_UNUSED, "Nobody used the headset while the run waited." },
 		{ benchmark::REASON_SAMPLES_UNKNOWN, "Its value was not known in some frames." },
 		{ benchmark::REASON_TOO_FEW_RUNS, "Too few runs. Run the benchmark with more." },
 		{ benchmark::REASON_SPANS_LIMIT, "The runs lie on both sides of the limit. Do more runs, or make them steadier." },
+		{ benchmark::REASON_WORK_FAILED, "An error stopped a part of the work. The report names it." },
+		{ benchmark::REASON_PACED,
+				"Something held the frames back, so their time is not the time of the game. Judge `work`." },
 		{ "module_off", "The module that measures it is off." },
 		{ "unknown_figure", "No figure has this name." },
 		{ "spans_dropped", "Scopes ran too often in one frame, and some were not recorded." },
@@ -124,6 +127,10 @@ godot::String cell(const godot::Dictionary &fields, const char *key, const godot
 
 godot::String table_text(const godot::String &text) {
 	return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ");
+}
+
+godot::String message_text(const godot::Dictionary &message) {
+	return godot::String(message["kind"]) + ": " + table_text(message["text"]) + " `" + table_text(message["place"]) + "`";
 }
 
 godot::Variant redacted(const godot::Variant &value, GubbinsRedactor &redactor, const godot::String &key) {

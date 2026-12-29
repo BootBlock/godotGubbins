@@ -64,6 +64,8 @@ void GubbinsBenchmarkReport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_name"), &GubbinsBenchmarkReport::get_name);
 	ClassDB::bind_method(D_METHOD("get_condition_ids"), &GubbinsBenchmarkReport::get_condition_ids);
 	ClassDB::bind_method(D_METHOD("get_run_count", "condition"), &GubbinsBenchmarkReport::get_run_count);
+	ClassDB::bind_method(D_METHOD("get_messages", "condition"), &GubbinsBenchmarkReport::get_messages);
+	ClassDB::bind_method(D_METHOD("has_failed_work", "condition"), &GubbinsBenchmarkReport::has_failed_work);
 	ClassDB::bind_method(D_METHOD("get_limits"), &GubbinsBenchmarkReport::get_limits);
 	ClassDB::bind_method(D_METHOD("get_verdict"), &GubbinsBenchmarkReport::get_verdict);
 	ClassDB::bind_method(D_METHOD("get_exit_code"), &GubbinsBenchmarkReport::get_exit_code);
@@ -215,6 +217,7 @@ bool GubbinsBenchmarkReport::add_run(const godot::Dictionary &run, int64_t round
 	for (const char *part : { "frames_measured", "gpu_frames_missed", "unmeasured", "figures" }) {
 		kept[part] = given[part];
 	}
+	kept["messages"] = benchmark_form::redacted(given.get("messages", godot::Dictionary()), redactor());
 	static_cast<godot::Array>(data_["runs"]).push_back(as_json(kept));
 	return true;
 }
@@ -236,6 +239,50 @@ godot::Array GubbinsBenchmarkReport::runs_of(const godot::String &condition) con
 		ordered.push_back(run);
 	}
 	return ordered;
+}
+
+godot::Array GubbinsBenchmarkReport::get_messages(const godot::String &condition) const {
+	godot::Array found;
+	const godot::Array runs = runs_of(condition);
+	for (int64_t index = 0; index < runs.size(); ++index) {
+		const godot::Dictionary run = runs[index];
+		const godot::Array kept =
+				static_cast<godot::Dictionary>(run.get("messages", godot::Dictionary())).get("kept", godot::Array());
+		for (int64_t place = 0; place < kept.size(); ++place) {
+			const godot::Dictionary message = kept[place];
+			godot::Dictionary same;
+			for (int64_t known = 0; known < found.size() && same.is_empty(); ++known) {
+				const godot::Dictionary other = found[known];
+				if (other["kind"] == message["kind"] && other["text"] == message["text"] && other["place"] == message["place"]) {
+					same = other;
+				}
+			}
+			if (same.is_empty()) {
+				same = message.duplicate();
+				same["runs"] = 1;
+				found.push_back(same);
+			} else {
+				same["runs"] = static_cast<int64_t>(same["runs"]) + 1;
+				same["times"] = static_cast<int64_t>(same["times"]) + static_cast<int64_t>(message["times"]);
+			}
+		}
+	}
+	return found;
+}
+
+bool GubbinsBenchmarkReport::has_failed_work(const godot::String &condition) const {
+	const godot::Array runs = runs_of(condition);
+	for (int64_t index = 0; index < runs.size(); ++index) {
+		const godot::Dictionary run = runs[index];
+		if (static_cast<bool>(static_cast<godot::Dictionary>(run.get("messages", godot::Dictionary())).get("work_failed", false))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+godot::String GubbinsBenchmarkReport::main_figure_of(const godot::String &condition) const {
+	return values_of(condition, "frame", "median").reason == benchmark::REASON_PACED ? "work" : "frame";
 }
 
 GubbinsRedactor &GubbinsBenchmarkReport::redactor() {
@@ -326,6 +373,10 @@ benchmark::RunValues GubbinsBenchmarkReport::values_of(
 		result.reason = "runs_differ";
 		return result;
 	}
+	if (has_failed_work(condition)) {
+		result.reason = benchmark::REASON_WORK_FAILED;
+		return result;
+	}
 	for (int64_t index = 0; index < runs.size(); ++index) {
 		const godot::Dictionary run = runs[index];
 		const godot::Dictionary figures = run["figures"];
@@ -387,6 +438,11 @@ benchmark::Verdict GubbinsBenchmarkReport::verdict() const {
 	for (int64_t index = 0; index < asked.size(); ++index) {
 		verdicts.push_back(judgement_of(asked[index]).verdict);
 	}
+	for (const godot::String &condition : get_condition_ids()) {
+		if (has_failed_work(condition)) {
+			verdicts.push_back(benchmark::Verdict::NO_RESULT);
+		}
+	}
 	return benchmark::worst_of(verdicts);
 }
 
@@ -419,19 +475,20 @@ godot::String GubbinsBenchmarkReport::to_markdown() const {
 	const godot::Array limits = get_limits();
 	if (limits.is_empty()) {
 		text += "| " + host->translate("Condition") + " | " + host->translate("Runs") + " | " +
-				host->translate("Median frame") + " | " + host->translate("99th percentile") + " |\n|---|---:|---:|---:|\n";
+				host->translate("Figure") + " | " + host->translate("Median") + " | " + host->translate("99th percentile") +
+				" |\n|---|---:|---|---:|---:|\n";
 		for (const godot::String &condition : get_condition_ids()) {
 			text += "| " + benchmark_form::table_text(condition) + " | " +
-					godot::String::num_int64(get_run_count(condition));
+					godot::String::num_int64(get_run_count(condition)) + " | `" + main_figure_of(condition) + "`";
 			for (const char *statistic : { "median", "p99" }) {
-				const benchmark::RunValues runs = values_of(condition, "frame", statistic);
+				const benchmark::RunValues runs = values_of(condition, main_figure_of(condition), statistic);
 				text += " | " +
 						(runs.reason.empty() ? benchmark_form::value_in("ms", benchmark::median_of(runs.values)) :
 											   godot::String("-"));
 			}
 			text += " |\n";
 		}
-		return text + unmeasured_note();
+		return text + unmeasured_note() + messages_note();
 	}
 	text += "| " + host->translate("Condition") + " | " + host->translate("Figure") + " | " +
 			host->translate("Measured") + " | " + host->translate("95 % interval") + " | " + host->translate("Limit") +
@@ -451,7 +508,21 @@ godot::String GubbinsBenchmarkReport::to_markdown() const {
 				" | " + benchmark_form::cell(limit, "maximum", unit) + " | " +
 				host->translate(godot::String(limit["verdict"])) + benchmark_form::table_text(why) + " |\n";
 	}
-	return text + unmeasured_note();
+	return text + unmeasured_note() + messages_note();
+}
+
+godot::String GubbinsBenchmarkReport::messages_note() const {
+	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+	godot::String note;
+	for (const godot::String &condition : get_condition_ids()) {
+		const godot::Array messages = get_messages(condition);
+		for (int64_t index = 0; index < messages.size(); ++index) {
+			const godot::Dictionary message = messages[index];
+			note += "- " + benchmark_form::table_text(condition) + ": " + benchmark_form::message_text(message) + " (" +
+					host->translate_filled("{runs} of {all} runs", { { "runs", message["runs"] }, { "all", get_run_count(condition) } }) + ")\n";
+		}
+	}
+	return note.is_empty() ? note : "\n" + host->translate("Errors and warnings of the game") + ":\n\n" + note;
 }
 
 godot::String GubbinsBenchmarkReport::unmeasured_note() const {
@@ -491,6 +562,10 @@ godot::Error GubbinsBenchmarkReport::save_baseline(const godot::String &name) co
 	const godot::Array runs = baseline["runs"];
 	ERR_FAIL_COND_V_MSG(
 			runs.is_empty(), godot::ERR_UNCONFIGURED, "GubbinsBenchmarkReport: a report with no runs is no baseline.");
+	for (const godot::String &condition : get_condition_ids()) {
+		ERR_FAIL_COND_V_MSG(has_failed_work(condition), godot::ERR_INVALID_DATA,
+				"GubbinsBenchmarkReport: an error stopped a part of the work of " + condition + ", so the report is no baseline.");
+	}
 	baseline["name"] = name;
 	for (int64_t index = 0; index < runs.size(); ++index) {
 		const godot::Dictionary figures = static_cast<godot::Dictionary>(runs[index])["figures"];

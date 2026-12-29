@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 
 #include <godot_cpp/classes/json.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -22,8 +23,9 @@ namespace {
 constexpr std::array<const char *, 6> FRAME_STATISTICS{ "mean", "median", "p95", "p99", "low_1", "low_01" };
 constexpr std::array<const char *, 1> OTHER_STATISTICS{ "median" };
 
-std::span<const char *const> statistics_for(const godot::String &figure) {
-	return figure == "frame" ? std::span<const char *const>(FRAME_STATISTICS) :
+/// `figure` has every statistic of a frame where it is the one that says what a frame cost.
+std::span<const char *const> statistics_for(const godot::String &figure, const godot::String &main_figure) {
+	return figure == "frame" || figure == main_figure ? std::span<const char *const>(FRAME_STATISTICS) :
 							   std::span<const char *const>(OTHER_STATISTICS);
 }
 
@@ -52,6 +54,26 @@ godot::Dictionary conditions_of(const GubbinsBenchmarkReport &report, const godo
 		}
 	}
 	return flat;
+}
+
+/// The messages of `after` that `before` does not have. Their lines are left out: a change of the file moves them.
+godot::Array new_messages(const godot::Array &before, const godot::Array &after) {
+	const auto name_of = [](const godot::Dictionary &message) {
+		const godot::String place = message["place"];
+		const int64_t line = place.rfind(":");
+		return godot::Array::make(message["kind"], message["text"], place.left(line), place.substr(line).get_slice(" ", 1));
+	};
+	godot::Array known_names;
+	for (int64_t index = 0; index < before.size(); ++index) {
+		known_names.push_back(name_of(before[index]));
+	}
+	godot::Array found;
+	for (int64_t index = 0; index < after.size(); ++index) {
+		if (!known_names.has(name_of(after[index]))) {
+			found.push_back(after[index]);
+		}
+	}
+	return found;
 }
 
 /// Each value that differs between the two sides, one that only one of them has among them.
@@ -180,6 +202,10 @@ godot::Ref<GubbinsBenchmarkComparison> GubbinsBenchmarkComparison::make(
 	std::vector<godot::Dictionary> rows;
 	godot::Array compared;
 	for (const Pair &pair : pairs) {
+		// Where something held the frames of a side back, their time says nothing, and the work stands for it.
+		const godot::String main_figure = pair.before->main_figure_of(pair.before_condition) == "work" ?
+				godot::String("work") :
+				pair.after->main_figure_of(pair.after_condition);
 		godot::PackedStringArray ids = figures;
 		if (ids.is_empty()) {
 			ids = pair.before->figures_of(pair.before_condition);
@@ -189,10 +215,13 @@ godot::Ref<GubbinsBenchmarkComparison> GubbinsBenchmarkComparison::make(
 				}
 			}
 			ids.sort();
+			if (main_figure != "frame") {
+				ids.erase("frame");
+			}
 		}
 		godot::Array own_rows;
 		for (const godot::String &id : ids) {
-			for (const char *statistic : statistics_for(id)) {
+			for (const char *statistic : statistics_for(id, main_figure)) {
 				benchmark::Change change;
 				if (pair.reason.empty()) {
 					change.before = pair.before->values_of(pair.before_condition, id, statistic);
@@ -214,6 +243,11 @@ godot::Ref<GubbinsBenchmarkComparison> GubbinsBenchmarkComparison::make(
 		entry["condition"] = pair.after_condition;
 		entry["base"] = pair.before_condition;
 		entry["mismatches"] = pair.mismatches;
+		entry["main_figure"] = main_figure;
+		const godot::Array messages_before = pair.before->get_messages(pair.before_condition);
+		const godot::Array messages_after = pair.after->get_messages(pair.after_condition);
+		entry["new_messages"] = new_messages(messages_before, messages_after);
+		entry["gone_messages"] = new_messages(messages_after, messages_before);
 		entry["changes"] = own_rows;
 		compared.push_back(entry);
 	}
@@ -333,7 +367,7 @@ godot::String GubbinsBenchmarkComparison::to_markdown(bool all) const {
 			const godot::Dictionary change = changes[place];
 			const godot::String unit = change["unit"];
 			const godot::String verdict = change["verdict"];
-			if (verdict == "no_change" && !all && godot::String(change["figure"]) != "frame") {
+			if (verdict == "no_change" && !all && change["figure"] != comparison["main_figure"]) {
 				++unchanged;
 				continue;
 			}
@@ -372,6 +406,16 @@ godot::String GubbinsBenchmarkComparison::to_markdown(bool all) const {
 		if (unchanged > 0) {
 			text += "\n" + host->translate_filled("Other figures with no significant change: {count}", { { "count", unchanged } }) +
 					"\n";
+		}
+		godot::String messages;
+		for (const auto &[key, word] : { std::pair("new_messages", "New"), std::pair("gone_messages", "Gone") }) {
+			const godot::Array list = comparison[key];
+			for (int64_t place = 0; place < list.size(); ++place) {
+				messages += "- " + host->translate(word) + ": " + benchmark_form::message_text(list[place]) + "\n";
+			}
+		}
+		if (!messages.is_empty()) {
+			text += "\n" + host->translate("Errors and warnings of the game") + ":\n\n" + messages;
 		}
 	}
 	return text;

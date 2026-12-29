@@ -5,13 +5,11 @@
 #include <string_view>
 
 #include "modules/remote/platform/system.h"
-#include "modules/remote/platform/windows_text.h"
+#include "core/platform/windows_text.h"
 
 namespace gubbins::pitwall {
 
 namespace {
-
-using remote::wide_of;
 
 /// A handle that closes with its owner.
 class Handle {
@@ -34,27 +32,6 @@ public:
 private:
 	HANDLE handle_ = nullptr;
 };
-
-/// `argument` as the program that starts takes it apart again (`CommandLineToArgvW`).
-std::wstring quoted(const std::wstring &argument) {
-	if (!argument.empty() && argument.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-		return argument;
-	}
-	std::wstring text = L"\"";
-	std::size_t slashes = 0;
-	for (const wchar_t character : argument) {
-		if (character == L'\\') {
-			++slashes;
-			continue;
-		}
-		// Slashes count double only before a quote.
-		text.append(character == L'"' ? slashes * 2 + 1 : slashes, L'\\');
-		slashes = 0;
-		text.push_back(character);
-	}
-	text.append(slashes * 2, L'\\');
-	return text + L"\"";
-}
 
 /// This program's environment with `added` in it, as `CreateProcessW` takes it.
 std::wstring environment_with(const std::vector<std::pair<std::string, std::string>> &added) {
@@ -159,7 +136,7 @@ std::unique_ptr<ChildProcess> ChildProcess::start(const Start &start, std::strin
 	}
 	std::wstring command;
 	for (const std::string &argument : start.command) {
-		command += (command.empty() ? L"" : L" ") + quoted(wide_of(argument));
+		command += (command.empty() ? L"" : L" ") + argument_text(wide_of(argument));
 	}
 	std::wstring environment = environment_with(start.environment);
 	STARTUPINFOEXW info{};

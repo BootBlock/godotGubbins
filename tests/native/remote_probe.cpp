@@ -19,7 +19,7 @@
 #include "modules/remote/platform/system.h"
 
 #ifdef _WIN32
-#include "modules/remote/platform/windows_text.h"
+#include "core/platform/windows_text.h"
 
 #include <tlhelp32.h>
 #else
@@ -28,6 +28,9 @@
 #endif
 
 using namespace gubbins::remote;
+#ifdef _WIN32
+using gubbins::narrow_of;
+#endif
 
 namespace {
 

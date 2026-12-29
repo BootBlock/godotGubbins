@@ -18,6 +18,7 @@
 #include "modules/benchmark/logic/figure_samples.h"
 #include "modules/benchmark/logic/frame_gate.h"
 #include "modules/benchmark/logic/judgement.h"
+#include "modules/benchmark/logic/pace_watch.h"
 #include "modules/capture/logic/hitch_detector.h"
 #include "modules/capture/scope_recorder.h"
 #include "modules/gpu_passes/gubbins_gpu_pass_result.h"
@@ -33,7 +34,8 @@ namespace gubbins {
 /// (`gpu_pass.<path>`, `gpu_renderer_pass.<path>`) and the GPU's frame (`gpu_frame`), and what the game adds itself
 /// (`host.<id>`, by `add_sample`). A figure that cannot be read says why, and never reads 0.
 ///
-/// It holds what it reads only while it records. Every call is the main thread's.
+/// It also gives the errors and warnings that the game prints (`messages`). It holds what it reads only while it records,
+/// and the messages from `listen`. Every call is the main thread's.
 class GubbinsBenchmarkRun : public godot::RefCounted {
 	GDCLASS(GubbinsBenchmarkRun, godot::RefCounted)
 
@@ -43,6 +45,9 @@ protected:
 public:
 	~GubbinsBenchmarkRun() override;
 
+	/// Keeps the errors and warnings of the game from now on, for a caller that loads the work before it records.
+	/// `record` does it too.
+	void listen();
 	/// Starts it: true when it records. False, with an error, for a benchmark at fault or a condition it does not have,
 	/// and false with the module off or while it records already.
 	bool record(const godot::Ref<GubbinsBenchmark> &benchmark, const godot::String &condition);
@@ -100,15 +105,21 @@ private:
 	/// Ends it with the frames it holds; the GPU's run gives `reason` where that is not `REASON_AVAILABLE`.
 	void end(GubbinsGpuPassResult::Reason reason);
 	void gpu_finished(const godot::Ref<GubbinsGpuPassResult> &result);
+	/// Notes whether something held back the frame that took `frame`.
+	void watch_pace(const logic::FrameParts &frame);
+	/// Gives the time of the frame no value where that is the time of a pause.
+	void judge_pace();
 	void add_gpu(const GubbinsGpuPassResult &result);
 	void finish_later();
 	static void finish_deferred(uint64_t run_id);
 	void finish();
 	godot::Dictionary to_dictionary() const;
+	godot::Dictionary messages_now() const;
 
 	Listener listener_{ *this };
 	bool recording_ = false;
 	bool holding_ = false;
+	bool listening_ = false;
 	bool frames_done_ = false;
 	/// Which frames it measures, and which it leaves out.
 	benchmark::FrameGate gate_;
@@ -117,6 +128,11 @@ private:
 	/// Why a run that ended early did.
 	std::string_view short_reason_ = benchmark::REASON_FRAMES_MISSING;
 	int64_t hitches_ = 0;
+	benchmark::PaceWatch pace_;
+	/// The refresh interval of the screen, or 0 where the frame does not wait for one.
+	double refresh_ms_ = 0.0;
+	/// The engine's number of the first measured frame, or 0 before it.
+	uint64_t first_frame_ = 0;
 
 	godot::Ref<GubbinsBenchmark> benchmark_;
 	godot::String condition_;

@@ -1,13 +1,13 @@
 #include "pitwall/platform/file_space.h"
 
-#include "modules/remote/platform/windows_text.h"
+#include "core/platform/windows_text.h"
 
 #include <winioctl.h>
 
 namespace gubbins::pitwall {
 
 bool free_file_start(const std::string &path, std::uint64_t bytes) {
-	const HANDLE file = CreateFileW(remote::wide_of(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+	const HANDLE file = CreateFileW(wide_of(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
 			OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (file == INVALID_HANDLE_VALUE) {
 		return false;

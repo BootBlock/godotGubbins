@@ -16,9 +16,10 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = benchmark.max_fps
 	seed(benchmark.random_seed)
+	var recorder := GubbinsBenchmarkRun.new()
+	recorder.listen()
 	if not benchmark.scene.is_empty() and not await _load_scene(tree, benchmark.scene):
 		return _fail("the scene did not load: " + benchmark.scene)
-	var recorder := GubbinsBenchmarkRun.new()
 	# Kept until the run ends: it may drive the work.
 	var starter: Object = null
 	if benchmark.starter != null:

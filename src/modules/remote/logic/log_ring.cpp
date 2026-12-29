@@ -32,22 +32,6 @@ bool starts_crash(std::string_view line) {
 	return line.starts_with("CrashHandlerException: ") || line.starts_with("handle_crash: ");
 }
 
-const char *log_kind_name(LogKind kind) {
-	switch (kind) {
-		case LogKind::OUTPUT:
-			return "output";
-		case LogKind::WARNING:
-			return "warning";
-		case LogKind::ENGINE_ERROR:
-			return "error";
-		case LogKind::SCRIPT_ERROR:
-			return "script error";
-		case LogKind::SHADER_ERROR:
-			return "shader error";
-	}
-	return "";
-}
-
 std::optional<LogFilter> log_filter(const std::vector<std::string_view> &words) {
 	if (words.empty()) {
 		return LogFilter();

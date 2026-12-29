@@ -12,23 +12,16 @@
 #include <utility>
 #include <vector>
 
+#include "core/logic/log_kind.h"
 #include "core/logic/redactor.h"
 
 namespace gubbins::remote {
 
-enum class LogKind : std::uint8_t {
-	OUTPUT,
-	WARNING,
-	ENGINE_ERROR, ///< An error of the engine, of `push_error`, or a line of `printerr`.
-	SCRIPT_ERROR,
-	SHADER_ERROR,
-};
+using logic::LogKind;
+using logic::log_kind_name;
 
 /// Whether `line` begins the report that the engine writes of a crash.
 bool starts_crash(std::string_view line);
-
-/// The word for `kind` in a text: "output", "warning", "error", "script error" or "shader error".
-const char *log_kind_name(LogKind kind);
 
 /// A message of the game, or the same one several times in a row.
 struct LogEntry {

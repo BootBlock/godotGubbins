@@ -21,7 +21,7 @@
 #include "remote_support.h"
 
 #ifdef _WIN32
-#include "modules/remote/platform/windows_text.h"
+#include "core/platform/windows_text.h"
 #else
 #include <unistd.h>
 #endif

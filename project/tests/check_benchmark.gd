@@ -12,8 +12,8 @@ extends RefCounted
 const Checks := preload("res://tests/checks.gd")
 const METHODS := {
 	"GubbinsBenchmark": ["get_condition_ids", "find_condition", "get_problems"],
-	"GubbinsBenchmarkRun": ["record", "stop", "is_recording", "add_sample"],
-	"GubbinsBenchmarkReport": ["make", "load", "load_baseline", "get_baselines", "add_run", "get_limits", "get_verdict",
+	"GubbinsBenchmarkRun": ["listen", "record", "stop", "is_recording", "add_sample"],
+	"GubbinsBenchmarkReport": ["make", "load", "load_baseline", "get_baselines", "add_run", "get_limits", "get_messages", "has_failed_work", "get_verdict",
 			"get_exit_code", "to_json", "to_markdown", "save", "save_baseline"],
 	"GubbinsBenchmarkComparison": ["with_baseline", "of_conditions", "get_comparisons", "get_exit_code", "to_markdown"],
 }
@@ -65,6 +65,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_check_scene_path(checks)
 	_check_baseline(checks, measured)
 	_check_redacted(checks, measured)
+	_check_messages(checks, measured)
+	_check_paced(checks, measured)
 	_check_conditions(checks, measured)
 
 
@@ -135,7 +137,11 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 	var measured := runs[0]
 	var figures: Dictionary = measured["figures"]
 	checks.expect_eq(measured["frames_measured"], FRAMES, "it measures the frames asked for")
-	for id: String in ["frame", "work", "nodes"]:
+	# With no window, the engine holds each frame to 6.9 ms, whatever the game costs.
+	var paced := DisplayServer.get_name() == "headless" and not OS.get_cmdline_args().has("--fixed-fps")
+	for id: String in ["frame", "fps"]:
+		checks.expect(not paced or figures[id]["reason"] == "paced", "%s of a run that is held back has no value" % id)
+	for id: String in ["work", "nodes"]:
 		checks.expect(figures.has(id) and figures[id]["samples"].size() == FRAMES and figures[id]["reason"] == null,
 				"%s has a sample a frame" % id)
 	checks.expect(figures["nodes"]["statistics"]["median"] > 0.0, "a figure of the catalogue is read")
@@ -177,6 +183,9 @@ func _check_stopped(checks: Checks, tree: SceneTree) -> void:
 static func _made(measured: Dictionary, condition: String, frame_ms: float, scope_ms: float) -> Dictionary:
 	var made := measured.duplicate(true)
 	made["condition"] = condition
+	made["figures"]["frame"]["reason"] = null
+	if not made["figures"]["frame"].has("statistics"):
+		made["figures"]["frame"]["statistics"] = made["figures"]["work"]["statistics"].duplicate()
 	for statistic: String in made["figures"]["frame"]["statistics"]:
 		made["figures"]["frame"]["statistics"][statistic] = frame_ms
 	made["figures"]["scope.x"] = {"unit": "ms", "reason": null, "statistics": {"median": scope_ms}, "samples": [scope_ms],
@@ -276,6 +285,54 @@ func _check_redacted(checks: Checks, measured: Dictionary) -> void:
 		OS.set_environment("LOGNAME", user)
 	DirAccess.remove_absolute(path)
 	ProjectSettings.set_setting(BASELINES_SETTING, folder)
+
+
+## Runs with a warning, then with an error that stopped a script. The words of the game are given by hand.
+func _check_messages(checks: Checks, measured: Dictionary) -> void:
+	var warned := measured.duplicate(true)
+	warned["messages"] = {"work_failed": false, "not_kept": 0, "kept": [_message("warning", "Low on coins", "res://coin.gd:4 spend")]}
+	var limits := [_limit("scope.x", 3.0, [])] as Array[GubbinsBenchmarkLimit]
+	var report := _report(warned, limits, 0.0, 0.5)
+	checks.expect_eq(report.get_verdict(), "pass", "a warning takes no verdict")
+	var messages := report.get_messages("a")
+	checks.expect(messages.size() == 1 and messages[0]["runs"] == RUNS and messages[0]["times"] == 2 * RUNS,
+			"the same warning of each run is told once (%s)" % [messages])
+	checks.expect(report.to_markdown().contains("warning: Low on coins `res://coin.gd:4 spend`"), "the text names it")
+	var failed := measured.duplicate(true)
+	failed["messages"] = {"work_failed": true, "not_kept": 0, "kept": [_message("warning", "Low on coins", "res://coin.gd:9 spend"),
+			_message("script error", "Division by zero", "res://coin.gd:7 _process")]}
+	var broken := _report(failed, limits, 0.0, 0.5)
+	checks.expect_eq([broken.get_exit_code(), broken.get_limits()[0]["reason"]], [2, "work_failed"],
+			"an error that stopped a script leaves no verdict")
+	checks.expect_eq(_report(failed, [], 0.0, 0.5).get_exit_code(), 2, "nor does a report with no limits pass")
+	var comparison := GubbinsBenchmarkComparison.with_baseline(report, broken)
+	var found: Dictionary = comparison.get_comparisons()[0]
+	checks.expect(found["new_messages"].size() == 1 and found["new_messages"][0]["text"] == "Division by zero",
+			"a comparison names the new message, not one that only moved (%s)" % [found["new_messages"]])
+	checks.expect_eq(found["gone_messages"], [], "and none that went")
+	checks.expect_eq(_change(comparison, 0, "scope.x")["reason"], "work_failed", "and it has no result")
+
+
+static func _message(kind: String, text: String, place: String) -> Dictionary:
+	return {"kind": kind, "text": text, "place": place, "times": 2, "frame": 1}
+
+
+## Runs whose frames something held back: the work stands for the frame.
+func _check_paced(checks: Checks, measured: Dictionary) -> void:
+	var benchmark := _benchmark()
+	benchmark.limits = [_limit("frame", 20.0, [])] as Array[GubbinsBenchmarkLimit]
+	var report := GubbinsBenchmarkReport.make(benchmark)
+	for index in RUNS:
+		for condition: String in ["a", "b"]:
+			var made := _made(measured, condition, 10.0, 2.0)
+			made["figures"]["frame"]["reason"] = "paced"
+			report.add_run(made, index + 1)
+	checks.expect_eq([report.get_exit_code(), report.get_limits()[0]["reason"]], [2, "paced"], "a pause is no frame time")
+	var comparison := GubbinsBenchmarkComparison.of_conditions(report, "a")
+	checks.expect_eq(_change(comparison, 0, "frame")["verdict"], "missing", "it is not compared")
+	var work: Array = comparison.get_comparisons()[0]["changes"].filter(func(change: Dictionary) -> bool:
+			return change["figure"] == "work")
+	checks.expect_eq(work.size(), 6, "the work is, by each statistic of a frame")
 
 
 func _check_runs_differ(checks: Checks, measured: Dictionary) -> void:

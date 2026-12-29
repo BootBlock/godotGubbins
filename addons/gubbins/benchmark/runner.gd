@@ -9,7 +9,7 @@ const EXIT_NOT_RUN := 3
 const RUN_SCRIPT := "res://addons/gubbins/benchmark/run.gd"
 const RUNS_FOLDER := "user://gubbins/benchmark/runs"
 const REPORTS_FOLDER := "user://gubbins/benchmark"
-const KNOWN_ARGUMENTS := ["benchmark", "runs", "conditions", "windowed-runs", "commit", "report", "markdown",
+const KNOWN_ARGUMENTS := ["benchmark", "runs", "conditions", "windowed-runs", "show-windows", "commit", "report", "markdown",
 		"save-baseline", "baseline", "allow", "base", "figures", "gate"]
 const DEFAULT_RUNS := 9
 const MAX_RUNS := 30
@@ -18,6 +18,7 @@ const SECONDS_BETWEEN_LOOKS := 0.1
 var _tree: SceneTree
 var _benchmark: GubbinsBenchmark
 var _windowed := false
+var _shown := false
 
 
 func run(tree: SceneTree, arguments: Dictionary) -> int:
@@ -61,7 +62,8 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 		return _fail("--base names no condition of this run")
 	if arguments.has("gate") and baseline == null and not arguments.has("base"):
 		return _fail("--gate needs --baseline or --base")
-	_windowed = arguments.has("windowed-runs") or DisplayServer.get_name() != "headless"
+	_shown = arguments.has("show-windows")
+	_windowed = _shown or arguments.has("windowed-runs") or DisplayServer.get_name() != "headless"
 	if DisplayServer.get_name() != "headless":
 		# This process only waits, and must not take the graphics card from the runs.
 		OS.low_processor_usage_mode = true
@@ -88,6 +90,10 @@ func _run_rounds(report: GubbinsBenchmarkReport, path: String, conditions: Packe
 			if measured.is_empty() or not report.add_run(measured, round_index + 1):
 				_fail("the run of %s in round %d failed%s" % [condition, round_index + 1, _log_note()])
 				return false
+			if report.has_failed_work(condition):
+				# No further round can give this condition a verdict.
+				printerr("benchmark: an error stopped a part of the work of %s, so the rounds end here" % condition)
+				return true
 		round_index += 1
 		if arguments.has("base") and conditions.size() > 1:
 			var needed := GubbinsBenchmarkComparison.of_conditions(report, arguments["base"],
@@ -109,18 +115,18 @@ func _run_once(path: String, condition: String) -> Dictionary:
 			DirAccess.remove_absolute(path_left)
 	var process := GubbinsChildEngine.start(ProjectSettings.globalize_path("res://"), RUN_SCRIPT,
 			["--single-run=" + out, "--benchmark=" + path, "--condition=" + condition], _engine_arguments(condition),
-			_windowed)
+			_windowed, _shown)
 	if process <= 0:
 		_fail("the engine did not start")
 		return {}
 	var limit_msec := Time.get_ticks_msec() + int(_benchmark.time_limit_s * 1000.0)
-	while OS.is_process_running(process):
+	while GubbinsChildEngine.is_running(process):
 		if Time.get_ticks_msec() > limit_msec:
-			OS.kill(process)
+			GubbinsChildEngine.stop(process)
 			_fail("the run took more than time_limit_s, %s seconds" % _benchmark.time_limit_s)
 			return {}
 		await _tree.create_timer(SECONDS_BETWEEN_LOOKS).timeout
-	if OS.get_process_exit_code(process) != 0 or not FileAccess.file_exists(out):
+	if GubbinsChildEngine.get_exit_code(process) != 0 or not FileAccess.file_exists(out):
 		return {}
 	var measured: Variant = JSON.parse_string(FileAccess.get_file_as_string(out))
 	DirAccess.remove_absolute(out)
@@ -176,7 +182,7 @@ func _conclude(report: GubbinsBenchmarkReport, baseline: GubbinsBenchmarkReport,
 	print(markdown)
 	if arguments.has("markdown"):
 		written = _write(arguments["markdown"], markdown) and written
-	if arguments.has("save-baseline"):
+	if arguments.has("save-baseline") and not _has_failed_work(report):
 		written = report.save_baseline(arguments["save-baseline"]) == OK and written
 	if not written:
 		return _fail("a file could not be written")
@@ -186,6 +192,15 @@ func _conclude(report: GubbinsBenchmarkReport, baseline: GubbinsBenchmarkReport,
 		if codes.has(code):
 			return code
 	return EXIT_PASS
+
+
+## Whether a run had an error that stopped a part of its work, said where the report was to be a baseline.
+func _has_failed_work(report: GubbinsBenchmarkReport) -> bool:
+	for condition in report.get_condition_ids():
+		if report.has_failed_work(condition):
+			printerr("benchmark: the baseline is not saved, because an error stopped a part of the work of ", condition)
+			return true
+	return false
 
 
 func _write(path: String, text: String) -> bool:

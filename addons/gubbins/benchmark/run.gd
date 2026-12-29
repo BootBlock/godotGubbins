@@ -2,13 +2,13 @@
 ## where one failed, 2 where there is no certain result, 3 where the benchmark could not run.
 ##
 ## godot --headless --path <project> --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://my_benchmark.tres
-##     [--runs=9] [--conditions=<id>,<id>] [--windowed-runs] [--commit=<text>]
+##     [--runs=9] [--conditions=<id>,<id>] [--windowed-runs] [--show-windows] [--commit=<text>]
 ##     [--report=<json file>] [--markdown=<md file>] [--save-baseline=<name>]
 ##     [--baseline=<name>] [--allow=<key>,<key>] [--base=<condition id>] [--figures=<id>,<id>] [--gate]
 ##
 ## Each run is a process of its own, and the conditions take turns, so that a drift of the machine's load falls on all of
-## them. A run has a window where this script has one, or with --windowed-runs. Headless runs give no GPU time. See
-## docs/benchmark.md of godotGubbins for each argument.
+## them. A run has a window where this script has one, or with --windowed-runs. On Windows nobody sees it, unless
+## --show-windows is given. Headless runs give no GPU time. See docs/benchmark.md of godotGubbins for each argument.
 extends SceneTree
 
 const EXTENSION_PATH := "res://addons/gubbins/gubbins.gdextension"

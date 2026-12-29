@@ -11,6 +11,8 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "core/logic/log_kind.h"
+
 namespace gubbins {
 
 /// An error or a warning, as the engine reports it.
@@ -23,6 +25,9 @@ struct LogError {
 	godot::Logger::ErrorType type;
 	const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> &traces;
 };
+
+/// The kind of an error that the engine reports as `type`.
+logic::LogKind log_kind_of(godot::Logger::ErrorType type);
 
 /// One that reads what the engine prints while it is added to the `LogListener`. It is called on the thread that prints,
 /// so also on several at once. What it prints itself is told to no reader.
@@ -61,8 +66,8 @@ public:
 			const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> &script_backtraces) override;
 
 private:
-	/// Diagnose's count and the link's log.
-	static constexpr std::size_t MOST_READERS = 2;
+	/// Diagnose's count, the link's log and a benchmark's run.
+	static constexpr std::size_t MOST_READERS = 3;
 
 	template <typename Tell>
 	void tell_each(const Tell &tell);

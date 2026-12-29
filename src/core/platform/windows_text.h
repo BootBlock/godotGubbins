@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -11,7 +12,7 @@
 #endif
 #include <windows.h>
 
-namespace gubbins::remote {
+namespace gubbins {
 
 /// The UTF-16 text that Windows takes, from the UTF-8 `text`.
 inline std::wstring wide_of(std::string_view text) {
@@ -36,4 +37,25 @@ inline std::string narrow_of(std::wstring_view wide) {
 	return text;
 }
 
-} // namespace gubbins::remote
+/// `argument` as the program that starts takes it apart again (`CommandLineToArgvW`).
+inline std::wstring argument_text(const std::wstring &argument) {
+	if (!argument.empty() && argument.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
+		return argument;
+	}
+	std::wstring text = L"\"";
+	std::size_t slashes = 0;
+	for (const wchar_t character : argument) {
+		if (character == L'\\') {
+			++slashes;
+			continue;
+		}
+		// Slashes count double only before a quote.
+		text.append(character == L'"' ? slashes * 2 + 1 : slashes, L'\\');
+		slashes = 0;
+		text.push_back(character);
+	}
+	text.append(slashes * 2, L'\\');
+	return text + L"\"";
+}
+
+} // namespace gubbins

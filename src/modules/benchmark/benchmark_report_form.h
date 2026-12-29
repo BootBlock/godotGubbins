@@ -54,6 +54,9 @@ godot::String cell(const godot::Dictionary &fields, const char *key, const godot
 /// `text` as a cell of a Markdown table: on one line, and with no bar that would end the cell.
 godot::String table_text(const godot::String &text);
 
+/// `message` of a run as a report's list shows it: its kind, its text on one line and its place.
+godot::String message_text(const godot::Dictionary &message);
+
 /// `value`, as JSON gives it, with each text in it redacted as an evidence bundle is, and each value whose key names a
 /// secret taken out. The keys stay: two reports are compared by them, and the redactor's words depend on the machine.
 godot::Variant redacted(const godot::Variant &value, GubbinsRedactor &redactor, const godot::String &key = {});

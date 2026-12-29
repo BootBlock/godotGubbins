@@ -19,7 +19,7 @@
 #include "remote_support.h"
 
 #ifdef _WIN32
-#include "modules/remote/platform/windows_text.h"
+#include "core/platform/windows_text.h"
 
 #include <aclapi.h>
 #include <sddl.h>
@@ -29,6 +29,9 @@
 #endif
 
 using namespace gubbins::remote;
+#ifdef _WIN32
+using gubbins::wide_of;
+#endif
 
 namespace {
 
