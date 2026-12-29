@@ -518,8 +518,8 @@ def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None
     """Runs of the same small game, whose corrected limit first shows in step 33, and whose noise begins in step 20."""
     values = [watched(name, "CompareGame") for name in ("gear", "speed", "way", "tick")]
 
-    def run(*arguments: str, more: tuple[str, ...] = (), steps: int = 60, record: bool = True) -> str:
-        good, text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, paused=record, args=list(arguments))
+    def run(*arguments: str, more: tuple[str, ...] = (), steps: int = 60, record: bool = True, **options: object) -> str:
+        good, text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, paused=record, args=list(arguments), **options)
         if not good:
             raise SystemExit("The game to compare did not start:\n" + text)
         game = text.split(":", 1)[0]
@@ -582,6 +582,12 @@ def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None
     good, text = compare(noisy, noisy_again)
     checks.expect(good and "is at step 20, in 1 of 5 values" in text, "two runs with random numbers differ from the step in which they begin", text)
     end(short, other, noisy, noisy_again)
+    seeded, seeded_again, other_seed = (run("--noise", more=("noise", "early"), seed=seed) for seed in (7, 7, 8))
+    good, text = compare(seeded, seeded_again)
+    checks.expect(good and text.startswith("ONE and OTHER: exactly the same in all 60 steps"), "with one seed, random numbers are the same, also those of the first moment", text)
+    good, text = compare(seeded, other_seed)
+    checks.expect(good and "is at step 1, in 1 of 6 values" in text and "Differ later:\n  CompareGame noise" in text, "and another seed gives others", text)
+    end(seeded, seeded_again, other_seed)
 
     pressed, silent = run(record=False), run("--120", record=False)
     good, text = compare(old, pressed)
@@ -619,6 +625,9 @@ def check_held(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         client.call("session", action="step", frames=5)
         checks.expect(ran()[:1] == [("tick", "5")], "and its steps run from there", ran())
         client.stop()
+    text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, seed=7)[1]
+    checks.expect("Seed 7 for `randi`" in text and "Still random: a RandomNumberGenerator without a seed" in text and ": running" in text, "a start says what its seed does not fix", text)
+    client.stop()
     text, seen = start("--no-pause")
     checks.expect("NOT PAUSED: the game ended the pause itself" in text or ": paused by an agent, " in text, "a game that ends the pause is told", text)
     status = client.call("session", action="status")[1]

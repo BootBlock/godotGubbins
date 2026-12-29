@@ -159,6 +159,15 @@ std::string hold_note(const GameReply &state) {
 			: "\n  NOT PAUSED: the game ended the pause itself, or it runs without a SceneTree.";
 }
 
+/// What a start says of the seed that it was given.
+std::string seed_note(const GameReply &state, std::int64_t seed) {
+	if (!state.fields().flag("has_seed").value_or(false)) {
+		return "\n  Seed: not known, because the game did not say that it has it.";
+	}
+	return "\n  Seed " + std::to_string(seed) + " for `randi`, `randf`, `shuffle` and `pick_random`. Still random: a RandomNumberGenerator without a seed of its own, "
+			"what follows `randomize()`, threads, and real time in `_process`.";
+}
+
 /// The lines for the open waits of a game, with `loops`, the lines for the loops that can wait. `reply` is nothing for a game whose main thread does not answer.
 std::string waits_text(const std::optional<GameReply> &reply, const std::string &loops) {
 	const std::string begins = "\n  Open waits: ";
@@ -551,6 +560,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	request.headless = arguments.flag("headless").value_or(false);
 	request.in_front = arguments.flag("in_front").value_or(false);
 	request.held = arguments.flag("paused").value_or(false);
+	request.seed = arguments.number("seed");
 	for (const std::string_view argument : arguments.texts("args")) {
 		request.arguments.emplace_back(argument);
 	}
@@ -584,7 +594,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	if (state.code == code::GAME_ENDED) {
 		return refusal(code::GAME_ENDED, session.id + " ended soon after its start. Read its logs.");
 	}
-	return pages_.first({ described(session, state) + (request.held ? hold_note(state) : std::string()) + view_note(state), {} }, Pages::DEFAULT_CHARACTERS);
+	return pages_.first({ described(session, state) + (request.held ? hold_note(state) : std::string()) + (request.seed.has_value() ? seed_note(state, *request.seed) : std::string()) + view_note(state), {} }, Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest) {

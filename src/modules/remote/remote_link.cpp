@@ -128,8 +128,12 @@ void RemoteLink::open_if_asked() {
 	// A program that the game starts must not open a link of its own, and has windows of its own.
 	os->unset_environment(ENVIRONMENT);
 	os->unset_environment(BEHIND_ENVIRONMENT);
-	const GameStart::Wishes wishes{ os->has_environment(HELD_ENVIRONMENT) };
+	GameStart::Wishes wishes{ os->has_environment(HELD_ENVIRONMENT), std::nullopt };
+	if (const godot::String seed = os->get_environment(SEED_ENVIRONMENT); seed.is_valid_int()) {
+		wishes.seed = seed.to_int();
+	}
 	os->unset_environment(HELD_ENVIRONMENT);
+	os->unset_environment(SEED_ENVIRONMENT);
 	if (running_ != nullptr || godot::Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}
@@ -240,6 +244,7 @@ RemoteLink::~RemoteLink() {
 }
 
 void RemoteLink::close() {
+	GameStart::close();
 	running_.reset();
 	AgentLink::set_open(false);
 }

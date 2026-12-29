@@ -16,19 +16,20 @@ inline constexpr const char *INSTRUCTIONS =
 // at most 400, and all of them 7,000: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
-		R"({"name":"session","description":"Start, find and control running Godot games of this project. status lists them and their state. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control its time. A game of the user can only be read, unless the server has --allow-hold.",)"
+		R"({"name":"session","description":"Start, find and control games of this project. status lists those that run. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control its time. A game of the user can only be read, unless the server has --allow-hold.",)"
 		R"("annotations":{"destructiveHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["status","start","stop","pause","resume","step"]},)"
 		R"("game":{"type":"string"},)"
-		R"("scene":{"type":"string","description":"start: res:// or uid:// path. Default: main scene."},)"
+		R"("scene":{"type":"string","description":"start: res:// or uid:// path. Default main scene."},)"
 		R"("headless":{"type":"boolean","description":"start: no window, picture or sound."},)"
-		R"("in_front":{"type":"boolean","description":"start: window in front with sound, for a user to watch. Default minimised, silent."},)"
-		R"("paused":{"type":"boolean","description":"start: hold before the first physics step, for equal runs."},)"
-		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: game arguments, after --."},)"
+		R"("in_front":{"type":"boolean","description":"start: in front, with sound, for a user to watch. Default minimised, silent."},)"
+		R"("paused":{"type":"boolean","description":"start: hold before physics step 1, for equal runs."},)"
+		R"("seed":{"type":"integer","description":"start: for randi(), randf()."},)"
+		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: for the game, after --."},)"
 		R"("waits":{"type":"boolean","description":"status: also what an await waits for, and loops that can wait."},)"
-		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames to run in a paused game."},)"
-		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"status: pause first, but answer at once when a game ends or hangs. stop: time to quit, at least 5 (default). Then a game of this server is ended by force. A game that saves needs more."}}}})";
+		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames. Pause first."},)"
+		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"status: pause first, but answer at once when a game ends or hangs. stop: time to quit, at least 5 (default), then a game of this server is ended by force. Saving needs more."}}}})";
 
 /// The same tool for a server that may only read.
 inline constexpr const char *SESSION_STATUS_TOOL =
@@ -46,7 +47,7 @@ inline constexpr const char *LOGS_TOOL =
 		R"("kinds":{"type":"array","items":{"enum":["error","warning","output"]},"default":["error","warning"]},)"
 		R"("match":{"type":"string","description":"Only entries with this text. Case-sensitive."},)"
 		R"("after":{"type":"integer","minimum":0,"description":"Only entries after this number (each answer gives the last)."},)"
-		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":0,"description":"Wait until an entry fits. Give after too, or an old one answers at once."},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"Wait until an entry fits. Give after too, or an old one answers at once."},)"
 		R"("cursor":{"type":"string"},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 

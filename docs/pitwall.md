@@ -18,7 +18,7 @@ Pitwall runs on Windows and Linux, on x86-64 processors.
    claude mcp add pitwall -- <project>/addons/gubbins/bin/pitwall --project <project> --godot <Godot program>
    ```
 
-   On Windows the program is `pitwall.exe`. Add `--allow-picture` at the end if the agent may take pictures. Other clients
+   On Windows the program is `pitwall.exe`. Other clients
    take the same program and arguments in their own settings. Restart the client if it does not show the new tools.
 3. If your client has skills, copy the folder `addons/gubbins/skills/pitwall` into its skills folder. For Claude Code, that is
    `.claude/skills/pitwall` in the project. Without skills, the tool `guide` gives the same pages.
@@ -48,12 +48,15 @@ Finds, starts and controls games.
 | `headless` | `start`: no window, picture or sound. The view has the size of the project's window, unless the game sets another |
 | `in_front` | `start`: window in front, with sound. Default: minimised, without focus, silent |
 | `paused` | `start`: hold the game before its first physics step, so that two runs begin equal |
+| `seed` | `start`: a whole number that fixes the engine's global random numbers |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
 | `waits` | `status`: also which signals an `await` waits for, and the loops that can wait for the next frame. Default: no |
-| `wait_s` | `status`: answer after this pause, up to 50 seconds. Default: at once. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
+| `wait_s` | `status`: answer after this pause, up to 50 seconds. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
 - `start` waits up to 50 seconds for the game to answer. With `paused`, every `_ready` ran, and no `_process` or `_physics_process` did.
+- `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the first script runs. Still random: a `RandomNumberGenerator`
+  without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process`.
 - `stop` asks the game to quit. If a game that this server started has not ended after `wait_s` seconds, the server ends
   it by force. Give more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
@@ -67,16 +70,15 @@ Finds, starts and controls games.
 - `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
   that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
-  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. The engine promises no way to see these. Pitwall
-  first tests its way with a script of its own, and answers "not known" if that fails. The first line is probably the oldest wait.
+  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. Pitwall first tests if the
+  engine shows these, and else answers "not known". The first line is probably the oldest wait.
 - `waits` cannot say which function waits, because Godot 4.8 does not tell it. It sees no `await` in C#. An exported game was not tried.
 - The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
   took 6 to 8 ms of one frame on Windows.
 - Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
   scripts, and the number of all. Such a loop has the `await` in it, or calls a function that has it. With a `?`, only the name of that
   function fits. None is proved to wait.
-- For this list, Pitwall reads the project folder, and the game says which scripts it has loaded. It loads none. On Windows, 2,000 scripts
-  took 0.4 s at first, and 0.04 s later.
+- For this list, Pitwall reads the project folder, and the game says which scripts it has loaded. It loads none.
 
 | State | Meaning | What answers |
 |---|---|---|
@@ -97,7 +99,6 @@ Reads the messages of a game, even while it hangs or after it has ended.
 | `after` | Only entries after this number |
 | `wait_s` | Wait up to 50 seconds until an entry fits. Pass `after` too, or an old entry answers at once |
 | `game` | The id of a game, also of one that ended |
-| `cursor`, `max_chars` | See [Sizes](#sizes) |
 
 A running game keeps its last 2,000 messages, 1 MiB at most. One message is cut after 16 KiB, with a note of its full length. For a game that
 ended, the entries come from its log file: at most the last 1 MiB, for one day. Their numbers are those of the file, so `after`
@@ -116,7 +117,6 @@ Reads nodes, or takes a picture. It changes nothing.
 | `properties` | `node`: up to 64 names, also `position:x`. Default: the script's variables, and the stored properties that differ from the class |
 | `max_side` | `screenshot`: the longest side, 64 to 2048 pixels. Default 1024 |
 | `game` | The id of a game |
-| `cursor`, `max_chars` | See [Sizes](#sizes) |
 
 One answer has at most 50,000 nodes, and says when it leaves some out. A string is cut after 400 characters. A picture is a
 PNG file, or WebP where that would be larger than 2 MiB. With the Compatibility renderer, taking a
@@ -136,7 +136,6 @@ Records numbers of nodes at each physics step, and says how each one moved and w
 | `wait_s` | `start`, `read`: wait up to 50 seconds for the end of the record, or for the step `to`. Default 50 |
 | `from`, `to` | `read`: the values of these steps, at most 2,000 |
 | `game` | The id of a game |
-| `cursor`, `max_chars` | See [Sizes](#sizes) |
 
 A game has one record at a time. It keeps the last one until the next `start`. In a paused game, `start` and
 `read` answer at once, and `session` `step` runs the steps. Steps in which the game is paused do not count.
@@ -175,7 +174,7 @@ Presses keys, actions and mouse buttons in a game that an agent paused, and move
 - **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
   server is ended by force, the input runs to its end in the game. After 40 seconds the call ends the input.
 - **The game's own pause:** if the game pauses itself during the input, that pause stays after `resume`.
-- **The game ends or hangs:** the answer has what the game told last. It asks 100 times a second, so in a crash the last entry may be missing.
+- **The game ends or hangs:** the answer has what the game told last. In a crash, the last entry may be missing.
 - **Not proved:** a captured mouse in a game with a window.
 
 ## `guide`
@@ -208,7 +207,7 @@ An error begins with one of these words. Its text says what to do next, and its 
 | Limit | Value |
 |---|---|
 | One answer | 8,000 characters, or `max_chars` from 500 to 40,000 |
-| Further pages (`cursor`) | From a copy that is kept for 60 seconds after its last use |
+| Further pages of `logs`, `inspect` and `watch` (`cursor`) | From a copy that is kept for 60 seconds after its last use |
 | Calls at the same time | 8, and 3 for one game |
 
 ## Privacy and safety

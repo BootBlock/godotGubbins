@@ -775,6 +775,8 @@ gubbins_module(
         src/modules/remote/open_windows.h
         src/modules/remote/picture_call.cpp
         src/modules/remote/picture_call.h
+        src/modules/remote/random_seed.cpp
+        src/modules/remote/random_seed.h
         src/modules/remote/remote_calls.cpp
         src/modules/remote/remote_calls.h
         src/modules/remote/remote_link.cpp

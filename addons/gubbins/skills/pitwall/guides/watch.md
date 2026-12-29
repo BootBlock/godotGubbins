@@ -89,7 +89,7 @@ harbour-9c1e: ended, exit code 0. To read its logs, pass this id as `game`.
 1. Let both runs begin equal: `paused` holds each game before its first physics step. A `create_timer` goes on in a pause unless
    the game says otherwise. If step 1 differs, they did not begin equal, or the change works at once.
 2. **First compare two runs of the unchanged game.** If these differ at step 20, because of random numbers or real time, then a
-   difference after step 20 proves nothing.
+   difference after step 20 proves nothing. The option `seed` of `start` fixes `randf` and its like, but no `RandomNumberGenerator`.
 3. Then change the project, run it in the same way, and compare the old run with the new one.
 
 `tolerance` (0.001) is for numbers with a fraction. Whole numbers, yes and no are equal or not. Several values can differ first

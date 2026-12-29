@@ -23,6 +23,8 @@ constexpr const char *LINK_VARIABLE = "GUBBINS_PITWALL";
 constexpr const char *BEHIND_VARIABLE = "GUBBINS_PITWALL_BEHIND";
 /// Asks the game to stand still before its first physics step (`RemoteLink::HELD_ENVIRONMENT`).
 constexpr const char *HELD_VARIABLE = "GUBBINS_PITWALL_HELD";
+/// The seed of the engine's global random numbers (`RemoteLink::SEED_ENVIRONMENT`).
+constexpr const char *SEED_VARIABLE = "GUBBINS_PITWALL_SEED";
 /// How often the folder of the session files is looked at while a game starts, and how often its files are read even
 /// where the system says that nothing in it changed: some systems keep that time only roughly.
 constexpr std::int64_t LOOK_MS = 20;
@@ -171,6 +173,9 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	start.environment = { { LINK_VARIABLE, game->value } };
 	if (!request.headless && !request.in_front) {
 		start.environment.push_back({ BEHIND_VARIABLE, "1" });
+	}
+	if (request.seed.has_value()) {
+		start.environment.push_back({ SEED_VARIABLE, std::to_string(*request.seed) });
 	}
 	if (request.held) {
 		start.environment.push_back({ HELD_VARIABLE, "1" });

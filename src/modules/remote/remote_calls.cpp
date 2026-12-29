@@ -19,6 +19,7 @@
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/open_windows.h"
 #include "modules/remote/platform/system.h"
+#include "modules/remote/random_seed.h"
 #include "modules/remote/time_control.h"
 
 namespace gubbins::remote {
@@ -92,6 +93,7 @@ public:
 		answer.fields.emplace_back("frame", frame_);
 		answer.fields.emplace_back("physics_frame", physics_frame_);
 		answer.fields.emplace_back("awaits_first_step", awaits_first_step_);
+		answer.fields.emplace_back("has_seed", GubbinsRandomSeed::is_set());
 		// Before the first count is over, the engine gives a number that it did not count, and no time.
 		if (longest_s_ > 0.0) {
 			answer.fields.emplace_back("frames_counted", frames_counted_);

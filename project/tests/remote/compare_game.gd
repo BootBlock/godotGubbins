@@ -13,6 +13,8 @@ var speed := 0.0
 var way := 0.0
 var gear := 0
 var noise := 0.0
+## Taken as the engine makes the scene, before any node is in the tree.
+var early := randf()
 var limit := 4.0
 var _is_noisy := false
 var _ends_each_pause := false
