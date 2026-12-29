@@ -130,7 +130,7 @@ constexpr ValueEntry render_info_entry(std::string_view id, RenderingServer::Vie
 		true, "", label, tooltip };
 }
 
-constexpr std::array<ValueEntry, 51> VALUES{ {
+constexpr std::array<ValueEntry, 53> VALUES{ {
 		{ "fps", FigureSource::FRAMES_PER_SECOND, 0, 1.0, ValueUnit::FRAMES_PER_SECOND, 0, FRAME_INTERVAL_USEC, false,
 				"fps", "Frames a second", "Frames a second, from the mean frame time of the last 1,200 frames." },
 		{ "gpu", FigureSource::RENDER_GPU, 0, 1.0, ValueUnit::MILLISECONDS, 2, FRAME_INTERVAL_USEC, true, "gpu_ms",
@@ -193,13 +193,18 @@ constexpr std::array<ValueEntry, 51> VALUES{ {
 		{ "audio_latency", FigureSource::MONITOR, static_cast<std::int32_t>(Performance::AUDIO_OUTPUT_LATENCY), 1000.0,
 				ValueUnit::MILLISECONDS, 1, COUNT_INTERVAL_USEC, true, "audio_latency_ms", "Audio latency",
 				"The audio output's latency." },
-		{ "machine_in_use", FigureSource::MACHINE_IN_USE, 0, 1.0, ValueUnit::BYTES, 1, MACHINE_INTERVAL_USEC, true,
-				"machine_in_use_bytes", "Machine RAM in use",
-				"The machine's physical memory in use, by every process: read on a worker thread once a second." },
-		{ "machine_available", FigureSource::MACHINE_AVAILABLE, 0, 1.0, ValueUnit::BYTES, 1, MACHINE_INTERVAL_USEC,
-				false, "machine_available_bytes", "Machine memory available",
-				"The memory a new allocation can take without growing the swap: read on a worker thread once a "
-				"second." },
+		{ "machine_physical_free", FigureSource::MACHINE_PHYSICAL_FREE, 0, 1.0, ValueUnit::BYTES, 1,
+				MACHINE_INTERVAL_USEC, false, "machine_physical_free_bytes", "Free RAM",
+				"The machine's physical memory that programs can take now. The system's cache of files counts as free." },
+		{ "machine_physical", FigureSource::MACHINE_PHYSICAL, 0, 1.0, ValueUnit::BYTES, 1, MACHINE_INTERVAL_USEC, false,
+				"machine_physical_bytes", "RAM", "The machine's physical memory." },
+		{ "machine_commit_free", FigureSource::MACHINE_COMMIT_FREE, 0, 1.0, ValueUnit::BYTES, 1, MACHINE_INTERVAL_USEC,
+				false, "machine_commit_free_bytes", "Free commit memory",
+				"The memory that the system can still promise to programs, in RAM and in the page file. At 0, an "
+				"allocation fails, also while RAM is free." },
+		{ "machine_commit_limit", FigureSource::MACHINE_COMMIT_LIMIT, 0, 1.0, ValueUnit::BYTES, 1,
+				MACHINE_INTERVAL_USEC, false, "machine_commit_limit_bytes", "Commit limit",
+				"The most memory that the system can promise to all programs, in RAM and in the page file." },
 		monitor_entry("streaming_texture_memory", Performance::RENDER_STREAMING_TEXTURE_MEM_USED, ValueUnit::BYTES,
 				"streaming_texture_memory_bytes", "Streamed textures", "The video memory streamed textures hold."),
 		fact_entry("physics_interpolation", EngineFact::PHYSICS_INTERPOLATION, ValueUnit::NONE, 0,
@@ -775,10 +780,14 @@ double read_figure(const Figure &figure, const FigureContext &context) {
 		case FigureSource::MONITOR:
 			return Performance::get_singleton()->get_monitor(static_cast<Performance::Monitor>(figure.monitor)) *
 					figure.scale;
-		case FigureSource::MACHINE_IN_USE:
-			return known_or_not_read(GubbinsMachineMemory::in_use_bytes());
-		case FigureSource::MACHINE_AVAILABLE:
-			return known_or_not_read(GubbinsMachineMemory::available_bytes());
+		case FigureSource::MACHINE_PHYSICAL_FREE:
+			return known_or_not_read(GubbinsMachineMemory::physical_free_bytes());
+		case FigureSource::MACHINE_PHYSICAL:
+			return known_or_not_read(GubbinsMachineMemory::physical_bytes());
+		case FigureSource::MACHINE_COMMIT_FREE:
+			return known_or_not_read(GubbinsMachineMemory::commit_free_bytes());
+		case FigureSource::MACHINE_COMMIT_LIMIT:
+			return known_or_not_read(GubbinsMachineMemory::commit_limit_bytes());
 		case FigureSource::SOURCE_ROW: {
 			if (figure.source_object.is_null()) {
 				return NOT_READ;

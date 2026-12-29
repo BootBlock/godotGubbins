@@ -6,9 +6,14 @@
 #include <string_view>
 #include <vector>
 
+#include "core/logic/keyed_lines.h"
 #include "modules/counters/logic/only_match.h"
 
 namespace gubbins::counters {
+
+using logic::find_keyed_number;
+using logic::find_kib_field;
+using logic::KeyedNumber;
 
 /// The texts Linux's `/proc` and `/sys` files hold, read without the engine or the platform: the Linux reader reads
 /// each file into a buffer of a fixed size and hands its text here. A text a full buffer cut short is never misread:
@@ -26,19 +31,6 @@ struct ProcessTicks {
 /// The process's name (field 2, in parentheses) may hold spaces and parentheses: the fields are counted from its last
 /// `)`.
 std::optional<ProcessTicks> parse_process_ticks(std::string_view text);
-
-/// The number of the line `<key>:<blanks><number>[ <unit>]` in a text of such lines (`/proc/<pid>/status`,
-/// `smaps_rollup`, `io`, a DRM `fdinfo`), with its unit; nothing where no whole line has the key or its value is not a
-/// number.
-struct KeyedNumber {
-	std::int64_t number = 0;
-	std::string_view unit;
-};
-std::optional<KeyedNumber> find_keyed_number(std::string_view text, std::string_view key);
-
-/// The bytes of the line `<key>: <number> kB` (a `status` or `smaps_rollup` field, in KiB), or nothing where the line
-/// is missing, not a number, or in another unit.
-std::optional<std::int64_t> find_kib_field(std::string_view text, std::string_view key);
 
 /// A memory size of a DRM `fdinfo` line (`<number>`, `<number> KiB` or `<number> MiB`), in bytes; nothing for another
 /// unit or a size past 64 bits.

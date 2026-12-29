@@ -240,7 +240,7 @@ class ResumeTests(unittest.TestCase):
         report = {"work_ms": {"mean": work}, "frame_ms": {"mean": work + 0.1},
                   **{part: {"mean": work / 3.0} for part in redline_ab.WORK_PARTS},
                   "redline": {"render_time_probe": False},
-                  "machine_memory": {"physical_bytes": 1000, "in_use_bytes": int(ram_percent * 10)}}
+                  "machine_memory": {"physical_bytes": 1000, "physical_free_bytes": 1000 - int(ram_percent * 10)}}
         if cpu is not None:
             report["cpu_busy_percent"] = cpu
         return report

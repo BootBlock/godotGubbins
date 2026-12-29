@@ -16,6 +16,7 @@ with it), no worker starts, nothing is read, and every counter's reason says the
 |---|---|
 | Which counters are there? | [The figures](#the-figures) |
 | How often are they read? | [The reader](#the-reader) |
+| How much memory does the machine have free? | [The machine's memory](#the-machines-memory) |
 | Why is one not known? | [Unavailable figures](#unavailable-figures) |
 | What does the processor figure count? | [A process's processor time](#a-processs-processor-time) |
 | What does it cost the game? | [Its cost](#its-cost) |
@@ -33,7 +34,7 @@ with it), no worker starts, nothing is read, and every counter's reason says the
 | `counter.video_memory_budget` | The video memory the system lets the process use before it is under pressure, in bytes. | DXGI's budget | None: Linux has no such measure |
 | `counter.video_memory_total` | The adapter's dedicated video memory, in bytes. | DXGI's dedicated video memory | The device's `mem_info_vram_total` (amdgpu) |
 
-The machine's RAM is the core's (`machine_in_use`, `machine_available`), not repeated here. The
+The machine's memory is the core's ([below](#the-machines-memory)), not repeated here. The
 shipped full layout shows every counter under the heading `heading.counters` at the foot of its
 Memory tab; a board reads them only while that tab is shown.
 
@@ -63,9 +64,23 @@ has no value), `is_available(id)`, `get_reason(id)` (the reason's text, translat
 `is_reader_running()` and `get_read_count()`. Call them on the main thread. They hold nothing: a counter
 has a value only while a board or a rule holds it.
 
-The machine's RAM has a class of its own in the core, which works with this module off:
-`GubbinsMachineMemory.physical_bytes()`, `in_use_bytes()` and `available_bytes()`, read on a worker thread at
-most once a second. Each is `UNKNOWN` until the first reading is there. `physical_now()` reads at once, on any thread.
+## The machine's memory
+
+Four figures of the core, which work with this module off:
+
+| Figure | What it is | Windows | Linux |
+|---|---|---|---|
+| `machine_physical_free` | The RAM that programs can take now. The cache of files counts as free. | `PhysicalAvailable` | `MemAvailable` |
+| `machine_physical` | The RAM. | `PhysicalTotal` | `MemTotal` |
+| `machine_commit_free` | The memory that the system can still promise to programs, in RAM and in the page file. At 0, an allocation fails, also while RAM is free. | `CommitLimit` less `CommitTotal` | `CommitLimit` less `Committed_AS` |
+| `machine_commit_limit` | The most memory that the system can promise. Windows raises it when its page file can grow. | `CommitLimit` | `CommitLimit` |
+
+Windows gives them with `GetPerformanceInfo`, and Linux in `/proc/meminfo`. Linux holds programs to a commit limit
+only while `vm.overcommit_memory` is 2, so the two commit figures are unknown otherwise.
+
+In a script: `GubbinsMachineMemory.physical_free_bytes()`, `physical_bytes()`, `commit_free_bytes()` and
+`commit_limit_bytes()`, read on a worker thread at most once a second. Each is `UNKNOWN` until the first reading is
+there. `physical_now()` reads at once, on any thread.
 
 ## Unavailable figures
 

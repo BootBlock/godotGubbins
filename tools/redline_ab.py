@@ -201,10 +201,10 @@ def record_report(condition: Condition, result: dict, load: Load) -> None:
     condition.writes_per_second.append(float(redline.get("text_writes_per_second", 0.0)))
     record_probe(condition, bool(redline.get("render_time_probe", False)))
     memory = result.get("machine_memory", {})
-    physical, in_use = memory.get("physical_bytes", -1), memory.get("in_use_bytes", -1)
+    physical, free = memory.get("physical_bytes", -1), memory.get("physical_free_bytes", -1)
     shown = []
-    if physical > 0 and in_use >= 0:
-        load.ram_percent.append(100.0 * in_use / physical)
+    if physical > 0 and free >= 0:
+        load.ram_percent.append(100.0 * (physical - free) / physical)
         shown.append(f"RAM {load.ram_percent[-1]:.0f} %")
     busy = result.get("cpu_busy_percent")
     if busy is not None:

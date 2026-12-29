@@ -97,7 +97,7 @@ func _process(delta: float) -> void:
 		_measuring = true
 		_reserve_runs()
 		# Starts the memory reader's thread, so the report's reading is in force by the end.
-		GubbinsMachineMemory.in_use_bytes()
+		GubbinsMachineMemory.physical_bytes()
 		for key: String in PARTS:
 			_sampler.attach_run(PARTS[key], _runs[key])
 		if _board != null:
@@ -239,7 +239,7 @@ func _finish() -> void:
 		"redline": _redline_report(),
 		"machine_memory": {
 			"physical_bytes": GubbinsMachineMemory.physical_bytes(),
-			"in_use_bytes": GubbinsMachineMemory.in_use_bytes(),
+			"physical_free_bytes": GubbinsMachineMemory.physical_free_bytes(),
 		},
 	}
 	for key: String in PARTS:

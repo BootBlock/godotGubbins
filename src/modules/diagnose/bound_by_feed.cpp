@@ -75,7 +75,7 @@ godot::String describe_bound_by(const logic::BoundBy &bound, logic::BoundCause c
 			return filled(host, "GPU: %.1f of %.1f ms", Array::make(bound.gpu_ms(), bound.frame_ms()));
 		case logic::BoundCause::MEMORY: {
 			const int64_t available =
-					bytes_in(pressure, "available_bytes", GubbinsMachineMemory::available_bytes());
+					bytes_in(pressure, "available_bytes", GubbinsMachineMemory::physical_free_bytes());
 			if (available >= 0) {
 				return filled(host, "Memory: %.1f GB available",
 						Array::make(static_cast<double>(available) / GIB));

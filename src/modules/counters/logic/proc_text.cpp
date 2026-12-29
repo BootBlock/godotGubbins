@@ -2,76 +2,21 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <initializer_list>
 #include <limits>
-#include <system_error>
 #include <utility>
 
 namespace gubbins::counters {
 
 namespace {
 
-constexpr std::int64_t KIB = 1024;
-constexpr std::int64_t MIB = 1024 * 1024;
-
-bool is_blank(char c) {
-	return c == ' ' || c == '\t';
-}
-
-std::string_view without_blanks(std::string_view text) {
-	while (!text.empty() && is_blank(text.front())) {
-		text.remove_prefix(1);
-	}
-	while (!text.empty() && is_blank(text.back())) {
-		text.remove_suffix(1);
-	}
-	return text;
-}
-
-/// The whole number `text` is, in `base` (10 or 16), or nothing where it is anything else or past 64 bits.
-std::optional<std::int64_t> whole_number(std::string_view text, int base = 10) {
-	std::int64_t value = 0;
-	const char *end = text.data() + text.size();
-	const auto [stop, error] = std::from_chars(text.data(), end, value, base);
-	if (text.empty() || error != std::errc() || stop != end || value < 0) {
-		return std::nullopt;
-	}
-	return value;
-}
-
-/// `number` times `scale`, or nothing where it would pass 64 bits.
-std::optional<std::int64_t> scaled(std::int64_t number, std::int64_t scale) {
-	if (number > std::numeric_limits<std::int64_t>::max() / scale) {
-		return std::nullopt;
-	}
-	return number * scale;
-}
-
-/// Calls `visit` with each whole line of `text` (one its newline ends), without the newline, until it answers true; a
-/// last line a full buffer cut short is never visited.
-template <typename Visit>
-void for_each_whole_line(std::string_view text, Visit &&visit) {
-	for (std::size_t end = text.find('\n'); end != std::string_view::npos; end = text.find('\n')) {
-		if (visit(text.substr(0, end))) {
-			return;
-		}
-		text.remove_prefix(end + 1);
-	}
-}
-
-/// The value of the whole line `<key>:<value>`, its blanks trimmed, or nothing where no whole line has the key.
-std::optional<std::string_view> find_keyed_text(std::string_view text, std::string_view key) {
-	std::optional<std::string_view> found;
-	for_each_whole_line(text, [&](std::string_view line) {
-		if (line.size() > key.size() && line.starts_with(key) && line[key.size()] == ':') {
-			found = without_blanks(line.substr(key.size() + 1));
-			return true;
-		}
-		return false;
-	});
-	return found;
-}
+using logic::find_keyed_text;
+using logic::is_blank;
+using logic::KIB;
+using logic::MIB;
+using logic::scaled;
+using logic::whole_number;
+using logic::without_blanks;
 
 /// The words of `text`: its runs of ASCII letters and digits, lowercased, each at most `N` characters (a longer word is
 /// skipped, as no word it is compared with is that long).
@@ -146,27 +91,6 @@ std::optional<ProcessTicks> parse_process_ticks(std::string_view text) {
 		rest.remove_prefix(end);
 	}
 	return ticks;
-}
-
-std::optional<KeyedNumber> find_keyed_number(std::string_view text, std::string_view key) {
-	const std::optional<std::string_view> value = find_keyed_text(text, key);
-	if (!value.has_value()) {
-		return std::nullopt;
-	}
-	const std::size_t end = std::min(value->find_first_of(" \t"), value->size());
-	const std::optional<std::int64_t> number = whole_number(value->substr(0, end));
-	if (!number.has_value()) {
-		return std::nullopt;
-	}
-	return KeyedNumber{ *number, without_blanks(value->substr(end)) };
-}
-
-std::optional<std::int64_t> find_kib_field(std::string_view text, std::string_view key) {
-	const std::optional<KeyedNumber> value = find_keyed_number(text, key);
-	if (!value.has_value() || value->unit != "kB") {
-		return std::nullopt;
-	}
-	return scaled(value->number, KIB);
 }
 
 std::optional<std::int64_t> drm_memory_bytes(const KeyedNumber &value) {

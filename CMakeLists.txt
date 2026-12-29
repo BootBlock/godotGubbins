@@ -48,10 +48,13 @@ add_library(
     src/core/logic/headset_state.cpp
     src/core/logic/headset_state.h
     src/core/logic/id_set.h
+    src/core/logic/keyed_lines.cpp
+    src/core/logic/keyed_lines.h
     src/core/logic/letters.h
     src/core/logic/listener_list.h
     src/core/logic/log_kind.h
     src/core/logic/measured_frame.h
+    src/core/logic/memory_reading.cpp
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
@@ -439,6 +442,15 @@ else()
     set(GUBBINS_CORE_PLATFORM src/core/platform/unseen_process_none.cpp)
 endif()
 
+# The reader of the machine's memory: one file a platform.
+if(WIN32)
+    set(GUBBINS_MEMORY_PLATFORM src/core/platform/machine_memory_windows.cpp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GUBBINS_MEMORY_PLATFORM src/core/platform/machine_memory_linux.cpp)
+else()
+    set(GUBBINS_MEMORY_PLATFORM src/core/platform/machine_memory_none.cpp)
+endif()
+
 # The counters' reader of the platform: one file a platform, the only place its calls are made.
 if(WIN32)
     set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_windows.cpp)
@@ -472,6 +484,8 @@ gubbins_module(
     REQUIRED
     SOURCES
         ${GUBBINS_CORE_PLATFORM}
+        ${GUBBINS_MEMORY_PLATFORM}
+        src/core/platform/machine_memory.h
         src/core/platform/unseen_process.h
         src/core/agent_link.h
         src/core/background_writer.cpp

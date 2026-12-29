@@ -59,8 +59,10 @@ enum class FigureSource : std::uint8_t {
 	RENDER_GPU, ///< The viewport's measured GPU render time (its render-time probe held).
 	RENDER_CPU, ///< The viewport's measured CPU render time (its render-time probe held).
 	MONITOR, ///< An engine monitor (`Performance`).
-	MACHINE_IN_USE, ///< The machine's physical memory in use (`GubbinsMachineMemory`, read on a worker).
-	MACHINE_AVAILABLE, ///< The memory a new allocation can take without growing the swap.
+	MACHINE_PHYSICAL_FREE, ///< The machine's free physical memory (`GubbinsMachineMemory`, read on a worker).
+	MACHINE_PHYSICAL, ///< The machine's physical memory.
+	MACHINE_COMMIT_FREE, ///< The commit memory that a new allocation can still take.
+	MACHINE_COMMIT_LIMIT, ///< The commit memory that the system can promise in all.
 	SOURCE_ROW, ///< A row of a registered `GubbinsSource`.
 	FAMILY, ///< A figure of a family a module adds (`FigureFamily`), read from its reader's feed of the family.
 	ENGINE_FACT, ///< A setting of the engine in force (`EngineFact`).
