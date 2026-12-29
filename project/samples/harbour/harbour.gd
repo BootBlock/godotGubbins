@@ -1,5 +1,5 @@
 ## The small game that the guides of Pitwall look at (addons/gubbins/skills/pitwall). It has three faults on purpose: it
-## looks for a node by an old name, one boat has no course, and the lantern has a loose contact. Arguments after --: --stuck stops the main thread for good, and
+## looks for a node by an old name, one boat has no course, so the harbour never closes, and the lantern has a loose contact. Arguments after --: --stuck stops the main thread for good, and
 ## --crash ends the program, both after two seconds, so that a slow computer has told of the start before.
 extends Node2D
 
@@ -18,6 +18,7 @@ var _ticks := 0
 func _ready() -> void:
 	print("The harbour opens.")
 	boat_arrived.connect(_on_boat_arrived)
+	_close_when_all_are_in()
 	_light_the_lamp()
 
 
@@ -34,6 +35,12 @@ func _physics_process(_delta: float) -> void:
 func _light_the_lamp() -> void:
 	var lamp := get_node("Pier/Lamp") as Polygon2D
 	lamp.color = Color.GOLD
+
+
+func _close_when_all_are_in() -> void:
+	while arrivals < $Boats.get_child_count():
+		await boat_arrived
+	print("The harbour closes.")
 
 
 func _on_boat_arrived(boat: Node2D) -> void:

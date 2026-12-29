@@ -49,6 +49,7 @@ Finds, starts and controls games.
 | `in_front` | `start`: the window comes to the front, with sound. Default: minimised, without the focus, silent |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
+| `waits` | `status`: also which signals an `await` waits for. Default: no |
 | `wait_s` | `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
 - `start` waits up to 50 seconds for the game to answer.
@@ -58,6 +59,15 @@ Finds, starts and controls games.
   "always" keep running, and the answer names the first ten.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
 - `status` also lists the last five games that ended in the last day.
+- `status` gives the frames of the last full second that the engine counted, and the time since the last log line. A game in its
+  first second has no count yet.
+- `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus, and no window
+  that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
+- `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
+  the `SceneTree`. The engine does not promise a way to see these, so Pitwall first tries it with a small script of its own. If that fails, the
+  answer is "not known". The engine numbers its objects as it makes them, so the first line is probably the oldest wait. Its age
+  is not known. The search takes about 1 ms of each frame, and about 20 frames for 10,000 nodes.
+- `waits` was not tried with C# or in an exported game. It does not see an `await` in C#.
 
 | State | Meaning | What answers |
 |---|---|---|

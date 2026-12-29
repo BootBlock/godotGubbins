@@ -3,8 +3,10 @@
 // script error of a worker thread taken for a stop of the game.
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <string>
 #include <string_view>
+#include <thread>
 
 #include "core/logic/redactor.h"
 #include "modules/remote/logic/log_ring.h"
@@ -143,6 +145,18 @@ TEST_CASE("problems are read without the output between them, and its numbers ar
 	CHECK(page.entries[1].text == "b");
 	CHECK(page.next == 4);
 	CHECK(ring.counts().errors == 2);
+}
+
+TEST_CASE("the ring knows how long ago the last message came, also one that it has already") {
+	LogRing ring;
+	CHECK_FALSE(ring.silence().has_value());
+	ring.add(entry_of("one"));
+	std::this_thread::sleep_for(std::chrono::milliseconds(60));
+	REQUIRE(ring.silence().has_value());
+	const auto before = *ring.silence();
+	CHECK(before >= std::chrono::milliseconds(60));
+	ring.add(entry_of("one"));
+	CHECK(*ring.silence() < before);
 }
 
 TEST_CASE("only a last script error of the main thread can have stopped the game") {

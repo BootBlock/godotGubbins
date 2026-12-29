@@ -1,5 +1,6 @@
 #include "modules/remote/platform/system.h"
 
+#include <array>
 #include <utility>
 
 #include "core/machine_names.h"
@@ -122,6 +123,60 @@ std::optional<std::uint64_t> process_start(std::int64_t id) {
 		return std::nullopt;
 	}
 	return (std::uint64_t{ created.dwHighDateTime } << 32) | created.dwLowDateTime;
+}
+
+namespace {
+
+/// The class that Windows gives each dialog box.
+constexpr const wchar_t *DIALOG_CLASS = L"#32770";
+/// The text of a message box is its control with this number.
+constexpr int MESSAGE_ID = 0xFFFF;
+/// The most characters of a title and of a text.
+constexpr std::size_t MOST_CHARACTERS = 1'024;
+/// How long a window may take to give its text.
+constexpr UINT TEXT_MS = 200;
+
+/// Asks `window` for its text. A window that does not answer in time gives nothing.
+std::optional<std::string> text_of(HWND window) {
+	std::wstring text(MOST_CHARACTERS, L'\0');
+	DWORD_PTR length = 0;
+	if (SendMessageTimeoutW(window, WM_GETTEXT, text.size(), reinterpret_cast<LPARAM>(text.data()), SMTO_ABORTIFHUNG, TEXT_MS, &length) == 0) {
+		return std::nullopt;
+	}
+	return narrow_of(std::wstring_view(text).substr(0, length));
+}
+
+/// The text of a message box. A dialog of a newer kind draws all in one control, and has none.
+std::optional<std::string> message_of(HWND dialog) {
+	for (const wchar_t *drawn : { L"DirectUIHWND", L"DUIViewWndClassName" }) {
+		if (FindWindowExW(dialog, nullptr, drawn, nullptr) != nullptr) {
+			return std::nullopt;
+		}
+	}
+	const HWND message = GetDlgItem(dialog, MESSAGE_ID);
+	return message == nullptr ? std::nullopt : text_of(message);
+}
+
+BOOL CALLBACK add_dialog(HWND window, LPARAM dialogs) {
+	DWORD process = 0;
+	GetWindowThreadProcessId(window, &process);
+	if (process != GetCurrentProcessId() || IsWindowVisible(window) == 0) {
+		return TRUE;
+	}
+	std::array<wchar_t, 16> name{};
+	GetClassNameW(window, name.data(), static_cast<int>(name.size()));
+	if (std::wstring_view(name.data()) == DIALOG_CLASS) {
+		reinterpret_cast<std::vector<SystemDialog> *>(dialogs)->push_back({ text_of(window).value_or(""), message_of(window) });
+	}
+	return TRUE;
+}
+
+} // namespace
+
+std::optional<std::vector<SystemDialog>> system_dialogs() {
+	std::vector<SystemDialog> dialogs;
+	EnumWindows(&add_dialog, reinterpret_cast<LPARAM>(&dialogs));
+	return dialogs;
 }
 
 void name_this_thread(const char *name) {

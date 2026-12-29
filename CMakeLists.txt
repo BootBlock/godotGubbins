@@ -280,7 +280,7 @@ add_library(
 target_include_directories(gubbins_remote_logic PUBLIC src)
 target_link_libraries(gubbins_remote_logic PUBLIC gubbins_logic yyjson Threads::Threads)
 if(WIN32)
-    target_link_libraries(gubbins_remote_logic PRIVATE bcrypt advapi32 shell32)
+    target_link_libraries(gubbins_remote_logic PRIVATE bcrypt advapi32 shell32 user32)
 endif()
 godot_native_cxx(gubbins_remote_logic LIBRARY)
 godot_native_warnings(gubbins_remote_logic)
@@ -748,6 +748,8 @@ gubbins_module(
         src/modules/remote/node_access.h
         src/modules/remote/log_keeper.cpp
         src/modules/remote/log_keeper.h
+        src/modules/remote/open_windows.cpp
+        src/modules/remote/open_windows.h
         src/modules/remote/picture_call.cpp
         src/modules/remote/picture_call.h
         src/modules/remote/remote_calls.cpp
@@ -757,6 +759,8 @@ gubbins_module(
         src/modules/remote/remote_module.cpp
         src/modules/remote/time_control.cpp
         src/modules/remote/time_control.h
+        src/modules/remote/waits_call.cpp
+        src/modules/remote/waits_call.h
         src/modules/remote/watch_calls.cpp
         src/modules/remote/watch_calls.h
         src/modules/remote/value_text.cpp

@@ -48,6 +48,15 @@ std::int64_t own_process_id();
 /// runs.
 std::optional<std::uint64_t> process_start(std::int64_t id);
 
+/// A message window that the operating system shows for this process, as `OS.alert` opens one.
+struct SystemDialog {
+	std::string title;
+	/// Nothing for a window that keeps its text to itself.
+	std::optional<std::string> text;
+};
+/// The open ones, from any thread. Nothing where this system does not tell.
+std::optional<std::vector<SystemDialog>> system_dialogs();
+
 /// Names the calling thread, for a debugger and for the check that no such thread runs without a link.
 void name_this_thread(const char *name);
 

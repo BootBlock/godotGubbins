@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -107,6 +108,9 @@ public:
 	};
 	Counts counts() const;
 
+	/// How long ago the last message came, or nothing before the first.
+	std::optional<std::chrono::milliseconds> silence() const;
+
 	/// Whether the last sign of the main thread is a script error: with a debugger, the game stands still there, while
 	/// other threads go on and print.
 	bool ends_with_main_script_error() const;
@@ -125,6 +129,7 @@ private:
 	std::deque<LogEntry> entries_;
 	std::size_t bytes_ = 0;
 	std::int64_t last_number_ = 0;
+	std::chrono::steady_clock::time_point last_came_;
 	Counts counts_;
 	bool main_ends_with_script_error_ = false;
 	bool main_crashed_ = false;

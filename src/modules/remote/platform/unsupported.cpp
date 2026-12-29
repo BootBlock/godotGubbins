@@ -60,6 +60,9 @@ std::int64_t own_process_id() {
 std::optional<std::uint64_t> process_start(std::int64_t /*id*/) {
 	return std::nullopt;
 }
+std::optional<std::vector<SystemDialog>> system_dialogs() {
+	return std::nullopt;
+}
 void name_this_thread(const char * /*name*/) {}
 
 } // namespace gubbins::remote

@@ -9,10 +9,14 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/engine_debugger.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/performance.hpp>
 
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "core/tree_walk.h"
+#include "modules/remote/logic/node_text.h"
+#include "modules/remote/open_windows.h"
+#include "modules/remote/platform/system.h"
 #include "modules/remote/time_control.h"
 
 namespace gubbins::remote {
@@ -45,13 +49,17 @@ struct LastScene {
 	std::string path;
 };
 
+std::int64_t frames_begun() {
+	return static_cast<std::int64_t>(godot::Engine::get_singleton()->get_process_frames());
+}
+
 class StatusWork : public Work {
 public:
 	StatusWork(const LogRing &ring, std::shared_ptr<LastScene> last) : ring_(ring), last_(std::move(last)) {}
 
 	Progress step() override {
 		const godot::Engine *engine = godot::Engine::get_singleton();
-		frame_ = static_cast<std::int64_t>(engine->get_process_frames());
+		frame_ = frames_begun();
 		physics_frame_ = static_cast<std::int64_t>(engine->get_physics_frames());
 		if (godot::SceneTree *tree = running_tree()) {
 			if (const godot::Node *scene = tree->get_current_scene()) {
@@ -60,6 +68,12 @@ public:
 			}
 		}
 		paused_by_ = TimeControl::paused_by();
+		// The engine counts its frames for a second, or for longer where one frame takes longer, and then says how many.
+		const godot::Performance *performance = godot::Performance::get_singleton();
+		longest_s_ = std::max(performance->get_monitor(godot::Performance::TIME_PROCESS),
+				performance->get_monitor(godot::Performance::TIME_PHYSICS_PROCESS));
+		frames_a_second_ = static_cast<std::int64_t>(engine->get_frames_per_second());
+		add_open_windows(windows_);
 		return Progress::DONE;
 	}
 
@@ -69,6 +83,13 @@ public:
 		answer.fields.emplace_back("paused_by", std::string(paused_by_word(paused_by_)));
 		answer.fields.emplace_back("frame", frame_);
 		answer.fields.emplace_back("physics_frame", physics_frame_);
+		// Before the first count is over, the engine gives a number that it did not count, and no time.
+		if (longest_s_ >= 1.0) {
+			answer.fields.emplace_back("slow_frame_ms", static_cast<std::int64_t>(longest_s_ * 1'000.0));
+		} else if (longest_s_ > 0.0) {
+			answer.fields.emplace_back("frames_a_second", frames_a_second_);
+		}
+		answer.long_text.add(windows_);
 		return answer;
 	}
 
@@ -76,6 +97,8 @@ public:
 		const bool stopped = has_debugger_ && ring_.ends_with_main_script_error();
 		Answer answer = described(ring_.main_crashed() ? "crashed" : stopped ? "stopped_at_error" : "not_answering");
 		answer.fields.emplace_back("silent_ms", silent_ms);
+		// The main thread stands still, so nothing writes this number now.
+		answer.fields.emplace_back("frame", frames_begun());
 		return answer;
 	}
 
@@ -83,10 +106,19 @@ private:
 	/// The fields that need no main thread.
 	Answer described(const char *state) const {
 		const LogRing::Counts counts = ring_.counts();
-		return { {}, {},
+		const std::optional<std::vector<SystemDialog>> dialogs = system_dialogs();
+		Answer answer{ {}, {},
 			{ { "state", std::string(state) }, { "scene", last_->name }, { "scene_file", last_->path },
-					{ "errors", counts.errors }, { "warnings", counts.warnings } },
+					{ "errors", counts.errors }, { "warnings", counts.warnings }, { "sees_system_windows", dialogs.has_value() } },
 			{} };
+		if (const auto silence = ring_.silence()) {
+			answer.fields.emplace_back("log_ms", static_cast<std::int64_t>(silence->count()));
+		}
+		for (const SystemDialog &dialog : dialogs.value_or(std::vector<SystemDialog>())) {
+			answer.long_text.add("\n  Open message window of the system: " + marked_string(dialog.title) +
+					(dialog.text.has_value() ? " with the text " + marked_string(*dialog.text) : ", its text is not known") + ".");
+		}
+		return answer;
 	}
 
 	const LogRing &ring_;
@@ -96,6 +128,9 @@ private:
 	std::int64_t physics_frame_ = 0;
 	PausedBy paused_by_ = PausedBy::NOBODY;
 	LastScene scene_;
+	double longest_s_ = 0.0;
+	std::int64_t frames_a_second_ = 0;
+	logic::TextEntries windows_;
 };
 
 /// Pauses the game, and names the nodes that go on in a pause.

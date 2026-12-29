@@ -91,6 +91,7 @@ void LogRing::add(LogEntry entry) {
 	entry.redacted = cut(entry.text, entry.whole_text) + cut(entry.stack, entry.whole_stack);
 	const std::lock_guard lock(mutex_);
 	entry.first = entry.last = ++last_number_;
+	last_came_ = std::chrono::steady_clock::now();
 	if (entry.kind == LogKind::WARNING) {
 		++counts_.warnings;
 	} else if (entry.kind != LogKind::OUTPUT) {
@@ -142,6 +143,14 @@ LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, const LogFilte
 LogRing::Counts LogRing::counts() const {
 	const std::lock_guard lock(mutex_);
 	return counts_;
+}
+
+std::optional<std::chrono::milliseconds> LogRing::silence() const {
+	const std::lock_guard lock(mutex_);
+	if (last_number_ == 0) {
+		return std::nullopt;
+	}
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - last_came_);
 }
 
 bool LogRing::ends_with_main_script_error() const {

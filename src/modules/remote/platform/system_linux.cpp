@@ -172,6 +172,11 @@ std::optional<std::uint64_t> process_start(std::int64_t id) {
 	return read.ec == std::errc() ? std::optional(start) : std::nullopt;
 }
 
+std::optional<std::vector<SystemDialog>> system_dialogs() {
+	// Another program shows it (zenity, kdialog), and no system-wide list says for whom.
+	return std::nullopt;
+}
+
 void name_this_thread(const char *name) {
 	pthread_setname_np(pthread_self(), name);
 }

@@ -40,7 +40,7 @@ innermost function first. Open that file at that line.
 | `crashed` | The engine still writes the report of a crash | Read `logs` again after a few seconds |
 | `paused` | The game or an agent paused it | `resume` ends an agent's pause. If the game paused itself, look for `get_tree().paused` |
 | `stopped_at_error` | A debugger holds the game at a script error | Read `logs`, then correct the error |
-| `running` | The game runs, but waits for something | [Read the nodes](inspect.md) that should move |
+| `running` | The game runs, but nothing happens | See [below](#the-game-runs-but-nothing-happens) |
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--stuck"]}
@@ -57,6 +57,34 @@ harbour-4f2a: did not quit in 6 s, and was ended by force. Its logs can still be
 While the main thread is stuck, `logs` still answers, but you cannot read nodes. Pitwall cannot say in which line a game hangs.
 Put a `print` before and after the places you suspect, start the game again, and read its `output`. The last line tells you how
 far it came.
+
+Where the main thread waits for `OS.alert`, `status` also gives the title and the text of that message window. It can do so on
+Windows only.
+
+## The game runs, but nothing happens
+
+Here the harbour should close when all boats are in, and it does not:
+
+```console
+> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
+<record>
+> logs {"kinds": ["output"], "match": "The harbour closes", "wait_s": 10}
+<record>
+> session {"action": "status", "waits": true}
+<record>
+> session {"action": "stop"}
+<record>
+```
+
+- **Few frames in the last second:** the game is slow. A script or the drawing takes too long.
+- **An open window that takes all input:** the game waits for its button.
+- **An open wait:** the function after that `await` goes on only when the signal comes. Search the scripts for
+  `await` and the name of the signal, then find out why nobody emits it. Pitwall cannot say which function waits, or for how long.
+- **A stopped or paused timer in the list:** its `timeout` does not come by itself.
+- **None of these:** the list is not complete. It does not have `await get_tree().create_timer(…).timeout`, threads, C#, signals that
+  the game made with `add_user_signal`, or signals of objects that are not in the tree. [Read the nodes](inspect.md) that should move.
+
+The waits are read while the game runs, a few in each frame, so a wait of one frame may be missing.
 
 ## The game ended or crashed
 

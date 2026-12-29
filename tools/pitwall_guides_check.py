@@ -43,7 +43,9 @@ GAME = re.compile(r"\b(harbour)-[0-9a-f]{4}\b")
 SHOWN_GAME = "harbour-4f2a"
 CURSOR = re.compile(r"next=(\w+-\d+)")
 # What differs between two runs of the same call.
-VARIES = ((GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
+# A game says how many frames came only after its first second.
+PACE = re.compile(r" (\d+ frames? in the last second|Less than one frame a second: one took at least \d+ \w+)\.")
+VARIES = ((PACE, ""), (GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
           (re.compile(r"\bphysics frames \d+ to \d+"), "physics frames …"), (re.compile(r"\(step \d+\)"), "(step …)"),
           (re.compile(r"(?:\d+(?: to \d+)? \(((?:worst )?[^()]*)\)(?:, |$))+", re.MULTILINE), r"… (\1)"), (re.compile(r"The record took .* us a step"), "The record took … us a step"), (re.compile(r"^(\d+), \d+ \| -?[\d.]+$", re.MULTILINE), r"\1, … | …"),
           (re.compile(r"the last number is #\d+"), "the last number is #…"), (re.compile(r" It ended during this call\."), ""),

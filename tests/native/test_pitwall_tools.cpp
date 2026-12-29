@@ -77,6 +77,13 @@ struct FakeGame {
 									 return Answer{ {}, {}, { { "state", std::string(state.load()) }, { "scene", std::string("Main") }, { "scene_file", std::string("res://main.tscn") }, { "errors", std::int64_t{ 1 } }, { "warnings", std::int64_t{ 0 } }, { "frame", std::int64_t{ 812 } } }, {} };
 								 },
 				nullptr });
+		options.calls.push_back({ "waits", [this](const JsonObject &) {
+									 ++wait_calls;
+									 Answer answer;
+									 answer.fields = { { "is_known", shows_waits.load() }, { "waits", std::int64_t{ 0 } }, { "signals", std::int64_t{ 0 } }, { "frames", std::int64_t{ 1 } } };
+									 return answer;
+								 },
+				nullptr });
 		options.calls.push_back({ "logs", [this](const JsonObject &arguments) {
 									 ++log_calls;
 									 std::this_thread::sleep_for(std::chrono::milliseconds(first_log_ms.exchange(0)));
@@ -143,6 +150,9 @@ struct FakeGame {
 	std::size_t most_bytes = 60;
 	std::atomic<const char *> state{ "running" };
 	std::atomic<int> status_calls{ 0 };
+	std::atomic<int> wait_calls{ 0 };
+	/// Whether the engine shows an `await` in the way that the game's end knows.
+	std::atomic<bool> shows_waits{ true };
 	std::atomic<int> log_calls{ 0 };
 	/// How long the next answer to `logs` takes.
 	std::atomic<std::int64_t> first_log_ms{ 0 };
@@ -178,6 +188,20 @@ TEST_CASE("status describes each game of the project on a line") {
 	CHECK(has(only, "main-0002"));
 	CHECK_FALSE(has(only, "main-0001"));
 	CHECK(run(tools, "session", R"({"action":"status","game":"none-1"})").text.starts_with("no_game: "));
+}
+
+TEST_CASE("status tells of open waits only where it was asked, and never calls a list empty that it cannot know") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	CHECK_FALSE(has(run(tools, "session", R"({"action":"status"})").text, "Open waits"));
+	CHECK(game.wait_calls == 0);
+	CHECK(has(run(tools, "session", R"({"action":"status","waits":true})").text, "\n  Open waits: 0 `await`"));
+	CHECK(game.wait_calls == 1);
+	game.shows_waits = false;
+	const std::string text = run(tools, "session", R"({"action":"status","waits":true})").text;
+	CHECK(has(text, "\n  Open waits: not known, because this engine"));
+	CHECK_FALSE(has(text, "0 `await`"));
 }
 
 TEST_CASE("a tree that is longer than a message comes in pages without a loss, and without what is private") {

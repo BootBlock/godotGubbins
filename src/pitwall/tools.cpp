@@ -79,6 +79,45 @@ void add_entries(std::string_view text, std::string_view match, std::string &fou
 	}
 }
 
+/// How fast frames come, and how long the log is silent.
+std::string pace_note(const JsonObject &fields) {
+	std::string note;
+	if (const auto slow_ms = fields.number("slow_frame_ms")) {
+		note += " Less than one frame a second: one took at least " + duration_text(*slow_ms / 1000) + ".";
+	} else if (const auto frames = fields.number("frames_a_second")) {
+		note += " " + count_text(*frames, "frame", "frames") + " in the last second.";
+	}
+	if (const auto log_ms = fields.number("log_ms")) {
+		note += " The last log line came " + duration_text(*log_ms / 1000) + " ago.";
+	}
+	return note;
+}
+
+/// The lines for the open waits of a game. `reply` is nothing for a game whose main thread does not answer.
+std::string waits_text(const std::optional<GameReply> &reply) {
+	const std::string begins = "\n  Open waits: ";
+	if (!reply.has_value() || !reply->is_good()) {
+		return begins + "not known, because the main thread does not answer.";
+	}
+	const JsonObject &fields = reply->fields();
+	if (!fields.flag("is_known").value_or(false)) {
+		return begins + "not known, because this engine does not show an `await` in the way that Pitwall knows.";
+	}
+	const std::int64_t signals = fields.number("signals").value_or(0);
+	const auto shown = static_cast<std::int64_t>(std::count(reply->block.begin(), reply->block.end(), '\n'));
+	std::string text = begins + std::to_string(fields.number("waits").value_or(0)) + " `await` on signals of nodes, tweens and the SceneTree";
+	if (const std::int64_t frames = fields.number("frames").value_or(1); frames > 1) {
+		text += ", read over " + std::to_string(frames) + " frames";
+	}
+	if (signals > 0) {
+		text += shown < signals ? ", the first " + std::to_string(shown) + " of " + std::to_string(signals) + " signals" : std::string();
+		text += ". Probably the oldest first, because the engine numbers its objects as it makes them:" + reply->block;
+	} else {
+		text += ".";
+	}
+	return text + "\n  Not seen: create_timer, threads, C# and signals of other objects. The game may wait for one of those.";
+}
+
 /// What the first line of an answer says of a record.
 std::string watch_note(const JsonObject &fields) {
 	const auto number = [&fields](const char *name) { return fields.number(name).value_or(0); };
@@ -148,7 +187,7 @@ ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest)
 	const std::string action(arguments.text("action").value_or("status"));
 	const std::string_view id = arguments.text("game").value_or("");
 	if (action == "status") {
-		return status(id);
+		return status(id, arguments.flag("waits").value_or(false));
 	}
 	if (action == "start") {
 		return start(arguments, interest);
@@ -172,7 +211,7 @@ std::string Tools::head_of(const Session &session, const GameReply &state) const
 	if (name == CRASHED) {
 		head += ", and the engine still writes its report";
 	} else if (const auto silent_ms = state.fields().number("silent_ms")) {
-		head += ", its main thread has not answered for " + duration_text(*silent_ms / 1000);
+		head += ", no frame for at least " + duration_text(*silent_ms / 1000) + ", because the main thread does not answer";
 	}
 	head += ".";
 	if (!state.other_action.empty()) {
@@ -200,13 +239,23 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 	line += " Scene " + (file.empty() ? (session.scene.empty() ? std::string("unknown") : session.scene) : file) + (name.empty() ? "" : " (" + name + ")") + ".";
 	if (state.is_good()) {
 		line += " " + count_text(state.fields().number("errors").value_or(0), "error", "errors") + ", " +
-				count_text(state.fields().number("warnings").value_or(0), "warning", "warnings") + ".";
+				count_text(state.fields().number("warnings").value_or(0), "warning", "warnings") + "." + pace_note(state.fields());
 	}
 	line += " Started " + duration_text(now_s() - session.opened) + " ago" + (started_.find(session) != nullptr ? " by this server" : "") + ".";
-	return line + (session.project.empty() ? " Exported." : "");
+	line += session.project.empty() ? " Exported." : "";
+	if (!state.is_good()) {
+		return line;
+	}
+	if (state.fields().number("silent_ms").has_value()) {
+		line += "\n  Open windows of the game: not known, because the main thread does not answer.";
+		if (!state.fields().flag("sees_system_windows").value_or(false)) {
+			line += "\n  Open message windows of the system: not known here.";
+		}
+	}
+	return line + state.block;
 }
 
-ToolAnswer Tools::status(std::string_view id) {
+ToolAnswer Tools::status(std::string_view id, bool with_waits) {
 	std::vector<Session> sessions = finder_.list();
 	if (!id.empty()) {
 		std::erase_if(sessions, [id](const Session &session) { return session.id != id; });
@@ -248,6 +297,9 @@ ToolAnswer Tools::status(std::string_view id) {
 			state = asked[index].link->receive();
 		}
 		running += "\n" + described(session, state);
+		if (with_waits && state.is_good()) {
+			running += waits_text(state.fields().number("silent_ms").has_value() ? std::nullopt : std::optional(asked[index].link->ask("waits")));
+		}
 	}
 	Reply reply;
 	reply.head = (running_count == 0 ? "No running game" : count_text(static_cast<std::int64_t>(running_count), "running game", "running games")) +

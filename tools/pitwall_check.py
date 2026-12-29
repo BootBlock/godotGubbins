@@ -41,6 +41,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
+SILENT_SCENE = "res://tests/remote/silent_game.tscn"
+# Longer than the engine's count of its frames takes, also where one frame takes 1.4 s.
+SILENT_S = 4
+MOST_SILENT_FRAMES = 31
+# The waits of silent_game.gd that the engine shows, in the order in which they began. Two are for one signal.
+WAITS = ["/root/SilentGame: door_opened (2 waits)", "/root/SilentGame/Running: timeout, N s left", "/root/SilentGame/Stopped: timeout, the timer is stopped",
+         "/root/SilentGame/Held: timeout, N s left, the timer is paused", "a tween: finished", "SceneTree: node_configuration_warning_changed"]
 # Values, and turns with and without a record. Enough steps that the mean of each is known to about a microsecond.
 COST_VALUES = (1, 16)
 COST_TURNS = 14
@@ -261,8 +268,13 @@ def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     for tool, arguments, wanted in (("session", {"action": "status"}, "not_answering"), ("logs", {}, "script error")):
         good, text = client.call(tool, **arguments)
         # Only the game's own link knows that time, so the answer did not wait for the main thread.
-        checks.expect(good and wanted in text and "not_answering, its main thread has not answered for " in text,
+        checks.expect(good and wanted in text and " s, because the main thread does not answer" in text,
                       f"`{tool}` answers while the game hangs", text)
+    good, text = client.call("session", action="status", waits=True)
+    checks.expect(good and re.search(r"not_answering, frame \d+, no frame for at least \d+ s, ", text) is not None and re.search(r"last log line came \d+ s ago", text) is not None,
+                  "a game that hangs says for how long", text)
+    checks.expect(text.count("not known, because the main thread does not answer.") == 2 and ("windows of the system: not known here" in text) == (sys.platform != "win32"),
+                  "and what cannot be known", text)
     good, stopped = client.call("session", action="stop")
     checks.expect(good and " s, and was ended by force" in stopped and not runs(process_id), "a game that hangs is ended", stopped)
     good, logs = client.call("logs", game=game)
@@ -473,6 +485,73 @@ def check_watch_of_two(checks: Checks, client: Client, options: argparse.Namespa
         checks.expect(good and waited.split("\n", 1)[-1] == text.split("\n", 1)[-1], "and the first client gets the same figures", waited)
 
 
+def check_alert(checks: Checks, options: argparse.Namespace) -> None:
+    """`OS.alert` holds the main thread. Its window opens on a desktop that nobody sees, so the part runs there as a whole."""
+    if sys.platform != "win32":
+        return
+    import hidden_desktop
+    code, output = hidden_desktop.run([sys.executable, str(Path(__file__).resolve()), "--godot", options.godot, "--pitwall", str(Path(options.pitwall).resolve()),
+                                       "--project", str(options.project), "--part", "alert-on-this-desktop"], 2 * HUNG_S)
+    checks.expect(code == 0, "a message window of the system is told", output)
+
+
+def check_alert_here(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    text = status_of(client, "--alert", waits=True)
+    checks.expect(": not_answering, frame " in text and '\n  Open message window of the system: "Save failed" with the text "The disk is full."' in text,
+                  "status names the message window", text)
+    client.stop()
+
+
+def status_of(client: Client, *arguments: str, **more: object) -> str:
+    """Starts the silent game, lets it run for a count of its frames, and gives what `status` says of it."""
+    good, text = client.call("session", action="start", scene=SILENT_SCENE, headless=True, args=list(arguments))
+    if not good:
+        raise SystemExit("The silent game did not start:\n" + text)
+    client.output(text.split(":", 1)[0], "process ")
+    time.sleep(SILENT_S)
+    return client.call("session", action="status", **more)[1]
+
+
+def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    text = status_of(client)
+    frames = re.search(r"\b(\d+) frames? in the last second", text)
+    age = re.search(r"last log line came (\d+) s ago", text)
+    # A busy machine gives fewer frames, and never more than the game allows.
+    checks.expect(frames is not None and 1 <= int(frames.group(1)) <= MOST_SILENT_FRAMES, "a healthy game says how many frames came", text)
+    checks.expect(age is not None and SILENT_S - 1 <= int(age.group(1)) <= SILENT_S + HUNG_S, "and how old its last log line is", text)
+    checks.expect("\n  " not in text, "and nothing of windows or waits", text)
+    good, text = client.call("session", action="status", waits=True)
+    checks.expect("Open waits: 0 `await`" in text and "Not seen: create_timer" in text, "a game without a wait says what is not seen", text)
+    client.stop()
+
+    text = status_of(client, "--slow")
+    frames = re.search(r"\b(\d+) frames? in the last second", text)
+    checks.expect(frames is not None and 1 <= int(frames.group(1)) <= 6, "a slow game has few frames", text)
+    client.stop()
+    text = status_of(client, "--very-slow")
+    checks.expect(re.search(r"Less than one frame a second: one took at least \d+ s\.", text) is not None, "a frame of more than a second is told", text)
+    client.stop()
+
+    text = status_of(client, "--waits", waits=True)
+    checks.expect("Open waits: 7 `await` on signals" in text and [re.sub(r"\d+\.\d s", "N s", line.strip()) for line in text.splitlines() if line.startswith("    ")] == WAITS,
+                  "each wait on a node, a tween or the tree is told once", text)
+    client.call("session", action="pause")
+    good, text = client.call("session", action="status", waits=True)
+    checks.expect(good and "/root/SilentGame/Running: timeout, " in text and text.count("the timer is paused") == 2, "a pause holds the timers", text)
+    client.stop()
+    text = status_of(client, "--many", waits=True)
+    checks.expect("Open waits: 25 `await`" in text and "the first 20 of 25 signals" in text and "Bell0:" in text and "Bell19:" in text and "Bell20:" not in text,
+                  "a long list keeps the first ones and the whole count", text)
+    client.stop()
+
+    text = status_of(client, "--windows")
+    checks.expect('\n  Open window of the game: AcceptDialog "Save failed" with the text "The disk\\nis full.", takes all input, /root/SilentGame/SaveFailed.' in text,
+                  "a message window is told", text)
+    checks.expect('\n  Open window of the game: Window "Tools", /root/SilentGame/Tools.' in text and text.count("Open window") == 2,
+                  "another window too, but no menu and no hidden one", text)
+    client.stop()
+
+
 def check_cost(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     """Prints what a physics step takes with a record and without one, in turns in one game. A figure, and no limit."""
     for count in COST_VALUES:
@@ -642,9 +721,10 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "hang": check_hang, "crash": check_crash, "cost": check_cost}
-DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name != "cost"), "launcher", "killed")
-PARTS = (*DEFAULT_PARTS, "cost", "picture")
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "silent": check_silent, "hang": check_hang, "crash": check_crash, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
+ASKED_PARTS = ("cost", "alert-on-this-desktop")
+DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")
+PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
 
 
 def main(argv: list[str]) -> int:
@@ -652,7 +732,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost and picture)")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, picture and alert-on-this-desktop, which opens a window)")
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)
@@ -668,6 +748,8 @@ def main(argv: list[str]) -> int:
     with Client(options, "--read-only") as client:
         good, refused = client.call("session", action="start")
         checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)
+    if "alert" in parts:
+        check_alert(checks, options)
     if "launcher" in parts:
         check_launcher(checks, options)
     if "killed" in parts:
