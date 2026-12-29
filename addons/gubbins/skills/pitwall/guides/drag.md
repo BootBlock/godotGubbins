@@ -10,7 +10,7 @@ comes, so you can read the result with `inspect` at once. Only an animation of t
 - It takes 10 physics steps, or as many as `steps` says, and a few more to press and to let go.
 - The start is looked up once, when the button goes down. The end is looked up in each step. It must exist, but it may move or
   become visible later.
-- A key, an action or the gamepad can go together with it, with `"with": true`. Another click or a `move` cannot.
+- A key, an action or the gamepad can go together with it, with `"with": true`. The only click that can is one with `touch2`, and a `move` cannot.
 - If the call is cut, the item goes back.
 - With `"button": "touch"` a finger swipes: see [touch](touch.md). A node of the world works too: see [world](world.md).
 

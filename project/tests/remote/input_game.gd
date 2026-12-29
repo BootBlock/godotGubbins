@@ -54,6 +54,7 @@ var shift_clicks := 0
 var is_anything_down := false
 ## What a caller holds that did not wait for the end.
 var waiting: Variant
+var went_on: Variant
 
 
 func _enter_tree() -> void:
@@ -69,9 +70,10 @@ func _enter_tree() -> void:
 		(%Dialog as Window).exclusive = true
 	for action: String in ["move_forward", "jump", "fire"]:
 		InputMap.add_action(action)
-	var walk := InputEventKey.new()
-	walk.physical_keycode = KEY_W
-	InputMap.action_add_event("move_forward", walk)
+	for code: Key in [KEY_W, KEY_UP]:
+		var walk := InputEventKey.new()
+		walk.physical_keycode = code
+		InputMap.action_add_event("move_forward", walk)
 	var push := InputEventJoypadMotion.new()
 	push.axis = JOY_AXIS_LEFT_Y
 	push.axis_value = -1.0
@@ -105,10 +107,15 @@ func _ready() -> void:
 	(%Hang as Button).pressed.connect(_hang)
 	($Twins/Second/Deep as Button).pressed.connect(func() -> void: deep_clicks += 1)
 	waiting = call(&"_wait_for_dialog")
+	went_on = call(&"_wait_for_frame")
 
 
 func _wait_for_dialog() -> void:
 	await (%Dialog as Window).tree_exited
+
+
+func _wait_for_frame() -> void:
+	await get_tree().process_frame
 
 
 func _process(_delta: float) -> void:

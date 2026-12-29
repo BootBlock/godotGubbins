@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/engine.hpp>
@@ -102,8 +103,9 @@ std::string pad_note(bool is_told) {
 																		 : "but the game finds no connected gamepad if it asks for one";
 }
 
-/// The key of `action` that code which reads keys itself would see, or empty where the action has none.
+/// The keys of `action`, any of which code that reads keys itself may ask for, or empty where the action has none.
 std::string key_note(const std::string &action) {
+	std::vector<std::string> keys;
 	const godot::TypedArray<godot::InputEvent> events = godot::InputMap::get_singleton()->action_get_events(string_of(action));
 	for (std::int64_t index = 0; index < events.size(); ++index) {
 		const auto *key = godot::Object::cast_to<godot::InputEventKey>(static_cast<godot::Object *>(events[index]));
@@ -111,9 +113,19 @@ std::string key_note(const std::string &action) {
 			continue;
 		}
 		const godot::Key code = key->get_keycode() != godot::KEY_NONE ? key->get_keycode_with_modifiers() : key->get_physical_keycode_with_modifiers();
-		return "as an action. Code that reads the key itself gets it only from `key` " + utf8_of(godot::OS::get_singleton()->get_keycode_string(code));
+		std::string name = utf8_of(godot::OS::get_singleton()->get_keycode_string(code));
+		if (std::find(keys.begin(), keys.end(), name) == keys.end()) {
+			keys.push_back(std::move(name));
+		}
 	}
-	return {};
+	if (keys.empty()) {
+		return {};
+	}
+	std::string text = "as an action. Code that reads the key itself gets it only from `key` " + keys.front();
+	for (std::size_t index = 1; index < keys.size(); ++index) {
+		text += (index + 1 == keys.size() ? " or " : ", ") + keys[index];
+	}
+	return text;
 }
 
 /// Sends the inputs of one call, step by step.
@@ -234,7 +246,7 @@ private:
 			case InputCommand::Kind::ACTION:
 				sender_.action(command.what, true);
 				note = is_key_told_ ? std::string() : key_note(command.what);
-				is_key_told_ = true;
+				is_key_told_ = is_key_told_ || !note.empty();
 				return true;
 			case InputCommand::Kind::KEY:
 				for (const godot::Key key : command.keys) {

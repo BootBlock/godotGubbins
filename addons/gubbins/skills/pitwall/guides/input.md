@@ -13,7 +13,7 @@ harbour-4f2a: paused by an agent. Scene res://samples/harbour/harbour.tscn (Harb
 > input {"do": [{"click": "Bell"}, {"press": "ui_accept", "steps": 3}]}
 harbour-4f2a: paused by an agent. 2 of 2 inputs sent, in 6 physics steps, physics frames 21 to 26.
 click Bell: sent, down for 1 step, at 570, 40, on Button "Bell", /root/Harbour/Bell.
-press ui_accept: sent, down for 3 steps, as an action. Code that reads the key itself gets it only from `key` Enter.
+press ui_accept: sent, down for 3 steps, as an action. Code that reads the key itself gets it only from `key` Enter, Kp Enter or Space.
 New in the log:
 #6 output (2 times): The bell rings.
 > session {"action": "stop"}
@@ -21,7 +21,7 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 The answer says what was sent, which control got the click, and what came into the log. It does not say that it worked. Read the
-effect with `inspect` or a picture. A path is as in `inspect`: from `/root`, or from the current scene.
+effect with `inspect` or a picture. The number of the physics frame goes on while the game is paused, but its nodes stand still. A path is as in `inspect`: from `/root`, or from the current scene.
 
 ## What `do` takes
 
@@ -29,7 +29,7 @@ Each entry has one of these. They follow each other, at most 32 in a call.
 
 | Entry | What it does |
 |---|---|
-| `{"press": "jump"}` | Presses an action of the input map. Code that reads the key itself does not see it: use `key` |
+| `{"press": "jump"}` | Presses an action of the input map |
 | `{"key": "Escape"}`, `{"key": "Ctrl+S"}` | Presses a key by its Godot name, with Ctrl, Shift, Alt or Meta |
 | `{"click": "Menu/Start"}` | Clicks the middle of a `Control`. If something covers it, nothing is clicked, and the answer names what is in front. If something covers another part of it, the answer says so: a player who clicks there does not reach it |
 | `{"click": [640, 360], "button": "right"}` | Clicks a point of the view, in the pixels that `global_position` has |

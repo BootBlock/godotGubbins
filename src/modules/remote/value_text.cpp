@@ -152,8 +152,11 @@ std::string object_text(const godot::Object *object) {
 	}
 	const std::string name = utf8_of(object->get_class());
 	if (name == "GDScriptFunctionState") {
-		// What an `await` leaves in the variable of its caller. The engine does not tell which function it is.
-		return "<a function that waits for a signal, see `session` status with `waits`>";
+		// What an `await` leaves in the variable of its caller. The engine does not tell which function it is. The
+		// signal that it waits for is connected to this object, and a second wait of the function gets another object.
+		return object->get_incoming_connections().is_empty() ?
+				"<a function that went on after its first wait, so it may have ended, see `session` status with `waits`>" :
+				"<a function that waits for a signal, see `session` status with `waits`>";
 	}
 	std::string text = "<" + name;
 	if (const auto *node = godot::Object::cast_to<godot::Node>(object)) {

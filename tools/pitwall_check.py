@@ -653,7 +653,8 @@ def check_fixed(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         return text.split(":", 1)[0], text
 
     def frame_of(game: str) -> int:
-        return int(re.search(r"frame (\d+)", client.call("session", action="status", game=game)[1]).group(1))
+        """The physics frame of a held game. Each frame has one, and the count goes on while the nodes stand still."""
+        return int(re.search(r"physics frame (\d+)\.", client.call("input", game=game, do=[{"wait": 1}])[1]).group(1))
 
     games = []
     for _count in range(2):
@@ -827,10 +828,13 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent = functools.partial(expect_input, checks, client)
     sent("a text needs a field", {}, {"text": "Ada"}, said=("text of 3 characters: NOT SENT, no control has the focus.",))
     walk = {"press": "move_forward", "steps": 30}
-    text = sent("an action is down for its steps", {"walked": 30, "walks": 1}, walk, said=("1 of 1 input sent, in ", "press move_forward: sent, down for 30 steps, as an action. Code that reads the key itself gets it only from `key` W."))
+    text = sent("an action is down for its steps", {"walked": 30, "walks": 1}, walk, said=("1 of 1 input sent, in ", "press move_forward: sent, down for 30 steps, as an action. Code that reads the key itself gets it only from `key` W or Up."))
     checks.expect("process frame" not in text, "a paused game tells no frame that goes on by itself", text)
-    good, held = client.call("inspect", view="node", path="/root/InputGame", properties=["waiting"])
+    good, held = client.call("inspect", view="node", path="/root/InputGame", properties=["waiting", "went_on"])
     checks.expect(good and "<a function that waits for a signal, see `session` status with `waits`>" in held, "a function that waits is told in plain words", held)
+    checks.expect("<a function that went on after its first wait, so it may have ended, see `session` status with `waits`>" in held, "and one that waits no more", held)
+    sent("an action without a key does not take the note of the next one", {"walked": 1, "walks": 1}, {"press": "fire"}, {"press": "move_forward"},
+         said=("press fire: sent, down for 1 step.", "gets it only from `key` W or Up."))
     # A slow machine may need some more, until a frame has seen the release.
     ran = [int(number) for number in re.search(r"in (\d+) physics steps, physics frames (\d+) to (\d+)\.", text).groups()]
     checks.expect(32 <= ran[0] <= 40 and ran[2] - ran[1] == ran[0] - 1, "the call names its physics frames", text)
@@ -1296,13 +1300,16 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     client.output(game, "tick 30 ")
     client.call("session", action="pause")
     sizes = []
+    shown = 0
     # Each side of the change: the second picture must not be the first one again.
     for wanted_side in (1024, 1024, 64, 2048):
         first = FIRST_COLOURS[client.last_tick(game) // COLOUR_TICKS % 2]
         began = time.monotonic()
         text, kind, file = client.picture(max_side=wanted_side)
-        shown, now = (int(re.search(where, text)[1]) if re.search(where, text) else -1 for where in (r"as frame (\d+) was drawn", r", process frame (\d+)"))
-        checks.expect(0 < shown <= now, f"{case}: a picture tells its frame", text)
+        frame = re.search(r"as frame (\d+) was drawn", text)
+        is_newer = frame is not None and int(frame[1]) > shown
+        shown = int(frame[1]) if frame is not None else shown
+        checks.expect(is_newer, f"{case}: a picture tells its frame, a new one each time", text)
         took = time.monotonic() - began
         if kind != "image/png":
             checks.expect(False, f"{case}: a picture comes", text or kind)
