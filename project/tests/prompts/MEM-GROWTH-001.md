@@ -36,7 +36,7 @@ The developer will attach the evidence bundle `MEM-GROWTH-001-20261218-120000.js
 
 ## What the finding means
 
-The memory of the game rose for a minute, and the numbers of objects, resources and orphan nodes did not. So something that is no object grows: most often an array, a dictionary or a text that the game adds to and never shortens. A cache or a level that still loads looks the same until it is full.
+The memory of the game kept rising for about a minute, and the numbers of objects, resources and orphan nodes hardly rose. So something other than nodes and resources grows: most often an array, a dictionary or a text that the game adds to and never shortens. A cache or a level that still loads looks the same until it is full.
 
 ## Likely causes
 
