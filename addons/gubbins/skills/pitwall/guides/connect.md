@@ -30,15 +30,15 @@ The answer begins with the game's id. Without `game`, `status` lists every game 
 ## A game in fixed time
 
 `fixed_time` gives each frame the length of one physics step, and the engine does not wait for real time. Logic in `_process`
-then gets the same times in each run. Use it with `paused` and `seed` to compare two runs, or to pass ten seconds of the game
-in less than one.
+then gets the same times in each run. To compare two runs, use it with `paused` and `seed`. Alone, it saves time: ten seconds
+of a small game pass in less than one.
 
 - **Seconds of the game are not real.** `start` and `status` say so. Each `wait_s` is in real seconds, and `status` tells
   how many physics steps ran in its wait.
 - **After `resume`, the game runs as fast as it can.** For an exact number of steps, leave it paused and use `step`.
 - **Still different from run to run:** threads, loads in the background, files, the network, and a script that reads the clock, as with
   `Time.get_ticks_msec()`. So first compare two runs of the unchanged game.
-- **A window slows it.** The screen and a frame limit of the game still count.
+- **A window slows it,** because the game can still wait for the screen. A frame limit, as with `Engine.max_fps`, does nothing.
 - **The game changes its physics steps a second:** a frame is then no longer one step. `status` gives both numbers.
 
 ## Read a game that the user started

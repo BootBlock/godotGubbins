@@ -46,8 +46,10 @@ std::optional<std::int64_t> FixedTime::frames_a_second() {
 }
 
 void FixedTime::begin() {
-	godot::SceneTree *tree = running_tree();
-	if (tree != nullptr && !rests_ && frames_a_second().has_value()) {
+	if (rests_ || !frames_a_second().has_value()) {
+		return;
+	}
+	if (godot::SceneTree *tree = running_tree()) {
 		tree->connect("process_frame", callable_mp_static(&FixedTime::on_frame));
 		rests_ = true;
 	}

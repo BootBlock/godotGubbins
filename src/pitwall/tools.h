@@ -103,9 +103,10 @@ private:
 	std::vector<Asked> games_of(std::string_view id) const;
 	/// Asks each running game for its state. All are asked before one answers, so several that hang take no longer than one.
 	void ask_states(std::vector<Asked> &games, const Interest &interest) const;
-	/// Waits `wait_s`, or until one of the games ends or its main thread does not answer. Without a game there is no wait. Answers the physics frame
-	/// of each game as the wait began.
-	std::map<std::string, std::int64_t> wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const;
+	/// The physics frame of each game as a wait began, or nothing for a game that was seen paused: its frames go on without a step of its nodes.
+	using StepsBefore = std::map<std::string, std::optional<std::int64_t>>;
+	/// Waits `wait_s`, or until one of the games ends or its main thread does not answer. Without a game there is no wait.
+	StepsBefore wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const;
 	/// Waits until a game whose link closed is gone: the last of its log may come after that. Where only the program that started the game
 	/// can tell the exit code, it does so at its own end, so this waits for that too.
 	void await_end(const remote::Session &session, const Interest &interest) const;

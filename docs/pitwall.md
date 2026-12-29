@@ -57,9 +57,9 @@ Finds, starts and controls games.
 
 - `start` waits up to 50 seconds for the game to answer. With `paused`, `_ready` ran, and no `_process` of a node that a pause stops.
 - `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the game makes its first node. Still random: a `RandomNumberGenerator`
-  without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process`.
-- `fixed_time` gives each frame the length of a physics step, so that `_process` gets the same times in two runs. See the guide `connect`.
-- `stop` asks the game to quit. After `wait_s` seconds, the server ends a game that it started by force. Give
+  without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process` without `fixed_time`.
+- `fixed_time` gives `_process` the same times in two runs. See the guide `connect`.
+- `stop` asks the game to quit. If a game of this server still runs after `wait_s` seconds, the server ends it by force. Give
   more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten. So does a `create_timer` that the game did not tell to stop.
@@ -217,15 +217,15 @@ An error begins with one of these words. Its text says what to do next, and its 
 - The link is off until somebody starts the game with `GUBBINS_PITWALL=1` in its environment. The server does this for its own
   games. The editor, its Play button, project settings and scripts open no link.
 - A release library of the addon has no link, so an exported release opens none.
-- The link is a local pipe or socket that only your own user can open, and each game has a key of its own. Nothing goes over
+- The link is a local pipe or socket that only your user can open, and each game has a key of its own. Nothing goes over
   the network.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
-  game. The filter knows names such as `password` and `api_key`, and common forms of keys. No such list is complete, so it can
-  miss a value. After such a name, the rest of the message is hidden too, with a mark.
+  game. The filter knows names such as `password` and `api_key`, and common forms of keys. No list is complete, so it can
+  miss a value. After such a name, the rest of the message is hidden too, with a mark that says so.
   In the log file of a game that ended, everything up to the next error of the engine is hidden. A value that contains a whole
-  error of the engine, with its place, could end that hidden part too early. Read a log yourself before you share it. Pictures are not checked at all.
+  error of the engine, with its place, could end that part too early. Read a log yourself before you share it. Pictures are not checked.
 - Records of ended games are files for your user only, with numbers and the names of nodes and properties.
-- A game that the server started ends with the server, also by force.
+- A game that the server started ends with the server, also when the server is ended by force.
 
 ## What it cannot do
 

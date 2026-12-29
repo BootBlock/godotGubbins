@@ -259,6 +259,7 @@ void RemoteLink::serve() {
 		return;
 	}
 	LogKeeper::shared().main_goes_on();
+	FixedTime::begin();
 	const bool is_left = running_->desk_->serve();
 	FixedTime::set_busy(is_left);
 	if (!is_left) {

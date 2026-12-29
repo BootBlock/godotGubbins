@@ -14,7 +14,7 @@ public:
 	/// The frames of a second of the game, or nothing for a game in real time.
 	static std::optional<std::int64_t> frames_a_second();
 
-	/// Lets a held game rest, where it has fixed time. The main thread's, once there is a tree.
+	/// Lets a held game rest, where it has fixed time and a tree. The main thread's, with each request, as only a request holds a game.
 	static void begin();
 	static void end();
 	/// Ends a rest, as a request waits for the main thread. The worker's.

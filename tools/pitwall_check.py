@@ -14,7 +14,7 @@ is lost; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
 The project is staged and imported. It exits with 0 when every check passed. The parts follow each other, because each
-expects no other game of the project. Only `killed` and `compare` run several games at a time.
+expects no other game of the project. Only `killed`, `compare` and `fixed` run several games at a time.
 
 The part `cost` measures for about two minutes, so it too runs only where --part names it.
 
@@ -649,8 +649,9 @@ def check_fixed(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 
     games = []
     for _count in range(2):
-        game, text = start(paused=True)
+        game, text = start(paused=True, seed=7)
         checks.expect(": paused by an agent" in text and fixed in text, "a start says that its seconds are not real", text)
+        checks.expect("Seed 7 for `randi`" in text and "`randomize()`, and threads." in text, "with fixed time, the seed says nothing of real time", text)
         client.call("watch", action="start", game=game, values=counts, steps=600)
         began = time.monotonic()
         client.call("session", action="step", game=game, frames=600)
@@ -669,8 +670,8 @@ def check_fixed(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     text = client.call("session", action="resume", game=games[0])[1]
     checks.expect(": running" in text and "it now runs as fast as it can, and not in real time" in text, "resume says that the game does not keep to real time", text)
     text = client.call("session", action="status", game=games[0], wait_s=2)[1]
-    ran = re.search(r"\n  (\d+) physics steps ran in the 2 real seconds of this wait\.", text)
-    checks.expect("Waited 2 of 2 s." in text and fixed in text and ran is not None and int(ran.group(1)) > 240, "a wait is in real seconds, and tells the steps in them", text)
+    ran = re.search(r"\n  (\d+) physics steps ran in the (\d+\.\d) real seconds of this wait\.", text)
+    checks.expect(fixed in text and ran is not None and int(ran.group(1)) > 240 and float(ran.group(2)) >= 2, "a wait is in real seconds, and tells the steps in them", text)
     client.stop()
 
     _game, text = start("--120", paused=True)

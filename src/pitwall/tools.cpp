@@ -177,7 +177,7 @@ std::string seed_note(const GameReply &state, std::int64_t seed) {
 		return "\n  Seed: not known, because the game did not say that it has it.";
 	}
 	return "\n  Seed " + std::to_string(seed) + " for `randi`, `randf`, `shuffle` and `pick_random`. Still random: a RandomNumberGenerator without a seed of its own, "
-			"what follows `randomize()`, threads, and real time in `_process`.";
+			"what follows `randomize()`, " + (state.fields().number("fixed_frames").has_value() ? "and threads." : "threads, and real time in `_process`.");
 }
 
 /// The lines for the open waits of a game, with `loops`, the lines for the loops that can wait. `reply` is nothing for a game whose main thread does not answer.
@@ -430,12 +430,12 @@ void Tools::ask_states(std::vector<Asked> &games, const Interest &interest) cons
 	}
 }
 
-std::map<std::string, std::int64_t> Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const {
+Tools::StepsBefore Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const {
 	const Clock::time_point until = Clock::now() + std::chrono::seconds(wait_s);
 	std::vector<Asked> games = games_of(id);
 	std::erase_if(games, [](const Asked &game) { return game.session.ended != 0; });
 	Clock::time_point next = Clock::now();
-	std::map<std::string, std::int64_t> steps_before;
+	StepsBefore steps_before;
 	look_until(until, LOOK_MS, interest, [&] {
 		if (games.empty() || !std::all_of(games.begin(), games.end(), [](const Asked &game) { return remote::still_runs(game.session); })) {
 			return true;
@@ -445,8 +445,9 @@ std::map<std::string, std::int64_t> Tools::wait_while_all_run(std::string_view i
 		}
 		ask_states(games, interest);
 		for (const Asked &game : games) {
-			if (const auto steps = game.state.is_good() ? game.state.fields().number("physics_frame") : std::nullopt) {
-				steps_before.try_emplace(game.session.id, *steps);
+			if (game.state.is_good()) {
+				std::optional<std::int64_t> &steps = steps_before.try_emplace(game.session.id, game.state.fields().number("physics_frame")).first->second;
+				steps = text_field(game.state, "state") == "running" ? steps : std::nullopt;
 			}
 		}
 		next = Clock::now() + std::chrono::milliseconds(STATUS_LOOK_MS);
@@ -462,7 +463,7 @@ std::map<std::string, std::int64_t> Tools::wait_while_all_run(std::string_view i
 
 ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait_s, const Interest &interest) {
 	const Clock::time_point began = Clock::now();
-	std::map<std::string, std::int64_t> steps_before;
+	StepsBefore steps_before;
 	if (wait_s > 0) {
 		steps_before = wait_while_all_run(id, wait_s, interest);
 	}
@@ -475,6 +476,7 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 		return problem;
 	}
 	ask_states(games, interest);
+	const std::int64_t tenths = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count() / 100;
 	std::string running;
 	std::string ended;
 	std::size_t running_count = 0;
@@ -489,10 +491,10 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 		}
 		++running_count;
 		running += "\n" + described(session, game.state);
-		if (const auto before = steps_before.find(session.id); before != steps_before.end() && game.state.is_good() && text_field(game.state, "state") == "running" &&
+		if (const auto before = steps_before.find(session.id); before != steps_before.end() && before->second.has_value() && game.state.is_good() && text_field(game.state, "state") == "running" &&
 				game.state.fields().number("fixed_frames").has_value()) {
-			const std::int64_t steps = game.state.fields().number("physics_frame").value_or(before->second) - before->second;
-			running += "\n  " + count_text(steps, "physics step", "physics steps") + " ran in the " + std::to_string(waited_s) + " real seconds of this wait.";
+			const std::int64_t steps = game.state.fields().number("physics_frame").value_or(*before->second) - *before->second;
+			running += "\n  " + count_text(steps, "physics step", "physics steps") + " ran in the " + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " real seconds of this wait.";
 		}
 		if (with_waits && game.state.is_good()) {
 			// A search of a large or slow game takes many frames.

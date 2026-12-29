@@ -89,7 +89,8 @@ harbour-9c1e: ended, exit code 0. To read its logs, pass this id as `game`.
 1. Let both runs begin equal: `paused` holds each game before its first physics step. A `create_timer` goes on in a pause unless
    the game says otherwise. If step 1 differs, they did not begin equal, or the change works at once.
 2. **First compare two runs of the unchanged game.** If these differ at step 20, because of random numbers or real time, then a
-   difference after step 20 proves nothing. Of `start`, `seed` fixes `randf` and its like, but no `RandomNumberGenerator`, and `fixed_time` the times of `_process`.
+   difference after step 20 proves nothing. In `start`, `seed` fixes `randf` and its like, but no
+   `RandomNumberGenerator`. `fixed_time` fixes the times of `_process`.
 3. Then change the project, run it in the same way, and compare the old run with the new one.
 
 `tolerance` (0.001) is for numbers with a fraction. Whole numbers, yes and no are equal or not. Several values can differ first
@@ -102,7 +103,7 @@ Each value is read at the end of a physics step: after every `_physics_process`,
 before the next `_process`.
 
 - **`_process` sets the value:** you get what the last frame left. Several physics steps can run between two frames, so the
-  value may stand still and then jump. The answer says "also changes between the steps".
+  value may stand still and then jump. That is no fault. The answer says "also changes between the steps".
 - **The physics engine moves the node,** as with a `RigidBody3D`: you get the place with which the step began. It also
   "changes between the steps".
 - **The game is paused:** these steps do not count.
