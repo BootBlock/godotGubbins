@@ -97,7 +97,7 @@ inline constexpr const char *INPUT_TOOL =
 		R"("key":{"type":"string","description":"Escape, Ctrl+S"},)"
 		R"("click":{"description":"Path of a node, or [x,y] in the view."},)"
 		R"("to":{"description":"Drags from click to this node or [x,y]."},)"
-		R"("button":{"enum":["left","right","middle"]},)"
+		R"("button":{"enum":["left","right","middle","touch","touch2"]},)"
 		R"("move":{"type":"array","description":"Mouse movement [x,y].","items":{"type":"number"}},)"
 		R"("text":{"type":"string","description":"For the focused field."},)"
 		R"("wait":{"type":"integer","minimum":1,"maximum":600,"description":"Steps to run without a new input."},)"

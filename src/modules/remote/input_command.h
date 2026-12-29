@@ -29,7 +29,7 @@ struct InputCommand {
 	std::optional<InputPlace> to;
 	/// The whole way of the mouse.
 	godot::Vector2 way;
-	/// In `MOUSE_BUTTONS`.
+	/// In `BUTTONS`.
 	int button = 0;
 	InputPlan::Entry plan;
 };

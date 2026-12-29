@@ -125,12 +125,16 @@ std::string read_command(const JsonObject &entry, InputCommand &command) {
 	}
 	command.plan.with_last = entry.flag("with").value_or(false);
 	if (command.kind == InputCommand::Kind::CLICK) {
-		const auto *const button = std::find(std::begin(MOUSE_BUTTONS), std::end(MOUSE_BUTTONS), entry.text("button").value_or(MOUSE_BUTTONS[0]));
-		if (button == std::end(MOUSE_BUTTONS)) {
-			return "`button` takes left, right and middle.";
+		const auto *const button = std::find(std::begin(BUTTONS), std::end(BUTTONS), entry.text("button").value_or(BUTTONS[0]));
+		if (button == std::end(BUTTONS)) {
+			return "`button` takes left, right, middle, touch and touch2.";
 		}
-		command.button = static_cast<int>(std::distance(std::begin(MOUSE_BUTTONS), button));
-		command.label = (command.button == 0 ? "" : std::string(*button) + " ") + command.label;
+		command.button = static_cast<int>(std::distance(std::begin(BUTTONS), button));
+		if (is_finger(command.button)) {
+			command.label.replace(0, std::string("click").size(), *button);
+		} else if (command.button != 0) {
+			command.label = std::string(*button) + " " + command.label;
+		}
 		command.plan.inputs.push_back(std::string("mouse ") + *button);
 	} else if (command.kind == InputCommand::Kind::KEY) {
 		command.keys = keys_of(command.what);

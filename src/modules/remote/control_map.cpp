@@ -20,7 +20,7 @@ bool has_point(godot::Control &control, const godot::Vector2 &point) {
 
 } // namespace
 
-ControlMap::ControlMap(godot::Viewport &view) {
+ControlMap::ControlMap(const godot::Viewport &view) {
 	collect(view, false);
 	std::stable_sort(tops_.begin(), tops_.end(), [](const Top &one, const Top &other) { return one.layer < other.layer; });
 }
@@ -34,7 +34,7 @@ godot::Control *ControlMap::at(const godot::Vector2 &point) const {
 	return nullptr;
 }
 
-void ControlMap::collect(godot::Node &node, bool is_in_control) {
+void ControlMap::collect(const godot::Node &node, bool is_in_control) {
 	for (std::int32_t index = 0; index < node.get_child_count(); ++index) {
 		godot::Node *child = node.get_child(index);
 		if (godot::Object::cast_to<godot::Viewport>(child) != nullptr) {

@@ -34,7 +34,10 @@ struct UnderMouse {
 };
 
 /// What is under `point` of the view, after the mouse moved there. A window or a SubViewport knows its own controls, and the one that holds it does not.
-UnderMouse under_mouse(const godot::Window &root, godot::Vector2 point);
+UnderMouse under_mouse(const godot::Window &root, const godot::Vector2 &point);
+
+/// The same for a finger, which is nowhere before it goes down: this looks by itself. See `ControlMap`.
+UnderMouse under_finger(const godot::Window &root, const godot::Vector2 &point);
 
 /// The control that stops a click on `control`: itself or one that holds it, as each one may pass the click on. Null where it goes on to the game's world.
 const godot::Control *stops_mouse(const godot::Control *control);

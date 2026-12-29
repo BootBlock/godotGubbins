@@ -20,7 +20,7 @@ namespace gubbins::remote {
 class ControlMap {
 public:
 	/// Until a script of the game runs: it may free what this keeps.
-	explicit ControlMap(godot::Viewport &view);
+	explicit ControlMap(const godot::Viewport &view);
 
 	/// The control in front at `point` of the view, or null.
 	godot::Control *at(const godot::Vector2 &point) const;
@@ -33,7 +33,7 @@ private:
 		godot::Transform2D outer;
 	};
 
-	void collect(godot::Node &node, bool is_in_control);
+	void collect(const godot::Node &node, bool is_in_control);
 	static godot::Control *find(godot::CanvasItem &item, const godot::Vector2 &point, const godot::Transform2D &outer);
 
 	/// The controls that no other one holds, the last one in front.

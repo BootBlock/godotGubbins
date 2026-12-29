@@ -17,6 +17,7 @@
 
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/control_map.h"
 #include "modules/remote/node_access.h"
 #include "modules/remote/value_text.h"
 
@@ -77,8 +78,10 @@ std::string UnderMouse::text() const {
 	return control != nullptr ? node_text(*control) : window != nullptr ? "the window " + value_text(window->get_title()) + ", " + path_text(*window) : std::string();
 }
 
-UnderMouse under_mouse(const godot::Window &root, godot::Vector2 point) {
-	UnderMouse under;
+namespace {
+
+/// The last window at `point` that `root` or a window in it draws inside, or null.
+const godot::Window *window_at(const godot::Window &root, godot::Vector2 point) {
 	const godot::Window *window = &root;
 	for (bool has_inner = true; has_inner;) {
 		has_inner = false;
@@ -89,17 +92,25 @@ UnderMouse under_mouse(const godot::Window &root, godot::Vector2 point) {
 			if (one != nullptr && one->is_visible() && !one->get_flag(godot::Window::FLAG_MOUSE_PASSTHROUGH) &&
 					godot::Rect2(one->get_position_with_decorations(), one->get_size_with_decorations()).has_point(point)) {
 				point = one->get_final_transform().affine_inverse().xform(point - godot::Vector2(one->get_position()));
-				window = under.window = one;
+				window = one;
 				has_inner = true;
 			}
 		}
 	}
-	under.control = window->gui_get_hovered_control();
+	return window == &root ? nullptr : window;
+}
+
+/// What is at `point`, where `control_in` gives the control that a view has there.
+template <typename ControlIn>
+UnderMouse what_is_at(const godot::Window &root, const godot::Vector2 &point, ControlIn control_in) {
+	UnderMouse under;
+	under.window = window_at(root, point);
+	under.control = control_in(under.window == nullptr ? root : *under.window);
 	while (const auto *container = godot::Object::cast_to<godot::SubViewportContainer>(under.control)) {
 		const godot::Control *inner = nullptr;
 		for (std::int32_t index = 0; index < container->get_child_count() && inner == nullptr; ++index) {
 			const auto *view = godot::Object::cast_to<godot::SubViewport>(container->get_child(index));
-			inner = view == nullptr ? nullptr : view->gui_get_hovered_control();
+			inner = view == nullptr ? nullptr : control_in(*view);
 		}
 		if (inner == nullptr) {
 			break;
@@ -107,6 +118,17 @@ UnderMouse under_mouse(const godot::Window &root, godot::Vector2 point) {
 		under.control = inner;
 	}
 	return under;
+}
+
+} // namespace
+
+UnderMouse under_mouse(const godot::Window &root, const godot::Vector2 &point) {
+	return what_is_at(root, point, [](const godot::Viewport &view) { return view.gui_get_hovered_control(); });
+}
+
+UnderMouse under_finger(const godot::Window &root, const godot::Vector2 &point) {
+	const godot::Vector2 in_window = root.get_screen_transform().xform(point);
+	return what_is_at(root, point, [&](const godot::Viewport &view) { return ControlMap(view).at(view.get_screen_transform().affine_inverse().xform(in_window)); });
 }
 
 const godot::Control *stops_mouse(const godot::Control *control) {

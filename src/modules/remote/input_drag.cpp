@@ -45,8 +45,8 @@ void InputDrag::approach(InputSender &sender, const InputCommand &command, std::
 	}
 	// Without an end for now it stands still. It sends its movement all the same: the engine forgets what is under a mouse
 	// that somebody else moved.
-	const godot::Vector2 way = end_.point.has_value() ? (*end_.point - sender.pointer()) / static_cast<real_t>(left) : godot::Vector2();
-	sender.move(sender.pointer() + way, way);
+	const godot::Vector2 way = end_.point.has_value() ? (*end_.point - sender.place_of(command.button)) / static_cast<real_t>(left) : godot::Vector2();
+	sender.move(command.button, sender.place_of(command.button) + way);
 }
 
 std::string InputDrag::end(InputSender &sender, const InputCommand &command) {
@@ -56,16 +56,18 @@ std::string InputDrag::end(InputSender &sender, const InputCommand &command) {
 	approach(sender, command, 1);
 	root = main_window();
 	if (root == nullptr) {
-		sender.mouse_button(command.button, false);
+		sender.press(command.button, false);
 		return note_;
 	}
-	const UnderMouse under = under_mouse(*root, root->get_screen_transform().affine_inverse().xform(sender.pointer()));
+	const godot::Vector2 in_view = root->get_screen_transform().affine_inverse().xform(sender.place_of(command.button));
+	const bool is_touch = is_finger(command.button);
+	const UnderMouse under = is_touch ? under_finger(*root, in_view) : under_mouse(*root, in_view);
 	const godot::Node *target = target_of(end_);
 	const bool is_on_it = target == nullptr || end_.is_in_world || (under.control != nullptr && (under.control == target || target->is_ancestor_of(const_cast<godot::Control *>(under.control))));
-	std::string note = note_ + ". Let go " + place_text(sender.pointer(), *root);
+	std::string note = note_ + ". Let go " + place_text(sender.place_of(command.button), *root);
 	if (!end_.point.has_value()) {
 		note += ", and no further, because " + end_.problem;
-	} else if (!sender.is_control_known()) {
+	} else if (!is_touch && !sender.is_control_known()) {
 		note += ". Another window of the game is open, so nobody knows which control is there";
 	} else if (under.control != nullptr || under.window != nullptr) {
 		note += ", on " + under.text() + (is_on_it ? "" : ", and not on " + command.to->path);
@@ -74,7 +76,7 @@ std::string InputDrag::end(InputSender &sender, const InputCommand &command) {
 	}
 	// The window that holds the control knows of a drag, and the engine tells the same for each view in it.
 	const bool has_item = root->gui_is_dragging();
-	sender.mouse_button(command.button, false);
+	sender.press(command.button, false);
 	root = main_window();
 	if (has_item && root != nullptr) {
 		note += root->gui_is_drag_successful() ? ". What was dragged was taken" : ". What was dragged was NOT taken";
@@ -88,7 +90,7 @@ void InputDrag::cut(InputSender &sender, const InputCommand &command) {
 	if (godot::Window *root = main_window(); root != nullptr && root->gui_is_dragging()) {
 		root->gui_cancel_drag();
 	}
-	sender.mouse_button(command.button, false);
+	sender.cancel(command.button);
 }
 
 } // namespace gubbins::remote

@@ -10,6 +10,8 @@
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
+#include <godot_cpp/classes/input_event_screen_drag.hpp>
+#include <godot_cpp/classes/input_event_screen_touch.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
@@ -99,15 +101,49 @@ void InputSender::type(char32_t sign) {
 	}
 }
 
-void InputSender::move(const godot::Vector2 &point, const godot::Vector2 &relative) {
+void InputSender::move(int button, const godot::Vector2 &point) {
+	const godot::Vector2 way = point - place_of(button);
+	if (!is_finger(button)) {
+		move_mouse(point, way);
+		return;
+	}
+	const int finger = button - FIRST_FINGER;
+	fingers_[finger] = point;
+	if (buttons_[button] == 0) {
+		return;
+	}
+	godot::Ref<godot::InputEventScreenDrag> event;
+	event.instantiate();
+	event->set_window_id(godot::DisplayServer::MAIN_WINDOW_ID);
+	event->set_index(finger);
+	event->set_position(point);
+	event->set_relative(way);
+	event->set_screen_relative(way);
+	pointer_ = is_mouse(finger) ? point : pointer_;
+	send_place(event);
+}
+
+bool InputSender::is_mouse(int finger) const {
+	return godot::Input::get_singleton()->is_emulating_mouse_from_touch() && (mouse_finger_ == NO_FINGER || mouse_finger_ == finger);
+}
+
+void InputSender::move_mouse(const godot::Vector2 &point, const godot::Vector2 &relative) {
 	godot::Ref<godot::InputEventMouseMotion> event;
 	event.instantiate();
 	place(*event.ptr(), point);
 	event->set_relative(relative);
 	event->set_screen_relative(relative);
+	send_place(event);
+}
+
+void InputSender::send_place(const godot::Ref<godot::InputEvent> &event) {
 	settle();
 	godot::Window *root = main_window();
 	if (root == nullptr || root->is_embedding_subwindows()) {
+		if (root != nullptr && !godot::Input::get_singleton()->is_emulating_mouse_from_touch()) {
+			// A finger is then no mouse. Without one in the view, the engine picks nothing in the game's world.
+			root->notification(godot::Node::NOTIFICATION_VP_MOUSE_ENTER);
+		}
 		send(event);
 		is_control_known_ = true;
 		return;
@@ -158,12 +194,16 @@ void InputSender::push(const godot::Vector2 &way, const godot::Rect2 &window) {
 	if (godot::Input::get_singleton()->get_mouse_mode() != godot::Input::MOUSE_MODE_CAPTURED) {
 		point = (point + way).clamp(window.position, window.get_end());
 	}
-	move(point, way);
+	move_mouse(point, way);
 }
 
-void InputSender::mouse_button(int button, bool is_down) {
+void InputSender::press(int button, bool is_down) {
 	int &count = buttons_[button];
 	if (!changes(count, is_down)) {
+		return;
+	}
+	if (is_finger(button)) {
+		touch(button - FIRST_FINGER, is_down, false);
 		return;
 	}
 	constexpr godot::MouseButton INDICES[] = { godot::MOUSE_BUTTON_LEFT, godot::MOUSE_BUTTON_RIGHT, godot::MOUSE_BUTTON_MIDDLE };
@@ -173,6 +213,29 @@ void InputSender::mouse_button(int button, bool is_down) {
 	event->set_button_index(INDICES[button]);
 	event->set_pressed(is_down);
 	send(event);
+}
+
+void InputSender::cancel(int button) {
+	if (!is_finger(button)) {
+		press(button, false);
+	} else if (changes(buttons_[button], false)) {
+		touch(button - FIRST_FINGER, false, true);
+	}
+}
+
+void InputSender::touch(int finger, bool is_down, bool is_cancelled) {
+	godot::Ref<godot::InputEventScreenTouch> event;
+	event.instantiate();
+	event->set_window_id(godot::DisplayServer::MAIN_WINDOW_ID);
+	event->set_index(finger);
+	event->set_position(fingers_[finger]);
+	event->set_pressed(is_down);
+	event->set_canceled(is_cancelled);
+	if (is_mouse(finger)) {
+		pointer_ = fingers_[finger];
+		mouse_finger_ = is_down ? finger : NO_FINGER;
+	}
+	send_place(event);
 }
 
 bool InputSender::changes(int &count, bool is_down) {
@@ -211,7 +274,7 @@ void InputSender::place(godot::InputEventMouse &event, const godot::Vector2 &poi
 	constexpr std::int64_t MASKS[] = { godot::MOUSE_BUTTON_MASK_LEFT, godot::MOUSE_BUTTON_MASK_RIGHT, godot::MOUSE_BUTTON_MASK_MIDDLE };
 	std::int64_t mask = 0;
 	for (const auto &[button, count] : buttons_) {
-		mask |= count > 0 ? MASKS[button] : 0;
+		mask |= count > 0 && !is_finger(button) ? MASKS[button] : 0;
 	}
 	pointer_ = point;
 	// Without it, the event goes to every window.

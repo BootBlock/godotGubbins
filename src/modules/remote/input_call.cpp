@@ -141,6 +141,8 @@ public:
 			for (const std::size_t index : plan_.cut()) {
 				if (commands_[index].to.has_value()) {
 					InputDrag::cut(sender_, commands_[index]);
+				} else if (commands_[index].kind == InputCommand::Kind::CLICK) {
+					sender_.cancel(commands_[index].button);
 				} else {
 					release(index);
 				}
@@ -229,7 +231,7 @@ private:
 		if (command.kind == InputCommand::Kind::ACTION) {
 			sender_.action(command.what, false);
 		} else if (command.kind == InputCommand::Kind::CLICK) {
-			sender_.mouse_button(command.button, false);
+			sender_.press(command.button, false);
 		} else if (command.kind == InputCommand::Kind::KEY) {
 			std::for_each(command.keys.rbegin(), command.keys.rend(), [this](godot::Key key) { sender_.key(key, false); });
 		}
@@ -335,12 +337,14 @@ public:
 				has_drag = has_way = false;
 			}
 			has_drag = has_drag || command.to.has_value();
-			if (fault.empty() && has_drag && has_way && (command.kind == InputCommand::Kind::CLICK || command.kind == InputCommand::Kind::MOVE)) {
-				fault = "A drag moves the mouse itself, so it cannot go together with another click or move. Leave out `with`.";
+			// The engine makes the mouse of the first finger.
+			const bool moves_mouse = command.kind == InputCommand::Kind::MOVE || (command.kind == InputCommand::Kind::CLICK && command.button <= FIRST_FINGER);
+			if (fault.empty() && has_drag && has_way && moves_mouse) {
+				fault = "A drag moves the mouse or the finger in each step, so only `touch2` can go together with it. Leave out `with`.";
 			}
-			has_way = has_way || command.kind == InputCommand::Kind::CLICK || command.kind == InputCommand::Kind::MOVE;
+			has_way = has_way || moves_mouse;
 			if (fault.empty() && command.kind == InputCommand::Kind::CLICK) {
-				// The game has one mouse, so the second press would go to nobody.
+				// The game has one of each, so the second press would go to nobody.
 				fault = std::find(buttons.begin(), buttons.end(), command.button) == buttons.end() ? std::string() : "Two clicks with one button cannot begin together. Leave out `with`.";
 				buttons.push_back(command.button);
 			}

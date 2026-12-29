@@ -868,10 +868,19 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a drag to a covered control says what it hit", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Covered"}, said=("on Panel, /root/InputGame/Cover, and not on Covered. What was dragged was NOT taken.",))
     sent("a drag to a wrong name begins nothing", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Bolt"}, said=("NOT SENT, its end cannot be found: ",))
     sent("a drag to a hidden control picks up and stays", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Hidden"}, said=("at 640, 100, and no further, because it is not visible.",))
+
+    sent("a finger presses a button", {"clicks": 1, "touches": 1, "lifts": 1}, {"click": "Start", "button": "touch"}, said=("touch Start: sent, down for 1 step, at 70, 40, on Button \"Start\", /root/InputGame/Start.",))
+    sent("a finger is named what covers a control, and the game hears nothing", {"covered": 0, "touches": 0}, {"click": "Covered", "button": "touch"},
+         said=("touch Covered: NOT SENT, at 190, 40 the finger reaches Panel, /root/InputGame/Cover.",))
+    sent("a finger reaches a control in a SubViewport", {"inner_clicks": 1}, {"click": "Screen/View/Inner", "button": "touch"}, said=("on Button \"Inner\"",))
+    sent("a finger drags an item", {"potion_at": '"Belt"', "swiped": "(160.0, 80.0)", "touches": 1}, {"click": "Bag", "to": "Belt", "button": "touch"}, said=("touch Bag to Belt: sent, ", "What was dragged was taken.",))
+    sent("the mouse goes on after a finger", {"potion_at": '"Bag"'}, {"click": "Belt", "to": "Bag"})
+    sent("two fingers go together", {"swiped": "(120.0, 80.0)", "second_swiped": "(100.0, 0.0)", "touches": 2, "lifts": 1, "second_lifts": 1},
+         {"click": [900, 500], "to": [860, 500], "button": "touch"}, {"click": [950, 500], "to": [1050, 500], "button": "touch2", "with": True}, said=("so the touch goes on to the game's world", "2 of 2 inputs sent"))
     sent("a disabled button is told", {}, {"click": "Off"}, said=("on Button \"Off\", /root/InputGame/Off. It is disabled.",))
     for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("Nobody", "No node is at Nobody.")):
         sent(f"{path} is not clicked", {}, {"click": path}, said=(f"click {path}: NOT SENT, ", reason))
-    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`"), ({"key": "W", "to": "Belt"}, "goes with `click`"), ({"click": "Bag", "to": [1]}, "take the path of a node or a point")):
+    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`"), ({"move": [1]}, "takes a way [x, y]"), ({"key": "W", "to": "Belt"}, "goes with `click`"), ({"click": "Bag", "to": [1]}, "take the path of a node or a point")):
         good, text = client.call("input", do=[{"press": "jump"}, entry])
         checks.expect(not good and text.startswith("bad_value") and reason in text and "Nothing was sent" in text, f"{entry} is refused before anything is sent", text)
 
@@ -879,7 +888,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     good, text = client.call("input", do=[{"click": "Start"}, {"click": "Off", "with": True}])
     checks.expect(not good and "Two clicks with one button cannot begin together" in text, "one mouse button cannot click twice at once", text)
     good, text = client.call("input", do=[{"click": "Bag", "to": "Belt"}, {"move": [9, 9], "with": True}])
-    checks.expect(not good and "A drag moves the mouse itself" in text, "nothing else moves the mouse in a drag", text)
+    checks.expect(not good and "only `touch2` can go together with it" in text, "nothing else moves the mouse in a drag", text)
     pairs = [{"press": "jump"}, {"key": "W", "steps": 600, "with": True}]
     good, text = client.call("input", do=pairs * 4)
     checks.expect(not good and "at most 1800 steps together, and these are 2400" in text, "the longest of the entries that go together counts for the limit", text)
@@ -925,6 +934,15 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.call("session", action="step", frames=2)
     after = counts(client, "potion_at", "is_anything_down")
     checks.expect(good and "sent, CUT after " in text and after == {"potion_at": '"Bag"', "is_anything_down": "false"}, "a drag that is cut gives its item back", (after, text))
+    before = counts(client, "clicks", "touches", "lifts")
+    touched = client.begin("input", do=[{"click": "Start", "button": "touch", "steps": 600}])
+    while counts(client, "touches")["touches"] == before["touches"] and time.monotonic() < deadline:
+        time.sleep(0.02)
+    client.call("session", action="pause")
+    text = client.end(touched)[1]
+    client.call("session", action="step", frames=2)
+    after = counts(client, "clicks", "touches", "lifts", "is_anything_down")
+    checks.expect(after == {"clicks": before["clicks"], "touches": str(int(before["touches"]) + 1), "lifts": str(int(before["lifts"]) + 1), "is_anything_down": "false"}, "a finger that is taken away presses nothing", (before, after, text))
 
     cancelled = client.begin("input", do=[{"press": "move_forward", "steps": 600}])
     before = int(counts(client, "walked")["walked"])
@@ -1017,6 +1035,12 @@ def check_input_world(checks: Checks, client: Client, _: argparse.Namespace) -> 
     misses("a node without a place is not clicked", "Timer", "it is Timer, /root/InputGame/Timer, which has no place in the view.")
     misses("a body under a control is not clicked", "Under", "at 700, 560 the mouse reaches Panel, /root/InputGame/Cover.")
     client.call("session", action="stop")
+    start_input_game(client, "--no-mouse", scene=INPUT_WORLD_SCENE)
+    touch = {"click": "Door", "button": "touch"}
+    sent("a finger reaches a body in a game where it is no mouse", {"picked": '"Door"'}, touch, said=("touch Door: sent, down for 1 step, at ", ", on StaticBody3D, /root/InputGame/Door/Body."))
+    sent("a finger moves from a body to another", {"picked": '"Door"', "dropped": '"Ring"'}, {**touch, "to": "Ring"})
+    sent("a finger on a control says that a button does not react", {"presses": 1}, {"click": [700, 560], "button": "touch"}, said=("on Panel, /root/InputGame/Cover. The project has emulate_mouse_from_touch off, so a Button does not react.",))
+    client.call("session", action="stop")
     start_input_game(client, "--turn", scene=INPUT_WORLD_SCENE)
     sent("a drag finds its end while the camera turns", {"picked": '"Door"', "dropped": '"Ring"'}, {"click": "Door", "to": "Ring", "steps": 15}, said=("on StaticBody3D, /root/InputGame/Ring.",))
     client.call("session", action="stop")
@@ -1064,6 +1088,10 @@ def check_window_input_here(checks: Checks, client: Client, _: argparse.Namespac
     checks.expect(counts(client, "windows", "hints") == {"windows": "2", "hints": "1"}, "a tooltip has a window of its own", text)
     text = client.call("input", do=[{"click": "Hint"}, {"click": "Start"}, {"click": "Hint"}])[1]
     checks.expect(counts(client, "clicks", "hints") == {"clicks": "2", "hints": "3"}, "a tooltip does not stop the next clicks", text)
+    text = client.call("input", do=[{"click": "Bag", "to": "Belt"}])[1]
+    checks.expect(counts(client, "potion_at")["potion_at"] == '"Belt"', "a drag brings an item to a slot", text)
+    text = client.call("input", do=[{"click": "Belt", "to": "Bag", "button": "touch"}])[1]
+    checks.expect(counts(client, "potion_at")["potion_at"] == '"Bag"', "a finger does too", text)
     text = client.call("input", do=[{"click": "Open"}, {"wait": 5}, {"click": "Start"}])[1]
     checks.expect(counts(client, "clicks")["clicks"] == "2" and "click Start: NOT SENT, another window of the game is open" in text, "an open window stops them, and the answer says so", text)
     client.stop()

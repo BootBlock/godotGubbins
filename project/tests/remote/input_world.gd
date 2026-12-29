@@ -10,11 +10,13 @@ var picked := ""
 ## Where the left button went up last: the body or the area there.
 var dropped := ""
 var is_anything_down := false
-## With --turn after --, it turns for as long as the left button is down.
+var is_touch_only := "--no-mouse" in OS.get_cmdline_user_args()
+## With --no-mouse after --, a finger is no mouse, and the world gets the touch itself. With --turn after --, it turns for as long as the left button is down.
 var camera := Camera3D.new()
 
 
 func _ready() -> void:
+	Input.emulate_mouse_from_touch = not is_touch_only
 	camera.position.z = 10
 	camera.far = 100
 	add_child(camera)
@@ -98,21 +100,25 @@ func _physics_process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and not (event as InputEventMouseButton).pressed:
+	if _is_button(event) and not event.is_pressed():
 		dropped = ""
 	if _is_press(event):
 		presses += 1
 		picked = ""
 
 
-static func _is_press(event: InputEvent) -> bool:
-	return event is InputEventMouseButton and (event as InputEventMouseButton).pressed
+func _is_button(event: InputEvent) -> bool:
+	return event is InputEventScreenTouch if is_touch_only else event is InputEventMouseButton
+
+
+func _is_press(event: InputEvent) -> bool:
+	return _is_button(event) and event.is_pressed()
 
 
 func _pick(event: InputEvent, what: String) -> void:
 	if _is_press(event):
 		picked += what
-	elif event is InputEventMouseButton:
+	elif _is_button(event):
 		dropped += what
 
 

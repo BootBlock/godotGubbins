@@ -28,6 +28,11 @@ var inner_clicks := 0
 var saves := 0
 var rings := 0
 var potion_at := ""
+var touches := 0
+var lifts := 0
+var second_lifts := 0
+var swiped := Vector2.ZERO
+var second_swiped := Vector2.ZERO
 var world_clicks := 0
 var looked := Vector2.ZERO
 var shift_clicks := 0
@@ -99,6 +104,16 @@ func _input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		looked += motion.relative
+	var touch := event as InputEventScreenTouch
+	if touch != null:
+		touches += int(touch.pressed)
+		lifts += int(not touch.pressed and touch.index == 0)
+		second_lifts += int(not touch.pressed and touch.index == 1)
+	var swipe := event as InputEventScreenDrag
+	if swipe != null and swipe.index == 0:
+		swiped += swipe.relative
+	elif swipe != null:
+		second_swiped += swipe.relative
 	var button := event as InputEventMouseButton
 	if button != null and button.pressed and button.shift_pressed:
 		shift_clicks += 1
