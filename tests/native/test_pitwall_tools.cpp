@@ -250,7 +250,9 @@ TEST_CASE("status stops to wait when one of the games hangs or ends") {
 	const World world;
 	FakeGame healthy(world, "main-0001");
 	FakeGame game(world, "main-0002");
-	Tools tools(world.options());
+	Tools::Options options = world.options();
+	options.quit_ms = 50;
+	Tools tools(std::move(options));
 	const std::string call = R"({"action":"status","wait_s":50})";
 	const auto began = std::chrono::steady_clock::now();
 	std::thread hanging([&game] {
@@ -523,6 +525,18 @@ TEST_CASE("a call to stop does not wait for another one longer than its own time
 	}
 	CHECK(started.ask_to_stop(50, Interest()).is_good());
 	CHECK(game.stops == 1);
+}
+
+TEST_CASE("stop gives a game no less than the shortest time to quit") {
+	const World world;
+	const FakeGame game(world, "main-0001");
+	Tools::Options options = world.options();
+	options.quit_ms = 1'500;
+	options.allows_hold = true;
+	Tools tools(std::move(options));
+	const auto began = std::chrono::steady_clock::now();
+	CHECK(has(run(tools, "session", R"({"action":"stop","wait_s":1})").text, "still runs after "));
+	CHECK(std::chrono::steady_clock::now() - began >= std::chrono::milliseconds(1'500));
 }
 
 TEST_CASE("a game that quits late has the time that the call gives it") {

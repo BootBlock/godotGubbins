@@ -22,14 +22,12 @@ using Clock = std::chrono::steady_clock;
 
 /// The longest that a call waits. An agent's client may give up on a longer one.
 constexpr std::int64_t MOST_WAIT_MS = 50'000;
-/// How often a game is asked for new entries. Its main thread takes no part in that.
-constexpr std::int64_t LOG_LOOK_MS = 200;
+/// How often a call that waits looks at a game: for new entries, or whether it still runs. The game's main thread takes no part in that.
+constexpr std::int64_t LOOK_MS = 200;
 /// How often `status` asks the main thread of a game while it waits.
 constexpr std::int64_t STATUS_LOOK_MS = 1'000;
 /// The state of a game that crashed and is not gone yet.
 constexpr std::string_view CRASHED = "crashed";
-/// The shortest time that `stop` gives a game to quit, in seconds.
-constexpr std::int64_t LEAST_QUIT_S = 5;
 /// How often a game that quits is looked at.
 constexpr std::int64_t QUIT_LOOK_MS = 20;
 /// How deep a tree is listed where the call does not say.
@@ -90,9 +88,9 @@ void look_until(Clock::time_point until, std::int64_t look_ms, const Interest &i
 	}
 }
 
-/// Whether the main thread of a game that gave this answer works. A game with no free connection tells nothing of that.
-bool may_answer(const GameReply &state) {
-	return state.is_good() ? !state.fields().number("silent_ms").has_value() : state.code == remote::code::BUSY;
+/// Whether a game that gave this answer ended, or its main thread does not answer. Any other refusal tells nothing of that.
+bool has_stopped(const GameReply &state) {
+	return state.is_good() ? state.fields().number("silent_ms").has_value() : state.code == code::GAME_ENDED || state.code == remote::code::NOT_ANSWERING;
 }
 
 /// Adds the entries of `text` that have `match` to `found`.
@@ -286,7 +284,8 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 	if (state.fields().number("silent_ms").has_value()) {
 		line += "\n  Open windows of the game: not known, because the main thread does not answer.";
 		if (!state.fields().flag("sees_system_windows").value_or(false)) {
-			line += "\n  Open message windows of the system: not known here. Such a window, as `OS.alert` opens one, may be the reason.";
+			line += "\n  Open message windows of the system: not known here.";
+			line += text_field(state, "state") == "not_answering" ? " Such a window, as `OS.alert` opens one, may be the reason." : "";
 		}
 	}
 	return line + state.block;
@@ -326,7 +325,7 @@ void Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const I
 	std::vector<Asked> games = games_of(id);
 	std::erase_if(games, [](const Asked &game) { return game.session.ended != 0; });
 	Clock::time_point next = Clock::now();
-	look_until(until, LOG_LOOK_MS, interest, [&] {
+	look_until(until, LOOK_MS, interest, [&] {
 		if (games.empty() || !std::all_of(games.begin(), games.end(), [](const Asked &game) { return remote::still_runs(game.session); })) {
 			return true;
 		}
@@ -335,11 +334,11 @@ void Tools::wait_while_all_run(std::string_view id, std::int64_t wait_s, const I
 		}
 		ask_states(games, interest);
 		next = Clock::now() + std::chrono::milliseconds(STATUS_LOOK_MS);
-		return !std::all_of(games.begin(), games.end(), [](const Asked &game) { return may_answer(game.state); });
+		return std::any_of(games.begin(), games.end(), [](const Asked &game) { return has_stopped(game.state); });
 	});
 	for (const Asked &game : games) {
-		if (!remote::still_runs(game.session)) {
-			await_exit_code(game.session, interest);
+		if (game.state.code == code::GAME_ENDED || !remote::still_runs(game.session)) {
+			await_end(game.session, interest);
 		}
 	}
 }
@@ -374,7 +373,7 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 		running += "\n" + described(session, game.state);
 		if (with_waits && game.state.is_good()) {
 			// A search of a large or slow game takes many frames.
-			running += waits_text(!may_answer(game.state) ? std::nullopt : std::optional(game.link->ask("waits", "{}", patience_ms(answers_by), &interest)));
+			running += waits_text(has_stopped(game.state) ? std::nullopt : std::optional(game.link->ask("waits", "{}", patience_ms(answers_by), &interest)));
 		}
 	}
 	Reply reply;
@@ -465,7 +464,7 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 	}
 	const std::shared_ptr<StartedGame> own = started_.find(*session);
 	const Clock::time_point began = Clock::now();
-	const std::int64_t wait_ms = wait_s.has_value() ? std::max(LEAST_QUIT_S, *wait_s) * 1'000 : quit_ms_;
+	const std::int64_t wait_ms = std::max(quit_ms_, wait_s.value_or(0) * 1'000);
 	const Clock::time_point waits_until = began + std::chrono::milliseconds(wait_ms);
 	const auto waited = [began] {
 		return duration_text(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count());
@@ -706,17 +705,18 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 		if (state.code != code::GAME_ENDED) {
 			return refusal_of(state);
 		}
-		// It ended meanwhile. The last of its log may come just after its link closed.
-		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
-		look_until(ends_by, QUIT_LOOK_MS, interest, [&] { return !remote::still_runs(*session); });
-		session->ended = now_s();
 		note = " It ended during this call.";
 	}
-	await_exit_code(*session, interest);
+	await_end(*session, interest);
+	if (session->ended == 0) {
+		session->ended = now_s();
+	}
 	return ended_logs(*session, request, note);
 }
 
-void Tools::await_exit_code(const Session &session, const Interest &interest) const {
+void Tools::await_end(const Session &session, const Interest &interest) const {
+	const Clock::time_point gone_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
+	look_until(gone_by, QUIT_LOOK_MS, interest, [&] { return !remote::still_runs(session); });
 	if (const std::shared_ptr<StartedGame> own = started_.find(session)) {
 		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
 		look_until(ends_by, QUIT_LOOK_MS, interest, [&] { return own->exit_code().has_value() || own->process->has_ended(); });
@@ -731,7 +731,7 @@ GameReply Tools::read_running(GameLink &link, const LogRequest &request, Clock::
 	}
 	found.last = request.after;
 	GameReply part;
-	look_until(waits_until, LOG_LOOK_MS, interest, [&] {
+	look_until(waits_until, LOOK_MS, interest, [&] {
 		for (bool has_more = true; has_more;) {
 			part = link.ask("logs", "{\"after\":" + std::to_string(found.last) + ",\"kinds\":[" + kinds + "]}", patience_ms(waits_until), &interest);
 			if (!part.is_good()) {

@@ -84,6 +84,7 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK_FALSE(fault(false, "logs", R"({"kinds":["trace"]})").empty());
 	CHECK(fault(true, "session", R"({"action":"status","wait_s":50})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"status","wait_s":51})").empty());
+	CHECK(fault(false, "session", R"({"action":"stop","wait_s":1})").empty());
 	CHECK(fault(false, "inspect", R"({"view":"screenshot","max_side":2048})", true).empty());
 	CHECK_FALSE(fault(false, "inspect", R"({"view":"screenshot"})").empty());
 	CHECK(fault(false, "inspect", R"({"view":"tree"})").empty());

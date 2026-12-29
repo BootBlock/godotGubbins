@@ -251,8 +251,11 @@ def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     process_id = client.process_id(game)
     waiting = [client.begin("logs", match="never printed", wait_s=50) for _ in range(MOST_WAITING)]
     checks.expect(client.is_full(game), "the calls that wait have every connection")
+    status_waits = client.begin("session", action="status", game=game, wait_s=50)
     good, stopped = client.stop()
     checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets a busy game quit", stopped)
+    good, status = client.end(status_waits)
+    checks.expect(good and re.search(rf"{game}: ended \d+ s ago, exit code 0\.", status) is not None, "a wait of `status` ends with the game, and has its exit code", status)
     ended = [client.end(number)[1] for number in waiting]
     checks.expect(all("It ended during this call." in text for text in ended), "and the calls that waited end", ended)
     good, logs = client.call("logs", game=game)
@@ -290,8 +293,9 @@ def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 
 def check_crash(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--crash")
+    began = time.monotonic()
     good, text = client.call("session", action="status", game=game, wait_s=50)
-    checks.expect(good and (f"{game}: ended" in text or f"{game}: crashed" in text), "a wait of `status` ends when the game crashes", text)
+    checks.expect(good and (f"{game}: ended" in text or f"{game}: crashed" in text) and time.monotonic() - began < 45, "a wait of `status` ends when the game crashes", text)
     deadline = time.monotonic() + HUNG_S
     while f"{game}: ended" not in client.call("session", action="status")[1] and time.monotonic() < deadline:
         time.sleep(0.2)

@@ -60,6 +60,7 @@ Finds, starts and controls games.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
 - `status` with `wait_s` waits, and then answers. It answers before that when a game ends or its main thread does not answer. With
   `game`, only that game counts. During the pause it asks each game once a second. The answer says how long it waited.
+  It does not wait when no game runs.
 - `status` also lists the last five games that ended in the last day.
 - `status` gives the frames of the last full second that the engine counted, and the time since the last log line. A game in its
   first second has no count yet. A frame of a second or more makes that count longer, and `status` then gives the time of the frame.
