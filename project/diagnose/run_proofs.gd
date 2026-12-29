@@ -56,6 +56,12 @@ func _run() -> void:
 	var runs: Array[Dictionary] = []
 	runs.append_array(Proofs.PROOFS)
 	runs.append({"scene": Proofs.CLEAN, "fires": []})
+	if not only.is_empty():
+		var names := runs.map(func(proof: Dictionary) -> String: return proof["scene"].get_file().get_basename())
+		if not names.has(only):
+			printerr("run_proofs: there is no scene %s. The scenes are %s." % [only, ", ".join(names)])
+			quit(1)
+			return
 	var failed := 0
 	for proof: Dictionary in runs:
 		var scene_path: String = proof["scene"]
@@ -69,7 +75,12 @@ func _run() -> void:
 		failed += 0 if verdict["passed"] else 1
 	if only.is_empty() and not await _render_passes_read():
 		failed += 1
-	print("%d check(s) failed." % failed if failed > 0 else "Every scene passed, and every render pass was read.")
+	if failed > 0:
+		print("%d check(s) failed." % failed)
+	elif only.is_empty():
+		print("Every scene passed, and every render pass was read.")
+	else:
+		print("%s passed. The other scenes and the render passes were not checked." % only)
 	quit(1 if failed > 0 else 0)
 
 
