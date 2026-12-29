@@ -45,6 +45,9 @@ VARIES = ((re.compile(r"(`process` median \|) 0\.000 ms"), r"\1 nothing"),
           (re.compile(r"-?\b\d+\.\d+\b"), "…"), (re.compile(r"[+-]?\d+(\.\d+)? (B|KiB|MiB|GiB)\b"), "… bytes"),
           # A recording is so many seconds long, so its count of frames differs by a few.
           (re.compile(r"^frames: \d+$", re.MULTILINE), "frames: …"), (re.compile(r"\bin \d+ of \d+ frames\b"), "in … of … frames"),
+          # The engine has other objects of its own on each system, and the reads of the memory come a frame earlier or later.
+          (re.compile(r"\bof the game in \d+ s$", re.MULTILINE), "of the game in … s"), (re.compile(r"\b\d+(, \d+){5}: "), "six values: "),
+          (re.compile(r"\b\d+, then \d+\b"), "…, then …"), (re.compile(r"\+\d+ a minute"), "… a minute"),
           (re.compile(r"\b\d+ calls\.$", re.MULTILINE), "… calls."),
           (re.compile(r"\b(capture|hitch)-\d{8}-\d{6}(-\d+)?"), r"\1-…"))
 # A folder of this computer never goes into a guide.

@@ -1,0 +1,44 @@
+## A game for the check of watch_memory.gd. What it does with its memory is `kind`, in each second of the game's time.
+extends Node
+
+enum Kind { LEVEL, LEAKS, CACHE_ONCE, HIDDEN_LIST, LEAVES }
+
+const A_SECOND := 20
+const CACHE_FULL := 100
+
+@export var kind := Kind.LEVEL
+
+var _log: Array[Dictionary] = []
+var _busy: Array[int] = []
+var _cache := {}
+var _of_a_part := {"part": {"events": []}}
+var _passed := 0.0
+var _lost: Array[int] = []
+
+
+func _process(delta: float) -> void:
+	_passed += delta
+	# The usual coming and going, which is no growth.
+	_busy.resize(randi_range(0, 50))
+	if _passed < 1.0 / A_SECOND:
+		return
+	_passed -= 1.0 / A_SECOND
+	match kind:
+		Kind.LEAKS:
+			_log.append({"at": Time.get_ticks_msec(), "text": "hit " + str(_log.size())})
+			if _log.size() % 5 == 0:
+				_lost.append(Node2D.new().get_instance_id())
+		Kind.CACHE_ONCE:
+			if _cache.size() < CACHE_FULL:
+				_cache[_cache.size()] = PackedByteArray()
+				_cache[_cache.size() - 1].resize(10_000)
+		Kind.HIDDEN_LIST:
+			_of_a_part["part"]["events"].append(_passed)
+		Kind.LEAVES:
+			if Engine.get_process_frames() > 100:
+				get_tree().quit()
+
+
+func _exit_tree() -> void:
+	for id in _lost:
+		instance_from_id(id).free()

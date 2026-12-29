@@ -53,7 +53,8 @@ Setting `gubbins/modules/diagnose/enabled` off it cannot be acquired and does no
 A test or a tool gives it rules of its own (`rules`, in place of the packs) and figures of its own
 (`metrics`, a `GubbinsScriptedMetrics`), then calls `evaluate(now_usec)` with times of its own.
 
-The addon has three scripts for this: `addons/gubbins/tools/find_problems.gd` plays a scene and prints its findings,
+The addon has four scripts for this: `addons/gubbins/tools/find_problems.gd` plays a scene and prints its findings,
+`addons/gubbins/tools/watch_memory.gd` says whether the memory of a scene grows and what holds it,
 `addons/gubbins/tools/check_rules.gd` says which rules are in use and what is wrong with one, and the autoload
 `addons/gubbins/tools/warn.gd` warns in the output when a rule of your own finds a problem in a debug build.
 
@@ -73,7 +74,7 @@ A rule is a `GubbinsRule`, a text `.tres`:
 | `trigger` | When it fires: an expression of the trigger language, with an optional `for <duration>`. |
 | `severity` | `SEVERITY_INFO`, `SEVERITY_WARNING` (the default) or `SEVERITY_CRITICAL`. |
 | `cost` | What a finding costs in milliseconds, its excess over the budget, such as `max(0, gpu - budget.gpu_ms)`. Findings are ranked by it; a finding with no cost ranks last. |
-| `evidence` | The metric ids whose values are captured when it is raised. |
+| `evidence` | The metric ids, or expressions such as `slope(orphan_nodes, 5s)`, whose values are captured when it is raised. |
 | `guidance_id` | The id of the guidance that explains it ([guide.md](guide.md)). While Guide runs, an id that names no guidance is reported. |
 | `enabled` | Whether it runs by default. |
 

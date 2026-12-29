@@ -113,13 +113,17 @@ void RuleEngine::load(std::span<const RuleSpec> specs, const RuleOverrides &over
 		}
 		bool evidence_known = true;
 		for (const std::string &evidence : spec.evidence) {
-			const std::optional<std::uint32_t> slot = metrics.resolve(evidence);
-			if (!slot.has_value()) {
-				problems_.push_back(LoadProblem{ spec.id, "evidence", 0, "unknown metric '" + evidence + "'" });
+			EvidenceValue value;
+			if (const std::optional<std::uint32_t> slot = metrics.resolve(evidence)) {
+				value.slot = *slot;
+			} else if (compile(evidence, ExpressionKind::VALUE, metrics, value.expression, error)) {
+				value.state = ProgramState(value.expression, interval_usec);
+			} else {
+				problems_.push_back(LoadProblem{ spec.id, "evidence", error.column, error.reason });
 				evidence_known = false;
 				break;
 			}
-			rule.evidence_slots.push_back(*slot);
+			rule.evidence.push_back(std::move(value));
 		}
 		if (!evidence_known) {
 			continue;
@@ -140,7 +144,7 @@ void RuleEngine::load(std::span<const RuleSpec> specs, const RuleOverrides &over
 				}
 			}
 		}
-		rule.evidence_values.assign(rule.evidence_slots.size(), UNMEASURED);
+		rule.evidence_values.assign(rule.evidence.size(), UNMEASURED);
 		rule.trigger_state = ProgramState(rule.trigger, interval_usec);
 		rule.cost_state = ProgramState(rule.cost, interval_usec);
 		rule.cost_ms = UNMEASURED;
@@ -173,12 +177,19 @@ std::span<const RuleEvent> RuleEngine::evaluate(std::span<const double> metrics,
 		rule.held = holds(diagnose::evaluate(rule.trigger, rule.trigger_state, metrics, now_usec));
 		rule.cost_ms = rule.cost.ops.empty() ? UNMEASURED :
 											  diagnose::evaluate(rule.cost, rule.cost_state, metrics, now_usec);
+		for (EvidenceValue &evidence : rule.evidence) {
+			if (!evidence.expression.ops.empty()) {
+				evidence.latest = diagnose::evaluate(evidence.expression, evidence.state, metrics, now_usec);
+			}
+		}
 		const FindingChange change =
 				rule.sustain.update(rule.held, window_start_usec, now_usec, rule.trigger.sustain_usec);
 		if (change == FindingChange::RAISED) {
-			for (std::size_t slot = 0; slot < rule.evidence_slots.size(); ++slot) {
-				const std::uint32_t at = rule.evidence_slots[slot];
-				rule.evidence_values[slot] = at < metrics.size() ? metrics[at] : UNMEASURED;
+			for (std::size_t at = 0; at < rule.evidence.size(); ++at) {
+				const EvidenceValue &evidence = rule.evidence[at];
+				rule.evidence_values[at] = !evidence.expression.ops.empty() ? evidence.latest :
+						evidence.slot < metrics.size() ? metrics[evidence.slot] :
+														 UNMEASURED;
 			}
 		}
 		if (change != FindingChange::NONE) {

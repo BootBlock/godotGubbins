@@ -70,7 +70,18 @@ struct LoadProblem {
 	std::string message() const;
 };
 
-/// A rule loaded: its expressions compiled with their state, its evidence's slots and what its finding holds now.
+/// One piece of a rule's evidence: a metric's slot, or an expression, which is evaluated in each window because a `slope`
+/// needs its history.
+struct EvidenceValue {
+	std::uint32_t slot = 0;
+	/// Empty (no ops) for a metric.
+	Program expression;
+	ProgramState state;
+	/// What an expression answered at the last evaluation.
+	double latest = 0.0;
+};
+
+/// A rule loaded: its expressions compiled with their state, its evidence and what its finding holds now.
 struct CompiledRule {
 	std::string id;
 	Severity severity = Severity::WARNING;
@@ -79,8 +90,8 @@ struct CompiledRule {
 	/// Empty (no ops) for a rule with no cost.
 	Program cost;
 	ProgramState cost_state;
-	std::vector<std::uint32_t> evidence_slots;
-	/// The evidence's values when the finding was last raised, one an evidence slot.
+	std::vector<EvidenceValue> evidence;
+	/// The evidence's values when the finding was last raised, one for each of `evidence`.
 	std::vector<double> evidence_values;
 	Sustain sustain;
 	/// Empty (no ops) for a rule with no verify clause.

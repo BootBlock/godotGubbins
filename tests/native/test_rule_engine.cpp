@@ -93,6 +93,24 @@ TEST_CASE("a sustain window raises after it has held that long and resolves afte
 	CHECK(at_once.update(false, SECOND, 2 * SECOND, 0) == FindingChange::RESOLVED);
 }
 
+TEST_CASE("evidence can be an expression, and a slope in it has its history when the finding is raised") {
+	ScriptedMetrics scripted = metrics();
+	RuleSpec leak = spec("LEAK-001", "draw_calls > 100 for 1s", "0");
+	leak.evidence = { "draw_calls", "slope(draw_calls, 2s)" };
+	RuleEngine engine;
+	engine.load(std::span(&leak, 1), {}, desktop(), scripted, SECOND);
+	REQUIRE(engine.problems().empty());
+	for (int second = 1; second <= 3; ++second) {
+		scripted.set("draw_calls", 30.0 * second);
+		CHECK(at_second(engine, scripted, second).empty());
+	}
+	scripted.set("draw_calls", 120.0);
+	REQUIRE(at_second(engine, scripted, 4).size() == 1);
+	REQUIRE(engine.rule(0).evidence_values.size() == 2);
+	CHECK(engine.rule(0).evidence_values[0] == 120.0);
+	CHECK(engine.rule(0).evidence_values[1] == doctest::Approx(30.0));
+}
+
 TEST_CASE("a rule raises, holds and resolves its finding through its for clause, capturing its evidence once") {
 	ScriptedMetrics scripted = metrics();
 	RuleSpec gpu = spec("GPU-001", "gpu > budget.gpu_ms for 2s", "gpu - budget.gpu_ms");
@@ -251,7 +269,7 @@ TEST_CASE("a faulty rule is left out and its fault names the rule, the field and
 	CHECK(messages == std::vector<std::string>{
 							  "BAD-TRIGGER: trigger, column 7: unknown metric 'nope'",
 							  "BAD-COST: cost, column 6: the expression ends too soon",
-							  "BAD-EVIDENCE: evidence: unknown metric 'missing'",
+							  "BAD-EVIDENCE: evidence, column 1: unknown metric 'missing'",
 							  "BAD-VERSION: targets: 'four' is not an engine version (such as 4.8 or 4.8.1)",
 							  "(a rule with no id): id: a rule needs an id",
 					  });

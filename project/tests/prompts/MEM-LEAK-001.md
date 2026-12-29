@@ -13,8 +13,11 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 | Metric | Value | How it was read |
 |---|---|---|
 | `orphan_nodes` | 35 | at the window's end |
+| `slope(orphan_nodes, 5s)` | 1 a second | how fast it changes, over the last windows |
 | `resources` | 500 | at the window's end |
+| `slope(resources, 5s)` | 0 a second | how fast it changes, over the last windows |
 | `objects` | 5,000 | at the window's end |
+| `slope(objects, 5s)` | 0 a second | how fast it changes, over the last windows |
 | `nodes` | 300 | at the window's end |
 
 ## Where the game ran

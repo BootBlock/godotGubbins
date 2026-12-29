@@ -85,9 +85,18 @@ godot::String BlockWriter::tr(const char *text, std::initializer_list<GubbinsHos
 	return host_.translate_filled(text, values);
 }
 
+/// The metric whose change a second `id` is, or nothing where it is no such expression over one metric.
+static godot::String metric_of_slope(const godot::String &id) {
+	static constexpr const char *OPENING = "slope(";
+	return id.begins_with(OPENING) ? id.trim_prefix(OPENING).get_slice(",", 0).strip_edges() : godot::String();
+}
+
 godot::String BlockWriter::value(const godot::String &id, double number) const {
 	if (std::isnan(number)) {
 		return tr("not measured");
+	}
+	if (const godot::String metric = metric_of_slope(id); !metric.is_empty()) {
+		return tr("{amount} a second", { { "amount", value(metric, number) } });
 	}
 	const std::optional<Figure> figure = resolve_figure(utf8_of(id), host_);
 	if (!figure.has_value() || figure->kind != FigureKind::VALUE) {
@@ -97,6 +106,9 @@ godot::String BlockWriter::value(const godot::String &id, double number) const {
 }
 
 godot::String BlockWriter::reading(const godot::String &id) const {
+	if (!metric_of_slope(id).is_empty()) {
+		return tr("how fast it changes, over the last windows");
+	}
 	const std::optional<Figure> figure = resolve_figure(utf8_of(id), host_);
 	if (!figure.has_value()) {
 		return tr("as the diagnosis read it");

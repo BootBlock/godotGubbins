@@ -29,8 +29,11 @@ func _run() -> void:
 		if arguments.has("--prompt"):
 			print(GubbinsPromptBuilder.new().build(GubbinsEvidence.gather(finding)).get_text())
 			continue
-		print(finding.get_rule_id(), ", bound by: ", finding.get_verdict())
-		print("  cost: %.2f ms a frame" % finding.get_cost_ms())
+		# What limits the frame says nothing of a finding that takes no time.
+		var has_cost := finding.get_cost_ms() != 0.0
+		print(finding.get_rule_id(), ", bound by: " + finding.get_verdict() if has_cost else "")
+		print("  cost: ", "%.2f ms a frame" % finding.get_cost_ms() if has_cost else "none in the time of a frame. It takes memory"
+				if finding.get_rule().area == &"memory" else "none in the time of a frame")
 		print("  evidence: ", finding.get_evidence())
 		var guidebook := GubbinsGuidebook.get_shared() # Null while its module is off.
 		var guidance: GubbinsGuidance = guidebook.get_guidance(finding.get_rule().guidance_id) if guidebook != null else null

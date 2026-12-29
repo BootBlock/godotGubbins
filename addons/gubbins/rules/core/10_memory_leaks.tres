@@ -8,5 +8,5 @@ area = &"memory"
 trigger = "slope(orphan_nodes, 5s) > 0.5 or slope(resources, 5s) > 0.5 or slope(objects, 5s) > 10 for 20s"
 severity = 2
 cost = "0"
-evidence = PackedStringArray("orphan_nodes", "resources", "objects", "nodes")
+evidence = PackedStringArray("orphan_nodes", "slope(orphan_nodes, 5s)", "resources", "slope(resources, 5s)", "objects", "slope(objects, 5s)", "nodes")
 guidance_id = &"guide.memory.leaks"
