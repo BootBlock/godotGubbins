@@ -42,8 +42,11 @@ public:
 /// What a step of the clause leaves: a value, one condition, or several of which all or any must be true.
 struct Item {
 	enum class Kind : std::uint8_t { VALUE, CONDITION, ALL, ANY };
+	/// How closely the parts of a value belong together: a value goes in brackets inside a closer one.
+	enum class Binding : std::uint8_t { SUM, PRODUCT, WHOLE };
 
 	Kind kind = Kind::VALUE;
+	Binding binding = Binding::WHOLE;
 	/// A value in words.
 	godot::String text;
 	/// A value's figure, or its slope, as `figure_value` knows it; empty for a value that was worked out.
@@ -107,7 +110,7 @@ private:
 				return;
 			case OpCode::NEGATE: {
 				const Item item = pop();
-				stack_.push_back(is_plain(item) ? constant(-*item.number) : worked_out(item, godot::String("-{0}").format(godot::Array::make(operand(item)))));
+				stack_.push_back(is_plain(item) ? constant(-*item.number) : worked_out(item, "-" + operand(item, Item::Binding::WHOLE)));
 				return;
 			}
 			case OpCode::NOT: {
@@ -136,16 +139,16 @@ private:
 				if (is_plain(second)) {
 					return share_of(first, *second.number);
 				}
-				return infix(first, " × ", second);
+				return infix(first, " × ", second, Item::Binding::PRODUCT);
 			case OpCode::DIVIDE:
 				if (is_plain(second) && *second.number != 0.0) {
 					return share_of(first, 1.0 / *second.number);
 				}
-				return infix(first, " / ", second);
+				return infix(first, " / ", second, Item::Binding::PRODUCT);
 			case OpCode::ADD:
-				return infix(first, " + ", second);
+				return infix(first, " + ", second, Item::Binding::SUM);
 			case OpCode::SUBTRACT: {
-				Item item = infix(first, " - ", second);
+				Item item = infix(first, " - ", second, Item::Binding::SUM);
 				item.minuend = operand(first);
 				item.subtrahend = operand(second);
 				return item;
@@ -210,7 +213,7 @@ private:
 			item.text = figure_name(item.expression, host_);
 		} else {
 			item.text = host_.translate_filled("{figure}, change over {window}",
-					{ { "figure", operand(of) }, { "window", seconds_text(seconds) } });
+					{ { "figure", operand(of, Item::Binding::WHOLE) }, { "window", seconds_text(seconds) } });
 		}
 		return item;
 	}
@@ -221,7 +224,9 @@ private:
 			return constant(*item.number * factor);
 		}
 		Item share = item;
-		share.whole = item.whole.is_empty() ? item.text : item.whole;
+		share.whole = item.whole.is_empty() ? operand(item, Item::Binding::WHOLE) : item.whole;
+		share.kind = Item::Kind::VALUE;
+		share.binding = Item::Binding::WHOLE;
 		share.share = item.share * factor;
 		if (share.number.has_value()) {
 			share.number = *share.number * factor;
@@ -238,9 +243,15 @@ private:
 								{ "figure", whole } });
 	}
 
-	/// A value inside a longer one.
-	static godot::String operand(const Item &item) {
-		return is_plain(item) ? measured_text(*item.number, logic::ValueUnit::COUNT, 0) : item.text;
+	/// A value inside a longer one, in brackets where its parts belong together less closely than `least`.
+	godot::String operand(const Item &item, Item::Binding least = Item::Binding::SUM) const {
+		if (is_plain(item)) {
+			return measured_text(*item.number, logic::ValueUnit::COUNT, 0);
+		}
+		if (item.kind != Item::Kind::VALUE) {
+			return "(" + on_one_line(item) + ")";
+		}
+		return item.binding < least ? "(" + item.text + ")" : item.text;
 	}
 
 	/// A value worked out from `source`, whose unit it has.
@@ -251,15 +262,19 @@ private:
 		return item;
 	}
 
-	static Item infix(const Item &first, const char *sign, const Item &second) {
-		return worked_out(is_plain(first) ? second : first,
-				godot::String::utf8(sign).join({ operand(first), operand(second) }));
+	Item infix(const Item &first, const char *sign, const Item &second, Item::Binding binding) const {
+		// The second one also where it is as close: a - (b - c).
+		const Item::Binding closer = binding == Item::Binding::SUM ? Item::Binding::PRODUCT : Item::Binding::WHOLE;
+		Item item = worked_out(is_plain(first) ? second : first,
+				godot::String::utf8(sign).join({ operand(first, binding), operand(second, closer) }));
+		item.binding = binding;
+		return item;
 	}
 
 	/// `limit` as a value of `figure` is compared with it, in the unit of `figure`.
 	godot::String amount(const Item &figure, const Item &limit) const {
 		if (!limit.number.has_value()) {
-			return limit.text;
+			return operand(limit);
 		}
 		const godot::String number = figure.expression.is_empty() || figure.share != 1.0 ?
 				measured_text(*limit.number, figure.unit, PRECISION) :
@@ -301,7 +316,7 @@ private:
 		return line_of(first, text);
 	}
 
-	static Item line_of(const Item &value, const godot::String &text) {
+	Item line_of(const Item &value, const godot::String &text) const {
 		return condition(godot::String(": ").join({ operand(value), text }));
 	}
 

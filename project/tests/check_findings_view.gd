@@ -29,6 +29,13 @@ const SECOND := 1_000_000
 const PREVIEW_SETTING := "gubbins/prompt/preview"
 const CORE_RULES := "res://addons/gubbins/rules/core/"
 const CLAUSES := "res://tests/clauses.txt"
+## Clauses that a game may write, whose brackets change what they say.
+const OWN_CLAUSES: Array[String] = [
+	"gpu - (process.mean - physics.mean) > 2 for 3s",
+	"(gpu + process.mean) * 2 <= 30 for 3s",
+	"-(gpu + process.mean) < physics.mean / (gpu + 1) for 3s",
+	"(gpu > 1) + (draw_calls > 5 or nodes_processing > 3) >= 1 for 3s",
+]
 const EVIDENCE_FOLDER := "user://gubbins/evidence"
 ## The figures of a quiet game: no rule below is raised on them.
 const CLEAN := {"gpu": 5.0, "budget.gpu_ms": 10.0, "process.mean": 2.0, "budget.process_ms": 4.0,
@@ -136,7 +143,7 @@ func _check_evidence(checks: Checks, tree: SceneTree) -> void:
 
 
 ## Each clause of the core pack in words, against the recorded text (`--update-golden` records it): first when each rule
-## raises its finding, then when its fix is verified. A clause with an operator or a unit that comes out wrong shows here.
+## raises its finding, then when its fix is verified. The clauses of `OWN_CLAUSES` come after them. A clause with an operator or a unit that comes out wrong shows here.
 func _check_clauses(checks: Checks, tree: SceneTree) -> void:
 	if not GubbinsModules.is_enabled("counters"):
 		return # The video memory has no name and no unit then.
@@ -150,6 +157,10 @@ func _check_clauses(checks: Checks, tree: SceneTree) -> void:
 			var id := StringName("test.%02d" % guidance.size())
 			rules.append(_rule("%s %d" % [rule.id, guidance.size() % 2], "gpu > budget.gpu_ms", "0", id))
 			guidance.append(_guidance(id, clause))
+	for clause in OWN_CLAUSES:
+		var id := StringName("test.%02d" % guidance.size())
+		rules.append(_rule("OWN-%d" % guidance.size(), "gpu > budget.gpu_ms", "0", id))
+		guidance.append(_guidance(id, clause))
 	guidebook.guidance = guidance
 	var diagnosis := _diagnosis(guidebook)
 	diagnosis.rules = rules

@@ -127,6 +127,22 @@ MEM-VIDEO-001 1
 After the finding resolves, the fix is verified when this stays true for 10 s:
 Video memory used: at most 90 % of Video memory budget
 
+OWN-32
+After the finding resolves, the fix is verified when this stays true for 3 s:
+GPU - (Process mean - Physics mean): more than 2.00 ms
+
+OWN-33
+After the finding resolves, the fix is verified when this stays true for 3 s:
+200 % of (GPU + Process mean): at most 30.00 ms
+
+OWN-34
+After the finding resolves, the fix is verified when this stays true for 3 s:
+-(GPU + Process mean): less than Physics mean / (GPU + 1)
+
+OWN-35
+After the finding resolves, the fix is verified when this stays true for 3 s:
+(GPU: more than 1.00 ms) + (Draw calls: more than 5, or Nodes processing: more than 3): at least 1
+
 PHYS-COST-001 0
 After the finding resolves, the fix is verified when this stays true for 3 s:
 Physics mean: more than 4.00 ms (its budget)
