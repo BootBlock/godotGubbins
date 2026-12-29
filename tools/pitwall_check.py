@@ -48,6 +48,8 @@ MOST_SILENT_FRAMES = 31
 # The waits of silent_game.gd that the engine shows, in the order in which they began. Two are for one signal.
 WAITS = ["/root/SilentGame: door_opened (2 waits)", "/root/SilentGame/Running: timeout, N s left", "/root/SilentGame/Stopped: timeout, the timer is stopped",
          "/root/SilentGame/Held: timeout, N s left, the timer is paused", "a tween: finished", "SceneTree: node_configuration_warning_changed"]
+# These begin again in each frame, so their order is that of the last frame.
+FRAME_WAITS = {"SceneTree: process_frame", "SceneTree: physics_frame"}
 # Values, and turns with and without a record. Enough steps that the mean of each is known to about a microsecond.
 COST_VALUES = (1, 16)
 COST_TURNS = 14
@@ -533,14 +535,16 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.stop()
 
     text = status_of(client, "--waits", waits=True)
-    checks.expect("Open waits: 7 `await` on signals" in text and [re.sub(r"\d+\.\d s", "N s", line.strip()) for line in text.splitlines() if line.startswith("    ")] == WAITS,
+    lines = [re.sub(r"\d+\.\d s", "N s", line.strip()) for line in text.splitlines() if line.startswith("    ")]
+    checks.expect("Open waits: 9 `await` on signals" in text and [line for line in lines if line not in FRAME_WAITS] == WAITS,
                   "each wait on a node, a tween or the tree is told once", text)
+    checks.expect(FRAME_WAITS <= set(lines) and len(lines) == len(WAITS) + len(FRAME_WAITS), "a wait for the next frame is told too", text)
     client.call("session", action="pause")
     good, text = client.call("session", action="status", waits=True)
     checks.expect(good and "/root/SilentGame/Running: timeout, " in text and text.count("the timer is paused") == 2, "a pause holds the timers", text)
     client.stop()
     text = status_of(client, "--waits", "--crowd", waits=True)
-    checks.expect(re.search(r"Open waits: 7 `await` on signals of nodes, tweens and the SceneTree, read over \d+ frames\.", text) is not None, "and in a tree of 10,000 nodes too", text)
+    checks.expect(re.search(r"Open waits: 9 `await` on signals of nodes, tweens and the SceneTree, read over \d+ frames\.", text) is not None, "and in a tree of 10,000 nodes too", text)
     client.stop()
     text = status_of(client, "--many", waits=True)
     checks.expect("Open waits: 25 `await`" in text and "the first 20 of 25 signals" in text and "Bell0:" in text and "Bell19:" in text and "Bell20:" not in text,

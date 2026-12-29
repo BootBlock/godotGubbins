@@ -70,6 +70,8 @@ func _wait_in_every_way() -> void:
 	_wait_for(tween.finished)
 	_wait_for(get_tree().node_configuration_warning_changed)
 	_wait_for(door_opened)
+	_wait_for_each(get_tree().process_frame)
+	_wait_for_each(get_tree().physics_frame)
 	# The engine tells nothing of these two.
 	_wait_for(get_tree().create_timer(LONG_S).timeout)
 	_wait_for(Resource.new().changed)
@@ -86,6 +88,12 @@ func _wait_in_every_way() -> void:
 
 func _wait_for(what: Signal) -> void:
 	await what
+
+
+## Waits again as soon as the signal comes, as a loop that looks at something in each frame.
+func _wait_for_each(what: Signal) -> void:
+	while true:
+		await what
 
 
 func _new_timer(timer_name: String) -> Timer:
