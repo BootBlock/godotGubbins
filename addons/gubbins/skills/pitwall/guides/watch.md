@@ -6,15 +6,13 @@ fine in one look, but the user says that it flickers:
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
 harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
-> watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness", "min": 0.9, "max": 1}, {"path": "Boats/Tug", "property": "position"}], "steps": 180}
-harbour-4f2a: running, frame 443. 180 physics steps recorded, physics frames 5 to 184. 1 of 2 values left the range. Reading took 16 us a step.
+> watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness", "min": 0.9, "max": 1}, {"path": "Boats/Tug", "property": "speed"}], "steps": 180}
+harbour-4f2a: running, frame 443. 180 physics steps recorded, physics frames 5 to 184. 1 of 1 value with a range left it. The record took 16 us a step.
 Pier/Lantern brightness, range 0.9 to 1
   smallest 0.2 (step 56), largest 1 (step 1), mean 0.96
     OUT OF RANGE in 9 of 180 steps: 56 to 58 (worst 0.2), 116 to 118 (worst 0.2), 176 to 178 (worst 0.2)
-Boats/Tug position
-  x: smallest 305 (step 1), largest 400 (step 96), mean 374.6667
-  y: always 420
-  length: smallest 519.0617 (step 1), largest 580 (step 96), mean 563.3241
+Boats/Tug speed
+  always 60
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
@@ -41,7 +39,7 @@ harbour-4f2a: paused by an agent, frame 13. 0 of 30 physics steps recorded. The 
 > session {"action": "step", "frames": 30}
 harbour-4f2a: paused by an agent, frame 92. 30 physics frames ran.
 > watch {"action": "read", "from": 28, "to": 30}
-harbour-4f2a: paused by an agent, frame 97. 30 physics steps recorded, physics frames 8 to 37. Lines of the steps 28 to 30. Reading took 13 us a step.
+harbour-4f2a: paused by an agent, frame 97. 30 physics steps recorded, physics frames 8 to 37. Lines of the steps 28 to 30. The record took 13 us a step.
 step, physics frame | Boats/Tug position:x
 28, 35 | 331
 29, 36 | 332

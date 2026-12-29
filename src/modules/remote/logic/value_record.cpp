@@ -127,6 +127,10 @@ bool ValueFigures::is_outside() const {
 	return std::any_of(parts.begin(), parts.end(), [](const PartFigures &part) { return part.outside.steps > 0; });
 }
 
+bool ValueFigures::is_not_finite() const {
+	return std::any_of(parts.begin(), parts.end(), [](const PartFigures &part) { return part.not_finite.steps > 0; });
+}
+
 ValueRecord::ValueRecord(std::vector<WatchedValue> values, std::int64_t steps, std::size_t most_numbers) : wanted_steps_(steps) {
 	figures_.resize(values.size());
 	for (std::size_t index = 0; index < values.size(); ++index) {

@@ -94,6 +94,8 @@ struct ValueFigures {
 	std::int64_t replaced_count = 0;
 
 	bool is_outside() const;
+	/// It was NaN or infinite in some step.
+	bool is_not_finite() const;
 };
 
 /// Why a step has no value.

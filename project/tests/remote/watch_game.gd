@@ -1,9 +1,25 @@
 ## A small game for the record in tools/pitwall_check.py. It pauses itself as it starts, so its ticks are the steps of a
 ## record that was begun before the first one. Each fault comes in the ticks that the check names.
-## Arguments after --: --busy for a game that runs and whose nodes move, which is the one to measure.
+## Arguments after --: --busy for a game that runs and whose nodes move, which is the one to measure. With --busy, --rate=N
+## gives another number of physics steps a second, and `cost` has what the steps took with a record and without one.
+## --reload loads the scene again in tick 5.
 extends Node
 
 const MOVERS := 200
+
+
+## Its value ends the node above it, and so itself, when it is read in tick 22.
+class Trap extends Node:
+	var game: Node
+
+	var value: int:
+		get:
+			if game.tick == 22:
+				get_parent().free()
+			return 5
+
+
+static var has_reloaded := false
 
 var tick := 0
 var spike := 1.0
@@ -18,22 +34,61 @@ var tweened := 1
 ## Only `_process` changes it.
 var drawn := 0
 var api_key := 5
-## How many wait for each physics frame. The addon has to be none of them without a record.
+## How many wait for each physics frame, without this game itself. The addon has to be none of them without a record.
 var listeners: int:
 	get:
-		return get_tree().physics_frame.get_connections().size()
+		return get_tree().physics_frame.get_connections().size() - _own_listeners
 
+## From the start of each physics step to the next frame, in microseconds: without a record, and with one.
+var cost: String:
+	get:
+		return "%s | %s" % _times.map(_cost_of)
+
+var _diver: Node3D
 var _movers: Array[Node3D] = []
+var _times: Array[PackedInt64Array] = [[], []]
+var _began := 0
+var _own_listeners := 0
 
 
 func _ready() -> void:
 	_add("Guest")
 	_add("Walker")
+	_diver = _add("Diver")
+	_diver.position.x = 3.0
+	var trap := Trap.new()
+	trap.name = "Trap"
+	trap.game = self
+	_add("Cage").add_child(trap)
 	if "--busy" in OS.get_cmdline_user_args():
 		for index in MOVERS:
 			_movers.append(_add("Mover%d" % index))
-	else:
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--rate="):
+				Engine.physics_ticks_per_second = argument.get_slice("=", 1).to_int()
+		# The first of the listeners, so that all the work of a record is after it.
+		get_tree().physics_frame.connect(func() -> void: _began = Time.get_ticks_usec())
+		_own_listeners = 1
+		get_tree().process_frame.connect(_on_frame)
+	elif not has_reloaded:
 		get_tree().paused = true
+
+
+func _on_frame() -> void:
+	if _began > 0:
+		_times[int(listeners > 0)].append(Time.get_ticks_usec() - _began)
+		_began = 0
+
+
+## The number of steps, and the middle and the mean of their times. The slowest twentieth is other work of the computer.
+func _cost_of(times: PackedInt64Array) -> String:
+	var sorted := times.duplicate()
+	sorted.sort()
+	var kept := sorted.slice(0, sorted.size() * 19 / 20)
+	var sum := 0
+	for time in kept:
+		sum += time
+	return "%d steps, middle %d, mean %.2f" % [times.size(), 0 if kept.is_empty() else sorted[sorted.size() / 2], sum / maxf(kept.size(), 1.0)]
 
 
 func _add(title: String) -> Node3D:
@@ -57,6 +112,13 @@ func _physics_process(_delta: float) -> void:
 	mixed = "text" if tick in [27, 28] else 1
 	_set_late()
 	match tick:
+		5 when "--reload" in OS.get_cmdline_user_args() and not has_reloaded:
+			has_reloaded = true
+			get_tree().reload_current_scene()
+		16:
+			remove_child(_diver)
+		19:
+			add_child(_diver)
 		30:
 			$Guest.queue_free()
 		35:

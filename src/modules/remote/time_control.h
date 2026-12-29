@@ -5,6 +5,10 @@
 
 #include "modules/remote/logic/pause_hold.h"
 
+namespace godot {
+class SceneTree;
+} // namespace godot
+
 namespace gubbins::remote {
 
 /// Stops the time of the running game for an agent, and lets it go on for a number of physics frames. It uses the
@@ -22,9 +26,11 @@ public:
 	static std::shared_ptr<const PauseHold::Step> start_step(std::int64_t frames);
 	static bool is_stepping() { return hold_.is_stepping(); }
 
+	/// What to call at the start of a physics frame.
+	using StepBegins = void (*)(godot::SceneTree &tree);
 	/// Calls `begins` at the start of each physics frame, once the pause of that frame is set. Null for nothing, which is
 	/// connected to nothing.
-	static void on_each_step(void (*begins)());
+	static void on_each_step(StepBegins begins);
 
 	/// Forgets everything as the link closes.
 	static void clear();
@@ -36,7 +42,7 @@ private:
 	static void watch_frames();
 
 	static PauseHold hold_;
-	static void (*begins_)();
+	static StepBegins begins_;
 };
 
 } // namespace gubbins::remote

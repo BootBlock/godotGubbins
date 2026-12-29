@@ -132,7 +132,9 @@ A game has one record at a time. It keeps the last one until the next `start` or
   renamed or moved is followed.
 - **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
   answer says how many. The figures cover every step.
-- **Cost:** @COST@
+- **Cost:** a game without a record does no work for it. A record of 1 value and one of 16 each made a physics step about 25 us
+  longer, at 60 steps a second in a headless game on a desktop computer. The answer gives the time that the record took in your
+  game. It counts a little more than the step grows, because it also loads data that the game would load next.
 
 ## `guide`
 

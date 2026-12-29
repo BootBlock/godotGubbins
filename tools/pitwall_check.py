@@ -350,10 +350,14 @@ WATCHED: list[tuple[dict[str, object], list[str]]] = [
     (watched("position:x", "WatchGame/Late"), ["always 2", "no node in 44 steps: 1 to 44"]),
     (watched("position:x", "WatchGame/Nobody", min=1), ["no value came", "no node in 50 steps: 1 to 50"]),
     (watched("tint:r"), ["always 1"]),
+    # Out of the tree and back again: the same node.
+    (watched("position:x", "WatchGame/Diver"), ["always 3", "no node in 3 steps: 16 to 18"]),
+    # Reading it ends the node.
+    (watched("value", "WatchGame/Cage/Trap"), ["always 5", "no node in 28 steps: 23 to 50"]),
 ]
 
 
-def check_watch(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+def check_watch(checks: Checks, client: Client, options: argparse.Namespace) -> None:
     good, text = client.call("session", action="start", scene=WATCH_SCENE, headless=True)
     checks.expect(good and "paused by the game itself" in text, "the game of the record starts paused", text)
 
@@ -382,7 +386,7 @@ def check_watch(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect(good and "20 of 50 physics steps recorded" in text, "a record tells how far it is", text.splitlines()[0])
     client.call("session", action="step", frames=60)
     good, text = client.call("watch", action="read", max_chars=40000)
-    checks.expect(good and " 50 physics steps recorded, physics frames " in text and "2 of 14 values left the range." in text, "the record ends by itself", text)
+    checks.expect(good and " 50 physics steps recorded, physics frames " in text and "2 of 4 values with a range left it. 1 value without a range had steps with no finite number." in text, "the record ends by itself", text)
     print("watch:", text.splitlines()[0])
     expected = "\n".join(line for value, lines in WATCHED for line in (named(value), *("  " + one for one in lines)))
     checks.expect(text.split("\n", 1)[-1] == expected, "a record says what the game did", text)
@@ -402,8 +406,36 @@ def check_watch(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.call("watch", action="start", values=[watched("tick")], steps=36000, wait_s=0)
     good, text = client.call("watch", action="stop")
     checks.expect(good and " of 36000 physics steps recorded" in text and "goes on" not in text and listeners() == "0", "a record can be stopped", text)
+    check_watch_of_two(checks, client, options)
     good, text = client.stop()
     checks.expect(good and "ended, exit code 0" in text, "the game of the record ends", text)
+
+    client.call("session", action="start", scene=WATCH_SCENE, headless=True, args=["--reload"])
+    client.call("watch", action="start", values=[watched("tick"), watched("position:x", "WatchGame/Diver")], steps=20)
+    client.call("session", action="step", frames=20)
+    good, text = client.call("watch", action="read")
+    lost = ["  no node in 1 step: 5", "  another node with this path from step 6"]
+    checks.expect(good and text.splitlines()[1:] == ["WatchGame tick", "  smallest 1 (step 1), largest 15 (step 20), mean 6.842105", *lost,
+                                                     "WatchGame/Diver position:x", "  always 3", *lost], "a record goes on in the next scene", text)
+    client.call("session", action="resume")
+    client.stop()
+
+
+def check_watch_of_two(checks: Checks, client: Client, options: argparse.Namespace) -> None:
+    """One client records and waits, and another one sees and ends the same record."""
+    with Client(options) as other:
+        waits = client.begin("watch", action="start", values=[watched("tick")], steps=36000, wait_s=50)
+        deadline = time.monotonic() + HUNG_S
+        good, text = False, ""
+        while " of 36000 physics steps" not in text and time.monotonic() < deadline:
+            good, text = other.call("watch", action="read", wait_s=0)
+        checks.expect(good and "The record goes on" in text, "another client sees the record", text)
+        good, text = other.call("watch", action="start", values=[watched("tick")])
+        checks.expect(not good and text.startswith("busy"), "and cannot replace it", text)
+        good, text = other.call("watch", action="stop")
+        checks.expect(good and "goes on" not in text, "but can stop it", text)
+        good, waited = client.end(waits)
+        checks.expect(good and waited.split("\n", 1)[-1] == text.split("\n", 1)[-1], "and the first client gets the same figures", waited)
 
 
 def named(value: dict[str, object]) -> str:

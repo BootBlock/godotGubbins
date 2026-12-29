@@ -154,7 +154,7 @@ public:
 			sources_(std::move(sources)), record_(std::move(values), steps) {}
 
 	const ValueRecord &record() const { return record_; }
-	/// What reading took, for each step.
+	/// What the record took, for each step. The engine's own call of the timer is not in it.
 	std::int64_t step_nsec() const { return record_.steps() == 0 ? 0 : nsec_ / record_.steps(); }
 	/// The new paths of the nodes that were renamed or moved, else empty texts.
 	std::vector<std::string> now_at() const {
@@ -171,15 +171,9 @@ private:
 	/// Reads each step at its very end. The tree runs, in this order: this signal, each `_physics_process`, the deferred
 	/// calls, the timers, the tweens, and the nodes that end. The engine then runs what was deferred since. So a timer of no
 	/// length that defers its call comes after all of them, and before the next `_process`.
-	static void on_step_begins() {
-		godot::SceneTree *tree = running_tree();
-		if (!is_running() || tree == nullptr) {
-			return;
-		}
-		watch_->look_between();
-		watch_->counts_ = !tree->is_paused();
-		if (watch_->counts_) {
-			tree->create_timer(0.0, true, true)->connect("timeout", callable_mp_static(&Watch::on_step_ends), godot::Object::CONNECT_DEFERRED);
+	static void on_step_begins(godot::SceneTree &tree) {
+		if (is_running()) {
+			watch_->begin_step(tree);
 		}
 	}
 	static void on_step_ends() {
@@ -193,12 +187,21 @@ private:
 		}
 	}
 
+	void begin_step(godot::SceneTree &tree) {
+		const Clock::time_point began = Clock::now();
+		look_between();
+		counts_ = !tree.is_paused();
+		if (counts_) {
+			tree.create_timer(0.0, true, true)->connect(timeout_, step_ends_, godot::Object::CONNECT_DEFERRED);
+			add_time(began);
+		}
+	}
+
 	void look_between() {
 		// Only the step before this one can be compared.
 		if (!std::exchange(just_read_, false)) {
 			return;
 		}
-		const Clock::time_point began = Clock::now();
 		for (std::size_t index = 0; index < sources_.size(); ++index) {
 			if (const godot::Node *node = sources_[index].known()) {
 				bool is_there = false;
@@ -207,7 +210,6 @@ private:
 				record_.look_between(index, is_there ? kind : ValueKind::NONE, parts);
 			}
 		}
-		add_time(began);
 	}
 
 	void read() {
@@ -253,6 +255,9 @@ private:
 	/// The game was not paused as this step began.
 	bool counts_ = false;
 	bool just_read_ = false;
+	/// Made once, because each step needs them.
+	const godot::StringName timeout_{ "timeout" };
+	const godot::Callable step_ends_ = callable_mp_static(&Watch::on_step_ends);
 	std::int64_t nsec_ = 0;
 };
 
@@ -369,7 +374,7 @@ public:
 		now_at_ = watch->now_at();
 		fields_ = { { "runs", Watch::is_running() }, { "held", is_held_ }, { "steps", record.steps() }, { "wanted", record.wanted_steps() },
 			{ "dropped", record.dropped() }, { "first_frame", record.first_frame() }, { "last_frame", record.last_frame() },
-			{ "step_ns", watch->step_nsec() }, { "values", static_cast<std::int64_t>(figures_.size()) } };
+			{ "step_ns", watch->step_nsec() } };
 		return Progress::DONE;
 	}
 	Answer answer() override {
@@ -378,7 +383,10 @@ public:
 		}
 		Answer answer;
 		answer.fields = std::move(fields_);
-		answer.fields.emplace_back("outside", static_cast<std::int64_t>(std::count_if(figures_.begin(), figures_.end(), [](const ValueFigures &one) { return one.is_outside(); })));
+		const auto count = [this](auto is_one) { return static_cast<std::int64_t>(std::count_if(figures_.begin(), figures_.end(), is_one)); };
+		answer.fields.emplace_back("ranged", count([](const ValueFigures &one) { return one.value.has_range; }));
+		answer.fields.emplace_back("outside", count([](const ValueFigures &one) { return one.is_outside(); }));
+		answer.fields.emplace_back("not_finite", count([](const ValueFigures &one) { return !one.value.has_range && one.is_not_finite(); }));
 		if (has_lines_) {
 			answer.fields.emplace_back("lines", static_cast<std::int64_t>(lines_.frames.size()));
 			answer.fields.emplace_back("first_line", lines_.first);

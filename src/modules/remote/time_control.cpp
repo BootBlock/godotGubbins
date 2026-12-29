@@ -8,7 +8,7 @@
 namespace gubbins::remote {
 
 PauseHold TimeControl::hold_;
-void (*TimeControl::begins_)() = nullptr;
+TimeControl::StepBegins TimeControl::begins_ = nullptr;
 
 PausedBy TimeControl::paused_by() {
 	const godot::SceneTree *tree = running_tree();
@@ -46,16 +46,21 @@ std::shared_ptr<const PauseHold::Step> TimeControl::start_step(std::int64_t fram
 }
 
 void TimeControl::on_physics_frame() {
-	if (godot::SceneTree *tree = running_tree()) {
+	godot::SceneTree *tree = running_tree();
+	if (tree == nullptr) {
+		return;
+	}
+	// A record alone runs in each step of a game, so it pays for nothing here.
+	if (hold_.is_stepping()) {
 		tree->set_pause(hold_.next_frame(tree->is_paused()));
 		watch_frames();
 	}
 	if (begins_ != nullptr) {
-		begins_();
+		begins_(*tree);
 	}
 }
 
-void TimeControl::on_each_step(void (*begins)()) {
+void TimeControl::on_each_step(StepBegins begins) {
 	begins_ = begins;
 	watch_frames();
 }
