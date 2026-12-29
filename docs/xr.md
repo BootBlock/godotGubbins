@@ -29,7 +29,9 @@ wrapper, and the figures say that OpenXR is off in the project.
 
 ## The figures
 
-Each is over the last second, from the frames that had the player's focus.
+Each is over the last second, from the frames that had the player's focus, except three. `xr.refresh` and
+`xr.interval` are of the session now, and have a value also while nothing holds a figure.
+`xr.should_render` is of the newest frame.
 
 | Figure | What it is |
 |---|---|
@@ -61,7 +63,7 @@ rule holds a figure now.
 | `REASON_OPENXR_OFF` | `xr/openxr/enabled` is off. |
 | `REASON_NO_SESSION` | No OpenXR session runs. |
 | `REASON_NOT_FOCUSED` | The session does not have the player's focus. |
-| `REASON_NOT_READ_YET` | No frame has been read since the figure was held. |
+| `REASON_NOT_READ_YET` | No frame with focus was read in the last second (none is read while nothing holds a figure), or the interval is not known yet. |
 | `REASON_NO_REFRESH_RATE` | The runtime does not offer `XR_FB_display_refresh_rate`. |
 | `REASON_NO_CLOCK` | The runtime does not offer the time conversion that `xr.lead` needs. |
 | `REASON_NOTHING_SUBMITTED` | No frame in the last second had something to show. |
@@ -69,10 +71,12 @@ rule holds a figure now.
 ## The budget and the cap
 
 While a session runs, `GubbinsHost.budget("frame_ms", …)` and `frame_cap_ms()` give the headset's
-interval, and "Bound by" names the headset as what holds the frame. The budget of `fps` follows it. Where
-the headset's interval is shorter than the project's `frame_ms`, each part of the frame (`gpu_ms`,
-`work_ms` and the others) keeps its share of the frame. A game's own `_budget`,
-`_frame_cap_ms` and `_frame_cap_name` still win. The host emits `changed` when the interval changes.
+interval, and "Bound by" names the headset as what holds the frame. Where `Engine.max_fps` holds the
+game to a longer frame, the cap and its name are those of the frame cap. The budget of `fps` follows
+the headset's interval. Where the headset's interval is shorter than the project's `frame_ms`, each
+part of the frame (`gpu_ms`, `work_ms` and the others) keeps its share of the frame. A game's own
+`_budget`, `_frame_cap_ms` and `_frame_cap_name` still win. The host emits `changed` when the
+interval changes.
 
 ## A session without focus
 
@@ -93,14 +97,16 @@ of a capture, of a GPU pass result and of an evidence bundle, so that runs on tw
 compared by mistake.
 
 `GubbinsXR.get_foveation()` says what Godot 4.8 makes of the foveation the project asks for, and
-`get_foveation_text()` says it in words. The engine reports none of this. The answers come from its
-source and are not yet confirmed on a headset:
+`get_foveation_text()` says it in words. `get_foveation()` gives one of the `FOVEATION_*`
+constants: `FOVEATION_UNKNOWN` while no session runs, or where the main window does not draw the headset. The
+engine reports none of this. The answers come from its source and are not yet confirmed on a headset:
 
 - On Vulkan, no foveation applies unless the headset viewport's `vrs_mode` is `VRS_XR`.
 - `xr/openxr/foveation_level` acts only where the runtime offers `XR_FB_foveation`. Elsewhere
   `VRS_XR` uses Godot's own pattern, and the level does nothing.
-- On Direct3D 12 the engine does not ask the runtime for foveation. Only Godot's own pattern applies.
-- Compatibility takes the runtime's foveation without `vrs_mode`, and has no pattern of its own.
+- On Direct3D 12 and Metal the engine does not ask the runtime for foveation. Only Godot's own pattern applies.
+- Compatibility takes the runtime's foveation without `vrs_mode`, and has no pattern of its own. It takes
+  it with the `opengl3` driver only, not with OpenGL ES or ANGLE.
 - Forward+ does not take the runtime's density map, so the runtime's foveation may not apply there.
 
 ## A warning from the engine
@@ -122,7 +128,8 @@ thread, one call to the render thread and one entry in a ring of a fixed size.
 
 - Written, with no headset: whether the library loads early, the refresh interval, late frames, the
   render thread's times, every figure with its reasons, and the foveation rules
-  (`tests/native/test_xr_frames.cpp`, `tests/native/test_xr_headset.cpp`).
+  (`tests/native/test_xr_frames.cpp`, `tests/native/test_xr_headset.cpp`); the budget, the cap and the
+  sampler's statistics with a scripted headset (`tests/native/test_headset_wiring.cpp`).
 - Written, on the engine with no headset (`project/tests/check_xr.gd`): the library's load level with
   XR on and off, every figure's reason, and the project's own budget where there is no headset.
 - Not yet proven: any figure on a real headset; the wrapper beside another that asks for the same

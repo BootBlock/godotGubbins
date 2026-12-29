@@ -2,7 +2,7 @@
 
 Pitwall lets a coding agent look into a running Godot game. The agent's client talks to a small server program over the Model
 Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
-nodes, records values over time, presses keys, clicks, and takes pictures. It changes no file of the project.
+nodes, records values over time, uses keys, mouse, touch and gamepad, and takes pictures. It changes no file of the project.
 
 To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
@@ -19,12 +19,12 @@ Pitwall runs on Windows and Linux, on x86-64 processors.
    ```
 
    On Windows the program is `pitwall.exe`. Other clients
-   take the same program and arguments in their own settings. Restart the client if it does not show the new tools.
+   take the same program and arguments in their settings. Restart the client if it does not show the new tools.
 3. If your client has skills, copy the folder `addons/gubbins/skills/pitwall` into its skills folder. For Claude Code, that is
    `.claude/skills/pitwall` in the project. Without skills, the tool `guide` gives the same pages.
 
-The program is not signed, so Windows or a virus scanner may warn you. The `.sha256` file beside each release package checks your
-download.
+The program is not signed, so Windows or a virus scanner may warn you. Check a release package with its
+`.sha256` file.
 
 | Argument of the server | Use |
 |---|---|
@@ -63,10 +63,12 @@ Finds, starts and controls games.
   more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten. So does a `create_timer` that the game did not tell to stop.
-- `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
+- `step` runs exactly as many physics frames as you ask, then the game is paused again. It also moves a game that paused itself.
+  A `pause` during a step ends it.
 - `status` with `wait_s` answers after these real seconds, or when a game ends or its main thread does not answer. With `game`, only that
   game counts. It does not wait when no game runs.
 - `status` also lists the last five games that ended in the last day.
+- Answers tell what another agent did to the game in the last minute.
 - `status` gives the frames of the last full second that the engine counted, and the time since the last log line. There is no count in the
   first second. If a frame takes a second or more, `status` gives its time.
 - `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
@@ -74,21 +76,21 @@ Finds, starts and controls games.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
   the `SceneTree`, but not on a signal that the game made with `add_user_signal`. If the
   engine does not show these, the answer is "not known". The first line is probably the oldest wait.
-- `waits` cannot say which function waits, because Godot 4.8 does not tell it. It sees no `await` in C#. An exported game was not tried.
+- `waits` cannot say which function waits: Godot 4.8 does not tell it. It sees no `await` in C#. An exported game was not tried.
 - The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
   took 6 to 8 ms of one frame on Windows.
 - Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
   scripts, and the number of all. Such a loop has the `await` in it, or calls a function that has it. With a `?`, only the name of that
   function fits. None is proved to wait.
-- For this list, Pitwall reads the project folder, and the game says which scripts it has loaded. It loads none.
+- For this list, Pitwall only reads the project folder, and asks the game which scripts are loaded.
 
 | State | Meaning | What answers |
 |---|---|---|
 | `running`, `paused` | The main thread answers | Every tool |
 | `not_answering` | The main thread gave no answer in 2 seconds: it hangs or loads | `status`, `logs`, and `stop` for a game that this server started |
-| `crashed` | The main thread crashed, and the engine still writes its report. The state is soon `ended` | The same |
+| `crashed` | It crashed, and the engine still writes its report. The state is soon `ended` | The same |
 | `stopped_at_error` | A debugger holds the game at a script error | The same |
-| `ended` | The game is gone | `logs` and `watch` `compare`, with the game's name |
+| `ended` | The game is gone | `logs` and `watch` `compare`, with the game's id |
 
 ## `logs`
 
@@ -113,16 +115,16 @@ Reads nodes, or takes a picture. It changes nothing.
 | Parameter | Meaning |
 |---|---|
 | `view` | `tree`, `node`, or `screenshot` where the user allowed it. Required |
-| `path` | A node's path, from `/root` or from the current scene. Needed for `node`. For `tree`, where to start |
+| `path` | A node's path, from `/root` or from the current scene. Needed for `node`. For `tree`, where to start. Default `/root` |
 | `find` | `tree`: a name with `*` and `?`, `class:Name` or `group:name`. It looks at every depth |
 | `depth` | `tree` without `find`: 1 to 32 levels. Default 3 |
-| `properties` | `node`: up to 64 names, also `position:x`. Default: the script's variables, and the stored properties that differ from the class |
+| `properties` | `node`: up to 64 names, also `position:x`. Default: the script's variables, the stored properties that differ from the class, groups, and what its signals call |
 | `max_side` | `screenshot`: the longest side, 64 to 2048 pixels. Default 1024 |
 | `game` | The id of a game |
 
 One answer has at most 50,000 nodes, and says when it leaves some out. A string is cut after 400 characters. A picture is a
-PNG file, or WebP where that would be larger than 2 MiB. With the Compatibility renderer, taking a
-picture stops the game briefly. The answer says for how long.
+PNG file, or WebP where that would be larger than 2 MiB. With the Compatibility renderer, a
+picture stops the game briefly, and the answer says for how long.
 
 ## `watch`
 
@@ -146,7 +148,7 @@ A game has one record at a time. It keeps the last one until the next `start`. I
   the next `_process`. A body that the physics engine moves has the place with which the step began.
 - **What:** numbers, yes (1) and no (0), vectors with their length, colours and quaternions. The range of a vector applies to its
   length. A colour or a quaternion needs one part for a range. Other values are refused.
-- **Not a number, and infinite:** always out of the range, and left out of the smallest, the largest and the mean.
+- **Not a number, and infinite:** always out of the range, and left out of the other figures.
 - **A node that ends:** the steps without it are counted. A new node with the same path is recorded from then on. A node that is
   renamed or moved is followed.
 - **`compare`:** the first step where the records of two games differ, for each value. It needs the same values and physics
@@ -196,41 +198,41 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `start_failed` | The game did not start. The answer has the end of its output |
 | `game_ended` | The game is gone. Its logs can be read |
 | `not_answering` | The game did not answer in time: it hangs, loads, or did not quit when it was asked |
-| `busy` | Too many calls at once, or another step, input or record is under way. The text says which. Wait for it, then ask again |
+| `busy` | Too many calls at once, or another step, input or record is under way. The text says which. Ask again later |
 | `not_allowed` | The user did not give this permission, or the value is private |
 | `not_found` | There is no such node, property, scene or log, or the game has no record |
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
 | `no_picture` | The game has no window, or no picture came |
 | `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |
 | `too_long` | The request or the answer is too large. Ask for less |
-| `version_differs` | The server and the addon are different versions. Install the same version of both |
+| `version_differs` | The server and the addon have different versions. Install the same one of both |
 
 ## Sizes
 
 | Limit | Value |
 |---|---|
 | One answer | 8,000 characters, or `max_chars` from 500 to 40,000 |
-| Further pages of `logs`, `inspect` and `watch` (`cursor`) | From a copy, kept for 60 seconds after its last use |
+| Further pages (`cursor`), also of `status` | From a copy, kept for 60 seconds after its last use |
 | Calls at the same time | 8, and 3 for one game |
 
 ## Privacy and safety
 
 - The link is off until somebody starts the game with `GUBBINS_PITWALL=1` in its environment. The server does this for its own
-  games. The editor, its Play button, project settings and scripts open no link.
+  games. While it is open, Redline's panel says so. The editor, its Play button, settings and scripts open no link.
 - A release library of the addon has no link, so an exported release opens none.
 - The link is a local pipe or socket that only your user can open, and each game has a key of its own. Nothing goes over
   the network.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
-  game. The filter knows names such as `password` and `api_key`, and common forms of keys. No list is complete, so it can
-  miss a value. After such a name, the rest of the message is hidden too, with a mark that says so.
+  game. The filter knows names such as `password` and `api_key`, and common forms of keys, but no list is complete.
+  After such a name, the rest of the message is hidden too, with a mark.
   In the log file of a game that ended, everything up to the next error of the engine is hidden. A value that contains a whole
   error of the engine, with its place, could end that part too early. Read a log yourself before you share it. Pictures are not checked.
-- Records of ended games are files for your user only, with numbers and the names of nodes and properties.
+- Records of ended games are files for your user only: numbers, and names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.
 
 ## What it cannot do
 
 - It cannot say in which line a game hangs.
-- It names the engine's functions in a crash only when that build of Godot has its symbols.
+- It names the engine's functions in a crash only if Godot has its symbols.
 - It cannot choose another camera for a picture.
 - It cannot make a game find a connected gamepad.

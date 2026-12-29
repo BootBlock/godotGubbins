@@ -15,8 +15,9 @@ sample (the frame and its physics, process and draw), the GPU's time of the main
 of each host row (below). The rules, first match wins:
 
 1. Nothing measured yet: "Measuring".
-2. The mean frame is within 5 % of the cap's interval (the frame cap or vertical sync, from the
-   host's `frame_cap_ms`): **held by** the cap ("Held by VSync at 144 FPS"), whatever else is busy.
+2. The mean frame is no more than 5 % over the cap's interval (the frame cap, vertical sync or a
+   headset's refresh, from the host's `frame_cap_ms`): **held by** the cap ("Held by VSync at 144 FPS"),
+   whatever else is busy.
 3. The mean frame is over the frame budget (the host's `budget("frame_ms", tier)`) and the host
    reports a shortfall (`memory_pressure`): **memory** ("Memory: 0.6 GB available"), or failing that
    **video memory** ("Video memory 93% full").
@@ -35,15 +36,16 @@ streaming apart from the rest of the game's logic. Every text passes the host's 
 
 **The seam.** The frame budget, the cap and the memory pressure are the host's (`GubbinsHost`), so
 a game keeps its own rules: `_budget`, `_frame_cap_ms`, `_frame_cap_name` (what the cap is called;
-by default "VSync" or "the frame cap") and `_memory_pressure`, whose dictionary gives
+by default "VSync", "the headset" or "the frame cap") and `_memory_pressure`, whose dictionary gives
 `system_shortfall` and `video_shortfall` in bytes and may give the figures the text shows:
 `available_bytes` (else the machine's own reading), `video_used_bytes` and `video_bytes`. The
 default host reports no shortfall, so it never says memory.
 
-**In the panel.** The figure `bound_by` is a text row, shown first on the shipped Overview. It holds
-the sampler and the main view's render-time probe only while it is shown, and a span the panel was
-hidden for never counts. **For a script**, `GubbinsBoundBy` judges figures you feed it (a benchmark,
-a fly-through, a test of your host) with the same rules and text.
+**In the panel.** The figure `bound_by` is a text row, the first figure of the shipped Overview,
+under its Timing heading. It holds the sampler and the main view's render-time probe only while it
+is shown, and a span the panel was hidden for never counts. **For a script**, `GubbinsBoundBy`
+judges figures you feed it (a benchmark, a fly-through, a test of your host) with the same rules and
+text.
 
 **Part of Diagnose.** "Bound by" is Diagnose's: its figures (`bound_by` and `bound_by.<cause>`) are a
 family the module adds to the figure catalogue as it starts. Redline needs only the core, so with
@@ -75,6 +77,11 @@ evaluation that changed one, so a view re-ranks only then.
 While Guide runs, a resolved finding whose guidance has a verify clause is watched
 (`get_verifying()`) until the clause has held for its sustain window, then verified
 (`finding_verified`; see [guide.md](guide.md)).
+
+`reload()` reads the rules again. The findings that stand are kept, but a finding whose rule is gone or
+turned off is resolved. `get_rule_ids()` lists the rules that run, and `get_skipped_ids()` those that are
+off or do not apply here. While a headset's session runs and nobody uses the headset, the diagnosis
+neither raises nor resolves a finding ([xr.md](xr.md)).
 
 Held like a probe (`acquire`, `release`), a diagnosis does no work at all until it is held or after
 its last holder lets go: no frame signal, no probe, no source shown. There is one exception: after the first hold
@@ -119,9 +126,9 @@ guidance_id = &"gpu-over-budget"
 ```
 
 A trigger, a cost or an evidence id with a fault (a syntax error, an unknown metric) fails at load,
-never at run time: the rule is left out, and the fault is printed as an error and listed by
-`get_problems()` with the rule's id, the field and the column, such as
-`GPU-EXAMPLE-001: trigger, column 7: unknown metric 'gpus'`.
+never at run time. So does an engine version that cannot be read. The rule is left out, and the
+fault is printed as an error and listed by `get_problems()` with the rule's id, the field and the
+column, such as `GPU-EXAMPLE-001: trigger, column 7: unknown metric 'gpus'`.
 
 ### Packs and overrides
 
@@ -165,10 +172,12 @@ tighter than `and`: `not a > b` is `not (a > b)`.
 
 ### Metrics
 
-A metric id is any figure id of the figure catalogue (`GubbinsFigures.get_ids()` lists them; the
-panel and the rules read the one catalogue). Write an id in quotes where it has a character other than
-letters, digits, `_`, `.` and `/`: `'gpu_renderer_pass.Render Shadows.p95' > 3`. Single and double quotes
-do the same. An id that has one of them goes in the other. The `evidence` list takes ids without quotes.
+A metric id is any figure id of the figure catalogue that is one number (`GubbinsFigures.get_ids()`
+lists them; the panel and the rules read the one catalogue). A heading, a graph, a table and the
+text `bound_by` are not metrics. Write an id in quotes where it has a character other than letters,
+digits, `_`, `.` and `/`: `'gpu_renderer_pass.Render Shadows.p95' > 3`. Single and double quotes do
+the same. An id that has one of them goes in the other. The `evidence` list takes ids without
+quotes.
 
 | Family | Ids | Read as |
 |---|---|---|
@@ -186,10 +195,11 @@ do the same. An id that has one of them goes in the other. The `evidence` list t
 | Render passes | `visible_draw_calls`, `visible_primitives`, `shadow_draw_calls`, `shadow_primitives` | The main view's last frame, by pass (`RenderingServer.viewport_get_render_info`), at the window's end. |
 | The main view's settings | `sdfgi`, `volumetric_fog`, `ssil` (1 or 0), `render_pixels`, `gpu_integrated` (1 or 0) | At the window's end (below). |
 | "Bound by" | `bound_by.<cause>`: `none`, `capped`, `gpu`, `memory`, `video_memory`, `physics`, `process`, `draw`, `waiting`, `host` | 1 while the last verdict is that cause, else 0; unmeasured before the first verdict. Diagnose's own family (above). |
-| Cost scopes | `scope.<name>`, `scope.<name>.calls` | The scope's time a frame in milliseconds, every thread together, and its calls a frame: each the mean of the last 1,200 frames recorded, at the window's end. Reading one holds the scopes' recording; unmeasured before a frame is recorded. Capture's family ([capture.md](capture.md#scope-and-hitch-figures)). |
+| Cost scopes | `scope.<name>`, and with `.own`, `.calls`, `.unseen`, `.unchanged`, `.elements` or `.scaling` | The scope's time a frame in milliseconds, every thread together; its own time on the main thread; its calls a frame; and what its notes say of those calls: over the last 1,200 frames recorded (`.scaling`: over its last 1,200 calls that gave their elements), at the window's end. Reading one holds the scopes' recording; unmeasured before a frame is recorded. Capture's family ([capture.md](capture.md#scope-and-hitch-figures)). |
 | Hitches | `hitches` | The hitches the hitch recorder recorded in the last 60 seconds, at the window's end; unmeasured while no Redline panel or overlay holds the recorder (reading it holds nothing). Capture's family. |
 | Log messages | `log.per_frame`, `log.per_second` | The messages that the game printed in the last whole second, at the window's end; unmeasured before the first (below). Diagnose's own family. |
 | Idle log functions | `log.idle_hooks` | The `_process` and `_physics_process` functions that only print and that run while their switch is off, counted for each node, from the last whole walk of the tree (below). Unmeasured until the first walk ends. Diagnose's own family. |
+| A headset, while its module runs | `xr.wait`, `xr.render_submit`, `xr.period`, `xr.refresh`, `xr.interval`, `xr.lead`, `xr.late_frames`, `xr.late_refreshes`, `xr.should_render` | At the window's end ([xr.md](xr.md)). |
 | Budgets | `budget.<figure>`, such as `budget.frame_ms`, `budget.gpu_ms`, `budget.draw_calls` | The host's budget at the tier in force (read again when the host changes), written as the figure it budgets is (`budget.draw_calls` as a count, 2,000). |
 | Your sources | `<source key>/<row>` | A millisecond row is sampled at its rate and meaned over the window; any other row is its last value. |
 | Your custom monitors | the monitor's name, such as `game/enemies` | `Performance.get_custom_monitor` at the window's end (a time monitor in milliseconds). |
@@ -298,8 +308,8 @@ real GPU, and run in the deferred measurement block.
 
 - The rules that read only counts and settings (`CPU-NODES-001`, `PHYS-JITTER-001`,
   `MEM-LEAK-001`, `CPU-LOG-001`, `CPU-LOG-002`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
-  each scene, and the clean scene, runs for the proof horizon and must fire its rule and no other;
-  the clean scene none.
+  each scene, and the clean scene, runs for the proof horizon under a diagnosis of these five rules
+  alone, and must fire its rule and no other of the five; the clean scene none.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part
   of a release's measurement block (never on a shared runner):
 
@@ -314,7 +324,8 @@ real GPU, and run in the deferred measurement block.
   shadows scene that each render pass figure reads its own pass (headless every pass reads 0). It
   exits 0 when every scene fired its rules and nothing else, the clean scene fired none and every
   pass figure read its pass; 1 on a miss, a false fire, a figure read from another pass, or a core
-  rule that did not load.
+  rule that did not load. With `--only`, it runs that one scene and leaves out the check of the render
+  passes.
 
 ## Its cost
 

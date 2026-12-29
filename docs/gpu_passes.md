@@ -23,7 +23,9 @@ FileAccess.open("user://gpu_passes.json", FileAccess.WRITE).store_string(result.
 frames (600 by default). It always emits `finished(result)`, on a later frame, also where nothing can
 be measured. You can await it without another reference to the run. `stop()` ends a run early:
 `finished` still comes after the call, and the result holds the frames measured so far. A run has
-100,000 frames at most.
+1 to 100,000 frames: for any other number, `record` gives null and an error. `is_recording()`,
+`get_frame_count()` and `get_result()` (null until the run ends) say how a run goes, and
+`GubbinsGpuPasses.is_reading()` says whether anything reads the timestamps now.
 
 Start the game with `--gpu-profile` to measure the renderer's own passes too (see "The renderer's
 passes" below).
@@ -41,12 +43,14 @@ device.capture_timestamp("water/blur|end")
 
 - A label may have levels, parted by `/` or `|`. A level above passes has a time of its own: the time
   its passes cover, in which time that two of them share counts once.
-- The Project Settings `gubbins/gpu_passes/begin_suffix`, `end_suffix` and `separators` change the
+- The Project Settings `gubbins/gpu_passes/begin_suffix`, `gubbins/gpu_passes/end_suffix` and
+  `gubbins/gpu_passes/separators` change the
   form. `gubbins/gpu_passes/prefix` is left out of each label that starts with it (empty by default).
 - The engine does not take a timestamp inside a draw or compute list that has drawn or dispatched.
 - A frame has room for `debug/settings/profiler/max_timestamp_query_elements` timestamps (256 by
   default), the renderer's among them. The result gives the most that a frame held, and the limit.
-  While a run records, the suite writes one more, or two in a frame drawn while a headset is not in use.
+  While anything reads the timestamps (a run, a figure or a capture), the suite writes one more, or
+  two in a frame drawn while a headset is not in use.
   The result does not count them.
 
 ## The renderer's passes
@@ -54,8 +58,8 @@ device.capture_timestamp("water/blur|end")
 The engine marks its own passes only while it profiles the GPU:
 
 - Start the game with `--gpu-profile`. The engine then also prints its own table once a second.
-- Or run the game with a debugger (from the editor, for example). A run then turns the engine's visual
-  profiler on, and turns it off again when it ends.
+- Or run the game with a debugger (from the editor, for example). A run, a figure or a capture then turns the
+  engine's visual profiler on, and the last of them to end turns it off again.
 
 Without these marks your own passes are still measured. The renderer's passes, the frame's time and
 each share of the frame are not known, and the result gives the reason `no_renderer_marks`.
@@ -74,7 +78,7 @@ passes that the renderer runs at the same time: it has one time, which cannot be
 |---|---|
 | `format`, `version` | `gubbins_gpu_passes`, and the version of the form. |
 | `available`, `reason`, `reason_text` | Whether it holds a frame, and why not. |
-| `environment` | The engine, the renderer, the platform, and the hardware by class only. |
+| `environment` | The engine, the renderer, the platform, and the hardware by class only. While a headset's session runs, also its runtime, model and refresh rate. |
 | `settings` | The frame cap, the vertical sync, the window's size, the 3D scale and the anti-aliasing when the run ended, and the form of the labels. |
 | `conditions` | What the host said of the run, as it was given. |
 | `frames` | The frames `asked`, `warm_up`, `recorded` and `missed`, and `stopped_early`. |

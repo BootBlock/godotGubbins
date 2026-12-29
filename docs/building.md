@@ -22,7 +22,7 @@
 
    Use `-DCMAKE_BUILD_TYPE=Release -DGODOTCPP_TARGET=template_release` for a release library.
 3. Build: `cmake --build <build folder> --parallel <jobs>`. The library is written to
-   `<build folder>/addons/gubbins/bin/`.
+   `<build folder>/addons/gubbins/bin/`, with the [`pitwall`](pitwall.md) program for coding agents.
 4. Try it in the sample project: `python tools/stage_project.py --bin <build folder>/addons/gubbins/bin`,
    then open `project/` in Godot 4.8, or run its checks headless:
 
@@ -31,10 +31,13 @@
    godot --headless --path project --script res://tests/run_tests.gd
    ```
 
+   The checks take some minutes. `-- --only=check_docs,check_guide` runs only these groups of `project/tests/`.
+
 ## Native tests
 
-The core's engine-free logic has unit tests (doctest, from the `extern/doctest` submodule), built
-by default when godotGubbins is the top-level project. Run them after a build:
+The engine-free logic of the core and of the modules has unit tests (doctest, from the
+`extern/doctest` submodule), built by default when godotGubbins is the top-level project. Run them
+after a build:
 
 ```
 ctest --test-dir <build folder> --output-on-failure
@@ -66,6 +69,10 @@ applies it). The sample project's checks prove a switched-off module does nothin
 `-- --<name>-off` (`--redline-off`, `--diagnose-off`, `--guide-off`, `--capture-off`,
 `--counters-off`, `--gpu-passes-off`, `--benchmark-off`, `--xr-off`, `--remote-off` or `--advisor-off`), then delete the file.
 
+A script asks `GubbinsModules.is_enabled(name)` whether a module runs, and `get_blocked_by(name)` which
+module keeps it off. `GubbinsInfo.get_version()` gives the suite's version, and `get_library_status()` says
+whether the loaded library is the one that the addon was packaged with.
+
 The remote module (the link for a coding agent) is never in a `template_release` library, and the
 package tool refuses one that has it. To check an open link, stage and import the sample project, then run
 `python tools/remote_check.py --godot <editor binary> --probe <build folder>/tests/native/gubbins_remote_probe`.
@@ -76,8 +83,9 @@ headers alone. To check a project that measures a headset where none is, write `
 `--xr-mode off` before the `--` and `--xr-on` after it.
 
 The advisor (`-DGUBBINS_MODULE_ADVISOR=OFF` to leave it out) needs Diagnose and Guide: to build
-without one of them, leave the advisor out too. Benchmark (`-DGUBBINS_MODULE_BENCHMARK=OFF`) needs
-Capture and GPU passes in the same way. At run time it works with either switched off.
+without one of them, leave the advisor out too. Guide needs Diagnose in the same way. Benchmark
+(`-DGUBBINS_MODULE_BENCHMARK=OFF`) needs Capture and GPU passes in the same way. At run time it
+works with either switched off.
 
 Counters (`-DGUBBINS_MODULE_COUNTERS=OFF` to leave it out) reads the machine through one file a
 platform, which the build chooses: `counters_windows.cpp`, `counters_linux.cpp`, or, on any other

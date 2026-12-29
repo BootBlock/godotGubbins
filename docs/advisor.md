@@ -56,6 +56,9 @@ work, then the script fixes. After the steps it recommends one rewrite, if one f
 goes before C++. If none fits, it recommends the step it is most sure of. It gives no advice whose
 confidence is below `gubbins/advisor/maybe_confidence`.
 
+**From a script**, `GubbinsAdvisor.get_shared().advise(finding)` gives the advice of a finding that a view
+shows (a `GubbinsAdvice`), and `advise_figures(hot_path, figures, script)` judges figures of your own.
+
 **How strong the advice is:**
 
 | Strength | What it means |
@@ -65,9 +68,10 @@ confidence is below `gubbins/advisor/maybe_confidence`.
 | not worth it | No port and no step fits. The reason is often that the hot path spends its time in the engine's own calls. The advice then has no rewrite prompt. |
 | not known | No port and no step fits, but nothing shows that no change is worth it. The advice says why: the source was not read, the hot path calls code that the advisor did not read, or figures are not measured. It names these calls and figures, and says what to note. Put a cost scope in that code, or add the note, then measure again. |
 
-For each rewrite that is not chosen, the advice gives the reason: what blocks it (calls for objects out of view, a script to
-fix first, a measured ratio below 1.5), that nothing in the evidence calls for it, that nothing
-proves it, or that it ranks after the one chosen.
+For each rewrite that is not chosen, the advice gives the reason: what blocks it (calls for objects out of view or
+with unchanged results, a script to fix first, a measured ratio below 1.5, a hot path that takes less than a tenth
+of the process step's budget), that nothing in the evidence calls for it, that nothing proves it, or that it ranks
+after the one chosen.
 
 If the script already gives a note and the figure still cannot be measured, the advice does not ask for
 that note again. It says what stays unknown. For example, with a number of elements that never changes, no
@@ -102,7 +106,7 @@ text building, engine calls, calls that it cannot read, node lookups, loops,
 loops inside loops, allocations, and the share of arithmetic and of branches.
 
 It reads the script that runs, not the file on the disk. If the two differ, the advice says so. The
-lines in the rewrite prompt are the lines that the advisor read. The advisor never loads a script. If no
+lines in the rewrite prompt are the lines that the advisor read, 120 at most. The advisor never loads a script. If no
 script in use begins the scope, it reads the file as text and says that what ran may differ. Give each
 scope a name of its own: if two places run a scope of one name, the advisor reads neither. Branches that each
 begin a scope are one place if one `end` can close them all. An early `end` before a `return` changes nothing.
@@ -138,7 +142,8 @@ mark. So the reading can miss a problem that is there. The main conditions are t
     does not name what stops it, such as `set_process`.
   - The amount is the frame's delta, times values that never change. These are numbers, constants and private,
     typed variables that only `_init` or `_ready` set.
-  - No other line writes a variable of that name, and no text of the script holds the name.
+  - No other line writes a variable of that name, except in `_init` or `_ready`, and no text of the script holds
+    the name.
 
   A step towards a target is no function of the time.
 - **A list inside the same list** (`static.nested_same`). Both loops are in one function and run over one
@@ -177,9 +182,10 @@ can miss a loop that could move, but the proof itself does not rest on a guess.
 
 The hot path must have one outer loop over a count that starts at 0 or later. In it are only local variables,
 branches, more loops, the maths functions, functions of the same script that keep to these rules, and writes to
-elements of packed arrays. After the loop, the hot path may give a new array to the drawing, or keep it in a variable
-of the script that has no setter. Each turn may write and read only its own elements, such as `out[i]` or `out[i * 12 + 3]`.
-Two arrays of one type may be the same array, so the rule is for both.
+elements of packed arrays or to the pixels of a new image. After the loop, the hot path may give the new array or
+image to the drawing, or keep the array in a variable of the script that has no setter. Each turn may write and
+read only its own elements, such as `out[i]` or `out[i * 12 + 3]`. Two arrays of one type may be the same array, so
+the rule is for both.
 
 The proof has limits, and the advice names those that apply:
 
@@ -209,10 +215,11 @@ target and the platform, so it must come from a measurement. The sample project 
 GDScript and in C++. They are checked to give equal results. They are
 not timed yet on any platform.
 
-`addons/gubbins/advisor/calibration.tres` (`GubbinsCalibration`) holds the measured ratios. It ships
-empty. With no ratio for a platform, the advice says that the gain is not yet measured, and gives no
-number. With one, the advice gives the gain as a range. Where the smallest ratio is below 1.5, the port
-is not advised.
+`addons/gubbins/advisor/calibration.tres` (`GubbinsCalibration`) holds the measured ratios. Each entry has a
+`shape`, a `target`, a `platform`, the `low` and the `high` ratio, and the `engine`, `measured_on` and `method` of
+the measurement. An entry that lacks one is reported and left out. The file ships empty. With no ratio for a
+platform, the advice says that the gain is not yet measured, and gives no number. With one, the advice gives the
+gain as a range. Where the smallest ratio is below 1.5, the port is not advised.
 
 ## The rules
 
@@ -225,11 +232,12 @@ The advice comes from data. Each rule is a `GubbinsRewriteRule`, a text `.tres`:
 | `step` | For a rule to do less work or fix the script, the kind of step. |
 | `when` | When it holds: an expression of the [trigger language](diagnose.md#the-trigger-language) over the hot path's figures. It is read once, so `for` and `slope` are not allowed. |
 | `confidence` | How sure it is where it holds, from 0 to 1: an expression too. |
-| `blockers` | What rules it out, each an expression and the reason to give. |
+| `blockers` | What rules it out, each a `GubbinsRewriteBlocker`: an expression (`when`), the `reason` to give, and `engine_bound` where the reason is that the time is the engine's own. |
 | `not_held_reason` | The reason to give where `when` does not hold. |
 | `why` | Why it fits, with the figures filled in. If a figure that it names is not measured, the rule is not judged. |
 | `gain_shape` | The calibration shape its gain is read from. |
 | `guidance_id` | The guidance that states the target's fixes and what they cost. |
+| `enabled` | Whether it is used by default. |
 
 The figures a rule may read:
 
@@ -238,7 +246,7 @@ The figures a rule may read:
 | `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). The share is not known for a hot path that both steps can run, nor where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
 | `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_calls_in_loop` (known engine calls), `static.unread_calls`, `static.loops` or `static.recursive_functions` (functions that may call themselves). |
 | `proof.worker`, `proof.compute`, `proof.vertex`, `proof.fragment` | 1 where [the proof](#the-proof) holds. Else it is not known. It is never 0. |
-| `calibration.ratio` | The measured ratio for the rule's shape, target and platform. |
+| `calibration.ratio` | The smallest measured ratio for the rule's shape, target and platform. |
 | `budget.*` | The game's budgets. |
 
 A figure that is not known makes its comparison false, so a rule never holds on a number that is
@@ -246,14 +254,16 @@ missing.
 
 **Packs.** The shipped rules are in `addons/gubbins/advisor/rules/core/`. The Project Setting
 `gubbins/advisor/packs` lists folders of your own rules, read after them. A later rule of an id
-replaces the earlier one.
+replaces the earlier one. The Project Setting `gubbins/advisor/overrides` is a dictionary from a rule's id to `off`
+or `on`. `GubbinsAdvisor.get_problems()` lists each fault of a rule, an override or the calibration.
 
 **Areas.** `gubbins/advisor/areas` lists the areas whose findings it advises on: `cpu` and `physics`
 by default.
 
 **Types.** A script does not always write the type of a value. With `gubbins/advisor/read_types` on, the
 advisor asks the engine for the types it needs. It starts the engine a second time, with no window, and
-gives it a copy of the script that cannot run. The answers are kept until the script changes.
+gives it a copy of the script that cannot run. The answers are kept while the game runs, until the script changes.
+The advisor waits two minutes at most for them.
 
 The setting is off by default, because code of your project can run in that second process:
 
@@ -267,8 +277,8 @@ engine, on a computer.
 ## The rewrite prompt
 
 **Copy rewrite prompt** builds a prompt for the recommended change from the same parts as the
-finding's own prompt: the same preview, size cap, cut order, redaction and evidence bundle (see
-[guide.md](guide.md#the-prompt)). There is one shipped template a target, in
+finding's own prompt: the same preview, size cap, redaction and evidence bundle (see
+[guide.md](guide.md#the-prompt)). Each template has a cut order of its own. There is one shipped template a target, in
 `addons/gubbins/prompts/rewrite/`: `do_less_work`, `script_fix`,
 `native_cpp`, `worker_thread`, `compute_shader`, `vertex_shader` and `fragment_shader`. The Project Setting `gubbins/advisor/templates` is a
 dictionary from a target's name to a template file of your own.
@@ -319,6 +329,9 @@ prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`
   advised where its ratio is too small, and an empty calibration that gives no number.
 - The proof (`tests/native/test_kernel_check.cpp`), with the types given by the test: each kind of kernel, each thing
   that ends a proof, and each scene for a proof beside its near copy, which must fail it.
+- The question to the engine for the types, and the reading of its answers (`tests/native/test_type_probe.cpp`,
+  `project/tests/check_read_types.gd`): among others, that the copy never runs, and that the `_static_init` of an
+  autoload that it names or preloads does not run.
 - The first four scenes of [`project/advisor/`](../project/advisor/README.md), each with a hot path that
   needs one kind of advice, run headless with fed times (`project/tests/check_advisor_scenes.gd`).
 - The module (`project/tests/check_advisor.gd`): its classes and settings, the prompt it builds, the
@@ -329,7 +342,7 @@ prompt. The texts are `recommended`, `strength`, `hot_path`, `gain` and `reason`
   order of the advice, that it is asked for again only when it changes, that a hidden view has
   nothing watched, and that the text copied is the text shown.
 - The templates (`project/tests/check_prompts.gd`): each has no fault, states every part of the
-  advice, and leaves room for the evidence.
+  advice, and leaves room for the evidence. The prompt of each target equals its reviewed file.
 - The calibration pairs (`project/calibration/run_parity.gd`): each C++ version gives the result of
   its GDScript version.
 - **Deferred:** the ratios of the calibration pairs on each platform, the gain of the advised change in each

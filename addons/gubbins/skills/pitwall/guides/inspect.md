@@ -58,7 +58,8 @@ The position is the same after 60 physics frames, because the course is zero.
 
 ## Read a node
 
-- Without `properties`, you get the script's variables, and the stored properties that differ from the default of the class.
+- Without `properties`, you get the script's variables, and the stored properties that differ from the default of the class. You
+  also get the node's groups, and what each of its signals calls.
 - With `properties`, you get only those. `position:x` gives one part of a value.
 - To find out why something cannot be seen, read its parents too. A hidden parent hides a node whose own `visible` is true.
 - A text is cut after 400 characters.

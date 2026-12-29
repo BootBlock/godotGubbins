@@ -52,7 +52,12 @@ kept open between reads; the worker's buffers keep their size.
 `GubbinsCounters` answers for a counter from any script: `get_ids()`, `get_value(id)` (NAN where it
 has no value), `is_available(id)`, `get_reason(id)` (the reason's text, translated) and
 `get_reason_code(id)` (one of the `REASON_*` constants; -1 for an id that is no counter's), and
-`is_reader_running()` and `get_read_count()`.
+`is_reader_running()` and `get_read_count()`. Call them on the main thread. They hold nothing: a counter
+has a value only while a board or a rule holds it.
+
+The machine's RAM has a class of its own in the core, which works with this module off:
+`GubbinsMachineMemory.physical_bytes()`, `in_use_bytes()` and `available_bytes()`, read on a worker thread at
+most once a second. Each is `UNKNOWN` until the first reading is there. `physical_now()` reads at once, on any thread.
 
 ## Unavailable figures
 
@@ -71,9 +76,9 @@ A reason's text never names a path, a device or the adapter.
 | `REASON_CALL_FAILED` | A call of the platform failed; its status is kept. |
 | `REASON_NO_ADAPTER_MATCH` | No adapter of DXGI's, or more than one, has the engine's adapter's name (never a guess). |
 | `REASON_NO_RENDERING_ADAPTER` | The engine renders with no adapter (it runs headless). |
-| `REASON_DRIVER_GIVES_NONE` | The driver gives no such figure (a Linux driver other than amdgpu has no `gpu_busy_percent`; a driver whose `fdinfo` gives no video memory). |
+| `REASON_DRIVER_GIVES_NONE` | The driver gives no such figure (a Linux driver other than amdgpu has no `gpu_busy_percent`; a driver whose `fdinfo` gives no video memory; on Windows, a driver with no GPU engine counters, or an adapter with no dedicated video memory). |
 | `REASON_NO_DRM_DEVICE` | No graphics device of the kernel's, or more than one, is of the engine's adapter's vendor, or that vendor is no card's (a software renderer); never a guess. |
-| `REASON_FILE_UNREADABLE` | A file of the system's that holds it could not be read; its errno is kept. |
+| `REASON_FILE_UNREADABLE` | A file of the system's that holds it could not be read. |
 | `REASON_PARSE_FAILED` | A file of the system's was not in the form expected. |
 | `REASON_NOT_ON_PLATFORM` | The platform has no such measure (Linux's video memory budget). |
 
@@ -83,16 +88,17 @@ A reason's text never names a path, a device or the adapter.
 in seconds) and its I/O operations of all time, now, on the calling thread: a dictionary of
 `processor_seconds`, `operations` (Windows' reads, writes and other operations; Linux's read and
 write system calls, `/proc/<pid>/io`) and `reason` (empty where it was read; -1 for both numbers
-where it was not). A tool that runs the game as a child process reads its cost this way.
+where it was not). Call it on the main thread. A tool that runs the game as a child process reads
+its cost this way.
 `GubbinsCounters.private_bytes_now()` reads the process's private bytes now, on any thread (-1 where
 it cannot). The system gives a process private bytes in large steps, so a small leak does not show in
 them.
 
 `GubbinsCounters.heap_bytes_now()` counts the bytes that the process has allocated now, for a leak
-check: a block of 64 bytes shows as soon as it is taken. It counts the heaps of the C runtimes that the
-engine and the addon use, on any thread. It does not count memory that a graphics driver or another
-library keeps in a heap of its own. It needs Windows 11, or Windows Server 2022. It gives -1 on
-every other platform, and where Counters does not run.
+check: a block of 64 bytes shows as soon as it is taken. It counts the process's default heap and the
+heaps of the C runtimes that the engine and the addon use, on any thread. It does not count memory
+that a graphics driver or another library keeps in a heap of its own. It needs Windows 11, or
+Windows Server 2022. It gives -1 on every other platform, and where Counters does not run.
 
 Call it only when you need the number. It walks every block of the heaps, and other threads may wait
 to allocate until it ends. The cost grows with the number of blocks. On the development machine a read
@@ -118,13 +124,17 @@ and must find them, and plants memory that is no leak and must pass it. Where th
   files, the vendors' names, the graphics device chosen only where it alone is of the engine's
   vendor (`tests/native/test_counter_reading.cpp`, `test_worker_reading.cpp`, `test_cpu_share.cpp`,
   `test_gpu_engine_instances.cpp`, `test_proc_text.cpp`).
+- The count of the heaps, on a Windows that has it: it moves by the blocks taken and freed, in the
+  addon's C runtime and in the engine's, and never fails while other threads allocate
+  (`test_heap_bytes.cpp`).
 - The checks (`project/tests/check_counters.gd`), on Windows and on Linux in CI: the bindings and
   every counter listed; nothing read and no worker started while nothing is held; held through a
-  panel, the process's processor use and memory read above 0 within five seconds, the machine's read
-  or explained, and the adapter's counters headless each with its reason; the resident memory within
-  a tenth of the operating system's own tool's (`tasklist` on Windows, `ps -o rss=` on Linux); the
-  process's counters still read the moment their panel rebuilds; no read once the last holder lets
-  go; a process's processor time read, and an unreadable one explained; no reason that names the
+  panel, the process's processor use and memory read above 0 (a wait of 60 seconds at most), the
+  machine's read or explained, and the adapter's counters headless each with its reason; the
+  resident memory within a tenth of the operating system's own tool's (`tasklist` on Windows,
+  `ps -o rss=` on Linux); the process's counters still read the moment their panel rebuilds; no read
+  once the last holder lets go; a process's processor time read, and an unreadable one explained; no
+  reason that names the
   adapter or a system path; and, run with Counters switched off (CI's counters-off run), that
   nothing is read, no worker starts and every counter says why.
 - Not yet proven: the processor, GPU and video memory figures against the operating system's own

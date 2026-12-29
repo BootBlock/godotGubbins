@@ -96,8 +96,8 @@ The waits are read while the game runs, a few in each frame, so a wait of one fr
 
 ## The game ended or crashed
 
-`status` lists the last five games that ended today. It gives the exit code where it is known, or says that the server ended the
-game by force. Pass the id of one to `logs`:
+`status` lists the last five games that ended in the last day. It gives the exit code where it is known, or says that the
+server ended the game by force. Pass the id of one to `logs`:
 
 ```console windows
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--crash"]}

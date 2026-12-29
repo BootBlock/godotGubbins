@@ -89,6 +89,9 @@ The core pack holds one guidance for each rule of Diagnose's core pack, with God
 | `CPU-LOG-001` | `guide.cpu.log` | `log.per_second <= 2 for 5s` |
 | `CPU-LOG-002` | `guide.cpu.idle_log` | `log.idle_hooks == 0 for 6s` |
 
+The core pack also holds a guidance for each of the seven rewrites that the
+[advisor](advisor.md) can recommend, `guide.advisor.<rewrite>`.
+
 A time is verified at 90 % of its budget, not at the budget itself, so a fix that only just scrapes
 under the line is not called verified; a leak's counts must have stopped rising for 30 seconds.
 
@@ -145,8 +148,9 @@ evidence, builds the prompt and previews it, or copies it at once with the previ
 **The evidence** (`GubbinsEvidence`) is the finding (its rule, severity, cost, its measured values,
 the places that it names and the verdict), where the game ran (the engine's version, the renderer,
 the platform, and the hardware as classes: the processor's vendor and logical cores, the graphics adapter's vendor and
-whether it is integrated, the physical memory's tier, such as "32 GiB class"; never a model, a
-serial, a machine's name or a user's), the scene and node paths, and the file name of an exported
+whether it is integrated, the physical memory's tier, such as "32 GiB class", and the name, runtime and
+refresh rate of a headset that the XR module measures; never a processor's or a graphics adapter's model, a serial, a machine's name or
+a user's), the scene and node paths, and the file name of an exported
 bundle. `gather` reads it from the running game; a tool sets each field itself.
 
 **Each measurement** is written as the panel writes it (its unit and precision) with how it was read:
@@ -195,7 +199,8 @@ builds nothing. The advisor has a builder of its own, which fills a rewrite's te
 
 A placeholder the template's kind does not have, or a `{{` with no `}}` on its line, is a fault,
 listed by `get_problems()` with its line and column (and printed once by a builder); it stays as
-literal text. A placeholder left empty leaves no gap: a run of blank lines becomes one.
+literal text. A name in `cut_order` that is no placeholder of the kind is a fault too. A placeholder
+left empty leaves no gap: a run of blank lines becomes one.
 
 ### The size cap and the cut
 
@@ -233,16 +238,19 @@ view.prompt_copied.connect(func(finding, text, to_clipboard, previewed): print(f
 
 Each finding is a row: its severity, its rule's title, what it costs a frame (in milliseconds, as
 the panel writes them; `---` for a rule with no cost), the "Bound by" verdict as it was raised, its
-state (standing, resolved or verified), and **Copy prompt for an agent**. Standing findings come
+state (standing, resolved or verified), and **Copy prompt for an agent**. The line of the state also
+gives the rule's id and area, when the finding was raised, resolved and verified, and how many values
+of evidence it has. Standing findings come
 first, then resolved ones, then verified ones; within each, the costliest first and a finding with
 no cost last. A rule has one row: raised again, its new finding takes the row. Select a row (click
 it, or reach it with the keyboard and press it) to see its guidance below the list: what it means,
-the likely causes, what to check first, the fixes with their trade-offs, the documentation (each
-link opens in the system's browser) and how the fix is verified. A rule whose guidance is not
-installed says so.
+the likely causes, what to check first, the fixes with their trade-offs, the evidence captured when it
+was raised, the documentation (each link opens in the system's browser) and how the fix is verified. A
+rule whose guidance is not installed says so. Drag the split between the list and the guidance to give
+either one more room.
 
-**Rewrite advice.** While the [advisor](advisor.md) runs, a finding whose hot path it has measured has
-a second action on a line of its own, **Copy rewrite prompt** (`copy_rewrite_prompt(finding)`). It takes the same way
+**Rewrite advice.** While the [advisor](advisor.md) runs, a finding for which it recommends a rewrite has
+a second action, **Copy rewrite prompt** (`copy_rewrite_prompt(finding)`). It takes the same way
 through the preview. The selected finding shows the advice above its guidance: what is recommended
 first, with its strength, hot path and expected gain; then what to do before it; then why the other
 rewrites were not chosen; then what the advice rests on. While the hot paths are being measured, or
@@ -320,8 +328,8 @@ tool sets them itself. It makes one pass over the text, and each place is matche
 there:
 
 - **Paths.** An absolute path starts with a drive letter, a colon and a slash of either kind; two
-  backslashes or two slashes (a network path); a slash after a space, an opening bracket or quote, or
-  the start (never after a colon, so `res://` and web links pass); or a tilde and a slash. It runs to
+  backslashes or two slashes (a network path); a slash after a space, an opening bracket or quote,
+  one of `= , ; |`, or the start (never after a colon, so `res://` and web links pass); or a tilde and a slash. It runs to
   a space, a quote, a backtick or one of `< > | * ?`, and on past a single space into a word that
   holds a slash and starts no path of its own (a folder with a space in its name), less closing
   punctuation. One inside the project's folder becomes `res://` and the rest with forward slashes;

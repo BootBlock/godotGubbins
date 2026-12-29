@@ -41,11 +41,13 @@ Each entry has one of these. They follow each other, at most 32 in a call.
 | `{"pad": "RT", "move": 0.5, "steps": 30}` | Presses a trigger by half |
 | `{"move": [200, 0], "steps": 20}` | Moves the mouse by so much, spread over the steps |
 | `{"wait": 30}` | Runs 30 physics steps with no new input, for example until a menu has opened |
-| `{"text": "Ada"}` | Types into the field that has the focus. Click on the field first |
+| `{"text": "Ada"}` | Types 1 to 200 characters into the field that has the focus. Click on the field first |
 
 - `steps` is how long it stays down, in physics steps. It stays down longer when no frame was drawn in that time, so that code in
   `_process` sees it too. The answer gives the number.
 - `"with": true` begins an entry together with the one before it: `[{"press": "run", "steps": 60}, {"press": "jump", "with": true}]`.
+  Another click, a `move` or the finger `touch` cannot go together with a drag. `touch2` can, and so can keys,
+  actions and the gamepad.
 - Everything goes up at the end, also when somebody pauses or resumes the game during the call.
 - If an entry cannot be sent, those after it are not sent either. The answer says which and why.
 

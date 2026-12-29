@@ -6,11 +6,11 @@ coding agent as a ready-made prompt, with the evidence to back it.
 
 ![Redline's panel, the findings view and the overlay over the sample project's broken scene](docs/images/redline-and-findings.png)
 
-> **Status: early development.** Redline, Diagnose, Guide, Capture, Counters, GPU passes, Benchmark
-> and the advisor are built and experimental: their APIs may change before 1.0. XR is in development
-> and has not yet run with a headset. There is no packaged release yet; build it from source (below).
-> What each module costs a game is not yet measured for this version. Each module's page will give the
-> figures once they are.
+> **Status: early development.** Redline, Diagnose, Guide, Capture, Counters, GPU passes, Benchmark,
+> the advisor and Pitwall are built and experimental: their APIs may change before 1.0. XR is in
+> development and has not yet run with a headset. There is no packaged release yet; build it from
+> source (below). What each module costs a game is not yet measured for this version. Each module's
+> page will give the figures once they are.
 
 ## Contents
 
@@ -42,7 +42,7 @@ and a hidden board, view or recorder does no work at all.
 | **GPU passes** | The GPU time of each pass that your game marks and of each of the renderer's own: live figures for boards and rules, a recorded run of a fixed number of frames, and tracks in a capture's trace. | [docs/gpu_passes.md](docs/gpu_passes.md) |
 | **Benchmark** | A fixed piece of work measured the same way each time, from the command line: limits for any figure, an exit code for a build server, named baselines, and a before-and-after report that says whether a change is beyond the noise. | [docs/benchmark.md](docs/benchmark.md) |
 | **Advisor** | Which rewrite the hot path behind a finding needs, or that none fits, with its evidence and a step-by-step prompt for a coding agent. | [docs/advisor.md](docs/advisor.md) |
-| **Pitwall** | A server for coding agents (Model Context Protocol). An agent starts your game, reads its errors with stack traces, looks at the nodes and their live values, records how a value moves and when it leaves its range, steps time, presses keys, clicks and takes pictures. It changes no file, and a release build of your game has no link to it. | [docs/pitwall.md](docs/pitwall.md) |
+| **Pitwall** | A server for coding agents (Model Context Protocol). An agent starts your game, reads its errors with stack traces, looks at the nodes and their live values, records how a value moves and when it leaves its range, finds the first step at which two runs differ, steps time, presses keys, clicks, drags, touches, uses a gamepad and takes pictures. It changes no file, and a release build of your game has no link to it. | [docs/pitwall.md](docs/pitwall.md) |
 | **XR** (in development) | A headset's frames as the game and its OpenXR runtime time them: the wait, the submission, the late frames, and the headset's refresh as the frame's budget. Off unless the project turns it on. Not yet run with a headset. | [docs/xr.md](docs/xr.md) |
 
 A figure that the suite cannot read is never shown as 0 or guessed. Counters, GPU passes and XR also
@@ -151,8 +151,8 @@ An agent that can use tools can look into the running game itself with
 
 Every finding has **Copy prompt for an agent**. The prompt is plain Markdown, written for no one
 agent in particular, so it works in any coding agent or chat. It states the task, what was measured
-and how, where the game ran (as hardware classes, never a model or a machine's name), the scene and
-node, the rule and its guidance, how to verify the fix and re-measure it with the suite, the
+and how, where the game ran (as hardware classes, never a processor's or graphics card's model or a
+machine's name; a headset is named), the scene and node, the rule and its guidance, how to verify the fix and re-measure it with the suite, the
 before-and-after report to give, the constraints (keep the project's public API, measure before and
 after) and the definition of done.
 
@@ -453,6 +453,8 @@ Godot 4.8. Windows x86_64 and Linux x86_64. Other platforms may follow later.
 - [docs/gpu_passes.md](docs/gpu_passes.md): marking a pass, recording a run, and the live figures.
 - [docs/benchmark.md](docs/benchmark.md): benchmarks, limits, baselines and the report of a change.
 - [docs/advisor.md](docs/advisor.md): the rewrites, the evidence behind each, and the rewrite prompt.
+- [docs/pitwall.md](docs/pitwall.md): the server for coding agents, its set-up, tools, errors, limits
+  and privacy.
 - [docs/xr.md](docs/xr.md): a headset's figures, its session and its budget.
 - [docs/theme.md](docs/theme.md): the default theme.
 - [docs/building.md](docs/building.md): building from source, the native tests and module switches.

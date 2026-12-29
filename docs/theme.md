@@ -69,7 +69,7 @@ one time and one curve, set in one table (`src/core/motion.h`). No change takes 
 
 | Change | Time | Reduced motion |
 | --- | --- | --- |
-| Hover in, on a row or a ghost button | 90 ms | at once |
+| Hover in, on a row, a tab of the panel or a ghost button | 90 ms | at once |
 | Hover out | 150 ms | at once |
 | A row selected | 200 ms | at once |
 | A badge that changes state | 200 ms | at once |
@@ -111,8 +111,9 @@ A value is in the `text` colour. It is in `warning` past the warning share of it
 `bad` past its budget. A colour bar before a label shows the colour of that part in the graph
 below. A dot after a label shows that the row is pinned to the overlay.
 
-A graph draws its grid lines at frame times that players know: 8.3, 16.7 and 33.3 ms, for 120, 60
-and 30 frames a second. The labels are in the muted label font, at the right edge. The dashed line
+A graph draws at most three grid lines, at frame times that players know: 100, 50, 33.3, 16.7, 8.3
+and 4.2 ms, for 10, 20, 30, 60, 120 and 240 frames a second. Where fewer than two of these fit, it can
+use round values of its axis. The labels are in the muted label font, at the right edge. The dashed line
 is the budget. A graph never smooths its samples: each column of pixels shows the lowest and the
 highest sample in it, so a spike stays in sight.
 

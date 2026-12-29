@@ -80,7 +80,9 @@ out there what each call noted: whether its object was seen (once an object a fr
 result changed since its last call. The tables it does this in are made when the first note figure is
 held and let go with the last. They have a fixed size: 8,192 objects a frame and 16,384 results kept. A scope nested in one of its own name adds its call, not its time again.
 
-**Faults never stop the game.** Each is counted (`GubbinsScope.get_faults()`) and reported once:
+**Faults never stop the game.** Each is kept (`GubbinsScope.get_faults()`) and reported once. `left_open`
+is the list of the scopes' names, `names_overflowed` and `notes_overflowed` are true or false, and the
+rest are counts:
 
 | Fault | What happens |
 |---|---|
@@ -210,8 +212,8 @@ capture.start()
 # ... play the part of the game to study ...
 capture.stop()
 var writer := GubbinsCaptureWriter.new()
-writer.written.connect(func(files: PackedStringArray, error: Error) -> void: print(files, error))
 writer.write(capture)
+print(await writer.written) # The file names, and the error.
 ```
 
 `GubbinsCapture.start()` sizes its storage once, from `max_frames` and `max_spans` (the Project
@@ -239,7 +241,8 @@ capture goes on.
 When either store is full the capture stops itself, emits `stopped(reason)`, warns once and keeps the
 reason (`get_stop_reason()`: `STOP_FRAMES_FULL` or `STOP_SPANS_FULL`; `STOP_ASKED` after `stop()`). A
 frame whose spans do not fit is not kept, so every frame a capture keeps is whole. `stop()` ends it
-at once. `get_frame_count()`, `get_span_count()`, `get_scope_names()`, `get_scope_calls(name)`,
+at once. Set `max_frames`, `max_spans` and `gpu_passes` before `start()`: a capture that records refuses
+a change. `get_frame_count()`, `get_span_count()`, `get_scope_names()`, `get_scope_calls(name)`,
 `get_threads()` and `get_dropped_spans()` describe what it kept. Starting it again records afresh.
 
 **Captures at once.** A second capture may start while one records: each holds the recording (the
@@ -257,9 +260,10 @@ counters' probes, as a capture does.
 
 ```gdscript
 var recorder := GubbinsHitchRecorder.get_shared()
+var writer := GubbinsCaptureWriter.new()
 recorder.hitch_recorded.connect(func(hitch: GubbinsHitch) -> void:
 	print(hitch.get_frame_ms(), " ms in ", hitch.get_scene_path(), ": ", hitch.get_top_scopes())
-	GubbinsCaptureWriter.new().write_hitch(hitch))
+	writer.write_hitch(hitch))
 ```
 
 **Detection.** A frame is a hitch when its frame time (from one process mark to the next) is more
@@ -280,7 +284,8 @@ hitch frame in a post-roll ends it there and opens the next hitch. Of
 `gubbins/capture/hitch_max_spans` spans a hitch keeps (8,192), at most half go to its pre-roll (the
 newest frames whose spans fit; older ones are left out), and the rest to its run and post-roll; a
 frame's spans past the pre-roll's half are dropped (the frame kept), and a frame whose spans pass the
-hitch's room ends the hitch before it (`get_dropped_spans()` counts what was dropped). The recorder
+hitch's room ends the hitch before it (`get_dropped_spans()` counts what was dropped). When the last
+board closes, a hitch still open is recorded with the frames it has. The recorder
 keeps the last `gubbins/capture/hitch_keep` hitches (16), the oldest replaced; their storage is made
 at the first hold and reused, unless a `GubbinsHitch` your code still holds keeps a hitch's frames:
 the slot then takes a spare record, never made in a frame's recording. Spares are made when hitches
@@ -323,8 +328,10 @@ default), and answers that name without its extension. The snapshot is taken on 
 (the capture's record is shared, never copied, and a later `start` records into a record of its own);
 the text, the redaction and the writing run on the engine's `WorkerThreadPool`, so no frame waits on
 the disk. `written(file_names, error)` is emitted on the main thread once every file is written (or
-one failed), with the file names, never paths. The evidence bundles of Guide are written the same
-way (one unit of the core does both).
+one failed), with the file names, never paths. Keep the writer until then: a writer that is let go
+holds the main thread until its files are written, and emits nothing. `is_writing()` says whether an
+export is still to be announced, and `wait()` waits for every one, for a tool or a check. The
+evidence bundles of Guide are written the same way (one unit of the core does both).
 
 Times count from the capture's origin: its first frame's start, or an earlier span's.
 
@@ -356,7 +363,8 @@ capture has) and `frames`, one object a frame, oldest first: `frame`, `time_s`, 
 `scopes` (each name the frame had: `ms` and `calls`). The summary holds `suite_version`,
 `environment` (the engine's version, the renderer, the platform, and the hardware as classes: the
 processor's vendor and logical cores, the graphics adapter's vendor and whether it is integrated, the
-memory's tier; never a model, a serial or a machine's name) and `capture` (`frames`, `spans`,
+memory's tier; never a model, a serial or a machine's name; while a headset's session runs, also the
+headset's runtime, model and refresh rate) and `capture` (`frames`, `spans`,
 `max_frames`, `max_spans`, `stopped`, `dropped_spans`, `threads`, `scopes`, `counters`,
 `gpu_frames`, `dropped_gpu_frames` and `gpu_passes`).
 
@@ -384,16 +392,20 @@ The GPU's clock and the processor's do not count from the same moment. The runs 
 start where the render thread began to draw the frame, or where the runs of the frame before end,
 whichever is later. Inside a frame each run is where the GPU timed it.
 
-`tools/trace_check.py <file>` checks a trace against all of this.
+`tools/trace_check.py <file>` checks the form of a trace: the fields and phases of its events, the
+metadata first, the `ts` order and the nesting on each thread. It does not check the names, the thread
+numbers or the times.
 
 ### Redaction
 
 Every file is redacted as a prompt is, by the writer's `redactor` (null: the game's own,
 `GubbinsRedactor.for_this_game()`, made once): absolute paths, the user's and the machine's names,
-email and IP addresses and token-like strings are taken out of the finished text (see
-[guide.md](guide.md#the-redactor)). A scope's name is the only text a game puts in an export (with a
-hitch's scene path, a `res://` path): each is redacted once as a text of its own when the names are
+email and IP addresses and token-like strings are taken out (see [guide.md](guide.md#the-redactor)).
+The names of the scopes and of the GPU passes are the only texts a game puts in an export (with a
+hitch's scene path, a `res://` path). Each name is redacted once as a text of its own when the names are
 taken for the export, so every format, the summary and the CSV's `Scope:` headings write it redacted.
+The finished text of the JSON and of the trace is then redacted too. The CSV holds only numbers and
+those names.
 Screenshots and save data are never written.
 
 ## The proofs
@@ -421,7 +433,7 @@ Screenshots and save data are never written.
   turning the recording on and raising, the note figures of objects freed, hidden, out of the tree,
   in view and out of it, a frame's notes past their room, and the three files written, parsed back
   and redacted (a scope's name that is an absolute path among them); the hitch recorder held only while a
-  panel or overlay is open and its setting is on; a planted spike (one frame of `OS.delay_msec(150)`
+  panel or overlay is open and its setting is on; a planted spike (one frame of 150 ms or more
   inside a named scope, after the warm-up, headless) caught with its scope as the top scope, its
   scene, its pre-roll and post-roll (one cut short only where the next hitch's first frame is its
   last), marked on the panel's graph with a tooltip naming it, and

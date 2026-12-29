@@ -1,8 +1,9 @@
 # Redline: the performance panel and overlay
 
 Redline shows how your game performs while it runs: a panel with tabs of figures and graphs, and a
-compact overlay of the figures you pin. Both are written in C++ and cost almost nothing while shown,
-and nothing at all while hidden. Stability: **experimental** (its API may change before 1.0).
+compact overlay of the figures you pin. Both are written in C++ and do no work at all while hidden.
+What they cost while shown is [not yet measured](#its-cost). Stability: **experimental** (its API may
+change before 1.0).
 
 ## Start
 
@@ -24,7 +25,8 @@ layer.add_child(overlay)
 ```
 
 Hide either one (`visible = false`) and it stops all of its work: it processes nothing, reads no
-counter and takes no sample until it is shown again.
+counter and takes no sample until it is shown again. `ui_scale` sizes the text and the spacing of
+either one (1 by default).
 
 ## The panel
 
@@ -32,7 +34,8 @@ counter and takes no sample until it is shown again.
 wheel scrolls a tab that is taller than the panel. Hover a row for what it measures. Right-click a
 row to pin it to the overlay, or to unpin it.
 
-The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds.
+The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. While a
+coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so.
 
 The tabs come from a `GubbinsLayout` resource (`layout`). The library ships two:
 
@@ -56,6 +59,9 @@ the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id,
   foot of the shipped Memory tab; see [counters.md](counters.md));
 - the table of the passes that take the most GPU time (`gpu_passes`, on the shipped GPU tab; see
   [gpu_passes.md](gpu_passes.md));
+- a cost scope's time a frame, `scope.<name>` (see [capture.md](capture.md)), or the time of one GPU
+  pass, `gpu_pass.<path>`;
+- a monitor that the project added with `Performance.add_custom_monitor`, by its name;
 - a row of your own source, `<key>/<row>` (see below).
 
 While Capture runs, an open panel or overlay holds its hitch recorder (unless
@@ -78,8 +84,9 @@ to `user://gubbins/pins.tres` when a pin changes, so the player's pins last betw
 
 ## Colours and budgets
 
-A row's value is coloured by its band against a budget: good, warning (from `warning_share` of the
-budget, 85 % by default) or bad. Budgets are a `GubbinsBudget` resource of tiers. The default,
+A row's value takes the colour `warning` from `warning_share` of its budget (85 % by default), and
+`bad` past the budget. Below that share it stays in the colour of the text. Budgets are a
+`GubbinsBudget` resource of tiers. The default,
 `addons/gubbins/budgets/default.tres`, aims at 60 frames a second. Give your own to the host:
 
 ```gdscript
@@ -103,6 +110,27 @@ GubbinsFigures.register_source(&"enemies", my_source)
 
 A source is sampled at its own rate, and only while a shown panel or overlay shows one of its rows.
 
+## Read the figures from a script
+
+A script reads the times of the frames without a board. `GubbinsProbes` turns the measurement on while
+somebody holds it:
+
+```gdscript
+var sampler: GubbinsSampler = GubbinsProbes.get_shared().acquire_sampler()
+var run := GubbinsRunStats.new()
+sampler.attach_run(GubbinsSampler.PART_WORK, run)
+await get_tree().create_timer(10.0).timeout
+print("work: median %.2f ms, p99 %.2f ms" % [run.median(), run.percentile(0.99)])
+sampler.detach_run(run)
+GubbinsProbes.get_shared().release_sampler()
+```
+
+`GubbinsSampler` gives the last frame, the mean, the worst, a percentile and the low of each part over
+the last 1,200 frames. A `GubbinsRunStats` keeps every frame of a run that you choose, however long. The parts are
+`PART_FRAME`, `PART_PHYSICS`, `PART_PROCESS`, `PART_DRAW` and `PART_WORK`, which is physics, process and draw
+together, without the wait. A headless game draws nothing, so its `PART_DRAW` is 0, and its process part ends as
+the engine's turn ends.
+
 ## Switching it off
 
 Redline is on by default. Set the project setting `gubbins/modules/redline/enabled` to `false` and
@@ -121,7 +149,7 @@ to draw it. A hidden board does no work at all, which the tests check on every b
 How Redline keeps the engine's share small: Godot's canvas renderer walks every visible canvas
 item and every drawing command in it on every frame, whether or not anything changed. A board
 therefore draws its text as glyphs in one batch a glyph texture (the panel keeps one for its
-scrolled body and one for its tab titles and footer), so its text no longer adds a canvas item a
+scrolled body, one for its tab titles and one for its footer), so its text no longer adds a canvas item a
 row. A changed value rewrites its own glyphs, and the batch is sent once at the end of the frame,
 only when something in it changed. Each graph still has a canvas item of its own, but every graph
 of a board shares one material, so the engine draws them in one batch. Text the batch cannot draw
@@ -164,8 +192,9 @@ godot --path project res://bench/bench.tscn -- [options]
 |---|---|
 | `--duration=<seconds>`, `--warm-up=<seconds>` | The length of the timed run (20 s), after a warm-up (2 s). |
 | `--report=<file>` | Where the JSON report goes (`user://gubbins/bench/last.json`). |
-| `--redline=<condition>` | `none`, `opened-closed`, `open`, `overlay` or `render-time`, as above. |
+| `--redline=<condition>` | `none` (no board), `opened-closed` (a panel shown for a moment, then hidden), `open` (the panel), `overlay`, or `render-time` (no board, only the measurement of the render time that a board turns on). |
 | `--tab=<index>` | The panel's tab, for `open`. |
+| `--max-fps=<frames>` | Caps the frame rate (0, the default: no cap). |
 | `--capture=<png file>` | Saves the last frame, to look at the panel or overlay as it draws. |
 | `--ui-scale=<scale>` | Sizes the board's text and spacing. |
 | `--font=<system font name>`, `--msdf` | Draws the board in a system font, and as a multichannel signed distance field font. |

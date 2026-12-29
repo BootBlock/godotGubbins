@@ -15,18 +15,18 @@ A benchmark is a `GubbinsBenchmark` resource. Make one in the editor and save it
 | Property | What it is |
 |---|---|
 | `id` | Its name, which can name a file. |
-| `version` | Raise it when you change the work. Runs of two versions are not compared. |
+| `version` | From 1. Raise it when you change the work. Runs of two versions are not compared. |
 | `scene` | The scene to load, or nothing. |
 | `starter` | A script that starts the work: see below. |
-| `warm_up`, `frames` | The frames to leave out (120), then the frames to measure (600). |
-| `conditions` | The ways to run it, each a `GubbinsBenchmarkCondition`. |
+| `warm_up`, `frames` | The frames to leave out (120), then the frames to measure (600 by default, 100,000 at most). |
+| `conditions` | The ways to run it, each a `GubbinsBenchmarkCondition`. With none, there is one, `default`. |
 | `limits` | The most that a figure may be, each a `GubbinsBenchmarkLimit`. |
-| `figures` | Further figures to read each frame, by their ids (`GubbinsFigures.get_ids()`). |
-| `random_seed` | The seed of the engine's random numbers, set before the scene loads. |
+| `figures` | Further figures to read each frame, by their ids (`GubbinsFigures.get_ids()`). By default `draw_calls`, `primitives`, `objects`, `nodes`, `static_memory` and `video_memory`. |
+| `random_seed` | The seed of the engine's random numbers (1), set before the scene loads. |
 | `fixed_fps` | Above 0, each frame moves the game by the same step, so every run plays the same frames. |
-| `max_fps` | The frame cap of its runs. The vertical sync is always off. |
+| `max_fps` | The frame cap of its runs (0, the default, for none). The vertical sync is always off. |
 | `renderer_passes` | Measures the renderer's own GPU passes and the GPU's frame. The engine then profiles the GPU, which has a cost of its own. |
-| `time_limit_s` | The most seconds one run may take, its start included. |
+| `time_limit_s` | The most seconds one run may take, its start included (180). |
 
 The **starter** puts the game in the state you want to measure:
 
@@ -44,14 +44,16 @@ It may await. The run starts when it returns. The dictionary it returns, which m
 in the report, and is compared with the one of a baseline. A starter that returns no dictionary, or that
 a script error stops, ends the script with exit code 3. A starter that extends `Node` is added to the tree. To measure
 something of your own, call `run.add_sample("name", value, "ms")` on the main thread: the figure is
-`host.name`.
+`host.name`. Its unit is `ms`, `bytes`, `percent` or `count`. Samples given in the warm-up are left out.
+Where a higher value is better, as with a score, call `run.add_sample("score", value, "count", false)`.
 
 A **condition** has an `id`, the `options` that your starter gets (the suite never reads them), and
 the `engine_arguments` of its runs, such as `--rendering-method` and `mobile`. Use conditions to
 compare levels, or to switch off one system at a time.
 
-A **limit** has a `figure`, a `statistic` of the run's frames, a `maximum` in the figure's own unit,
-and the `conditions` it holds for (all of them when empty).
+A **limit** has a `figure`, a `statistic` of the run's frames (the mean, the median, which is the default,
+the 95th or 99th percentile, the worst, or the 1 % or 0.1 % low), a `maximum` in the figure's own unit, and
+the `conditions` it holds for (all of them when empty).
 
 | Figure | What it is |
 |---|---|
@@ -77,7 +79,7 @@ falls on each of them. Close other programs, and do not use the machine while it
 
 | Argument | What it does |
 |---|---|
-| `--runs=<count>` | The runs of each condition: 9 by default, 30 at most. Fewer than 6 give no verdict. Without it, `--base` does as many more as the count of the figures needs. |
+| `--runs=<count>` | The runs of each condition: 9 by default, 30 at most. Fewer than 6 give no verdict for a limit or for `--base`. Without it, `--base` does as many more as the count of the figures needs. |
 | `--conditions=<id>,<id>` | Runs only these conditions, and judges only their limits. |
 | `--windowed-runs` | Gives each run a window although the script has none. |
 | `--commit=<text>` | Writes the version of your game in the report. |
@@ -88,7 +90,7 @@ falls on each of them. Close other programs, and do not use the machine while it
 | `--allow=<key>,<key>` | Compares although these conditions differ, such as `settings.window_width`. |
 | `--base=<id>` | Compares each other condition with this one. |
 | `--figures=<id>,<id>` | Compares only these figures. |
-| `--gate` | Fails when a compared figure is higher, and gives no pass when one has no result. |
+| `--gate` | Fails when a compared figure is worse, and gives no pass when one has no result. |
 
 **The GPU needs a window.** A headless run gives the processor's figures only. For GPU figures, add
 `--windowed-runs`, or leave `--headless` out.
@@ -101,7 +103,7 @@ box and waits.
 | Exit code | When |
 |---|---|
 | 0 | Every limit passed, or there is none. |
-| 1 | A limit failed, or with `--gate` a figure is higher. |
+| 1 | A limit failed, or with `--gate` a figure is worse. |
 | 2 | No certain result. |
 | 3 | The benchmark could not run. The reason is printed. When a run failed, the script names the log that has its errors. |
 
@@ -116,8 +118,16 @@ fails when the whole interval is above it. Otherwise it has no result, and says 
 | `not_measured` | No run has the figure. Check its name, and that the code with the scope runs. |
 | `frames_missing`, `samples_unknown` | A run ended early, or the figure was not known in some frames. |
 | `headset_unused` | A headset's session ran, and nobody used the headset for a minute. A frame drawn meanwhile is not measured. |
+| `unknown_figure` | No figure has this name. Correct it in the benchmark's `figures`. |
+| `warm_up_too_short` | Use a warm-up of 120 frames or more, to judge hitches. |
+| `spans_dropped` | Scopes ran too often in one frame, and some were not recorded. Put fewer scopes in loops. |
+| `timestamps_lost` | The game reads data back from the GPU in every frame, which drops the timestamps. |
 | `runs_differ` | The runs of one condition had different settings, such as another window size. |
 | `module_off`, `no_rendering_device`, `no_renderer_marks` | Turn on what measures the figure. |
+
+A comparison can also have no result because the conditions of the baseline differ (`conditions_differ`),
+because the baseline has no run of the condition (`no_condition`), or because two conditions did not run in
+the same rounds (`rounds_differ`).
 
 ## Baselines
 
@@ -181,8 +191,9 @@ interval, so its limits have no result.
 `GubbinsBenchmarkReport` also has `load`, `save_baseline`, `load_baseline`, `get_baselines`,
 `get_limits`, `get_verdict`, `get_exit_code` and `to_markdown`. `make(benchmark, conditions)` judges only
 the limits of those conditions. `GubbinsBenchmarkComparison` has
-`with_baseline(baseline, report, allowed, figures)`, `of_conditions(report, base, figures)` and
-`get_rounds_needed()`.
+`with_baseline(baseline, report, allowed, figures)`, `of_conditions(report, base, figures)`,
+`get_rounds_needed()`, `get_comparisons()`, `has_worse()`, `has_higher()`, `get_exit_code()`, `save(path)` and
+`to_markdown(all)`, which with `true` also shows the figures that did not change.
 
 ## The JSON
 

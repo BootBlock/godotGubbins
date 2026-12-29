@@ -11,7 +11,8 @@ harbour-4f2a: running, frame 11. Scene res://samples/harbour/harbour.tscn (Harbo
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
-The answer begins with the game's id. Without `game`, `status` lists every game of the project, and those that ended today.
+The answer begins with the game's id. Without `game`, `status` lists every game of the project, and up to
+five that ended in the last day.
 
 ## Start your own game
 
