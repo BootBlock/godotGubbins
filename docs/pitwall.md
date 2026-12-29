@@ -48,7 +48,7 @@ Finds, starts and controls games.
 | `headless` | `start`: no window, picture or sound. The view has the size of the project's window, unless the game sets another |
 | `in_front` | `start`: window in front, with sound. Default: minimised, without focus, silent |
 | `paused` | `start`: hold the game before its first physics step |
-| `fixed_time` | `start`: one frame for each physics step, not in real time |
+| `fixed_time` | `start`: one frame for each physics step, no real time |
 | `seed` | `start`: a whole number that fixes the engine's global random numbers |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |

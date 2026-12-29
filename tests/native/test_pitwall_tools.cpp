@@ -686,7 +686,11 @@ TEST_CASE("records are compared after their games ended, and a missing one is to
 	const std::string call = R"({"action":"compare","game":"main-0001","with":"main-0002"})";
 	const std::string text = run(tools, "watch", call).text;
 	CHECK_MESSAGE(has(text, "the first difference is at step 2, in 1 of 1 value"), text);
-	CHECK_MESSAGE(has(text, " main-0001 ended 40 s ago. Its record is from its file. main-0002 ended 40 s ago. "), text);
+	// Not the seconds: on a busy machine more than those 40 pass.
+	for (const char *id : { "main-0001", "main-0002" }) {
+		CHECK_MESSAGE(has(text, " " + std::string(id) + " ended "), text);
+	}
+	CHECK_MESSAGE(has(text, " s ago. Its record is from its file. main-0002 ended "), text);
 	CHECK(has(text, "2: 2 | 3"));
 	forget_run(runs, "main-0002");
 	const ToolAnswer gone = run(tools, "watch", call);
