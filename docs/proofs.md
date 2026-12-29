@@ -128,20 +128,20 @@ You do not need it to use the suite.
 Every rule is proven on **fed figures** (`project/tests/check_core_rules.gd`, in CI): figures that
 model its cause raise it exactly when its sustain window has held, with the cost its table gives;
 the clean figures keep it quiet; a single window's spike does not raise it; and it resolves once its
-cause goes. Each also has a **real scene** (`project/diagnose/`, listed in `proofs.gd`) that causes
-it, a modest cause, and a clean scene that causes none. Every scene, headless or windowed, runs for
+cause goes. Each but `MEM-VIDEO-001` has a **real scene** (`project/diagnose/`, listed in
+`proofs.gd`) that causes it, and a clean scene causes none. Every scene, headless or windowed, runs for
 the same **proof horizon** (`proofs.gd`, `HORIZON_WINDOWS`, 28 diagnose windows): past the last window at
 which any core rule but `MEM-GROWTH-001` can first be raised (the leak rule's, window 25), so every rule has the
 time to show a false fire. `MEM-GROWTH-001` needs 90, so its scene and the windowed clean scene run
 for 93. A scene whose rule reads a count or a rate is sized from the rule's threshold, one whose
-rule reads a time or the GPU is a chosen cause. Six of the scene proofs run headless in CI; the
+rule reads a time or the GPU is a chosen cause. Seven of the scene proofs run headless in CI; the
 other seven are written but **not yet run**: they need a window and a real GPU.
 
 - The rules that read only counts and settings (`CPU-NODES-001`, `PHYS-JITTER-001`,
   `MEM-LEAK-001`, `CPU-LOG-001`, `CPU-LOG-002`) run headless (`project/tests/check_diagnose_scenes.gd`):
   each scene must fire its rule and no other of the five, and the clean scene none.
-- `MEM-GROWTH-001` runs there too, on the memory that the engine counts, with a second of the diagnosis for each
-  step: a list that only grows fires it, and one that is full after 40 does not.
+- `MEM-GROWTH-001` and `MEM-PRESSURE-001` run there too, on the live figures, with a second of the diagnosis for each
+  step: a list that only grows fires the first, and one that is full after 40 does not.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part
   of a release's measurement block (never on a shared runner):
 

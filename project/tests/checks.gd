@@ -27,6 +27,17 @@ static func child_ended(tree: SceneTree, process: int, seconds: float) -> bool:
 	return true
 
 
+## Waits for the first reading of the machine's memory. Fails a check and answers false where none arrives in 5 s.
+static func memory_read(checks: RefCounted, tree: SceneTree) -> bool:
+	var limit_msec := Time.get_ticks_msec() + 5_000
+	while GubbinsMachineMemory.physical_bytes() == GubbinsMachineMemory.UNKNOWN:
+		if Time.get_ticks_msec() > limit_msec:
+			checks.fail("no reading of the machine's memory arrived within 5 s")
+			return false
+		await tree.process_frame
+	return true
+
+
 ## Whether this system has a count of the heaps' bytes (`GubbinsCounters.heap_bytes_now`): Windows from build 20348.
 static func system_counts_heaps() -> bool:
 	return OS.get_name() == "Windows" and OS.get_version().get_slice(".", 2).to_int() >= 20348

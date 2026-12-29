@@ -3,7 +3,6 @@
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
-#include "core/logic/memory_reading.h"
 #include "core/logic/worker_reading.h"
 #include "core/platform/machine_memory.h"
 
@@ -56,6 +55,10 @@ void GubbinsMachineMemory::_bind_methods() {
 	ClassDB::bind_static_method("GubbinsMachineMemory", D_METHOD("physical_now"), &GubbinsMachineMemory::physical_now);
 	BIND_CONSTANT(UNKNOWN);
 	BIND_CONSTANT(READ_INTERVAL_USEC);
+}
+
+const logic::MemoryReading &GubbinsMachineMemory::reading() {
+	return refresh().memory;
 }
 
 int64_t GubbinsMachineMemory::physical_bytes() {

@@ -2,6 +2,8 @@
 
 #include <godot_cpp/classes/object.hpp>
 
+#include "core/logic/memory_reading.h"
+
 namespace gubbins {
 
 /// The machine's system memory, and the one reader of it at run time.
@@ -37,6 +39,8 @@ public:
 	static int64_t commit_limit_bytes();
 	/// The commit memory that a new allocation can still take, in bytes, or `UNKNOWN`. The main thread.
 	static int64_t commit_free_bytes();
+	/// The whole reading in force. The main thread.
+	static const logic::MemoryReading &reading();
 	/// When the reading in force was taken (`Time.get_ticks_usec`), or `UNKNOWN` before the first. The main thread.
 	static int64_t read_at_usec();
 	/// The physical memory in bytes read now, or `UNKNOWN`: any thread, and it pays the platform's call.

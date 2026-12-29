@@ -14,8 +14,8 @@ of each host row (below). The rules, first match wins:
 2. The mean frame is no more than 5 % over the cap's interval (the frame cap, vertical sync or a
    headset's refresh, from the host's `frame_cap_ms`): **held by** the cap ("Held by VSync at 144 FPS"),
    whatever else is busy.
-3. The mean frame is over the frame budget (the host's `budget("frame_ms", tier)`) and the host
-   reports a shortfall (`memory_pressure`): **memory** ("Memory: 0.6 GB available"), or failing that
+3. The mean frame is over the frame budget (the host's `budget("frame_ms", tier)`) and there is a
+   shortfall of memory ([below](#when-memory-is-short)): **memory** ("Memory: 0.6 GB available"), or failing that
    **video memory** ("Video memory 93% full").
 4. The GPU was measured and its mean is at least 85 % of the frame: **GPU** ("GPU: 14.0 of
    16.7 ms").
@@ -38,8 +38,25 @@ The frame budget, the cap and the memory pressure are the host's (`GubbinsHost`)
 a game keeps its own rules: `_budget`, `_frame_cap_ms`, `_frame_cap_name` (what the cap is called;
 by default "VSync", "the headset" or "the frame cap") and `_memory_pressure`, whose dictionary gives
 `system_shortfall` and `video_shortfall` in bytes and may give the figures the text shows:
-`available_bytes` (else the machine's own reading), `video_used_bytes` and `video_bytes`. The
-default host reports no shortfall, so it never says memory.
+`available_bytes` (else the machine's free RAM), `video_used_bytes` and `video_bytes`.
+
+## When memory is short
+
+A game needs no code for this. The machine is short when its free RAM or its free commit memory is below its budget
+(`machine_physical_free_bytes`, `machine_commit_free_bytes`: 512 MiB unless your budgets name another amount, and 0
+for never). The graphics card is short when the game uses more video memory than the system gives it, which only
+Windows says. A figure that the system does not give is never a shortfall.
+
+The findings `MEM-PRESSURE-001` and `MEM-VIDEO-001` say the same after five seconds, also while the frame rate is
+good. A game can then make its own caches smaller:
+
+```gdscript
+diagnosis.finding_raised.connect(func(finding: GubbinsFinding) -> void:
+	if finding.get_rule_id() in ["MEM-PRESSURE-001", "MEM-VIDEO-001"]:
+		my_cache.shrink())
+```
+
+Do not let the game depend on it: a player's copy may run without the addon. A cache needs a largest size of its own.
 
 ## In the panel
 

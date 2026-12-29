@@ -1,6 +1,7 @@
 #include "core/logic/memory_reading.h"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 #include "core/logic/keyed_lines.h"
@@ -15,6 +16,22 @@ std::int64_t free_of(std::int64_t limit, std::int64_t free) {
 }
 
 } // namespace
+
+MemoryShortage MemoryReading::shortage(double physical_floor, double commit_floor) const {
+	MemoryShortage shortage;
+	const auto judge = [&shortage](std::int64_t free, double floor) {
+		if (free == UNKNOWN || !(static_cast<double>(free) < floor)) {
+			return;
+		}
+		const auto missing = static_cast<std::int64_t>(std::ceil(floor - static_cast<double>(free)));
+		if (missing > shortage.shortfall) {
+			shortage = { missing, free };
+		}
+	};
+	judge(physical_free, physical_floor);
+	judge(commit_free, commit_floor);
+	return shortage;
+}
 
 MemoryReading MemoryReading::of(std::int64_t physical, std::int64_t physical_free, std::int64_t commit_limit,
 		std::int64_t commit_free) {

@@ -92,15 +92,18 @@ public:
 	/// `budgets`, which the default host reads from `DEFAULT_BUDGETS_PATH` at its first ask; while a
 	/// headset's session runs, the budget of `frame_ms` is the headset's refresh interval, and those of `fps` and of the
 	/// frame's parts follow it (`logic::headset_budget`).
+	/// The free memory of the machine (`machine_physical_free_bytes`, `machine_commit_free_bytes`) has a budget in every
+	/// project: `logic::DEFAULT_FREE_FLOOR` where the host names none, and 0 for a host that wants none.
 	double budget(const godot::StringName &figure, const godot::StringName &tier) const;
 
 	/// The graphics tier in force, the key of `budget`. Default: `default`.
 	godot::StringName tier_name() const;
 
-	/// How far the game is short of memory: `system_shortfall` and `video_shortfall`, in bytes (0 for none). Default:
-	/// both 0, as the suite knows no budget of the game's. It may also give the figures "Bound by" shows of a shortfall:
-	/// `available_bytes` (the memory left to allocate; the machine's own reading when absent), `video_used_bytes` and
-	/// `video_bytes` (the card's memory in use and its size).
+	/// How far the game is short of memory: `system_shortfall` and `video_shortfall`, in bytes (0 for none). It may also
+	/// give the figures "Bound by" shows of a shortfall: `available_bytes` (the memory left to allocate; the machine's own
+	/// reading when absent), `video_used_bytes` and `video_bytes` (the card's memory in use and its size). Default: the
+	/// free memory of the machine against its two budgets, and no `video_shortfall`, so that "Bound by" asks the system
+	/// for it.
 	godot::Dictionary memory_pressure() const;
 
 	/// The shortest frame the game is held to, in milliseconds, or 0 when uncapped. Default: the longer of the frame
@@ -162,6 +165,9 @@ public:
 	static void free_installed();
 
 private:
+	/// The budget that the host or its resource names, or NAN for none.
+	double own_budget(const godot::StringName &figure, const godot::StringName &tier) const;
+
 	static godot::Ref<GubbinsHost> installed_;
 
 	godot::Ref<GubbinsPalette> palette_;

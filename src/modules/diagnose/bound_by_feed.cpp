@@ -25,6 +25,10 @@ constexpr double GIB = 1024.0 * 1024.0 * 1024.0;
 /// The budget figure the frame is judged against.
 const char *const FRAME_BUDGET = "frame_ms";
 
+/// What the system says of the game's video memory (the module Counters).
+constexpr std::string_view VIDEO_USED = "counter.video_memory_used";
+constexpr std::string_view VIDEO_BUDGET = "counter.video_memory_budget";
+
 /// The ids of the causes, in the order of `logic::BoundCause`.
 constexpr std::array<std::string_view, 10> CAUSES{ "none", "capped", "gpu", "memory", "video_memory", "physics",
 	"process", "draw", "waiting", "host" };
@@ -178,6 +182,15 @@ BoundByFeed::BoundByFeed(const BoundByFamily &family, const GubbinsHost &host) :
 	}
 	bound_.set_host_parts(parts);
 	host_values_.assign(host_rows_.size(), NOT_MEASURED);
+	const std::optional<Figure> used = resolve_figure(VIDEO_USED, host);
+	const std::optional<Figure> budget = resolve_figure(VIDEO_BUDGET, host);
+	if (used.has_value() && budget.has_value() && !host.memory_pressure().has("video_shortfall")) {
+		video_used_ = *used;
+		video_budget_ = *budget;
+		video_feed_ = video_used_.family->make_feed(host);
+		video_feed_->declare(video_used_);
+		video_feed_->declare(video_budget_);
+	}
 	measuring_ = host.translate("Measuring");
 	restart();
 }
@@ -194,6 +207,9 @@ void BoundByFeed::restart() {
 void BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, const GubbinsHost &host) {
 	if (context.sampler == nullptr) {
 		return;
+	}
+	if (video_feed_ != nullptr) {
+		video_feed_->sample(now_usec, context, host);
 	}
 	const logic::FrameTotals &totals = context.sampler->totals();
 	logic::FrameParts means;
@@ -216,7 +232,8 @@ void BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, co
 	if (!bound_.is_due(now_usec)) {
 		return;
 	}
-	const godot::Dictionary pressure = host.memory_pressure();
+	godot::Dictionary pressure = host.memory_pressure();
+	add_video_memory(pressure);
 	logic::BoundByLimits limits;
 	limits.target_frame_ms = host.budget(FRAME_BUDGET, host.tier_name());
 	limits.cap_ms = host.frame_cap_ms();
@@ -229,6 +246,26 @@ void BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, co
 	frame_ms_ = bound_.frame_ms();
 	judged_ = true;
 	bound_.restart();
+}
+
+void BoundByFeed::set_held(bool held) {
+	if (video_feed_ != nullptr) {
+		video_feed_->set_held(held);
+	}
+}
+
+void BoundByFeed::add_video_memory(godot::Dictionary &pressure) const {
+	if (video_feed_ == nullptr || pressure.has("video_shortfall")) {
+		return;
+	}
+	const double used = video_feed_->value(video_used_);
+	const double budget = video_feed_->value(video_budget_);
+	// Not true while one of them is unknown.
+	if (budget > 0.0 && used > budget) {
+		pressure["video_shortfall"] = static_cast<int64_t>(used - budget);
+		pressure["video_used_bytes"] = static_cast<int64_t>(used);
+		pressure["video_bytes"] = static_cast<int64_t>(budget);
+	}
 }
 
 double BoundByFeed::value(const Figure &figure) const {

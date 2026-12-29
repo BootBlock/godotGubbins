@@ -15,7 +15,7 @@ class GameHost extends GubbinsHost:
 		return &"high"
 
 
-func run(checks: Checks, _tree: SceneTree) -> void:
+func run(checks: Checks, tree: SceneTree) -> void:
 	var default_host := GubbinsHost.new()
 	checks.expect(default_host.colour(&"good") != default_host.colour(&"bad"), "good and bad differ")
 	checks.expect(default_host.colour(&"good") != Color(1, 0, 1), "the default palette has a good colour")
@@ -39,9 +39,7 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 	checks.expect_eq(default_host.tier_name(), &"default", "the default tier")
 	checks.expect_eq(default_host.translate(&"plain text"), "plain text", "an untranslated key reads as itself")
 	checks.expect(not default_host.show_tooltip("text", Rect2()), "the default host leaves tooltips to Godot")
-	var pressure := default_host.memory_pressure()
-	checks.expect_eq(pressure.get("system_shortfall"), 0, "no system shortfall by default")
-	checks.expect_eq(pressure.get("video_shortfall"), 0, "no video shortfall by default")
+	await _check_memory_pressure(checks, tree)
 	var max_fps := Engine.max_fps
 	Engine.max_fps = 50
 	checks.expect(default_host.frame_cap_ms() >= 20.0, "a 50 fps cap holds a frame to 20 ms or more")
@@ -59,6 +57,31 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 
 
 ## A host's palette: its roles override the default, the rest keep it, and an edit tells the host's listeners.
+## The machine is short of memory where less is free than its budget, and the project's budgets need not name it.
+func _check_memory_pressure(checks: Checks, tree: SceneTree) -> void:
+	await Checks.memory_read(checks, tree)
+	var host := GubbinsHost.new()
+	host.budgets = GubbinsBudget.new()
+	for figure: StringName in [&"machine_physical_free_bytes", &"machine_commit_free_bytes"]:
+		checks.expect_eq(host.budget(figure, &"default"), 512.0 * 1024 * 1024, "%s has a budget in every project" % figure)
+	# A budget of 0 turns one of the two off, so that no machine is short.
+	host.budgets = _memory_budgets(0.0)
+	checks.expect_eq(host.memory_pressure(), {"system_shortfall": 0}, "a machine with enough memory is not short")
+	var physical := GubbinsMachineMemory.physical_bytes()
+	host.budgets = _memory_budgets(2.0 * physical)
+	var pressure := host.memory_pressure()
+	checks.expect(pressure["system_shortfall"] > physical and pressure["system_shortfall"] < 2 * physical,
+			"a machine with less free memory than its budget is short of the rest (%s)" % pressure)
+	checks.expect_eq(pressure["system_shortfall"] + pressure["available_bytes"], 2 * physical,
+			"and what is free goes with it")
+
+
+static func _memory_budgets(physical_free: float) -> GubbinsBudget:
+	var budgets := GubbinsBudget.new()
+	budgets.tiers = {&"default": {&"machine_physical_free_bytes": physical_free, &"machine_commit_free_bytes": 0.0}}
+	return budgets
+
+
 func _check_palette(checks: Checks) -> void:
 	var host := GubbinsHost.new()
 	var heard := [0]

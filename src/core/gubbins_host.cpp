@@ -1,5 +1,6 @@
 #include "core/gubbins_host.h"
 
+#include <cmath>
 #include <cstddef>
 #include <limits>
 
@@ -10,6 +11,7 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/changed_signal.h"
+#include "core/gubbins_machine_memory.h"
 #include "core/gubbins_ui_theme.h"
 #include "core/load_resource.h"
 #include "core/logic/frame_budget.h"
@@ -174,7 +176,15 @@ godot::String GubbinsHost::translate_filled(const godot::StringName &key,
 	return translate(key).format(named);
 }
 
-double GubbinsHost::budget(const godot::StringName &figure, const godot::StringName &tier) const {
+namespace {
+
+/// The budgets of the machine's free memory, as the figures name them.
+constexpr const char *PHYSICAL_FREE_BUDGET = "machine_physical_free_bytes";
+constexpr const char *COMMIT_FREE_BUDGET = "machine_commit_free_bytes";
+
+} // namespace
+
+double GubbinsHost::own_budget(const godot::StringName &figure, const godot::StringName &tier) const {
 	double result = 0.0;
 	if (GDVIRTUAL_CALL(_budget, figure, tier, result)) {
 		return result;
@@ -186,6 +196,15 @@ double GubbinsHost::budget(const godot::StringName &figure, const godot::StringN
 	// While a headset's session runs, its refresh is the frame's budget, and the frame's parts follow it.
 	return logic::budget_in_force(
 			limit_of(figure), [&] { return utf8_of(godot::String(figure)); }, [&] { return limit_of("frame_ms"); });
+}
+
+double GubbinsHost::budget(const godot::StringName &figure, const godot::StringName &tier) const {
+	const double own = own_budget(figure, tier);
+	// A machine that runs out of memory is no matter of taste: a project whose budgets do not name it has the default.
+	if (std::isnan(own) && (figure == godot::StringName(PHYSICAL_FREE_BUDGET) || figure == godot::StringName(COMMIT_FREE_BUDGET))) {
+		return static_cast<double>(logic::DEFAULT_FREE_FLOOR);
+	}
+	return own;
 }
 
 GubbinsBudget::Band GubbinsHost::band_of(const godot::StringName &figure, double value, bool higher_is_worse) const {
@@ -244,8 +263,13 @@ godot::Dictionary GubbinsHost::memory_pressure() const {
 	if (GDVIRTUAL_CALL(_memory_pressure, result)) {
 		return result;
 	}
-	result["system_shortfall"] = 0;
-	result["video_shortfall"] = 0;
+	const godot::StringName tier = tier_name();
+	const logic::MemoryShortage shortage = GubbinsMachineMemory::reading().shortage(
+			budget(PHYSICAL_FREE_BUDGET, tier), budget(COMMIT_FREE_BUDGET, tier));
+	result["system_shortfall"] = shortage.shortfall;
+	if (shortage.shortfall > 0) {
+		result["available_bytes"] = shortage.free;
+	}
 	return result;
 }
 

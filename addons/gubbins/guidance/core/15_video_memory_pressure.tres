@@ -1,0 +1,35 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Import the textures of 3D models as VRAM compressed, with mipmaps."
+trade_off = "A compressed texture can show blocks in smooth gradients."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Set a size limit in the import of large textures."
+trade_off = "A surface very near the camera shows less detail."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Lower the size of the shadow atlas, or the scale of the 3D resolution."
+trade_off = "Shadows or the whole picture become less sharp."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Importing images"
+url = "https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_images.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Debugger panel (Video RAM)"
+url = "https://docs.godotengine.org/en/stable/tutorials/scripting/debug/debugger_panel.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Resolution scaling"
+url = "https://docs.godotengine.org/en/stable/tutorials/3d/resolution_scaling.html"
+
+[resource]
+id = &"guide.memory.video"
+title = "The game uses more video memory than the system gives it"
+meaning = "The game held more video memory than the system lets it use now. The system then keeps a part of it in the RAM, and the graphics card must fetch it in each frame that needs it. A game feels that as long and irregular frames."
+causes = PackedStringArray("Textures that are larger than the screen can show, or that are not compressed for the graphics card.", "Render targets at a high resolution: the main view, the shadow atlas, viewports, and the buffers of effects.", "Meshes with many triangles, each with all of its detail levels.", "Another program uses the same graphics card, so the system gives the game less.")
+first_checks = PackedStringArray("Compare the textures and the buffers in the evidence: the larger one is where to begin.", "Open the Video RAM tab in the editor's debugger. It lists the resources, the largest first.", "Compare the budget with the card's own memory in the evidence. If the budget is much smaller, another program uses the card.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])
+verify = "counter.video_memory_used <= counter.video_memory_budget * 0.9 for 10s"

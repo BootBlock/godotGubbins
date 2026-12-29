@@ -99,6 +99,8 @@ The core pack holds one guidance for each rule of Diagnose's core pack, with God
 | `CPU-LOG-001` | `guide.cpu.log` | `log.per_second <= 2 for 5s` |
 | `CPU-LOG-002` | `guide.cpu.idle_log` | `log.idle_hooks == 0 for 6s` |
 | `MEM-GROWTH-001` | `guide.memory.growth` | `slope(static_memory, 30s) <= 2048 for 60s` |
+| `MEM-PRESSURE-001` | `guide.memory.pressure` | `machine_physical_free >= budget.machine_physical_free_bytes * 2 for 10s` |
+| `MEM-VIDEO-001` | `guide.memory.video` | `counter.video_memory_used <= counter.video_memory_budget * 0.9 for 10s` |
 
 The core pack also holds a guidance for each of the seven rewrites that the
 [advisor](advisor.md) can recommend, `guide.advisor.<rewrite>`.

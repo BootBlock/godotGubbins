@@ -76,7 +76,13 @@ public:
 	/// The last judged window's mean frame, which the verdict's colour is banded by; NAN before the first verdict.
 	double text_band_value(const Figure &figure) const override;
 
+	/// Holds the two counters of the video memory while it is held itself.
+	void set_held(bool held) override;
+
 private:
+	/// Adds what the system says of the game's video memory to `pressure`, where the host said nothing of it.
+	void add_video_memory(godot::Dictionary &pressure) const;
+
 	struct HostRow {
 		godot::Ref<GubbinsSource> source;
 		std::int32_t row = 0;
@@ -90,6 +96,10 @@ private:
 	std::vector<godot::Ref<GubbinsSource>> sources_;
 	/// One value a host row, written each sample in place.
 	std::vector<double> host_values_;
+	/// The counters of the video memory, or none where the host gives its own answer or the module Counters does not run.
+	std::unique_ptr<FigureFeed> video_feed_;
+	Figure video_used_;
+	Figure video_budget_;
 	godot::String measuring_;
 	godot::String text_;
 	logic::BoundCause cause_ = logic::BoundCause::NONE;

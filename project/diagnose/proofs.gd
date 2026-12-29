@@ -14,6 +14,8 @@ const CLEAN := "res://diagnose/clean.tscn"
 ## The scene whose rule takes a minute and a half. It runs for GROWTH_WINDOWS in run_proofs.gd, as the clean scene does, and
 ## with times of the check's own in `tests/check_diagnose_scenes.gd`.
 const GROWTH := "res://diagnose/memory_growth.tscn"
+## The scene of a machine that is almost out of memory, which that check also runs with times of its own.
+const PRESSURE := "res://diagnose/memory_pressure.tscn"
 ## MEM-GROWTH-001's slope over 30 s is first known at window 31, and must then hold for 60 windows (31 to 90).
 const GROWTH_WINDOWS := 93
 ## The budgets the windowed proofs run against: the shipped budgets with the GPU's and each part's time budget (process,
@@ -21,6 +23,9 @@ const GROWTH_WINDOWS := 93
 ## stays far below them. The frame budget is kept at 16.67 ms, the frame a 60 Hz game targets, which "Bound by" judges
 ## against and GPU-COMPILE-001's cost reads.
 const PROOF_BUDGETS := "res://diagnose/proof_budgets.tres"
+
+## The rules with no scene. The system sets the budget of the video memory, and only a full graphics card passes it.
+const NO_SCENE: Array[String] = ["MEM-VIDEO-001"]
 
 ## Each proof: its scene, the rules it must fire, and whether it runs headless (its rules read only counts and
 ## settings). Every scene runs for the proof horizon (HORIZON_WINDOWS), headless or windowed, or for its own `windows`.
@@ -38,6 +43,7 @@ const PROOFS: Array[Dictionary] = [
 	{"scene": "res://diagnose/log_volume.tscn", "fires": ["CPU-LOG-001"], "headless": true},
 	{"scene": "res://diagnose/idle_log.tscn", "fires": ["CPU-LOG-002"], "headless": true},
 	{"scene": GROWTH, "fires": ["MEM-GROWTH-001"], "headless": false, "windows": GROWTH_WINDOWS},
+	{"scene": PRESSURE, "fires": ["MEM-PRESSURE-001"], "headless": false},
 ]
 
 ## Each render info figure and the pass and kind of count it reads of the main view.
@@ -78,12 +84,15 @@ static func watch(tree: SceneTree, diagnosis: GubbinsDiagnosis, windows := HORIZ
 	return true
 
 
-## The rules the proofs fire, headless ones only when `headless`, in the order of PROOFS.
+## The rules of the core pack in its order: those that the proofs fire, headless ones only when `headless`, else also those
+## with no scene.
 static func rule_ids(headless: bool) -> PackedStringArray:
 	var ids := PackedStringArray()
 	for proof: Dictionary in PROOFS:
 		if proof["headless"] or not headless:
 			ids.append_array(PackedStringArray(proof["fires"]))
+	if not headless:
+		ids.append_array(PackedStringArray(NO_SCENE))
 	return ids
 
 

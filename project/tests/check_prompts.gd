@@ -59,6 +59,8 @@ const VERDICTS := {
 	"CPU-LOG-001": "Game logic: 3.0 of 6.0 ms",
 	"CPU-LOG-002": "Game logic: 3.0 of 6.0 ms",
 	"MEM-GROWTH-001": "Waiting: work 4.0 of 16.7 ms",
+	"MEM-PRESSURE-001": "Memory: 0.3 GB available",
+	"MEM-VIDEO-001": "Video memory 116% full",
 }
 
 
@@ -87,8 +89,9 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 			checks.fail("%s did not raise for its golden prompt" % id)
 			continue
 		var evidence := CheckGuide.fixed_evidence(finding)
-		evidence.scene_path = scenes[id]
-		evidence.node_paths = PackedStringArray(["/root/" + String(scenes[id]).get_file().get_basename().to_pascal_case()])
+		var scene: String = scenes.get(id, Proofs.CLEAN)
+		evidence.scene_path = scene
+		evidence.node_paths = PackedStringArray(["/root/" + scene.get_file().get_basename().to_pascal_case()])
 		evidence.evidence_file = "%s-20261218-120000.json" % id
 		var prompt := builder.build(evidence)
 		var places := PackedStringArray(case.get("places", []))

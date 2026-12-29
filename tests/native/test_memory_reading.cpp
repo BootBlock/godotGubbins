@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -64,6 +65,18 @@ TEST_CASE("Linux has a commit limit only where the kernel holds programs to it")
 	CHECK(strict.commit_free == 6'000'000 * KIB);
 	CHECK(MemoryReading::of_meminfo("CommitLimit: 100 kB\nCommitted_AS: 130 kB\n", "2").commit_free == 0);
 	CHECK(MemoryReading::of_meminfo("CommitLimit: 100 kB\n", "2").commit_free == MemoryReading::UNKNOWN);
+}
+
+TEST_CASE("a machine is short of the memory that misses the most of its floor, and never of an unknown one") {
+	const MemoryReading reading = MemoryReading::of(16'000, 300, 20'000, 100);
+	CHECK(reading.shortage(200.0, 100.0).shortfall == 0); // at the floor is enough
+	CHECK(reading.shortage(200.0, 100.0).free < 0);
+	CHECK(reading.shortage(350.0, 0.0).shortfall == 50);
+	CHECK(reading.shortage(350.0, 0.0).free == 300);
+	CHECK(reading.shortage(350.0, 500.0).shortfall == 400);
+	CHECK(reading.shortage(350.0, 500.0).free == 100);
+	CHECK(reading.shortage(std::numeric_limits<double>::quiet_NaN(), 0.0).shortfall == 0);
+	CHECK(MemoryReading().shortage(500.0, 500.0).shortfall == 0);
 }
 
 #if defined(_WIN32) || defined(__linux__)

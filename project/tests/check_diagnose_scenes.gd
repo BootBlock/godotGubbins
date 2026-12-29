@@ -36,6 +36,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(clean.is_empty(), "the clean scene fires no rule (fired %s)" % clean)
 	Engine.max_fps = max_fps_before
 	_check_growth(checks, tree)
+	await _check_pressure(checks, tree)
 	GubbinsHost.install(host_before)
 
 
@@ -58,6 +59,27 @@ static func _check_growth(checks: Checks, tree: SceneTree) -> void:
 			diagnosis.evaluate(window * 1_000_000)
 		checks.expect_eq(fired, PackedStringArray(["MEM-GROWTH-001"] if full_at > 40 else []),
 				"what a history that grows for %d seconds fires" % full_at)
+		scene.free()
+
+
+## The rule on the machine's own memory, with a second of the diagnosis for each step: silent on this machine with its
+## own budget, and raised where the budget is above all the machine has.
+static func _check_pressure(checks: Checks, tree: SceneTree) -> void:
+	if not await Checks.memory_read(checks, tree):
+		return
+	for path: String in [Proofs.CLEAN, Proofs.PRESSURE]:
+		var scene: Node = load(path).instantiate()
+		tree.root.add_child(scene)
+		var raised := PackedInt32Array()
+		var diagnosis := GubbinsDiagnosis.new()
+		diagnosis.probes = GubbinsProbes.new()
+		diagnosis.rules = _rules_of(PackedStringArray(["MEM-PRESSURE-001"]))
+		diagnosis.finding_raised.connect(func(finding: GubbinsFinding) -> void:
+			raised.append(finding.get_raised_usec() / 1_000_000))
+		for window in range(1, 11):
+			diagnosis.evaluate(window * 1_000_000)
+		checks.expect_eq(raised, PackedInt32Array([5] if path == Proofs.PRESSURE else []),
+				"when %s raises the rule" % path.get_file())
 		scene.free()
 
 
