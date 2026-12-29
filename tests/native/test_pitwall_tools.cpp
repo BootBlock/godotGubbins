@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -57,6 +58,26 @@ struct World {
 struct Endless : Work {
 	Progress step() override { return Progress::NEXT_FRAME; }
 	Answer answer() override { return {}; }
+};
+
+/// Gives this computer a user whose name is private. The own name of a build machine can be a common word, such as
+/// "runner", which stays readable.
+struct PrivateName {
+	static constexpr const char *NAME = "quillonbray";
+
+	PrivateName() { set(NAME); }
+	~PrivateName() { set(before.c_str()); }
+	PrivateName(const PrivateName &) = delete;
+	PrivateName &operator=(const PrivateName &) = delete;
+
+	static void set(const char *value) {
+#if defined(_WIN32)
+		_putenv_s("LOGNAME", value);
+#else
+		setenv("LOGNAME", value, 1);
+#endif
+	}
+	const std::string before = gubbins::environment_value("LOGNAME");
 };
 
 /// A desk whose main thread is asked by nobody: `work` answers as if it had begun, or not at all.
@@ -248,6 +269,7 @@ TEST_CASE("status says that nobody knows which function waits, and how to find i
 }
 
 TEST_CASE("status lists the loops of the loaded scripts that can wait for the next frame") {
+	const PrivateName user;
 	const World world;
 	FakeGame game(world, "main-0001");
 	Tools tools(world.options());
@@ -267,9 +289,7 @@ TEST_CASE("status lists the loops of the loaded scripts that can wait for the ne
 	CHECK_FALSE(has(text, "?)"));
 
 	// The text of these paths does not come from the game, and is made private here.
-	const std::vector<std::string> names = gubbins::machine_redaction_inputs().user_names;
-	REQUIRE_FALSE(names.empty());
-	const std::string &own = names.front();
+	const std::string own = PrivateName::NAME;
 	write(own + ".gd", loader);
 	game.loaded_scripts.emplace("res://" + own + ".gd", loader);
 	const std::string hidden = run(tools, "session", call).text;
