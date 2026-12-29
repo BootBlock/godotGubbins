@@ -9,7 +9,7 @@
 namespace gubbins::remote {
 
 // The finished record of each game as a file, so that a later game can be compared with one that ended. The folder is one
-// that only the user may read (`private_subfolder`). A file stays as long as the log of an ended game (`KEEP_ENDED_S`).
+// that only the user may read (`private_subfolder`). A file stays for `KEEP_ENDED_S` after its record ended.
 
 /// What the files of a folder take at most. The largest record takes 4.5 MB.
 inline constexpr std::uint64_t MOST_KEPT_BYTES = std::uint64_t{ 64 } << 20;

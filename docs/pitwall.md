@@ -149,7 +149,7 @@ A game has one record at a time. It keeps the last one until the next `start`. I
   renamed or moved is followed.
 - **`compare`:** the first step where the records of two games differ, for each value. It needs the same values and physics
   steps a second. Whole numbers, yes and no have no tolerance.
-- **After the game ends:** `compare` can use its last record for a day. All records take at most 64 MiB, and the oldest go
+- **After the game ends:** `compare` can use its last record until it is a day old. Records take at most 64 MiB, and the oldest go
   first. A crash loses a record that still runs.
 - **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
   answer says how many. The figures cover every step.

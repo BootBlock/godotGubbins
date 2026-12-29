@@ -68,17 +68,22 @@ harbour-4f2a: paused by an agent, frame 350. 90 physics frames ran.
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "paused": true, "args": ["--repaired"]}
-harbour-4f2a: paused by an agent, frame 6. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 1 s ago by this server.
+harbour-9c1e: paused by an agent, frame 6. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness"}, {"path": "Boats/Tug", "property": "position:x"}], "steps": 90}
-harbour-4f2a: paused by an agent, frame 22. 0 of 90 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
+harbour-9c1e: paused by an agent, frame 27. 0 of 90 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
 > session {"action": "step", "frames": 90}
-harbour-4f2a: paused by an agent, frame 259. 90 physics frames ran.
+harbour-9c1e: paused by an agent, frame 248. 90 physics frames ran.
 > watch {"action": "compare", "game": "harbour-4f2a", "with": "harbour-9c1e"}
-no_game: No game of this project has the id harbour-4f2a. Running: harbour-4f2a (res://samples/harbour/harbour.tscn, started 3 s ago).
-More help: `guide` with the topic connect.
+harbour-4f2a and harbour-9c1e: the first difference is at step 57, in 1 of 2 values, with the tolerance of 0.001. Pitwall does not compare what a user pressed. It proves nothing unless two runs of the unchanged game are the same up to this step. harbour-4f2a ended 3 s ago. Its record is from its file.
+Differs first (step: harbour-4f2a | harbour-9c1e):
+  Pier/Lantern brightness
+    56: 1 | 1
+    57: 0.2 | 1  (differs by 0.8)
+The same in these steps:
+  Boats/Tug position:x: exactly
 > session {"action": "stop"}
-harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
+harbour-9c1e: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 1. Let both runs begin equal: `paused` holds each game before its first physics step. A `create_timer` goes on in a pause unless
