@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -45,6 +46,26 @@ inline godot::String value_text(double value, logic::ValueUnit unit, int precisi
 	const std::size_t length =
 			logic::format(logic::quantise(value, unit, precision), unit, precision, text.data(), text.size());
 	return godot::String::utf8(text.data(), static_cast<int64_t>(length));
+}
+
+/// `value` as `value_text` writes it, but never rounded to nothing: a value above 0 that is too small for `precision`
+/// reads "< 0.01 ms", and a count that is not whole (a mean, or a change a second) keeps two decimal places.
+inline godot::String measured_text(double value, logic::ValueUnit unit, int precision) {
+	/// Below this a value is 0 that a sum rounded.
+	constexpr double ROUNDING = 1e-9;
+	constexpr int MEAN_PRECISION = 2;
+	if (unit == logic::ValueUnit::COUNT && std::abs(value - std::round(value)) > ROUNDING) {
+		return measured_text(value, logic::ValueUnit::NONE, MEAN_PRECISION);
+	}
+	if (unit == logic::ValueUnit::NONE && value == std::round(value)) {
+		precision = 0;
+	}
+	const std::int64_t key = logic::quantise(value, unit, precision);
+	if (value > ROUNDING && key == logic::quantise(0.0, unit, precision)) {
+		const double least = unit == logic::ValueUnit::BYTES ? 1.0 : std::pow(10.0, -precision);
+		return "< " + value_text(least, unit, precision);
+	}
+	return value_text(value, unit, precision);
 }
 
 /// `usec`, a moment of the run (`Time.get_ticks_usec`), as a clock reading (`logic::format_clock`): "0:07.4",

@@ -514,6 +514,8 @@ gubbins_module(
         src/core/figures/figure_family.h
         src/core/figures/figure_hold.cpp
         src/core/figures/figure_hold.h
+        src/core/figures/figure_text.cpp
+        src/core/figures/figure_text.h
         src/core/figures/figure_table.h
         src/core/gubbins_budget.cpp
         src/core/gubbins_budget.h

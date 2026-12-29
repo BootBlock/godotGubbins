@@ -13,6 +13,7 @@
 
 #include "core/baseline_list.h"
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_text.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/value_format.h"
 #include "core/text.h"
@@ -85,25 +86,8 @@ godot::String BlockWriter::tr(const char *text, std::initializer_list<GubbinsHos
 	return host_.translate_filled(text, values);
 }
 
-/// The metric whose change a second `id` is, or nothing where it is no such expression over one metric.
-static godot::String metric_of_slope(const godot::String &id) {
-	static constexpr const char *OPENING = "slope(";
-	const bool is_whole = id.begins_with(OPENING) && id.find(")") == id.length() - 1;
-	return is_whole ? id.trim_prefix(OPENING).get_slice(",", 0).strip_edges() : godot::String();
-}
-
 godot::String BlockWriter::value(const godot::String &id, double number) const {
-	if (std::isnan(number)) {
-		return tr("not measured");
-	}
-	if (const godot::String metric = metric_of_slope(id); !metric.is_empty()) {
-		return tr("{amount} a second", { { "amount", value(metric, number) } });
-	}
-	const std::optional<Figure> figure = resolve_figure(utf8_of(id), host_);
-	if (!figure.has_value() || figure->kind != FigureKind::VALUE) {
-		return godot::String::num(number, 3);
-	}
-	return value_text(number, figure->unit, figure->precision);
+	return figure_value(id, number, host_);
 }
 
 godot::String BlockWriter::reading(const godot::String &id) const {

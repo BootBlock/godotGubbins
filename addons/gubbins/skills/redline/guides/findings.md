@@ -9,7 +9,10 @@ $ godot --headless --path . --script res://addons/gubbins/tools/find_problems.gd
 Findings: 1
 CPU-NODES-001, bound by: Waiting: work 0.3 of 6.9 ms
   cost: 0.10 ms a frame
-  evidence: { "nodes_processing": 1100.0, "nodes_physics_processing": 0.0, "budget.nodes_processing": 1000.0, "process.mean": 0.3284275862069 }
+  evidence: nodes_processing = 1,100
+  evidence: nodes_physics_processing = 0
+  evidence: budget.nodes_processing = 1,000
+  evidence: process.mean = 0.33 ms
   check: Find the scripts with _process or _physics_process that are instanced most often (the Remote scene tree while the game runs shows the instances).
   check: For each, ask whether it needs to run every frame, or only on an event, a timer or while visible.
   check: Check the Profiler for script functions called thousands of times a frame.
@@ -26,7 +29,7 @@ If the game must reach a state first, copy the script to the project, and wait f
   it is an estimate: CPU-NODES-001 takes 0.001 ms for each node over the limit. `none in the time of a frame` is a risk
   or takes memory. `not measured` means that nobody can tell. The script prints the cost as it was at the end.
 - **evidence** has the figures that the rule read when the finding began, so they can differ from the cost.
-  `budget.` is the limit. NaN means that it is not measured.
+  `budget.` is the limit.
 - **No findings:** the scene is within its budgets, or the time was too short, or the fault is one that a run without a window
   cannot show. The rules GPU-FILL-001, GPU-GI-001, GPU-SHADOW-001, GPU-COMPILE-001 and CPU-DRAWCALLS-001 need a window.
 

@@ -38,6 +38,12 @@ public:
 	/// (a `GubbinsRowSpec.Unit`) and `budget` (the budget figure, or empty); empty for an id no one knows.
 	static godot::Dictionary describe(const godot::String &id);
 
+	/// What `expression`, a figure's id or `slope(<id>, <window>)`, is called for a person, in the player's language, such
+	/// as "Objects, change over 30 s"; the expression itself where it is anything else.
+	static godot::String get_name_of(const godot::String &expression);
+	/// `value` of `expression` as a person reads it, with its unit, such as "2.00 ms" or "0 a second".
+	static godot::String write_value(const godot::String &expression, double value);
+
 	/// Makes the rows of `source` figures named `<key>/<row id>`, in place of any source registered under `key`.
 	static void register_source(const godot::StringName &key, const godot::Ref<GubbinsSource> &source);
 	static void unregister_source(const godot::StringName &key);

@@ -17,6 +17,7 @@
 #include <godot_cpp/variant/rect2.hpp>
 
 #include "core/changed_signal.h"
+#include "core/figures/figure_text.h"
 #include "core/gubbins_modules.h"
 #include "core/gubbins_ui_theme.h"
 #include "core/logic/value_format.h"
@@ -66,8 +67,6 @@ constexpr float BAR_INSET = 8.0f;
 constexpr uint64_t REPEAT_MSEC = 150;
 /// The precision a cost is shown with.
 constexpr int COST_PRECISION = 2;
-/// The precision a value of evidence that is not whole is shown with.
-constexpr int EVIDENCE_PRECISION = 3;
 
 /// Each section of the guidance shown: its heading, in `Detail::headings` order.
 enum Section : std::uint8_t { SECTION_MEANING, SECTION_CAUSES, SECTION_CHECKS, SECTION_FIXES, SECTION_VERIFY };
@@ -140,16 +139,18 @@ PaletteRole severity_role(GubbinsRule::Severity severity) {
 	return ROLE_TEXT_MUTED;
 }
 
-/// A value of a finding's evidence as the detail shows it: a number as the panel writes one, anything else as text.
-godot::String evidence_text(const godot::Variant &value) {
-	switch (value.get_type()) {
-		case godot::Variant::INT:
-			return value_text(static_cast<double>(static_cast<int64_t>(value)), logic::ValueUnit::COUNT, 0);
-		case godot::Variant::FLOAT:
-			return value_text(static_cast<double>(value), logic::ValueUnit::NONE, EVIDENCE_PRECISION);
-		default:
-			return value.stringify();
-	}
+/// `value` of the evidence `expression` as the detail shows it: a number with its unit, anything else as text.
+godot::String evidence_text(const godot::String &expression, const godot::Variant &value, const GubbinsHost &host) {
+	const bool is_number = value.get_type() == godot::Variant::INT || value.get_type() == godot::Variant::FLOAT;
+	return is_number ? figure_value(expression, static_cast<double>(value), host) : value.stringify();
+}
+
+/// The key of a cost: two costs show the same text only if they have the same key.
+int64_t key_of_cost(double cost) {
+	// Not nothing, but less than the precision shows ("< 0.01 ms"). No other cost has it.
+	constexpr int64_t BELOW_PRECISION = logic::UNAVAILABLE + 1;
+	const int64_t key = logic::quantise(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
+	return key == 0 && cost > 0.0 ? BELOW_PRECISION : key;
 }
 
 /// Adds the line "`heading` `text`" to `lines` where there is a text.
@@ -541,15 +542,13 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	body->set_mouse_filter(MOUSE_FILTER_IGNORE);
 	pad->add_child(body);
 
-	// Line 1: the severity, the title (up to two lines) and the cost at the right edge.
+	// Line 1: the severity, the whole title and the cost at the right edge.
 	godot::HBoxContainer *line = new_line("Line");
 	body->add_child(line);
 	row.severity = new_badge("Severity", SIZE_SHRINK_BEGIN);
 	line->add_child(row.severity);
 	row.title = new_text("Title");
 	row.title->set_theme_type_variation(GubbinsUiTheme::TYPE_TITLE);
-	row.title->set_max_lines_visible(2);
-	row.title->set_text_overrun_behavior(godot::TextServer::OVERRUN_TRIM_ELLIPSIS);
 	line->add_child(row.title);
 	godot::HBoxContainer *figure = new_line("Figure");
 	figure->set_theme_type_variation(GubbinsUiTheme::TYPE_FIGURE);
@@ -562,15 +561,13 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.unit->set_theme_type_variation(GubbinsUiTheme::TYPE_UNIT);
 	figure->add_child(row.unit);
 
-	// Line 2: the state, and the metadata on one line, with the rule's id first and whole.
+	// Line 2: the state, and what helps to choose a finding, whole, on as many lines as it takes.
 	godot::HBoxContainer *footer = new_line("Footer");
 	body->add_child(footer);
-	row.state = new_badge("State", SIZE_SHRINK_CENTER);
+	row.state = new_badge("State", SIZE_SHRINK_BEGIN);
 	footer->add_child(row.state);
-	row.meta = new_label("Meta");
+	row.meta = new_text("Meta");
 	row.meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
-	row.meta->set_text_overrun_behavior(godot::TextServer::OVERRUN_TRIM_ELLIPSIS);
-	row.meta->set_h_size_flags(SIZE_EXPAND_FILL);
 	row.meta->set_v_size_flags(SIZE_SHRINK_CENTER);
 	footer->add_child(row.meta);
 	// Line 3: the actions at the right edge, the second only while rewrite advice is ready. In a view too narrow for
@@ -885,7 +882,7 @@ void GubbinsFindingsView::set_reveal(double share, int64_t index) {
 void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &finding) {
 	const State state = state_of(**finding);
 	const double cost = finding->get_cost_ms();
-	const int64_t cost_key = logic::quantise(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
+	const int64_t cost_key = key_of_cost(cost);
 	const bool same_finding = row.shown == finding && row.shown_wording == wording_;
 	const bool same_advice = same_finding && row.shown_advice == advice_;
 	if (same_advice && row.shown_state == state && row.shown_cost == cost_key) {
@@ -916,12 +913,14 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		row.rewrite->set_text(host.translate("Copy rewrite prompt"));
 	}
 	if (!same_finding || row.shown_cost != cost_key) {
-		// The figure and its unit apart, as the one formatter writes them ("5.00 ms"; "---" has no unit).
+		// The figure and its unit apart, as the one formatter writes them ("5.00 ms"); a word has no unit.
 		const godot::Ref<GubbinsRule> rule = finding->get_rule();
 		const bool no_time = rule.is_valid() && rule->costs_no_frame_time();
+		const bool is_word = no_time || std::isnan(cost);
 		const godot::String text = no_time ? host.translate("none") :
-												 value_text(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
-		const int64_t space = no_time ? -1 : text.rfind(" ");
+				is_word						? host.translate("not measured") :
+											  measured_text(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
+		const int64_t space = is_word ? -1 : text.rfind(" ");
 		row.cost->set_text(space < 0 ? text : text.substr(0, space));
 		row.unit->set_text(space < 0 ? godot::String() : text.substr(space + 1));
 		row.unit->set_visible(space >= 0);
@@ -936,7 +935,7 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		restyle_badge(*row.state, state_type, colours_[STATE_ROLES[state]], themed(state_type), row.state_motion,
 				same_finding && active_);
 		// The moments it shows change with its state.
-		row.meta->set_text(meta_text(**finding));
+		row.meta->set_text(summary_text(**finding));
 	}
 	if (!same_advice) {
 		write_rewrite(row, finding);
@@ -999,6 +998,40 @@ void GubbinsFindingsView::show_advice() {
 	}
 }
 
+godot::String GubbinsFindingsView::moment_text(const GubbinsFinding &finding, State state) const {
+	const GubbinsHost &host = *host_.ptr();
+	const auto at = [&host](const char *text, int64_t usec) {
+		return whole(host.translate_filled(text, { { "time", clock_text(usec) } }));
+	};
+	switch (state) {
+		case STATE_VERIFIED:
+			return at("verified at {time}", finding.get_verified_usec());
+		case STATE_RESOLVED:
+			return at("resolved at {time}", finding.get_resolved_usec());
+		case STATE_STANDING:
+		case STATE_NONE:
+			break;
+	}
+	return at("raised at {time}", finding.get_raised_usec());
+}
+
+godot::String GubbinsFindingsView::summary_text(const GubbinsFinding &finding) const {
+	const GubbinsHost &host = *host_.ptr();
+	const godot::Ref<GubbinsRule> rule = finding.get_rule();
+	godot::PackedStringArray parts;
+	if (rule.is_valid() && rule->costs_no_frame_time()) {
+		parts.push_back(whole(host.translate("no frame time")));
+	} else if (!finding.get_verdict().is_empty()) {
+		// Longer than a narrow row, so it may break inside.
+		parts.push_back(host.translate("Bound by:") + " " + finding.get_verdict());
+	}
+	if (rule.is_valid() && !rule->get_area().is_empty()) {
+		parts.push_back(whole(host.translate(rule->get_area())));
+	}
+	parts.push_back(moment_text(finding, state_of(finding)));
+	return godot::String(META_SEPARATOR).join(parts);
+}
+
 godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) const {
 	const GubbinsHost &host = *host_.ptr();
 	godot::PackedStringArray parts;
@@ -1009,23 +1042,14 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 	}
 	const bool no_time = rule.is_valid() && rule->costs_no_frame_time();
 	if (no_time) {
-		// Before the times, so that a row too narrow for the whole line still says what its cost "none" means.
 		parts.push_back(whole(host.translate("no frame time")));
 	}
-	parts.push_back(
-			whole(host.translate_filled("raised at {time}", { { "time", clock_text(finding.get_raised_usec()) } })));
+	parts.push_back(moment_text(finding, STATE_STANDING));
 	if (finding.is_resolved()) {
-		parts.push_back(whole(
-				host.translate_filled("resolved at {time}", { { "time", clock_text(finding.get_resolved_usec()) } })));
+		parts.push_back(moment_text(finding, STATE_RESOLVED));
 	}
 	if (finding.is_verified()) {
-		parts.push_back(whole(
-				host.translate_filled("verified at {time}", { { "time", clock_text(finding.get_verified_usec()) } })));
-	}
-	const int64_t evidence = finding.get_evidence().size();
-	if (evidence > 0) {
-		parts.push_back(whole(host.translate_filled(evidence == 1 ? "{count} evidence value" : "{count} evidence values",
-				{ { "count", value_text(static_cast<double>(evidence), logic::ValueUnit::COUNT, 0) } })));
+		parts.push_back(moment_text(finding, STATE_VERIFIED));
 	}
 	const godot::String verdict = finding.get_verdict();
 	// What limits the frame says nothing of a finding that takes no time.
@@ -1066,9 +1090,10 @@ void GubbinsFindingsView::show_detail() {
 	const godot::Array metrics = evidence.keys();
 	godot::PackedStringArray lines;
 	for (int64_t index = 0; index < metrics.size(); ++index) {
-		lines.push_back(godot::String(metrics[index]) + "  " + evidence_text(evidence[metrics[index]]));
+		// In the rule's order, which has a figure beside what it is compared with.
+		const godot::String expression = metrics[index];
+		lines.push_back(figure_name(expression, host) + ": " + evidence_text(expression, evidence[expression], host));
 	}
-	lines.sort();
 	lines.append_array(finding->get_places());
 	detail_.evidence->set_text(godot::String("\n").join(lines));
 	detail_.evidence_heading->set_visible(!lines.is_empty());
@@ -1338,7 +1363,8 @@ void GubbinsFindingsView::on_hover(int64_t row, int64_t part) {
 		control = hovered.select;
 		const godot::Ref<GubbinsRule> rule = hovered.shown->get_rule();
 		text = hovered.shown->get_rule_id() +
-				(rule.is_valid() ? "\n" + host_->translate("Raised when:") + " " + rule->get_trigger() : godot::String());
+				(rule.is_valid() ? "\n" + host_->translate("Raised when:") + " " + rule->get_trigger() : godot::String()) +
+				"\n" + cost_help(**hovered.shown);
 	} else if (part == HOVER_REWRITE) {
 		control = hovered.rewrite;
 		text = host_->translate("Build a prompt that asks a coding agent to rewrite this finding's hot path as advised, "
@@ -1349,6 +1375,17 @@ void GubbinsFindingsView::on_hover(int64_t row, int64_t part) {
 	}
 	// Where the host shows none, Godot's own tooltip shows the same text.
 	control->set_tooltip_text(tooltip_.show(host_, text, control->get_global_rect()) ? godot::String() : text);
+}
+
+godot::String GubbinsFindingsView::cost_help(const GubbinsFinding &finding) const {
+	const godot::Ref<GubbinsRule> rule = finding.get_rule();
+	if (rule.is_valid() && rule->costs_no_frame_time()) {
+		return host_->translate("Cost: none. This problem takes no time of a frame.");
+	}
+	if (std::isnan(finding.get_cost_ms())) {
+		return host_->translate("Cost: not measured. Nothing tells how much time of a frame this problem takes.");
+	}
+	return host_->translate("Cost: the time that this problem takes in each frame now.");
 }
 
 void GubbinsFindingsView::on_unhover() {

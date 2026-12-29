@@ -34,7 +34,9 @@ func _run() -> void:
 		print(finding.get_rule_id(), ", bound by: " + finding.get_verdict() if has_cost else "")
 		print("  cost: ", "not measured" if is_nan(finding.get_cost_ms()) else "%.2f ms a frame" % finding.get_cost_ms() if has_cost else "none in the time of a frame. It takes memory"
 				if finding.get_rule().area == &"memory" else "none in the time of a frame")
-		print("  evidence: ", finding.get_evidence())
+		var evidence := finding.get_evidence()
+		for figure: String in evidence:
+			print("  evidence: ", figure, " = ", GubbinsFigures.write_value(figure, evidence[figure]))
 		var guidebook := GubbinsGuidebook.get_shared() # Null while its module is off.
 		var guidance: GubbinsGuidance = guidebook.get_guidance(finding.get_rule().guidance_id) if guidebook != null else null
 		if guidance != null: # A rule of the game itself may have none.

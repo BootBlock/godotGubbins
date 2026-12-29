@@ -27,6 +27,7 @@ const Checks := preload("res://tests/checks.gd")
 const CheckGuide := preload("res://tests/check_guide.gd")
 const SECOND := 1_000_000
 const PREVIEW_SETTING := "gubbins/prompt/preview"
+const CORE_RULES := "res://addons/gubbins/rules/core/"
 const EVIDENCE_FOLDER := "user://gubbins/evidence"
 ## The figures of a quiet game: no rule below is raised on them.
 const CLEAN := {"gpu": 5.0, "budget.gpu_ms": 10.0, "process.mean": 2.0, "budget.process_ms": 4.0,
@@ -51,6 +52,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_now = Time.get_ticks_usec()
 	await _check_rows(checks, tree)
 	await _check_no_frame_time(checks, tree)
+	await _check_evidence(checks, tree)
 	await _check_hidden(checks, tree)
 	await _check_guidance(checks, tree)
 	await _check_preview(checks, tree)
@@ -75,12 +77,53 @@ func _check_no_frame_time(checks: Checks, tree: SceneTree) -> void:
 	var meta := (_row_part(view, 0, "Meta") as Label).text.replace(NBSP, " ")
 	checks.expect(meta.contains("no frame time") and not meta.contains("Bound by"),
 			"and says so in place of what limits the frame (%s)" % meta)
-	checks.expect(meta.find("no frame time") < meta.find("raised at"),
-			"and before the times, which a narrow row cuts (%s)" % meta)
 	# A cost that is worked out is a time, also while it is 0.
 	diagnosis.rules = [_rule("TEST-TIME-001", "gpu > budget.gpu_ms", "gpu - 15", &"test.gpu")] as Array[GubbinsRule]
 	_evaluate(diagnosis, {"gpu": 15.0})
 	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "0.00", "a time of 0 is shown as a time")
+	diagnosis.rules = [_rule("TEST-TINY-001", "gpu > budget.gpu_ms", "gpu - 14.999", &"test.gpu")] as Array[GubbinsRule]
+	_evaluate(diagnosis, {"gpu": 15.0})
+	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "< 0.01", "a time too short to show is not 0")
+	_evaluate(diagnosis, {"gpu": 14.999})
+	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "0.00", "and it is 0 when it is gone")
+	view.free()
+	await tree.process_frame
+
+
+## The evidence as a person reads it: a name for each figure, not its id, and each value with its unit.
+func _check_evidence(checks: Checks, tree: SceneTree) -> void:
+	const READ := {
+		"nodes": [300.0, "Nodes: 300"],
+		"log.per_frame": [0.5, "Log messages a frame: 0.50"],
+		"slope(objects, 30s)": [0.0, "Objects, change over 30 s: 0 a second"],
+		"slope(orphan_nodes, 5s)": [0.6, "Orphan nodes, change over 5 s: 0.60 a second"],
+		"slope(static_memory, 30s)": [20480.0, "Engine memory, change over 30 s: 20.0 KiB a second"],
+		"process.mean": [0.004, "Process mean: < 0.01 ms"],
+		"budget.process_ms": [8.0, "Process budget: 8.00 ms"],
+		"budget.nodes_processing": [1000.0, "Nodes processing budget: 1,000"],
+		"sdfgi": [1.0, "SDFGI: on"],
+		"gpu_integrated": [0.0, "Integrated GPU: no"],
+		"frame_cap": [0.0, "Frame held to: no cap"],
+		"compiles_draw": [12.0, "Pipeline compiles, while drawing: 12"],
+		"physics.mean": [NAN, "Physics mean: not measured"],
+		"gpu / 2": [2.5, "gpu / 2: 2.5"],
+	}
+	for expression: String in READ:
+		checks.expect_eq("%s: %s" % [GubbinsFigures.get_name_of(expression),
+				GubbinsFigures.write_value(expression, READ[expression][0])], READ[expression][1], expression)
+	for file in ResourceLoader.list_directory(CORE_RULES):
+		for expression: String in (load(CORE_RULES + file) as GubbinsRule).evidence:
+			checks.expect(GubbinsFigures.get_name_of(expression) != expression, "%s has a name for a person" % expression)
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	var rule := _rule("TEST-SCRIPT-001", "process.mean > budget.process_ms", "", &"test.gpu")
+	rule.evidence = PackedStringArray(["process.mean", "budget.process_ms"])
+	diagnosis.rules = [rule] as Array[GubbinsRule]
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"process.mean": 5.0})
+	view.select_finding(view.get_shown_findings()[0])
+	checks.expect_eq((view.find_child("Evidence", true, false) as Label).text, "Process mean: 5.00 ms\nProcess budget: 4.00 ms",
+			"the detail has the evidence in the rule's order, each value with its unit")
 	view.free()
 	await tree.process_frame
 
@@ -200,8 +243,8 @@ func _check_rows(checks: Checks, tree: SceneTree) -> void:
 	_evaluate(diagnosis, {"physics.mean": 9.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-GPU-001", "TEST-PHYS-001"]),
 			"a finding with no cost ranks last")
-	checks.expect(((_row_part(view, 2, "Cost") as Label).text == "---" and
-			not _row_part(view, 2, "Unit").visible), "a finding with no cost shows none, and no unit")
+	checks.expect(((_row_part(view, 2, "Cost") as Label).text == "not measured" and
+			not _row_part(view, 2, "Unit").visible), "a finding whose cost nobody can tell says so, with no unit")
 
 	_evaluate(diagnosis, {"gpu": 5.0})
 	checks.expect_eq(_ids(view), PackedStringArray(["TEST-SCRIPT-001", "TEST-PHYS-001", "TEST-GPU-001"]),
@@ -449,20 +492,20 @@ static func _advice_list(view: GubbinsFindingsView, list: int) -> String:
 	return lines
 
 
-## The first row of `view`, both of its actions shown: the actions share a line below the rule's id, which is never cut,
-## and in a view too narrow for both each has its own.
+## The first row of `view`, both of its actions shown: its title and its facts are whole, the actions share a line below
+## them, and in a view too narrow for both each has its own.
 func _check_row_lines(checks: Checks, tree: SceneTree, view: GubbinsFindingsView) -> void:
 	var size_before := view.size
 	var meta := _row_part(view, 0, "Meta") as Label
 	var copy := _row_part(view, 0, "Copy")
 	var rewrite := _row_part(view, 0, "Rewrite")
-	var id_width := meta.get_theme_font("font").get_string_size(_ids(view)[0], HORIZONTAL_ALIGNMENT_LEFT, -1,
-			meta.get_theme_font_size("font_size")).x
+	var title := _row_part(view, 0, "Title") as Label
 	for width: float in [ROW_WIDTH, NARROW_WIDTH]:
 		view.size.x = width
 		await Checks.frames(tree, 3)
-		checks.expect(meta.size.x >= id_width, "the rule's id is whole in a view %d wide (%d of %d pixels)" %
-				[width, meta.size.x, id_width])
+		for part: Label in [title, meta]:
+			checks.expect_eq(part.get_visible_line_count(), part.get_line_count(), "each line of the %s shows, %d wide" %
+					[part.name, width])
 		checks.expect(copy.global_position.y >= meta.get_global_rect().end.y, "the actions are below it")
 		checks.expect_eq(is_equal_approx(copy.global_position.y, rewrite.global_position.y), width == ROW_WIDTH,
 				"the two actions share a line where there is room, %d wide" % width)

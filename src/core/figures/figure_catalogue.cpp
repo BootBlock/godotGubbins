@@ -421,18 +421,18 @@ std::optional<Figure> resolve_source_row(std::string_view id, const GubbinsHost 
 	return std::nullopt;
 }
 
-/// How a budget is written: as the figure it budgets is (the one whose `budget` names it: a part of the frame, a
+/// How a budget is written and what it is called: as the figure it budgets is (the one whose `budget` names it: a part of the frame, a
 /// named figure or a registered source's row), so a count's budget is a count, "1,000"; a budget no figure names by
 /// its name's suffix, `_ms` in milliseconds and `_bytes` in bytes, else as a bare number.
-std::pair<ValueUnit, std::int32_t> budget_format(std::string_view budget) {
+std::tuple<ValueUnit, std::int32_t, godot::String> budget_format(std::string_view budget, const GubbinsHost &host) {
 	for (const PartEntry &part : PARTS) {
 		if (part.budget == budget) {
-			return { ValueUnit::MILLISECONDS, PART_PRECISION };
+			return { ValueUnit::MILLISECONDS, PART_PRECISION, translated(host, part.label) };
 		}
 	}
 	for (const ValueEntry &entry : VALUES) {
 		if (entry.budget == budget) {
-			return { entry.unit, entry.precision };
+			return { entry.unit, entry.precision, translated(host, entry.label) };
 		}
 	}
 	const godot::StringName name(string_of(budget));
@@ -441,17 +441,18 @@ std::pair<ValueUnit, std::int32_t> budget_format(std::string_view budget) {
 		for (int64_t index = 0; index < rows.size(); ++index) {
 			const godot::Ref<GubbinsRowSpec> spec = rows[index];
 			if (spec.is_valid() && spec->get_budget_figure() == name) {
-				return { static_cast<ValueUnit>(spec->get_unit()), spec->get_precision() };
+				return { static_cast<ValueUnit>(spec->get_unit()), spec->get_precision(),
+					host.translate(spec->get_label_key()) };
 			}
 		}
 	}
 	if (budget.ends_with("_ms")) {
-		return { ValueUnit::MILLISECONDS, PART_PRECISION };
+		return { ValueUnit::MILLISECONDS, PART_PRECISION, string_of(budget) };
 	}
 	if (budget.ends_with("_bytes")) {
-		return { ValueUnit::BYTES, 1 };
+		return { ValueUnit::BYTES, 1, string_of(budget) };
 	}
-	return { ValueUnit::NONE, 2 };
+	return { ValueUnit::NONE, 2, string_of(budget) };
 }
 
 std::optional<Figure> resolve_budget(std::string_view id, const GubbinsHost &host) {
@@ -462,9 +463,10 @@ std::optional<Figure> resolve_budget(std::string_view id, const GubbinsHost &hos
 	Figure figure;
 	figure.source = FigureSource::BUDGET;
 	figure.constant = host.budget(godot::StringName(string_of(budget)), host.tier_name());
-	std::tie(figure.unit, figure.precision) = budget_format(budget);
+	godot::String budgeted;
+	std::tie(figure.unit, figure.precision, budgeted) = budget_format(budget, host);
 	figure.interval_usec = COUNT_INTERVAL_USEC;
-	figure.label = translated(host, "Budget") + ": " + string_of(budget);
+	figure.label = host.translate_filled("{figure} budget", { { "figure", budgeted } });
 	figure.tooltip = translated(host, "The host's budget of this figure at the graphics tier in force.");
 	return figure;
 }

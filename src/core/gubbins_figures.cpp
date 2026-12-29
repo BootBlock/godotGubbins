@@ -5,6 +5,7 @@
 #include <godot_cpp/core/class_db.hpp>
 
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_text.h"
 #include "core/gubbins_host.h"
 #include "core/text.h"
 
@@ -38,6 +39,9 @@ void GubbinsFigures::_bind_methods() {
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("get_missing_module", "id"),
 			&GubbinsFigures::get_missing_module);
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("describe", "id"), &GubbinsFigures::describe);
+	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("get_name_of", "expression"), &GubbinsFigures::get_name_of);
+	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("write_value", "expression", "value"),
+			&GubbinsFigures::write_value);
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("register_source", "key", "source"),
 			&GubbinsFigures::register_source);
 	ClassDB::bind_static_method("GubbinsFigures", D_METHOD("unregister_source", "key"),
@@ -68,6 +72,14 @@ godot::Dictionary GubbinsFigures::describe(const godot::String &id) {
 	described["unit"] = static_cast<int64_t>(figure->unit);
 	described["budget"] = figure->budget;
 	return described;
+}
+
+godot::String GubbinsFigures::get_name_of(const godot::String &expression) {
+	return figure_name(expression, *GubbinsHost::get_installed().ptr());
+}
+
+godot::String GubbinsFigures::write_value(const godot::String &expression, double value) {
+	return figure_value(expression, value, *GubbinsHost::get_installed().ptr());
 }
 
 void GubbinsFigures::register_source(const godot::StringName &key, const godot::Ref<GubbinsSource> &source) {

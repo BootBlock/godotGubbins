@@ -40,19 +40,6 @@ func _warn(finding: GubbinsFinding) -> void:
 
 
 func _with_unit(figure: String, value: float) -> String:
-	if is_nan(value):
-		return "not measured"
-	if figure.begins_with("slope(") and figure.find(")") == figure.length() - 1:
-		return _with_unit(figure.trim_prefix("slope(").get_slice(",", 0).strip_edges(), value) + " a second"
-	if figure.begins_with("scope.") and figure.ends_with(".calls"):
+	if figure.begins_with("scope.") and figure.ends_with(".calls") and not is_nan(value):
 		return "%.2f calls a frame, over all frames" % value
-	match GubbinsFigures.describe(figure).get("unit", GubbinsRowSpec.UNIT_NONE):
-		GubbinsRowSpec.UNIT_MILLISECONDS:
-			return "%.2f ms" % value
-		GubbinsRowSpec.UNIT_BYTES:
-			return String.humanize_size(int(value))
-		GubbinsRowSpec.UNIT_PERCENT:
-			return "%.1f %%" % value
-		GubbinsRowSpec.UNIT_FRAMES_PER_SECOND:
-			return "%.1f frames a second" % value
-	return "%.2f" % value
+	return GubbinsFigures.write_value(figure, value)

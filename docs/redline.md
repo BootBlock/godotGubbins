@@ -60,7 +60,8 @@ The tabs come from a `GubbinsLayout` resource (`layout`). The library ships two:
 
 A layout is a list of `GubbinsLayoutTab`s, each a title and a list of figure ids. Make your own in
 the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id, and
-`GubbinsFigures.describe(id)` says what one shows. An id is one of:
+`GubbinsFigures.describe(id)` says what one shows. `GubbinsFigures.write_value(id, value)` writes a value
+of it with its unit. An id is one of:
 
 - a figure, such as `fps`, `draw_calls` or `video_memory`;
 - a statistic of a part of the frame (`frame`, `work`, `physics`, `process`, `draw`), such as

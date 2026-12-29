@@ -263,8 +263,15 @@ private:
 	void colour_text(godot::Control &control, const godot::StringName &type, PaletteRole role);
 	/// Whether the theme the view wears gives `type` a text colour of its own.
 	bool themed(const godot::StringName &type) const;
-	/// The metadata line of `finding`: its rule and area, when it was raised, resolved and verified, how many values
-	/// of evidence it captured, and its "Bound by" verdict.
+	/// When `finding` came to `state`: "raised at 0:05.1".
+	godot::String moment_text(const GubbinsFinding &finding, State state) const;
+	/// The second line of a finding's row: what limits the frame, or that the finding takes no time of it, its area, and
+	/// when it came to its state. The detail tells the rest.
+	godot::String summary_text(const GubbinsFinding &finding) const;
+	/// What the cost of `finding` means, for the tooltip of its row.
+	godot::String cost_help(const GubbinsFinding &finding) const;
+	/// The metadata line of `finding`: its rule and area, when it was raised, resolved and verified, and its
+	/// "Bound by" verdict.
 	godot::String meta_text(const GubbinsFinding &finding) const;
 	/// Gives the suite's theme to the view (unless the game gave it one); answers whether its theme changed.
 	bool apply_theme();

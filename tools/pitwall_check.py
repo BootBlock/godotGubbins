@@ -997,7 +997,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         client.call("session", action="step", frames=2)
         after = counts(client, item, "asked", "drops", "drag_ends", "is_anything_down")
         checks.expect("sent, CUT after " in text and after == {item: f'"{slot}"', "asked": f'"{free}"', "drops": before["drops"], "drag_ends": str(int(before["drag_ends"]) + 1), "is_anything_down": "false"},
-                      what + " gives its item back, once, and drops it nowhere", (before, after, text))
+                      what + " gives its item back, once, and drops it nowhere", (before, now, after, text))
     before = counts(client, "clicks", "touches", "lifts")
     deadline = time.monotonic() + 8
     touched = client.begin("input", do=[{"click": "Start", "button": "touch", "steps": 600}])
