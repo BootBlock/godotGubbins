@@ -13,7 +13,7 @@ inline constexpr const char *USAGE =
 		"  --godot     The Godot editor program that starts a game. Default: the environment variable GODOT.\n"
 		"  --launcher  A command that starts Godot, in place of --godot. The arguments for Godot follow it.\n"
 		"  --allow-picture Lets the agent take pictures of the game. A picture can show private things.\n"
-		"  --allow-hold Lets the agent pause, step and stop a game that it did not start.\n"
+		"  --allow-hold Lets the agent pause, step, stop and play a game that it did not start.\n"
 		"  --read-only Lets the agent read games, but not start or control them.";
 
 /// What the arguments of the program ask for.

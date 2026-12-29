@@ -1,6 +1,6 @@
 ## A small game for the part `input` of tools/pitwall_check.py: it counts what its keys, its mouse and its menus do. Some of
 ## it is in the way that a real game has it: a jump read in `_process`, a menu that pauses the game, a covered button.
-## With --size after --, it sets the size of its window itself. With --slow, its frames take 100 ms.
+## With --size after --, it sets the size of its window itself. With --stretch, its view is larger than its window. With --slow, its frames take 100 ms.
 class_name InputGame
 extends Control
 
@@ -21,7 +21,6 @@ var inner_clicks := 0
 var saves := 0
 var world_clicks := 0
 var looked := Vector2.ZERO
-var looked_captured := Vector2.ZERO
 var shift_clicks := 0
 var is_anything_down := false
 
@@ -29,6 +28,9 @@ var is_anything_down := false
 func _enter_tree() -> void:
 	if "--size" in OS.get_cmdline_user_args():
 		get_window().size = Vector2i(800, 600)
+	if "--stretch" in OS.get_cmdline_user_args():
+		get_window().content_scale_size = Vector2i(1920, 1080)
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	for action: String in ["move_forward", "jump"]:
 		InputMap.add_action(action)
 	var walk := InputEventKey.new()
@@ -44,6 +46,7 @@ func _ready() -> void:
 	(%Inside as Button).pressed.connect(func() -> void: dialog_clicks += 1)
 	(%Inner as Button).pressed.connect(func() -> void: inner_clicks += 1)
 	(%Quit as Button).pressed.connect(func() -> void: get_tree().quit(3))
+	(%Fleeting as Button).mouse_entered.connect(func() -> void: remove_child(%Fleeting as Button))
 	(%Hang as Button).pressed.connect(_hang)
 
 
@@ -67,8 +70,6 @@ func _input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		looked += motion.relative
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			looked_captured += motion.relative
 	var button := event as InputEventMouseButton
 	if button != null and button.pressed and button.shift_pressed:
 		shift_clicks += 1

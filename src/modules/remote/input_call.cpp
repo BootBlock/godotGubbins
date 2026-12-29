@@ -25,6 +25,7 @@
 #include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/sub_viewport.hpp>
 #include <godot_cpp/classes/sub_viewport_container.hpp>
 #include <godot_cpp/classes/text_edit.hpp>
 #include <godot_cpp/classes/window.hpp>
@@ -32,6 +33,7 @@
 
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/headless_view.h"
 #include "modules/remote/logic/input_plan.h"
 #include "modules/remote/node_access.h"
 #include "modules/remote/time_control.h"
@@ -97,7 +99,7 @@ std::shared_ptr<Report> new_report(const std::vector<Command> &commands) {
 	for (const Command &command : commands) {
 		report->lines.push_back({ command.label, {}, {} });
 	}
-	report->has_window = godot::DisplayServer::get_singleton()->get_name() != "headless";
+	report->has_window = !HeadlessView::size().has_value();
 	const std::lock_guard lock(reports_mutex);
 	report->number = ++last_number;
 	if (reports.size() == MOST_REPORTS) {
@@ -131,7 +133,7 @@ std::string control_text(const godot::Control &control) {
 		text += ". It is disabled";
 	}
 	if (!control.can_process()) {
-		text += ". It does not run in the game's own pause, so it does not react";
+		text += ". It does not run now, because of a pause or its process mode, so it does not react";
 	}
 	return text;
 }
@@ -285,7 +287,61 @@ godot::Control *control_with_focus(godot::Window &root) {
 			}
 		}
 	}
-	return window->gui_get_focus_owner();
+	if (godot::Control *control = window->gui_get_focus_owner()) {
+		return control;
+	}
+	// The window does not know the focus inside a SubViewport.
+	const godot::TypedArray<godot::Node> views = window->find_children("*", "SubViewport", true, false);
+	for (std::int64_t index = 0; index < views.size(); ++index) {
+		const auto *view = godot::Object::cast_to<godot::SubViewport>(views[index]);
+		if (view != nullptr && godot::Object::cast_to<godot::SubViewportContainer>(view->get_parent()) != nullptr && view->gui_get_focus_owner() != nullptr) {
+			return view->gui_get_focus_owner();
+		}
+	}
+	return nullptr;
+}
+
+/// What the mouse is over: a control, or else the window that the game draws inside another one.
+struct UnderMouse {
+	const godot::Control *control = nullptr;
+	const godot::Window *window = nullptr;
+
+	std::string text() const {
+		return control != nullptr ? control_text(*control) : window != nullptr ? "the window " + value_text(window->get_title()) + ", " + path_text(*window) : std::string();
+	}
+};
+
+/// What is under `point` of the view, after the mouse moved there. A window or a SubViewport knows its own controls, and the one that holds it does not.
+UnderMouse under_mouse(const godot::Window &root, godot::Vector2 point) {
+	UnderMouse under;
+	const godot::Window *window = &root;
+	for (bool has_inner = true; has_inner;) {
+		has_inner = false;
+		const godot::TypedArray<godot::Window> inside = window->get_embedded_subwindows();
+		// The last one is in front.
+		for (std::int64_t index = inside.size() - 1; index >= 0 && !has_inner; --index) {
+			const auto *one = godot::Object::cast_to<godot::Window>(inside[index]);
+			if (one != nullptr && one->is_visible() && !one->get_flag(godot::Window::FLAG_MOUSE_PASSTHROUGH) &&
+					godot::Rect2(one->get_position_with_decorations(), one->get_size_with_decorations()).has_point(point)) {
+				point = one->get_final_transform().affine_inverse().xform(point - godot::Vector2(one->get_position()));
+				window = under.window = one;
+				has_inner = true;
+			}
+		}
+	}
+	under.control = window->gui_get_hovered_control();
+	while (const auto *container = godot::Object::cast_to<godot::SubViewportContainer>(under.control)) {
+		const godot::Control *inner = nullptr;
+		for (std::int32_t index = 0; index < container->get_child_count() && inner == nullptr; ++index) {
+			const auto *view = godot::Object::cast_to<godot::SubViewport>(container->get_child(index));
+			inner = view == nullptr ? nullptr : view->gui_get_hovered_control();
+		}
+		if (inner == nullptr) {
+			break;
+		}
+		under.control = inner;
+	}
+	return under;
 }
 
 /// Where the middle of `control` is in the main window, or the reason in `problem` why a click cannot find it.
@@ -337,7 +393,9 @@ public:
 		}
 		bool is_mouse_free = false;
 		for (std::size_t index = 0; index < commands_.size(); ++index) {
-			if (commands_[index].kind == Command::Kind::MOVE && plan_.progress()[index].state == InputPlan::State::DOWN) {
+			// It may stay down longer than its steps, but its way is over then.
+			const InputPlan::Progress &progress = plan_.progress()[index];
+			if (commands_[index].kind == Command::Kind::MOVE && progress.state == InputPlan::State::DOWN && progress.ran <= commands_[index].plan.steps) {
 				turn_mouse(commands_[index]);
 				is_mouse_free = godot::Input::get_singleton()->get_mouse_mode() != godot::Input::MOUSE_MODE_CAPTURED;
 			}
@@ -429,17 +487,20 @@ private:
 			return false;
 		}
 		sender_.move(point, point - sender_.pointer());
-		// A script of the game may have run, and freed the node.
+		// A script of the game may have run, and freed the node or taken it out of the tree.
 		const auto *target = godot::Object::cast_to<godot::Control>(godot::ObjectDB::get_instance(wanted));
-		godot::Control *under = target == nullptr ? root->gui_get_hovered_control() : target->get_viewport()->gui_get_hovered_control();
-		if (!command.point.has_value() && (target == nullptr || under == nullptr || (under != target && !target->is_ancestor_of(under)))) {
-			const godot::Control *front = under == nullptr ? root->gui_get_hovered_control() : under;
-			note = target == nullptr ? "it ended as the mouse came"
-					: front == nullptr ? "the mouse does not reach it at " + point_text(in_view)
-									   : "at " + point_text(in_view) + " the mouse reaches " + control_text(*front);
-			return false;
+		target = target != nullptr && target->is_inside_tree() ? target : nullptr;
+		const std::string under = under_mouse(*root, in_view).text();
+		if (!command.point.has_value()) {
+			godot::Control *hovered = target == nullptr ? nullptr : target->get_viewport()->gui_get_hovered_control();
+			if (hovered == nullptr || (hovered != target && !target->is_ancestor_of(hovered))) {
+				note = target == nullptr ? "it left the game as the mouse came"
+						: under.empty() ? "the mouse does not reach it at " + point_text(in_view)
+										: "at " + point_text(in_view) + " the mouse reaches " + under;
+				return false;
+			}
 		}
-		note = "at " + point_text(in_view) + ", on " + (under == nullptr ? std::string("no control, so the click goes on to the game's world") : control_text(*under));
+		note = "at " + point_text(in_view) + ", on " + (under.empty() ? std::string("no control, so the click goes on to the game's world") : under);
 		sender_.mouse_button(command.button, true);
 		return true;
 	}
@@ -605,6 +666,9 @@ public:
 	Progress step() override {
 		std::vector<Command> commands;
 		std::int64_t steps = 0;
+		// Of the entries that go together, the longest one counts.
+		std::int64_t together = 0;
+		std::vector<int> buttons;
 		for (const std::string &entry : entries_) {
 			const JsonDocument document = read_json(entry);
 			Command command;
@@ -612,11 +676,21 @@ public:
 			if (fault.empty() && command.kind == Command::Kind::ACTION) {
 				fault = fault_of_action(command.what);
 			}
+			if (!command.plan.with_last) {
+				buttons.clear();
+			}
+			if (fault.empty() && command.kind == Command::Kind::CLICK) {
+				// The game has one mouse, so the second press would go to nobody.
+				fault = std::find(buttons.begin(), buttons.end(), command.button) == buttons.end() ? std::string() : "Two clicks with one button cannot begin together. Leave out `with`.";
+				buttons.push_back(command.button);
+			}
 			if (!fault.empty()) {
 				refusal_ = Answer::refusal(code::BAD_VALUE, fault + " Nothing was sent.");
 				return Progress::DONE;
 			}
-			steps += command.plan.with_last ? 0 : command.plan.steps;
+			const std::int64_t longer = command.plan.with_last ? std::max(together, command.plan.steps) : command.plan.steps;
+			steps += longer - (command.plan.with_last ? together : 0);
+			together = longer;
 			commands.push_back(std::move(command));
 		}
 		if (steps > MOST_STEPS) {

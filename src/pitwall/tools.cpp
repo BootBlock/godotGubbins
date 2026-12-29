@@ -690,7 +690,8 @@ ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
 	}
 	remote::JsonDraft draft;
 	arguments.copy("do", draft, remote::start_object(draft));
-	const GameReply begun = game->link->ask("input", remote::written(draft), GameLink::ANSWER_MS, &interest);
+	// Without the interest: only a call that knows that the input began can end it.
+	const GameReply begun = game->link->ask("input", remote::written(draft));
 	if (!begun.is_good()) {
 		return refusal_of(begun);
 	}
@@ -737,9 +738,10 @@ ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
 			why = " The game's main thread stopped during the input. If it goes on, the input goes on too, and then everything goes up.";
 		} else {
 			// It lets everything go up.
-			game->link->ask("pause");
+			const bool is_ended = game->link->ask("pause").is_good();
 			look();
-			why = " The input took too long and was ended. Nothing is held down now.";
+			why = is_ended ? " The input took too long and was ended. Nothing is held down now."
+						   : " The input took too long, and the game did not answer the call to end it. The input goes on by itself, and then everything goes up.";
 		}
 	}
 	if (!has_stopped(state)) {

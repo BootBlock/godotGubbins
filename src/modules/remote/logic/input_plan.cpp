@@ -4,13 +4,15 @@
 #include <numeric>
 #include <utility>
 
+#include "core/logic/letters.h"
+
 namespace gubbins::remote {
 
 namespace {
 
 std::string lower(std::string_view text) {
 	std::string low(text);
-	std::transform(low.begin(), low.end(), low.begin(), [](char letter) { return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter + ('a' - 'A')) : letter; });
+	std::transform(low.begin(), low.end(), low.begin(), &logic::fold);
 	return low;
 }
 

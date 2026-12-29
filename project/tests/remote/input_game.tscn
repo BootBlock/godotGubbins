@@ -98,6 +98,25 @@ offset_right = 140.0
 offset_bottom = 70.0
 text = "Inner"
 
+[node name="Field" type="LineEdit" parent="Screen/View"]
+offset_left = 10.0
+offset_right = 190.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 8
+
+[node name="Behind" type="Button" parent="."]
+offset_left = 460.0
+offset_top = 330.0
+offset_right = 500.0
+offset_bottom = 370.0
+
+[node name="Fleeting" type="Button" parent="."]
+unique_name_in_owner = true
+offset_left = 740.0
+offset_top = 20.0
+offset_right = 840.0
+offset_bottom = 60.0
+
 [node name="World" type="Node2D" parent="."]
 
 [node name="Dialog" type="Window" parent="."]

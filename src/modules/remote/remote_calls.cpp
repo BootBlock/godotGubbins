@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/engine_debugger.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/performance.hpp>
+#include <godot_cpp/classes/window.hpp>
 
 #include "core/running_tree.h"
 #include "core/text.h"
@@ -63,6 +64,11 @@ public:
 		frame_ = frames_begun();
 		physics_frame_ = static_cast<std::int64_t>(engine->get_physics_frames());
 		if (godot::SceneTree *tree = running_tree()) {
+			if (HeadlessView::size().has_value()) {
+				// What a click counts in: a project that stretches its view has another size there than its window.
+				view_ = tree->get_root()->get_visible_rect().size;
+				has_project_size_ = HeadlessView::has_project_size();
+			}
 			if (const godot::Node *scene = tree->get_current_scene()) {
 				scene_.name = utf8_of(scene->get_name());
 				scene_.path = utf8_of(scene->get_scene_file_path());
@@ -74,8 +80,6 @@ public:
 		longest_s_ = std::max(performance->get_monitor(godot::Performance::TIME_PROCESS),
 				performance->get_monitor(godot::Performance::TIME_PHYSICS_PROCESS));
 		frames_counted_ = static_cast<std::int64_t>(engine->get_frames_per_second());
-		view_ = HeadlessView::size();
-		has_project_size_ = HeadlessView::has_project_size();
 		add_open_windows(windows_);
 		return Progress::DONE;
 	}
@@ -197,7 +201,7 @@ public:
 		if (!has_begun_) {
 			has_begun_ = true;
 			if (TimeControl::is_stepping()) {
-				refusal_ = Answer::refusal(code::BUSY, "Another step is under way. Wait for its end.");
+				refusal_ = Answer::refusal(code::BUSY, "Another step or input is under way. Wait for its end.");
 				return Progress::DONE;
 			}
 			if (TimeControl::paused_by() == PausedBy::NOBODY) {
