@@ -10,8 +10,8 @@ harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbou
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness", "min": 0.9, "max": 1}, {"path": "Boats/Tug", "property": "speed"}], "steps": 180}
 harbour-4f2a: running, frame 442. 180 physics steps recorded, physics frames 4 to 183. 1 of 1 value with a range left it. The record took 30 us a step.
 Pier/Lantern brightness, range 0.9 to 1
-  smallest 0.2 (step 57), largest 1 (step 1), mean 0.96
-    OUT OF RANGE in 9 of 180 steps: 57 to 59 (worst 0.2), 117 to 119 (worst 0.2), 177 to 179 (worst 0.2)
+  smallest 0.2 (step 54), largest 1 (step 1), mean 0.96
+    OUT OF RANGE in 9 of 180 steps: 54 to 56 (worst 0.2), 114 to 116 (worst 0.2), 174 to 176 (worst 0.2)
 Boats/Tug speed
   always 60
 > session {"action": "stop"}
@@ -51,6 +51,49 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 `from` and `to` give the value of each step, at most 2,000 steps in one call. With `to`, `read` waits only for that step.
+
+## Compare two runs
+
+`compare` finds the first step where two runs differ: one before and one after a change, or one that shows a fault and one that
+does not. Both games run at the same time. Here the new version has a mended lantern:
+
+```console
+> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--paused"]}
+harbour-4f2a: paused by the game itself, frame 7. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
+> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--paused", "--repaired"]}
+harbour-9c1e: paused by the game itself, frame 7. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
+> watch {"action": "start", "game": "harbour-4f2a", "values": [{"path": "Pier/Lantern", "property": "brightness"}, {"path": "Boats/Tug", "property": "position:x"}], "steps": 90}
+harbour-4f2a: paused by the game itself, frame 91. 0 of 90 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
+> watch {"action": "start", "game": "harbour-9c1e", "values": [{"path": "Pier/Lantern", "property": "brightness"}, {"path": "Boats/Tug", "property": "position:x"}], "steps": 90}
+harbour-9c1e: paused by the game itself, frame 48. 0 of 90 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
+> session {"action": "step", "game": "harbour-4f2a", "frames": 90}
+harbour-4f2a: paused by an agent, frame 350. 90 physics frames ran.
+> session {"action": "step", "game": "harbour-9c1e", "frames": 90}
+harbour-9c1e: paused by an agent, frame 525. 90 physics frames ran.
+> watch {"action": "compare", "game": "harbour-4f2a", "with": "harbour-9c1e"}
+harbour-4f2a and harbour-9c1e: the first difference is at step 57, in 1 of 2 values, with the tolerance of 0.001. It proves nothing unless two runs of the unchanged game are the same up to this step.
+Differs first (step: harbour-4f2a | harbour-9c1e):
+  Pier/Lantern brightness
+    56: 1 | 1
+    57: 0.2 | 1  (differs by 0.8)
+The same in these steps:
+  Boats/Tug position:x: exactly
+> session {"action": "stop", "game": "harbour-4f2a"}
+harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
+> session {"action": "stop", "game": "harbour-9c1e"}
+harbour-9c1e: ended, exit code 0. To read its logs, pass this id as `game`.
+```
+
+1. Let both runs begin equal: the game pauses itself at its start, as this one does with its own argument `--paused`. If step 1
+   differs, they did not, or the change works at once.
+2. **First compare two runs of the unchanged game.** If these differ at step 20, because of random numbers or real time, then a
+   difference after step 20 proves nothing.
+3. Then compare the old game with the new one. Edit the scripts only after the old game loaded them.
+
+`tolerance` (0.001) is for numbers with a fraction. Whole numbers, yes and no are equal or not. Several values can differ first
+in the same step. Their order says nothing about the cause. Different `input` calls are told, but not the keys that a user presses.
 
 ## What a step shows
 

@@ -267,6 +267,8 @@ add_library(
     src/modules/remote/logic/pause_hold.h
     src/modules/remote/logic/picture.cpp
     src/modules/remote/logic/picture.h
+    src/modules/remote/logic/recorded_run.cpp
+    src/modules/remote/logic/recorded_run.h
     src/modules/remote/logic/script_hash.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
@@ -323,6 +325,8 @@ add_library(
     src/pitwall/project_scripts.h
     src/pitwall/reply.cpp
     src/pitwall/reply.h
+    src/pitwall/run_comparison.cpp
+    src/pitwall/run_comparison.h
     src/pitwall/schema_check.cpp
     src/pitwall/schema_check.h
     src/pitwall/started_games.cpp

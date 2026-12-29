@@ -67,6 +67,7 @@ add_executable(
     test_pitwall_mcp.cpp
     test_pitwall_options.cpp
     test_pitwall_reply.cpp
+    test_pitwall_run_comparison.cpp
     test_pitwall_schema.cpp
     test_pitwall_tools.cpp
     test_pitwall_wait_loops.cpp
@@ -82,6 +83,7 @@ add_executable(
     test_remote_node_text.cpp
     test_remote_picture.cpp
     test_remote_pause_hold.cpp
+    test_remote_recorded_run.cpp
     test_remote_session_file.cpp
     test_remote_socket.cpp
     test_remote_system.cpp

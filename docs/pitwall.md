@@ -129,7 +129,8 @@ Records numbers of nodes at each physics step, and says how each one moved and w
 
 | Parameter | Meaning |
 |---|---|
-| `action` | `start`, `read` or `stop`. Required |
+| `action` | `start`, `read`, `stop` or `compare`. Required |
+| `with`, `tolerance` | `compare`: the second game, and how far apart numbers with a fraction may be. Default 0.001 |
 | `values` | `start`: 1 to 16 entries with `path` and `property`, and `min`, `max` or both for a range. `position:x` is one part |
 | `steps` | `start`: physics steps to record, 1 to 36,000. Default 600 |
 | `may_be_missing` | `start`: accept a node that is not there yet. Without it, a wrong path is refused |
@@ -146,15 +147,15 @@ A game has one record at a time. It keeps the last one until the next `start` or
 - **What:** numbers, yes (1) and no (0), vectors with their length, colours and quaternions. The range of a vector applies to its
   length. A colour or a quaternion needs one part for a range. Other values are refused.
 - **Not a number, and infinite:** always out of the range, and left out of the smallest, the largest and the mean.
-- **"Also changes between the steps":** the value was different as the next step began, because `_process` or the physics engine
-  changed it. This is never a fault by itself.
 - **A node that ends:** the steps without it are counted. A new node with the same path is recorded from then on. A node that is
   renamed or moved is followed.
+- **`compare`:** the first step where the records of two running games differ, for each value. It needs the same values and physics
+  steps a second. Whole numbers, yes and no have no tolerance.
 - **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
   answer says how many. The figures cover every step.
 - **Cost:** a game without a record does no work for it. In a headless game with 60 steps a second on a desktop computer,
-  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time that the record took in your
-  game. It counts a little more than the step grows, because it also loads data that the game would load next.
+  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time that the record took in
+  your game.
 
 ## `input`
 
@@ -164,7 +165,7 @@ Presses keys, actions and mouse buttons in a game that an agent paused, and move
 |---|---|
 | `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move`, `text` and `wait`. Required. The guide `input` explains them |
 | `steps` | In an entry: 1 to 600 physics steps to stay down. Default 1. All entries of a call together: at most 1,800 |
-| `wait` | An entry of its own: 1 to 600 physics steps without a new input. It counts in the 1,800 |
+| `wait` | An entry of its own: 1 to 600 physics steps without a new input |
 | `with` | In an entry: begin together with the entry before it |
 | `button` | In an entry with `click`: `left`, `right` or `middle`. Default `left` |
 | `game` | The id of a game |

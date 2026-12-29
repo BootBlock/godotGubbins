@@ -27,6 +27,22 @@ inline constexpr std::size_t MOST_PARTS = 5;
 /// The numbers of one value, in the order of `part_name`.
 using ValueParts = std::array<double, MOST_PARTS>;
 
+/// How exactly two values of a kind can be compared.
+enum class Precision : std::uint8_t {
+	MEASURED, ///< A number with a fraction, which may be a little off.
+	EXACT, ///< Yes or no, or a vector of whole numbers.
+	WHOLE, ///< One whole number. `Reading::whole` has all its digits.
+};
+
+/// A value at one moment.
+struct Reading {
+	/// `NONE`: there is no value.
+	ValueKind kind = ValueKind::NONE;
+	ValueParts parts{};
+	Precision precision = Precision::MEASURED;
+	std::int64_t whole = 0;
+};
+
 /// How many numbers a value of `kind` has. One that was not seen yet may need the most.
 std::size_t part_count(ValueKind kind);
 /// "x", "length", or empty for a plain number.
@@ -114,12 +130,14 @@ public:
 
 	/// Begins the next step. Each value then gets one of the three below, and none twice.
 	void begin_step(std::int64_t physics_frame);
-	void set(std::size_t value, ValueKind kind, const ValueParts &parts);
+	void set(std::size_t value, const Reading &reading);
 	void set_missing(std::size_t value, NoValue why);
 	/// The value comes from another node than before, from this step on.
 	void set_replaced(std::size_t value);
 	/// What the value is as the step after the last one begins.
-	void look_between(std::size_t value, ValueKind kind, const ValueParts &parts);
+	void look_between(std::size_t value, const Reading &reading);
+	/// An input of `input` reaches the game in the step that runs or comes next. Two equal inputs have the same `what`.
+	void add_input(std::uint64_t what) { inputs_.push_back({ step_ + 1, what }); }
 
 	std::int64_t steps() const { return step_; }
 	std::int64_t wanted_steps() const { return wanted_steps_; }
@@ -129,6 +147,13 @@ public:
 	std::int64_t first_frame() const { return first_frame_; }
 	std::int64_t last_frame() const { return last_frame_; }
 	const std::vector<ValueFigures> &figures() const { return figures_; }
+	struct Input {
+		std::int64_t step = 0;
+		std::uint64_t what = 0;
+	};
+	const std::vector<Input> &inputs() const { return inputs_; }
+	/// The value in a step whose line is left.
+	Reading reading(std::int64_t step, std::size_t value) const;
 
 	/// The lines of some steps, as plain values.
 	struct Lines {
@@ -136,9 +161,8 @@ public:
 		/// The numbers of each value, `NONE` for one that never came.
 		std::vector<WatchedValue> values;
 		std::vector<std::int64_t> frames;
-		/// For each step, each value: whether it is there, and `MOST_PARTS` numbers.
-		std::vector<char> is_there;
-		std::vector<ValueParts> parts;
+		/// For each step, each value.
+		std::vector<Reading> readings;
 	};
 	/// The steps `from` to `to` of those that are left, at most `most`.
 	Lines lines(std::int64_t from, std::int64_t to, std::int64_t most) const;
@@ -155,13 +179,18 @@ private:
 	std::int64_t step_ = 0;
 	std::int64_t first_frame_ = 0;
 	std::int64_t last_frame_ = 0;
-	std::vector<double> numbers_;
-	std::vector<char> is_there_;
+	/// The bits of each number: a `double`, or the whole number where the mark says `WHOLE`.
+	std::vector<std::uint64_t> numbers_;
+	/// 0 for no value, else 1 more than its `Precision`.
+	std::vector<std::uint8_t> marks_;
+	std::vector<Input> inputs_;
 	std::vector<std::int64_t> frames_;
 };
 
-/// `number` for a reader: a whole number in full, else seven digits. "not a number" and "infinite" in words.
-std::string figure_text(double number);
+/// `number` for a reader: a whole number in full, else `digits` digits. "not a number" and "infinite" in words.
+std::string figure_text(double number, int digits = 7);
+/// The numbers of `reading` with a comma between them, or "-" for no value. `digits` is for those with a fraction.
+std::string reading_text(const Reading &reading, int digits = 7);
 /// The figures of `values`, a few lines for each. `now_at` has the new path of a node that moved, or an empty text.
 logic::TextEntries figures_text(const std::vector<ValueFigures> &values, std::int64_t steps, const std::vector<std::string> &now_at);
 /// One line for each step, below a line that names the values.

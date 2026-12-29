@@ -35,9 +35,11 @@
 #include "core/text.h"
 #include "modules/remote/headless_view.h"
 #include "modules/remote/logic/input_plan.h"
+#include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/node_access.h"
 #include "modules/remote/time_control.h"
 #include "modules/remote/value_text.h"
+#include "modules/remote/watch_calls.h"
 
 namespace gubbins::remote {
 
@@ -379,12 +381,14 @@ public:
 		const InputPlan::Turn turn = plan_.begin_step(process_frame());
 		for (const std::size_t index : turn.up) {
 			release(commands_[index]);
+			tell_record(commands_[index], false);
 		}
 		std::vector<std::string> notes(commands_.size());
 		for (const std::size_t index : turn.down) {
 			std::string note;
 			if (press(commands_[index], note)) {
 				notes[index] = note;
+				tell_record(commands_[index], true);
 				continue;
 			}
 			// Those that began with it go up by their own steps.
@@ -408,6 +412,7 @@ public:
 		if (was_cut) {
 			for (const std::size_t index : plan_.cut()) {
 				release(commands_[index]);
+				tell_record(commands_[index], false);
 			}
 		}
 		const std::lock_guard lock(report_->mutex);
@@ -420,6 +425,25 @@ private:
 		std::vector<InputPlan::Entry> entries;
 		std::transform(commands.begin(), commands.end(), std::back_inserter(entries), [](const Command &command) { return command.plan; });
 		return entries;
+	}
+	/// Tells a record what the game gets now, so that two runs with other inputs are not taken for equal ones.
+	static void tell_record(const Command &command, bool is_down) {
+		if (command.kind == Command::Kind::WAIT) {
+			return;
+		}
+		std::string all = command.what;
+		const auto add = [&all](auto value) { all += '\0' + std::to_string(value); };
+		add(static_cast<int>(command.kind));
+		add(is_down ? 1 : 0);
+		add(command.button);
+		for (const godot::Key key : command.keys) {
+			add(static_cast<std::int64_t>(key));
+		}
+		if (command.point.has_value()) {
+			add(command.point->x);
+			add(command.point->y);
+		}
+		note_input(input_number(all));
 	}
 	static std::int64_t process_frame() { return static_cast<std::int64_t>(godot::Engine::get_singleton()->get_process_frames()); }
 

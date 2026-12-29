@@ -23,7 +23,7 @@ WatchedValue number(double least = -INFINITE, double most = INFINITE) {
 
 void add(ValueRecord &record, double value) {
 	record.begin_step(100 + record.steps());
-	record.set(0, ValueKind::NUMBER, { value });
+	record.set(0, { ValueKind::NUMBER, { value } });
 }
 
 std::string text_of(const ValueRecord &record) {
@@ -62,7 +62,7 @@ TEST_CASE("a 32-bit number on the limit is in the range, and its neighbours outs
 	const double y = 0.8F;
 	for (const double more : { 1.0, 1.00001 }) {
 		length.begin_step(100);
-		length.set(0, ValueKind::VECTOR2, { x * more, y * more, std::sqrt(x * x + y * y) * more });
+		length.set(0, { ValueKind::VECTOR2, { x * more, y * more, std::sqrt(x * x + y * y) * more } });
 	}
 	REQUIRE(length.figures()[0].parts[2].outside.first_ones.size() == 1);
 	CHECK(length.figures()[0].parts[2].outside.first_ones[0].first == 2);
@@ -117,7 +117,7 @@ TEST_CASE("the range of a vector is that of its length") {
 	value.kind = ValueKind::VECTOR2;
 	ValueRecord record({ value }, 10);
 	record.begin_step(1);
-	record.set(0, ValueKind::VECTOR2, { -30.0, 40.0, 50.0 });
+	record.set(0, { ValueKind::VECTOR2, { -30.0, 40.0, 50.0 } });
 	CHECK(record.figures()[0].parts[0].outside.steps == 0);
 	CHECK(record.figures()[0].parts[2].outside.steps == 1);
 }
@@ -128,11 +128,11 @@ TEST_CASE("a step without a value is no value") {
 	ValueRecord record({ late }, 10);
 	record.begin_step(1);
 	record.set_missing(0, NoValue::NO_NODE);
-	record.look_between(0, ValueKind::NONE, {});
+	record.look_between(0, { ValueKind::NONE, {} });
 	record.begin_step(2);
-	record.set(0, ValueKind::VECTOR3, { 0.0, 0.0, 2.0, 2.0 });
+	record.set(0, { ValueKind::VECTOR3, { 0.0, 0.0, 2.0, 2.0 } });
 	record.begin_step(3);
-	record.set(0, ValueKind::NUMBER, { 0.0 });
+	record.set(0, { ValueKind::NUMBER, { 0.0 } });
 	const ValueFigures &figures = record.figures()[0];
 	CHECK(figures.no_node.steps == 1);
 	CHECK(figures.no_value.steps == 1);
@@ -145,7 +145,7 @@ TEST_CASE("a range that came too late for a colour says so") {
 	late.kind = ValueKind::NONE;
 	ValueRecord record({ late }, 10);
 	record.begin_step(1);
-	record.set(0, ValueKind::COLOUR, { 1.0, 1.0, 1.0, 1.0 });
+	record.set(0, { ValueKind::COLOUR, { 1.0, 1.0, 1.0, 1.0 } });
 	CHECK_FALSE(record.figures()[0].is_outside());
 	CHECK(text_of(record).ends_with("the range had no effect: name one part, such as speed:r"));
 }
@@ -153,13 +153,13 @@ TEST_CASE("a range that came too late for a colour says so") {
 TEST_CASE("a value that changes between the steps is a note and no fault") {
 	ValueRecord record({ number(0.0, 5.0) }, 10);
 	add(record, 1.0);
-	record.look_between(0, ValueKind::NUMBER, { 1.0 });
+	record.look_between(0, { ValueKind::NUMBER, { 1.0 } });
 	CHECK(record.figures()[0].changed_between == 0);
-	record.look_between(0, ValueKind::NUMBER, { 60.0 });
+	record.look_between(0, { ValueKind::NUMBER, { 60.0 } });
 	CHECK(record.figures()[0].changed_between == 1);
 	CHECK_FALSE(record.figures()[0].is_outside());
 	add(record, NAN_NUMBER);
-	record.look_between(0, ValueKind::NUMBER, { NAN_NUMBER });
+	record.look_between(0, { ValueKind::NUMBER, { NAN_NUMBER } });
 	CHECK(record.figures()[0].changed_between == 1);
 }
 

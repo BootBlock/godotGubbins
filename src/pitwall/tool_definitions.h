@@ -46,14 +46,14 @@ inline constexpr const char *LOGS_TOOL =
 		R"("match":{"type":"string","description":"Only entries with this text. Case-sensitive."},)"
 		R"("after":{"type":"integer","minimum":0,"description":"Only entries after this number (each answer gives the last)."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":0,"description":"Wait until an entry fits. Give after too, or an old one answers at once."},)"
-		R"("cursor":{"type":"string","description":"Word after next= in the last answer."},)"
+		R"("cursor":{"type":"string"},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
 /// `inspect`, with the view `screenshot` where the user allowed pictures.
 inline std::string inspect_tool(bool allows_picture) {
 	return std::string(R"({"name":"inspect","description":"Read the running game: its scene tree, or one node with its properties, script variables, groups, signal connections and scene file)") +
 		(allows_picture ? ", or a picture of its window" : "") +
-		R"(. Changes nothing, and works while the game is paused.",)"
+		R"(. Works while the game is paused.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["view"],"properties":{)"
 		R"("view":{"enum":["tree","node")" +
@@ -68,18 +68,20 @@ inline std::string inspect_tool(bool allows_picture) {
 }
 
 inline constexpr const char *WATCH_TOOL =
-		R"({"name":"watch","description":"Record numbers of nodes at each physics step, then get for each the smallest, largest and mean, and the steps outside its range. For a value that is wrong only for a moment. start waits for the end of the record; in a paused game it answers at once, and session step runs the steps. Changes nothing.",)"
+		R"({"name":"watch","description":"Record numbers of nodes at each physics step: smallest, largest, mean, and the steps outside a range. For a value that is wrong only for a moment. start waits for the end; in a paused game it answers at once, and session step runs the steps. compare finds the first step where the records of two games differ.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
-		R"("action":{"enum":["start","read","stop"]},)"
+		R"("action":{"enum":["start","read","stop","compare"]},)"
 		R"("game":{"type":"string"},)"
-		R"("values":{"type":"array","minItems":1,"maxItems":16,"description":"start: position:x is one part. min and max apply to the length of a vector.","items":{"type":"object","additionalProperties":false,"required":["path","property"],"properties":{"path":{"type":"string"},"property":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"}}}},)"
+		R"("with":{"type":"string","description":"compare: the second game."},)"
+		R"("tolerance":{"type":"number","minimum":0,"default":0.001},)"
+		R"("values":{"type":"array","minItems":1,"maxItems":16,"description":"position:x is one part. min and max of a vector apply to its length.","items":{"type":"object","additionalProperties":false,"required":["path","property"],"properties":{"path":{"type":"string"},"property":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"}}}},)"
 		R"("steps":{"type":"integer","minimum":1,"maximum":36000,"default":600},)"
 		R"("may_be_missing":{"type":"boolean","description":"start: a node may come later."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":50,"description":"start, read: wait for the end or for step `to`."},)"
-		R"("from":{"type":"integer","minimum":1,"description":"read: values of each step from this one, at most 2000."},)"
+		R"("from":{"type":"integer","minimum":1,"description":"read: give the values of each step, at most 2000."},)"
 		R"("to":{"type":"integer","minimum":1},)"
-		R"("cursor":{"type":"string","description":"Word after next= in the last answer."},)"
+		R"("cursor":{"type":"string"},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
 /// Not for a server that may only read.

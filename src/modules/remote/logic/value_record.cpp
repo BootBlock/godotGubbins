@@ -1,6 +1,7 @@
 #include "modules/remote/logic/value_record.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <utility>
@@ -164,7 +165,7 @@ ValueRecord::ValueRecord(std::vector<WatchedValue> values, std::int64_t steps, s
 	rows_ = std::max<std::int64_t>(1, std::min(steps, static_cast<std::int64_t>(fitting)));
 	const auto rows = static_cast<std::size_t>(rows_);
 	numbers_.resize(rows * width_);
-	is_there_.resize(rows * figures_.size());
+	marks_.resize(rows * figures_.size());
 	frames_.resize(rows);
 }
 
@@ -176,10 +177,11 @@ void ValueRecord::begin_step(std::int64_t physics_frame) {
 	last_frame_ = physics_frame;
 	const std::size_t row = row_of(step_);
 	frames_[row] = physics_frame;
-	std::fill_n(is_there_.begin() + static_cast<std::ptrdiff_t>(row * figures_.size()), figures_.size(), char{ 0 });
+	std::fill_n(marks_.begin() + static_cast<std::ptrdiff_t>(row * figures_.size()), figures_.size(), std::uint8_t{ 0 });
 }
 
-void ValueRecord::set(std::size_t value, ValueKind kind, const ValueParts &parts) {
+void ValueRecord::set(std::size_t value, const Reading &reading) {
+	const ValueKind kind = reading.kind;
 	ValueFigures &figures = figures_[value];
 	if (figures.value.kind == ValueKind::NONE) {
 		figures.value.kind = kind;
@@ -189,11 +191,15 @@ void ValueRecord::set(std::size_t value, ValueKind kind, const ValueParts &parts
 		return;
 	}
 	const std::size_t row = row_of(step_);
-	is_there_[row * figures_.size() + value] = 1;
+	marks_[row * figures_.size() + value] = static_cast<std::uint8_t>(1 + static_cast<std::uint8_t>(reading.precision));
 	const std::size_t count = part_count(kind);
-	std::copy_n(parts.begin(), count, numbers_.begin() + static_cast<std::ptrdiff_t>(row * width_ + offsets_[value]));
+	std::uint64_t *bits = &numbers_[row * width_ + offsets_[value]];
+	std::transform(reading.parts.begin(), reading.parts.begin() + static_cast<std::ptrdiff_t>(count), bits, [](double number) { return std::bit_cast<std::uint64_t>(number); });
+	if (reading.precision == Precision::WHOLE) {
+		*bits = static_cast<std::uint64_t>(reading.whole);
+	}
 	for (std::size_t index = 0; index < count; ++index) {
-		const double number = parts[index];
+		const double number = reading.parts[index];
 		PartFigures &part = figures.parts[index];
 		if (std::isfinite(number)) {
 			if (number < part.smallest) {
@@ -227,16 +233,33 @@ void ValueRecord::set_replaced(std::size_t value) {
 	}
 }
 
-void ValueRecord::look_between(std::size_t value, ValueKind kind, const ValueParts &parts) {
-	ValueFigures &figures = figures_[value];
-	const std::size_t row = step_ == 0 ? 0 : row_of(step_);
-	if (step_ == 0 || kind != figures.value.kind || is_there_[row * figures_.size() + value] == 0) {
+void ValueRecord::look_between(std::size_t value, const Reading &now) {
+	const Reading last = step_ == 0 ? Reading() : reading(step_, value);
+	if (last.kind == ValueKind::NONE || last.kind != now.kind) {
 		return;
 	}
-	const double *last = &numbers_[row * width_ + offsets_[value]];
-	if (!std::equal(last, last + part_count(kind), parts.begin(), &is_same)) {
-		++figures.changed_between;
+	if (last.whole != now.whole || !std::equal(last.parts.begin(), last.parts.begin() + static_cast<std::ptrdiff_t>(part_count(now.kind)), now.parts.begin(), &is_same)) {
+		++figures_[value].changed_between;
 	}
+}
+
+Reading ValueRecord::reading(std::int64_t step, std::size_t value) const {
+	const std::size_t row = row_of(step);
+	const std::uint8_t mark = marks_[row * figures_.size() + value];
+	Reading reading;
+	if (mark == 0) {
+		return reading;
+	}
+	reading.kind = figures_[value].value.kind;
+	reading.precision = static_cast<Precision>(mark - 1);
+	const std::uint64_t *bits = &numbers_[row * width_ + offsets_[value]];
+	if (reading.precision == Precision::WHOLE) {
+		reading.whole = static_cast<std::int64_t>(*bits);
+		reading.parts[0] = static_cast<double>(reading.whole);
+	} else {
+		std::transform(bits, bits + part_count(reading.kind), reading.parts.begin(), [](std::uint64_t number) { return std::bit_cast<double>(number); });
+	}
+	return reading;
 }
 
 std::int64_t ValueRecord::dropped() const {
@@ -251,19 +274,15 @@ ValueRecord::Lines ValueRecord::lines(std::int64_t from, std::int64_t to, std::i
 	}
 	const std::int64_t last = std::min({ to, step_, lines.first + most - 1 });
 	for (std::int64_t step = lines.first; step <= last; ++step) {
-		const std::size_t row = row_of(step);
-		lines.frames.push_back(frames_[row]);
+		lines.frames.push_back(frames_[row_of(step)]);
 		for (std::size_t value = 0; value < figures_.size(); ++value) {
-			lines.is_there.push_back(is_there_[row * figures_.size() + value]);
-			const std::size_t start = row * width_ + offsets_[value];
-			const std::size_t end = value + 1 < offsets_.size() ? row * width_ + offsets_[value + 1] : (row + 1) * width_;
-			std::copy_n(numbers_.begin() + static_cast<std::ptrdiff_t>(start), end - start, lines.parts.emplace_back().begin());
+			lines.readings.push_back(reading(step, value));
 		}
 	}
 	return lines;
 }
 
-std::string figure_text(double number) {
+std::string figure_text(double number, int digits) {
 	if (std::isnan(number)) {
 		return "not a number";
 	}
@@ -275,8 +294,22 @@ std::string figure_text(double number) {
 		return std::to_string(static_cast<std::int64_t>(number));
 	}
 	std::array<char, 32> text{};
-	const int length = std::snprintf(text.data(), text.size(), "%.7g", number);
+	const int length = std::snprintf(text.data(), text.size(), "%.*g", digits, number);
 	return { text.data(), static_cast<std::size_t>(std::max(length, 0)) };
+}
+
+std::string reading_text(const Reading &reading, int digits) {
+	if (reading.kind == ValueKind::NONE) {
+		return "-";
+	}
+	if (reading.precision == Precision::WHOLE) {
+		return std::to_string(reading.whole);
+	}
+	std::string text;
+	for (std::size_t part = 0; part < part_count(reading.kind); ++part) {
+		text += (part == 0 ? "" : ", ") + figure_text(reading.parts[part], digits);
+	}
+	return text;
 }
 
 logic::TextEntries figures_text(const std::vector<ValueFigures> &values, std::int64_t steps, const std::vector<std::string> &now_at) {
@@ -335,15 +368,7 @@ logic::TextEntries lines_text(const ValueRecord::Lines &lines) {
 	for (std::size_t row = 0; row < lines.frames.size(); ++row) {
 		std::string line = "\n" + std::to_string(lines.first + static_cast<std::int64_t>(row)) + ", " + std::to_string(lines.frames[row]);
 		for (std::size_t value = 0; value < lines.values.size(); ++value) {
-			const std::size_t at = row * lines.values.size() + value;
-			line += " | ";
-			if (lines.is_there[at] == 0) {
-				line += "-";
-				continue;
-			}
-			for (std::size_t part = 0; part < part_count(lines.values[value].kind); ++part) {
-				line += (part == 0 ? "" : ", ") + figure_text(lines.parts[at][part]);
-			}
+			line += " | " + reading_text(lines.readings[row * lines.values.size() + value]);
 		}
 		text.add(line);
 	}

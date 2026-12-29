@@ -17,6 +17,7 @@
 #include "core/logic/secrets.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/logic/value_record.h"
 #include "modules/remote/node_access.h"
 #include "modules/remote/time_control.h"
@@ -34,55 +35,62 @@ constexpr std::size_t MOST_VALUES = 16;
 constexpr std::int64_t MOST_LINES = 2'000;
 constexpr std::int64_t MOST_WAIT_MS = 50'000;
 
-/// Takes `value` apart, or answers `NONE` for one that is no number and no row of numbers.
-ValueKind take_apart(const godot::Variant &value, ValueParts &parts) {
-	const auto fill = [&parts](const auto &vector, std::size_t count, bool has_length) {
+/// Takes `value` apart. Its kind is `NONE` for one that is no number and no row of numbers.
+Reading take_apart(const godot::Variant &value) {
+	Reading reading;
+	const auto fill = [&reading](ValueKind kind, const auto &vector, std::size_t count, bool has_length, Precision precision = Precision::MEASURED) {
 		double squares = 0.0;
 		for (std::size_t part = 0; part < count; ++part) {
-			parts[part] = static_cast<double>(vector[static_cast<int>(part)]);
-			squares += parts[part] * parts[part];
+			reading.parts[part] = static_cast<double>(vector[static_cast<int>(part)]);
+			squares += reading.parts[part] * reading.parts[part];
 		}
 		if (has_length) {
-			parts[count] = std::sqrt(squares);
+			reading.parts[count] = std::sqrt(squares);
 		}
+		reading.kind = kind;
+		reading.precision = precision;
 	};
 	switch (value.get_type()) {
 		case godot::Variant::BOOL:
-			parts[0] = static_cast<bool>(value) ? 1.0 : 0.0;
-			return ValueKind::NUMBER;
+			reading = { ValueKind::NUMBER, { static_cast<bool>(value) ? 1.0 : 0.0 }, Precision::EXACT };
+			break;
 		case godot::Variant::INT:
-			parts[0] = static_cast<double>(static_cast<std::int64_t>(value));
-			return ValueKind::NUMBER;
+			reading.whole = static_cast<std::int64_t>(value);
+			reading.kind = ValueKind::NUMBER;
+			reading.parts[0] = static_cast<double>(reading.whole);
+			reading.precision = Precision::WHOLE;
+			break;
 		case godot::Variant::FLOAT:
-			parts[0] = static_cast<double>(value);
-			return ValueKind::NUMBER;
+			reading = { ValueKind::NUMBER, { static_cast<double>(value) } };
+			break;
 		case godot::Variant::VECTOR2:
-			fill(static_cast<godot::Vector2>(value), 2, true);
-			return ValueKind::VECTOR2;
+			fill(ValueKind::VECTOR2, static_cast<godot::Vector2>(value), 2, true);
+			break;
 		case godot::Variant::VECTOR2I:
-			fill(static_cast<godot::Vector2i>(value), 2, true);
-			return ValueKind::VECTOR2;
+			fill(ValueKind::VECTOR2, static_cast<godot::Vector2i>(value), 2, true, Precision::EXACT);
+			break;
 		case godot::Variant::VECTOR3:
-			fill(static_cast<godot::Vector3>(value), 3, true);
-			return ValueKind::VECTOR3;
+			fill(ValueKind::VECTOR3, static_cast<godot::Vector3>(value), 3, true);
+			break;
 		case godot::Variant::VECTOR3I:
-			fill(static_cast<godot::Vector3i>(value), 3, true);
-			return ValueKind::VECTOR3;
+			fill(ValueKind::VECTOR3, static_cast<godot::Vector3i>(value), 3, true, Precision::EXACT);
+			break;
 		case godot::Variant::VECTOR4:
-			fill(static_cast<godot::Vector4>(value), 4, true);
-			return ValueKind::VECTOR4;
+			fill(ValueKind::VECTOR4, static_cast<godot::Vector4>(value), 4, true);
+			break;
 		case godot::Variant::VECTOR4I:
-			fill(static_cast<godot::Vector4i>(value), 4, true);
-			return ValueKind::VECTOR4;
+			fill(ValueKind::VECTOR4, static_cast<godot::Vector4i>(value), 4, true, Precision::EXACT);
+			break;
 		case godot::Variant::COLOR:
-			fill(static_cast<godot::Color>(value), 4, false);
-			return ValueKind::COLOUR;
+			fill(ValueKind::COLOUR, static_cast<godot::Color>(value), 4, false);
+			break;
 		case godot::Variant::QUATERNION:
-			fill(static_cast<godot::Quaternion>(value), 4, false);
-			return ValueKind::QUATERNION;
+			fill(ValueKind::QUATERNION, static_cast<godot::Quaternion>(value), 4, false);
+			break;
 		default:
-			return ValueKind::NONE;
+			break;
 	}
+	return reading;
 }
 
 /// What an agent can name in place of a value that is no number.
@@ -151,11 +159,14 @@ public:
 	}
 
 	Watch(std::vector<Source> sources, std::vector<WatchedValue> values, std::int64_t steps) :
-			sources_(std::move(sources)), record_(std::move(values), steps) {}
+			sources_(std::move(sources)), record_(std::make_shared<ValueRecord>(std::move(values), steps)) {}
 
-	const ValueRecord &record() const { return record_; }
+	const ValueRecord &record() const { return *record_; }
+	/// The record itself. Nothing changes it once it ended, so any thread may read it then.
+	std::shared_ptr<const ValueRecord> shared_record() const { return record_; }
+	void add_input(std::uint64_t what) { record_->add_input(what); }
 	/// What the record took, for each step. The engine's own call of the timer is not in it.
-	std::int64_t step_nsec() const { return record_.steps() == 0 ? 0 : nsec_ / record_.steps(); }
+	std::int64_t step_nsec() const { return record_->steps() == 0 ? 0 : nsec_ / record_->steps(); }
 	/// The new paths of the nodes that were renamed or moved, else empty texts.
 	std::vector<std::string> now_at() const {
 		std::vector<std::string> paths;
@@ -182,7 +193,7 @@ private:
 		}
 		watch_->counts_ = false;
 		watch_->read();
-		if (watch_->record_.is_full()) {
+		if (watch_->record_->is_full()) {
 			end();
 		}
 	}
@@ -205,38 +216,36 @@ private:
 		for (std::size_t index = 0; index < sources_.size(); ++index) {
 			if (const godot::Node *node = sources_[index].known()) {
 				bool is_there = false;
-				ValueParts parts{};
-				const ValueKind kind = take_apart(sources_[index].read(node, is_there), parts);
-				record_.look_between(index, is_there ? kind : ValueKind::NONE, parts);
+				const Reading now = take_apart(sources_[index].read(node, is_there));
+				record_->look_between(index, is_there ? now : Reading());
 			}
 		}
 	}
 
 	void read() {
 		const Clock::time_point began = Clock::now();
-		record_.begin_step(static_cast<std::int64_t>(godot::Engine::get_singleton()->get_physics_frames()));
+		record_->begin_step(static_cast<std::int64_t>(godot::Engine::get_singleton()->get_physics_frames()));
 		for (std::size_t index = 0; index < sources_.size(); ++index) {
 			Source &source = sources_[index];
 			const godot::Node *node = source.known();
 			if (node == nullptr) {
 				node = find_node(source.path);
 				if (node == nullptr) {
-					record_.set_missing(index, NoValue::NO_NODE);
+					record_->set_missing(index, NoValue::NO_NODE);
 					continue;
 				}
 				if (source.node.is_valid()) {
-					record_.set_replaced(index);
+					record_->set_replaced(index);
 				}
 				source.node = godot::ObjectID(node->get_instance_id());
 				source.found_at = path_text(*node);
 			}
 			bool is_there = false;
-			ValueParts parts{};
-			const ValueKind kind = take_apart(source.read(node, is_there), parts);
-			if (is_there && kind != ValueKind::NONE) {
-				record_.set(index, kind, parts);
+			const Reading now = take_apart(source.read(node, is_there));
+			if (is_there && now.kind != ValueKind::NONE) {
+				record_->set(index, now);
 			} else {
-				record_.set_missing(index, NoValue::OTHER_TYPE);
+				record_->set_missing(index, NoValue::OTHER_TYPE);
 			}
 		}
 		just_read_ = true;
@@ -250,7 +259,7 @@ private:
 	static std::unique_ptr<Watch> watch_;
 
 	std::vector<Source> sources_;
-	ValueRecord record_;
+	std::shared_ptr<ValueRecord> record_;
 	bool runs_ = true;
 	/// The game was not paused as this step began.
 	bool counts_ = false;
@@ -314,13 +323,12 @@ private:
 		source.node = godot::ObjectID(node->get_instance_id());
 		source.found_at = path_text(*node);
 		bool is_there = false;
-		ValueParts parts{};
 		const godot::Variant now = source.read(node, is_there);
 		if (!is_there) {
 			refusal_ = Answer::refusal(code::NOT_FOUND, value.path + " has no property " + value.property + ". Use `inspect` with `view` node to see what it has.");
 			return std::nullopt;
 		}
-		value.kind = take_apart(now, parts);
+		value.kind = take_apart(now).kind;
 		if (value.kind == ValueKind::NONE) {
 			refusal_ = Answer::refusal(code::BAD_VALUE, value.path + " " + value.property + " is of the type " +
 							utf8_of(godot::Variant::get_type_name(now.get_type())) + "." + part_advice(value.property, now.get_type()));
@@ -340,6 +348,10 @@ private:
 	Answer refusal_;
 };
 
+Answer no_record() {
+	return Answer::refusal(code::NOT_FOUND, "This game has no record. Begin one with `start`.");
+}
+
 /// Gives the figures of the record, or the lines of some steps. It waits for the end of a record that goes on, or for the
 /// last of the steps.
 class WatchReadWork : public Work {
@@ -355,7 +367,7 @@ public:
 	Progress step() override {
 		const Watch *watch = Watch::last();
 		if (watch == nullptr) {
-			refusal_ = Answer::refusal(code::NOT_FOUND, "This game has no record. Begin one with `start`.");
+			refusal_ = no_record();
 			return Progress::DONE;
 		}
 		if (!waits_until_.has_value()) {
@@ -416,6 +428,36 @@ private:
 	Answer refusal_;
 };
 
+/// Gives the numbers of the record as they are, for a comparison with another run.
+class WatchNumbersWork : public Work {
+public:
+	Progress step() override {
+		if (const Watch *watch = Watch::last(); watch == nullptr) {
+			refusal_ = no_record();
+		} else if (Watch::is_running()) {
+			refusal_ = Answer::refusal(code::BUSY, "The record is at step " + std::to_string(watch->record().steps()) + " of " +
+							std::to_string(watch->record().wanted_steps()) + ". Wait for its end with `read`, or use `stop`.");
+		} else {
+			record_ = watch->shared_record();
+			ticks_ = godot::Engine::get_singleton()->get_physics_ticks_per_second();
+		}
+		return Progress::DONE;
+	}
+	Answer answer() override {
+		if (record_ == nullptr) {
+			return std::move(refusal_);
+		}
+		Answer answer;
+		answer.block = packed_run(*record_, ticks_);
+		return answer;
+	}
+
+private:
+	std::shared_ptr<const ValueRecord> record_;
+	std::int64_t ticks_ = 0;
+	Answer refusal_;
+};
+
 std::unique_ptr<Work> start_work(const JsonObject &arguments, Answer &refusal) {
 	std::vector<WatchedValue> values;
 	for (const JsonObject &one : arguments.objects("values")) {
@@ -465,11 +507,18 @@ void add_watch_calls(std::vector<Call> &calls) {
 						 return std::make_unique<WatchReadWork>(WatchReadWork::Request{ false,
 								 std::clamp(arguments.number("wait_ms").value_or(0), std::int64_t{ 0 }, MOST_WAIT_MS), arguments.number("from"), arguments.number("to") });
 					 } });
+	calls.push_back({ "watch_numbers", nullptr, [](const JsonObject &, Answer &) -> std::unique_ptr<Work> { return std::make_unique<WatchNumbersWork>(); } });
 	calls.push_back({ "watch_stop", nullptr, [](const JsonObject &, Answer &) -> std::unique_ptr<Work> {
 						 WatchReadWork::Request request;
 						 request.stops = true;
 						 return std::make_unique<WatchReadWork>(request);
 					 } });
+}
+
+void note_input(std::uint64_t what) {
+	if (Watch::is_running()) {
+		Watch::last()->add_input(what);
+	}
 }
 
 void clear_watch() {

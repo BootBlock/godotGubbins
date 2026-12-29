@@ -95,5 +95,7 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"move":[1]}]})").empty());
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"wait":601}]})").empty());
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"tap":"jump"}]})").empty());
+	CHECK(fault(true, "watch", R"({"action":"compare","game":"a-1","with":"b-2","tolerance":0})").empty());
+	CHECK_FALSE(fault(true, "watch", R"({"action":"compare","with":"b-2","tolerance":-1})").empty());
 	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
 }

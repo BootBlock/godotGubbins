@@ -9,10 +9,12 @@
 
 #include "core/machine_names.h"
 #include "modules/remote/logic/path_text.h"
+#include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/logic/script_hash.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/guides.h"
 #include "pitwall/log_file.h"
+#include "pitwall/run_comparison.h"
 
 namespace gubbins::pitwall {
 
@@ -46,6 +48,8 @@ constexpr std::int64_t DEFAULT_SIDE = 1'024;
 /// How long `watch` waits for the end of a record, in seconds. The answer of the game may come a little after that.
 constexpr std::int64_t DEFAULT_WATCH_S = 50;
 constexpr std::int64_t WATCH_MARGIN_MS = 5'000;
+/// How far apart two numbers with a fraction may be in `compare` where the call does not say.
+constexpr double DEFAULT_TOLERANCE = 0.001;
 /// The scripts, and the loops of each, that `status` names where something waits for the next frame.
 constexpr std::size_t MOST_LOOP_LINES = 20;
 constexpr std::size_t MOST_LOOPS_A_LINE = 8;
@@ -741,6 +745,9 @@ ToolAnswer Tools::watch(const JsonObject &arguments, const Interest &interest) {
 		return pages_.next(*cursor, most_characters);
 	}
 	const std::string action(arguments.text("action").value_or("read"));
+	if (action == "compare") {
+		return compare(arguments, interest);
+	}
 	const std::int64_t wait_ms = action == "stop" ? 0 : arguments.number("wait_s").value_or(DEFAULT_WATCH_S) * 1'000;
 	ToolAnswer problem;
 	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
@@ -772,6 +779,44 @@ ToolAnswer Tools::watch(const JsonObject &arguments, const Interest &interest) {
 	}
 	reply.head += redacted_note(done.redacted);
 	return pages_.first(std::move(reply), most_characters);
+}
+
+ToolAnswer Tools::compare(const JsonObject &arguments, const Interest &interest) {
+	const std::string_view with = arguments.text("with").value_or("");
+	if (with.empty()) {
+		return refusal(remote::code::BAD_VALUE, "`compare` needs the id of one game in `game` and of the other one in `with`.");
+	}
+	std::vector<NamedRun> runs;
+	std::vector<Session> sessions;
+	for (const std::string_view id : { arguments.text("game").value_or(""), with }) {
+		ToolAnswer problem;
+		const std::optional<Reached> game = reach(id, problem);
+		if (!game.has_value()) {
+			return problem;
+		}
+		if (!sessions.empty() && sessions.front().id == game->session.id) {
+			return refusal(remote::code::BAD_VALUE, "`game` and `with` are the same game. A game keeps only its last record, so a comparison needs two games.");
+		}
+		const GameReply numbers = game->link->ask("watch_numbers", "{}", GameLink::ANSWER_MS, &interest);
+		if (!numbers.is_good()) {
+			return refusal(numbers.code, game->session.id + ": " + numbers.text);
+		}
+		std::optional<remote::RecordedRun> run = remote::unpacked_run(numbers.block);
+		if (!run.has_value()) {
+			return refusal(remote::code::BAD_VALUE, game->session.id + " gave a record that this server cannot read. The addon of the game may have another version.");
+		}
+		runs.push_back({ game->session.id, std::move(*run) });
+		sessions.push_back(game->session);
+	}
+	const double tolerance = arguments.real("tolerance").value_or(DEFAULT_TOLERANCE);
+	const RunComparison found = compare_runs(runs[0], runs[1], tolerance);
+	const logic::Redactor redactor = redactor_for(sessions.front());
+	if (!found.problem.empty()) {
+		return refusal(remote::code::BAD_VALUE, redactor.redact(found.problem).text);
+	}
+	logic::Redaction body = redactor.redact(comparison_body(found, runs[0], runs[1]));
+	Reply reply{ comparison_head(found, runs[0], runs[1], tolerance) + redacted_note(static_cast<std::int64_t>(body.total())), std::move(body.text) };
+	return pages_.first(std::move(reply), static_cast<std::size_t>(arguments.number("max_chars").value_or(Pages::DEFAULT_CHARACTERS)));
 }
 
 ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {

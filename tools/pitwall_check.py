@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the pitwall program from outside: an agent's client starts it, and it starts, reads, pauses and stops real, headless
-games (project/tests/remote/pitwall_game.tscn, and watch_game.tscn for the records of values).
+games (project/tests/remote/pitwall_game.tscn, watch_game.tscn for the records of values, and compare_game.tscn
+for two runs).
 
 The regressions it catches: a game that is not found after its start, or whose error, stack or arguments do not arrive; a
 step that lets another number of physics frames pass; a game that hangs and makes `status` or `logs` wait, or that cannot
@@ -45,6 +46,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
+COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
 SILENT_SCENE = "res://tests/remote/silent_game.tscn"
 # Longer than the engine's count of its frames takes, also where one frame takes 1.4 s.
@@ -512,6 +514,78 @@ def check_watch_of_two(checks: Checks, client: Client, options: argparse.Namespa
         checks.expect(good and waited.split("\n", 1)[-1] == text.split("\n", 1)[-1], "and the first client gets the same figures", waited)
 
 
+def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    """Runs of the same small game, whose corrected limit first shows in step 33, and whose noise begins in step 20."""
+    values = [watched(name, "CompareGame") for name in ("gear", "speed", "way", "tick")]
+
+    def run(*arguments: str, more: tuple[str, ...] = (), steps: int = 60, record: bool = True) -> str:
+        good, text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, args=list(arguments))
+        if not good:
+            raise SystemExit("The game to compare did not start:\n" + text)
+        game = text.split(":", 1)[0]
+        if record:
+            client.call("watch", action="start", game=game, values=[*values, *(watched(name, "CompareGame") for name in more)], steps=steps)
+            client.call("session", action="step", game=game, frames=steps)
+        return game
+
+    def compare(one: str, other: str, **more: object) -> tuple[bool, str]:
+        good, text = client.call("watch", action="compare", game=one, **{"with": other}, **more)
+        return good, text.replace(one, "ONE").replace(other, "OTHER")
+
+    def end(*games: str) -> None:
+        for game in games:
+            client.call("session", action="stop", game=game)
+
+    old, again, new = run(), run(), run("--corrected")
+    good, text = compare(old, again)
+    checks.expect(good and text.startswith("ONE and OTHER: exactly the same in all 60 steps that both have."), "two runs of the unchanged game are the same", text)
+    good, text = compare(old, new)
+    print("compare:", text)
+    checks.expect(good and text.splitlines()[0].startswith("ONE and OTHER: the first difference is at step 33, in 2 of 4 values, with the tolerance of 0.001."), "a corrected value shows in the step in which it works", text)
+    checks.expect("unless two runs of the unchanged game are the same up to this step" in text, "and the answer asks for two equal runs", text)
+    checks.expect(text.splitlines()[1:] == ["Differ first, all in the same step (step: ONE | OTHER):",
+                                            "  CompareGame speed", "    32: 4 | 4", "    33: 4 | 4.125  (differs by 0.125)",
+                                            "  CompareGame way", "    32: 66 | 66", "    33: 70 | 70.125  (differs by 0.125)",
+                                            "Differ later:", "  CompareGame gear", "    39: 4 | 4", "    40: 4 | 5",
+                                            "The same in these steps:", "  CompareGame tick: exactly"], "with each value and the step before", text)
+    good, text = compare(old, new, tolerance=1000)
+    checks.expect(good and "is at step 40, in 1 of 4 values" in text and "CompareGame speed: not exactly, the largest difference is 2 (step 48)" in text,
+                  "a tolerance is for numbers with a fraction, and tells how near they are", text)
+    good, text = compare(old, old)
+    checks.expect(not good and text.startswith("bad_value") and "the same game" in text, "a game is not compared with itself", text)
+    good, text = client.call("watch", action="compare", game=old)
+    checks.expect(not good and "needs the id" in text, "and not with nothing", text)
+    good, text = compare(old, "nobody-0000")
+    checks.expect(not good and text.startswith("no_game"), "or with a game that is not there", text)
+    end(again, new)
+
+    short, other, noisy, noisy_again = run(steps=20), run(more=("noise",)), run("--noise", more=("noise",)), run("--noise", more=("noise",))
+    good, text = compare(old, short)
+    checks.expect(good and "exactly the same in all 20 steps that both have. ONE has 60 steps and OTHER has 20" in text, "a shorter record is compared as far as it goes", text)
+    good, text = compare(old, other)
+    checks.expect(not good and "have other values" in text, "records of other values are refused", text)
+    good, text = compare(noisy, noisy_again)
+    checks.expect(good and "is at step 20, in 1 of 5 values" in text, "two runs with random numbers differ from the step in which they begin", text)
+    end(short, other, noisy, noisy_again)
+
+    pressed, silent = run("--no-pause", record=False), run("--120", record=False)
+    good, text = compare(old, pressed)
+    checks.expect(not good and "OTHER: This game has no record" in text, "a game without a record is named", text)
+    for game in (pressed, silent):
+        client.call("session", action="pause", game=game)
+        client.call("watch", action="start", game=game, values=values, steps=60)
+    good, text = compare(old, pressed)
+    checks.expect(not good and text.startswith("busy") and "at step 0 of 60" in text, "and so is one whose record goes on", text)
+    client.call("input", game=pressed, do=[{"wait": 9}, {"key": "Space", "steps": 5}])
+    client.call("session", action="step", game=pressed, frames=60)
+    client.call("session", action="step", game=silent, frames=60)
+    good, text = compare(old, pressed)
+    checks.expect(good and "From step 10, the runs got other inputs" in text and "the runs did not begin equal" in text, "other inputs and another beginning are told", text)
+    good, text = compare(old, silent)
+    checks.expect(not good and "120" in text and "not of the same time" in text, "other physics steps a second are refused", text)
+    end(old, pressed, silent)
+
+
 def check_alert(checks: Checks, options: argparse.Namespace) -> None:
     """`OS.alert` holds the main thread. Its window opens on a desktop that nobody sees, so the part runs there as a whole."""
     import hidden_desktop
@@ -947,7 +1021,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
 OWN_CLIENTS = {"alert": check_alert, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")

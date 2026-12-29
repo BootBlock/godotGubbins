@@ -41,6 +41,8 @@ BLOCK = re.compile(r"^```console([^\n]*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 CALL = re.compile(r"^> (\w+) (\{.*\})$")
 GAME = re.compile(r"\b(harbour)-[0-9a-f]{4}\b")
 SHOWN_GAME = "harbour-4f2a"
+# The names of the games that run at the same time in one block, in the order of their start.
+SHOWN_GAMES = (SHOWN_GAME, "harbour-9c1e")
 CURSOR = re.compile(r"next=(\w+-\d+)")
 # What differs between two runs of the same call.
 # A game says how many frames came only after its first second.
@@ -94,20 +96,30 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
             calls.append([line])
         else:
             calls[-1].append(line)
-    game, cursor, written = "", "", []
+    cursor, written = "", []
+    # The real name of each, which stays known after its end, and those that still run.
+    games: dict[str, str] = {}
+    running: list[str] = []
     for line, *shown_lines in calls:
         tool, arguments = CALL.match(line).groups()
-        arguments = json.loads(arguments.replace(SHOWN_GAME, game or SHOWN_GAME).replace("<next>", cursor))
+        for shown_game, game in games.items():
+            arguments = arguments.replace(shown_game, game)
+        arguments = json.loads(arguments.replace("<next>", cursor))
         content = client.answer(client.begin(tool, **arguments)).get("result", {}).get("content", [])
         given = "\n".join(part.get("text") or f"[a picture, {part.get('mimeType')}]" for part in content)
-        if arguments.get("action") == "start":
-            game = given.split(":", 1)[0]
+        if tool == "session" and arguments.get("action") == "stop":
+            running = [one for one in running if arguments.get("game", games[one]) != games[one]]
+        elif tool == "session" and arguments.get("action") == "start":
+            running.append(next(one for one in SHOWN_GAMES if one not in running))
+            games[running[-1]] = given.split(":", 1)[0]
+        for shown_game, game in games.items():
+            given = given.replace(game, shown_game)
         cursor = (CURSOR.search(given) or [None, ""])[1]
         shown = "\n".join(shown_lines)
         good = fits(shown, given)
         if not write:
             checks.expect(good, f"{topic}: {line} answers as the guide shows", given)
-        written += [line, shown if good else GAME.sub(SHOWN_GAME, given)]
+        written += [line, shown if good else GAME.sub(lambda name: name[0] if name[0] in games else SHOWN_GAME, given)]
     return "\n".join(written) + "\n"
 
 

@@ -32,6 +32,7 @@ Pass a game's id as `game` only when several games are running, or to read the l
 | What went wrong? Why does it hang? Why did it end? | `logs` | [logs](guides/logs.md) |
 | Is the node there? What is its value now? How does it change? | `inspect`, `session` | [inspect](guides/inspect.md) |
 | Is a value wrong for a moment? How does it move? | `watch` | [watch](guides/watch.md) |
+| In which step do two runs of a game begin to differ? | `watch` | [watch](guides/watch.md) |
 | What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
 | What does it look like? | `inspect` | [picture](guides/picture.md) |
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
