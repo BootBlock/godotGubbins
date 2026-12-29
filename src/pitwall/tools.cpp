@@ -57,6 +57,8 @@ constexpr std::size_t MOST_LOOP_LINES = 20;
 constexpr std::size_t MOST_LOOPS_A_LINE = 8;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
+/// The log that the answer to an input has with it, about this long.
+constexpr std::int64_t MOST_NEW_LOG_BYTES = 1'000;
 
 /// A random name, by which a game tells this program from another client.
 std::string client_name() {
@@ -354,7 +356,7 @@ std::string Tools::head_of(const Session &session, const GameReply &state) const
 		head += by == "agent" ? " by an agent" : " by the game itself";
 	}
 	if (const auto frame = state.fields().number("frame")) {
-		head += ", frame " + std::to_string(*frame);
+		head += ", process frame " + std::to_string(*frame);
 	}
 	if (name == CRASHED) {
 		head += ", and the engine still writes its report";
@@ -903,6 +905,27 @@ ToolAnswer Tools::compare(const JsonObject &arguments, const Interest &interest)
 	return pages_.first(std::move(reply), static_cast<std::size_t>(arguments.number("max_chars").value_or(Pages::DEFAULT_CHARACTERS)));
 }
 
+namespace {
+
+/// The first entries that came into the game's log after the number `after`, for the end of an answer.
+std::string new_logs(GameLink &link, std::int64_t after, std::int64_t &redacted) {
+	const GameReply part = link.ask("logs", "{\"after\":" + std::to_string(after) + R"(,"kinds":["error","warning","output"],"most_bytes":)" + std::to_string(MOST_NEW_LOG_BYTES) + "}");
+	if (!part.is_good()) {
+		return {};
+	}
+	std::string text;
+	std::size_t count = 0;
+	add_entries(part.text, "", text, count);
+	if (count == 0) {
+		return "\nNothing new in the log.";
+	}
+	redacted += part.redacted;
+	const std::int64_t next = part.fields().number("next").value_or(after);
+	return "\nNew in the log:\n" + text + (part.fields().flag("has_more").value_or(false) ? "\nThere is more: `logs` with `after` " + std::to_string(next) + " and the `kinds` that you need." : "");
+}
+
+} // namespace
+
 ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
 	const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(INPUT_MS);
 	ToolAnswer problem;
@@ -910,6 +933,7 @@ ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
 	if (!game.has_value() || !may_hold(game->session, problem)) {
 		return problem;
 	}
+	const std::int64_t last_log = game->link->ask("status").fields().number("last_log").value_or(0);
 	remote::JsonDraft draft;
 	arguments.copy("do", draft, remote::start_object(draft));
 	// Without the interest: only a call that knows that the input began can end it.
@@ -971,9 +995,12 @@ ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
 	}
 	const std::int64_t inputs = number("inputs");
 	const std::int64_t steps = number("steps");
-	Reply reply{ head_of(game->session, state) + " " + (inputs == 0 ? "No input" : std::to_string(number("sent")) + " of " + count_text(inputs, "input", "inputs") + " sent") + ", in " + count_text(steps, "physics step", "physics steps"), {} };
-	reply.head += (steps == 0 ? std::string() : steps == 1 ? ", physics frame " + std::to_string(number("first_frame")) : ", physics frames " + std::to_string(number("first_frame")) + " to " + std::to_string(number("last_frame"))) + "." + why + redacted_note(seen.redacted);
+	Reply reply{ head_of(game->session, state) + " " + (inputs == 0 ? "No input" : std::to_string(number("sent")) + " of " + count_text(inputs, "input", "inputs") + " sent") + (number("waits") == 0 ? "" : " and " + count_text(number("waits"), "wait", "waits")) + ", in " + count_text(steps, "physics step", "physics steps"), {} };
+	reply.head += (steps == 0 ? std::string() : steps == 1 ? ", physics frame " + std::to_string(number("first_frame")) : ", physics frames " + std::to_string(number("first_frame")) + " to " + std::to_string(number("last_frame"))) + "." + why;
 	reply.body = seen.block.empty() ? std::string() : seen.block.substr(1);
+	std::int64_t redacted = seen.redacted;
+	reply.body += new_logs(*game->link, last_log, redacted);
+	reply.head += redacted_note(redacted);
 	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
 }
 

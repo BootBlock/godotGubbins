@@ -43,6 +43,7 @@ const GROUPS := [
 	"res://tests/check_findings_view.gd",
 	"res://tests/check_broken.gd",
 	"res://tests/check_capture.gd",
+	"res://tests/check_warn.gd",
 	"res://tests/check_counters.gd",
 	"res://tests/check_gpu_passes.gd",
 	"res://tests/check_benchmark.gd",

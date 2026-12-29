@@ -46,8 +46,22 @@ private:
 	std::size_t touched_count_ = 0;
 };
 
+/// The frames that ran a name.
+struct RanFrames {
+	std::int64_t frames = 0;
+
+	RanFrames &operator+=(const RanFrames &other) {
+		frames += other.frames;
+		return *this;
+	}
+	RanFrames &operator-=(const RanFrames &other) {
+		frames -= other.frames;
+		return *this;
+	}
+};
+
 /// The rolling window of each watched name's time and calls a frame, over the last `frames` frames recorded: what a
-/// scope figure reads (`scope.<name>`, `scope.<name>.own`, `scope.<name>.calls`). A name is watched while a reader
+/// scope figure reads (`scope.<name>`, `.own`, `.calls`, `.active` and `.worst` after it). A name is watched while a reader
 /// holds a figure of it: its window is made for the first watch and let go with the last (`unwatch`), so a recording pays only for the names read
 /// now. Each recorded frame adds every watched name's totals, a name the frame did not have as 0. A name whose notes a
 /// reader holds (`scope.<name>.unseen`, `.unchanged`, `.elements`, `.scaling`) is watched with its notes too: their
@@ -82,6 +96,10 @@ public:
 	/// watched, or with no frame recorded yet.
 	double mean_ms(ScopeId id) const;
 	double mean_calls(ScopeId id) const;
+	/// The mean time of the frames that ran `id`, in milliseconds, over its window: NAN as `mean_ms` is, and where none did.
+	double active_ms(ScopeId id) const;
+	/// The longest time of `id` in one frame of its window, in milliseconds: NAN as `mean_ms` is.
+	double worst_ms(ScopeId id) const;
 	/// The mean own time a frame of `id` on the main thread, in milliseconds, over its window: NAN as `mean_ms` is, and
 	/// for a name whose every call in the window ran on another thread.
 	double mean_own_ms(ScopeId id) const;
@@ -104,11 +122,12 @@ private:
 	};
 
 	struct Window {
-		explicit Window(std::size_t frames) : ms(frames), calls(frames), own(frames) {}
+		explicit Window(std::size_t frames) : ms(frames), calls(frames), own(frames), ran(frames) {}
 		logic::ProbeCount readers;
 		logic::RollingStats ms;
 		logic::RollingStats calls;
 		SumWindow<OwnTime> own;
+		SumWindow<RanFrames> ran;
 		/// Made while a reader holds the notes.
 		std::unique_ptr<Notes> notes;
 	};

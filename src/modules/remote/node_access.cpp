@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 #include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
 
 #include "core/running_tree.h"
 #include "core/text.h"
@@ -17,6 +19,8 @@ namespace {
 
 /// The most children that a text names.
 constexpr std::int32_t MOST_NAMED = 20;
+/// The most places that a text gives for a name that is not at its path.
+constexpr std::int64_t MOST_DEEPER = 3;
 
 } // namespace
 
@@ -34,6 +38,25 @@ godot::Node *find_node(const godot::NodePath &path) {
 	godot::Node *node = scene == nullptr ? nullptr : scene->get_node_or_null(path);
 	return node == nullptr ? root->get_node_or_null(path) : node;
 }
+
+namespace {
+
+/// Where nodes with the last name of `path` are, anywhere under `above`, or empty.
+std::string deeper_text(const godot::Node &above, const std::string &path) {
+	const std::string name = path.substr(path.rfind('/') + 1);
+	// The search takes these two as a pattern, and no node has them in its name on purpose.
+	if (name.empty() || name.find_first_of("*?") != std::string::npos) {
+		return {};
+	}
+	const godot::TypedArray<godot::Node> found = above.find_children(string_of(name), "", true, false);
+	std::string text;
+	for (std::int64_t index = 0; index < std::min(found.size(), MOST_DEEPER); ++index) {
+		text += (index == 0 ? " " + name + " is at " : ", ") + path_text(*godot::Object::cast_to<godot::Node>(found[index]));
+	}
+	return text.empty() ? text : text + (found.size() > MOST_DEEPER ? " and others." : ".");
+}
+
+} // namespace
 
 godot::Node *node_at(const std::string &path, Answer &refusal) {
 	const godot::SceneTree *tree = running_tree();
@@ -63,9 +86,10 @@ godot::Node *node_at(const std::string &path, Answer &refusal) {
 	for (std::int32_t index = 0; index < std::min(count, MOST_NAMED); ++index) {
 		children += (index == 0 ? "" : ", ") + utf8_of(nearest->get_child(index)->get_name());
 	}
+	const std::string deeper = deeper_text(*nearest, path);
 	refusal = Answer::refusal(code::NOT_FOUND,
 			"No node is at " + path + ". The nearest is " + path_text(*nearest) +
-					(count == 0 ? ", which has no children." : ", with the children " + children + (count > MOST_NAMED ? " and others." : ".")));
+					(count == 0 ? ", which has no children." : ", with the children " + children + (count > MOST_NAMED ? " and others." : ".")) + deeper);
 	return nullptr;
 }
 

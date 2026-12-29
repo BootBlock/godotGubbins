@@ -42,6 +42,10 @@ UnderMouse under_finger(const godot::Window &root, const godot::Vector2 &point);
 /// What of `target` is at `point` of the view: itself, a control in it, or null. `under` is what is there for the whole window, and `is_looked_up` says that it is from `under_finger`.
 const godot::Control *part_under(const godot::Node &target, const godot::Window &root, const godot::Vector2 &point, const UnderMouse &under, bool is_looked_up);
 
+/// Which other control lies over a part of `target`, for the end of a sentence, or empty. A click goes to the middle alone, and a player
+/// may try any part of it.
+std::string covered_text(const godot::Control &target);
+
 /// The open window that is one of the system and keeps all input from `root`, or null.
 const godot::Window *exclusive_window(const godot::Window &root);
 

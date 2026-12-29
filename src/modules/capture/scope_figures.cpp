@@ -32,7 +32,7 @@ struct Measure {
 };
 
 /// Every figure a scope has; the first, its time, is the one with no suffix.
-constexpr std::array<Measure, 7> MEASURES{ {
+constexpr std::array<Measure, 9> MEASURES{ {
 		{ "", logic::ValueUnit::MILLISECONDS, 2, nullptr,
 				"The time a frame spent in the cost scope {name}, every thread together: the mean of the last 1,200 "
 				"frames recorded.",
@@ -44,6 +44,14 @@ constexpr std::array<Measure, 7> MEASURES{ {
 		{ ".calls", logic::ValueUnit::NONE, 1, "{name} calls",
 				"The calls of the cost scope {name} a frame: the mean of the last 1,200 frames recorded.", false,
 				&ScopeWindows::mean_calls },
+		{ ".active", logic::ValueUnit::MILLISECONDS, 2, "{name} active",
+				"The time of the cost scope {name} in a frame that ran it, every thread together: the mean of those among the "
+				"last 1,200 frames recorded. Use it for work that does not run in every frame, such as physics.",
+				false, &ScopeWindows::active_ms },
+		{ ".worst", logic::ValueUnit::MILLISECONDS, 2, "{name} worst",
+				"The longest time of the cost scope {name} in one frame, every thread together, of the last 1,200 frames "
+				"recorded.",
+				false, &ScopeWindows::worst_ms },
 		{ ".unseen", logic::ValueUnit::PERCENT, 1, "{name} unseen",
 				"The share of the calls of the cost scope {name} made for an object out of sight, over the last 1,200 "
 				"frames recorded: one freed, out of the tree, hidden or out of its view.",

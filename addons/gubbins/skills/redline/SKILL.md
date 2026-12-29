@@ -12,9 +12,9 @@ Is there a folder `addons/gubbins` in the project? If not, the addon is not inst
 
 ## Start here
 
-1. Find what is wrong: run the script of [findings](guides/findings.md) on the slow scene. It prints each problem, its cost, and
-   what to check first.
-2. If no finding names the code, put cost scopes around the suspects and record the scene: [record](guides/record.md).
+1. Find what is wrong. A low frame rate all the time: [findings](guides/findings.md) prints each problem, its cost, and what to
+   check first. A stutter now and then: [record](guides/record.md) names the longest frames.
+2. If nothing names the code, put cost scopes around the suspects and record the scene again.
 3. Save a baseline before you change anything: [prove](guides/prove.md).
 4. Make one change. Start with less work, then a better script, and only then C++, threads or a shader.
 5. Compare with the baseline. Report the numbers before and after, also when nothing changed.
@@ -24,11 +24,11 @@ Is there a folder `addons/gubbins` in the project? If not, the addon is not inst
 | Question | Guide |
 |---|---|
 | What limits the frame rate? Which problems does this scene have? What do I do about a finding? | [findings](guides/findings.md) |
-| How long does my code take? Which frame hitched, and why? | [record](guides/record.md) |
+| How long does my code take? Why does it stutter now and then? | [record](guides/record.md) |
 | Is it faster now? Does it stay under a limit in CI? | [prove](guides/prove.md) |
 | Which pass is slow on the GPU? | [gpu](guides/gpu.md) |
 | How does the user see the figures in the game? | [show](guides/show.md) |
-| How do I change a limit, switch a rule off, or write a rule? | [rules](guides/rules.md) |
+| How does the running game warn me when my code takes too long? How do I change a limit, or switch a rule off? | [rules](guides/rules.md) |
 
 A question that no guide answers: the [list of pages](https://github.com/BootBlock/godotGubbins/blob/main/README.md#what-it-does) has one
 for each task. A long page begins with a list of its sections. Read that one section.
@@ -38,10 +38,10 @@ To press keys, read errors or look at nodes while the game runs, use the skill `
 ## Rules
 
 - **`--headless` has no GPU.** It measures scripts, nodes, physics and memory. For drawing, run with a window that
-  draws. Ask the user before one opens on their screen, or use a hidden desktop: see [gpu](guides/gpu.md).
+  draws. A script that waits for `RenderingServer.frame_pre_draw` waits for ever there. Ask the user before one opens on their screen, or use a hidden desktop: see [gpu](guides/gpu.md).
 - **A figure that is not known is not 0.** The addon says "not measured" or gives the reason. Say the same in your report.
 - **Do not claim a gain that you did not measure.** One run proves nothing: a benchmark does several and gives an interval.
-- **Remove what you added for the measurement,** such as a script of these guides. Cost scopes may stay: while nothing records,
+- **Remove what you added for the measurement,** such as a benchmark or a script of yours. Cost scopes may stay: while nothing records,
   each costs one branch and the engine's call.
 
 ## Tell us

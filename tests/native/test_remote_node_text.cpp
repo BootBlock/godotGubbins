@@ -94,6 +94,17 @@ TEST_CASE("a string of the game passes the redactor before it is cut and escaped
 	CHECK(finished(accents).starts_with("a = \"" + accents.substr(0, 2 * SHOWN_CHARACTERS) + "\"..."));
 }
 
+TEST_CASE("the hint of an enum names its values, and one without a number follows the one before it") {
+	CHECK(enum_name("Stop,Pass,Ignore", 0) == "Stop");
+	CHECK(enum_name("Stop,Pass,Ignore", 2) == "Ignore");
+	CHECK(enum_name("Low:1,High:5,Highest", 5) == "High");
+	CHECK(enum_name("Low:1,High:5,Highest", 6) == "Highest");
+	CHECK(enum_name("Off:-1,On", 0) == "On");
+	CHECK_FALSE(enum_name("Low:1,High:5", 0).has_value());
+	CHECK_FALSE(enum_name("", 0).has_value());
+	CHECK_FALSE(enum_name("Broken:x,On", 1).has_value());
+}
+
 TEST_CASE("each node has its line, further in than its parent's") {
 	NodeLines lines;
 	CHECK(lines.entries().ends.empty());

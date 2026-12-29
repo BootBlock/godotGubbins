@@ -15,53 +15,11 @@ thread. For C++, include `addons/gubbins/include/gubbins_scope.hpp`. In C#, call
 
 ## Record a scene
 
-This script records each frame of a scene, and prints where the time went:
-
-```gdscript res://record_scene.gd
-extends SceneTree
-
-
-func _initialize() -> void:
-	_run.call_deferred()
-
-
-func _run() -> void:
-	var arguments := OS.get_cmdline_user_args()
-	change_scene_to_file(arguments[0])
-	await create_timer(1.0).timeout
-	var capture := GubbinsCapture.new()
-	capture.start()
-	await create_timer(float(arguments[1])).timeout
-	capture.stop()
-	var writer := GubbinsCaptureWriter.new()
-	writer.write(capture)
-	var written: Array = await writer.written
-	print("files: ", written[0])
-	print("folder: ", ProjectSettings.globalize_path("user://gubbins/captures"))
-	print("frames: ", capture.get_frame_count())
-	for file: String in written[0]:
-		if file.ends_with(".json") and not file.ends_with(".trace.json"):
-			_print_times(JSON.parse_string(FileAccess.get_file_as_string("user://gubbins/captures/" + file)), capture)
-	quit()
-
-
-func _print_times(recorded: Dictionary, capture: GubbinsCapture) -> void:
-	for part: String in ["frame", "work", "physics", "process", "draw"]:
-		var times: Array = recorded["frames"].map(func(frame: Dictionary) -> float: return frame[part + "_ms"])
-		print("%s: mean %.2f ms, worst %.2f ms" % [part, _sum(times) / times.size(), times.max()])
-	for scope: String in recorded["scopes"]:
-		var times: Array = recorded["frames"].map(
-				func(frame: Dictionary) -> float: return frame["scopes"].get(scope, {"ms": 0.0})["ms"])
-		print("scope %s: mean %.2f ms, worst %.2f ms, %.1f calls a frame" % [scope, _sum(times) / times.size(), times.max(),
-				capture.get_scope_calls(scope) / float(times.size())])
-
-
-func _sum(times: Array) -> float:
-	return times.reduce(func(sum: float, time: float) -> float: return sum + time, 0.0)
-```
+This plays a scene, records each frame, and prints where the time went. Give it the scene and the seconds. It waits 1 s before it
+records, or as long as a third number says:
 
 ```console
-$ godot --headless --path . --script res://record_scene.gd -- res://advisor/do_less_work/do_less_work.tscn 2
+$ godot --headless --path . --script res://addons/gubbins/tools/record_scene.gd -- res://advisor/do_less_work/do_less_work.tscn 2
 files: ["capture-20261229-155836.csv", "capture-20261229-155836.json", "capture-20261229-155836.trace.json"]
 folder: <user folder>/gubbins/captures
 frames: 288
@@ -73,16 +31,20 @@ draw: mean 0.00 ms, worst 0.00 ms
 scope props.turn: mean 0.26 ms, worst 0.50 ms, 400.0 calls a frame
 ```
 
-The means are over all frames of the recording. A capture stops by itself after 3,600 frames, which can be less than half a minute:
-raise `capture.max_frames` for a longer one. The time of a scope has the scopes inside it too.
+The first mean of a scope is over all frames, and the last one over the frames that ran it. The time of a scope has the scopes inside
+it too. The three longest frames are those with the most work, or with the most time over the usual frame. If they come at equal
+distances, look for a timer.
 
-- **`.csv`** has one line for each frame. Look here for a slow frame, and what was slow in it.
+One long frame can come from another program on the computer. Record twice: what the game does comes again in the same scope.
+
+
+- **`.csv`** has one line for each frame.
 - **`.json`** has the frames, the counters and each run of each scope.
 - **`.trace.json`** opens in [Perfetto](https://ui.perfetto.dev/), for the user to look at.
 
 Read a file with a script of yours. It is long, so do not print it whole.
 
-## Catch a hitch
+## Catch a hitch while somebody plays
 
 A hitch is one frame that takes much longer than the others. The hitch recorder keeps the frames around it, and says what took the
 time. It runs while Redline's panel or overlay is open:

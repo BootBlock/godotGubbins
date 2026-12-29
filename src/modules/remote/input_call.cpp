@@ -460,7 +460,7 @@ Answer read_report(const JsonObject &arguments) {
 	});
 	const auto inputs = std::count_if(report->lines.begin(), report->lines.end(), [](const Report::Line &line) { return !line.is_wait; });
 	Answer answer;
-	answer.fields = { { "is_over", report->is_over }, { "inputs", static_cast<std::int64_t>(inputs) }, { "sent", static_cast<std::int64_t>(sent) }, { "steps", report->steps }, { "first_frame", report->first_frame },
+	answer.fields = { { "is_over", report->is_over }, { "inputs", static_cast<std::int64_t>(inputs) }, { "sent", static_cast<std::int64_t>(sent) }, { "waits", static_cast<std::int64_t>(report->lines.size()) - static_cast<std::int64_t>(inputs) }, { "steps", report->steps }, { "first_frame", report->first_frame },
 		{ "last_frame", report->last_frame } };
 	for (const Report::Line &line : report->lines) {
 		answer.long_text.add(line_text(line, report->is_over, report->has_window));

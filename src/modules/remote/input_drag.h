@@ -29,6 +29,8 @@ private:
 	Aim end_;
 	/// What the answer to the press said.
 	std::string note_;
+	/// What lay over a part of the end before the drag. During it, the picture of what is dragged would count too.
+	std::string end_covered_;
 };
 
 } // namespace gubbins::remote

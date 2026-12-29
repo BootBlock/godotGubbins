@@ -1,6 +1,8 @@
 #include "modules/remote/logic/node_text.h"
 
 #include <algorithm>
+#include <charconv>
+#include <system_error>
 #include <utility>
 
 namespace gubbins::remote {
@@ -106,6 +108,27 @@ bool fits_pattern(std::string_view name, std::string_view pattern) {
 		}
 	}
 	return pattern.find_first_not_of('*', in_pattern) == std::string_view::npos;
+}
+
+std::optional<std::string_view> enum_name(std::string_view hint, std::int64_t value) {
+	std::int64_t number = 0;
+	while (!hint.empty()) {
+		const std::size_t end = std::min(hint.find(','), hint.size());
+		std::string_view name = hint.substr(0, end);
+		hint.remove_prefix(std::min(end + 1, hint.size()));
+		if (const std::size_t colon = name.rfind(':'); colon != std::string_view::npos) {
+			const std::string_view digits = name.substr(colon + 1);
+			if (std::from_chars(digits.data(), digits.data() + digits.size(), number).ec != std::errc()) {
+				return std::nullopt;
+			}
+			name = name.substr(0, colon);
+		}
+		if (number == value && !name.empty()) {
+			return name;
+		}
+		++number; // One without a number follows the one before it.
+	}
+	return std::nullopt;
 }
 
 std::string marked_string(std::string_view text, bool is_cut) {

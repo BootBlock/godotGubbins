@@ -231,7 +231,7 @@ TEST_CASE("status describes each game of the project on a line") {
 	REQUIRE(end_session(one.folder, ended, now_s() - 5));
 	const std::string text = run(tools, "session", R"({"action":"status"})").text;
 	CHECK(text.starts_with("2 running games with a Pitwall link in Harbour.\n"));
-	CHECK(has(text, "main-0001: running, frame 812. Scene res://main.tscn (Main). 1 error, 0 warnings. Started "));
+	CHECK(has(text, "main-0001: running, process frame 812. Scene res://main.tscn (Main). 1 error, 0 warnings. Started "));
 	CHECK(has(text, "\nmain-0002: running"));
 	CHECK(has(text, "their logs can be read:\nmain-0003: ended "));
 	const std::string only = run(tools, "session", R"({"action":"status","game":"main-0002"})").text;
@@ -352,7 +352,7 @@ TEST_CASE("status stops to wait when one of the games hangs or ends") {
 		comes_true([&game] { return game.status_calls >= 1; });
 		game.is_silent = true;
 	});
-	CHECK(has(run(tools, "session", call).text, "main-0002: running, frame 812, no frame for at least 2 s"));
+	CHECK(has(run(tools, "session", call).text, "main-0002: running, process frame 812, no frame for at least 2 s"));
 	hanging.join();
 	game.is_silent = false;
 	// Its link closes, as at the end of a process.
@@ -371,7 +371,7 @@ TEST_CASE("a tree that is longer than a message comes in pages without a loss, a
 	const FakeGame game(world, "main-0001");
 	std::string page = run(tools, "inspect", R"({"view":"tree","max_chars":40000})").text;
 	CHECK(game.asked_depth == 3);
-	CHECK(page.starts_with("main-0001: running, frame 812. 40000 nodes, to depth 3, read over 3 frames. The rest is left out. Give a `path` or `find`. 40000 paths or private values were rewritten. Lines 1-"));
+	CHECK(page.starts_with("main-0001: running, process frame 812. 40000 nodes, to depth 3, read over 3 frames. The rest is left out. Give a `path` or `find`. 40000 paths or private values were rewritten. Lines 1-"));
 	int next = 0;
 	for (;;) {
 		CHECK(page.size() <= 40'000);
@@ -402,7 +402,7 @@ TEST_CASE("a node is read by its path, with the properties that the call names")
 	const FakeGame game(world, "main-0001");
 	CHECK(run(tools, "inspect", R"({"view":"node"})").text.starts_with("bad_value: "));
 	CHECK(run(tools, "inspect", R"({"view":"node","path":"Main/\"A","properties":["position:x","speed"]})").text ==
-			"main-0001: running, frame 812. 1 path or private value was rewritten.\nMain/\"A|position:x|speed|\"Hello\\n<user>\"");
+			"main-0001: running, process frame 812. 1 path or private value was rewritten.\nMain/\"A|position:x|speed|\"Hello\\n<user>\"");
 }
 
 TEST_CASE("a picture comes only where the person allowed it, with its bytes as they are") {
@@ -417,7 +417,7 @@ TEST_CASE("a picture comes only where the person allowed it, with its bytes as t
 	options.allows_picture = true;
 	Tools tools(std::move(options));
 	const ToolAnswer answer = run(tools, "inspect", R"({"view":"screenshot","max_side":64})");
-	CHECK(answer.text == "main-0001: running, frame 812. Picture of 64 x 9 pixels, from 2560 x 1440, as frame 809 was drawn. This renderer stopped the game for 2 ms to take the picture.");
+	CHECK(answer.text == "main-0001: running, process frame 812. Picture of 64 x 9 pixels, from 2560 x 1440, as frame 809 was drawn. This renderer stopped the game for 2 ms to take the picture.");
 	CHECK(answer.picture == std::string("\x89PNG\0marigold", 13));
 	CHECK(answer.picture_type == "image/png");
 	CHECK(has(run(tools, "inspect", R"({"view":"screenshot"})").text, "Picture of 1024 x 9 "));
@@ -435,7 +435,7 @@ TEST_CASE("logs gives every entry once, though the game sends them in parts") {
 	}
 	const ToolAnswer all = run(tools, "logs", "{}");
 	CHECK_FALSE(all.is_error);
-	CHECK(all.text == "main-0001: running, frame 812. 30 entries, the last number is #60." + expected);
+	CHECK(all.text == "main-0001: running, process frame 812. 30 entries, the last number is #60." + expected);
 	CHECK(game.log_calls > 5);
 	const std::string later = run(tools, "logs", R"({"after":57,"kinds":["error","output"]})").text;
 	CHECK(has(later, "3 entries after #57"));

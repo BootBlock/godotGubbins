@@ -90,13 +90,13 @@ inline constexpr const char *WATCH_TOOL =
 
 /// Not for a server that may only read.
 inline constexpr const char *INPUT_TOOL =
-		R"({"name":"input","description":"Press keys, click, drag, touch or use a gamepad in a game that session pause holds. Runs the steps it needs, then pauses again. Entries follow each other. At the end, all is up.",)"
+		R"({"name":"input","description":"Press keys, click, drag, touch or use a gamepad in a paused game. Runs the steps it needs, then pauses again, and tells new log lines. Entries follow each other. At the end, all is up.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["do"],"properties":{"game":{"type":"string"},)"
 		R"("do":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{)"
 		R"("press":{"type":"string","description":"Input map action."},)"
 		R"("key":{"type":"string","description":"Escape, Ctrl+S"},)"
-		R"("click":{"description":"Path of a control or a 2D or 3D node, or [x,y] in the view."},)"
+		R"("click":{"description":"Path, as in inspect, of a control or a 2D or 3D node, or [x,y] in the view."},)"
 		R"("to":{"description":"Drags from click to this node or [x,y]."},)"
 		R"("button":{"enum":["left","right","middle","touch","touch2"],"default":"left","description":"touch: a finger. touch2: a second one."},)"
 		R"("pad":{"type":"string","description":"Gamepad: A, LB, LT, Up, Start, left stick, right stick."},)"
@@ -111,7 +111,7 @@ inline constexpr const char *GUIDE_TOOL =
 		R"({"name":"guide","description":"How to do a task, with real examples. start says which tool answers what. Errors name the part that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","watch","compare","input","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","watch","compare","input","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, bool allows_picture) {

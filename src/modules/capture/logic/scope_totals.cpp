@@ -75,6 +75,7 @@ void ScopeWindows::push(const ScopeTotals &frame) {
 		window.ms.push(static_cast<float>(frame.ms(id)));
 		window.calls.push(static_cast<float>(frame.calls(id)));
 		window.own.push(frame.own(id));
+		window.ran.push({ frame.calls(id) > 0 ? 1 : 0 });
 		if (window.notes != nullptr) {
 			window.notes->window.push(frame.notes(id));
 		}
@@ -87,6 +88,7 @@ void ScopeWindows::clear() {
 		window.ms.clear();
 		window.calls.clear();
 		window.own.clear();
+		window.ran.clear();
 		if (window.notes != nullptr) {
 			window.notes->window.clear();
 			window.notes->fit.clear();
@@ -104,6 +106,15 @@ double ScopeWindows::mean_ms(ScopeId id) const {
 
 double ScopeWindows::mean_calls(ScopeId id) const {
 	return frames(id) > 0 ? windows_[id]->calls.mean() : NOT_MEASURED;
+}
+
+double ScopeWindows::active_ms(ScopeId id) const {
+	const std::int64_t ran = frames(id) > 0 ? windows_[id]->ran.sum().frames : 0;
+	return ran > 0 ? mean_ms(id) * static_cast<double>(frames(id)) / static_cast<double>(ran) : NOT_MEASURED;
+}
+
+double ScopeWindows::worst_ms(ScopeId id) const {
+	return frames(id) > 0 ? static_cast<double>(windows_[id]->ms.worst()) : NOT_MEASURED;
 }
 
 double ScopeWindows::mean_own_ms(ScopeId id) const {

@@ -20,6 +20,8 @@ bool InputDrag::begin(InputSender &sender, const InputCommand &command, std::str
 	const godot::Window *root = main_window();
 	if (root != nullptr) {
 		end_ = aim_at(*command.to, *root);
+		const auto *control = godot::Object::cast_to<godot::Control>(target_of(end_));
+		end_covered_ = control != nullptr && control->is_visible_in_tree() ? covered_text(*control) : std::string();
 	}
 	// It may still open or come into view. But a name that is not there is a mistake, and nothing should be picked up for it.
 	if (!command.to->point.has_value() && target_of(end_) == nullptr) {
@@ -83,7 +85,7 @@ std::string InputDrag::end(InputSender &sender, const InputCommand &command) {
 	} else if (under.control != nullptr || under.window != nullptr) {
 		const bool has_control = target != nullptr && !end_.is_in_world;
 		const godot::Control *part = has_control ? part_under(*target, *root, point, under, is_looked_up) : nullptr;
-		note += ", on " + (part != nullptr ? node_text(*part) : under.text()) + (has_control && part == nullptr ? ", and not on " + command.to->path : "");
+		note += ", on " + (part != nullptr ? node_text(*part) + end_covered_ : under.text()) + (has_control && part == nullptr ? ", and not on " + command.to->path : "");
 	} else {
 		note += !end_.is_in_world ? ", on no control" : last.problem.empty() ? ", on " + last.note : ". But " + last.problem;
 	}

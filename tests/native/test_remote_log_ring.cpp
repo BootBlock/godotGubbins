@@ -145,6 +145,7 @@ TEST_CASE("problems are read without the output between them, and its numbers ar
 	CHECK(page.entries[1].text == "b");
 	CHECK(page.next == 4);
 	CHECK(ring.counts().errors == 2);
+	CHECK(ring.counts().last == ring.read(0, 1'000'000, *log_filter({ "error", "warning", "output" })).next);
 }
 
 TEST_CASE("the ring knows how long ago the last message came, also one that it has already") {

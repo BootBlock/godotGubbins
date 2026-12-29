@@ -1,0 +1,40 @@
+## Plays a scene, lets the rules judge it, and prints what they found, the costliest first.
+##
+## godot --headless --path <project> --script res://addons/gubbins/tools/find_problems.gd -- <scene> <seconds> [--prompt]
+##
+## With --prompt it prints the whole task for each finding: what was measured, the likely causes, the fixes and how to verify one.
+extends SceneTree
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var arguments := OS.get_cmdline_user_args()
+	if arguments.size() < 2 or not arguments[1].is_valid_float():
+		printerr("find_problems: give the scene and the seconds, such as: -- res://main.tscn 10")
+		quit(1)
+		return
+	if change_scene_to_file(arguments[0]) != OK:
+		quit(1)
+		return
+	var diagnosis := GubbinsDiagnosis.new()
+	diagnosis.acquire()
+	for problem in diagnosis.get_problems():
+		print("Problem with a rule: ", problem)
+	await create_timer(float(arguments[1])).timeout
+	print("Findings: ", diagnosis.get_findings().size())
+	for finding: GubbinsFinding in diagnosis.get_findings():
+		if arguments.has("--prompt"):
+			print(GubbinsPromptBuilder.new().build(GubbinsEvidence.gather(finding)).get_text())
+			continue
+		print(finding.get_rule_id(), ", bound by: ", finding.get_verdict())
+		print("  cost: %.2f ms a frame" % finding.get_cost_ms())
+		print("  evidence: ", finding.get_evidence())
+		var guidance: GubbinsGuidance = GubbinsGuidebook.get_shared().get_guidance(finding.get_rule().guidance_id)
+		if guidance != null: # A rule of the game itself may have none.
+			for check in guidance.first_checks:
+				print("  check: ", check)
+	diagnosis.release()
+	quit()

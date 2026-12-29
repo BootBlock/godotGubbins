@@ -301,7 +301,7 @@ def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         checks.expect(good and wanted in text and " s, because the main thread does not answer" in text,
                       f"`{tool}` answers while the game hangs", text)
     good, text = client.call("session", action="status", waits=True)
-    checks.expect(good and re.search(r"not_answering, frame \d+, no frame for at least \d+ s, ", text) is not None and re.search(r"last log line came \d+ s ago", text) is not None,
+    checks.expect(good and re.search(r"not_answering, process frame \d+, no frame for at least \d+ s, ", text) is not None and re.search(r"last log line came \d+ s ago", text) is not None,
                   "a game that hangs says for how long", text)
     checks.expect(text.count("not known, because the main thread does not answer.") == 2 and ("windows of the system: not known here. Such a window, as `OS.alert` opens one, may be the reason." in text) == (sys.platform != "win32"),
                   "and what cannot be known", text)
@@ -701,7 +701,7 @@ def check_alert(checks: Checks, options: argparse.Namespace) -> None:
 
 def check_alert_here(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     text = status_of(client, "--alert", waits=True)
-    checks.expect(": not_answering, frame " in text and '\n  Open message window of the system: "Save failed" with the text "The disk is full."' in text,
+    checks.expect(": not_answering, process frame " in text and '\n  Open message window of the system: "Save failed" with the text "The disk is full."' in text,
                   "status names the message window", text)
     client.stop()
 
@@ -830,7 +830,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a short press is seen once in each kind of frame", {"jumps": 1, "jumps_in_process": 1, "releases": 1}, {"press": "jump"})
     sent("a press that comes twice is two", {"jumps": 2, "jumps_in_process": 2, "releases": 2}, {"press": "jump"}, {"press": "jump"})
     text = sent("a wait takes its steps between two inputs", {"walked": 2, "walks": 2}, {"press": "move_forward"}, {"wait": 30}, {"press": "move_forward"},
-                said=("2 of 2 inputs sent, in ", "\nwait 30: waited 30 steps.\n"))
+                said=("2 of 2 inputs sent and 1 wait, in ", "\nwait 30: waited 30 steps.\n"))
     checks.expect(33 <= int(re.search(r"in (\d+) physics steps", text).group(1)) <= 42, "and the call counts them", text)
     text = sent("a call can only wait", {"walked": 0}, {"wait": 25}, said=("No input, in 25 physics steps", "wait 25: waited 25 steps."))
     sent("nothing waits after an input that could not be sent", {}, {"click": "Hidden"}, {"wait": 25}, said=("0 of 1 input sent", "wait 25: NOT BEGUN."), good=True)
@@ -858,6 +858,11 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 
     sent("a covered control is not clicked, and nothing follows", {"covered": 0, "jumps": 0}, {"click": "Covered"}, {"press": "jump"},
          said=("0 of 2 inputs sent", "click Covered: NOT SENT, at 190, 40 the mouse reaches Panel, /root/InputGame/Cover.", "press jump: NOT SENT."))
+    sent("a control that is covered in part is clicked, and the answer tells what covers it", {}, {"click": "Half"},
+         said=("at 610, 320, on Button, /root/InputGame/Half. But Panel, /root/InputGame/HalfCover, lies over a part of it, at 3 of 9 points.",))
+    sent("a name that is deeper in the tree is found", {}, {"click": "Inner"}, said=("Inner is at /root/InputGame/Screen/View/Inner",))
+    text = client.call("inspect", view="node", path="Cover", properties=["mouse_filter", "size:x"])[1]
+    checks.expect("\n  mouse_filter = 0 (Stop)\n  size:x = 100" in text, "a value of an enum has its name", text)
     sent("a button whose click mask leaves its middle out is not clicked there", {"rings": 0}, {"click": "Ring"}, said=("click Ring: NOT SENT, the mouse does not reach it at 932, 52.",))
     sent("and is clicked at its edge", {"rings": 1}, {"click": [905, 50]}, said=("on TextureButton, /root/InputGame/Ring.",))
 
@@ -1281,7 +1286,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
         first = FIRST_COLOURS[client.last_tick(game) // COLOUR_TICKS % 2]
         began = time.monotonic()
         text, kind, file = client.picture(max_side=wanted_side)
-        shown, now = (int(re.search(where, text)[1]) if re.search(where, text) else -1 for where in (r"as frame (\d+) was drawn", r", frame (\d+)"))
+        shown, now = (int(re.search(where, text)[1]) if re.search(where, text) else -1 for where in (r"as frame (\d+) was drawn", r", process frame (\d+)"))
         checks.expect(0 < shown <= now, f"{case}: a picture tells its frame", text)
         took = time.monotonic() - began
         if kind != "image/png":

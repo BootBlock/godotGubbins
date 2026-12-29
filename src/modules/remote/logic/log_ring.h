@@ -101,10 +101,12 @@ public:
 	/// The entries after the number `after`, the oldest first, up to about `most_bytes` of text but at least one.
 	LogPage read(std::int64_t after, std::size_t most_bytes, const LogFilter &filter) const;
 
-	/// How many errors of any kind, and how many warnings, came.
+	/// How many errors of any kind, and how many warnings, came, and the number of the last message.
 	struct Counts {
 		std::int64_t errors = 0;
 		std::int64_t warnings = 0;
+		/// The number of the last message of any kind, 0 before the first.
+		std::int64_t last = 0;
 	};
 	Counts counts() const;
 

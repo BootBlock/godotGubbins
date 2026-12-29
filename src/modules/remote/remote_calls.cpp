@@ -132,7 +132,7 @@ private:
 		const std::optional<std::vector<SystemDialog>> dialogs = system_dialogs();
 		Answer answer{ {}, {},
 			{ { "state", std::string(state) }, { "scene", last_->name }, { "scene_file", last_->path },
-					{ "errors", counts.errors }, { "warnings", counts.warnings }, { "sees_system_windows", dialogs.has_value() } },
+					{ "errors", counts.errors }, { "warnings", counts.warnings }, { "last_log", counts.last }, { "sees_system_windows", dialogs.has_value() } },
 			{} };
 		if (const auto silence = ring_.silence()) {
 			answer.fields.emplace_back("log_ms", static_cast<std::int64_t>(silence->count()));

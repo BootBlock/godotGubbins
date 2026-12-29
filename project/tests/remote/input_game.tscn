@@ -185,6 +185,18 @@ offset_right = 964.0
 offset_bottom = 84.0
 ignore_texture_size = true
 
+[node name="Half" type="Button" parent="."]
+offset_left = 560.0
+offset_top = 300.0
+offset_right = 660.0
+offset_bottom = 340.0
+
+[node name="HalfCover" type="Panel" parent="."]
+offset_left = 640.0
+offset_top = 290.0
+offset_right = 700.0
+offset_bottom = 350.0
+
 [node name="Behind" type="Button" parent="."]
 offset_left = 460.0
 offset_top = 330.0

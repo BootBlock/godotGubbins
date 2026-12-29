@@ -53,6 +53,10 @@ Setting `gubbins/modules/diagnose/enabled` off it cannot be acquired and does no
 A test or a tool gives it rules of its own (`rules`, in place of the packs) and figures of its own
 (`metrics`, a `GubbinsScriptedMetrics`), then calls `evaluate(now_usec)` with times of its own.
 
+The addon has three scripts for this: `addons/gubbins/tools/find_problems.gd` plays a scene and prints its findings,
+`addons/gubbins/tools/check_rules.gd` says which rules are in use and what is wrong with one, and the autoload
+`addons/gubbins/tools/warn.gd` warns in the output when a rule of your own finds a problem in a debug build.
+
 ## A rule
 
 A rule is a `GubbinsRule`, a text `.tres`:

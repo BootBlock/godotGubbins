@@ -184,6 +184,8 @@ private:
 	struct Property {
 		std::string name;
 		bool is_variable = false;
+		/// The names of its values, where it is an enum.
+		std::string names;
 	};
 
 	static void add_part(logic::TextEntries &text, const char *title, const logic::TextEntries &lines) {
@@ -191,6 +193,10 @@ private:
 			text.add("\n" + std::string(title) + ":");
 			text.add(lines);
 		}
+	}
+
+	static std::string enum_names(const godot::Dictionary &property) {
+		return static_cast<std::int64_t>(property["hint"]) == godot::PROPERTY_HINT_ENUM ? utf8_of(property["hint_string"]) : std::string();
 	}
 
 	void begin(const godot::Node &node) {
@@ -214,8 +220,18 @@ private:
 			header_.add("\nMade by code: no scene file has it.");
 		}
 		if (!asked_.empty()) {
-			for (std::string &name : asked_) {
-				properties_.push_back({ name, true });
+			for (const std::string &name : asked_) {
+				properties_.push_back({ name, true, {} });
+			}
+			// The last use of the node, as below.
+			const godot::TypedArray<godot::Dictionary> all = node.get_property_list();
+			for (std::int64_t index = 0; index < all.size(); ++index) {
+				const std::string name = utf8_of(godot::Dictionary(all[index])["name"]);
+				for (Property &property : properties_) {
+					if (property.name == name) {
+						property.names = enum_names(all[index]);
+					}
+				}
 			}
 			return;
 		}
@@ -244,7 +260,7 @@ private:
 			std::string name = utf8_of(property["name"]);
 			// The header names the script.
 			if ((is_variable || (usage & godot::PROPERTY_USAGE_DEFAULT) != 0) && name != "script") {
-				properties_.push_back({ std::move(name), is_variable });
+				properties_.push_back({ std::move(name), is_variable, enum_names(property) });
 			}
 		}
 	}
@@ -273,7 +289,8 @@ private:
 			lines.add("\n  " + property.name + ": the node has no such property");
 		} else if (property.is_variable ||
 				value != godot::ClassDBSingleton::get_singleton()->class_get_property_default_value(class_, string_of(property.name))) {
-			lines.add("\n  " + property.name + " = " + value_text(value));
+			const std::optional<std::string_view> name = value.get_type() == godot::Variant::INT ? enum_name(property.names, value) : std::nullopt;
+			lines.add("\n  " + property.name + " = " + value_text(value) + (name.has_value() ? " (" + std::string(*name) + ")" : ""));
 		}
 	}
 

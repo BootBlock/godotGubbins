@@ -28,12 +28,7 @@ A benchmark runs the same work several times, each time in a process of its own,
 
    ```console
    $ godot --headless --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/coins.tres --runs=6 --save-baseline=before
-   benchmark: round 1 of 6, default
-   benchmark: round 2 of 6, default
-   benchmark: round 3 of 6, default
-   benchmark: round 4 of 6, default
-   benchmark: round 5 of 6, default
-   benchmark: round 6 of 6, default
+   [...]
    **coins**: pass
 
    | Condition | Figure | Measured | 95 % interval | Limit | Verdict |
@@ -48,12 +43,7 @@ A benchmark runs the same work several times, each time in a process of its own,
 
    ```console
    $ godot --headless --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/coins.tres --runs=6 --baseline=before
-   benchmark: round 1 of 6, default
-   benchmark: round 2 of 6, default
-   benchmark: round 3 of 6, default
-   benchmark: round 4 of 6, default
-   benchmark: round 5 of 6, default
-   benchmark: round 6 of 6, default
+   [...]
    **coins**: pass
 
    | Condition | Figure | Measured | 95 % interval | Limit | Verdict |
@@ -81,10 +71,13 @@ Here nothing was changed between the two, so nothing is faster. Give the user th
 ## Read the result
 
 - **`No significant change`** means that the difference is inside the noise. It does not mean that the two are equal.
+- **`low_1` and `low_01`** are the mean of the longest 1 % and 0.1 % of the frames. A stutter shows there first. `p99` is only the
+  limit that 99 % of the frames stay under, so it can miss one.
+- **`Change`** is the middle of the differences between each run before and each run after. So it is not `After` minus `Before`.
 - **`No result`** is never a pass. The text says what to correct.
 - The exit code is 0 when each limit passed, 1 when one failed, 2 when there is no certain result, and 3 when the benchmark could
   not run. With `--gate`, a figure that became worse fails too. A build server can read this.
-- The default is 9 runs. Fewer than 6 give no verdict.
+- The default is 9 runs. Fewer than 6 give no verdict, and with 6 a table of many figures can say `Too few runs`.
 - A baseline is a file in `res://benchmarks/baselines`. It is good only for the same machine and settings.
 
 ## Get a fair result

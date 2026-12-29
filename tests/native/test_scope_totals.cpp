@@ -115,6 +115,39 @@ TEST_CASE("a watched name's window is the mean of its frames, a frame without it
 	CHECK(windows.watched(3)); // a clear keeps the names watched
 }
 
+TEST_CASE("a window knows its longest frame, and the mean of the frames that ran the scope") {
+	ScopeWindows windows(4);
+	windows.watch(3);
+	CHECK(std::isnan(windows.worst_ms(3)));
+	ScopeTotals none;
+	windows.push(none);
+	CHECK(std::isnan(windows.active_ms(3))); // it never ran
+	CHECK(windows.worst_ms(3) == 0.0);
+
+	const auto push = [&windows](std::int64_t usec) {
+		ScopeTotals frame;
+		ScopeSpan span;
+		span.id = 3;
+		span.start_usec = 0;
+		span.end_usec = usec;
+		frame.add(span);
+		windows.push(frame);
+	};
+	push(6'000);
+	windows.push(none);
+	push(2'000);
+	CHECK(windows.mean_ms(3) == doctest::Approx(2.0));
+	CHECK(windows.active_ms(3) == doctest::Approx(4.0));
+	CHECK(windows.worst_ms(3) == doctest::Approx(6.0));
+
+	windows.push(none);
+	windows.push(none); // the frame of 6 ms has left the window
+	CHECK(windows.active_ms(3) == doctest::Approx(2.0));
+	CHECK(windows.worst_ms(3) == doctest::Approx(2.0));
+	windows.clear();
+	CHECK(std::isnan(windows.active_ms(3)));
+}
+
 TEST_CASE("a window and its notes live exactly as long as a reader watches them") {
 	ScopeWindows windows(4);
 	windows.watch(3); // a board's time

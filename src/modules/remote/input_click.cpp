@@ -84,7 +84,7 @@ bool click(InputSender &sender, const InputCommand &command, std::string &note) 
 			note = name.empty() ? hand + " does not reach it " + place : place + " " + reaches + name;
 			return false;
 		}
-		note = place + ", on " + node_text(*part);
+		note = place + ", on " + node_text(*part) + covered_text(*godot::Object::cast_to<godot::Control>(target));
 	}
 	if (is_touch && under.control != nullptr && !sender.will_be_mouse(command.button)) {
 		note += godot::Input::get_singleton()->is_emulating_mouse_from_touch() ? ". Another finger is down, and only the first one is a mouse too" : ". The project has emulate_mouse_from_touch off";

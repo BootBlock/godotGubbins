@@ -142,7 +142,9 @@ LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, const LogFilte
 
 LogRing::Counts LogRing::counts() const {
 	const std::lock_guard lock(mutex_);
-	return counts_;
+	Counts counts = counts_;
+	counts.last = last_number_;
+	return counts;
 }
 
 std::optional<std::chrono::milliseconds> LogRing::silence() const {

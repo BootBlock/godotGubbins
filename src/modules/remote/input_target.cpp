@@ -1,5 +1,6 @@
 #include "modules/remote/input_target.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -22,6 +23,13 @@
 #include "modules/remote/value_text.h"
 
 namespace gubbins::remote {
+
+namespace {
+
+/// The parts of a control's width and height where a look for others over it goes.
+constexpr std::array<float, 3> LOOKED_AT{ 0.1F, 0.5F, 0.9F };
+
+} // namespace
 
 std::string point_text(const godot::Vector2 &point, const char *between) {
 	return std::to_string(static_cast<std::int64_t>(point.x)) + between + std::to_string(static_cast<std::int64_t>(point.y));
@@ -144,6 +152,24 @@ const godot::Control *part_under(const godot::Node &target, const godot::Window 
 	const bool is_beside = under.control != nullptr && under.control->get_viewport() != view && under.control->get_viewport()->get_parent() == view->get_parent() &&
 			godot::Object::cast_to<godot::SubViewportContainer>(view->get_parent()) != nullptr;
 	return part(is_beside ? ControlMap(*view).at(view->get_screen_transform().affine_inverse().xform(root.get_screen_transform().xform(point))) : under.control);
+}
+
+std::string covered_text(const godot::Control &target) {
+	const ControlMap map(*target.get_viewport());
+	const godot::Transform2D place = target.get_global_transform_with_canvas();
+	const godot::Control *other = nullptr;
+	int covered = 0;
+	for (const float across : LOOKED_AT) {
+		for (const float down : LOOKED_AT) {
+			const godot::Control *control = map.at(place.xform(target.get_size() * godot::Vector2(across, down)));
+			// Where it does not take the mouse itself, or is cut off, one that holds it gets the click.
+			if (control != nullptr && control != &target && !target.is_ancestor_of(control) && !control->is_ancestor_of(&target)) {
+				other = other == nullptr ? control : other;
+				++covered;
+			}
+		}
+	}
+	return other == nullptr ? std::string() : ". But " + utf8_of(other->get_class()) + ", " + path_text(*other) + ", lies over a part of it, at " + std::to_string(covered) + " of " + std::to_string(LOOKED_AT.size() * LOOKED_AT.size()) + " points";
 }
 
 const godot::Window *exclusive_window(const godot::Window &root) {

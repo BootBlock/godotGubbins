@@ -34,6 +34,9 @@ writer.write(capture)
 print(await writer.written) # The file names, and the error.
 ```
 
+The script `addons/gubbins/tools/record_scene.gd` does this for a scene from the command line, and prints the times of its parts and
+scopes and its longest frames.
+
 `GubbinsCapture.start()` sizes its storage once, from `max_frames` and `max_spans` (the Project
 Settings `gubbins/capture/max_frames`, 3600 by default, and `gubbins/capture/max_spans`, 262144),
 and never grows it (a span takes 48 bytes: its own 40, and its thread). It then holds the sampler,

@@ -44,6 +44,9 @@ std::string marked_string(std::string_view text, bool is_cut = false);
 /// already, `clean` gets the length of the end that it must leave out (`Redactor::redact`): the cut may be in a private value.
 std::string finish_strings(std::string_view text, const std::function<void(std::string &, std::size_t)> &clean);
 
+/// The name that an editor hint of an enum (`Stop,Pass,Ignore`, or `Low:1,High:5`) gives `value`, or nothing.
+std::optional<std::string_view> enum_name(std::string_view hint, std::int64_t value);
+
 /// The nodes that a walk found, as plain values. Many nodes share few classes and scripts, so each of those is kept once.
 class NodeLines {
 public:
