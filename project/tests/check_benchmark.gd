@@ -110,7 +110,7 @@ func _check_problems(checks: Checks) -> void:
 func _check_statistic(checks: Checks) -> void:
 	const PATH := "user://gubbins/checks/statistic.tres"
 	DirAccess.make_dir_recursive_absolute(PATH.get_base_dir())
-	for written: String in ['"worst"', "4", '"worse"', "7", "2.5"]:
+	for written: String in ['"worst"', "4", '"worse"', '""', "7", "2.5"]:
 		FileAccess.open(PATH, FileAccess.WRITE).store_string('[gd_resource type="GubbinsBenchmarkLimit" format=3]\n\n[resource]\nfigure = "work"\nstatistic = %s\nmaximum = 1.0\n' % written)
 		var limit := ResourceLoader.load(PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as GubbinsBenchmarkLimit
 		var benchmark := _benchmark()

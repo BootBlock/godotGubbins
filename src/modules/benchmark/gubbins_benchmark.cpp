@@ -2,6 +2,7 @@
 
 #include <godot_cpp/classes/resource_uid.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 #include "core/text.h"
 #include "modules/gpu_passes/gubbins_gpu_pass_run.h"
@@ -58,7 +59,8 @@ void GubbinsBenchmarkLimit::set_statistic(const godot::Variant &statistic) {
 			return;
 		}
 	}
-	unknown_statistic_ = statistic.stringify();
+	// As it is written in a file, so that an empty word is a fault too.
+	unknown_statistic_ = godot::UtilityFunctions::var_to_str(statistic);
 }
 
 void GubbinsBenchmarkLimit::_bind_methods() {
