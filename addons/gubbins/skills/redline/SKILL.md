@@ -43,7 +43,7 @@ To press keys, read errors or look at nodes while the game runs, use the skill `
 - **A figure that is not known is not 0.** The addon says "not measured" or gives the reason. Say the same in your report.
 - **Do not claim a gain that you did not measure.** One run proves nothing: a benchmark does several and gives an interval.
 - **Remove what you added for the measurement,** such as a benchmark or a script of yours. Cost scopes may stay: while nothing records,
-  each costs one branch and the engine's call.
+  each costs one branch and the engine's call. While something records, each costs about 0.15 µs.
 
 ## Tell us
 

@@ -44,6 +44,10 @@ overlay is open). While nothing holds it, every call of a scope tests one switch
 first holder starts the recording as the next frame ends, so the first frame recorded is whole; the
 last holder to let go stops it at once. `GubbinsScope.is_recording()` says whether it records now.
 
+While it records, a scope costs its thread and the frame together about 0.15 µs, so 1,000 scopes a frame take
+about 0.15 ms. While nothing records, the two calls take less than 0.05 µs. This is the editor's build of the
+library on one desktop computer, called from GDScript. The time between the two calls has a part of this cost in it.
+
 ## Say what a scope worked on
 
 A scope can say what it worked on. Four calls carry a note:

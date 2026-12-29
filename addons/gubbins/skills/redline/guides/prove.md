@@ -49,20 +49,20 @@ project.
 
    | Condition | Figure | Measured | 95 % interval | Limit | Verdict |
    |---|---|---:|---:|---:|---|
-   | default | `process` median | 0.846 ms | 0.667 ms to 0.971 ms | 4.000 ms | pass |
+   | default | `process` median | 0.636 ms | 0.617 ms to 0.798 ms | 4.000 ms | pass |
 
    **default**
 
    | Figure | Before | After | Change | Verdict |
    |---|---:|---:|---:|---|
-   | `frame` mean | 0.903 ms | 1.007 ms | +0.110 ms (+12.2 %) | No significant change |
-   | `frame` median | 0.675 ms | 0.873 ms | +0.163 ms (+24.1 %) | No significant change |
-   | `frame` p95 | 1.721 ms | 1.736 ms | +0.010 ms (+0.6 %) | No significant change |
-   | `frame` p99 | 2.188 ms | 2.114 ms | -0.070 ms (-3.2 %) | No significant change |
-   | `frame` low_1 | 2.236 ms | 2.362 ms | +0.101 ms (+4.5 %) | No significant change |
-   | `frame` low_01 | 2.364 ms | 2.632 ms | +0.220 ms (+9.3 %) | No significant change |
+   | `frame` mean | 0.738 ms | 0.826 ms | +0.078 ms (+10.5 %) | No significant change |
+   | `frame` median | 0.631 ms | 0.646 ms | +0.015 ms (+2.4 %) | No significant change |
+   | `frame` p95 | 1.424 ms | 1.402 ms | +0.044 ms (+3.1 %) | No significant change |
+   | `frame` p99 | 1.715 ms | 1.742 ms | +0.058 ms (+3.4 %) | No significant change |
+   | `frame` low_1 | 1.873 ms | 1.851 ms | +0.032 ms (+1.7 %) | No significant change |
+   | `frame` low_01 | 2.028 ms | 2.040 ms | +0.021 ms (+1.0 %) | No significant change |
 
-   Other figures with no significant change: 6
+   Other figures with no change to tell: 6
 
    benchmark: the report is in <user folder>/gubbins/benchmark/coins.json
    ```
