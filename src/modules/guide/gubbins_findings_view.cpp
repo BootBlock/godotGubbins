@@ -1007,6 +1007,11 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 	if (rule.is_valid() && !rule->get_area().is_empty()) {
 		parts.push_back(whole(host.translate(rule->get_area())));
 	}
+	const bool no_time = rule.is_valid() && rule->costs_no_frame_time();
+	if (no_time) {
+		// Before the times, so that a row too narrow for the whole line still says what its cost "none" means.
+		parts.push_back(whole(host.translate("costs no frame time")));
+	}
 	parts.push_back(
 			whole(host.translate_filled("raised at {time}", { { "time", clock_text(finding.get_raised_usec()) } })));
 	if (finding.is_resolved()) {
@@ -1023,10 +1028,8 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 				{ { "count", value_text(static_cast<double>(evidence), logic::ValueUnit::COUNT, 0) } })));
 	}
 	const godot::String verdict = finding.get_verdict();
-	if (rule.is_valid() && rule->costs_no_frame_time()) {
-		// What limits the frame says nothing of a finding that takes no time.
-		parts.push_back(whole(host.translate("costs no frame time")));
-	} else if (!verdict.is_empty()) {
+	// What limits the frame says nothing of a finding that takes no time.
+	if (!no_time && !verdict.is_empty()) {
 		parts.push_back(whole(host.translate("Bound by:") + " " + verdict));
 	}
 	return godot::String(META_SEPARATOR).join(parts);

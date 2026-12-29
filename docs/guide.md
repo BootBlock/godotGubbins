@@ -143,7 +143,7 @@ view.prompt_copied.connect(func(finding, text, to_clipboard, previewed): print(f
 ```
 
 Each finding is a row: its severity, its rule's title, what it costs a frame (in milliseconds, as
-the panel writes them; `---` for a rule with no cost), the "Bound by" verdict as it was raised, its
+the panel writes them; `none` where it takes no frame time, `---` for a rule with no cost), the "Bound by" verdict as it was raised, its
 state (standing, resolved or verified), and **Copy prompt for an agent**. The line of the state also
 gives the rule's id and area, when the finding was raised, resolved and verified, and how many values
 of evidence it has. Standing findings come
