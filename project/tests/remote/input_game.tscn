@@ -197,6 +197,37 @@ offset_top = 290.0
 offset_right = 700.0
 offset_bottom = 350.0
 
+[node name="Beside" type="Button" parent="."]
+offset_left = 460.0
+offset_top = 372.0
+offset_right = 620.0
+offset_bottom = 398.0
+
+[node name="Back" type="Panel" parent="."]
+offset_left = 705.0
+offset_top = 290.0
+offset_right = 905.0
+offset_bottom = 350.0
+
+[node name="List" type="Control" parent="."]
+clip_contents = true
+offset_left = 720.0
+offset_top = 300.0
+offset_right = 820.0
+offset_bottom = 340.0
+
+[node name="Row" type="Button" parent="List"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 160.0
+offset_bottom = 40.0
+
+[node name="Chatty" type="Button" parent="."]
+offset_left = 720.0
+offset_top = 372.0
+offset_right = 800.0
+offset_bottom = 398.0
+
 [node name="Behind" type="Button" parent="."]
 offset_left = 460.0
 offset_top = 330.0

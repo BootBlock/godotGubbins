@@ -16,11 +16,7 @@ harbour-4f2a: running, process frame 1506. Scene res://samples/harbour/harbour.t
   Which function waits: not known, because the engine does not tell it. Search the scripts for `await` and the name of the signal.
   Not seen: create_timer, add_user_signal, threads, C# and signals of other objects. The game may wait for one of those.
 Ended in the last day, their logs can be read:
-harbour-4f2a: ended 11 s ago, exit code 0. Scene res://samples/harbour/harbour.tscn.
-harbour-4f2a: ended 12 s ago, exit code 0. Scene res://samples/harbour/harbour.tscn.
-harbour-4f2a: ended 14 s ago, exit code 0. Scene res://samples/harbour/harbour.tscn.
-harbour-4f2a: ended 16 s ago, exit code 0. Scene res://samples/harbour/harbour.tscn.
-harbour-4f2a: ended 17 s ago by force. Scene res://samples/harbour/harbour.tscn.
+[...]
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```

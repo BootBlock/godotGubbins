@@ -44,7 +44,7 @@ const godot::Control *part_under(const godot::Node &target, const godot::Window 
 
 /// Which other control lies over a part of `target`, for the end of a sentence, or empty. A click goes to the middle alone, and a player
 /// may try any part of it.
-std::string covered_text(const godot::Control &target);
+std::string covered_text(godot::Control &target, const godot::Window &root);
 
 /// The open window that is one of the system and keeps all input from `root`, or null.
 const godot::Window *exclusive_window(const godot::Window &root);

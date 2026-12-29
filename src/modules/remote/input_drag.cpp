@@ -20,8 +20,8 @@ bool InputDrag::begin(InputSender &sender, const InputCommand &command, std::str
 	const godot::Window *root = main_window();
 	if (root != nullptr) {
 		end_ = aim_at(*command.to, *root);
-		const auto *control = godot::Object::cast_to<godot::Control>(target_of(end_));
-		end_covered_ = control != nullptr && control->is_visible_in_tree() ? covered_text(*control) : std::string();
+		auto *control = godot::Object::cast_to<godot::Control>(target_of(end_));
+		end_covered_ = control != nullptr && control->is_visible_in_tree() ? covered_text(*control, *root) : std::string();
 	}
 	// It may still open or come into view. But a name that is not there is a mistake, and nothing should be picked up for it.
 	if (!command.to->point.has_value() && target_of(end_) == nullptr) {

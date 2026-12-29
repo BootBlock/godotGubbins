@@ -34,6 +34,21 @@ godot::Control *ControlMap::at(const godot::Vector2 &point) const {
 	return nullptr;
 }
 
+bool ControlMap::shows(godot::Control &control, const godot::Vector2 &point) {
+	const auto is_in = [&point](godot::Control &one) { return has_point(one, one.get_global_transform_with_canvas().affine_inverse().xform(point)); };
+	if (!is_in(control)) {
+		return false;
+	}
+	for (auto *holder = godot::Object::cast_to<godot::CanvasItem>(&control); holder != nullptr && !holder->is_set_as_top_level();) {
+		holder = godot::Object::cast_to<godot::CanvasItem>(holder->get_parent());
+		auto *one = godot::Object::cast_to<godot::Control>(holder);
+		if (one != nullptr && one->is_clipping_contents() && !is_in(*one)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 void ControlMap::collect(const godot::Node &node, bool is_in_control) {
 	for (std::int32_t index = 0; index < node.get_child_count(); ++index) {
 		godot::Node *child = node.get_child(index);

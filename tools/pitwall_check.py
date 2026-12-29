@@ -832,7 +832,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     text = sent("a wait takes its steps between two inputs", {"walked": 2, "walks": 2}, {"press": "move_forward"}, {"wait": 30}, {"press": "move_forward"},
                 said=("2 of 2 inputs sent and 1 wait, in ", "\nwait 30: waited 30 steps.\n"))
     checks.expect(33 <= int(re.search(r"in (\d+) physics steps", text).group(1)) <= 42, "and the call counts them", text)
-    text = sent("a call can only wait", {"walked": 0}, {"wait": 25}, said=("No input and 1 wait, in 25 physics steps", "wait 25: waited 25 steps."))
+    text = sent("a call can only wait", {"walked": 0}, {"wait": 25}, said=("No input and 1 wait, in 25 physics steps", "wait 25: waited 25 steps.", "\nNothing new in the log."))
     sent("nothing waits after an input that could not be sent", {}, {"click": "Hidden"}, {"wait": 25}, said=("0 of 1 input sent", "wait 25: NOT BEGUN."), good=True)
     sent("entries go together", {"walked": 10, "jumps": 1}, {"press": "move_forward", "steps": 10}, {"press": "jump", "with": True})
     sent("a key reaches the action that has it", {"walked": 30}, {"key": "W", "steps": 30})
@@ -860,6 +860,14 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
          said=("0 of 2 inputs sent", "click Covered: NOT SENT, at 190, 40 the mouse reaches Panel, /root/InputGame/Cover.", "press jump: NOT SENT."))
     sent("a control that is covered in part is clicked, and the answer tells what covers it", {}, {"click": "Half"},
          said=("at 610, 320, on Button, /root/InputGame/Half. But Panel, /root/InputGame/HalfCover, lies over a part of it, at 3 of 9 points.",))
+    sent("the end of a drag is judged before the picture of what is dragged is there", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Half"},
+                said=("on Button, /root/InputGame/Half. But Panel, /root/InputGame/HalfCover, lies over a part of it, at 3 of 9 points. What was dragged was NOT taken.",))
+    sent("what is only cut off is not covered", {}, {"click": "List/Row"}, said=("on Button, /root/InputGame/List/Row.\n",))
+    sent("a window of the game over a part of it counts", {}, {"click": "Beside"}, said=("on Button, /root/InputGame/Beside. But the window \"\", /root/InputGame/Dialog, lies over a part of it, at ",))
+    text = sent("a long new log has its first lines, and the way to the rest", {}, {"click": "Chatty"}, said=("\nNew in the log:\n", "chatter 1\n", "There is more: `logs` with `after` "))
+    last = [int(number) for number in re.findall(r"chatter (\d+)", text)][-1]
+    rest = client.call("logs", kinds=["output"], after=int(re.search(r"with `after` (\d+)", text)[1]))[1]
+    checks.expect(int(re.search(r"chatter (\d+)", rest)[1]) == last + 1, "the rest begins where the answer ended", (text, rest[:300]))
     sent("a name that is deeper in the tree is found", {}, {"click": "Inner"}, said=("Inner is at /root/InputGame/Screen/View/Inner",))
     text = client.call("inspect", view="node", path="Cover", properties=["mouse_filter", "size:x"])[1]
     checks.expect("\n  mouse_filter = 0 (Stop)\n  size:x = 100" in text, "a value of an enum has its name", text)

@@ -20,8 +20,8 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 The answer says what was sent, which control got the click, and what came into the log. It does not say that it worked. Read the
-effect with `inspect` or a picture. A path is as in `inspect`: from `/root`, or from the current scene. The two counts of frames differ:
-the process frames go on in a pause, and the physics frames do not.
+effect with `inspect` or a picture. A path is as in `inspect`: from `/root`, or from the current scene. The engine counts
+process frames and physics frames apart. Both go on in a pause, while the nodes stand still.
 
 ## What `do` takes
 
@@ -41,7 +41,7 @@ Each entry has one of these. They follow each other, at most 32 in a call.
 - `steps` is how long it stays down, in physics steps. It stays down longer when no frame was drawn in that time, so that code in
   `_process` sees it too. The answer gives the number.
 - `"with": true` begins an entry together with the one before it: `[{"press": "run", "steps": 60}, {"press": "jump", "with": true}]`.
-  Another click or a `move` cannot go together with a drag. Keys and actions can.
+  Another click or a `move` cannot go together with a drag. Keys, actions and the gamepad can.
 - Everything goes up at the end, also when somebody pauses or resumes the game during the call.
 - If an entry cannot be sent, those after it are not sent either. The answer says which and why.
 - The start of a drag is looked up once, when the button goes down, and the end in each step. The end must exist, but it may move or become

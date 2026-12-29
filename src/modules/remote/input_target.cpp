@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 #include <godot_cpp/classes/base_button.hpp>
 #include <godot_cpp/classes/button.hpp>
@@ -154,22 +155,34 @@ const godot::Control *part_under(const godot::Node &target, const godot::Window 
 	return part(is_beside ? ControlMap(*view).at(view->get_screen_transform().affine_inverse().xform(root.get_screen_transform().xform(point))) : under.control);
 }
 
-std::string covered_text(const godot::Control &target) {
-	const ControlMap map(*target.get_viewport());
+std::string covered_text(godot::Control &target, const godot::Window &root) {
+	const godot::Viewport *view = target.get_viewport();
 	const godot::Transform2D place = target.get_global_transform_with_canvas();
-	const godot::Control *other = nullptr;
+	std::unordered_map<const godot::Viewport *, ControlMap> maps;
+	std::string other;
 	int covered = 0;
 	for (const float across : LOOKED_AT) {
 		for (const float down : LOOKED_AT) {
-			godot::Control *control = map.at(place.xform(target.get_size() * godot::Vector2(across, down)));
-			// Where it does not take the mouse itself, or is cut off, one that holds it gets the click.
-			if (control != nullptr && control != &target && !target.is_ancestor_of(control) && !control->is_ancestor_of(const_cast<godot::Control *>(&target))) {
-				other = other == nullptr ? control : other;
+			const godot::Vector2 point = place.xform(target.get_size() * godot::Vector2(across, down));
+			if (!ControlMap::shows(target, point)) {
+				continue;
+			}
+			const godot::Vector2 in_window = view->get_screen_transform().xform(point);
+			const UnderMouse under = what_is_at(root, root.get_screen_transform().affine_inverse().xform(in_window), [&](const godot::Viewport &one) {
+				return maps.try_emplace(&one, one).first->second.at(one.get_screen_transform().affine_inverse().xform(in_window));
+			});
+			// One that holds it is there where it lets the mouse through. Two views of one container both get the mouse.
+			auto *control = const_cast<godot::Control *>(under.control);
+			const bool is_own = control == nullptr ? under.window == nullptr || under.window == view
+												   : control == &target || target.is_ancestor_of(control) || control->is_ancestor_of(&target) ||
+							(control->get_viewport() != view && control->get_viewport()->get_parent() == view->get_parent());
+			if (!is_own) {
+				other = !other.empty() ? other : control == nullptr ? under.text() : utf8_of(control->get_class()) + ", " + path_text(*control);
 				++covered;
 			}
 		}
 	}
-	return other == nullptr ? std::string() : ". But " + utf8_of(other->get_class()) + ", " + path_text(*other) + ", lies over a part of it, at " + std::to_string(covered) + " of " + std::to_string(LOOKED_AT.size() * LOOKED_AT.size()) + " points";
+	return other.empty() ? other : ". But " + other + ", lies over a part of it, at " + std::to_string(covered) + " of " + std::to_string(LOOKED_AT.size() * LOOKED_AT.size()) + " points";
 }
 
 const godot::Window *exclusive_window(const godot::Window &root) {

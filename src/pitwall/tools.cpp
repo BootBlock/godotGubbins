@@ -921,7 +921,8 @@ std::string new_logs(GameLink &link, std::int64_t after, std::int64_t &redacted)
 	}
 	redacted += part.redacted;
 	const std::int64_t next = part.fields().number("next").value_or(after);
-	return "\nNew in the log:\n" + text + (part.fields().flag("has_more").value_or(false) ? "\nThere is more: `logs` with `after` " + std::to_string(next) + " and the `kinds` that you need." : "");
+	const std::int64_t lost = part.fields().number("lost").value_or(0);
+	return "\nNew in the log:" + (lost == 0 ? "" : " " + count_text(lost, "older message is", "older messages are") + " gone.") + "\n" + text + (part.fields().flag("has_more").value_or(false) ? "\nThere is more: `logs` with `after` " + std::to_string(next) + " and the `kinds` that you need." : "");
 }
 
 } // namespace

@@ -19,7 +19,7 @@ You have no tool named `session`? Then the server is not set up. Show the user
 3. Read the faults: `logs` with `{}` gives errors and warnings, with the script's file and line. If the fault needs
    time to appear, let some pass with `{"after": <last number>, "wait_s": 10}`.
 4. Look at the nodes: `inspect` with `{"view": "tree"}`, then `{"view": "node", "path": "…"}` for one of them.
-5. Change the project's files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game does not load
+5. Change the files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game does not load
    your change.
 
 Pass a game's id as `game` only when several games are running, or to read the logs or compare the record of one that ended.
@@ -31,7 +31,7 @@ Pass a game's id as `game` only when several games are running, or to read the l
 | How do I start a game, or read one that the user started? | `session` | [connect](guides/connect.md) |
 | What went wrong? What did the game print? | `logs` | [logs](guides/logs.md) |
 | Why does it hang? | `session`, `logs` | [hang](guides/hang.md) |
-| At which `await` does a script stand, and what does it wait for? | `session` | [waits](guides/waits.md) |
+| Why does nothing happen, though it runs? What does an `await` wait for? | `session` | [waits](guides/waits.md) |
 | Why did it end or crash? | `logs` | [crash](guides/crash.md) |
 | Is the node there? What is its value now? | `inspect`, `session` | [inspect](guides/inspect.md) |
 | Is a value wrong for a moment? | `watch` | [watch](guides/watch.md) |

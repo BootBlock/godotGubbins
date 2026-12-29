@@ -9,6 +9,8 @@ const FOLDER := "user://gubbins/captures/"
 const PARTS: Array[String] = ["frame", "work", "physics", "process", "draw"]
 ## Room for this many frames a second. A run that draws more ends early, and says so.
 const FRAMES_A_SECOND := 250
+## The same for the runs of scopes, on all threads. Each takes 48 bytes.
+const SCOPES_A_SECOND := 100_000
 const LONGEST := 3
 const SCOPES_OF_A_FRAME := 3
 
@@ -20,8 +22,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	if arguments.size() < 2 or not arguments[1].is_valid_float():
-		printerr("record_scene: give the scene and the seconds, such as: -- res://main.tscn 10")
-		quit(1)
+		_fail("give the scene and the seconds, such as: -- res://main.tscn 10")
 		return
 	if change_scene_to_file(arguments[0]) != OK:
 		quit(1)
@@ -30,12 +31,20 @@ func _run() -> void:
 	var seconds := float(arguments[1])
 	var capture := GubbinsCapture.new()
 	capture.max_frames = maxi(capture.max_frames, ceili(seconds * FRAMES_A_SECOND))
-	capture.start()
+	capture.max_spans = maxi(capture.max_spans, ceili(seconds * SCOPES_A_SECOND))
+	if not capture.start():
+		_fail("the recording did not start. Is gubbins/modules/capture/enabled off?")
+		return
 	await create_timer(seconds).timeout
 	capture.stop()
 	var writer := GubbinsCaptureWriter.new()
-	writer.write(capture)
+	if writer.write(capture).is_empty():
+		_fail("no frame was recorded")
+		return
 	var written: Array = await writer.written
+	if written[1] != OK:
+		_fail("the files could not be written: " + error_string(written[1]))
+		return
 	print("files: ", written[0])
 	print("folder: ", ProjectSettings.globalize_path(FOLDER).trim_suffix("/"))
 	for file: String in written[0]:
@@ -46,9 +55,8 @@ func _run() -> void:
 
 func _print_times(recorded: Dictionary, capture: GubbinsCapture) -> void:
 	var frames: Array = recorded["frames"]
-	print("frames: ", frames.size(), ", all that it had room for, so it ended early" if frames.size() == capture.max_frames else "")
-	if frames.is_empty():
-		return
+	var is_whole := capture.get_stop_reason() == GubbinsCapture.STOP_ASKED
+	print("frames: ", frames.size(), "" if is_whole else ". The room was full, so it ended early. Record fewer seconds, or fewer scopes")
 	for part in PARTS:
 		var times := frames.map(func(frame: Dictionary) -> float: return frame[part + "_ms"])
 		print("%s: mean %.2f ms, worst %.2f ms" % [part, _sum(times) / times.size(), times.max()])
@@ -86,6 +94,11 @@ func _print_longest(frames: Array) -> void:
 		for scope: String in names.slice(0, SCOPES_OF_A_FRAME):
 			text += ", scope %s %.2f" % [scope, scopes[scope]["ms"]]
 		print(text)
+
+
+func _fail(message: String) -> void:
+	printerr("record_scene: ", message)
+	quit(1)
 
 
 func _sum(times: Array) -> float:

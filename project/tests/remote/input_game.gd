@@ -97,6 +97,9 @@ func _ready() -> void:
 	mask.set_bit_rect(Rect2i(16, 16, 32, 32), false)
 	($Ring as TextureButton).texture_click_mask = mask
 	($Ring as TextureButton).pressed.connect(func() -> void: rings += 1)
+	($Chatty as Button).pressed.connect(func() -> void:
+		for line in range(1, 101):
+			print("chatter ", line))
 	(%Hang as Button).pressed.connect(_hang)
 	($Twins/Second/Deep as Button).pressed.connect(func() -> void: deep_clicks += 1)
 

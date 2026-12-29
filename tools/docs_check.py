@@ -130,8 +130,6 @@ def name_faults(repository: Repository) -> list[str]:
     listed = re.search(r"KNOWN_ARGUMENTS.*?\]", repository.read("addons/gubbins/benchmark/runner.gd"), re.DOTALL)
     options = set(OPTION.findall(repository.source)) | {f"--{name}" for name in re.findall(r'"([a-z-]+)"', listed[0] if listed else "")}
     options |= {f"--{name}" for name in re.findall(r'\bhas\("([a-z-]+)"\)', repository.source)}
-    # The scripts in the guides take some of their own.
-    options |= {name for text in repository.pages.values() for name in re.findall(r'\bhas\("(--[a-z-]+)"\)', text)}
     faults = []
     for page, text in repository.pages.items():
         for path in sorted(set(PATH.findall(text))):

@@ -25,6 +25,9 @@ public:
 	/// The control in front at `point` of the view, or null.
 	godot::Control *at(const godot::Vector2 &point) const;
 
+	/// Whether `control` would be at `point` of its view if nothing lay over it: the point is in it, and nothing that holds it cuts it off there.
+	static bool shows(godot::Control &control, const godot::Vector2 &point);
+
 private:
 	struct Top {
 		godot::Control *control = nullptr;

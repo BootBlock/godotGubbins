@@ -6,7 +6,10 @@ const Checks := preload("res://tests/checks.gd")
 const Warn := preload("res://addons/gubbins/tools/warn.gd")
 const PACKS := "gubbins/rules/packs"
 const FOLDER := "user://gubbins/checks/warn_rules"
-const WAIT_FRAMES := 600
+const CORE_RULE := "CPU-SCRIPT-001"
+## The core rule must hold for 3 s.
+const LONGEST_MSEC := 20_000
+const CHECK_RULES := "res://addons/gubbins/tools/check_rules.gd"
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
@@ -26,17 +29,44 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	var texts: Array[String] = []
 	warn.connect(&"warned", func(text: String) -> void: texts.append(text))
 	tree.root.add_child(warn)
-	for _frame in WAIT_FRAMES:
+	# Any script is too slow for this, so a core rule finds a problem too.
+	var host := GubbinsHost.get_installed()
+	var budgets: GubbinsBudget = host.budgets
+	var low: GubbinsBudget = budgets.duplicate(true)
+	var tiers: Dictionary = low.tiers.duplicate(true)
+	for tier: StringName in tiers:
+		tiers[tier][&"process_ms"] = 0.0001
+	low.tiers = tiers
+	host.budgets = low
+	var until := Time.get_ticks_msec() + LONGEST_MSEC
+	while Time.get_ticks_msec() < until and not (_has_core_finding(warn) and not texts.is_empty()):
 		GubbinsScope.begin(&"check.warn")
 		OS.delay_usec(200)
 		GubbinsScope.end()
 		await tree.process_frame
-		if not texts.is_empty():
-			break
+	host.budgets = budgets
+	checks.expect(_has_core_finding(warn), "a core rule has a finding")
 	checks.expect(texts.size() == 1 and texts[0].begins_with("TEST-WARN-001: The check ran. scope.check.warn.calls = "),
 			"a rule of the game warns, with its evidence, and no core rule does (%s)" % [texts])
 	warn.free()
 	checks.expect(not GubbinsScope.is_recording(), "a node that is gone holds nothing")
 	ProjectSettings.set_setting(PACKS, before)
+	await _expect_code(checks, tree, 0, "rules that are correct pass")
+	rule.trigger = "scope.check.warn.worst >"
+	checks.expect_eq(ResourceSaver.save(rule, FOLDER + "/warn.tres"), OK, "the rule with a fault is saved")
+	await _expect_code(checks, tree, 1, "a rule with a fault does not")
 	DirAccess.remove_absolute(FOLDER + "/warn.tres")
 	DirAccess.remove_absolute(FOLDER)
+
+
+func _has_core_finding(warn: Node) -> bool:
+	return (warn.get(&"_diagnosis") as GubbinsDiagnosis).get_findings().any(func(finding: GubbinsFinding) -> bool:
+		return finding.get_rule_id() == CORE_RULE)
+
+
+func _expect_code(checks: Checks, tree: SceneTree, code: int, what: String) -> void:
+	var process := GubbinsChildEngine.start(ProjectSettings.globalize_path("res://"), CHECK_RULES, PackedStringArray([FOLDER]))
+	if await Checks.child_ended(tree, process, 60):
+		checks.expect_eq(OS.get_process_exit_code(process), code, what)
+	else:
+		checks.fail(what + ": the script did not end")

@@ -32,7 +32,8 @@ func _run() -> void:
 		print(finding.get_rule_id(), ", bound by: ", finding.get_verdict())
 		print("  cost: %.2f ms a frame" % finding.get_cost_ms())
 		print("  evidence: ", finding.get_evidence())
-		var guidance: GubbinsGuidance = GubbinsGuidebook.get_shared().get_guidance(finding.get_rule().guidance_id)
+		var guidebook := GubbinsGuidebook.get_shared() # Null while its module is off.
+		var guidance: GubbinsGuidance = guidebook.get_guidance(finding.get_rule().guidance_id) if guidebook != null else null
 		if guidance != null: # A rule of the game itself may have none.
 			for check in guidance.first_checks:
 				print("  check: ", check)

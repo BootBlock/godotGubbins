@@ -5,11 +5,11 @@ pictures: ask them to add `--allow-picture` to the server's command.
 
 ```console drawn
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn"}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
 > session {"action": "pause"}
-harbour-4f2a: paused by an agent, frame 4.
+harbour-4f2a: paused by an agent, process frame 4.
 > inspect {"view": "screenshot", "max_side": 512}
-harbour-4f2a: paused by an agent, frame 29. Picture of 512 x 288 pixels, from 1152 x 648, as frame 19 was drawn.
+harbour-4f2a: paused by an agent, process frame 29. Picture of 512 x 288 pixels, from 1152 x 648, as frame 19 was drawn.
 [a picture, image/png]
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.

@@ -52,7 +52,7 @@ bool click(InputSender &sender, const InputCommand &command, std::string &note) 
 	const std::string place = place_text(point, *root);
 	sender.move(command.button, point);
 	// A script of the game may have run, and freed the node or taken it out of the tree.
-	const godot::Node *target = target_of(aim);
+	godot::Node *target = target_of(aim);
 	const bool is_point = command.place.point.has_value();
 	if (!is_point && target == nullptr) {
 		note = "it left the game as the mouse came";
@@ -84,7 +84,7 @@ bool click(InputSender &sender, const InputCommand &command, std::string &note) 
 			note = name.empty() ? hand + " does not reach it " + place : place + " " + reaches + name;
 			return false;
 		}
-		note = place + ", on " + node_text(*part) + covered_text(*godot::Object::cast_to<godot::Control>(target));
+		note = place + ", on " + node_text(*part) + covered_text(*godot::Object::cast_to<godot::Control>(target), *root);
 	}
 	if (is_touch && under.control != nullptr && !sender.will_be_mouse(command.button)) {
 		note += godot::Input::get_singleton()->is_emulating_mouse_from_touch() ? ". Another finger is down, and only the first one is a mouse too" : ". The project has emulate_mouse_from_touch off";
