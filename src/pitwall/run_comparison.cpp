@@ -10,9 +10,11 @@ namespace gubbins::pitwall {
 
 namespace {
 
+using remote::NoValue;
 using remote::Precision;
 using remote::Reading;
 using remote::RecordedRun;
+using remote::steps_text;
 using remote::ValueKind;
 
 /// The numbers that a value is made of. A length only follows from them.
@@ -29,7 +31,7 @@ struct Distance {
 
 Distance distance_of(const Reading &one, const Reading &other) {
 	constexpr double INFINITE = std::numeric_limits<double>::infinity();
-	if (one.kind != other.kind) {
+	if (one.kind != other.kind || (one.kind == ValueKind::NONE && one.why_none != other.why_none)) {
 		return { INFINITE };
 	}
 	Distance distance;
@@ -96,6 +98,25 @@ std::int64_t other_input_at(const RecordedRun &one, const RecordedRun &other, st
 	}
 }
 
+/// The physics steps a second in `step`.
+std::int64_t rate_at(const RecordedRun &run, std::int64_t step) {
+	const auto after = std::find_if(run.rates.begin(), run.rates.end(), [step](const remote::ValueRecord::Rate &rate) { return rate.step > step; });
+	return after == run.rates.begin() ? 0 : std::prev(after)->ticks;
+}
+
+/// The first step up to `last` with another number of physics steps a second, or 0.
+std::int64_t other_rate_at(const RecordedRun &one, const RecordedRun &other, std::int64_t last) {
+	std::int64_t first = 0;
+	for (const RecordedRun *run : { &one, &other }) {
+		for (const remote::ValueRecord::Rate &rate : run->rates) {
+			if (rate.step <= last && (first == 0 || rate.step < first) && rate_at(one, rate.step) != rate_at(other, rate.step)) {
+				first = rate.step;
+			}
+		}
+	}
+	return first;
+}
+
 ValueComparison compared(const RecordedRun &one, const RecordedRun &other, std::size_t in_one, std::int64_t from, std::int64_t to, double tolerance) {
 	ValueComparison value;
 	value.in_one = in_one;
@@ -105,6 +126,7 @@ ValueComparison compared(const RecordedRun &one, const RecordedRun &other, std::
 		const Reading &b = other.reading(step, value.in_other);
 		const double size = distance_of(a, b).size;
 		if (size == 0.0) {
+			value.not_known += a.kind == ValueKind::NONE && a.why_none == NoValue::OTHER_TYPE ? 1 : 0;
 			continue;
 		}
 		if (size > tolerance || is_exact(a, b)) {
@@ -119,14 +141,22 @@ ValueComparison compared(const RecordedRun &one, const RecordedRun &other, std::
 	return value;
 }
 
+std::string value_text(const Reading &reading, int digits) {
+	if (reading.kind == ValueKind::NONE) {
+		return reading.why_none == NoValue::NO_NODE ? "no node" : "no such value";
+	}
+	return remote::reading_text(reading, digits);
+}
+
 /// "231: 60 | 61.5", with all digits where the usual ones do not show the difference.
 std::string step_text(const Reading &one, const Reading &other, std::int64_t step) {
+	constexpr int USUAL_DIGITS = 7;
 	constexpr int ALL_DIGITS = 17;
-	std::string a = remote::reading_text(one);
-	std::string b = remote::reading_text(other);
+	std::string a = value_text(one, USUAL_DIGITS);
+	std::string b = value_text(other, USUAL_DIGITS);
 	if (a == b && distance_of(one, other).size > 0.0) {
-		a = remote::reading_text(one, ALL_DIGITS);
-		b = remote::reading_text(other, ALL_DIGITS);
+		a = value_text(one, ALL_DIGITS);
+		b = value_text(other, ALL_DIGITS);
 	}
 	return "\n    " + std::to_string(step) + ": " + a + " | " + b;
 }
@@ -162,10 +192,6 @@ std::string different_text(const ValueComparison &value, const RunComparison &fo
 	return text;
 }
 
-std::string steps_text(std::int64_t count) {
-	return std::to_string(count) + (count == 1 ? " step" : " steps");
-}
-
 } // namespace
 
 std::int64_t RunComparison::count_at(std::int64_t step) const {
@@ -180,11 +206,6 @@ RunComparison compare_runs(const NamedRun &one, const NamedRun &other, double to
 		found.problem = "The two records have other values. " + one.id + ": " + names_of(a) + ". " + other.id + ": " + names_of(b) + ". Record the same `values` in both games.";
 		return found;
 	}
-	if (a.ticks_per_second != b.ticks_per_second) {
-		found.problem = one.id + " has " + std::to_string(a.ticks_per_second) + " physics steps a second and " + other.id + " has " +
-				std::to_string(b.ticks_per_second) + ", so their steps are not of the same time.";
-		return found;
-	}
 	found.from = std::max(a.first, b.first);
 	found.to = std::min(a.steps, b.steps);
 	if (found.from > found.to) {
@@ -192,6 +213,11 @@ RunComparison compare_runs(const NamedRun &one, const NamedRun &other, double to
 			return named.id + (named.run.steps < named.run.first ? std::string(" has none") : " has the steps " + std::to_string(named.run.first) + " to " + std::to_string(named.run.steps));
 		};
 		found.problem = "The two records have no step in common: " + range(one) + ", and " + range(other) + ".";
+		return found;
+	}
+	if (const std::int64_t step = other_rate_at(a, b, found.to); step > 0) {
+		found.problem = "In step " + std::to_string(step) + ", " + one.id + " has " + std::to_string(rate_at(a, step)) + " physics steps a second and " + other.id + " has " +
+				std::to_string(rate_at(b, step)) + ", so equal steps are not of the same time.";
 		return found;
 	}
 	found.other_input_at = other_input_at(a, b, found.to);
@@ -211,23 +237,25 @@ RunComparison compare_runs(const NamedRun &one, const NamedRun &other, double to
 std::string comparison_head(const RunComparison &found, const NamedRun &one, const NamedRun &other, double tolerance) {
 	const std::int64_t at = found.differs_at();
 	const bool is_exactly_same = at == 0 && std::all_of(found.values.begin(), found.values.end(), [](const ValueComparison &value) { return value.nearly == 0.0; });
+	const bool knows_all = std::all_of(found.values.begin(), found.values.end(), [](const ValueComparison &value) { return value.not_known == 0; });
 	const std::string allowed = "the tolerance of " + remote::figure_text(tolerance);
 	std::string head = one.id + " and " + other.id + ": ";
 	if (at == 0) {
-		head += (is_exactly_same ? "exactly the same in all " : "the same within " + allowed + " in all ") + steps_text(found.to - found.from + 1) + " that both have.";
+		head += (!knows_all ? "no difference found in " : is_exactly_same ? "exactly the same in all " : "the same within " + allowed + " in all ") + steps_text(found.to - found.from + 1) + " that both have.";
 	} else {
 		head += "the first difference is at step " + std::to_string(at) + ", in " + std::to_string(found.count_at(at)) + " of " + std::to_string(found.values.size()) +
 				(found.values.size() == 1 ? " value" : " values") + ", with " + allowed + ".";
 	}
 	if (one.run.steps != other.run.steps) {
-		head += " " + one.id + " has " + steps_text(one.run.steps) + " and " + other.id + " has " + std::to_string(other.run.steps) + ", so only the steps to " + std::to_string(found.to) + " are compared.";
+		head += " " + one.id + " has " + steps_text(one.run.steps) + " and " + other.id + " has " + std::to_string(other.run.steps) + ". This compares the steps to " + std::to_string(found.to) + ".";
 	}
 	if (found.from > 1) {
-		head += " The numbers of the steps before " + std::to_string(found.from) + " are dropped, so they are not compared.";
+		head += " It leaves out the steps before " + std::to_string(found.from) + ", because a record keeps 500,000 numbers.";
 	}
 	if (found.other_input_at > 0) {
 		head += " From step " + std::to_string(found.other_input_at) + ", the runs got other inputs from `input`, so they are not two equal runs.";
 	}
+	head += " Pitwall does not compare what a user pressed.";
 	if (at == 0) {
 		return head;
 	}
@@ -237,7 +265,7 @@ std::string comparison_head(const RunComparison &found, const NamedRun &one, con
 			head += " Step 1 was physics frame " + std::to_string(one.run.first_frame) + " in " + one.id + " and " + std::to_string(other.run.first_frame) + " in " + other.id + ".";
 		}
 	} else if (at == found.from) {
-		head += " This is the first step that is compared, so the runs may differ since an earlier one.";
+		head += " The runs may differ since an earlier step.";
 	}
 	return head + " It proves nothing unless two runs of the unchanged game are the same up to this step.";
 }
@@ -267,6 +295,7 @@ std::string comparison_body(const RunComparison &found, const NamedRun &one, con
 		text += "\n  " + name_of(one.run.values[value.in_one]) + ": ";
 		const bool never_came = one.run.values[value.in_one].kind == ValueKind::NONE && other.run.values[value.in_other].kind == ValueKind::NONE;
 		text += never_came ? "no value came in either" : value.nearly == 0.0 ? "exactly" : "not exactly, the largest difference is " + nearly_text(value);
+		text += value.not_known == 0 ? "" : ". Not known for " + steps_text(value.not_known) + ", because it was no number or of another type in both";
 	}
 	return text;
 }

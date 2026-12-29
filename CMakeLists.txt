@@ -272,6 +272,7 @@ add_library(
     src/modules/remote/logic/script_hash.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
+    src/modules/remote/logic/stable_hash.h
     src/modules/remote/logic/token.cpp
     src/modules/remote/logic/token.h
     src/modules/remote/logic/valid_text.cpp

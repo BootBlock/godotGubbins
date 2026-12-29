@@ -49,7 +49,7 @@ CURSOR = re.compile(r"next=(\w+-\d+)")
 PACE = re.compile(r" \d+ frames? in (the last second|the engine's last count, which took more than a second because of a frame of at least \d+ \w+)\.")
 # A line of Linux, and what a slow machine adds.
 SOMETIMES = re.compile(r"\n  Open message windows of the system: not known here\.[^\n]*|, read over \d+ frames")
-VARIES = ((PACE, ""), (SOMETIMES, ""), (GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
+VARIES = ((PACE, ""), (SOMETIMES, ""), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
           # An input stays down until a frame saw it. The part `input` checks how long an input is down.
           (re.compile(r"\bdown for \d+ steps?"), "down for … steps"), (re.compile(r"\bin \d+ physics steps"), "in … physics steps"),
           (re.compile(r"\bphysics frames \d+ to \d+"), "physics frames …"), (re.compile(r"\(step \d+\)"), "(step …)"),
@@ -88,8 +88,9 @@ def fits(shown: str, given: str) -> bool:
     return re.fullmatch(".*?".join(parts), given, re.DOTALL) is not None
 
 
-def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic: str, body: str, write: bool) -> str:
-    """Runs the calls of one block, and gives the block with the answers that it should have."""
+def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic: str, body: str, write: bool, games: dict[str, str], running: list[str]) -> str:
+    """Runs the calls of one block, and gives the block with the answers that it should have. `games` has the real name of
+    each game, which stays known after its end, and `running` those that still run. A later block may go on with them."""
     calls: list[list[str]] = []
     for line in body.splitlines():
         if CALL.match(line):
@@ -97,9 +98,6 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
         else:
             calls[-1].append(line)
     cursor, written = "", []
-    # The real name of each, which stays known after its end, and those that still run.
-    games: dict[str, str] = {}
-    running: list[str] = []
     for line, *shown_lines in calls:
         tool, arguments = CALL.match(line).groups()
         for shown_game, game in games.items():
@@ -107,13 +105,12 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
         arguments = json.loads(arguments.replace("<next>", cursor))
         content = client.answer(client.begin(tool, **arguments)).get("result", {}).get("content", [])
         given = "\n".join(part.get("text") or f"[a picture, {part.get('mimeType')}]" for part in content)
-        if tool == "session" and arguments.get("action") == "stop":
-            running = [one for one in running if arguments.get("game", games[one]) != games[one]]
-        elif tool == "session" and arguments.get("action") == "start":
+        if tool == "session" and arguments.get("action") == "start":
             running.append(next(one for one in SHOWN_GAMES if one not in running))
             games[running[-1]] = given.split(":", 1)[0]
         for shown_game, game in games.items():
             given = given.replace(game, shown_game)
+        running[:] = [one for one in running if not given.startswith((f"{one}: ended", f"{one}: did not quit"))]
         cursor = (CURSOR.search(given) or [None, ""])[1]
         shown = "\n".join(shown_lines)
         good = fits(shown, given)
@@ -127,6 +124,8 @@ def check_examples(checks: pitwall_check.Checks, options: argparse.Namespace) ->
     marks = {"", *options.mark, *(["windows"] if sys.platform == "win32" else [])}
     rights = ["--allow-picture"] if "drawn" in marks else []
     with pitwall_check.Client(options, *rights) as client:
+        games: dict[str, str] = {}
+        running: list[str] = []
         for topic, path in GUIDES.items():
             good, given = client.call("guide", topic=topic)
             checks.expect(good and given == text_of(topic), f"the program has the guide {topic} of the folder", given[:80])
@@ -134,7 +133,7 @@ def check_examples(checks: pitwall_check.Checks, options: argparse.Namespace) ->
             def run(block: re.Match, topic: str = topic) -> str:
                 if block[1].strip() not in marks:
                     return block[0]
-                return f"```console{block[1]}\n{run_block(client, checks, topic, block[2], options.write)}```"
+                return f"```console{block[1]}\n{run_block(client, checks, topic, block[2], options.write, games, running)}```"
 
             text = path.read_text(encoding="utf-8")
             after = BLOCK.sub(run, text)

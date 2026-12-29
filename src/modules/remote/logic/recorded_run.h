@@ -19,7 +19,6 @@ struct RecordedRun {
 		ValueKind kind = ValueKind::NONE;
 	};
 
-	std::int64_t ticks_per_second = 0;
 	/// The physics frame of step 1.
 	std::int64_t first_frame = 0;
 	std::int64_t steps = 0;
@@ -27,6 +26,7 @@ struct RecordedRun {
 	std::int64_t first = 1;
 	std::vector<Value> values;
 	std::vector<ValueRecord::Input> inputs;
+	std::vector<ValueRecord::Rate> rates;
 	/// For each step from `first` on, each value.
 	std::vector<Reading> readings;
 
@@ -36,7 +36,7 @@ struct RecordedRun {
 };
 
 /// A finished record as bytes, for a program on the same machine. The largest record fits in one message.
-std::string packed_run(const ValueRecord &record, std::int64_t ticks_per_second);
+std::string packed_run(const ValueRecord &record);
 /// Nothing for bytes that are no such run.
 std::optional<RecordedRun> unpacked_run(std::string_view bytes);
 

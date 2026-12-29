@@ -381,16 +381,17 @@ public:
 		const InputPlan::Turn turn = plan_.begin_step(process_frame());
 		for (const std::size_t index : turn.up) {
 			release(commands_[index]);
-			tell_record(commands_[index], false);
+			tell_record(commands_[index], Moment::UP);
 		}
 		std::vector<std::string> notes(commands_.size());
 		for (const std::size_t index : turn.down) {
 			std::string note;
 			if (press(commands_[index], note)) {
 				notes[index] = note;
-				tell_record(commands_[index], true);
+				tell_record(commands_[index], Moment::DOWN);
 				continue;
 			}
+			tell_record(commands_[index], Moment::REFUSED);
 			// Those that began with it go up by their own steps.
 			plan_.refuse(index);
 			notes[index] = note;
@@ -402,6 +403,7 @@ public:
 			const InputPlan::Progress &progress = plan_.progress()[index];
 			if (commands_[index].kind == Command::Kind::MOVE && progress.state == InputPlan::State::DOWN && progress.ran <= commands_[index].plan.steps) {
 				turn_mouse(commands_[index]);
+				tell_record(commands_[index], Moment::TURNS);
 				is_mouse_free = godot::Input::get_singleton()->get_mouse_mode() != godot::Input::MOUSE_MODE_CAPTURED;
 			}
 		}
@@ -412,7 +414,7 @@ public:
 		if (was_cut) {
 			for (const std::size_t index : plan_.cut()) {
 				release(commands_[index]);
-				tell_record(commands_[index], false);
+				tell_record(commands_[index], Moment::UP);
 			}
 		}
 		const std::lock_guard lock(report_->mutex);
@@ -426,22 +428,29 @@ private:
 		std::transform(commands.begin(), commands.end(), std::back_inserter(entries), [](const Command &command) { return command.plan; });
 		return entries;
 	}
+	/// A refused click may have moved the mouse, so a record keeps it too.
+	enum class Moment : std::uint8_t { DOWN, UP, REFUSED, TURNS };
+
 	/// Tells a record what the game gets now, so that two runs with other inputs are not taken for equal ones.
-	static void tell_record(const Command &command, bool is_down) {
-		if (command.kind == Command::Kind::WAIT) {
+	static void tell_record(const Command &command, Moment moment) {
+		const bool is_move = command.kind == Command::Kind::MOVE;
+		// Nothing goes up at the end of a text or a move, and a move is in each of its steps.
+		const bool has_nothing = is_move ? moment != Moment::TURNS : command.kind == Command::Kind::TEXT && moment == Moment::UP;
+		if (command.kind == Command::Kind::WAIT || has_nothing) {
 			return;
 		}
 		std::string all = command.what;
 		const auto add = [&all](auto value) { all += '\0' + std::to_string(value); };
 		add(static_cast<int>(command.kind));
-		add(is_down ? 1 : 0);
+		add(static_cast<int>(moment));
 		add(command.button);
 		for (const godot::Key key : command.keys) {
 			add(static_cast<std::int64_t>(key));
 		}
 		if (command.point.has_value()) {
-			add(command.point->x);
-			add(command.point->y);
+			const godot::Vector2 point = is_move ? *command.point / static_cast<real_t>(command.plan.steps) : *command.point;
+			add(point.x);
+			add(point.y);
 		}
 		note_input(input_number(all));
 	}

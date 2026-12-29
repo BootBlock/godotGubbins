@@ -3,9 +3,11 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <numeric>
 #include <utility>
 
 #include "modules/remote/logic/message.h"
+#include "modules/remote/logic/stable_hash.h"
 
 namespace gubbins::remote {
 
@@ -85,11 +87,7 @@ private:
 };
 
 void pack(Packer &out, const Reading &reading) {
-	if (reading.kind == ValueKind::NONE) {
-		out.byte(0);
-		return;
-	}
-	out.byte(static_cast<std::uint8_t>(1 + static_cast<std::uint8_t>(reading.precision)));
+	out.byte(mark_of(reading));
 	if (reading.precision == Precision::WHOLE) {
 		out.number(reading.whole);
 		return;
@@ -102,14 +100,13 @@ void pack(Packer &out, const Reading &reading) {
 /// Answers false for bytes that say what cannot be.
 bool unpack(Unpacker &in, ValueKind kind, Reading &reading) {
 	const std::uint8_t mark = in.byte();
-	if (mark == 0) {
-		return in.is_good();
-	}
-	if (mark > 1 + static_cast<std::uint8_t>(Precision::WHOLE) || kind == ValueKind::NONE) {
+	reading = marked(mark, kind);
+	if (mark_of(reading) != mark || reading.why_none > NoValue::OTHER_TYPE) {
 		return false;
 	}
-	reading.kind = kind;
-	reading.precision = static_cast<Precision>(mark - 1);
+	if (reading.kind == ValueKind::NONE) {
+		return in.is_good();
+	}
 	if (reading.precision == Precision::WHOLE) {
 		reading.whole = in.number<std::int64_t>();
 		reading.parts[0] = static_cast<double>(reading.whole);
@@ -123,11 +120,10 @@ bool unpack(Unpacker &in, ValueKind kind, Reading &reading) {
 
 } // namespace
 
-std::string packed_run(const ValueRecord &record, std::int64_t ticks_per_second) {
+std::string packed_run(const ValueRecord &record) {
 	Packer out;
 	const std::int64_t first = record.dropped() + 1;
 	out.number(LAYOUT);
-	out.number(ticks_per_second);
 	out.number(record.first_frame());
 	out.number(first);
 	out.number(static_cast<std::uint64_t>(record.figures().size()));
@@ -140,6 +136,11 @@ std::string packed_run(const ValueRecord &record, std::int64_t ticks_per_second)
 	for (const ValueRecord::Input &input : record.inputs()) {
 		out.number(input.step);
 		out.number(input.what);
+	}
+	out.number(static_cast<std::uint64_t>(record.rates().size()));
+	for (const ValueRecord::Rate &rate : record.rates()) {
+		out.number(rate.step);
+		out.number(rate.ticks);
 	}
 	out.number(static_cast<std::uint64_t>(record.steps() - record.dropped()));
 	for (std::int64_t step = first; step <= record.steps(); ++step) {
@@ -156,7 +157,6 @@ std::optional<RecordedRun> unpacked_run(std::string_view bytes) {
 	if (in.number<std::uint64_t>() != LAYOUT) {
 		return std::nullopt;
 	}
-	run.ticks_per_second = in.number<std::int64_t>();
 	run.first_frame = in.number<std::int64_t>();
 	run.first = in.number<std::int64_t>();
 	constexpr std::size_t LEAST_VALUE = 2 * sizeof(std::uint64_t) + 1;
@@ -175,6 +175,11 @@ std::optional<RecordedRun> unpacked_run(std::string_view bytes) {
 		input.step = in.number<std::int64_t>();
 		input.what = in.number<std::uint64_t>();
 	}
+	run.rates.resize(in.count(2 * sizeof(std::uint64_t)));
+	for (ValueRecord::Rate &rate : run.rates) {
+		rate.step = in.number<std::int64_t>();
+		rate.ticks = in.number<std::int64_t>();
+	}
 	if (!in.is_good() || run.values.empty() || run.first < 1) {
 		return std::nullopt;
 	}
@@ -190,12 +195,7 @@ std::optional<RecordedRun> unpacked_run(std::string_view bytes) {
 }
 
 std::uint64_t input_number(std::string_view text) {
-	// FNV-1a, because `std::hash` may differ from one build to the next.
-	std::uint64_t number = 14695981039346656037U;
-	for (const char character : text) {
-		number = (number ^ static_cast<unsigned char>(character)) * 1099511628211U;
-	}
-	return number;
+	return std::accumulate(text.begin(), text.end(), HASH_BASIS, &hash_with);
 }
 
 } // namespace gubbins::remote

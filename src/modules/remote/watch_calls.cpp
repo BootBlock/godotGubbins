@@ -224,7 +224,9 @@ private:
 
 	void read() {
 		const Clock::time_point began = Clock::now();
-		record_->begin_step(static_cast<std::int64_t>(godot::Engine::get_singleton()->get_physics_frames()));
+		const godot::Engine *engine = godot::Engine::get_singleton();
+		record_->begin_step(static_cast<std::int64_t>(engine->get_physics_frames()));
+		record_->set_rate(engine->get_physics_ticks_per_second());
 		for (std::size_t index = 0; index < sources_.size(); ++index) {
 			Source &source = sources_[index];
 			const godot::Node *node = source.known();
@@ -439,7 +441,6 @@ public:
 							std::to_string(watch->record().wanted_steps()) + ". Wait for its end with `read`, or use `stop`.");
 		} else {
 			record_ = watch->shared_record();
-			ticks_ = godot::Engine::get_singleton()->get_physics_ticks_per_second();
 		}
 		return Progress::DONE;
 	}
@@ -448,13 +449,12 @@ public:
 			return std::move(refusal_);
 		}
 		Answer answer;
-		answer.block = packed_run(*record_, ticks_);
+		answer.block = packed_run(*record_);
 		return answer;
 	}
 
 private:
 	std::shared_ptr<const ValueRecord> record_;
-	std::int64_t ticks_ = 0;
 	Answer refusal_;
 };
 

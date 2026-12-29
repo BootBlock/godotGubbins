@@ -34,6 +34,12 @@ enum class Precision : std::uint8_t {
 	WHOLE, ///< One whole number. `Reading::whole` has all its digits.
 };
 
+/// Why a step has no value.
+enum class NoValue : std::uint8_t {
+	NO_NODE,
+	OTHER_TYPE, ///< The property is gone, or is no number any more.
+};
+
 /// A value at one moment.
 struct Reading {
 	/// `NONE`: there is no value.
@@ -41,7 +47,14 @@ struct Reading {
 	ValueParts parts{};
 	Precision precision = Precision::MEASURED;
 	std::int64_t whole = 0;
+	/// Only for the kind `NONE`.
+	NoValue why_none = NoValue::NO_NODE;
 };
+
+/// A `Reading` as one byte, without its numbers: its precision, or why there is none.
+std::uint8_t mark_of(const Reading &reading);
+/// The reading of `mark` for a value of `kind`, still without its numbers. Its kind is `NONE` where there are none.
+Reading marked(std::uint8_t mark, ValueKind kind);
 
 /// How many numbers a value of `kind` has. One that was not seen yet may need the most.
 std::size_t part_count(ValueKind kind);
@@ -114,12 +127,6 @@ struct ValueFigures {
 	bool is_not_finite() const;
 };
 
-/// Why a step has no value.
-enum class NoValue : std::uint8_t {
-	NO_NODE,
-	OTHER_TYPE, ///< The property is gone, or is no number any more.
-};
-
 /// Values of a game over a number of steps. It takes its memory once, for the lines of the newest steps. The figures
 /// cover every step.
 class ValueRecord {
@@ -136,6 +143,8 @@ public:
 	void set_replaced(std::size_t value);
 	/// What the value is as the step after the last one begins.
 	void look_between(std::size_t value, const Reading &reading);
+	/// The physics steps a second in the step that runs.
+	void set_rate(std::int64_t ticks);
 	/// An input of `input` reaches the game in the step that runs or comes next. Two equal inputs have the same `what`.
 	void add_input(std::uint64_t what) { inputs_.push_back({ step_ + 1, what }); }
 
@@ -152,6 +161,12 @@ public:
 		std::uint64_t what = 0;
 	};
 	const std::vector<Input> &inputs() const { return inputs_; }
+	/// The physics steps a second from `step` on.
+	struct Rate {
+		std::int64_t step = 0;
+		std::int64_t ticks = 0;
+	};
+	const std::vector<Rate> &rates() const { return rates_; }
 	/// The value in a step whose line is left.
 	Reading reading(std::int64_t step, std::size_t value) const;
 
@@ -181,14 +196,17 @@ private:
 	std::int64_t last_frame_ = 0;
 	/// The bits of each number: a `double`, or the whole number where the mark says `WHOLE`.
 	std::vector<std::uint64_t> numbers_;
-	/// 0 for no value, else 1 more than its `Precision`.
+	/// The `Precision` of each value, or one of the marks for no value.
 	std::vector<std::uint8_t> marks_;
 	std::vector<Input> inputs_;
+	std::vector<Rate> rates_;
 	std::vector<std::int64_t> frames_;
 };
 
 /// `number` for a reader: a whole number in full, else `digits` digits. "not a number" and "infinite" in words.
 std::string figure_text(double number, int digits = 7);
+/// "1 step", "2 steps".
+std::string steps_text(std::int64_t count);
 /// The numbers of `reading` with a comma between them, or "-" for no value. `digits` is for those with a fraction.
 std::string reading_text(const Reading &reading, int digits = 7);
 /// The figures of `values`, a few lines for each. `now_at` has the new path of a node that moved, or an empty text.

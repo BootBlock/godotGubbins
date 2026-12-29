@@ -787,14 +787,14 @@ ToolAnswer Tools::compare(const JsonObject &arguments, const Interest &interest)
 		return refusal(remote::code::BAD_VALUE, "`compare` needs the id of one game in `game` and of the other one in `with`.");
 	}
 	std::vector<NamedRun> runs;
-	std::vector<Session> sessions;
+	std::optional<logic::Redactor> redactor;
 	for (const std::string_view id : { arguments.text("game").value_or(""), with }) {
 		ToolAnswer problem;
 		const std::optional<Reached> game = reach(id, problem);
 		if (!game.has_value()) {
 			return problem;
 		}
-		if (!sessions.empty() && sessions.front().id == game->session.id) {
+		if (!runs.empty() && runs.front().id == game->session.id) {
 			return refusal(remote::code::BAD_VALUE, "`game` and `with` are the same game. A game keeps only its last record, so a comparison needs two games.");
 		}
 		const GameReply numbers = game->link->ask("watch_numbers", "{}", GameLink::ANSWER_MS, &interest);
@@ -806,15 +806,14 @@ ToolAnswer Tools::compare(const JsonObject &arguments, const Interest &interest)
 			return refusal(remote::code::BAD_VALUE, game->session.id + " gave a record that this server cannot read. The addon of the game may have another version.");
 		}
 		runs.push_back({ game->session.id, std::move(*run) });
-		sessions.push_back(game->session);
+		redactor = redactor.has_value() ? std::move(redactor) : redactor_for(game->session);
 	}
 	const double tolerance = arguments.real("tolerance").value_or(DEFAULT_TOLERANCE);
 	const RunComparison found = compare_runs(runs[0], runs[1], tolerance);
-	const logic::Redactor redactor = redactor_for(sessions.front());
 	if (!found.problem.empty()) {
-		return refusal(remote::code::BAD_VALUE, redactor.redact(found.problem).text);
+		return refusal(remote::code::BAD_VALUE, redactor->redact(found.problem).text);
 	}
-	logic::Redaction body = redactor.redact(comparison_body(found, runs[0], runs[1]));
+	logic::Redaction body = redactor->redact(comparison_body(found, runs[0], runs[1]));
 	Reply reply{ comparison_head(found, runs[0], runs[1], tolerance) + redacted_note(static_cast<std::int64_t>(body.total())), std::move(body.text) };
 	return pages_.first(std::move(reply), static_cast<std::size_t>(arguments.number("max_chars").value_or(Pages::DEFAULT_CHARACTERS)));
 }

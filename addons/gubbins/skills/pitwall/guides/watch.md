@@ -73,7 +73,7 @@ harbour-4f2a: paused by an agent, frame 350. 90 physics frames ran.
 > session {"action": "step", "game": "harbour-9c1e", "frames": 90}
 harbour-9c1e: paused by an agent, frame 525. 90 physics frames ran.
 > watch {"action": "compare", "game": "harbour-4f2a", "with": "harbour-9c1e"}
-harbour-4f2a and harbour-9c1e: the first difference is at step 57, in 1 of 2 values, with the tolerance of 0.001. It proves nothing unless two runs of the unchanged game are the same up to this step.
+harbour-4f2a and harbour-9c1e: the first difference is at step 57, in 1 of 2 values, with the tolerance of 0.001. Pitwall does not compare what a user pressed. It proves nothing unless two runs of the unchanged game are the same up to this step.
 Differs first (step: harbour-4f2a | harbour-9c1e):
   Pier/Lantern brightness
     56: 1 | 1
@@ -93,7 +93,8 @@ harbour-9c1e: ended, exit code 0. To read its logs, pass this id as `game`.
 3. Then compare the old game with the new one. Edit the scripts only after the old game loaded them.
 
 `tolerance` (0.001) is for numbers with a fraction. Whole numbers, yes and no are equal or not. Several values can differ first
-in the same step. Their order says nothing about the cause. Different `input` calls are told, but not the keys that a user presses.
+in the same step. Their order says nothing about the cause. The answer tells you of different `input` calls. It does not
+compare what a user presses.
 
 ## What a step shows
 

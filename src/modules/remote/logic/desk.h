@@ -32,7 +32,7 @@ struct Answer {
 	std::string text;
 	/// What the program at the other end reads, by its name.
 	std::vector<std::pair<const char *, Value>> fields;
-	/// Raw bytes (a picture).
+	/// Raw bytes: a picture, or the numbers of a record.
 	std::string block{};
 	/// A text that may be too long for the JSON of a message. It goes as the block, so an answer has only one of the two.
 	/// Its strings of the game are marked (`marked_string`).

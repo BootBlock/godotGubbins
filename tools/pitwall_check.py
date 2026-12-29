@@ -14,7 +14,7 @@ is lost; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
 The project is staged and imported. It exits with 0 when every check passed. The parts follow each other, because each
-expects no other game of the project. Only `killed` runs two engines at a time.
+expects no other game of the project. Only `killed` and `compare` run several games at a time.
 
 The part `cost` measures for about two minutes, so it too runs only where --part names it.
 

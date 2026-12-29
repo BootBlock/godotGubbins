@@ -19,13 +19,14 @@ constexpr std::int64_t LARGE = 9007199254740993;
 
 /// Two values, four steps, and room for the last two of them.
 ValueRecord sample() {
-	ValueRecord record({ { "Boat", "seed" }, { "Boat", "push", 0.0, 0.0, false, ValueKind::VECTOR2 } }, 4, 14);
+	ValueRecord record({ { "Boat", "seed" }, { "Boat", "push", 0.0, 0.0, false, ValueKind::VECTOR2 } }, 4, 16);
 	for (std::int64_t step = 1; step <= 4; ++step) {
 		record.begin_step(100 + step);
+		record.set_rate(step < 3 ? 60 : 120);
 		Reading seed{ ValueKind::NUMBER, { static_cast<double>(LARGE) }, Precision::WHOLE, LARGE + step };
 		record.set(0, seed);
 		if (step == 3) {
-			record.set_missing(1, NoValue::NO_NODE);
+			record.set_missing(1, NoValue::OTHER_TYPE);
 		} else {
 			record.set(1, { ValueKind::VECTOR2, { std::numeric_limits<double>::quiet_NaN(), 0.1, 5.0 } });
 		}
@@ -37,13 +38,18 @@ ValueRecord sample() {
 } // namespace
 
 TEST_CASE("a record comes back as it was") {
-	const std::optional<RecordedRun> run = unpacked_run(packed_run(sample(), 60));
+	const std::optional<RecordedRun> run = unpacked_run(packed_run(sample()));
 	REQUIRE(run.has_value());
-	CHECK(run->ticks_per_second == 60);
+	REQUIRE(run->rates.size() == 2);
+	CHECK(run->rates[1].step == 3);
+	CHECK(run->rates[1].ticks == 120);
 	CHECK(run->first_frame == 101);
 	CHECK(run->steps == 4);
 	// The kind of the first value was not known, so its numbers had the room of any kind.
-	REQUIRE(run->first == 4);
+	REQUIRE(run->first == 3);
+	CHECK(run->reading(3, 0).whole == LARGE + 3);
+	CHECK(run->reading(3, 1).kind == ValueKind::NONE);
+	CHECK(run->reading(3, 1).why_none == NoValue::OTHER_TYPE);
 	REQUIRE(run->values.size() == 2);
 	CHECK(run->values[1].property == "push");
 	CHECK(run->reading(4, 0).whole == LARGE + 4);
@@ -64,7 +70,7 @@ TEST_CASE("a step without a value has none on the other side") {
 	record.begin_step(2);
 	record.set(0, { ValueKind::NUMBER, { 0.0 } });
 	record.set_missing(1, NoValue::NO_NODE);
-	const std::optional<RecordedRun> run = unpacked_run(packed_run(record, 60));
+	const std::optional<RecordedRun> run = unpacked_run(packed_run(record));
 	REQUIRE(run.has_value());
 	CHECK(run->reading(1, 0).kind == ValueKind::NONE);
 	CHECK(run->reading(2, 0).kind == ValueKind::NUMBER);
@@ -72,7 +78,7 @@ TEST_CASE("a step without a value has none on the other side") {
 }
 
 TEST_CASE("damaged bytes are no record") {
-	const std::string whole = packed_run(sample(), 60);
+	const std::string whole = packed_run(sample());
 	for (std::size_t size = 0; size < whole.size(); ++size) {
 		CHECK_FALSE(unpacked_run(whole.substr(0, size)).has_value());
 	}

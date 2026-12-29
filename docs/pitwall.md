@@ -125,17 +125,17 @@ picture stops the game briefly. The answer says for how long.
 
 ## `watch`
 
-Records numbers of nodes at each physics step, and says how each one moved and when it left its range. It changes nothing.
+Records numbers of nodes at each physics step, and says how each one moved and when it left its range.
 
 | Parameter | Meaning |
 |---|---|
 | `action` | `start`, `read`, `stop` or `compare`. Required |
 | `with`, `tolerance` | `compare`: the second game, and how far apart numbers with a fraction may be. Default 0.001 |
 | `values` | `start`: 1 to 16 entries with `path` and `property`, and `min`, `max` or both for a range. `position:x` is one part |
-| `steps` | `start`: physics steps to record, 1 to 36,000. Default 600 |
+| `steps` | `start`: physics steps, 1 to 36,000. Default 600 |
 | `may_be_missing` | `start`: accept a node that is not there yet. Without it, a wrong path is refused |
 | `wait_s` | `start`, `read`: wait up to 50 seconds for the end of the record, or for the step `to`. Default 50 |
-| `from`, `to` | `read`: the values of these steps, at most 2,000 of them |
+| `from`, `to` | `read`: the values of these steps, at most 2,000 |
 | `game` | The id of a game |
 | `cursor`, `max_chars` | See [Sizes](#sizes) |
 
@@ -154,8 +154,8 @@ A game has one record at a time. It keeps the last one until the next `start` or
 - **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
   answer says how many. The figures cover every step.
 - **Cost:** a game without a record does no work for it. In a headless game with 60 steps a second on a desktop computer,
-  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time that the record took in
-  your game.
+  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time in
+  your game, a little more than the step grows.
 
 ## `input`
 
@@ -165,7 +165,7 @@ Presses keys, actions and mouse buttons in a game that an agent paused, and move
 |---|---|
 | `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move`, `text` and `wait`. Required. The guide `input` explains them |
 | `steps` | In an entry: 1 to 600 physics steps to stay down. Default 1. All entries of a call together: at most 1,800 |
-| `wait` | An entry of its own: 1 to 600 physics steps without a new input |
+| `wait` | An entry of its own: 1 to 600 physics steps without a new input. It counts in the 1,800 |
 | `with` | In an entry: begin together with the entry before it |
 | `button` | In an entry with `click`: `left`, `right` or `middle`. Default `left` |
 | `game` | The id of a game |

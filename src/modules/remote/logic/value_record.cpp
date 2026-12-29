@@ -10,6 +10,9 @@ namespace gubbins::remote {
 
 namespace {
 
+/// The marks from this one on are the reasons for no value.
+constexpr std::uint8_t NONE_MARK = static_cast<std::uint8_t>(Precision::WHOLE) + 1;
+
 struct KindParts {
 	std::size_t count;
 	std::size_t ranged;
@@ -52,10 +55,6 @@ double distance_outside(double number, const WatchedValue &value, bool is_length
 		return 0.0;
 	}
 	return std::max({ value.least - number, number - value.most, 0.0 });
-}
-
-std::string steps_text(std::int64_t count) {
-	return std::to_string(count) + (count == 1 ? " step" : " steps");
 }
 
 /// "231 to 234 (worst 460), 300", and how many stretches are left out.
@@ -104,6 +103,22 @@ std::string range_text(const WatchedValue &value) {
 }
 
 } // namespace
+
+std::uint8_t mark_of(const Reading &reading) {
+	const auto precision = static_cast<std::uint8_t>(reading.precision);
+	return reading.kind == ValueKind::NONE ? static_cast<std::uint8_t>(NONE_MARK + static_cast<std::uint8_t>(reading.why_none)) : precision;
+}
+
+Reading marked(std::uint8_t mark, ValueKind kind) {
+	Reading reading;
+	if (mark >= NONE_MARK) {
+		reading.why_none = static_cast<NoValue>(mark - NONE_MARK);
+	} else {
+		reading.kind = kind;
+		reading.precision = static_cast<Precision>(mark);
+	}
+	return reading;
+}
 
 std::size_t part_count(ValueKind kind) {
 	return parts_of(kind).count;
@@ -177,7 +192,7 @@ void ValueRecord::begin_step(std::int64_t physics_frame) {
 	last_frame_ = physics_frame;
 	const std::size_t row = row_of(step_);
 	frames_[row] = physics_frame;
-	std::fill_n(marks_.begin() + static_cast<std::ptrdiff_t>(row * figures_.size()), figures_.size(), std::uint8_t{ 0 });
+	std::fill_n(marks_.begin() + static_cast<std::ptrdiff_t>(row * figures_.size()), figures_.size(), mark_of({}));
 }
 
 void ValueRecord::set(std::size_t value, const Reading &reading) {
@@ -191,7 +206,7 @@ void ValueRecord::set(std::size_t value, const Reading &reading) {
 		return;
 	}
 	const std::size_t row = row_of(step_);
-	marks_[row * figures_.size() + value] = static_cast<std::uint8_t>(1 + static_cast<std::uint8_t>(reading.precision));
+	marks_[row * figures_.size() + value] = mark_of(reading);
 	const std::size_t count = part_count(kind);
 	std::uint64_t *bits = &numbers_[row * width_ + offsets_[value]];
 	std::transform(reading.parts.begin(), reading.parts.begin() + static_cast<std::ptrdiff_t>(count), bits, [](double number) { return std::bit_cast<std::uint64_t>(number); });
@@ -222,7 +237,16 @@ void ValueRecord::set(std::size_t value, const Reading &reading) {
 	}
 }
 
+void ValueRecord::set_rate(std::int64_t ticks) {
+	if (rates_.empty() || rates_.back().ticks != ticks) {
+		rates_.push_back({ step_, ticks });
+	}
+}
+
 void ValueRecord::set_missing(std::size_t value, NoValue why) {
+	Reading none;
+	none.why_none = why;
+	marks_[row_of(step_) * figures_.size() + value] = mark_of(none);
 	(why == NoValue::NO_NODE ? figures_[value].no_node : figures_[value].no_value).add(step_);
 }
 
@@ -245,13 +269,10 @@ void ValueRecord::look_between(std::size_t value, const Reading &now) {
 
 Reading ValueRecord::reading(std::int64_t step, std::size_t value) const {
 	const std::size_t row = row_of(step);
-	const std::uint8_t mark = marks_[row * figures_.size() + value];
-	Reading reading;
-	if (mark == 0) {
+	Reading reading = marked(marks_[row * figures_.size() + value], figures_[value].value.kind);
+	if (reading.kind == ValueKind::NONE) {
 		return reading;
 	}
-	reading.kind = figures_[value].value.kind;
-	reading.precision = static_cast<Precision>(mark - 1);
 	const std::uint64_t *bits = &numbers_[row * width_ + offsets_[value]];
 	if (reading.precision == Precision::WHOLE) {
 		reading.whole = static_cast<std::int64_t>(*bits);
@@ -296,6 +317,10 @@ std::string figure_text(double number, int digits) {
 	std::array<char, 32> text{};
 	const int length = std::snprintf(text.data(), text.size(), "%.*g", digits, number);
 	return { text.data(), static_cast<std::size_t>(std::max(length, 0)) };
+}
+
+std::string steps_text(std::int64_t count) {
+	return std::to_string(count) + (count == 1 ? " step" : " steps");
 }
 
 std::string reading_text(const Reading &reading, int digits) {

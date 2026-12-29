@@ -19,6 +19,8 @@ struct ValueComparison {
 	/// The largest difference inside the tolerance, before that step, and its step.
 	double nearly = 0.0;
 	std::int64_t nearly_at = 0;
+	/// The steps in which it was of another type in both runs, so that nobody knows whether it was the same.
+	std::int64_t not_known = 0;
 };
 
 struct RunComparison {
