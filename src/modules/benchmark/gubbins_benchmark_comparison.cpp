@@ -59,9 +59,7 @@ godot::Dictionary conditions_of(const GubbinsBenchmarkReport &report, const godo
 /// The messages of `after` that `before` does not have. Their lines are left out: a change of the file moves them.
 godot::Array new_messages(const godot::Array &before, const godot::Array &after) {
 	const auto name_of = [](const godot::Dictionary &message) {
-		const godot::String place = message["place"];
-		const int64_t line = place.rfind(":");
-		return godot::Array::make(message["kind"], message["text"], place.left(line), place.substr(line).get_slice(" ", 1));
+		return godot::Array::make(message["kind"], message["text"], message["file"], message["function"]);
 	};
 	godot::Array known_names;
 	for (int64_t index = 0; index < before.size(); ++index) {
@@ -202,10 +200,8 @@ godot::Ref<GubbinsBenchmarkComparison> GubbinsBenchmarkComparison::make(
 	std::vector<godot::Dictionary> rows;
 	godot::Array compared;
 	for (const Pair &pair : pairs) {
-		// Where something held the frames of a side back, their time says nothing, and the work stands for it.
-		const godot::String main_figure = pair.before->main_figure_of(pair.before_condition) == "work" ?
-				godot::String("work") :
-				pair.after->main_figure_of(pair.after_condition);
+		const godot::String main_figure = GubbinsBenchmarkReport::main_figure_of({ { pair.before.ptr(), pair.before_condition },
+				{ pair.after.ptr(), pair.after_condition } });
 		godot::PackedStringArray ids = figures;
 		if (ids.is_empty()) {
 			ids = pair.before->figures_of(pair.before_condition);
@@ -215,8 +211,10 @@ godot::Ref<GubbinsBenchmarkComparison> GubbinsBenchmarkComparison::make(
 				}
 			}
 			ids.sort();
-			if (main_figure != "frame") {
-				ids.erase("frame");
+			for (const char *held : { "frame", "work", "draw" }) {
+				if (pair.before->is_paced(pair.before_condition, held) || pair.after->is_paced(pair.after_condition, held)) {
+					ids.erase(held);
+				}
 			}
 		}
 		godot::Array own_rows;

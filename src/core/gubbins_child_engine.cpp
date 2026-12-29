@@ -34,11 +34,11 @@ int32_t GubbinsChildEngine::start(const godot::String &project, const godot::Str
 	child.windowed = windowed;
 	const std::vector<std::string> arguments = logic::command_line(child);
 	godot::OS *os = godot::OS::get_singleton();
-	if (windowed && !shown) {
+	if (windowed && !shown && unseen_process::is_supported()) {
 		const int32_t id = unseen_process::start(utf8_of(os->get_executable_path()), arguments);
-		if (id > 0) {
-			return id;
-		}
+		// Never a window that the person did not ask for in its place.
+		ERR_FAIL_COND_V_MSG(id <= 0, -1, "GubbinsChildEngine: the system gave no desktop for a window that nobody sees.");
+		return id;
 	}
 	godot::PackedStringArray line;
 	for (const std::string &argument : arguments) {

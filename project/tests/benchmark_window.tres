@@ -1,0 +1,35 @@
+[gd_resource type="GubbinsBenchmark" format=3]
+
+[ext_resource type="Script" path="res://tests/benchmark_window.gd" id="1"]
+
+[sub_resource type="GubbinsBenchmarkCondition" id="plain"]
+id = "plain"
+options = {
+"mode": "plain"
+}
+
+[sub_resource type="GubbinsBenchmarkCondition" id="minimised"]
+id = "minimised"
+options = {
+"mode": "minimised"
+}
+
+[sub_resource type="GubbinsBenchmarkCondition" id="synced"]
+id = "synced"
+options = {
+"mode": "synced"
+}
+
+[sub_resource type="GubbinsBenchmarkCondition" id="capped"]
+id = "capped"
+options = {
+"mode": "capped"
+}
+
+[resource]
+id = "window"
+starter = ExtResource("1")
+warm_up = 30
+frames = 200
+time_limit_s = 40.0
+conditions = Array[GubbinsBenchmarkCondition]([SubResource("plain"), SubResource("minimised"), SubResource("synced"), SubResource("capped")])

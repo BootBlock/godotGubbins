@@ -13,8 +13,7 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 	if benchmark == null:
 		return _fail("the benchmark did not load")
 	var condition: String = arguments.get("condition", "")
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = benchmark.max_fps
+	_set_pace(benchmark)
 	seed(benchmark.random_seed)
 	var recorder := GubbinsBenchmarkRun.new()
 	recorder.listen()
@@ -35,6 +34,8 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 		if said is not Dictionary:
 			return _fail("the starter's start method did not return a Dictionary")
 		recorder.host_settings = said
+	# Again, since a game sets its own as it loads.
+	_set_pace(benchmark)
 	if not recorder.record(benchmark, condition):
 		return _fail("the run did not start. Turn the benchmark module on")
 	var measured: Dictionary = await recorder.finished
@@ -43,6 +44,12 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 		return _fail("the run could not be written")
 	file.close()
 	return EXIT_DONE
+
+
+## Sets the pace that a benchmark promises: its own frame cap, and no vertical sync.
+func _set_pace(benchmark: GubbinsBenchmark) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = benchmark.max_fps
 
 
 func _load_scene(tree: SceneTree, path: String) -> bool:

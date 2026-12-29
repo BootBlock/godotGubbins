@@ -51,11 +51,15 @@ You do not need it to use the suite.
   change (`tests/native/test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
 - Which frames a run leaves out for a headset not in use, and when it gives up
   (`test_benchmark_frame_gate.cpp`).
+- When the time of a frame is a pause (`test_benchmark_pace_watch.cpp`), and which errors and warnings a run keeps
+  (`test_benchmark_messages.cpp`).
 - The checks (`project/tests/check_benchmark.gd`): a short run, its scopes and its reasons; the limits;
   a baseline saved, loaded and refused under other settings; and the switched-off module.
 - The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,
   and a condition that works 3 ms a frame, which fails the gate against one that works 0.2 ms.
-- Not yet proven: a run with a window on a real GPU.
+- Runs with a window on a real GPU (`tools/benchmark_window_check.py`, Windows, not in CI): no window on the screen,
+  a run that is minimised, synchronised or capped is `paced`, and no process stays when the script is ended by force.
+- Not yet proven: a graphics driver that forces the vertical sync.
 
 ## Capture
 

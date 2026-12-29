@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -14,10 +15,12 @@ namespace gubbins::benchmark {
 struct RunMessage {
 	logic::LogKind kind = logic::LogKind::OUTPUT;
 	std::string text;
-	/// Where it came from, such as "res://boat.gd:41 _process", or empty.
-	std::string place;
-	/// The engine's number of the frame that printed it first.
-	std::uint64_t frame = 0;
+	/// Where it came from. The file and the function are empty where nothing says so.
+	std::string file;
+	std::int64_t line = 0;
+	std::string function;
+	/// The first measured frame that printed it, from 1, or 0 where none did.
+	std::int64_t frame = 0;
 	std::int64_t times = 1;
 };
 
@@ -25,11 +28,14 @@ struct RunMessage {
 /// thread adds, and one that prints the same in every frame allocates nothing here after the first.
 class MessageList {
 public:
-	/// The most different messages that it keeps.
+	/// The most different messages that it keeps of those that stopped work, and as many of the others: a game that warns
+	/// often hides no error.
 	static constexpr std::size_t MOST_KEPT = 32;
 
-	void add(logic::LogKind kind, const std::string &text, const std::string &place, std::uint64_t frame);
-	void clear();
+	/// Adds `message`, whose `frame` and `times` it sets itself.
+	void add(RunMessage message);
+	/// Says that the messages from now on belong to the measured frame `frame`, or to none with 0. The main thread's.
+	void open_frame(std::int64_t frame) { frame_.store(frame, std::memory_order_relaxed); }
 
 	/// What it holds now, a copy.
 	struct Found {
@@ -43,6 +49,7 @@ public:
 
 private:
 	mutable std::mutex lock_;
+	std::atomic<std::int64_t> frame_{ 0 };
 	Found found_;
 };
 

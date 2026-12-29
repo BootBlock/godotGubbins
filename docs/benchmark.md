@@ -34,7 +34,7 @@ A benchmark is a `GubbinsBenchmark` resource. Make one in the editor and save it
 | `figures` | Further figures to read each frame, by their ids (`GubbinsFigures.get_ids()`). By default `draw_calls`, `primitives`, `objects`, `nodes`, `static_memory` and `video_memory`. |
 | `random_seed` | The seed of the engine's random numbers (1), set before the scene loads. |
 | `fixed_fps` | Above 0, each frame moves the game by the same step, so every run plays the same frames. |
-| `max_fps` | The frame cap of its runs (0, the default, for none). The vertical sync is always off. |
+| `max_fps` | The frame cap of its runs (0, the default, for none). The vertical sync is off. The suite sets both again after your starter returns. |
 | `renderer_passes` | Measures the renderer's own GPU passes and the GPU's frame. The engine then profiles the GPU, which has a cost of its own. |
 | `time_limit_s` | The most seconds one run may take, its start included (180). |
 
@@ -107,13 +107,16 @@ falls on each of them. Close other programs, and do not use the machine while it
 `--windowed-runs`, or leave `--headless` out.
 
 **A pause is not the time of a frame.** With no window that can draw, Godot holds each frame to 6.9 ms. A run
-that something held back, such as this pause, a minimised window, a frame cap that your game sets or a
-driver that forces the vertical sync, gives no value for `frame` and `fps` (`paced`). Its report and its
-comparisons then show `work` in place of `frame`. A benchmark with `fixed_fps` has no such pause.
+that something held back gives no value for `frame` and `fps` (`paced`): this pause, a minimised window, or a
+frame cap that your game sets while it is measured. Its report and its comparisons then show `work` in place of
+`frame`. A headless benchmark with `fixed_fps` has no such pause. The vertical sync waits inside the draw. So where
+your game turns it on, or the graphics driver forces it, `work` and `draw` have no value either, and `process`
+stands for the frame.
 
-**An error in your game takes the verdict.** The report lists each error and warning of the runs, with its
+**An error in your game takes the verdict.** The report lists the errors and warnings of the runs, each with its
 place and its first measured frame. When an error stops a script, or a shader does not compile, a part of the
-work did not run. That condition then has no result (`work_failed`), the rounds end, and no baseline is saved.
+work did not run. That condition then has no result (`work_failed`), the round is the last, and no baseline is
+saved. A run keeps 32 different errors of this kind and 32 other messages, and counts the rest.
 A comparison names the messages that are new and those that went.
 
 **A headless run needs no headset.** The suite starts each headless run with `--xr-mode off`, unless the
@@ -144,7 +147,7 @@ fails when the whole interval is above it. Otherwise it has no result, and says 
 | `spans_dropped` | Scopes ran too often in one frame, and some were not recorded. Put fewer scopes in loops. |
 | `timestamps_lost` | The game reads data back from the GPU in every frame, which drops the timestamps. |
 | `work_failed` | An error stopped a part of the work. Correct it: the report names it. |
-| `paced` | Something held the frames back. Put the limit on `work`, or set `fixed_fps`. |
+| `paced` | Something held the frames back. Put the limit on `work`, or on `process` where `work` was held too. Or set `fixed_fps`. |
 | `runs_differ` | The runs of one condition had different settings, such as another window size. |
 | `module_off`, `no_rendering_device`, `no_renderer_marks` | Turn on what measures the figure. |
 

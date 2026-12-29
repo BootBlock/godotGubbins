@@ -137,11 +137,13 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 	var measured := runs[0]
 	var figures: Dictionary = measured["figures"]
 	checks.expect_eq(measured["frames_measured"], FRAMES, "it measures the frames asked for")
-	# With no window, the engine holds each frame to 6.9 ms, whatever the game costs.
-	var paced := DisplayServer.get_name() == "headless" and not OS.get_cmdline_args().has("--fixed-fps")
+	# With no window, the engine holds each frame to 6.9 ms, whatever the game costs. With one, the vertical sync does.
+	var headless := DisplayServer.get_name() == "headless"
+	var synced := not headless and DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED
+	var paced := synced or (headless and not OS.get_cmdline_args().has("--fixed-fps"))
 	for id: String in ["frame", "fps"]:
-		checks.expect(not paced or figures[id]["reason"] == "paced", "%s of a run that is held back has no value" % id)
-	for id: String in ["work", "nodes"]:
+		checks.expect_eq(figures[id]["reason"], "paced" if paced else null, "%s has no value where the run is held back" % id)
+	for id: String in ["process" if synced else "work", "nodes"]:
 		checks.expect(figures.has(id) and figures[id]["samples"].size() == FRAMES and figures[id]["reason"] == null,
 				"%s has a sample a frame" % id)
 	checks.expect(figures["nodes"]["statistics"]["median"] > 0.0, "a figure of the catalogue is read")
@@ -290,17 +292,20 @@ func _check_redacted(checks: Checks, measured: Dictionary) -> void:
 ## Runs with a warning, then with an error that stopped a script. The words of the game are given by hand.
 func _check_messages(checks: Checks, measured: Dictionary) -> void:
 	var warned := measured.duplicate(true)
-	warned["messages"] = {"work_failed": false, "not_kept": 0, "kept": [_message("warning", "Low on coins", "res://coin.gd:4 spend")]}
+	warned["messages"] = {"work_failed": false, "not_kept": 0, "kept": [_message("warning", "Low on coins", 4)]}
+	warned["messages"]["not_kept"] = 2
 	var limits := [_limit("scope.x", 3.0, [])] as Array[GubbinsBenchmarkLimit]
 	var report := _report(warned, limits, 0.0, 0.5)
 	checks.expect_eq(report.get_verdict(), "pass", "a warning takes no verdict")
 	var messages := report.get_messages("a")
 	checks.expect(messages.size() == 1 and messages[0]["runs"] == RUNS and messages[0]["times"] == 2 * RUNS,
 			"the same warning of each run is told once (%s)" % [messages])
-	checks.expect(report.to_markdown().contains("warning: Low on coins `res://coin.gd:4 spend`"), "the text names it")
+	checks.expect(report.to_markdown().contains("warning: Low on coins `res://coin.gd:4 Purse::spend` (%d of %d runs, first in measured frame 3)"
+			% [RUNS, RUNS]), "the text names it, with its frame")
+	checks.expect(report.to_markdown().contains("%d more messages" % (2 * RUNS)), "and it counts those that no run kept")
 	var failed := measured.duplicate(true)
-	failed["messages"] = {"work_failed": true, "not_kept": 0, "kept": [_message("warning", "Low on coins", "res://coin.gd:9 spend"),
-			_message("script error", "Division by zero", "res://coin.gd:7 _process")]}
+	failed["messages"] = {"work_failed": true, "not_kept": 0, "kept": [_message("warning", "Low on coins", 9),
+			_message("script error", "Division by zero", 7)]}
 	var broken := _report(failed, limits, 0.0, 0.5)
 	checks.expect_eq([broken.get_exit_code(), broken.get_limits()[0]["reason"]], [2, "work_failed"],
 			"an error that stopped a script leaves no verdict")
@@ -313,8 +318,9 @@ func _check_messages(checks: Checks, measured: Dictionary) -> void:
 	checks.expect_eq(_change(comparison, 0, "scope.x")["reason"], "work_failed", "and it has no result")
 
 
-static func _message(kind: String, text: String, place: String) -> Dictionary:
-	return {"kind": kind, "text": text, "place": place, "times": 2, "frame": 1}
+## Its function has the name that a native one can have.
+static func _message(kind: String, text: String, line: int) -> Dictionary:
+	return {"kind": kind, "text": text, "file": "res://coin.gd", "line": line, "function": "Purse::spend", "times": 2, "frame": 3}
 
 
 ## Runs whose frames something held back: the work stands for the frame.
@@ -333,6 +339,18 @@ func _check_paced(checks: Checks, measured: Dictionary) -> void:
 	var work: Array = comparison.get_comparisons()[0]["changes"].filter(func(change: Dictionary) -> bool:
 			return change["figure"] == "work")
 	checks.expect_eq(work.size(), 6, "the work is, by each statistic of a frame")
+	# The vertical sync waits in the draw, so the work holds the pause too.
+	var synced := GubbinsBenchmarkReport.make(benchmark)
+	for index in RUNS:
+		for condition: String in ["a", "b"]:
+			var made := _made(measured, condition, 10.0, 2.0)
+			for id: String in ["frame", "work", "draw"]:
+				made["figures"][id]["reason"] = "paced"
+			synced.add_run(made, index + 1)
+	var by_process: Dictionary = GubbinsBenchmarkComparison.of_conditions(synced, "a").get_comparisons()[0]
+	checks.expect_eq(by_process["main_figure"], "process", "where the work waits too, the process step stands for it")
+	checks.expect(not by_process["changes"].any(func(change: Dictionary) -> bool: return change["figure"] in ["work", "draw"]),
+			"and no pause is compared")
 
 
 func _check_runs_differ(checks: Checks, measured: Dictionary) -> void:

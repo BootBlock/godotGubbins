@@ -90,11 +90,12 @@ func _run_rounds(report: GubbinsBenchmarkReport, path: String, conditions: Packe
 			if measured.is_empty() or not report.add_run(measured, round_index + 1):
 				_fail("the run of %s in round %d failed%s" % [condition, round_index + 1, _log_note()])
 				return false
-			if report.has_failed_work(condition):
-				# No further round can give this condition a verdict.
-				printerr("benchmark: an error stopped a part of the work of %s, so the rounds end here" % condition)
-				return true
 		round_index += 1
+		# No further round can give such a condition a verdict. The round itself ends, so that each condition has a run.
+		var failed := Array(conditions).filter(report.has_failed_work)
+		if not failed.is_empty():
+			printerr("benchmark: an error stopped a part of the work of %s, so the rounds end here" % ", ".join(failed))
+			return true
 		if arguments.has("base") and conditions.size() > 1:
 			var needed := GubbinsBenchmarkComparison.of_conditions(report, arguments["base"],
 					_list(arguments.get("figures", ""))).get_rounds_needed()

@@ -2,8 +2,19 @@
 
 [ext_resource type="Script" path="res://tests/benchmark_errors.gd" id="1"]
 
+[sub_resource type="GubbinsBenchmarkCondition" id="broken"]
+id = "broken"
+options = {
+"broken": true
+}
+
+[sub_resource type="GubbinsBenchmarkCondition" id="well"]
+id = "well"
+
 [resource]
 id = "errors"
 starter = ExtResource("1")
 warm_up = 5
 frames = 10
+fixed_fps = 60
+conditions = Array[GubbinsBenchmarkCondition]([SubResource("broken"), SubResource("well")])

@@ -40,6 +40,10 @@ bool prepare() {
 
 } // namespace
 
+bool is_supported() {
+	return true;
+}
+
 std::int32_t start(const std::string &program, const std::vector<std::string> &arguments) {
 	if (!prepare()) {
 		return -1;

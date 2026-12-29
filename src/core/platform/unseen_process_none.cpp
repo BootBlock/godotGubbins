@@ -2,6 +2,10 @@
 
 namespace gubbins::unseen_process {
 
+bool is_supported() {
+	return false;
+}
+
 std::int32_t start(const std::string & /*program*/, const std::vector<std::string> & /*arguments*/) {
 	return -1;
 }

@@ -253,7 +253,8 @@ godot::Array GubbinsBenchmarkReport::get_messages(const godot::String &condition
 			godot::Dictionary same;
 			for (int64_t known = 0; known < found.size() && same.is_empty(); ++known) {
 				const godot::Dictionary other = found[known];
-				if (other["kind"] == message["kind"] && other["text"] == message["text"] && other["place"] == message["place"]) {
+				if (other["kind"] == message["kind"] && other["text"] == message["text"] && other["file"] == message["file"] &&
+						other["line"] == message["line"] && other["function"] == message["function"]) {
 					same = other;
 				}
 			}
@@ -264,6 +265,9 @@ godot::Array GubbinsBenchmarkReport::get_messages(const godot::String &condition
 			} else {
 				same["runs"] = static_cast<int64_t>(same["runs"]) + 1;
 				same["times"] = static_cast<int64_t>(same["times"]) + static_cast<int64_t>(message["times"]);
+				if (same["frame"].get_type() == godot::Variant::NIL) {
+					same["frame"] = message["frame"];
+				}
 			}
 		}
 	}
@@ -281,8 +285,17 @@ bool GubbinsBenchmarkReport::has_failed_work(const godot::String &condition) con
 	return false;
 }
 
-godot::String GubbinsBenchmarkReport::main_figure_of(const godot::String &condition) const {
-	return values_of(condition, "frame", "median").reason == benchmark::REASON_PACED ? "work" : "frame";
+bool GubbinsBenchmarkReport::is_paced(const godot::String &condition, const char *figure) const {
+	return values_of(condition, figure, "median").reason == benchmark::REASON_PACED;
+}
+
+godot::String GubbinsBenchmarkReport::main_figure_of(std::initializer_list<Side> sides) {
+	for (const char *figure : { "frame", "work" }) {
+		if (std::none_of(sides.begin(), sides.end(), [&](const Side &side) { return side.report->is_paced(side.condition, figure); })) {
+			return figure;
+		}
+	}
+	return "process";
 }
 
 GubbinsRedactor &GubbinsBenchmarkReport::redactor() {
@@ -478,10 +491,11 @@ godot::String GubbinsBenchmarkReport::to_markdown() const {
 				host->translate("Figure") + " | " + host->translate("Median") + " | " + host->translate("99th percentile") +
 				" |\n|---|---:|---|---:|---:|\n";
 		for (const godot::String &condition : get_condition_ids()) {
+			const godot::String figure = main_figure_of({ { this, condition } });
 			text += "| " + benchmark_form::table_text(condition) + " | " +
-					godot::String::num_int64(get_run_count(condition)) + " | `" + main_figure_of(condition) + "`";
+					godot::String::num_int64(get_run_count(condition)) + " | `" + figure + "`";
 			for (const char *statistic : { "median", "p99" }) {
-				const benchmark::RunValues runs = values_of(condition, main_figure_of(condition), statistic);
+				const benchmark::RunValues runs = values_of(condition, figure, statistic);
 				text += " | " +
 						(runs.reason.empty() ? benchmark_form::value_in("ms", benchmark::median_of(runs.values)) :
 											   godot::String("-"));
@@ -518,8 +532,22 @@ godot::String GubbinsBenchmarkReport::messages_note() const {
 		const godot::Array messages = get_messages(condition);
 		for (int64_t index = 0; index < messages.size(); ++index) {
 			const godot::Dictionary message = messages[index];
+			const bool measured = message["frame"].get_type() != godot::Variant::NIL;
 			note += "- " + benchmark_form::table_text(condition) + ": " + benchmark_form::message_text(message) + " (" +
-					host->translate_filled("{runs} of {all} runs", { { "runs", message["runs"] }, { "all", get_run_count(condition) } }) + ")\n";
+					host->translate_filled(measured ? "{runs} of {all} runs, first in measured frame {frame}" : "{runs} of {all} runs, in no measured frame",
+							{ { "runs", message["runs"] }, { "all", get_run_count(condition) },
+									{ "frame", measured ? static_cast<int64_t>(message["frame"]) : 0 } }) +
+					")\n";
+		}
+		int64_t not_kept = 0;
+		const godot::Array runs = runs_of(condition);
+		for (int64_t index = 0; index < runs.size(); ++index) {
+			const godot::Dictionary run = runs[index];
+			not_kept += static_cast<int64_t>(static_cast<godot::Dictionary>(run.get("messages", godot::Dictionary())).get("not_kept", 0));
+		}
+		if (not_kept > 0) {
+			note += "- " + benchmark_form::table_text(condition) + ": " +
+					host->translate_filled("{count} more messages, which the report does not keep", { { "count", not_kept } }) + "\n";
 		}
 	}
 	return note.is_empty() ? note : "\n" + host->translate("Errors and warnings of the game") + ":\n\n" + note;

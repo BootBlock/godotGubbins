@@ -28,7 +28,7 @@ constexpr std::array<std::pair<std::string_view, const char *>, 20> REASONS{ {
 		{ benchmark::REASON_SPANS_LIMIT, "The runs lie on both sides of the limit. Do more runs, or make them steadier." },
 		{ benchmark::REASON_WORK_FAILED, "An error stopped a part of the work. The report names it." },
 		{ benchmark::REASON_PACED,
-				"Something held the frames back, so their time is not the time of the game. Judge `work`." },
+				"Something held the frames back, so this is not the time of the game. Judge `work`, or `process` where `work` was held too." },
 		{ "module_off", "The module that measures it is off." },
 		{ "unknown_figure", "No figure has this name." },
 		{ "spans_dropped", "Scopes ran too often in one frame, and some were not recorded." },
@@ -129,8 +129,12 @@ godot::String table_text(const godot::String &text) {
 	return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ");
 }
 
+godot::String message_place(const godot::Dictionary &message) {
+	return godot::vformat("%s:%d %s", message["file"], static_cast<int64_t>(message["line"]), message["function"]);
+}
+
 godot::String message_text(const godot::Dictionary &message) {
-	return godot::String(message["kind"]) + ": " + table_text(message["text"]) + " `" + table_text(message["place"]) + "`";
+	return godot::String(message["kind"]) + ": " + table_text(message["text"]) + " `" + table_text(message_place(message)) + "`";
 }
 
 godot::Variant redacted(const godot::Variant &value, GubbinsRedactor &redactor, const godot::String &key) {

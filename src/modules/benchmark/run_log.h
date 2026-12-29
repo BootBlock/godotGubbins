@@ -1,20 +1,21 @@
 #pragma once
 
-#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <vector>
 
 #include "core/log_listener.h"
 #include "modules/benchmark/logic/message_list.h"
 
 namespace gubbins {
 
-/// Keeps the errors and warnings that the game prints while a run holds it, on the thread that prints each. Runs at the
-/// same time share it.
+/// Gives the errors and warnings that the game prints to the list of each run that listens, on the thread that prints
+/// each. With no list it reads nothing.
 class RunLog : public LogReader {
 public:
-	/// Starts to keep, from nothing at the first holder. The main thread's, as is `release`.
-	static void acquire();
-	static void release();
-	static benchmark::MessageList::Found found() { return shared().messages_.found(); }
+	/// Fills `list` from now on. The main thread's, as is `remove`.
+	static void add(const std::shared_ptr<benchmark::MessageList> &list);
+	static void remove(const std::shared_ptr<benchmark::MessageList> &list);
 
 	/// The game's output and its `printerr` are no fault that the engine knows of.
 	void on_message(const godot::String & /*message*/, bool /*error*/) override {}
@@ -23,9 +24,9 @@ public:
 private:
 	/// Lives until the library unloads, as each reader of the listener must.
 	static RunLog &shared();
-	static std::int64_t holders_;
 
-	benchmark::MessageList messages_;
+	std::mutex lock_;
+	std::vector<std::shared_ptr<benchmark::MessageList>> lists_;
 };
 
 } // namespace gubbins

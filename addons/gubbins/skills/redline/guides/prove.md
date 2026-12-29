@@ -84,6 +84,7 @@ Here nothing was changed between the two, so nothing is faster. Give the user th
 
 - Do not run anything else at the same time, and run both versions one soon after the other.
 - `random_seed` and `fixed_fps` make each run play the same frames.
-- A headless run has no GPU figures. Add `--windowed-runs` for those, and ask the user first, because windows open.
+- A headless run has no GPU figures. Add `--windowed-runs` for those. On Windows nobody sees the windows. On other systems they
+  open on the screen, so ask the user first.
 - To play into the state that you want to measure, give the benchmark a `starter` script. To compare two settings in one run, give it
   `conditions`. See [the reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/benchmark.md#write-a-benchmark).

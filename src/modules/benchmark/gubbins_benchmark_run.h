@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -18,6 +19,7 @@
 #include "modules/benchmark/logic/figure_samples.h"
 #include "modules/benchmark/logic/frame_gate.h"
 #include "modules/benchmark/logic/judgement.h"
+#include "modules/benchmark/logic/message_list.h"
 #include "modules/benchmark/logic/pace_watch.h"
 #include "modules/capture/logic/hitch_detector.h"
 #include "modules/capture/scope_recorder.h"
@@ -102,12 +104,14 @@ private:
 	void release_holds();
 	void take(const logic::FrameParts &frame, const capture::ScopeTotals *totals);
 	void take_scopes(const capture::ScopeTotals &totals, bool measuring);
+	/// Lets the messages of the game go.
+	void stop_listening();
 	/// Ends it with the frames it holds; the GPU's run gives `reason` where that is not `REASON_AVAILABLE`.
 	void end(GubbinsGpuPassResult::Reason reason);
 	void gpu_finished(const godot::Ref<GubbinsGpuPassResult> &result);
 	/// Notes whether something held back the frame that took `frame`.
 	void watch_pace(const logic::FrameParts &frame);
-	/// Gives the time of the frame no value where that is the time of a pause.
+	/// Gives each time that holds a pause no value.
 	void judge_pace();
 	void add_gpu(const GubbinsGpuPassResult &result);
 	void finish_later();
@@ -131,8 +135,8 @@ private:
 	benchmark::PaceWatch pace_;
 	/// The refresh interval of the screen, or 0 where the frame does not wait for one.
 	double refresh_ms_ = 0.0;
-	/// The engine's number of the first measured frame, or 0 before it.
-	uint64_t first_frame_ = 0;
+	/// The errors and warnings of the game, while it listens and after.
+	std::shared_ptr<benchmark::MessageList> messages_ = std::make_shared<benchmark::MessageList>();
 
 	godot::Ref<GubbinsBenchmark> benchmark_;
 	godot::String condition_;

@@ -1,8 +1,6 @@
 #include "modules/benchmark/run_log.h"
 
-#include <string>
-
-#include <godot_cpp/classes/engine.hpp>
+#include <vector>
 
 #include "core/text.h"
 
@@ -10,43 +8,65 @@ namespace gubbins {
 
 namespace {
 
-/// Where `error` came from: the innermost script that ran, else what the engine names.
-std::string place_of(const LogError &error) {
+/// What `error` says, and where it came from: the innermost script that ran, else what the engine names.
+benchmark::RunMessage message_of(const LogError &error) {
+	benchmark::RunMessage message;
+	message.kind = log_kind_of(error.type);
+	message.text = utf8_of(error.rationale.is_empty() ? error.code : error.rationale);
 	for (int64_t index = 0; index < error.traces.size(); ++index) {
 		const godot::Ref<godot::ScriptBacktrace> trace = error.traces[index];
 		if (trace.is_valid() && trace->get_frame_count() > 0) {
-			return utf8_of(trace->get_frame_file(0)) + ":" + std::to_string(trace->get_frame_line(0)) + " " +
-					utf8_of(trace->get_frame_function(0));
+			message.file = utf8_of(trace->get_frame_file(0));
+			message.line = trace->get_frame_line(0);
+			message.function = utf8_of(trace->get_frame_function(0));
+			return message;
 		}
 	}
-	return utf8_of(error.file) + ":" + std::to_string(error.line) + " " + utf8_of(error.function);
+	message.file = utf8_of(error.file);
+	message.line = error.line;
+	message.function = utf8_of(error.function);
+	return message;
 }
 
 } // namespace
-
-std::int64_t RunLog::holders_ = 0;
 
 RunLog &RunLog::shared() {
 	static RunLog log;
 	return log;
 }
 
-void RunLog::acquire() {
-	if (holders_++ == 0) {
-		shared().messages_.clear();
-		LogListener::add(shared());
+void RunLog::add(const std::shared_ptr<benchmark::MessageList> &list) {
+	RunLog &log = shared();
+	bool first = false;
+	{
+		const std::scoped_lock hold(log.lock_);
+		first = log.lists_.empty();
+		log.lists_.push_back(list);
+	}
+	// Outside the lock, since the listener has one of its own.
+	if (first) {
+		LogListener::add(log);
 	}
 }
 
-void RunLog::release() {
-	if (holders_ > 0 && --holders_ == 0) {
-		LogListener::remove(shared());
+void RunLog::remove(const std::shared_ptr<benchmark::MessageList> &list) {
+	RunLog &log = shared();
+	bool last = false;
+	{
+		const std::scoped_lock hold(log.lock_);
+		last = std::erase(log.lists_, list) > 0 && log.lists_.empty();
+	}
+	if (last) {
+		LogListener::remove(log);
 	}
 }
 
 void RunLog::on_error(const LogError &error) {
-	messages_.add(log_kind_of(error.type), utf8_of(error.rationale.is_empty() ? error.code : error.rationale), place_of(error),
-			godot::Engine::get_singleton()->get_process_frames());
+	const benchmark::RunMessage message = message_of(error);
+	const std::scoped_lock hold(lock_);
+	for (const std::shared_ptr<benchmark::MessageList> &list : lists_) {
+		list->add(message);
+	}
 }
 
 } // namespace gubbins

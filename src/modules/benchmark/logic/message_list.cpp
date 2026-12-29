@@ -1,28 +1,40 @@
 #include "modules/benchmark/logic/message_list.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace gubbins::benchmark {
 
-void MessageList::add(logic::LogKind kind, const std::string &text, const std::string &place, std::uint64_t frame) {
+namespace {
+
+bool stops_work(logic::LogKind kind) {
+	return kind == logic::LogKind::SCRIPT_ERROR || kind == logic::LogKind::SHADER_ERROR;
+}
+
+} // namespace
+
+void MessageList::add(RunMessage message) {
+	message.frame = frame_.load(std::memory_order_relaxed);
+	message.times = 1;
+	const bool stops = stops_work(message.kind);
 	const std::scoped_lock hold(lock_);
-	found_.work_failed = found_.work_failed || kind == logic::LogKind::SCRIPT_ERROR || kind == logic::LogKind::SHADER_ERROR;
+	found_.work_failed = found_.work_failed || stops;
 	std::vector<RunMessage> &kept = found_.kept;
-	const auto same = std::find_if(kept.begin(), kept.end(), [&](const RunMessage &message) {
-		return message.kind == kind && message.text == text && message.place == place;
+	const auto same = std::find_if(kept.begin(), kept.end(), [&](const RunMessage &other) {
+		return other.kind == message.kind && other.line == message.line && other.text == message.text && other.file == message.file &&
+				other.function == message.function;
 	});
 	if (same != kept.end()) {
 		++same->times;
-	} else if (kept.size() < MOST_KEPT) {
-		kept.push_back({ kind, text, place, frame, 1 });
+		same->frame = same->frame == 0 ? message.frame : same->frame;
+		return;
+	}
+	const auto alike = std::count_if(kept.begin(), kept.end(), [&](const RunMessage &other) { return stops_work(other.kind) == stops; });
+	if (static_cast<std::size_t>(alike) < MOST_KEPT) {
+		kept.push_back(std::move(message));
 	} else {
 		++found_.not_kept;
 	}
-}
-
-void MessageList::clear() {
-	const std::scoped_lock hold(lock_);
-	found_ = Found();
 }
 
 MessageList::Found MessageList::found() const {

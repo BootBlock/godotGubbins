@@ -1,5 +1,6 @@
 #pragma once
 
+#include <initializer_list>
 #include <cstdint>
 #include <vector>
 
@@ -52,8 +53,9 @@ public:
 	/// The baseline's name, empty for a report that is not one.
 	godot::String get_name() const { return data_.get("name", godot::String()); }
 	godot::PackedStringArray get_condition_ids() const;
-	/// The errors and warnings of the runs of `condition`, each different one once: `kind`, `text`, `place`, `runs` (how
-	/// many had it), `times` in all of them, and `frame`, the first measured frame that had it or null.
+	/// The errors and warnings of the runs of `condition`, each different one once: `kind`, `text`, `file`, `line`,
+	/// `function`, `runs` (how many had it), `times` in all of them, and `frame`, the first measured frame that had it in the
+	/// first run where one did, or null.
 	godot::Array get_messages(const godot::String &condition) const;
 	/// Whether an error stopped a script, or a shader did not compile, in a run of `condition`. It has no result then.
 	bool has_failed_work(const godot::String &condition) const;
@@ -96,8 +98,16 @@ public:
 	godot::PackedStringArray figures_of(const godot::String &condition) const;
 	/// Native: what the runs of `condition` ran under, or an empty dictionary.
 	godot::Dictionary where_of(const godot::String &condition) const;
-	/// Native: the figure that says what a frame of `condition` cost: "frame", or "work" where the frames were held back.
-	godot::String main_figure_of(const godot::String &condition) const;
+	/// Native: whether something held the frames of `condition` back, and the pause is in `figure`.
+	bool is_paced(const godot::String &condition, const char *figure) const;
+	/// Native: a condition of a report.
+	struct Side {
+		const GubbinsBenchmarkReport *report;
+		godot::String condition;
+	};
+	/// Native: the figure that says what a frame of each of `sides` cost: "frame", or the widest part of it that holds no
+	/// pause.
+	static godot::String main_figure_of(std::initializer_list<Side> sides);
 	/// Native: the benchmark's own part.
 	godot::Dictionary benchmark_fields() const { return data_.get("benchmark", godot::Dictionary()); }
 

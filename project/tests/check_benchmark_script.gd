@@ -2,7 +2,8 @@
 ## catches: an exit code that does not say what the limits came to, or a script that ends well where it could not run; a
 ## run's process that is not started, not waited for or not read; a limit of a condition left out that spoils the rest; a
 ## loss that the default count of rounds cannot show; work that did not start and is measured; a condition whose options
-## never reach the starter; a run that fails and leaves its reason nowhere; a script error in a measured frame that passes; an engine that never ends; and a report, a
+## never reach the starter; a run that fails and leaves its reason nowhere; a script error in a measured frame that passes, or that
+## stops the script before each condition has a run; a fixed step called held; an engine that never ends; and a report, a
 ## baseline or a table that is not written. The heavy condition works 3 ms a frame and the light one 0.2, so no verdict
 ## here hangs on a machine's speed.
 extends RefCounted
@@ -37,18 +38,25 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(FileAccess.get_file_as_string(failed_log).contains("did not return a Dictionary"),
 			"the log of a failed run says why")
 	DirAccess.remove_absolute(failed_log)
-	await _expect_code(checks, tree, [ERRORS, "--runs=6", "--report=" + ERRORS_REPORT, "--save-baseline=errors"], 2,
+	await _expect_code(checks, tree, [ERRORS, "--runs=6", "--report=" + ERRORS_REPORT, "--save-baseline=errors",
+			"--base=well"], 2,
 			"a script error in the measured frames leaves no verdict")
 	var spoilt := GubbinsBenchmarkReport.load(ERRORS_REPORT)
-	checks.expect(spoilt != null and spoilt.get_run_count("default") == 1, "and ends the rounds")
-	var told := spoilt.get_messages("default") if spoilt != null else []
-	checks.expect(told.size() == 1 and told[0]["kind"] == "script error"
-			and String(told[0]["place"]).begins_with("res://tests/benchmark_errors.gd:"), "the report has the error (%s)" % [told])
-	if spoilt != null and told.size() == 1:
-		var calls: Array = spoilt.to_dictionary()["runs"][0]["figures"]["scope.bad_frame.calls"]["samples"]
-		checks.expect_eq(told[0]["frame"], calls.find(1.0) + 1.0, "with the frame that had it (%s)" % [calls])
+	checks.expect(spoilt != null and spoilt.get_run_count("broken") == 1 and spoilt.get_run_count("well") == 1,
+			"and ends the rounds when each condition has its run")
+	var told := spoilt.get_messages("broken") if spoilt != null else []
+	checks.expect(told.size() == 2 and told.all(func(message: Dictionary) -> bool:
+			return message["kind"] == "script error" and message["file"] == "res://tests/benchmark_errors.gd"),
+			"the report has each error (%s)" % [told])
+	if spoilt != null and told.size() == 2:
+		var figures: Dictionary = spoilt.to_dictionary()["runs"][0]["figures"]
+		for message: Dictionary in told:
+			var calls: Array = figures["scope.bad%s.calls" % message["function"]]["samples"]
+			checks.expect_eq(message["frame"], calls.find(1.0) + 1.0, "with the frame that had it (%s, %s)" % [message, calls])
+		checks.expect_eq(figures["frame"]["reason"], null, "a fixed step holds no frame back")
 	checks.expect(not GubbinsBenchmarkReport.get_baselines().has("errors"), "and it is no baseline")
 	DirAccess.remove_absolute(ERRORS_REPORT)
+	DirAccess.remove_absolute(ERRORS_REPORT.get_basename() + ".conditions.json")
 	await _expect_code(checks, tree, [SUMS, "--runs=6", "--conditions=light", "--report=" + LIGHT_REPORT], 0,
 			"limits that hold pass, without the condition left out")
 	await _expect_code(checks, tree, [SUMS, "--report=" + REPORT, "--markdown=" + TABLE, "--base=light", "--gate"], 1,

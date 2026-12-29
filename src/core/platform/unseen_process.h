@@ -10,8 +10,11 @@
 /// thread's.
 namespace gubbins::unseen_process {
 
-/// Starts `program` with `arguments`. Answers its process id, or -1 where the system has no such desktop or the program
-/// did not start. It ends when this program does.
+/// Whether the system can have such a desktop.
+bool is_supported();
+
+/// Starts `program` with `arguments`. Answers its process id, or -1 where there is no such desktop or the program did not
+/// start. It ends when this program does.
 std::int32_t start(const std::string &program, const std::vector<std::string> &arguments);
 
 /// Whether `start` started the process `id`.

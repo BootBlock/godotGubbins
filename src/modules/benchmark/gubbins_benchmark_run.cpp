@@ -17,7 +17,7 @@
 #include "core/display_settings.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_modules.h"
-#include "core/logic/headset_state.h"
+#include "core/logic/frame_cap.h"
 #include "core/platform/unseen_process.h"
 #include "core/project_setting.h"
 #include "core/run_environment.h"
@@ -122,15 +122,22 @@ void GubbinsBenchmarkRun::_bind_methods() {
 
 GubbinsBenchmarkRun::~GubbinsBenchmarkRun() {
 	release_holds();
-	if (listening_) {
-		RunLog::release();
-	}
+	stop_listening();
 }
 
 void GubbinsBenchmarkRun::listen() {
 	if (!listening_ && GubbinsModules::is_active(BENCHMARK_MODULE)) {
 		listening_ = true;
-		RunLog::acquire();
+		// The messages of an earlier run went into its report.
+		messages_ = std::make_shared<benchmark::MessageList>();
+		RunLog::add(messages_);
+	}
+}
+
+void GubbinsBenchmarkRun::stop_listening() {
+	if (listening_) {
+		listening_ = false;
+		RunLog::remove(messages_);
 	}
 }
 
@@ -148,15 +155,17 @@ bool GubbinsBenchmarkRun::record(const godot::Ref<GubbinsBenchmark> &benchmark, 
 	table_ = Table(static_cast<std::size_t>(benchmark->get_frames()));
 	hitches_ = 0;
 	pace_ = benchmark::PaceWatch();
-	first_frame_ = 0;
 	// Not asked in every frame: the system answers it slowly.
-	refresh_ms_ = logic::headset_interval_ms() > 0.0 ? 0.0 : 1000.0 / godot::DisplayServer::get_singleton()->screen_get_refresh_rate();
+	refresh_ms_ = logic::caps_in_force(0, [] {
+		return static_cast<double>(godot::DisplayServer::get_singleton()->screen_get_refresh_rate());
+	}).screen_ms;
 	frames_done_ = false;
 	short_reason_ = benchmark::REASON_FRAMES_MISSING;
 	unmeasured_ = godot::Dictionary();
 	gpu_result_.unref();
 	recording_ = true;
 	listen();
+	messages_->open_frame(benchmark->get_warm_up() == 0 ? 1 : 0);
 	kept_runs().emplace_back(this);
 	hold_figures();
 	gpu_run_.instantiate();
@@ -254,11 +263,10 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 		take_scopes(*totals, measuring);
 	}
 	if (!measuring) {
+		if (!gate_.warming_up()) {
+			messages_->open_frame(1);
+		}
 		return;
-	}
-	if (first_frame_ == 0) {
-		// The frame that closed is the one before the frame of this moment.
-		first_frame_ = godot::Engine::get_singleton()->get_process_frames() - 1;
 	}
 	watch_pace(frame);
 	hitches_ += hitch ? 1 : 0;
@@ -281,6 +289,7 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 		table_.write(*row.samples, static_cast<float>(read_figure(row.figure, context)));
 	}
 	table_.close_frame();
+	messages_->open_frame(table_.full() ? 0 : static_cast<int64_t>(table_.closed()) + 1);
 	if (table_.full()) {
 		frames_done_ = true;
 		finish_later();
@@ -290,22 +299,35 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 void GubbinsBenchmarkRun::watch_pace(const logic::FrameParts &frame) {
 	constexpr double USEC_PER_MSEC = 1000.0;
 	godot::OS *os = godot::OS::get_singleton();
-	const bool drawn = godot::DisplayServer::get_singleton()->window_can_draw();
-	const int max_fps = godot::Engine::get_singleton()->get_max_fps();
-	const double cap_ms = max_fps > 0 ? 1000.0 / max_fps : 0.0;
-	const double asked_ms = benchmark_->get_max_fps() > 0 ? 1000.0 / static_cast<double>(benchmark_->get_max_fps()) : 0.0;
+	godot::DisplayServer *display = godot::DisplayServer::get_singleton();
+	const bool drawn = display->window_can_draw();
+	const auto cap_of = [](int64_t fps) { return logic::caps_in_force(static_cast<int>(fps), [] { return 0.0; }).fps_cap_ms; };
+	const double cap_ms = cap_of(godot::Engine::get_singleton()->get_max_fps());
+	const double asked_ms = cap_of(benchmark_->get_max_fps());
 	// The engine takes the longer of the two (`OS::add_frame_delay`). A cap that the benchmark asked for is no fault.
 	const double pause_ms =
 			drawn && !os->is_in_low_processor_usage_mode() ? 0.0 : static_cast<double>(os->get_low_processor_usage_mode_sleep_usec()) / USEC_PER_MSEC;
 	const double hold_ms = std::max(pause_ms, cap_ms);
-	pace_.take(frame.frame_ms, frame.work_ms, { hold_ms > asked_ms ? hold_ms : 0.0, drawn && asked_ms <= 0.0 ? refresh_ms_ : 0.0 });
+	const double refresh_ms = drawn && refresh_ms_ > asked_ms ? refresh_ms_ : 0.0;
+	bool synced = false;
+	if (refresh_ms > 0.0) {
+		const godot::DisplayServer::VSyncMode mode = display->window_get_vsync_mode();
+		// The adaptive sync lets a frame go that is late.
+		synced = mode == godot::DisplayServer::VSYNC_ENABLED ||
+				(mode == godot::DisplayServer::VSYNC_ADAPTIVE && frame.frame_ms <= refresh_ms);
+	}
+	pace_.take(frame.frame_ms, frame.work_ms, { hold_ms > asked_ms ? hold_ms : 0.0, refresh_ms, synced });
 }
 
 void GubbinsBenchmarkRun::judge_pace() {
-	if (!table_.full() || !pace_.paced()) {
+	if (!table_.full() || !pace_.frame_held()) {
 		return;
 	}
 	parts_[GubbinsSampler::PART_FRAME]->reason = benchmark::REASON_PACED;
+	if (pace_.work_held()) {
+		parts_[GubbinsSampler::PART_WORK]->reason = benchmark::REASON_PACED;
+		parts_[GubbinsSampler::PART_DRAW]->reason = benchmark::REASON_PACED;
+	}
 	for (const FigureRow &row : figures_) {
 		if (row.figure.is_frame_time()) {
 			row.samples->reason = benchmark::REASON_PACED;
@@ -406,8 +428,7 @@ void GubbinsBenchmarkRun::finish() {
 	table_ = Table();
 	gpu_result_.unref();
 	benchmark_.unref();
-	listening_ = false;
-	RunLog::release();
+	stop_listening();
 	emit_signal(SIGNAL_FINISHED, run);
 }
 
@@ -456,16 +477,17 @@ void GubbinsBenchmarkRun::add_gpu(const GubbinsGpuPassResult &result) {
 }
 
 godot::Dictionary GubbinsBenchmarkRun::messages_now() const {
-	const benchmark::MessageList::Found found = RunLog::found();
+	const benchmark::MessageList::Found found = messages_->found();
 	godot::Array kept;
 	for (const benchmark::RunMessage &message : found.kept) {
 		godot::Dictionary entry;
 		entry["kind"] = logic::log_kind_name(message.kind);
 		entry["text"] = string_of(message.text);
-		entry["place"] = string_of(message.place);
+		entry["file"] = string_of(message.file);
+		entry["line"] = message.line;
+		entry["function"] = string_of(message.function);
 		entry["times"] = message.times;
-		const bool measured = first_frame_ > 0 && message.frame >= first_frame_;
-		entry["frame"] = measured ? godot::Variant(message.frame - first_frame_ + 1) : godot::Variant();
+		entry["frame"] = message.frame > 0 ? godot::Variant(message.frame) : godot::Variant();
 		kept.push_back(entry);
 	}
 	godot::Dictionary messages;
