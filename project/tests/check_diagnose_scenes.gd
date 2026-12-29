@@ -26,17 +26,20 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	var max_fps_before := Engine.max_fps
 	Engine.max_fps = FRAME_RATE
 	for proof: Dictionary in Proofs.PROOFS:
-		if not proof["headless"]:
+		if not proof["headless"] or not checks.is_mine():
 			continue
 		var fired := await _fired_in(checks, tree, proof["scene"], rules)
 		var verdict := Proofs.verdict(PackedStringArray(proof["fires"]), fired)
 		checks.expect(verdict["passed"], "%s fires %s and nothing else (fired %s)" % [proof["scene"].get_file(),
 				proof["fires"], fired])
-	var clean := await _fired_in(checks, tree, Proofs.CLEAN, rules)
-	checks.expect(clean.is_empty(), "the clean scene fires no rule (fired %s)" % clean)
+	if checks.is_mine():
+		var clean := await _fired_in(checks, tree, Proofs.CLEAN, rules)
+		checks.expect(clean.is_empty(), "the clean scene fires no rule (fired %s)" % clean)
 	Engine.max_fps = max_fps_before
-	_check_growth(checks, tree)
-	await _check_pressure(checks, tree)
+	if checks.is_mine():
+		_check_growth(checks, tree)
+	if checks.is_mine():
+		await _check_pressure(checks, tree)
 	GubbinsHost.install(host_before)
 
 

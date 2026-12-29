@@ -177,22 +177,13 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		return
 	checks.expect(GubbinsModules.is_enabled("redline"), "Redline runs by default")
 	_check_presets(checks)
-	await _check_zero_while_hidden(checks, tree)
-	await _check_shared_source(checks, tree)
-	await _check_still(checks, tree)
-	await _check_measures(checks, tree)
-	await _check_heap_measure(checks, tree)
-	await _check_soak(checks, tree)
-	_check_spread(checks, tree)
-	await _check_pins(checks, tree)
-	await _check_draw_items(checks, tree)
-	await _check_restyle(checks, tree)
-	await _check_msdf_fallback(checks, tree)
-	await _check_footer_fits(checks, tree)
-	await _check_graph_scroll(checks, tree)
-	await _check_value_colours(checks, tree)
-	await _check_open_motion(checks, tree)
-	await _check_tab_motion(checks, tree)
+	# Each stands alone, so several runs can share them.
+	for step: Callable in [_check_zero_while_hidden, _check_shared_source, _check_still, _check_measures,
+			_check_heap_measure, _check_soak, _check_spread, _check_pins, _check_draw_items, _check_restyle,
+			_check_msdf_fallback, _check_footer_fits, _check_graph_scroll, _check_value_colours, _check_open_motion,
+			_check_tab_motion]:
+		if checks.is_mine():
+			await step.call(checks, tree)
 
 
 ## Waits a frame, then at least `count` more and at least `seconds`, and answers what moved over that window: the frames

@@ -3,7 +3,9 @@
 ## [-- --diagnose-off] [-- --guide-off] [-- --capture-off] [-- --counters-off] [-- --trace-out=<path>]
 ## [-- --advisor-off] [-- --gpu-passes-off] [-- --benchmark-off] [-- --xr-off] [-- --xr-on]
 ## [-- --remote-off] [-- --hitch-trace-out=<path>] [-- --update-golden] [-- --only=<group>,<group>]
+## [-- --part=<number>/<of>]
 ## With --only, only these groups run, each by its name, such as check_docs. Several runs then share the work.
+## With --part, a long group takes only its share of its own steps (checks.gd, is_mine).
 ## With --expect-stale, the library must report itself stale (CI runs it after corrupting the
 ## recorded hashes, to prove the check can fail). With --redline-off, Redline must be switched off (CI runs it with an
 ## override.cfg that turns its module off, to prove a switched-off module does nothing). With --diagnose-off, the same
@@ -31,6 +33,8 @@ const GROUPS := [
 	"res://tests/check_host.gd",
 	"res://tests/check_ui_theme.gd",
 	"res://tests/check_source.gd",
+	# Before each group with a live diagnosis: "Bound by" reads two counters, which starts the worker, and it stays.
+	"res://tests/check_counters.gd",
 	"res://tests/check_redline.gd",
 	"res://tests/check_bound_by.gd",
 	"res://tests/check_diagnose.gd",
@@ -45,7 +49,6 @@ const GROUPS := [
 	"res://tests/check_capture.gd",
 	"res://tests/check_warn.gd",
 	"res://tests/check_watch_memory.gd",
-	"res://tests/check_counters.gd",
 	"res://tests/check_gpu_passes.gd",
 	"res://tests/check_benchmark.gd",
 	"res://tests/check_benchmark_script.gd",
@@ -105,5 +108,6 @@ func _groups(checks: Checks) -> PackedStringArray:
 				chosen.append(path)
 			else:
 				checks.fail("there is no group %s" % group)
-		return chosen
+		# In the one order that the groups are written for.
+		return PackedStringArray(GROUPS.filter(func(path: String) -> bool: return chosen.has(path)))
 	return all

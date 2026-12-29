@@ -7,6 +7,22 @@ var passed := 0
 var not_run: PackedStringArray = []
 ## The group running now, which names its failures.
 var group := ""
+## The steps that `is_mine` counted.
+var _steps := 0
+
+
+## Whether this run takes the next step of a long group. With `--part=2/3`, a run takes the second of each three steps, so
+## three runs at the same time share the group. Without it, a run takes every step.
+func is_mine() -> bool:
+	_steps += 1
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--part="):
+			var part := argument.trim_prefix("--part=").split_floats("/")
+			if part.size() != 2 or part[0] < 1 or part[0] > part[1]:
+				fail("--part=%s is not such as 2/3" % argument.trim_prefix("--part="))
+				return true
+			return (_steps - 1) % int(part[1]) == int(part[0]) - 1
+	return true
 
 
 ## Waits `count` frames of `tree`.
