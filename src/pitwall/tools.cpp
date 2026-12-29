@@ -332,6 +332,9 @@ ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest)
 	const std::string action(arguments.text("action").value_or("status"));
 	const std::string_view id = arguments.text("game").value_or("");
 	if (action == "status") {
+		if (const auto cursor = arguments.text("cursor")) {
+			return pages_.next(*cursor, Pages::DEFAULT_CHARACTERS);
+		}
 		return status(id, arguments.flag("waits").value_or(false), arguments.number("wait_s").value_or(0), interest);
 	}
 	if (action == "start") {

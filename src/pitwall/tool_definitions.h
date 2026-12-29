@@ -24,12 +24,13 @@ inline constexpr const char *SESSION_TOOL =
 		R"("scene":{"type":"string","description":"start: res:// or uid:// path. Default main scene."},)"
 		R"("headless":{"type":"boolean","description":"start: no window, picture or sound."},)"
 		R"("in_front":{"type":"boolean","description":"start: focus and sound, for a user to watch. Default minimised, silent."},)"
-		R"("paused":{"type":"boolean","description":"start: hold before physics step 1, for equal runs."},)"
+		R"("paused":{"type":"boolean","description":"start: hold before physics step 1."},)"
 		R"("fixed_time":{"type":"boolean","description":"start: each frame lasts one physics step, not real time. For equal runs."},)"
 		R"("seed":{"type":"integer","description":"start: for randi(), randf()."},)"
 		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: for the game, after --."},)"
 		R"("waits":{"type":"boolean","description":"status: also what an await waits for, and loops that can wait."},)"
 		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames. Pause first."},)"
+		R"("cursor":{"type":"string"},)"
 		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"status: answer after this, or when a game ends or hangs. stop: time to quit, at least 5 (default), then a game of this server is ended by force. Saving needs more."}}}})";
 
 /// The same tool for a server that may only read.
@@ -37,7 +38,7 @@ inline constexpr const char *SESSION_STATUS_TOOL =
 		R"({"name":"session","description":"List the running Godot games of this project and their state. This server may only read.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
-		R"("action":{"enum":["status"]},"game":{"type":"string"},"waits":{"type":"boolean","description":"Also what an await waits for, and loops that can wait."},)"
+		R"("action":{"enum":["status"]},"game":{"type":"string"},"waits":{"type":"boolean","description":"Also what an await waits for, and loops that can wait."},"cursor":{"type":"string"},)"
 		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"Answer after this pause, or at once when a game ends or hangs."}}}})";
 
 inline constexpr const char *LOGS_TOOL =
@@ -89,7 +90,7 @@ inline constexpr const char *WATCH_TOOL =
 
 /// Not for a server that may only read.
 inline constexpr const char *INPUT_TOOL =
-		R"({"name":"input","description":"Press keys, click and move the mouse in a game that session pause holds. Runs the steps it needs, then pauses again. Entries follow each other. At the end, all is up.",)"
+		R"({"name":"input","description":"Press keys, click, drag, touch or use a gamepad in a game that session pause holds. Runs the steps it needs, then pauses again. Entries follow each other. At the end, all is up.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["do"],"properties":{"game":{"type":"string"},)"
 		R"("do":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{)"
@@ -107,7 +108,7 @@ inline constexpr const char *INPUT_TOOL =
 
 /// The topics are those of `GUIDES`. It has no cursor: each guide fits one answer.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers which question. Each error names the topic that helps.",)"
+		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers what. Each error names its topic.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
 		R"("topic":{"enum":["start","connect","logs","inspect","watch","input","picture","privacy","reference"]}}}})";

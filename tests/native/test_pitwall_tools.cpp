@@ -387,6 +387,11 @@ TEST_CASE("a tree that is longer than a message comes in pages without a loss, a
 		page = run(tools, "inspect", R"({"view":"tree","max_chars":40000,"cursor":")" + name + "\"}").text;
 	}
 	CHECK(next == 40'000);
+	// A long status names a next page too, so `session` takes its word.
+	page = run(tools, "inspect", R"({"view":"tree","max_chars":40000})").text;
+	const std::size_t word = page.find("next=") + 5;
+	const std::string name = page.substr(word, page.find('\n', word) - word);
+	CHECK(has(run(tools, "session", R"({"action":"status","cursor":")" + name + "\"}").text, " (Node3D) of <user>"));
 	CHECK(has(run(tools, "inspect", R"({"view":"tree","find":"class:Node3D"})").text, " 40000 nodes of 50000 found, "));
 	CHECK(game.asked_depth == -1);
 }
