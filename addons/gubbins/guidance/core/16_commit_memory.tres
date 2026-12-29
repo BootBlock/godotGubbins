@@ -1,0 +1,35 @@
+[gd_resource type="GubbinsGuidance" format=3]
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_1"]
+action = "Make the game's own caches smaller when this finding is raised."
+trade_off = "What was removed must be loaded or made again."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_2"]
+action = "Load only what the present place needs, and free the rest."
+trade_off = "Loading needs time, so it must begin before the player arrives."
+
+[sub_resource type="GubbinsGuidanceFix" id="fix_3"]
+action = "Reserve only the memory that the game fills, and let a buffer grow when it needs to."
+trade_off = "A buffer that grows is copied each time, so let it grow in large steps."
+
+[sub_resource type="GubbinsGuidanceLink" id="link_1"]
+title = "Performance (the monitors)"
+url = "https://docs.godotengine.org/en/stable/classes/class_performance.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_2"]
+title = "Background loading"
+url = "https://docs.godotengine.org/en/stable/tutorials/io/background_loading.html"
+
+[sub_resource type="GubbinsGuidanceLink" id="link_3"]
+title = "Importing audio samples"
+url = "https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_audio_samples.html"
+
+[resource]
+id = &"guide.memory.commit"
+title = "The machine is almost out of commit memory"
+meaning = "Commit memory is what the system promised to all programs, in RAM or in the page file. At 0 the next allocation fails and the game ends, also with much free RAM, because a promise counts before the memory is used."
+causes = PackedStringArray("The page file of Windows is off or small, so the commit limit is near the size of the RAM.", "The game reserves large buffers that it does not fill.", "A cache or a list in the game grows and never shrinks.", "Another program takes the memory, such as a browser, an editor or a second copy of the game.")
+first_checks = PackedStringArray("Compare the commit limit with the RAM of the machine. If they are nearly equal, the page file is off or small.", "Look at the game's own commit size in the task manager of the system. If it is small, another program takes the memory.", "Run res://addons/gubbins/tools/watch_memory.gd on the scene, to see if the game's memory grows.", "Repeat the measurement with the other programs closed.")
+fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3")])
+links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3")])
+verify = "machine_commit_free >= budget.machine_commit_free_bytes * 2 for 10s"

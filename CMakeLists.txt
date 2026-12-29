@@ -632,6 +632,8 @@ gubbins_module(
         src/modules/guide/clipboard.h
         src/modules/guide/eased_layer.cpp
         src/modules/guide/eased_layer.h
+        src/modules/guide/clause_text.cpp
+        src/modules/guide/clause_text.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h
         src/modules/guide/guide_module.cpp

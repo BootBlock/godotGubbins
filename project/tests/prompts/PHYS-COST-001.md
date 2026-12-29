@@ -74,7 +74,7 @@ The physics steps take longer than their budget. Past it the game can fall behin
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 physics.mean <= budget.physics_ms * 0.9 for 5s

@@ -176,7 +176,7 @@ void add_finding_blocks(
 	} else {
 		writer.add("cost",
 				writer.tr("{cost} a frame over its budget",
-						{ { "cost", value_text(cost, logic::ValueUnit::MILLISECONDS, 2) } }));
+						{ { "cost", measured_text(cost, logic::ValueUnit::MILLISECONDS, 2) } }));
 	}
 
 	const godot::Dictionary measured = finding.get_evidence();

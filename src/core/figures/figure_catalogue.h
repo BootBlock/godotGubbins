@@ -76,6 +76,7 @@ enum class FigureSource : std::uint8_t {
 enum class EngineFact : std::uint8_t {
 	PHYSICS_INTERPOLATION, ///< 1 where the scene tree interpolates physics, else 0.
 	PHYSICS_TICKS, ///< Physics steps a second.
+	PHYSICS_STEP, ///< The time between two physics steps, in milliseconds.
 	MAX_PHYSICS_STEPS, ///< The most physics steps a frame may run.
 	MAX_FPS, ///< The frame cap, in frames a second (0 for none).
 	VSYNC, ///< 1 where the vertical sync is on (in any mode), else 0.

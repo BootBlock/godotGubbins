@@ -65,7 +65,7 @@ The game held more video memory than the system lets it use now. The system then
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 counter.video_memory_used <= counter.video_memory_budget * 0.9 for 10s

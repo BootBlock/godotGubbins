@@ -8,12 +8,12 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 
 - Bound by: Waiting: work 3.0 of 6.9 ms
 - Cost: none in frame time
-- The rule fires when: `physics_interpolation == 0 and physics_3d_active + physics_2d_active + nodes_physics_processing > 0 and max(frame_cap - 1000 / physics_ticks, 1000 / physics_ticks - frame_cap) > 0.5 for 3s`
+- The rule fires when: `physics_interpolation == 0 and physics_3d_active + physics_2d_active + nodes_physics_processing > 0 and max(frame_cap - physics_step, physics_step - frame_cap) > 0.5 for 3s`
 
 | Metric | Value | How it was read |
 |---|---|---|
 | `physics_interpolation` | off | at the window's end |
-| `physics_ticks` | 60 | at the window's end |
+| `physics_step` | 16.67 ms | at the window's end |
 | `frame_cap` | 6.94 ms | at the window's end |
 | `physics_3d_active` | 5 | at the window's end |
 | `physics_2d_active` | 0 | at the window's end |
@@ -66,10 +66,10 @@ Physics interpolation is off while bodies move and the frame rate differs from t
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
-physics_interpolation == 1 or max(frame_cap - 1000 / physics_ticks, 1000 / physics_ticks - frame_cap) <= 0.5 for 3s
+physics_interpolation == 1 or max(frame_cap - physics_step, physics_step - frame_cap) <= 0.5 for 3s
 ```
 
 To re-measure with the suite:

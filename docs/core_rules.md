@@ -5,12 +5,13 @@ These are the rules that ship with [Diagnose](diagnose.md), in `addons/gubbins/r
 
 ## The rules
 
-The shipped core pack, `addons/gubbins/rules/core/`, covers the fifteen most common performance
+The shipped core pack, `addons/gubbins/rules/core/`, covers the sixteen most common performance
 problems. Each rule's time thresholds are the host's budgets (`budget.<figure>`, the shipped
 `addons/gubbins/budgets/default.tres` aims at 60 frames a second), so a game that sets its own
-budgets sets its own thresholds; a rule whose budget the host does not give stays quiet. Each
+budgets sets its own thresholds; a rule whose budget the host does not give stays quiet.
+The budgets of free memory are 512 MiB unless yours name another, and 0 for never. Each
 waits for its sustain window before it is raised, so a hitch never raises one: three windows,
-two for `GPU-COMPILE-001`, five for `CPU-LOG-001`, six for `CPU-LOG-002`, twenty for `MEM-LEAK-001` sixty for `MEM-GROWTH-001` and five for the last two.
+two for `GPU-COMPILE-001`, five for `CPU-LOG-001`, six for `CPU-LOG-002`, twenty for `MEM-LEAK-001`, sixty for `MEM-GROWTH-001` and five for the last three.
 
 | Id | Fires when | Why that threshold | Cost |
 |---|---|---|---|
@@ -27,11 +28,8 @@ two for `GPU-COMPILE-001`, five for `CPU-LOG-001`, six for `CPU-LOG-002`, twenty
 | `CPU-LOG-001` | `log.per_second > 20 for 5s` | A message a frame at 30 frames a second, or a message a physics step at 30 steps a second, is 30 messages a second: the threshold is two thirds of that. Messages about events come at this rate only in bursts, and the five seconds leave those out. Errors and warnings do not count. | Not measured: the engine gives no time for a message, so it ranks last. |
 | `CPU-LOG-002` | `log.idle_hooks > 0 for 6s` | A function that only prints and whose switch is off does nothing, so one is one too many. The tree is walked every five seconds, so six windows need two walks that agree. | As `CPU-NODES-001`: a microsecond a call, assumed. |
 | `MEM-GROWTH-001` | `slope(static_memory, 30s) > 20480` and the slopes of `MEM-LEAK-001`, over 30 seconds, below their limits, `for 60s` | A list or a text that only grows changes no count of the engine, only the bytes. 20 KiB a second is about 1.2 MiB a minute. One load holds the slope for thirty seconds at most, so it never fires it. A cache that fills for most of a minute can. | 0: it takes memory. |
-| `MEM-PRESSURE-001` | `machine_physical_free` or `machine_commit_free` below its budget, `for 5s` | Near the end of either, the system moves memory to the disk or an allocation fails. The budget is 512 MiB unless yours names another ([bound_by.md](bound_by.md#when-memory-is-short)). | Not measured. |
+| `MEM-PRESSURE-001` | `machine_physical_free` below its budget, `for 5s` | Near the end of the RAM, the system moves memory to the disk ([bound_by.md](bound_by.md#when-memory-is-short)). | Not measured. |
+| `MEM-COMMIT-001` | `machine_commit_free` below its budget, `for 5s` | At 0 an allocation fails, also with much free RAM. Most Linux systems give no figure. The same budget. | Not measured. |
 | `MEM-VIDEO-001` | `counter.video_memory_used > counter.video_memory_budget for 5s` | The system gives the budget, and past it keeps a part of the textures in the RAM. Only Windows gives a budget. It needs the module Counters. | Not measured. |
 
-Each rule names the guidance that explains it (`guide.cpu.script`, `guide.cpu.nodes_processing`,
-`guide.gpu.pipeline_compiles`, `guide.cpu.draw_calls`, `guide.gpu.shadows`, `guide.gpu.overdraw`,
-`guide.gpu.global_illumination`, `guide.physics.jitter`, `guide.physics.cost`,
-`guide.memory.leaks`, `guide.cpu.log`, `guide.cpu.idle_log`, `guide.memory.growth`,
-`guide.memory.pressure`, `guide.memory.video`), shipped in Guide's core guidance pack ([guide.md](guide.md)).
+Each rule names the guidance that explains it, which Guide's core pack has ([guide.md](guide.md)).

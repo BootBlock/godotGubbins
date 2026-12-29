@@ -56,7 +56,6 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(GubbinsHost.get_installed() != game, "installing none goes back to a default host")
 
 
-## A host's palette: its roles override the default, the rest keep it, and an edit tells the host's listeners.
 ## The machine is short of memory where less is free than its budget, and the project's budgets need not name it.
 func _check_memory_pressure(checks: Checks, tree: SceneTree) -> void:
 	await Checks.memory_read(checks, tree)
@@ -82,6 +81,7 @@ static func _memory_budgets(physical_free: float) -> GubbinsBudget:
 	return budgets
 
 
+## A host's palette: its roles override the default, the rest keep it, and an edit tells the host's listeners.
 func _check_palette(checks: Checks) -> void:
 	var host := GubbinsHost.new()
 	var heard := [0]

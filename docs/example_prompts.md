@@ -82,7 +82,7 @@ More nodes have their process or physics process switched on than the budget all
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 nodes_processing <= budget.nodes_processing * 0.9 for 5s

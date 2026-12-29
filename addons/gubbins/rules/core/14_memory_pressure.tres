@@ -3,10 +3,10 @@
 [resource]
 id = "MEM-PRESSURE-001"
 version = 1
-title = &"The machine is almost out of memory"
+title = &"The machine is almost out of RAM"
 area = &"memory"
-trigger = "machine_physical_free < budget.machine_physical_free_bytes or machine_commit_free < budget.machine_commit_free_bytes for 5s"
+trigger = "machine_physical_free < budget.machine_physical_free_bytes for 5s"
 severity = 2
 cost = ""
-evidence = PackedStringArray("machine_physical_free", "machine_physical", "machine_commit_free", "machine_commit_limit", "static_memory")
+evidence = PackedStringArray("machine_physical_free", "machine_physical", "budget.machine_physical_free_bytes", "static_memory")
 guidance_id = &"guide.memory.pressure"

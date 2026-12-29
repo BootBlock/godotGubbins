@@ -8,7 +8,7 @@ extends RefCounted
 const Checks := preload("res://tests/checks.gd")
 const Proofs := preload("res://diagnose/proofs.gd")
 ## The rules whose cost the engine cannot tell.
-const NO_COST: Array[String] = ["CPU-LOG-001", "MEM-PRESSURE-001", "MEM-VIDEO-001"]
+const NO_COST: Array[String] = ["CPU-LOG-001", "MEM-PRESSURE-001", "MEM-VIDEO-001", "MEM-COMMIT-001"]
 const CORE_PACK := "res://addons/gubbins/rules/core"
 const SECOND := 1_000_000
 ## The windows a rule is fed for: past the slowest rule's slope window and sustain window together.
@@ -26,13 +26,13 @@ const CLEAN := {
 	"gpu": 5.0, "budget.gpu_ms": 12.0, "shadow_lights": 1, "shadow_draw_calls": 50, "shadow_primitives": 20000,
 	"visible_primitives": 100000, "render_pixels": 1920 * 1080,
 	"sdfgi": 0, "volumetric_fog": 0, "ssil": 0, "voxel_gi": 0, "gpu_integrated": 0,
-	"physics_interpolation": 1, "physics_ticks": 60, "frame_cap": 1000.0 / 60.0, "max_physics_steps": 8,
+	"physics_interpolation": 1, "physics_ticks": 60, "physics_step": 1000.0 / 60.0, "frame_cap": 1000.0 / 60.0, "max_physics_steps": 8,
 	"physics.mean": 0.5, "budget.physics_ms": 4.0, "physics_3d_active": 5, "physics_3d_pairs": 10,
 	"physics_3d_islands": 3, "physics_2d_active": 0, "physics_2d_pairs": 0,
 	"orphan_nodes": 10, "resources": 500, "objects": 5000, "nodes": 300, "static_memory": 100_000_000,
 	"log.per_second": 1.0, "log.per_frame": 0.1, "log.idle_hooks": 0,
 	"machine_physical_free": 9_000_000_000, "machine_physical": 16_000_000_000, "budget.machine_physical_free_bytes": 536_870_912,
-	"machine_commit_free": NAN, "machine_commit_limit": NAN, "budget.machine_commit_free_bytes": 536_870_912,
+	"machine_commit_free": 30_000_000_000, "machine_commit_limit": 40_000_000_000, "budget.machine_commit_free_bytes": 536_870_912,
 	"counter.video_memory_used": 2_000_000_000, "counter.video_memory_budget": 7_000_000_000,
 	"counter.video_memory_total": 8_000_000_000, "texture_memory": 1_500_000_000, "buffer_memory": 400_000_000,
 }
@@ -74,8 +74,9 @@ static func cases() -> Array[Dictionary]:
 			"spike": func(window: int) -> Dictionary: return {
 					"static_memory": 100_000_000 if window < SPIKE_WINDOW else 150_000_000},
 			"after": func(_window: int) -> Dictionary: return {"static_memory": 100_000_000 + 60_000 * 90}},
-		# The commit memory is unknown, as Linux gives none: the RAM alone raises it, and its return resolves it.
 		{"id": "MEM-PRESSURE-001", "level": {"machine_physical_free": 300_000_000}, "raises_at": 5, "cost": NAN},
+		# With much free RAM.
+		{"id": "MEM-COMMIT-001", "level": {"machine_commit_free": 300_000_000}, "raises_at": 5, "cost": NAN},
 		{"id": "MEM-VIDEO-001", "level": {"counter.video_memory_used": 8_100_000_000}, "raises_at": 5, "cost": NAN},
 	]
 

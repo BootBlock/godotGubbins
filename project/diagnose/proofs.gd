@@ -24,8 +24,9 @@ const GROWTH_WINDOWS := 93
 ## against and GPU-COMPILE-001's cost reads.
 const PROOF_BUDGETS := "res://diagnose/proof_budgets.tres"
 
-## The rules with no scene. The system sets the budget of the video memory, and only a full graphics card passes it.
-const NO_SCENE: Array[String] = ["MEM-VIDEO-001"]
+## The rules with no scene. The system sets the budget of the video memory, and only a full graphics card passes it. The
+## commit memory is unknown on most Linux systems.
+const NO_SCENE: Array[String] = ["MEM-VIDEO-001", "MEM-COMMIT-001"]
 
 ## Each proof: its scene, the rules it must fire, and whether it runs headless (its rules read only counts and
 ## settings). Every scene runs for the proof horizon (HORIZON_WINDOWS), headless or windowed, or for its own `windows`.

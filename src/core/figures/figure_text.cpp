@@ -21,8 +21,35 @@ constexpr std::int32_t PRECISION = 2;
 /// The decimal places of a value that no figure names.
 constexpr int64_t UNKNOWN_PRECISION = 3;
 
-bool is_slope(const godot::String &expression) {
-	return expression.begins_with(SLOPE_OPENING) && expression.find(")") == expression.length() - 1;
+/// The id of `text`, which may be in quotes, as an expression has an id with a space.
+godot::String unquoted(const godot::String &text) {
+	const bool is_quoted = text.length() > 2 && (text[0] == '\'' || text[0] == '"') && text[0] == text[text.length() - 1];
+	return is_quoted ? text.substr(1, text.length() - 2) : text;
+}
+
+/// What `slope(<metric>, <window>)` is of.
+struct Slope {
+	godot::String metric;
+	godot::String window;
+};
+
+/// `expression` read as a slope of one metric, or nothing where it is anything else.
+std::optional<Slope> slope_of(const godot::String &expression) {
+	if (!expression.begins_with(SLOPE_OPENING) || !expression.ends_with(")")) {
+		return std::nullopt;
+	}
+	const godot::String inside = expression.trim_prefix(SLOPE_OPENING).trim_suffix(")").strip_edges();
+	const bool is_quoted = inside.begins_with("'") || inside.begins_with("\"");
+	const int64_t closing = is_quoted ? inside.find(inside.substr(0, 1), 1) : 0;
+	const int64_t comma = closing < 0 ? -1 : inside.find(",", closing);
+	if (comma < 0) {
+		return std::nullopt;
+	}
+	const Slope slope{ unquoted(inside.substr(0, comma).strip_edges()), inside.substr(comma + 1).strip_edges() };
+	const bool is_one_metric = is_quoted || !slope.metric.contains("(");
+	return is_one_metric && !slope.metric.is_empty() && !slope.window.contains(",") && !slope.window.contains(")") ?
+			std::optional<Slope>(slope) :
+			std::nullopt;
 }
 
 /// The value figure `id` names, or nothing.
@@ -56,6 +83,7 @@ godot::String setting_word(const Figure &figure, double value, const GubbinsHost
 		case EngineFact::FRAME_CAP:
 			return value == 0.0 ? host.translate("no cap") : godot::String();
 		case EngineFact::PHYSICS_TICKS:
+		case EngineFact::PHYSICS_STEP:
 		case EngineFact::MAX_PHYSICS_STEPS:
 		case EngineFact::RENDER_PIXELS:
 			break;
@@ -63,30 +91,35 @@ godot::String setting_word(const Figure &figure, double value, const GubbinsHost
 	return {};
 }
 
+/// `value` in the unit of `figure`.
+godot::String amount_text(const Figure &figure, double value) {
+	const bool is_bytes = figure.unit == logic::ValueUnit::BYTES;
+	return measured_text(value, figure.unit, is_bytes ? figure.precision : std::max(figure.precision, PRECISION));
+}
+
 } // namespace
 
 godot::String metric_of_slope(const godot::String &expression) {
-	return is_slope(expression) ? expression.trim_prefix(SLOPE_OPENING).get_slice(",", 0).strip_edges() :
-								  godot::String();
+	const std::optional<Slope> slope = slope_of(expression);
+	return slope.has_value() ? slope->metric : godot::String();
 }
 
 godot::String figure_name(const godot::String &expression, const GubbinsHost &host) {
-	if (const godot::String metric = metric_of_slope(expression); !metric.is_empty()) {
-		const godot::String window = expression.get_slice(",", 1).trim_suffix(")").strip_edges();
-		return value_figure(metric, host).has_value() && !window.is_empty() ?
+	if (const std::optional<Slope> slope = slope_of(expression); slope.has_value()) {
+		return value_figure(slope->metric, host).has_value() ?
 				host.translate_filled("{figure}, change over {window}",
-						{ { "figure", figure_name(metric, host) }, { "window", window_text(window) } }) :
+						{ { "figure", figure_name(slope->metric, host) }, { "window", window_text(slope->window) } }) :
 				expression;
 	}
-	const std::optional<Figure> figure = value_figure(expression, host);
+	const godot::String id = unquoted(expression);
+	const std::optional<Figure> figure = value_figure(id, host);
 	if (!figure.has_value()) {
 		return expression;
 	}
 	// These stand under a heading in the panel, and their labels say only which of its rows they are.
-	if (expression.begins_with("compiles_")) {
-		const std::optional<Figure> heading = resolve_figure("heading.pipelines", host);
-		if (heading.has_value()) {
-			return godot::String(", ").join({ heading->label, figure->label.to_lower() });
+	if (id.begins_with("compiles_")) {
+		if (const std::optional<Figure> heading = resolve_figure("heading.pipelines", host); heading.has_value()) {
+			return host.translate_filled("{heading} ({figure})", { { "heading", heading->label }, { "figure", figure->label } });
 		}
 	}
 	return figure->label;
@@ -96,18 +129,18 @@ godot::String figure_value(const godot::String &expression, double value, const 
 	if (std::isnan(value)) {
 		return host.translate("not measured");
 	}
-	if (const godot::String metric = metric_of_slope(expression); !metric.is_empty()) {
-		return host.translate_filled("{amount} a second", { { "amount", figure_value(metric, value, host) } });
+	const std::optional<Slope> slope = slope_of(expression);
+	const std::optional<Figure> figure = value_figure(slope.has_value() ? slope->metric : unquoted(expression), host);
+	if (slope.has_value()) {
+		const godot::String amount =
+				figure.has_value() ? amount_text(*figure, value) : godot::String::num(value, UNKNOWN_PRECISION);
+		return host.translate_filled("{amount} a second", { { "amount", amount } });
 	}
-	const std::optional<Figure> figure = value_figure(expression, host);
 	if (!figure.has_value()) {
 		return godot::String::num(value, UNKNOWN_PRECISION);
 	}
-	if (const godot::String word = setting_word(*figure, value, host); !word.is_empty()) {
-		return word;
-	}
-	const bool is_bytes = figure->unit == logic::ValueUnit::BYTES;
-	return measured_text(value, figure->unit, is_bytes ? figure->precision : std::max(figure->precision, PRECISION));
+	const godot::String word = setting_word(*figure, value, host);
+	return word.is_empty() ? amount_text(*figure, value) : word;
 }
 
 } // namespace gubbins

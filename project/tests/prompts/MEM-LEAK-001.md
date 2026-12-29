@@ -71,7 +71,7 @@ The count of orphan nodes (nodes removed from the tree but never freed), resourc
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 slope(orphan_nodes, 5s) <= 0 and slope(resources, 5s) <= 0.1 and slope(objects, 5s) <= 2 for 30s

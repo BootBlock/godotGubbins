@@ -130,7 +130,7 @@ constexpr ValueEntry render_info_entry(std::string_view id, RenderingServer::Vie
 		true, "", label, tooltip };
 }
 
-constexpr std::array<ValueEntry, 53> VALUES{ {
+constexpr std::array<ValueEntry, 54> VALUES{ {
 		{ "fps", FigureSource::FRAMES_PER_SECOND, 0, 1.0, ValueUnit::FRAMES_PER_SECOND, 0, FRAME_INTERVAL_USEC, false,
 				"fps", "Frames a second", "Frames a second, from the mean frame time of the last 1,200 frames." },
 		{ "gpu", FigureSource::RENDER_GPU, 0, 1.0, ValueUnit::MILLISECONDS, 2, FRAME_INTERVAL_USEC, true, "gpu_ms",
@@ -212,6 +212,8 @@ constexpr std::array<ValueEntry, 53> VALUES{ {
 				"1 where the scene tree interpolates physics between steps (smooth motion at any frame rate), else 0."),
 		fact_entry("physics_ticks", EngineFact::PHYSICS_TICKS, ValueUnit::COUNT, 0, "Physics steps a second",
 				"The physics steps the engine runs a second."),
+		fact_entry("physics_step", EngineFact::PHYSICS_STEP, ValueUnit::MILLISECONDS, 2, "Physics step",
+				"The time between two physics steps."),
 		fact_entry("max_physics_steps", EngineFact::MAX_PHYSICS_STEPS, ValueUnit::COUNT, 0, "Physics steps a frame, most",
 				"The most physics steps one frame may run to catch up."),
 		fact_entry("max_fps", EngineFact::MAX_FPS, ValueUnit::FRAMES_PER_SECOND, 0, "Frame cap",
@@ -582,6 +584,8 @@ double read_fact(EngineFact fact) {
 		}
 		case EngineFact::PHYSICS_TICKS:
 			return static_cast<double>(engine->get_physics_ticks_per_second());
+		case EngineFact::PHYSICS_STEP:
+			return 1000.0 / static_cast<double>(engine->get_physics_ticks_per_second());
 		case EngineFact::MAX_PHYSICS_STEPS:
 			return static_cast<double>(engine->get_max_physics_steps_per_frame());
 		case EngineFact::MAX_FPS:

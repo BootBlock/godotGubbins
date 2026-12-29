@@ -158,7 +158,7 @@ Take a picture of the old and of the new version at the same fixed times, from t
 
 Repeat the capture of step 1: the same scene, actions, settings, machine and kind of build. Report the scope's time and calls a frame before and after, side by side.
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 process.mean <= budget.process_ms * 0.9 for 5s

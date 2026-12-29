@@ -31,7 +31,8 @@ If the game must reach a state first, copy the script to the project, and wait f
 - **evidence** has the figures that the rule read when the finding began, so they can differ from the cost.
   `budget.` is the limit.
 - **No findings:** the scene is within its budgets, or the time was too short, or the fault is one that a run without a window
-  cannot show. The rules GPU-FILL-001, GPU-GI-001, GPU-SHADOW-001, GPU-COMPILE-001 and CPU-DRAWCALLS-001 need a window.
+  cannot show. The rules GPU-FILL-001, GPU-GI-001, GPU-SHADOW-001, GPU-COMPILE-001, CPU-DRAWCALLS-001 and MEM-VIDEO-001
+  need a window, and the last one also Windows.
 
 ## Act on a finding
 

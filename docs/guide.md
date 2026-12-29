@@ -93,13 +93,14 @@ The core pack holds one guidance for each rule of Diagnose's core pack, with God
 | `GPU-SHADOW-001` | `guide.gpu.shadows` | `gpu <= budget.gpu_ms * 0.9 for 5s` |
 | `GPU-FILL-001` | `guide.gpu.overdraw` | `gpu <= budget.gpu_ms * 0.9 for 5s` |
 | `GPU-GI-001` | `guide.gpu.global_illumination` | `gpu <= budget.gpu_ms * 0.9 for 5s` |
-| `PHYS-JITTER-001` | `guide.physics.jitter` | `physics_interpolation == 1 or max(frame_cap - 1000 / physics_ticks, 1000 / physics_ticks - frame_cap) <= 0.5 for 3s` |
+| `PHYS-JITTER-001` | `guide.physics.jitter` | `physics_interpolation == 1 or max(frame_cap - physics_step, physics_step - frame_cap) <= 0.5 for 3s` |
 | `PHYS-COST-001` | `guide.physics.cost` | `physics.mean <= budget.physics_ms * 0.9 for 5s` |
 | `MEM-LEAK-001` | `guide.memory.leaks` | `slope(orphan_nodes, 5s) <= 0 and slope(resources, 5s) <= 0.1 and slope(objects, 5s) <= 2 for 30s` |
 | `CPU-LOG-001` | `guide.cpu.log` | `log.per_second <= 2 for 5s` |
 | `CPU-LOG-002` | `guide.cpu.idle_log` | `log.idle_hooks == 0 for 6s` |
 | `MEM-GROWTH-001` | `guide.memory.growth` | `slope(static_memory, 30s) <= 2048 for 60s` |
 | `MEM-PRESSURE-001` | `guide.memory.pressure` | `machine_physical_free >= budget.machine_physical_free_bytes * 2 for 10s` |
+| `MEM-COMMIT-001` | `guide.memory.commit` | `machine_commit_free >= budget.machine_commit_free_bytes * 2 for 10s` |
 | `MEM-VIDEO-001` | `guide.memory.video` | `counter.video_memory_used <= counter.video_memory_budget * 0.9 for 10s` |
 
 The core pack also holds a guidance for each of the seven rewrites that the
@@ -144,12 +145,11 @@ add_child(view)
 view.prompt_copied.connect(func(finding, text, to_clipboard, previewed): print(finding.get_rule_id()))
 ```
 
-Each finding is a row: its severity, its rule's title, what it costs a frame (in milliseconds, as
-the panel writes them; `none` where it takes no frame time, `---` for a rule with no cost), the "Bound by" verdict as it was raised, its
-state (standing, resolved or verified), and **Copy prompt for an agent**. The line of the state also
-gives the rule's id and area, when the finding was raised, resolved and verified, and how many values
-of evidence it has. Standing findings come
-first, then resolved ones, then verified ones; within each, the costliest first and a finding with
+Each finding is a row: its severity, its rule's title, what it costs a frame, its state (standing,
+resolved or verified), and **Copy prompt for an agent**. A cost of `none` means that the problem takes
+no frame time, and `not measured` that nothing tells how much. The line of the state has the "Bound by"
+verdict as it was raised, the rule's area, and when the finding came to its state. The detail has the
+rule's id too, and each value of evidence with its name and its unit. Standing findings come first, then resolved ones, then verified ones; within each, the costliest first and a finding with
 no cost last. A rule has one row: raised again, its new finding takes the row. Select a row (click
 it, or reach it with the keyboard and press it) to see its guidance below the list: what it means,
 the likely causes, what to check first, the fixes with their trade-offs, the evidence captured when it

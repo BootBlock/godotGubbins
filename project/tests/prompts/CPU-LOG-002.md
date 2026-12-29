@@ -65,7 +65,7 @@ Some nodes have a _process or a _physics_process that does nothing but print, an
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 log.idle_hooks == 0 for 6s

@@ -36,4 +36,4 @@ causes = PackedStringArray("physics/common/physics_interpolation is off (its def
 first_checks = PackedStringArray("Check physics/common/physics_interpolation in the Project Settings.", "Compare the physics tick rate with the frame rate the game runs at (the godotGubbins figures physics_ticks and frame_cap).", "Check where moving objects and the camera are moved: _process or _physics_process.")
 fixes = Array[GubbinsGuidanceFix]([SubResource("fix_1"), SubResource("fix_2"), SubResource("fix_3")])
 links = Array[GubbinsGuidanceLink]([SubResource("link_1"), SubResource("link_2"), SubResource("link_3"), SubResource("link_4")])
-verify = "physics_interpolation == 1 or max(frame_cap - 1000 / physics_ticks, 1000 / physics_ticks - frame_cap) <= 0.5 for 3s"
+verify = "physics_interpolation == 1 or max(frame_cap - physics_step, physics_step - frame_cap) <= 0.5 for 3s"

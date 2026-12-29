@@ -65,7 +65,7 @@ The renderer compiled rendering pipelines while frames were drawing, in two wind
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 slope(compiles_draw, 1s) == 0 for 10s

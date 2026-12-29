@@ -1,0 +1,147 @@
+CPU-DRAWCALLS-001 0
+After the finding resolves, the fix is verified when all of these stay true for 3 s:
+Draw calls: more than 2,000 (its budget)
+Draw mean: more than 4.00 ms (its budget)
+Bound by: gpu: 0
+
+CPU-DRAWCALLS-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Draw mean: at most 3.60 ms (90 % of its budget)
+
+CPU-LOG-001 0
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Log messages a second: more than 20
+
+CPU-LOG-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Log messages a second: at most 2
+
+CPU-LOG-002 0
+After the finding resolves, the fix is verified when this stays true for 6 s:
+Idle log functions: more than 0
+
+CPU-LOG-002 1
+After the finding resolves, the fix is verified when this stays true for 6 s:
+Idle log functions: 0
+
+CPU-NODES-001 0
+After the finding resolves, the fix is verified when this stays true for 3 s:
+Nodes processing: more than 1,000 (its budget)
+
+CPU-NODES-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Nodes processing: at most 900 (90 % of its budget)
+
+CPU-SCRIPT-001 0
+After the finding resolves, the fix is verified when this stays true for 3 s:
+Process mean: more than 4.00 ms (its budget)
+
+CPU-SCRIPT-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Process mean: at most 3.60 ms (90 % of its budget)
+
+GPU-COMPILE-001 0
+After the finding resolves, the fix is verified when this stays true for 2 s:
+Pipeline compiles (While drawing), change over 1.0 s: more than 0 a second
+
+GPU-COMPILE-001 1
+After the finding resolves, the fix is verified when this stays true for 10 s:
+Pipeline compiles (While drawing), change over 1.0 s: 0 a second
+
+GPU-FILL-001 0
+After the finding resolves, the fix is verified when all of these stay true for 3 s:
+GPU: more than 12.00 ms (its budget)
+Primitives: less than 500,000 (25 % of its budget)
+Draw calls: less than 500 (25 % of its budget)
+SDFGI: off
+Volumetric fog: off
+SSIL: off
+VoxelGI volumes: 0
+
+GPU-FILL-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+GPU: at most 10.80 ms (90 % of its budget)
+
+GPU-GI-001 0
+After the finding resolves, the fix is verified when all of these stay true for 3 s:
+GPU: more than 12.00 ms (its budget)
+SDFGI: on or Volumetric fog: on or SSIL: on or VoxelGI volumes: more than 0
+
+GPU-GI-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+GPU: at most 10.80 ms (90 % of its budget)
+
+GPU-SHADOW-001 0
+After the finding resolves, the fix is verified when all of these stay true for 3 s:
+GPU: more than 12.00 ms (its budget)
+Primitives, shadows: at least Primitives, visible
+
+GPU-SHADOW-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+GPU: at most 10.80 ms (90 % of its budget)
+
+MEM-COMMIT-001 0
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Free commit memory: less than 512.0 MiB (its budget)
+
+MEM-COMMIT-001 1
+After the finding resolves, the fix is verified when this stays true for 10 s:
+Free commit memory: at least 1.0 GiB (200 % of its budget)
+
+MEM-GROWTH-001 0
+After the finding resolves, the fix is verified when all of these stay true for 60 s:
+Engine memory, change over 30.0 s: more than 20.0 KiB a second
+Orphan nodes, change over 30.0 s: at most 0.50 a second
+Resources, change over 30.0 s: at most 0.50 a second
+Objects, change over 30.0 s: at most 10 a second
+
+MEM-GROWTH-001 1
+After the finding resolves, the fix is verified when this stays true for 60 s:
+Engine memory, change over 30.0 s: at most 2.0 KiB a second
+
+MEM-LEAK-001 0
+After the finding resolves, the fix is verified when one of these stays true for 20 s:
+Orphan nodes, change over 5.0 s: more than 0.50 a second
+Resources, change over 5.0 s: more than 0.50 a second
+Objects, change over 5.0 s: more than 10 a second
+
+MEM-LEAK-001 1
+After the finding resolves, the fix is verified when all of these stay true for 30 s:
+Orphan nodes, change over 5.0 s: at most 0 a second
+Resources, change over 5.0 s: at most 0.10 a second
+Objects, change over 5.0 s: at most 2 a second
+
+MEM-PRESSURE-001 0
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Free RAM: less than 512.0 MiB (its budget)
+
+MEM-PRESSURE-001 1
+After the finding resolves, the fix is verified when this stays true for 10 s:
+Free RAM: at least 1.0 GiB (200 % of its budget)
+
+MEM-VIDEO-001 0
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Video memory used: more than Video memory budget
+
+MEM-VIDEO-001 1
+After the finding resolves, the fix is verified when this stays true for 10 s:
+Video memory used: at most 90 % of Video memory budget
+
+PHYS-COST-001 0
+After the finding resolves, the fix is verified when this stays true for 3 s:
+Physics mean: more than 4.00 ms (its budget)
+
+PHYS-COST-001 1
+After the finding resolves, the fix is verified when this stays true for 5 s:
+Physics mean: at most 3.60 ms (90 % of its budget)
+
+PHYS-JITTER-001 0
+After the finding resolves, the fix is verified when all of these stay true for 3 s:
+Physics interpolation: off
+3D bodies awake + 2D bodies awake + Nodes physics processing: more than 0
+Difference between Frame held to and Physics step: more than 0.50 ms
+
+PHYS-JITTER-001 1
+After the finding resolves, the fix is verified when one of these stays true for 3 s:
+Physics interpolation: on
+Difference between Frame held to and Physics step: at most 0.50 ms

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -60,6 +61,7 @@ inline godot::String measured_text(double value, logic::ValueUnit unit, int prec
 	if (unit == logic::ValueUnit::NONE && value == std::round(value)) {
 		precision = 0;
 	}
+	precision = std::clamp(precision, 0, logic::MAX_PRECISION);
 	const std::int64_t key = logic::quantise(value, unit, precision);
 	if (value > ROUNDING && key == logic::quantise(0.0, unit, precision)) {
 		const double least = unit == logic::ValueUnit::BYTES ? 1.0 : std::pow(10.0, -precision);

@@ -57,8 +57,8 @@ godot::String guidance_verify(const GubbinsHost &host, const godot::String &veri
 	if (clause.is_empty()) {
 		return host.translate("The fix is done when the finding is no longer raised.");
 	}
-	const godot::String intro = host.translate("Once the finding resolves, the suite marks it verified when this has "
-											   "held for its sustain window (its own `for`, else the rule's):");
+	const godot::String intro = host.translate("After the finding resolves, the fix is verified when this stays "
+											   "true. Where it names no time, the time of the rule counts:");
 	if (markdown) {
 		return intro + godot::String("\n\n```\n") + clause + godot::String("\n```\n");
 	}

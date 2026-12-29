@@ -24,6 +24,7 @@
 #include "core/project_setting.h"
 #include "core/text.h"
 #include "modules/diagnose/logic/rule_engine.h"
+#include "modules/guide/clause_text.h"
 #include "modules/guide/clipboard.h"
 #include "modules/guide/gubbins_evidence.h"
 #include "modules/guide/gubbins_prompt_preview.h"
@@ -1107,7 +1108,8 @@ void GubbinsFindingsView::show_detail() {
 		write_list(detail_.lists[SECTION_FIXES], guidance_fix_items(host, guidance->get_fixes()), true);
 	}
 	detail_.texts[SECTION_VERIFY]->set_text(
-			guidance_verify(host, known ? guidance->get_verify() : godot::String(), false));
+			verified_in_words(host, known ? guidance->get_verify() : godot::String(),
+					rule.is_valid() ? rule->get_trigger() : godot::String()));
 	for (const Section section : { SECTION_CAUSES, SECTION_CHECKS, SECTION_FIXES }) {
 		detail_.headings[section]->set_visible(known);
 		detail_.lists[section].box->set_visible(known);
@@ -1363,7 +1365,7 @@ void GubbinsFindingsView::on_hover(int64_t row, int64_t part) {
 		control = hovered.select;
 		const godot::Ref<GubbinsRule> rule = hovered.shown->get_rule();
 		text = hovered.shown->get_rule_id() +
-				(rule.is_valid() ? "\n" + host_->translate("Raised when:") + " " + rule->get_trigger() : godot::String()) +
+				(rule.is_valid() ? "\n" + raised_in_words(*host_.ptr(), rule->get_trigger()) : godot::String()) +
 				"\n" + cost_help(**hovered.shown);
 	} else if (part == HOVER_REWRITE) {
 		control = hovered.rewrite;
@@ -1385,7 +1387,9 @@ godot::String GubbinsFindingsView::cost_help(const GubbinsFinding &finding) cons
 	if (std::isnan(finding.get_cost_ms())) {
 		return host_->translate("Cost: not measured. Nothing tells how much time of a frame this problem takes.");
 	}
-	return host_->translate("Cost: the time that this problem takes in each frame now.");
+	return state_of(finding) == STATE_STANDING ?
+			host_->translate("Cost: the time of each frame that this problem takes over its limit.") :
+			host_->translate("Cost: the last one that was measured before the problem was resolved.");
 }
 
 void GubbinsFindingsView::on_unhover() {

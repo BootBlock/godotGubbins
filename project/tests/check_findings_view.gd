@@ -28,6 +28,7 @@ const CheckGuide := preload("res://tests/check_guide.gd")
 const SECOND := 1_000_000
 const PREVIEW_SETTING := "gubbins/prompt/preview"
 const CORE_RULES := "res://addons/gubbins/rules/core/"
+const CLAUSES := "res://tests/clauses.txt"
 const EVIDENCE_FOLDER := "user://gubbins/evidence"
 ## The figures of a quiet game: no rule below is raised on them.
 const CLEAN := {"gpu": 5.0, "budget.gpu_ms": 10.0, "process.mean": 2.0, "budget.process_ms": 4.0,
@@ -53,6 +54,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_rows(checks, tree)
 	await _check_no_frame_time(checks, tree)
 	await _check_evidence(checks, tree)
+	await _check_clauses(checks, tree)
 	await _check_hidden(checks, tree)
 	await _check_guidance(checks, tree)
 	await _check_preview(checks, tree)
@@ -104,16 +106,21 @@ func _check_evidence(checks: Checks, tree: SceneTree) -> void:
 		"sdfgi": [1.0, "SDFGI: on"],
 		"gpu_integrated": [0.0, "Integrated GPU: no"],
 		"frame_cap": [0.0, "Frame held to: no cap"],
-		"compiles_draw": [12.0, "Pipeline compiles, while drawing: 12"],
+		"compiles_draw": [12.0, "Pipeline compiles (While drawing): 12"],
 		"physics.mean": [NAN, "Physics mean: not measured"],
+		"slope(max_fps, 5s)": [0.0, "Frame cap, change over 5 s: 0.00 fps a second"],
+		"slope('checks/bytes (all), now', 30s)": [2048.0, "checks/bytes (all), now, change over 30 s: 2.0 KiB a second"],
 		"gpu / 2": [2.5, "gpu / 2: 2.5"],
 	}
+	Performance.add_custom_monitor(&"checks/bytes (all), now", func() -> int: return 1, [], Performance.MONITOR_TYPE_MEMORY)
 	for expression: String in READ:
 		checks.expect_eq("%s: %s" % [GubbinsFigures.get_name_of(expression),
 				GubbinsFigures.write_value(expression, READ[expression][0])], READ[expression][1], expression)
+	Performance.remove_custom_monitor(&"checks/bytes (all), now")
 	for file in ResourceLoader.list_directory(CORE_RULES):
 		for expression: String in (load(CORE_RULES + file) as GubbinsRule).evidence:
-			checks.expect(GubbinsFigures.get_name_of(expression) != expression, "%s has a name for a person" % expression)
+			if GubbinsFigures.get_missing_module(expression).is_empty():
+				checks.expect(GubbinsFigures.get_name_of(expression) != expression, "%s has a name for a person" % expression)
 	var guidebook := _guidebook()
 	var diagnosis := _diagnosis(guidebook)
 	var rule := _rule("TEST-SCRIPT-001", "process.mean > budget.process_ms", "", &"test.gpu")
@@ -124,6 +131,39 @@ func _check_evidence(checks: Checks, tree: SceneTree) -> void:
 	view.select_finding(view.get_shown_findings()[0])
 	checks.expect_eq((view.find_child("Evidence", true, false) as Label).text, "Process mean: 5.00 ms\nProcess budget: 4.00 ms",
 			"the detail has the evidence in the rule's order, each value with its unit")
+	view.free()
+	await tree.process_frame
+
+
+## Each clause of the core pack in words, against the recorded text (`--update-golden` records it): first when each rule
+## raises its finding, then when its fix is verified. A clause with an operator or a unit that comes out wrong shows here.
+func _check_clauses(checks: Checks, tree: SceneTree) -> void:
+	if not GubbinsModules.is_enabled("counters"):
+		return # The video memory has no name and no unit then.
+	var guidebook := GubbinsGuidebook.new()
+	var core := GubbinsGuidebook.get_shared()
+	var guidance: Array[GubbinsGuidance] = []
+	var rules: Array[GubbinsRule] = []
+	for file in ResourceLoader.list_directory(CORE_RULES):
+		var rule := load(CORE_RULES + file) as GubbinsRule
+		for clause: String in [rule.trigger, core.get_guidance(rule.guidance_id).verify]:
+			var id := StringName("test.%02d" % guidance.size())
+			rules.append(_rule("%s %d" % [rule.id, guidance.size() % 2], "gpu > budget.gpu_ms", "0", id))
+			guidance.append(_guidance(id, clause))
+	guidebook.guidance = guidance
+	var diagnosis := _diagnosis(guidebook)
+	diagnosis.rules = rules
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	var texts := PackedStringArray()
+	for finding in view.get_shown_findings():
+		view.select_finding(finding)
+		texts.append("%s\n%s\n" % [finding.get_rule_id(), (view.get_node("Content/Split/Guidance/Detail/Body/Text4") as Label).text])
+	texts.sort()
+	var text := "\n".join(texts)
+	if OS.get_cmdline_user_args().has("--update-golden"):
+		FileAccess.open(CLAUSES, FileAccess.WRITE).store_string(text)
+	checks.expect_eq(text, FileAccess.get_file_as_string(CLAUSES), "the clauses in words")
 	view.free()
 	await tree.process_frame
 
@@ -307,8 +347,9 @@ func _check_guidance(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(view.get_node(body + "Text0").text, "What test.gpu means.", "its meaning is shown")
 	checks.expect_eq((view.get_node(body + "Links/Link0") as LinkButton).uri,
 			"https://docs.godotengine.org/en/stable/test.gpu.html", "its link opens its address")
-	checks.expect(view.get_node(body + "Text4").text.ends_with("gpu <= budget.gpu_ms * 0.9 for 2s"),
-			"its verify clause is shown")
+	checks.expect_eq(view.get_node(body + "Text4").text.split("\n"), PackedStringArray([
+			"After the finding resolves, the fix is verified when this stays true for 2 s:",
+			"GPU: at most 10.80 ms (90 % of its budget)"]), "its verify clause is shown in words")
 	checks.expect_eq((view.get_node(body + "Text3/Item0/Text") as Label).text,
 			"Fix test.gpu. Trade-off: It costs a little.", "its fixes are shown with their trade-offs")
 	checks.expect_eq((view.get_node(body + "Text3/Item0/Mark") as Label).text, "1.",

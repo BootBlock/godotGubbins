@@ -39,7 +39,7 @@ To press keys, read errors or look at nodes while the game runs, use the skill `
 
 ## Rules
 
-- **`--headless` has no GPU.** It measures scripts, nodes, physics and memory. For drawing, run with a window that
+- **`--headless` has no GPU.** It measures scripts, nodes, physics and memory, but no video memory. For drawing, run with a window that
   draws. A script that waits for `RenderingServer.frame_pre_draw` waits for ever there. Ask the user before one opens on their screen, or use a hidden desktop: see [gpu](guides/gpu.md).
 - **A figure that is not known is not 0.** The addon says "not measured" or gives the reason. Say the same in your report.
 - **Do not claim a gain that you did not measure.** One run proves nothing: a benchmark does several and gives an interval.

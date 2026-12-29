@@ -60,6 +60,7 @@ const VERDICTS := {
 	"CPU-LOG-002": "Game logic: 3.0 of 6.0 ms",
 	"MEM-GROWTH-001": "Waiting: work 4.0 of 16.7 ms",
 	"MEM-PRESSURE-001": "Memory: 0.3 GB available",
+	"MEM-COMMIT-001": "Memory: 0.3 GB available",
 	"MEM-VIDEO-001": "Video memory 116% full",
 }
 
@@ -84,6 +85,8 @@ func run(checks: Checks, _tree: SceneTree) -> void:
 	builder.max_characters = 12000
 	for case: Dictionary in CoreRules.cases():
 		var id: String = case["id"]
+		if id == "MEM-VIDEO-001" and not GubbinsModules.is_enabled("counters"):
+			continue # Its figures have no name and no unit then.
 		var finding := _raised(rules[id], case, VERDICTS[id])
 		if finding == null:
 			checks.fail("%s did not raise for its golden prompt" % id)

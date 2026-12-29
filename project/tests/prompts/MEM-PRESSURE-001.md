@@ -1,21 +1,20 @@
-# Fix a performance problem in this Godot project: The machine is almost out of memory
+# Fix a performance problem in this Godot project: The machine is almost out of RAM
 
 ## Task
 
-godotGubbins, a performance suite that runs inside this Godot project, raised the finding **MEM-PRESSURE-001** (version 1, critical, area memory): The machine is almost out of memory. Find its cause in this project and fix it, then show by measurement that the fix worked.
+godotGubbins, a performance suite that runs inside this Godot project, raised the finding **MEM-PRESSURE-001** (version 1, critical, area memory): The machine is almost out of RAM. Find its cause in this project and fix it, then show by measurement that the fix worked.
 
 ## What was measured
 
 - Bound by: Memory: 0.3 GB available
 - Cost: not measured
-- The rule fires when: `machine_physical_free < budget.machine_physical_free_bytes or machine_commit_free < budget.machine_commit_free_bytes for 5s`
+- The rule fires when: `machine_physical_free < budget.machine_physical_free_bytes for 5s`
 
 | Metric | Value | How it was read |
 |---|---|---|
 | `machine_physical_free` | 286.1 MiB | at the window's end |
 | `machine_physical` | 14.9 GiB | at the window's end |
-| `machine_commit_free` | not measured | at the window's end |
-| `machine_commit_limit` | not measured | at the window's end |
+| `budget.machine_physical_free_bytes` | 512.0 MiB | the game's budget |
 | `static_memory` | 95.4 MiB | at the window's end |
 
 ## Where the game ran
@@ -36,21 +35,19 @@ The developer will attach the evidence bundle `MEM-PRESSURE-001-20261218-120000.
 
 ## What the finding means
 
-The machine had little free memory for some seconds, for all of its programs together. The system then moves memory to the disk, which a game feels as long frames. When the commit memory is at 0, an allocation fails and the game ends. It can happen with much free RAM, because commit memory is what the system promised, not what is used.
+The machine had little free RAM for some seconds, for all of its programs together. The system then moves memory to the disk, which a game feels as long frames.
 
 ## Likely causes
 
 - The game loads more than the machine can hold: whole levels, sounds that are not compressed, or large images.
 - A cache or a list in the game grows and never shrinks.
 - Another program takes the memory, such as a browser, an editor or a second copy of the game.
-- The page file of Windows is off or small, so the commit limit is near the size of the RAM.
 
 ## Check first
 
-1. Compare the free RAM and the free commit memory in the evidence: the smaller one is the one to look at.
-2. Look at the game's own share in the task manager of the system. If it is small, another program takes the memory.
-3. Run res://addons/gubbins/tools/watch_memory.gd on the scene, to see if the game's memory grows.
-4. Repeat the measurement with the other programs closed.
+1. Look at the game's own share in the task manager of the system. If it is small, another program takes the memory.
+2. Run res://addons/gubbins/tools/watch_memory.gd on the scene, to see if the game's memory grows.
+3. Repeat the measurement with the other programs closed.
 
 ## Fixes and their trade-offs
 
@@ -66,7 +63,7 @@ The machine had little free memory for some seconds, for all of its programs tog
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 machine_physical_free >= budget.machine_physical_free_bytes * 2 for 10s

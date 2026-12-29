@@ -45,18 +45,22 @@ by default "VSync", "the headset" or "the frame cap") and `_memory_pressure`, wh
 A game needs no code for this. The machine is short when its free RAM or its free commit memory is below its budget
 (`machine_physical_free_bytes`, `machine_commit_free_bytes`: 512 MiB unless your budgets name another amount, and 0
 for never). The graphics card is short when the game uses more video memory than the system gives it, which only
-Windows says. A figure that the system does not give is never a shortfall.
+Windows says, and which needs the module Counters. A figure that the system does not give is never a shortfall.
 
-The findings `MEM-PRESSURE-001` and `MEM-VIDEO-001` say the same after five seconds, also while the frame rate is
+The findings `MEM-PRESSURE-001` (RAM), `MEM-COMMIT-001` and `MEM-VIDEO-001` say the same after five seconds, also while the frame rate is
 good. A game can then make its own caches smaller:
 
 ```gdscript
 diagnosis.finding_raised.connect(func(finding: GubbinsFinding) -> void:
-	if finding.get_rule_id() in ["MEM-PRESSURE-001", "MEM-VIDEO-001"]:
+	if finding.get_rule_id() in ["MEM-PRESSURE-001", "MEM-COMMIT-001", "MEM-VIDEO-001"]:
 		my_cache.shrink())
 ```
 
 Do not let the game depend on it: a player's copy may run without the addon. A cache needs a largest size of its own.
+
+The free memory takes a worker thread 70 µs a second, and the video memory 0.4 µs. The main thread judges both in 6 to
+22 µs, once in 2.5 seconds. All of it runs only while something shows or judges the figures (Windows 11, Intel
+Core i9-13900K).
 
 ## In the panel
 

@@ -67,7 +67,7 @@ The game prints more than twenty messages a second, and has done so for five sec
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 log.per_second <= 2 for 5s

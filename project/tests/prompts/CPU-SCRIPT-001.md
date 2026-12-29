@@ -70,7 +70,7 @@ The process step (every _process call, every timer, tween and AnimationPlayer ad
 
 ## Verify the fix
 
-Once the finding resolves, the suite marks it verified when this has held for its sustain window (its own `for`, else the rule's):
+After the finding resolves, the fix is verified when this stays true. Where it names no time, the time of the rule counts:
 
 ```
 process.mean <= budget.process_ms * 0.9 for 5s
