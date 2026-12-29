@@ -74,6 +74,7 @@ add_executable(
     test_refresh_spread.cpp
     test_secrets.cpp
     test_remote_desk.cpp
+    test_remote_input_plan.cpp
     test_remote_json.cpp
     test_remote_log_ring.cpp
     test_remote_message.cpp

@@ -5,7 +5,8 @@ fine in one look, but the user says that it flickers:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 4. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness", "min": 0.9, "max": 1}, {"path": "Boats/Tug", "property": "speed"}], "steps": 180}
 harbour-4f2a: running, frame 442. 180 physics steps recorded, physics frames 4 to 183. 1 of 1 value with a range left it. The record took 30 us a step.
 Pier/Lantern brightness, range 0.9 to 1
@@ -31,7 +32,8 @@ To see each step from a known moment, `pause` the game first. Then `start` answe
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > session {"action": "pause"}
 harbour-4f2a: paused by an agent, frame 7.
 > watch {"action": "start", "values": [{"path": "Boats/Tug", "property": "position:x"}], "steps": 30}

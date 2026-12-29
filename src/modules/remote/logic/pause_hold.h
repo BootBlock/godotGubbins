@@ -32,8 +32,15 @@ public:
 	bool give_back(bool is_paused);
 	bool own() const { return own_; }
 
+	/// What a step does with a game that paused itself before it.
+	enum class OwnPause : std::uint8_t {
+		LIFTED, ///< The whole game moves on. A game that ends its pause then does so unseen.
+		KEPT, ///< Only what runs in that pause moves on, such as a menu.
+	};
 	/// Lets `frames` physics frames run. The game must be paused until `next_frame`. No step may be under way.
-	std::shared_ptr<const Step> begin_step(bool is_paused, std::int64_t frames);
+	std::shared_ptr<const Step> begin_step(bool is_paused, std::int64_t frames, OwnPause own_pause = OwnPause::LIFTED);
+	/// Lets no further frame of the step run. The next `next_frame` ends it.
+	void finish_step();
 	/// At the start of each physics frame of a step. Answers the pause that the game must have in it.
 	bool next_frame(bool is_paused);
 
@@ -46,6 +53,7 @@ private:
 	bool own_ = false;
 	/// What the hold gave last.
 	bool given_ = false;
+	OwnPause own_pause_ = OwnPause::LIFTED;
 	std::shared_ptr<Step> step_;
 };
 

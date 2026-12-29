@@ -85,6 +85,33 @@ public:
 		}
 		return objects;
 	}
+	bool has(const char *name) const { return yyjson_obj_get(object_, name) != nullptr; }
+	/// The numbers of an array, or none where the value is no array or has anything else in it.
+	std::vector<double> reals(const char *name) const {
+		std::vector<double> reals;
+		std::size_t index = 0;
+		std::size_t count = 0;
+		yyjson_val *entry = nullptr;
+		yyjson_arr_foreach(yyjson_obj_get(object_, name), index, count, entry) {
+			if (!yyjson_is_num(entry)) {
+				return {};
+			}
+			reals.push_back(yyjson_get_num(entry));
+		}
+		return reals;
+	}
+	/// The JSON of each entry of an array, for a reader that outlives the document.
+	std::vector<std::string> json_texts(const char *name) const {
+		std::vector<std::string> texts;
+		std::size_t index = 0;
+		std::size_t count = 0;
+		yyjson_val *entry = nullptr;
+		yyjson_arr_foreach(yyjson_obj_get(object_, name), index, count, entry) {
+			const std::unique_ptr<char, FreeJson> text(yyjson_val_write(entry, YYJSON_WRITE_NOFLAG, nullptr));
+			texts.emplace_back(text == nullptr ? "" : text.get());
+		}
+		return texts;
+	}
 	/// Gives `target` the value `name` as it is here, where there is one.
 	void copy(const char *name, JsonDraft &draft, yyjson_mut_val *target) const {
 		if (yyjson_val *value = yyjson_obj_get(object_, name); value != nullptr) {

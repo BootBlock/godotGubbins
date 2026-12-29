@@ -14,6 +14,7 @@
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "core/tree_walk.h"
+#include "modules/remote/headless_view.h"
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/open_windows.h"
 #include "modules/remote/platform/system.h"
@@ -73,6 +74,8 @@ public:
 		longest_s_ = std::max(performance->get_monitor(godot::Performance::TIME_PROCESS),
 				performance->get_monitor(godot::Performance::TIME_PHYSICS_PROCESS));
 		frames_counted_ = static_cast<std::int64_t>(engine->get_frames_per_second());
+		view_ = HeadlessView::size();
+		has_project_size_ = HeadlessView::has_project_size();
 		add_open_windows(windows_);
 		return Progress::DONE;
 	}
@@ -89,6 +92,11 @@ public:
 		}
 		if (longest_s_ >= 1.0) {
 			answer.fields.emplace_back("slow_frame_ms", static_cast<std::int64_t>(longest_s_ * 1'000.0));
+		}
+		if (view_.has_value()) {
+			answer.fields.emplace_back("view_width", std::int64_t{ view_->x });
+			answer.fields.emplace_back("view_height", std::int64_t{ view_->y });
+			answer.fields.emplace_back("has_project_size", has_project_size_);
 		}
 		answer.long_text.add(windows_);
 		return answer;
@@ -131,6 +139,8 @@ private:
 	LastScene scene_;
 	double longest_s_ = 0.0;
 	std::int64_t frames_counted_ = 0;
+	std::optional<godot::Vector2i> view_;
+	bool has_project_size_ = false;
 	logic::TextEntries windows_;
 };
 

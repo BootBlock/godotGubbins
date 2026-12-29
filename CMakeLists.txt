@@ -253,6 +253,8 @@ add_library(
     gubbins_remote_logic STATIC
     src/modules/remote/logic/desk.cpp
     src/modules/remote/logic/desk.h
+    src/modules/remote/logic/input_plan.cpp
+    src/modules/remote/logic/input_plan.h
     src/modules/remote/logic/json.h
     src/modules/remote/logic/log_ring.cpp
     src/modules/remote/logic/log_ring.h
@@ -296,7 +298,8 @@ set(GUBBINS_SKILL addons/gubbins/skills/pitwall)
 set(GUBBINS_PITWALL_GUIDES "${CMAKE_CURRENT_BINARY_DIR}/generated/pitwall_guides.gen.cpp")
 gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
-    inspect=${GUBBINS_SKILL}/guides/inspect.md picture=${GUBBINS_SKILL}/guides/picture.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md input=${GUBBINS_SKILL}/guides/input.md
+    picture=${GUBBINS_SKILL}/guides/picture.md
     privacy=${GUBBINS_SKILL}/guides/privacy.md watch=${GUBBINS_SKILL}/guides/watch.md reference=docs/pitwall.md)
 add_library(
     gubbins_pitwall_logic STATIC
@@ -742,6 +745,10 @@ gubbins_module(
     SOURCES
         src/modules/remote/gubbins_remote.cpp
         src/modules/remote/gubbins_remote.h
+        src/modules/remote/headless_view.cpp
+        src/modules/remote/headless_view.h
+        src/modules/remote/input_call.cpp
+        src/modules/remote/input_call.h
         src/modules/remote/inspect_calls.cpp
         src/modules/remote/inspect_calls.h
         src/modules/remote/node_access.cpp

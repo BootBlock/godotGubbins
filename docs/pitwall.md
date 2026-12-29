@@ -2,7 +2,7 @@
 
 Pitwall lets a coding agent look into a running Godot game. The agent's client talks to a small server program over the Model
 Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
-nodes, records values over time, and takes pictures. It changes no file of the project and no value in the game.
+nodes, records values over time, presses keys, clicks, and takes pictures. It changes no file of the project.
 
 This page is the reference. To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
@@ -32,8 +32,8 @@ file beside each release package.
 | `--godot <file>` | The Godot program that starts a game, not a `.bat` or `.cmd` file. Default: the environment variable `GODOT` |
 | `--launcher <command>` | A command that starts Godot, in place of `--godot`. The arguments for Godot follow it |
 | `--allow-picture` | The agent may take pictures of the game. A picture can show private things |
-| `--allow-hold` | The agent may pause, step and stop a game that it did not start |
-| `--read-only` | The agent may only read games. `session` has only `status` |
+| `--allow-hold` | The agent may pause, step, stop and play a game that it did not start |
+| `--read-only` | The agent may only read games. `session` has only `status`, and there is no `input` |
 | `--version` | Prints the version and ends |
 
 ## `session`
@@ -45,7 +45,7 @@ Finds, starts and controls games.
 | `action` | `status`, `start`, `stop`, `pause`, `resume` or `step`. Required |
 | `game` | The id of a game, from `status`. Needed only when several are running |
 | `scene` | `start`: a path with `res://` or `uid://`. Default: the main scene |
-| `headless` | `start`: no window, no picture and no sound |
+| `headless` | `start`: no window, no picture and no sound. The view has the size of the project's window, unless the game sets another |
 | `in_front` | `start`: the window comes to the front, with sound. Default: minimised, without the focus, silent |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
@@ -153,9 +153,29 @@ A game has one record at a time. It keeps the last one until the next `start` or
   1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time that the record took in your
   game. It counts a little more than the step grows, because it also loads data that the game would load next.
 
+## `input`
+
+Presses keys, actions and mouse buttons in a game that an agent paused, and moves its mouse. The user's own mouse and keyboard take no part.
+
+| Parameter | Meaning |
+|---|---|
+| `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move` and `text`. Required. The guide `input` explains them |
+| `steps` | In an entry: 1 to 600 physics steps to stay down. Default 1. All entries of a call together: at most 1,800 |
+| `with` | In an entry: begin together with the entry before it |
+| `button` | In an entry with `click`: `left`, `right` or `middle`. Default `left` |
+| `game` | The id of a game |
+
+- **When:** each input goes down and up at the start of a physics step, before any node runs. `is_action_just_pressed` is true in one
+  physics step and in one `_process`. The call runs at least two steps after the last release, so that the game sees that too.
+- **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
+  server is ended by force, the input runs to its end in the game. After 40 seconds the call ends the input.
+- **The game's own pause:** if the game pauses itself during the input, that pause stays after `resume`.
+- **The game ends or hangs:** the answer has what the game told last. It asks 100 times a second, so in a crash the last entry may be missing.
+- **Not proved:** a captured mouse in a game with a window.
+
 ## `guide`
 
-Gives a page of the skill, or this one. `topic` is `start`, `connect`, `logs`, `inspect`, `watch`, `picture`, `privacy` or
+Gives a page of the skill, or this one. `topic` is `start`, `connect`, `logs`, `inspect`, `watch`, `input`, `picture`, `privacy` or
 `reference`.
 
 ## Errors
@@ -169,7 +189,7 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `start_failed` | The game did not start. The answer has the end of its output |
 | `game_ended` | The game is gone. Its logs can be read |
 | `not_answering` | The game did not answer in time: it hangs, loads, or did not quit when it was asked |
-| `busy` | Too many calls at once, or another step or record is under way. The text says which. Wait for it, then ask again |
+| `busy` | Too many calls at once, or another step, input or record is under way. The text says which. Wait for it, then ask again |
 | `not_allowed` | The user did not give this permission, or the value is private |
 | `not_found` | There is no such node, property, scene or log, or the game has no record |
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
@@ -206,3 +226,4 @@ An error begins with one of these words. Its text says what to do next, and its 
 - It cannot say in which line a game hangs.
 - It names the engine's functions in a crash only when that build of Godot has its symbols.
 - It cannot choose another camera for a picture.
+- It cannot use a gamepad, touch or drag, and it cannot click on a node that is no `Control` by its path.

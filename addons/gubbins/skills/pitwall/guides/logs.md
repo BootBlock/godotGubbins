@@ -4,16 +4,17 @@ This scene lights a lamp when it starts, and something is wrong:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > logs {}
-harbour-4f2a: running, frame 6. 2 entries, the last number is #4.
+harbour-4f2a: running, frame 8. 2 entries, the last number is #4.
 #3 error: Node not found: "Pier/Lamp" (relative to "/root/Harbour").
     at: get_node (scene/main/node.cpp:1993)
-    _light_the_lamp (res://samples/harbour/harbour.gd:36)
-    _ready (res://samples/harbour/harbour.gd:22)
+    _light_the_lamp (res://samples/harbour/harbour.gd:38)
+    _ready (res://samples/harbour/harbour.gd:24)
 #4 script error: Invalid assignment of property or key 'color' with value of type 'Color' on a base object of type 'null instance'.
-    _light_the_lamp (res://samples/harbour/harbour.gd:37)
-    _ready (res://samples/harbour/harbour.gd:22)
+    _light_the_lamp (res://samples/harbour/harbour.gd:39)
+    _ready (res://samples/harbour/harbour.gd:24)
 > logs {"kinds": ["output"], "match": "at the quay", "wait_s": 20}
 harbour-4f2a: running, frame 244. 1 entry, the last number is #5.
 #5 output: Tug is at the quay.
@@ -26,9 +27,8 @@ innermost function first. Open that file at that line.
 
 - Without `kinds`, you get errors and warnings. The game's own `print` lines come with `"kinds": ["output"]`.
 - `match` gives only the entries that contain a text. It is case-sensitive.
-- `after` gives only what is new. Each answer gives the last number. Pass it next time.
+- `after` gives only what is new. Each answer gives the last number.
 - `wait_s` waits up to 50 seconds until an entry fits. An old entry fits too, so pass `after` as well to wait for a new one.
-- `(12 times)` means that the same message came 12 times in a row.
 
 ## The game hangs
 
@@ -45,6 +45,7 @@ innermost function first. Open that file at that line.
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--stuck"]}
 harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > logs {"after": 4, "wait_s": 5}
 harbour-4f2a: not_answering, frame 287, no frame for at least 2 s, because the main thread does not answer. No errors or warnings after #4, the last number is #4.
 > session {"action": "status", "game": "harbour-4f2a"}
@@ -68,7 +69,8 @@ Here the harbour should close when all boats are in, and it does not:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 1 s ago by this server.
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > logs {"kinds": ["output"], "match": "The harbour closes", "wait_s": 10}
 harbour-4f2a: running, frame 1462. No lines of output with this `match`, the last number is #5.
 > session {"action": "status", "waits": true}
@@ -90,7 +92,6 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 - **A stopped or paused timer in the list:** its `timeout` does not come by itself.
 - **None of these:** the list is not complete, see its last line. [Read the nodes](inspect.md) that should move.
 
-To look again later, use `status` with `wait_s`, up to 50 seconds. It answers at once if the game ends or hangs.
 The waits are read while the game runs, a few in each frame, so a wait of one frame may be missing.
 
 ## The game ended or crashed
@@ -100,7 +101,8 @@ game by force. Pass the id of one to `logs`:
 
 ```console windows
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--crash"]}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > logs {"game": "harbour-4f2a", "match": "CrashHandler", "wait_s": 20}
 harbour-4f2a: ended 0 s ago, exit code 3221225501. It ended during this call. 1 entry in its log file. In this file, the text of printerr counts as "output". 1 path or private value was rewritten.
 #4 error: CrashHandlerException: Program crashed with signal 4
@@ -111,8 +113,8 @@ Load address: 7ff5d91a0000
 [...]
 -- END OF C++ BACKTRACE --
 GDScript backtrace (most recent call first):
-    [0] _do_planted_fault (res://samples/harbour/harbour.gd:57)
-    [1] _physics_process (res://samples/harbour/harbour.gd:32)
+    [0] _do_planted_fault (res://samples/harbour/harbour.gd:64)
+    [1] _physics_process (res://samples/harbour/harbour.gd:34)
 -- END OF GDSCRIPT BACKTRACE --
 ```
 

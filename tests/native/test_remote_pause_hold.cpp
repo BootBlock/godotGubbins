@@ -40,6 +40,36 @@ TEST_CASE("a step runs its frames and pauses before the next one") {
 	CHECK_FALSE(hold.own());
 }
 
+TEST_CASE("a step can keep the game's own pause, and sees the menu that ends it") {
+	PauseHold hold;
+	hold.take(true);
+	hold.begin_step(true, 3, PauseHold::OwnPause::KEPT);
+	CHECK(hold.next_frame(true));
+	// The menu let the game go on.
+	CHECK_FALSE(hold.next_frame(false));
+	CHECK_FALSE(hold.next_frame(false));
+	CHECK(hold.next_frame(false));
+	CHECK(hold.give_back(true));
+	CHECK_FALSE(hold.own());
+	// The next step has its own choice.
+	hold.take(true);
+	hold.begin_step(true, 1);
+	CHECK_FALSE(hold.next_frame(true));
+}
+
+TEST_CASE("a step that is finished early pauses before the next frame") {
+	PauseHold hold;
+	hold.take(false);
+	const std::shared_ptr<const PauseHold::Step> step = hold.begin_step(true, 100);
+	CHECK_FALSE(hold.next_frame(true));
+	hold.finish_step();
+	CHECK(hold.next_frame(false));
+	CHECK(step->is_over);
+	CHECK(step->ran == 1);
+	CHECK(hold.give_back(true));
+	CHECK_FALSE(hold.own());
+}
+
 TEST_CASE("a pause that the game sets in a step stays, and so does its end") {
 	PauseHold hold;
 	hold.take(false);

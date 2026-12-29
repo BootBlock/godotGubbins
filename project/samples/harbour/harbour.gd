@@ -11,6 +11,7 @@ const TICKS_BEFORE_FAULT := 120
 
 var harbour_master := {"name": "Ada", "password": "swordfish"}
 var arrivals := 0
+var rings := 0
 
 var _ticks := 0
 
@@ -18,6 +19,7 @@ var _ticks := 0
 func _ready() -> void:
 	print("The harbour opens.")
 	boat_arrived.connect(_on_boat_arrived)
+	($Bell as Button).pressed.connect(_ring)
 	_close_when_all_are_in()
 	_light_the_lamp()
 
@@ -46,6 +48,11 @@ func _close_when_all_are_in() -> void:
 func _on_boat_arrived(boat: Node2D) -> void:
 	arrivals += 1
 	print(boat.name, " is at the quay.")
+
+
+func _ring() -> void:
+	rings += 1
+	print("The bell rings.")
 
 
 func _do_planted_fault() -> void:

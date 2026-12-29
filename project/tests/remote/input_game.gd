@@ -1,0 +1,97 @@
+## A small game for the part `input` of tools/pitwall_check.py: it counts what its keys, its mouse and its menus do. Some of
+## it is in the way that a real game has it: a jump read in `_process`, a menu that pauses the game, a covered button.
+## With --size after --, it sets the size of its window itself. With --slow, its frames take 100 ms.
+class_name InputGame
+extends Control
+
+const SLOW_MSEC := 100
+
+var walked := 0
+var walks := 0
+var jumps := 0
+var jumps_in_process := 0
+var held_in_process := 0
+var releases := 0
+var clicks := 0
+var right_steps := 0
+var covered := 0
+var resumes := 0
+var dialog_clicks := 0
+var inner_clicks := 0
+var saves := 0
+var world_clicks := 0
+var looked := Vector2.ZERO
+var looked_captured := Vector2.ZERO
+var shift_clicks := 0
+var is_anything_down := false
+
+
+func _enter_tree() -> void:
+	if "--size" in OS.get_cmdline_user_args():
+		get_window().size = Vector2i(800, 600)
+	for action: String in ["move_forward", "jump"]:
+		InputMap.add_action(action)
+	var walk := InputEventKey.new()
+	walk.physical_keycode = KEY_W
+	InputMap.action_add_event("move_forward", walk)
+
+
+func _ready() -> void:
+	(%Start as Button).pressed.connect(func() -> void: clicks += 1)
+	(%Covered as Button).pressed.connect(func() -> void: covered += 1)
+	(%Resume as Button).pressed.connect(_resume)
+	(%Open as Button).pressed.connect(func() -> void: (%Dialog as Window).show())
+	(%Inside as Button).pressed.connect(func() -> void: dialog_clicks += 1)
+	(%Inner as Button).pressed.connect(func() -> void: inner_clicks += 1)
+	(%Quit as Button).pressed.connect(func() -> void: get_tree().quit(3))
+	(%Hang as Button).pressed.connect(_hang)
+
+
+func _process(_delta: float) -> void:
+	jumps_in_process += int(Input.is_action_just_pressed("jump"))
+	held_in_process += int(Input.is_action_pressed("jump"))
+	releases += int(Input.is_action_just_released("jump"))
+	if "--slow" in OS.get_cmdline_user_args():
+		OS.delay_msec(SLOW_MSEC)
+
+
+func _physics_process(_delta: float) -> void:
+	walked += int(Input.is_action_pressed("move_forward"))
+	walks += int(Input.is_action_just_pressed("move_forward"))
+	jumps += int(Input.is_action_just_pressed("jump"))
+	right_steps += int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	is_anything_down = Input.is_anything_pressed()
+
+
+func _input(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion != null:
+		looked += motion.relative
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			looked_captured += motion.relative
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed and button.shift_pressed:
+		shift_clicks += 1
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null and key.pressed and key.keycode == KEY_S and key.ctrl_pressed:
+		saves += 1
+	if event.is_action_pressed("ui_cancel"):
+		(%Menu as Control).show()
+		get_tree().paused = true
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed:
+		world_clicks += 1
+
+
+func _resume() -> void:
+	resumes += 1
+	(%Menu as Control).hide()
+	get_tree().paused = false
+
+
+func _hang() -> void:
+	while true:
+		OS.delay_msec(100)

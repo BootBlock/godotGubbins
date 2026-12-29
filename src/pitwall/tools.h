@@ -83,6 +83,8 @@ private:
 
 	/// Records values at each physics step, and reads the record.
 	ToolAnswer watch(const remote::JsonObject &arguments, const Interest &interest);
+	/// Has a held game take inputs, and waits for the end of them. Where nobody waits any more or the time is over, it ends them.
+	ToolAnswer input(const remote::JsonObject &arguments, const Interest &interest);
 
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`, until an entry fits or `waits_until` comes. A code in the answer says why that stopped.

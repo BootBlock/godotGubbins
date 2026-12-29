@@ -1,5 +1,8 @@
 #include "modules/remote/time_control.h"
 
+#include <limits>
+#include <utility>
+
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
@@ -8,6 +11,7 @@
 namespace gubbins::remote {
 
 PauseHold TimeControl::hold_;
+std::unique_ptr<StepDriver> TimeControl::driver_;
 TimeControl::StepBegins TimeControl::begins_ = nullptr;
 
 PausedBy TimeControl::paused_by() {
@@ -16,6 +20,7 @@ PausedBy TimeControl::paused_by() {
 }
 
 void TimeControl::pause() {
+	end_driver(true);
 	if (godot::SceneTree *tree = running_tree()) {
 		hold_.take(tree->is_paused());
 		tree->set_pause(true);
@@ -24,6 +29,7 @@ void TimeControl::pause() {
 }
 
 bool TimeControl::resume() {
+	end_driver(true);
 	godot::SceneTree *tree = running_tree();
 	if (tree == nullptr) {
 		return false;
@@ -34,15 +40,31 @@ bool TimeControl::resume() {
 	return was_held;
 }
 
-std::shared_ptr<const PauseHold::Step> TimeControl::start_step(std::int64_t frames) {
+std::shared_ptr<const PauseHold::Step> TimeControl::start_step(std::int64_t frames, PauseHold::OwnPause own_pause) {
+	end_driver(true);
 	godot::SceneTree *tree = running_tree();
 	if (tree == nullptr) {
 		return nullptr;
 	}
-	std::shared_ptr<const PauseHold::Step> step = hold_.begin_step(tree->is_paused(), frames);
+	std::shared_ptr<const PauseHold::Step> step = hold_.begin_step(tree->is_paused(), frames, own_pause);
 	tree->set_pause(true);
 	watch_frames();
 	return step;
+}
+
+void TimeControl::start_steps(std::unique_ptr<StepDriver> driver) {
+	if (start_step(std::numeric_limits<std::int64_t>::max(), PauseHold::OwnPause::KEPT) == nullptr) {
+		driver->end(true);
+		return;
+	}
+	driver_ = std::move(driver);
+}
+
+void TimeControl::end_driver(bool was_cut) {
+	// What it sends can run a script of the game, which must find no driver here.
+	if (const std::unique_ptr<StepDriver> driver = std::move(driver_)) {
+		driver->end(was_cut);
+	}
 }
 
 void TimeControl::on_physics_frame() {
@@ -52,11 +74,21 @@ void TimeControl::on_physics_frame() {
 	}
 	// A record alone runs in each step of a game, so it pays for nothing here.
 	if (hold_.is_stepping()) {
+		if (driver_ != nullptr && !driver_->goes_on()) {
+			hold_.finish_step();
+		}
 		tree->set_pause(hold_.next_frame(tree->is_paused()));
 		watch_frames();
+		if (!hold_.is_stepping()) {
+			end_driver(false);
+		}
 	}
 	if (begins_ != nullptr) {
 		begins_(*tree);
+	}
+	// After a record, which reads what the last frame left.
+	if (driver_ != nullptr) {
+		driver_->begin_step();
 	}
 }
 
@@ -80,6 +112,7 @@ void TimeControl::watch_frames() {
 }
 
 void TimeControl::clear() {
+	end_driver(true);
 	hold_ = PauseHold();
 	begins_ = nullptr;
 	watch_frames();

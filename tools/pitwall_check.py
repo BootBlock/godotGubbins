@@ -7,7 +7,9 @@ step that lets another number of physics frames pass; a game that hangs and make
 be stopped; a call that may wait 50 s and gives up sooner, because the game is busy; a crash that is not in the logs; a
 record that misses a step, names a wrong one, reads a value at another moment, or leaves work behind in the game; an
 exit code that is lost, because the program that started the game ends late; a game that stays after its server was ended by force, also while a later
-game of that server runs or its main thread hangs; and text on the program's output that is no message.
+game of that server runs or its main thread hangs; a key or a mouse button that stays down after a call, in whatever way the call
+ended; a click on a control that something covers, or that lands beside it; a game that is not paused as before, or whose own pause
+is lost; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
 The project is staged and imported. It exits with 0 when every check passed. The parts follow each other, because each
@@ -41,6 +43,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
+INPUT_SCENE = "res://tests/remote/input_game.tscn"
 SILENT_SCENE = "res://tests/remote/silent_game.tscn"
 # Longer than the engine's count of its frames takes, also where one frame takes 1.4 s.
 SILENT_S = 4
@@ -214,7 +217,7 @@ def ends(process_id: int) -> bool:
 
 def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     tools = [tool["name"] for tool in client.ask("tools/list")["result"]["tools"]]
-    checks.expect(tools == ["session", "inspect", "logs", "watch", "guide"], "the program offers its tools", tools)
+    checks.expect(tools == ["session", "inspect", "logs", "watch", "input", "guide"], "the program offers its tools", tools)
     game = client.start("--level=2", "two words")
     checks.expect(game.startswith("pitwall-game-"), "the game has the name of its scene", game)
     good, status = client.call("session", action="status")
@@ -579,6 +582,151 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.stop()
 
 
+def start_input_game(client: Client, *arguments: str) -> tuple[str, str]:
+    """Starts and pauses the game that counts its inputs. Gives its id and the answer of the start."""
+    good, text = client.call("session", action="start", scene=INPUT_SCENE, headless=True, args=list(arguments))
+    if not good:
+        raise SystemExit("The game for the inputs did not start:\n" + text)
+    client.call("session", action="pause")
+    return text.split(":", 1)[0], text
+
+
+def counts(client: Client, *names: str) -> dict[str, str]:
+    """Variables of the game that counts its inputs."""
+    text = client.call("inspect", view="node", path="/root/InputGame", properties=list(names))[1]
+    return dict(re.findall(r"^\s*(\w+) = (.*)$", text, re.MULTILINE))
+
+
+def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    game, started = start_input_game(client)
+    checks.expect("\n  No window. View: 1152 x 648 pixels, the project's size." in started, "a game without a window has the view of the project", started)
+
+    def sent(what: str, wanted: dict[str, object], *entries: dict[str, object], said: tuple[str, ...] = (), good: bool = True) -> str:
+        """Sends `entries`, and expects by how much the game's numbers change, or their new value where it is a text."""
+        numbers = {name: value for name, value in wanted.items() if isinstance(value, int)}
+        before = counts(client, *wanted)
+        went, text = client.call("input", do=list(entries))
+        after = counts(client, *wanted, "is_anything_down")
+        change = {name: int(after[name]) - int(before[name]) if name in numbers else after[name] for name in wanted}
+        checks.expect(went == good and change == wanted and all(part in text for part in said), what, (change, text))
+        checks.expect(not good or ("paused by an agent" in text and after["is_anything_down"] == "false"), what + ", then all is up and the game is paused", (after, text))
+        return text
+
+    sent("a text needs a field", {}, {"text": "Ada"}, said=("text of 3 characters: NOT SENT, no control has the focus.",))
+    walk = {"press": "move_forward", "steps": 30}
+    text = sent("an action is down for its steps", {"walked": 30, "walks": 1}, walk, said=("1 of 1 input sent, in 32 physics steps", "press move_forward: sent, down for 30 steps."))
+    frames = re.search(r"physics frames (\d+) to (\d+)\.", text)
+    checks.expect(frames is not None and int(frames.group(2)) - int(frames.group(1)) == 31, "the call names its physics frames", text)
+    sent("a short press is seen once in each kind of frame", {"jumps": 1, "jumps_in_process": 1, "releases": 1}, {"press": "jump"})
+    sent("a press that comes twice is two", {"jumps": 2, "jumps_in_process": 2, "releases": 2}, {"press": "jump"}, {"press": "jump"})
+    sent("entries go together", {"walked": 10, "jumps": 1}, {"press": "move_forward", "steps": 10}, {"press": "jump", "with": True})
+    sent("a key reaches the action that has it", {"walked": 5}, {"key": "W", "steps": 5})
+    sent("keys go together", {"saves": 1}, {"key": "Ctrl+S"})
+    sent("a held key counts for a click", {"shift_clicks": 1, "clicks": 1}, {"key": "Shift", "steps": 4}, {"click": "Start", "with": True})
+    sent("a click finds a control by its path", {"clicks": 1}, {"click": "/root/InputGame/Start"}, said=("click /root/InputGame/Start: sent, down for ", "at 70, 40, on Button \"Start\", /root/InputGame/Start."))
+    sent("a click at a point names what it hits", {"clicks": 1}, {"click": [30, 30]}, said=("click 30, 30: sent", "on Button \"Start\", /root/InputGame/Start."))
+    sent("a click beside every control reaches the world", {"world_clicks": 1}, {"click": [900, 500]}, said=("on no control, so the click goes on to the game's world.",))
+    before = counts(client, "looked", "looked_captured", "right_steps")
+    good, text = client.call("input", do=[{"click": [900, 500], "button": "right", "steps": 20}, {"move": [40, -10], "steps": 20, "with": True}])
+    after = counts(client, "looked", "looked_captured", "right_steps")
+    checks.expect(good and int(after["right_steps"]) - int(before["right_steps"]) == 20 and "A game without a window cannot capture the mouse." in text and after["looked_captured"] == "(0.0, 0.0)",
+                  "a mouse button stays down, and a look says that the mouse is not captured", (before, after, text))
+    way = [[float(part) for part in one["looked"].strip("()").split(",")] for one in (before, after)]
+    good, _text = client.call("input", do=[{"move": [-40, 10], "steps": 7}])
+    last = [float(part) for part in counts(client, "looked")["looked"].strip("()").split(",")]
+    checks.expect(good and abs(last[0] - way[1][0] + 40) < 0.01 and abs(last[1] - way[1][1] - 10) < 0.01, "the way of the mouse is as long as asked", (way, last))
+    sent("a click reaches a control in a SubViewport", {"inner_clicks": 1}, {"click": "Screen/View/Inner"}, said=("on Button \"Inner\"",))
+    sent("a click opens a window of the game and reaches its button", {"dialog_clicks": 1}, {"click": "Open"}, {"click": "Dialog/Inside"}, said=("2 of 2 inputs sent",))
+    client.call("input", do=[{"press": "ui_cancel"}])
+
+    sent("a covered control is not clicked, and nothing follows", {"covered": 0, "jumps": 0}, {"click": "Covered"}, {"press": "jump"},
+         said=("0 of 2 inputs sent", "click Covered: NOT SENT, at 190, 40 the mouse reaches Panel, /root/InputGame/Cover.", "press jump: NOT SENT."))
+    sent("a disabled button is told", {}, {"click": "Off"}, said=("on Button \"Off\", /root/InputGame/Off. It is disabled.",))
+    for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("World", "it is a Node2D and no Control"), ("Nobody", "No node is at Nobody.")):
+        sent(f"{path} is not clicked", {}, {"click": path}, said=(f"click {path}: NOT SENT, ", reason))
+    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of")):
+        good, text = client.call("input", do=[{"press": "jump"}, entry])
+        checks.expect(not good and text.startswith("bad_value") and reason in text and "Nothing was sent" in text, f"{entry} is refused before anything is sent", text)
+
+    sent("Escape opens the menu, which pauses the game", {"walked": 0}, {"key": "Escape"}, {"press": "move_forward", "steps": 5})
+    good, resumed = client.call("session", action="resume")
+    checks.expect(good and "paused by the game itself" in resumed, "the game's own pause stays", resumed)
+    client.call("session", action="pause")
+    sent("a menu works in the game's own pause, and ends it", {"resumes": 1, "walked": 5}, {"click": "Menu/Resume"}, {"press": "move_forward", "steps": 5})
+    good, resumed = client.call("session", action="resume")
+    checks.expect(good and f"{game}: running" in resumed, "and then the game runs", resumed)
+    good, text = client.call("input", do=[{"press": "jump"}])
+    checks.expect(not good and text.startswith("bad_value") and "not paused" in text, "an input needs a pause", text)
+
+    client.call("session", action="pause")
+    good, text = client.call("input", do=[{"click": "Entry"}, {"text": "Ada é"}])
+    entry = client.call("inspect", view="node", path="Entry", properties=["text"])[1]
+    checks.expect(good and 'text = "Ada é"' in entry and "into LineEdit, /root/InputGame/Entry" in text and "Ada" not in text, "a text goes into the field with the focus", (text, entry))
+    for action, state in (("resume", "running"), ("pause", "paused by an agent")):
+        client.call("session", action="pause")
+        before = int(counts(client, "walked")["walked"])
+        long_input = client.begin("input", do=[{"press": "move_forward", "steps": 600}, {"click": [900, 500], "button": "right", "steps": 600, "with": True}, {"press": "jump"}])
+        while int(counts(client, "walked")["walked"]) < before + 5:
+            time.sleep(0.02)
+        good, refused = client.call("input", do=[{"press": "jump"}])
+        checks.expect(not good and refused.startswith("busy"), "another input waits for the end of this one", refused)
+        client.call("session", action=action)
+        good, text = client.end(long_input)
+        checks.expect(good and f"{game}: {state}" in text and "press move_forward: sent, CUT after " in text and "press jump: NOT SENT." in text, f"a {action} ends an input, which says so", text)
+        client.call("session", action="pause")
+        client.call("session", action="step", frames=2)
+        checks.expect(counts(client, "is_anything_down")["is_anything_down"] == "false", f"and after the {action} nothing is down", text)
+
+    cancelled = client.begin("input", do=[{"press": "move_forward", "steps": 600}])
+    before = int(counts(client, "walked")["walked"])
+    while int(counts(client, "walked")["walked"]) < before + 5:
+        time.sleep(0.02)
+    client.process.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": cancelled}}) + "\n")
+    client.process.stdin.flush()
+    deadline = time.monotonic() + 8
+    while "paused by an agent" not in client.call("session", action="status")[1] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    client.call("session", action="step", frames=2)
+    checks.expect(time.monotonic() < deadline and counts(client, "is_anything_down")["is_anything_down"] == "false", "a call that is cancelled lets everything go up", counts(client, "walked"))
+
+    good, text = client.call("input", do=[{"press": "jump"}, {"click": "Quit"}, {"press": "jump", "steps": 60}])
+    checks.expect(good and re.match(rf"{game}: ended \d+ s ago, exit code 3\. It ended during the input\.", text) is not None and "press jump: sent, down for " in text and "click Quit: sent" in text,
+                  "a game that quits during an input tells what was sent", text)
+    game, started = start_input_game(client, "--size")
+    checks.expect("View: 800 x 600 pixels, set by the game." in started, "a game that sets its own size keeps it", started)
+    began = time.monotonic()
+    good, text = client.call("input", do=[{"click": "Hang"}, {"press": "jump"}])
+    checks.expect(good and "The game's main thread stopped during the input." in text and "click Hang: sent, down for " in text and "press jump: not sent yet." in text and time.monotonic() - began < 30,
+                  "a game that hangs during an input tells what was sent", text)
+    client.call("session", action="stop")
+
+    start_input_game(client, "--slow")
+    sent("a slow game sees a press in _process once", {"jumps": 1, "jumps_in_process": 1, "held_in_process": 1, "releases": 1, "clicks": 1}, {"press": "jump"}, {"click": "Start"})
+    client.stop()
+
+
+def check_input_of_two(checks: Checks, options: argparse.Namespace) -> None:
+    """The server that sent an input is ended by force, and the game belongs to another one."""
+    with Client(options) as owner:
+        start_input_game(owner)
+        other = Client(options, "--allow-hold")
+        before = int(counts(owner, "walked")["walked"])
+        other.begin("input", do=[{"press": "move_forward", "steps": 120}, {"key": "Shift", "steps": 120, "with": True}])
+        while int(counts(owner, "walked")["walked"]) < before + 5:
+            time.sleep(0.02)
+        other.process.kill()
+        other.process.wait(HUNG_S)
+        deadline = time.monotonic() + HUNG_S
+        while "paused by an agent" not in owner.call("session", action="status")[1] and time.monotonic() < deadline:
+            time.sleep(0.1)
+        after = counts(owner, "walked", "is_anything_down")
+        checks.expect(int(after["walked"]) == before + 120 and after["is_anything_down"] == "false", "an input whose server was killed ends, and everything goes up", (before, after))
+        with Client(options) as stranger:
+            good, text = stranger.call("input", do=[{"press": "jump"}])
+            checks.expect(not good and text.startswith("not_allowed"), "a game of another server gets no input without the right for it", text)
+        owner.stop()
+
+
 def check_cost(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     """Prints what a physics step takes with a record and without one, in turns in one game. A figure, and no limit."""
     for count in COST_VALUES:
@@ -748,7 +896,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "silent": check_silent, "hang": check_hang, "crash": check_crash, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
 ASKED_PARTS = ("cost", "alert-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")
 PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
@@ -781,6 +929,8 @@ def main(argv: list[str]) -> int:
         check_launcher(checks, options)
     if "killed" in parts:
         check_killed(checks, options)
+    if "input" in parts:
+        check_input_of_two(checks, options)
     if "picture" in parts:
         check_picture(checks, options)
     print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")

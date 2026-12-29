@@ -22,6 +22,8 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/headless_view.h"
+#include "modules/remote/input_call.h"
 #include "modules/remote/inspect_calls.h"
 #include "modules/remote/log_keeper.h"
 #include "modules/remote/logic/token.h"
@@ -198,6 +200,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	options.calls = base_calls(log.ring());
 	add_inspect_calls(options.calls);
 	add_watch_calls(options.calls);
+	add_input_calls(options.calls);
 	options.calls.push_back(waits_call());
 	options.calls.push_back(picture_call());
 	options.redactor = redactor;
@@ -210,6 +213,10 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 		return false;
 	}
 	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
+	if (!session_.starter.empty()) {
+		// A person's own game stays as it is.
+		HeadlessView::take_project_size();
+	}
 	desk_ = std::make_unique<Desk>(std::move(options));
 	return true;
 }

@@ -26,6 +26,13 @@ constexpr std::int64_t MOST_WAIT_MS = 50'000;
 constexpr std::int64_t LOOK_MS = 200;
 /// How often `status` asks the main thread of a game while it waits.
 constexpr std::int64_t STATUS_LOOK_MS = 1'000;
+/// How often a call looks how far its input came. The game's main thread takes no part in that. A game may end right after an input, and
+/// what the call saw last is then all that it knows.
+constexpr std::int64_t INPUT_LOOK_MS = 10;
+/// After how long without a physics step a call asks whether the game hangs.
+constexpr std::chrono::milliseconds INPUT_SILENT{ 1'000 };
+/// The time in which inputs must end. The rest is for the answer.
+constexpr std::int64_t INPUT_MS = 40'000;
 /// The state of a game that crashed and is not gone yet.
 constexpr std::string_view CRASHED = "crashed";
 /// How often a game that quits is looked at.
@@ -121,6 +128,16 @@ std::string pace_note(const JsonObject &fields) {
 	return note;
 }
 
+/// What a start says of the view of a game without a window.
+std::string view_note(const GameReply &state) {
+	if (!state.is_good() || !state.fields().number("view_width").has_value()) {
+		return {};
+	}
+	const JsonObject fields = state.fields();
+	return "\n  No window. View: " + std::to_string(fields.number("view_width").value_or(0)) + " x " + std::to_string(fields.number("view_height").value_or(0)) + " pixels, " +
+			(fields.flag("has_project_size").value_or(false) ? "the project's size." : "set by the game.");
+}
+
 /// The lines for the open waits of a game. `reply` is nothing for a game whose main thread does not answer.
 std::string waits_text(const std::optional<GameReply> &reply) {
 	const std::string begins = "\n  Open waits: ";
@@ -214,6 +231,9 @@ ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, cons
 	}
 	if (name == "watch") {
 		return watch(arguments, interest);
+	}
+	if (name == "input") {
+		return input(arguments, interest);
 	}
 	return name == "inspect" ? inspect(arguments, interest) : session(arguments, interest);
 }
@@ -453,7 +473,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	if (state.code == code::GAME_ENDED) {
 		return refusal(code::GAME_ENDED, session.id + " ended soon after its start. Read its logs.");
 	}
-	return pages_.first({ described(session, state), {} }, Pages::DEFAULT_CHARACTERS);
+	return pages_.first({ described(session, state) + view_note(state), {} }, Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest) {
@@ -659,6 +679,78 @@ ToolAnswer Tools::watch(const JsonObject &arguments, const Interest &interest) {
 	}
 	reply.head += redacted_note(done.redacted);
 	return pages_.first(std::move(reply), most_characters);
+}
+
+ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
+	const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(INPUT_MS);
+	ToolAnswer problem;
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	if (!game.has_value() || !may_hold(game->session, problem)) {
+		return problem;
+	}
+	remote::JsonDraft draft;
+	arguments.copy("do", draft, remote::start_object(draft));
+	const GameReply begun = game->link->ask("input", remote::written(draft), GameLink::ANSWER_MS, &interest);
+	if (!begun.is_good()) {
+		return refusal_of(begun);
+	}
+	const std::string run = "{\"run\":" + std::to_string(begun.fields().number("run").value_or(0)) + "}";
+	// The last good look, and what ended the looks.
+	GameReply seen;
+	GameReply last;
+	GameReply state;
+	Clock::time_point moved = Clock::now();
+	const auto number = [&seen](const char *name) { return seen.fields().number(name).value_or(0); };
+	const auto is_over = [&seen] { return seen.fields().flag("is_over").value_or(false); };
+	const auto look = [&] {
+		last = game->link->ask("input_read", run);
+		if (!last.is_good()) {
+			return true;
+		}
+		const std::int64_t steps = number("steps");
+		seen = std::move(last);
+		last = GameReply();
+		if (number("steps") > steps) {
+			moved = Clock::now();
+		} else if (!is_over() && Clock::now() - moved > INPUT_SILENT) {
+			state = game->link->ask("status");
+			moved = Clock::now();
+			return has_stopped(state);
+		}
+		return is_over();
+	};
+	look_until(ends_by, INPUT_LOOK_MS, interest, look);
+	if (last.code == code::GAME_ENDED) {
+		await_end(game->session, interest);
+		Session ended = game->session;
+		ended.ended = now_s();
+		Reply reply{ ended_head(ended) + " It ended during the input. This is what it told last.", {} };
+		reply.body = seen.block.empty() ? "What was sent is not known." : seen.block.substr(1);
+		return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
+	}
+	std::string why;
+	if (!is_over()) {
+		if (!last.is_good()) {
+			return refusal_of(last);
+		}
+		if (has_stopped(state)) {
+			why = " The game's main thread stopped during the input. If it goes on, the input goes on too, and then everything goes up.";
+		} else {
+			// It lets everything go up.
+			game->link->ask("pause");
+			look();
+			why = " The input took too long and was ended. Nothing is held down now.";
+		}
+	}
+	if (!has_stopped(state)) {
+		state = game->link->ask("status");
+	}
+	const std::int64_t entries = std::count(seen.block.begin(), seen.block.end(), '\n');
+	const std::int64_t steps = number("steps");
+	Reply reply{ head_of(game->session, state) + " " + std::to_string(number("sent")) + " of " + count_text(entries, "input", "inputs") + " sent, in " + count_text(steps, "physics step", "physics steps"), {} };
+	reply.head += (steps == 0 ? std::string() : steps == 1 ? ", physics frame " + std::to_string(number("first_frame")) : ", physics frames " + std::to_string(number("first_frame")) + " to " + std::to_string(number("last_frame"))) + "." + why + redacted_note(seen.redacted);
+	reply.body = seen.block.empty() ? std::string() : seen.block.substr(1);
+	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {

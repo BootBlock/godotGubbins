@@ -2,7 +2,8 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > session {"action": "status", "game": "harbour-4f2a"}
 1 running game with a Pitwall link in godotGubbins sample.
 harbour-4f2a: running, frame 11. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
@@ -15,7 +16,8 @@ The answer begins with the game's id. Without `game`, `status` lists every game 
 ## Start your own game
 
 - `scene` is a path in the project. Without it, the project's main scene starts.
-- `headless` starts the game without a window. It is quicker, and enough for logs and nodes, but there is no picture.
+- `headless` starts the game without a window. It is quicker, and enough for logs, nodes and `input`, but there is no
+  picture. The view then has the size of the project's window, and the answer says so. A size that the game sets itself stays.
 - Without `headless`, the window starts minimised and silent, and does not take the focus. If a script brings it to the
   front, use `headless`. Set `in_front` only when the user asks to watch.
 - `args` are for the game, which reads them with `OS.get_cmdline_user_args()`. The engine does not see them.
@@ -28,7 +30,7 @@ A game can be read only if it was started with the environment variable `GUBBINS
 game then opens a link that only programs of the same user can reach. A game that is started with the editor's Play button has
 no link, so `status` does not list it.
 
-You can read the logs and nodes of such a game. To pause, step or stop it, the user must start the server with
+You can read the logs and nodes of such a game. To pause, step, stop or play it, the user must start the server with
 `--allow-hold`. Otherwise, start your own game.
 
 ## When a game does not start

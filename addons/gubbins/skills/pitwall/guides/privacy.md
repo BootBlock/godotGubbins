@@ -2,10 +2,11 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+  No window. View: 1152 x 648 pixels, the project's size.
 > inspect {"view": "node", "path": "/root/Harbour", "properties": ["harbour_master"]}
-harbour-4f2a: running, frame 5.
-/root/Harbour (Node2D), 3 children
+harbour-4f2a: running, frame 11.
+/root/Harbour (Node2D), 4 children
 Script: res://samples/harbour/harbour.gd
 Scene: res://samples/harbour/harbour.tscn
 Properties:
@@ -40,9 +41,9 @@ The user gives permissions in the server's command. You cannot give them to your
 
 | Argument | What it allows |
 |---|---|
-| none | Read every game of this project that has a link. Start games, and pause, step and stop those |
+| none | Read every game of this project that has a link. Start games, and pause, step, stop and play those |
 | `--allow-picture` | Pictures of the game |
-| `--allow-hold` | Pause, step and stop a game that the user started |
+| `--allow-hold` | Pause, step, stop and play a game that the user started |
 | `--read-only` | Reading only |
 
 After `not_allowed`, do not try to work around it. Do what you can without the permission, or tell the user which argument you

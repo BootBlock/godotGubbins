@@ -30,11 +30,18 @@ bool PauseHold::give_back(bool is_paused) {
 	return was_held;
 }
 
-std::shared_ptr<const PauseHold::Step> PauseHold::begin_step(bool is_paused, std::int64_t frames) {
+std::shared_ptr<const PauseHold::Step> PauseHold::begin_step(bool is_paused, std::int64_t frames, OwnPause own_pause) {
 	take(is_paused);
+	own_pause_ = own_pause;
 	step_ = std::make_shared<Step>();
 	step_->left = frames;
 	return step_;
+}
+
+void PauseHold::finish_step() {
+	if (step_ != nullptr) {
+		step_->left = 0;
+	}
 }
 
 bool PauseHold::next_frame(bool is_paused) {
@@ -48,8 +55,7 @@ bool PauseHold::next_frame(bool is_paused) {
 		return given_;
 	}
 	if (step_->ran == 0) {
-		// A step also moves on a game that paused itself before it.
-		given_ = false;
+		given_ = own_pause_ == OwnPause::KEPT && own_;
 	}
 	--step_->left;
 	++step_->ran;

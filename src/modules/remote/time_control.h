@@ -11,6 +11,19 @@ class SceneTree;
 
 namespace gubbins::remote {
 
+/// What decides, step by step, how long a held game runs, and does something at the start of each step.
+class StepDriver {
+public:
+	virtual ~StepDriver() = default;
+	/// Whether the game needs one more physics step.
+	virtual bool goes_on() = 0;
+	/// At the start of a physics step, once its pause is set and before any node runs.
+	virtual void begin_step() = 0;
+	/// The last call. `was_cut` says that something else ended the steps: a pause, the resume, or the end of the link. The
+	/// game still has the pause of the step then, so its nodes hear what this sends.
+	virtual void end(bool was_cut) = 0;
+};
+
 /// Stops the time of the running game for an agent, and lets it go on for a number of physics frames. It uses the
 /// tree's own pause and keeps what the game sets, by the rules of `PauseHold`. All of it is the main thread's.
 class TimeControl {
@@ -23,7 +36,9 @@ public:
 
 	/// Lets `frames` physics frames pass, and pauses again before the next one. It ends on its own, also when nobody waits
 	/// for it any more. Null without a tree. No other step may be under way.
-	static std::shared_ptr<const PauseHold::Step> start_step(std::int64_t frames);
+	static std::shared_ptr<const PauseHold::Step> start_step(std::int64_t frames, PauseHold::OwnPause own_pause = PauseHold::OwnPause::LIFTED);
+	/// Lets the game run for as long as `driver` says, in the pause that it set itself. No other step may be under way. It ends on its own too, and `end` of the driver is called in each case.
+	static void start_steps(std::unique_ptr<StepDriver> driver);
 	static bool is_stepping() { return hold_.is_stepping(); }
 
 	/// What to call at the start of a physics frame.
@@ -41,7 +56,10 @@ private:
 	/// Connects or disconnects `on_physics_frame`, so that a game that needs it not has no call.
 	static void watch_frames();
 
+	static void end_driver(bool was_cut);
+
 	static PauseHold hold_;
+	static std::unique_ptr<StepDriver> driver_;
 	static StepBegins begins_;
 };
 

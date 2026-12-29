@@ -57,7 +57,7 @@ TEST_CASE("the tools cost a conversation no more than their budget") {
 		const JsonDocument reply = read_json(size_checked_reply(read_only, !read_only));
 		REQUIRE(reply != nullptr);
 		yyjson_val *tools = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(reply.get()), "result"), "tools");
-		REQUIRE(yyjson_arr_size(tools) == 5);
+		REQUIRE(yyjson_arr_size(tools) == (read_only ? 5U : 6U));
 		std::size_t all = 0;
 		std::size_t index = 0;
 		std::size_t count = 0;
@@ -90,4 +90,9 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(false, "inspect", R"({"view":"tree"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"start"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"stop"})").empty());
+	CHECK(fault(false, "input", R"({"do":[{"press":"jump","steps":600},{"click":"/root/Main/Start","button":"right","with":true},{"click":[3,4.5]},{"move":[-10,0]}]})").empty());
+	CHECK_FALSE(fault(false, "input", R"({"do":[]})").empty());
+	CHECK_FALSE(fault(false, "input", R"({"do":[{"move":[1]}]})").empty());
+	CHECK_FALSE(fault(false, "input", R"({"do":[{"tap":"jump"}]})").empty());
+	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
 }

@@ -34,3 +34,10 @@ color = Color(0.8, 0.3, 0.2, 1)
 polygon = PackedVector2Array(-15, -8, 15, -8, 10, 8, -10, 8)
 script = ExtResource("2")
 course = Vector2(1, 0)
+
+[node name="Bell" type="Button" parent="."]
+offset_left = 520.0
+offset_top = 20.0
+offset_right = 620.0
+offset_bottom = 60.0
+text = "Bell"

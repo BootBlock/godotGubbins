@@ -33,7 +33,7 @@ TEST_CASE("an error names a guide that is there, and an answer names none") {
 				 gubbins::remote::code::NOT_ALLOWED, gubbins::remote::code::NOT_FOUND, gubbins::remote::code::BAD_VALUE, gubbins::remote::code::BUSY,
 				 gubbins::remote::code::NOT_ANSWERING, gubbins::remote::code::TOO_LONG, gubbins::remote::code::NO_PICTURE,
 				 gubbins::remote::code::VERSION_DIFFERS, "a new one" }) {
-		for (const char *tool : { "session", "inspect", "logs", "watch", "guide" }) {
+		for (const char *tool : { "session", "inspect", "logs", "watch", "input", "guide" }) {
 			CHECK_MESSAGE(!guide_text(topic_after(code, tool, "")).empty(), code);
 		}
 	}
