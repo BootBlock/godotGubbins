@@ -53,7 +53,7 @@ std::string_view topic_after(std::string_view code, std::string_view tool, std::
 	if (tool == "inspect") {
 		return view == "screenshot" ? "picture" : "inspect";
 	}
-	return tool == "logs" ? "logs" : tool == "session" ? "connect" : "start";
+	return tool == "logs" || tool == "watch" ? tool : tool == "session" ? "connect" : "start";
 }
 
 ToolAnswer with_topic(ToolAnswer answer, std::string_view tool, std::string_view view) {

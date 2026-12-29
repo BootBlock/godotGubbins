@@ -29,6 +29,7 @@
 #include "modules/remote/picture_call.h"
 #include "modules/remote/remote_calls.h"
 #include "modules/remote/time_control.h"
+#include "modules/remote/watch_calls.h"
 
 namespace gubbins::remote {
 
@@ -195,6 +196,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	options.greeting.fields = { { "game", session_.id }, { "version", session_.version } };
 	options.calls = base_calls(log.ring());
 	add_inspect_calls(options.calls);
+	add_watch_calls(options.calls);
 	options.calls.push_back(picture_call());
 	options.redactor = redactor;
 	options.starter = session_.starter;
@@ -213,6 +215,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 RemoteLink::~RemoteLink() {
 	if (desk_ != nullptr) {
 		desk_.reset();
+		clear_watch();
 		TimeControl::clear();
 		LogKeeper::shared().stop();
 		end_session(sessions_, std::move(session_), now_s());

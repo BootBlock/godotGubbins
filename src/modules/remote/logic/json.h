@@ -69,6 +69,28 @@ public:
 		return texts;
 	}
 	JsonObject object(const char *name) const { return JsonObject(yyjson_obj_get(object_, name)); }
+	/// Any number.
+	std::optional<double> real(const char *name) const {
+		yyjson_val *value = yyjson_obj_get(object_, name);
+		return yyjson_is_num(value) ? std::optional(yyjson_get_num(value)) : std::nullopt;
+	}
+	/// The objects of an array, or none where the value is no array. Any other entry comes as an empty object.
+	std::vector<JsonObject> objects(const char *name) const {
+		std::vector<JsonObject> objects;
+		std::size_t index = 0;
+		std::size_t count = 0;
+		yyjson_val *entry = nullptr;
+		yyjson_arr_foreach(yyjson_obj_get(object_, name), index, count, entry) {
+			objects.emplace_back(entry);
+		}
+		return objects;
+	}
+	/// Gives `target` the value `name` as it is here, where there is one.
+	void copy(const char *name, JsonDraft &draft, yyjson_mut_val *target) const {
+		if (yyjson_val *value = yyjson_obj_get(object_, name); value != nullptr) {
+			yyjson_mut_obj_add_val(draft.get(), target, name, yyjson_val_mut_copy(draft.get(), value));
+		}
+	}
 
 private:
 	yyjson_val *object_ = nullptr;

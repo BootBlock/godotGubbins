@@ -2,7 +2,7 @@
 
 Pitwall lets a coding agent look into a running Godot game. The agent's client talks to a small server program over the Model
 Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
-nodes, and takes pictures. It changes no file of the project and no value in the game.
+nodes, records values over time, and takes pictures. It changes no file of the project and no value in the game.
 
 This page is the reference. To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
@@ -103,9 +103,40 @@ One answer has at most 50,000 nodes, and says when it leaves some out. A string 
 PNG file, or WebP where that would be larger than 2 MiB. With the Compatibility renderer, taking a
 picture stops the game briefly. The answer says for how long.
 
+## `watch`
+
+Records numbers of nodes at each physics step, and says how each one moved and when it left its range. It changes nothing.
+
+| Parameter | Meaning |
+|---|---|
+| `action` | `start`, `read` or `stop`. Required |
+| `values` | `start`: 1 to 16 entries with `path` and `property`, and `min`, `max` or both for a range. `position:x` is one part |
+| `steps` | `start`: physics steps to record, 1 to 36,000. Default 600 |
+| `may_be_missing` | `start`: accept a node that is not there yet. Without it, a wrong path is refused |
+| `wait_s` | `start`, `read`: wait up to 50 seconds for the end of the record. Default 50 |
+| `from`, `to` | `read`: the values of these steps, at most 2,000 of them |
+| `game` | The id of a game |
+| `cursor`, `max_chars` | See [Sizes](#sizes) |
+
+A game has one record at a time. It keeps the last one until the next `start` or its own end. In a paused game, `start` and
+`read` answer at once, and `session` `step` runs the steps. Steps in which the game is paused do not count.
+
+- **When:** at the end of each physics step, after every `_physics_process`, its deferred calls, timers and tweens, and before
+  the next `_process`. A body that the physics engine moves has the place with which the step began.
+- **What:** numbers, yes (1) and no (0), vectors with their length, colours and quaternions. The range of a vector applies to its
+  length. A colour or a quaternion needs one part for a range. Other values are refused.
+- **Not a number, and infinite:** always out of the range, and left out of the smallest, the largest and the mean.
+- **"Also changes between the steps":** the value was different as the next step began, because `_process` or the physics engine
+  changed it. This is never a fault by itself.
+- **A node that ends:** the steps without it are counted. A new node with the same path is recorded from then on. A node that is
+  renamed or moved is followed.
+- **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
+  answer says how many. The figures cover every step.
+- **Cost:** @COST@
+
 ## `guide`
 
-Gives a page of the skill, or this one. `topic` is `start`, `connect`, `logs`, `inspect`, `picture`, `privacy` or
+Gives a page of the skill, or this one. `topic` is `start`, `connect`, `logs`, `inspect`, `watch`, `picture`, `privacy` or
 `reference`.
 
 ## Errors

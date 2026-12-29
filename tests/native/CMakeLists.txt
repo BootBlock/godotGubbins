@@ -84,6 +84,7 @@ add_executable(
     test_remote_socket.cpp
     test_remote_system.cpp
     test_remote_token.cpp
+    test_remote_value_record.cpp
     test_rolling_stats.cpp
     test_rule_engine.cpp
     test_scope_names.cpp

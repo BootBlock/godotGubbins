@@ -66,3 +66,4 @@ The position is the same after 60 physics frames, because the course is zero.
 
 Pause the game, let a number of physics frames pass with `step`, and use `inspect` in between. `step` needs a paused game. Nodes
 whose process mode is "always" keep running, and the answer to `pause` names the first ten. Use `resume` when you are done.
+To see every step, or a value that is wrong only for a moment, use [`watch`](watch.md).

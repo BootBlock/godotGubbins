@@ -22,16 +22,21 @@ public:
 	static std::shared_ptr<const PauseHold::Step> start_step(std::int64_t frames);
 	static bool is_stepping() { return hold_.is_stepping(); }
 
+	/// Calls `begins` at the start of each physics frame, once the pause of that frame is set. Null for nothing, which is
+	/// connected to nothing.
+	static void on_each_step(void (*begins)());
+
 	/// Forgets everything as the link closes.
 	static void clear();
 
 private:
-	/// At the start of each physics frame of a step, before any node runs.
+	/// At the start of each physics frame while somebody needs it, before any node runs.
 	static void on_physics_frame();
-	/// Connected for as long as a step is under way.
-	static void watch_frames(bool watches);
+	/// Connects or disconnects `on_physics_frame`, so that a game that needs it not has no call.
+	static void watch_frames();
 
 	static PauseHold hold_;
+	static void (*begins_)();
 };
 
 } // namespace gubbins::remote

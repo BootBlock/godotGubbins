@@ -43,6 +43,8 @@ SHOWN_GAME = "harbour-4f2a"
 CURSOR = re.compile(r"next=(\w+-\d+)")
 # What differs between two runs of the same call.
 VARIES = ((GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
+          (re.compile(r"\bphysics frames \d+ to \d+"), "physics frames …"), (re.compile(r"\(step \d+\)"), "(step …)"),
+          (re.compile(r"(of \d+ steps): .*"), r"\1: …"), (re.compile(r"Reading took .* us a step"), "Reading took … us a step"), (re.compile(r"^\d+, \d+ \| .*$", re.MULTILINE), "…"),
           (re.compile(r"the last number is #\d+"), "the last number is #…"), (re.compile(r" It ended during this call\."), ""),
           (re.compile(r"\d+ (path or private value was|paths or private values were) rewritten"), "… rewritten"),
           (re.compile(r"exit code -?\d{2,}"), "exit code …"), (re.compile(r"Load address: [0-9a-f]+"), "Load address: …"), (re.compile(r"\b0x[0-9a-fA-F]+|\(\S*0x\S*\)"), "0x…"))

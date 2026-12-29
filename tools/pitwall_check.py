@@ -37,6 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
+WATCH_SCENE = "res://tests/remote/watch_game.tscn"
 MODERN = "2026-07-28"
 # Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
@@ -325,6 +326,93 @@ def check_inspect(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(good and "ended, exit code 0" in text, "the game ends", text)
 
 
+def watched(property: str, path: str = "WatchGame", **limits: float) -> dict[str, object]:
+    return {"path": path, "property": property, **limits}
+
+
+# What the record of watch_game.gd says of its first 50 ticks, by the value that is watched. Each step that a line names is
+# the tick in which the game plants the fault.
+WATCHED: list[tuple[dict[str, object], list[str]]] = [
+    (watched("tick"), ["smallest 1 (step 1), largest 50 (step 50), mean 25.5"]),
+    (watched("spike", min=0, max=5), ["smallest -3 (step 20), largest 9.5 (step 11), mean 1.35",
+                                      "  OUT OF RANGE in 4 of 50 steps: 10 to 12 (worst 9.5), 20 (-3)"]),
+    (watched("odd"), ["always 0.5", "  not a number or infinite in 2 steps: 14 to 15 (worst not a number)"]),
+    (watched("push", max=5), ["x: smallest 3 (step 1), largest 30 (step 25), mean 3.54", "y: smallest 4 (step 1), largest 40 (step 25), mean 4.72",
+                              "z: always 0", "length: smallest 5 (step 1), largest 50 (step 25), mean 5.9", "  OUT OF RANGE in 1 of 50 steps: 25 (50)"]),
+    (watched("push:y", max=100), ["smallest 4 (step 1), largest 40 (step 25), mean 4.72", "  never out of range"]),
+    (watched("mixed"), ["always 1", "no such property, or of another type, in 2 steps: 27 to 28"]),
+    (watched("deferred"), ["always 1"]),
+    (watched("timed"), ["always 1"]),
+    (watched("tweened"), ["always 1"]),
+    (watched("position:x", "WatchGame/Guest"), ["smallest 0 (step 1), largest 7 (step 35), mean 2.434783", "no node in 4 steps: 31 to 34",
+                                                "another node with this path from step 35"]),
+    (watched("position:x", "WatchGame/Walker"), ["always 0", "the node is now /root/WatchGame/Runner"]),
+    (watched("position:x", "WatchGame/Late"), ["always 2", "no node in 44 steps: 1 to 44"]),
+    (watched("position:x", "WatchGame/Nobody", min=1), ["no value came", "no node in 50 steps: 1 to 50"]),
+    (watched("tint:r"), ["always 1"]),
+]
+
+
+def check_watch(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    good, text = client.call("session", action="start", scene=WATCH_SCENE, headless=True)
+    checks.expect(good and "paused by the game itself" in text, "the game of the record starts paused", text)
+
+    def listeners() -> str:
+        return client.call("inspect", view="node", path="WatchGame", properties=["listeners"])[1].rsplit(" ", 1)[-1]
+
+    checks.expect(listeners() == "0", "a game without a record has nothing at its physics frames", listeners())
+    good, text = client.call("watch", action="read")
+    checks.expect(not good and text.startswith("not_found"), "a game without a record says so", text)
+    for value, code in ((watched("tick", "Nobody"), "not_found"), (watched("nothing"), "not_found"), (watched("api_key"), "not_allowed"),
+                        (watched("name"), "bad_value"), (watched("tint", max=1), "bad_value"), (watched("tick", min=2, max=1), "bad_value"),
+                        (watched("transform", "WatchGame/Guest"), "bad_value")):
+        good, text = client.call("watch", action="start", values=[value])
+        checks.expect(not good and text.startswith(code), f"a record of {value} is refused", text)
+    checks.expect("such as transform:origin" in text, "and the refusal names a part", text)
+    checks.expect(listeners() == "0", "a refused record leaves nothing behind", listeners())
+
+    values = [value for value, _ in WATCHED]
+    good, text = client.call("watch", action="start", values=values, steps=50, may_be_missing=True)
+    checks.expect(good and "0 of 50 physics steps recorded. The game is paused" in text, "a record waits in a paused game", text)
+    checks.expect(listeners() == "1", "a record has one listener", listeners())
+    good, text = client.call("watch", action="start", values=values)
+    checks.expect(not good and text.startswith("busy"), "a second record is refused", text)
+    client.call("session", action="step", frames=20)
+    good, text = client.call("watch", action="read")
+    checks.expect(good and "20 of 50 physics steps recorded" in text, "a record tells how far it is", text.splitlines()[0])
+    client.call("session", action="step", frames=60)
+    good, text = client.call("watch", action="read", max_chars=40000)
+    checks.expect(good and " 50 physics steps recorded, physics frames " in text and "2 of 14 values left the range." in text, "the record ends by itself", text)
+    print("watch:", text.splitlines()[0])
+    expected = "\n".join(line for value, lines in WATCHED for line in (named(value), *("  " + one for one in lines)))
+    checks.expect(text.split("\n", 1)[-1] == expected, "a record says what the game did", text)
+    checks.expect(listeners() == "0", "a record that ended leaves nothing behind", listeners())
+    good, text = client.call("watch", action="read", **{"from": 24, "to": 26}, max_chars=40000)
+    rows = [line.split(" | ") for line in text.splitlines()[2:]]
+    checks.expect(good and [(row[0].split(",")[0], row[1], row[4]) for row in rows] == [("24", "24", "3, 4, 0, 5"), ("25", "25", "30, 40, 0, 50"), ("26", "26", "3, 4, 0, 5")],
+                  "a record gives the values of single steps", text)
+
+    # A paused `_process` runs on in no node, so this one needs a game that runs.
+    client.call("session", action="resume")
+    client.call("session", action="stop", wait_s=50)
+    client.call("session", action="start", scene=WATCH_SCENE, headless=True, args=["--busy"])
+    good, text = client.call("watch", action="start", values=[watched("drawn", min=0), watched("tick")], steps=120)
+    checks.expect(good and re.search(r"WatchGame drawn, .*\n.*\n    never out of range\n  also changes between the steps, after \d+ of them\nWatchGame tick\n.*mean [\d.]+$", text) is not None,
+                  "a value that `_process` changes is told, and is no fault", text)
+    client.call("watch", action="start", values=[watched("tick")], steps=36000, wait_s=0)
+    good, text = client.call("watch", action="stop")
+    checks.expect(good and " of 36000 physics steps recorded" in text and "goes on" not in text and listeners() == "0", "a record can be stopped", text)
+    good, text = client.stop()
+    checks.expect(good and "ended, exit code 0" in text, "the game of the record ends", text)
+
+
+def named(value: dict[str, object]) -> str:
+    """The line of an answer that names a value."""
+    least, most = value.get("min"), value.get("max")
+    limits = "" if least is None and most is None else f", range at most {most}" if least is None else f", range at least {least}" if most is None else f", range {least} to {most}"
+    return f"{value['path']} {value['property']}{limits}"
+
+
 def check_launcher(checks: Checks, options: argparse.Namespace) -> None:
     """The program that starts the game goes on after it, as on a machine where it gets no processor time."""
     with tempfile.TemporaryDirectory(prefix="pitwall-launcher-") as folder:
@@ -473,7 +561,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "hang": check_hang, "crash": check_crash}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "hang": check_hang, "crash": check_crash}
 DEFAULT_PARTS = (*ONE_ENGINE, "launcher", "killed")
 PARTS = (*DEFAULT_PARTS, "picture")
 

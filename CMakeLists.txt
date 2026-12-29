@@ -271,6 +271,8 @@ add_library(
     src/modules/remote/logic/token.h
     src/modules/remote/logic/valid_text.cpp
     src/modules/remote/logic/valid_text.h
+    src/modules/remote/logic/value_record.cpp
+    src/modules/remote/logic/value_record.h
     src/modules/remote/platform/local_socket.h
     src/modules/remote/platform/system.h
     ${GUBBINS_REMOTE_PLATFORM}
@@ -295,7 +297,7 @@ set(GUBBINS_PITWALL_GUIDES "${CMAKE_CURRENT_BINARY_DIR}/generated/pitwall_guides
 gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     inspect=${GUBBINS_SKILL}/guides/inspect.md picture=${GUBBINS_SKILL}/guides/picture.md
-    privacy=${GUBBINS_SKILL}/guides/privacy.md reference=docs/pitwall.md)
+    privacy=${GUBBINS_SKILL}/guides/privacy.md watch=${GUBBINS_SKILL}/guides/watch.md reference=docs/pitwall.md)
 add_library(
     gubbins_pitwall_logic STATIC
     "${GUBBINS_PITWALL_GUIDES}"
@@ -742,6 +744,8 @@ gubbins_module(
         src/modules/remote/gubbins_remote.h
         src/modules/remote/inspect_calls.cpp
         src/modules/remote/inspect_calls.h
+        src/modules/remote/node_access.cpp
+        src/modules/remote/node_access.h
         src/modules/remote/log_keeper.cpp
         src/modules/remote/log_keeper.h
         src/modules/remote/picture_call.cpp
@@ -753,6 +757,8 @@ gubbins_module(
         src/modules/remote/remote_module.cpp
         src/modules/remote/time_control.cpp
         src/modules/remote/time_control.h
+        src/modules/remote/watch_calls.cpp
+        src/modules/remote/watch_calls.h
         src/modules/remote/value_text.cpp
         src/modules/remote/value_text.h
 )

@@ -1,5 +1,5 @@
-## The small game that the guides of Pitwall look at (addons/gubbins/skills/pitwall). It has two faults on purpose: it looks
-## for a node by an old name, and one boat has no course. Arguments after --: --stuck stops the main thread for good, and
+## The small game that the guides of Pitwall look at (addons/gubbins/skills/pitwall). It has three faults on purpose: it
+## looks for a node by an old name, one boat has no course, and the lantern has a loose contact. Arguments after --: --stuck stops the main thread for good, and
 ## --crash ends the program, both after two seconds, so that a slow computer has told of the start before.
 extends Node2D
 

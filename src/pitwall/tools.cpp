@@ -32,6 +32,9 @@ constexpr std::int64_t QUIT_LOOK_MS = 20;
 constexpr std::int64_t DEFAULT_DEPTH = 3;
 /// The longest side of a picture where the call does not say.
 constexpr std::int64_t DEFAULT_SIDE = 1'024;
+/// How long `watch` waits for the end of a record, in seconds. The answer of the game may come a little after that.
+constexpr std::int64_t DEFAULT_WATCH_S = 50;
+constexpr std::int64_t WATCH_MARGIN_MS = 5'000;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
 
@@ -76,6 +79,36 @@ void add_entries(std::string_view text, std::string_view match, std::string &fou
 	}
 }
 
+/// What the first line of an answer says of a record.
+std::string watch_note(const JsonObject &fields) {
+	const auto number = [&fields](const char *name) { return fields.number(name).value_or(0); };
+	const std::int64_t steps = number("steps");
+	const bool runs = fields.flag("runs").value_or(false);
+	std::string note = " " + std::to_string(steps) + (steps < number("wanted") ? " of " + std::to_string(number("wanted")) : std::string()) +
+			(number("wanted") == 1 ? " physics step" : " physics steps") + " recorded";
+	if (steps > 0) {
+		note += ", physics frames " + std::to_string(number("first_frame")) + " to " + std::to_string(number("last_frame"));
+	}
+	note += runs ? fields.flag("held").value_or(false) ? ". The game is paused, so the record waits. Use `session` step, then `read`."
+														: ". The record goes on. Use `read` to wait for its end."
+				 : ".";
+	if (steps == 0) {
+		return note;
+	}
+	if (const std::int64_t outside = number("outside"); outside > 0) {
+		note += " " + std::to_string(outside) + " of " + count_text(number("values"), "value", "values") + " left the range.";
+	}
+	if (const std::int64_t dropped = number("dropped"); dropped > 0) {
+		note += " The lines of the first " + count_text(dropped, "step", "steps") + " are dropped, because a record keeps 500,000 numbers. The figures cover every step.";
+	}
+	if (const std::optional<std::int64_t> lines = fields.number("lines")) {
+		const std::int64_t first = number("first_line");
+		note += *lines == 0 ? std::string(" No line of these steps is left.") : " Lines of the steps " + std::to_string(first) + " to " + std::to_string(first + *lines - 1) + ".";
+	}
+	const std::int64_t step_ns = number("step_ns");
+	return note + " Reading took " + (step_ns < 1'000 ? "less than 1" : std::to_string((step_ns + 500) / 1'000)) + " us a step.";
+}
+
 /// How long one answer of a game may take in a call that waits until `waits_until`: a game that is slow to answer has the
 /// same time as an entry that is slow to come.
 std::int64_t patience_ms(Clock::time_point waits_until) {
@@ -99,6 +132,9 @@ ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, cons
 	}
 	if (name == "logs") {
 		return logs(arguments, interest);
+	}
+	if (name == "watch") {
+		return watch(arguments, interest);
 	}
 	return name == "inspect" ? inspect(arguments, interest) : session(arguments, interest);
 }
@@ -451,6 +487,45 @@ ToolAnswer Tools::screenshot(const JsonObject &arguments, const Interest &intere
 	answer.picture = std::move(done.block);
 	answer.picture_type = text_field(done, "type");
 	return answer;
+}
+
+ToolAnswer Tools::watch(const JsonObject &arguments, const Interest &interest) {
+	const auto most_characters = static_cast<std::size_t>(arguments.number("max_chars").value_or(Pages::DEFAULT_CHARACTERS));
+	if (const auto cursor = arguments.text("cursor")) {
+		return pages_.next(*cursor, most_characters);
+	}
+	const std::string action(arguments.text("action").value_or("read"));
+	const std::int64_t wait_ms = action == "stop" ? 0 : arguments.number("wait_s").value_or(DEFAULT_WATCH_S) * 1'000;
+	ToolAnswer problem;
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	if (!game.has_value()) {
+		return problem;
+	}
+	remote::JsonDraft draft;
+	yyjson_mut_val *asked = remote::start_object(draft);
+	if (action == "start") {
+		for (const char *name : { "values", "steps", "may_be_missing" }) {
+			arguments.copy(name, draft, asked);
+		}
+		if (const GameReply started = game->link->ask("watch_start", remote::written(draft), GameLink::ANSWER_MS, &interest); !started.is_good()) {
+			return refusal_of(started);
+		}
+		asked = remote::start_object(draft);
+	} else {
+		arguments.copy("from", draft, asked);
+		arguments.copy("to", draft, asked);
+	}
+	yyjson_mut_obj_add_int(draft.get(), asked, "wait_ms", wait_ms);
+	GameReply done = game->link->ask(action == "stop" ? "watch_stop" : "watch_read", remote::written(draft), wait_ms + WATCH_MARGIN_MS, &interest);
+	if (!done.is_good()) {
+		return refusal_of(done);
+	}
+	Reply reply{ head_of(game->session, game->link->ask("status")) + watch_note(done.fields()), std::move(done.block) };
+	if (done.fields().number("steps").value_or(0) == 0) {
+		reply.body.clear();
+	}
+	reply.head += redacted_note(done.redacted);
+	return pages_.first(std::move(reply), most_characters);
 }
 
 ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {

@@ -11,18 +11,15 @@
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/line_edit.hpp>
 #include <godot_cpp/classes/node.hpp>
-#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/script.hpp>
-#include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
 #include "core/logic/secrets.h"
-#include "core/running_tree.h"
 #include "core/text.h"
 #include "core/tree_walk.h"
 #include "modules/remote/logic/node_text.h"
+#include "modules/remote/node_access.h"
 #include "modules/remote/value_text.h"
 
 namespace gubbins::remote {
@@ -34,55 +31,11 @@ constexpr std::int64_t NODES_A_STEP = 16;
 /// The most nodes of one answer.
 constexpr std::size_t MOST_LISTED = 50'000;
 constexpr std::int64_t MOST_DEPTH = 1'000;
-/// The most children, and connections of one signal, that a text names.
-constexpr std::int32_t MOST_NAMED = 20;
-
-std::string path_text(const godot::Node &node) {
-	return utf8_of(godot::String(node.get_path()));
-}
+/// The most connections of one signal that a text names.
+constexpr std::int64_t MOST_NAMED = 20;
 
 godot::Ref<godot::Script> script_of(const godot::Object &object) {
 	return object.get_script();
-}
-
-/// The node at `path`: from the root for a path that starts with "/", else from the current scene or the root. Null with
-/// a refusal that names the nearest node there is.
-godot::Node *node_at(const std::string &path, Answer &refusal) {
-	const godot::SceneTree *tree = running_tree();
-	godot::Node *root = tree == nullptr ? nullptr : tree->get_root();
-	if (root == nullptr) {
-		refusal = Answer::refusal(code::NOT_FOUND, "This game has no scene tree.");
-		return nullptr;
-	}
-	godot::Node *scene = tree->get_current_scene();
-	const auto find = [root, scene](std::string_view text) {
-		const godot::NodePath wanted(string_of(text));
-		godot::Node *node = scene == nullptr ? nullptr : scene->get_node_or_null(wanted);
-		return node == nullptr ? root->get_node_or_null(wanted) : node;
-	};
-	if (godot::Node *node = find(path)) {
-		return node;
-	}
-	std::string_view above = path;
-	godot::Node *nearest = nullptr;
-	while (nearest == nullptr) {
-		const std::size_t slash = above.rfind('/');
-		if (slash == std::string_view::npos || slash == 0) {
-			nearest = path.starts_with('/') || scene == nullptr ? root : scene;
-		} else {
-			above = above.substr(0, slash);
-			nearest = find(above);
-		}
-	}
-	std::string children;
-	const std::int32_t count = nearest->get_child_count();
-	for (std::int32_t index = 0; index < std::min(count, MOST_NAMED); ++index) {
-		children += (index == 0 ? "" : ", ") + utf8_of(nearest->get_child(index)->get_name());
-	}
-	refusal = Answer::refusal(code::NOT_FOUND,
-			"No node is at " + path + ". The nearest is " + path_text(*nearest) +
-					(count == 0 ? ", which has no children." : ", with the children " + children + (count > MOST_NAMED ? " and others." : ".")));
-	return nullptr;
 }
 
 /// Lists the nodes under a path, or searches them.
@@ -185,12 +138,6 @@ private:
 	std::int64_t frames_ = 0;
 	Answer refusal_;
 };
-
-/// Whether `name` of `holder` is what the person typed into a field that hides it.
-bool is_hidden_entry(const godot::Variant &holder, const std::string &name) {
-	const auto *field = godot::Object::cast_to<godot::LineEdit>(holder.get_type() == godot::Variant::OBJECT ? holder.get_validated_object() : nullptr);
-	return field != nullptr && field->is_secret() && name == "text";
-}
 
 /// Reads one node: what it is, its properties, its groups, and what its signals call.
 class NodeWork : public Work {

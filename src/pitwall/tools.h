@@ -75,6 +75,9 @@ private:
 	ToolAnswer inspect(const remote::JsonObject &arguments, const Interest &interest);
 	ToolAnswer screenshot(const remote::JsonObject &arguments, const Interest &interest);
 
+	/// Records values at each physics step, and reads the record.
+	ToolAnswer watch(const remote::JsonObject &arguments, const Interest &interest);
+
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`, until an entry fits or `waits_until` comes. A code in the answer says why that stopped.
 	GameReply read_running(GameLink &link, const LogRequest &request, std::chrono::steady_clock::time_point waits_until, const Interest &interest, Found &found);
