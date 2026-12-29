@@ -121,6 +121,7 @@ void GubbinsBenchmarkComparison::_bind_methods() {
 			&GubbinsBenchmarkComparison::of_conditions, DEFVAL(godot::PackedStringArray()));
 	ClassDB::bind_method(D_METHOD("get_comparisons"), &GubbinsBenchmarkComparison::get_comparisons);
 	ClassDB::bind_method(D_METHOD("has_higher"), &GubbinsBenchmarkComparison::has_higher);
+	ClassDB::bind_method(D_METHOD("has_worse"), &GubbinsBenchmarkComparison::has_worse);
 	ClassDB::bind_method(D_METHOD("get_rounds_needed"), &GubbinsBenchmarkComparison::get_rounds_needed);
 	ClassDB::bind_method(D_METHOD("get_exit_code"), &GubbinsBenchmarkComparison::get_exit_code);
 	ClassDB::bind_method(D_METHOD("to_dictionary"), &GubbinsBenchmarkComparison::to_dictionary);
@@ -204,6 +205,7 @@ godot::Ref<GubbinsBenchmarkComparison> GubbinsBenchmarkComparison::make(
 				row["figure"] = id;
 				row["statistic"] = statistic;
 				row["unit"] = pair.after->unit_of(id);
+				row["higher_is_worse"] = pair.after->is_higher_worse(id);
 				own_rows.push_back(row);
 				rows.push_back(row);
 			}
@@ -249,6 +251,20 @@ bool GubbinsBenchmarkComparison::has_verdict(const godot::String &verdict) const
 	return false;
 }
 
+bool GubbinsBenchmarkComparison::has_worse() const {
+	const godot::Array comparisons = get_comparisons();
+	for (int64_t index = 0; index < comparisons.size(); ++index) {
+		const godot::Array changes = static_cast<godot::Dictionary>(comparisons[index])["changes"];
+		for (int64_t place = 0; place < changes.size(); ++place) {
+			const godot::Dictionary change = changes[place];
+			if (change["verdict"] == godot::Variant(static_cast<bool>(change["higher_is_worse"]) ? "higher" : "lower")) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 int64_t GubbinsBenchmarkComparison::get_rounds_needed() const {
 	std::size_t tests = 0;
 	const godot::Array comparisons = get_comparisons();
@@ -267,7 +283,7 @@ int64_t GubbinsBenchmarkComparison::get_rounds_needed() const {
 }
 
 int64_t GubbinsBenchmarkComparison::get_exit_code() const {
-	if (has_higher()) {
+	if (has_worse()) {
 		return benchmark_form::EXIT_FAIL;
 	}
 	return has_verdict("no_result") || get_comparisons().is_empty() ? benchmark_form::EXIT_NO_RESULT :
@@ -329,10 +345,16 @@ godot::String GubbinsBenchmarkComparison::to_markdown(bool all) const {
 				}
 			}
 			godot::String said;
-			if (verdict == "lower") {
-				said = host->translate(unit == "ms" ? "Faster" : "Lower");
-			} else if (verdict == "higher") {
-				said = host->translate(unit == "ms" ? "Slower" : "Higher");
+			if (verdict == "lower" || verdict == "higher") {
+				const bool is_higher = verdict == "higher";
+				const bool higher_is_worse = change["higher_is_worse"];
+				if (unit == "ms" && higher_is_worse) {
+					said = host->translate(is_higher ? "Slower" : "Faster");
+				} else if (is_higher == higher_is_worse) {
+					said = host->translate(is_higher ? "Higher (worse)" : "Lower (worse)");
+				} else {
+					said = host->translate(is_higher ? "Higher (better)" : "Lower (better)");
+				}
 			} else if (verdict == "no_change") {
 				said = host->translate("No significant change");
 			} else {

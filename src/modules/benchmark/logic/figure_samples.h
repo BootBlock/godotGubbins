@@ -35,6 +35,8 @@ std::array<double, RUN_STATISTICS> statistics_of(const std::vector<float> &sampl
 struct FigureSamples {
 	/// How the value is written: "ms", "bytes", "percent" or "count".
 	std::string_view unit = "ms";
+	/// Whether a higher value is a loss, as with a time. For a frame rate or a score it is a gain.
+	bool higher_is_worse = true;
 	std::vector<float> samples;
 	/// Whether the samples are a count or a host's own set rather than one a frame, so their number is not checked.
 	bool per_frame = true;

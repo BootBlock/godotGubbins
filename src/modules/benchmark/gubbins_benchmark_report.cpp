@@ -309,6 +309,10 @@ godot::String GubbinsBenchmarkReport::unit_of(const godot::String &figure) const
 	return first_entry(figure).get("unit", "number");
 }
 
+bool GubbinsBenchmarkReport::is_higher_worse(const godot::String &figure) const {
+	return first_entry(figure).get("higher_is_worse", true);
+}
+
 benchmark::RunValues GubbinsBenchmarkReport::values_of(
 		const godot::String &condition, const godot::String &figure, const godot::String &statistic) const {
 	benchmark::RunValues result;

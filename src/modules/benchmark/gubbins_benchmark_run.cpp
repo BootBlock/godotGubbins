@@ -105,7 +105,8 @@ void GubbinsBenchmarkRun::_bind_methods() {
 			DEFVAL(GubbinsBenchmark::ONLY_CONDITION));
 	ClassDB::bind_method(D_METHOD("stop"), &GubbinsBenchmarkRun::stop);
 	ClassDB::bind_method(D_METHOD("is_recording"), &GubbinsBenchmarkRun::is_recording);
-	ClassDB::bind_method(D_METHOD("add_sample", "id", "value", "unit"), &GubbinsBenchmarkRun::add_sample, DEFVAL("ms"));
+	ClassDB::bind_method(D_METHOD("add_sample", "id", "value", "unit", "higher_is_worse"), &GubbinsBenchmarkRun::add_sample,
+			DEFVAL("ms"), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("set_host_settings", "settings"), &GubbinsBenchmarkRun::set_host_settings);
 	ClassDB::bind_method(D_METHOD("get_host_settings"), &GubbinsBenchmarkRun::get_host_settings);
 	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "host_settings"), "set_host_settings", "get_host_settings");
@@ -165,7 +166,9 @@ void GubbinsBenchmarkRun::hold_figures() {
 			continue;
 		}
 		hold_.need(*figure, *host.ptr());
-		figures_.push_back({ *figure, &table_.figure(key, unit_name(figure->unit)) });
+		Samples &samples = table_.figure(key, unit_name(figure->unit));
+		samples.higher_is_worse = figure->higher_is_worse;
+		figures_.push_back({ *figure, &samples });
 	}
 	hold_.hold(main_viewport());
 	// Held in both cases: it says whether a frame is a measure of the game.
@@ -273,7 +276,8 @@ void GubbinsBenchmarkRun::take_scopes(const capture::ScopeTotals &totals, bool m
 	}
 }
 
-void GubbinsBenchmarkRun::add_sample(const godot::String &id, double value, const godot::String &unit) {
+void GubbinsBenchmarkRun::add_sample(
+		const godot::String &id, double value, const godot::String &unit, bool higher_is_worse) {
 	if (!recording_ || frames_done_ || gate_.warming_up() || logic::headset_unused()) {
 		return;
 	}
@@ -283,6 +287,7 @@ void GubbinsBenchmarkRun::add_sample(const godot::String &id, double value, cons
 	}
 	Samples &samples = table_.figure("host." + utf8_of(id), known);
 	samples.per_frame = false;
+	samples.higher_is_worse = higher_is_worse;
 	samples.samples.push_back(static_cast<float>(value));
 }
 
@@ -415,6 +420,7 @@ godot::Dictionary GubbinsBenchmarkRun::to_dictionary() const {
 	for (const auto &[id, figure] : table_.figures()) {
 		godot::Dictionary entry;
 		entry["unit"] = string_of(figure.unit);
+		entry["higher_is_worse"] = figure.higher_is_worse;
 		entry["reason"] = figure.reason.empty() ? godot::Variant() : godot::Variant(string_of(figure.reason));
 		godot::Array samples;
 		samples.resize(static_cast<int64_t>(figure.samples.size()));

@@ -177,7 +177,9 @@ static func _made(measured: Dictionary, condition: String, frame_ms: float, scop
 	made["condition"] = condition
 	for statistic: String in made["figures"]["frame"]["statistics"]:
 		made["figures"]["frame"]["statistics"][statistic] = frame_ms
-	made["figures"]["scope.x"] = {"unit": "ms", "reason": null, "statistics": {"median": scope_ms}, "samples": [scope_ms]}
+	made["figures"]["scope.x"] = {"unit": "ms", "reason": null, "statistics": {"median": scope_ms}, "samples": [scope_ms],
+			"higher_is_worse": made.get("higher_is_worse", true)}
+	made.erase("higher_is_worse")
 	return made
 
 
@@ -314,6 +316,14 @@ func _check_against(checks: Checks, measured: Dictionary, baseline: GubbinsBench
 	checks.expect(faster.to_markdown().contains("Faster"), "and in the table (%s)" % faster.to_markdown())
 	var slower := GubbinsBenchmarkComparison.with_baseline(baseline, _report(measured, [], 1.0, 0.5), [], ["scope.x"])
 	checks.expect_eq(slower.get_exit_code(), 1, "a loss fails the gate")
+	var rate := measured.duplicate(true)
+	rate["higher_is_worse"] = false
+	var better := GubbinsBenchmarkComparison.with_baseline(baseline, _report(rate, [], 1.0, 0.5), [], ["scope.x"])
+	checks.expect_eq([better.get_exit_code(), better.has_worse(), better.has_higher()], [0, false, true],
+			"a figure that is better when it is higher passes the gate")
+	checks.expect(better.to_markdown().contains("Higher (better)"), "the table says so (%s)" % better.to_markdown())
+	var worse := GubbinsBenchmarkComparison.with_baseline(baseline, _report(rate, [], -1.0, 0.5), [], ["scope.x"])
+	checks.expect_eq(worse.get_exit_code(), 1, "and fails it when it is lower")
 
 	var elsewhere := measured.duplicate(true)
 	elsewhere["settings"]["window_width"] = 1.0

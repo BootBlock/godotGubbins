@@ -84,6 +84,8 @@ public:
 	std::vector<int64_t> rounds_of(const godot::String &condition) const;
 	/// Native: the unit of `figure`, from the first run that has it.
 	godot::String unit_of(const godot::String &figure) const;
+	/// Native: whether a higher value of `figure` is a loss, from the first run that has it.
+	bool is_higher_worse(const godot::String &figure) const;
 	/// Native: every figure a run of `condition` has, in order.
 	godot::PackedStringArray figures_of(const godot::String &condition) const;
 	/// Native: what the runs of `condition` ran under, or an empty dictionary.

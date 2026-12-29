@@ -39,15 +39,19 @@ public:
 			const godot::String &base, const godot::PackedStringArray &figures);
 
 	/// Each pair of conditions compared: `condition`, `base` (the condition it is compared with), `mismatches` (`key`,
-	/// `before`, `after`, `allowed`) and `changes` (`figure`, `statistic`, `unit`, `before`, `after`, `change`, `low`,
-	/// `high`, `percent`, `p`, `verdict` ("lower", "higher", "no_change" or "no_result"), `reason`, `reason_text`).
+	/// `before`, `after`, `allowed`) and `changes` (`figure`, `statistic`, `unit`, `higher_is_worse`, `before`, `after`,
+	/// `change`, `low`, `high`, `percent`, `p`, `verdict` ("lower", "higher", "no_change" or "no_result"), `reason`,
+	/// `reason_text`).
 	godot::Array get_comparisons() const { return data_["comparisons"]; }
-	/// Whether a figure is higher, for a script that must fail when a change costs more.
+	/// Whether a figure is higher, be it a gain or a loss.
 	bool has_higher() const { return has_verdict("higher"); }
+	/// Whether a figure is worse, for a script that must fail when a change costs more: higher, or lower for a figure such
+	/// as a frame rate.
+	bool has_worse() const;
 	/// The rounds that conditions compared round by round need, so that a change in one of as many figures as this
 	/// compares can stand the correction for their count: 6 to 30.
 	int64_t get_rounds_needed() const;
-	/// 1 where a figure is higher, else 2 where one has no result, else 0.
+	/// 1 where a figure is worse, else 2 where one has no result, else 0.
 	int64_t get_exit_code() const;
 
 	godot::Dictionary to_dictionary() const { return data_.duplicate(true); }

@@ -51,8 +51,9 @@ public:
 	bool is_recording() const { return recording_; }
 
 	/// Adds a value of the game's own to the figure `host.<id>`, in `unit` ("ms", "bytes", "percent" or "count"): one a
-	/// frame, or as many as the game has. Left out while it does not measure (the warm-up among them).
-	void add_sample(const godot::String &id, double value, const godot::String &unit);
+	/// frame, or as many as the game has. Left out while it does not measure (the warm-up among them). A comparison takes a
+	/// higher value for a loss, unless `higher_is_worse` is false.
+	void add_sample(const godot::String &id, double value, const godot::String &unit, bool higher_is_worse);
 
 	/// What the game says of its settings (the quality preset, say): written into the run, and compared with a
 	/// baseline's.
