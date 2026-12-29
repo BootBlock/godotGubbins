@@ -47,8 +47,8 @@ You do not need it to use the suite.
 ## Benchmark
 
 - The statistics against published tables, the p values, the correction for many figures (200 sets of
-  20 figures with no change), ties, a wild run, too few runs, and the verdict of a limit and of a
-  change (`tests/native/test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
+  20 unchanged figures), ties, a wild run, too few runs, and the verdict of a limit and of a
+  change (`test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
 - Which frames a run leaves out for an unused headset, and when it gives up
   (`test_benchmark_frame_gate.cpp`).
 - When the time of a frame is a pause, and which messages a run keeps (`test_benchmark_pace_watch.cpp`,
