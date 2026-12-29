@@ -144,8 +144,8 @@ void GubbinsBoard::_notification(int p_what) {
 			break;
 		case NOTIFICATION_THEME_CHANGED:
 			restyle_ = true;
-			// A theme it gives itself while it reads a changed host is built once, by the reader. A theme the game set
-			// and then cleared gives way to the host's again.
+			// A theme it gives itself while it reads a changed host is built once, by the reader. A theme that the game
+			// sets gives way to the suite's again.
 			if (!theming_self_) {
 				if (active_) {
 					theming_self_ = true;
@@ -298,17 +298,42 @@ std::int32_t GubbinsBoard::scaled_size(std::int32_t size) const {
 	return std::max(1, static_cast<std::int32_t>(std::lround(static_cast<float>(size) * ui_scale_)));
 }
 
+godot::Ref<godot::Theme> GubbinsBoard::suite_theme() const {
+	return host_.is_valid() ? host_->suite_theme() : godot::Ref<godot::Theme>();
+}
+
+godot::StringName GubbinsBoard::type_with(godot::Theme::DataType data, const godot::StringName &name) const {
+	const godot::Ref<godot::Theme> theme = suite_theme();
+	if (theme.is_valid()) {
+		// Not through the control, which would also ask the overrides on it and the themes of the game around it.
+		for (const godot::StringName &type : { godot::StringName(get_class()), godot::StringName("GubbinsBoard") }) {
+			if (theme->get_theme_item_list(data, type).has(name)) {
+				return type;
+			}
+		}
+	}
+	return {};
+}
+
 godot::Ref<godot::Font> GubbinsBoard::font_or(const godot::StringName &name,
 		const godot::Ref<godot::Font> &fallback) const {
-	return has_theme_font(name) ? get_theme_font(name) : fallback;
+	const godot::StringName type = type_with(godot::Theme::DATA_TYPE_FONT, name);
+	return type.is_empty() ? fallback : suite_theme()->get_font(name, type);
 }
 
 float GubbinsBoard::constant_or(const godot::StringName &name, float fallback) const {
-	return scaled(has_theme_constant(name) ? static_cast<float>(get_theme_constant(name)) : fallback);
+	const godot::StringName type = type_with(godot::Theme::DATA_TYPE_CONSTANT, name);
+	return scaled(type.is_empty() ? fallback : static_cast<float>(suite_theme()->get_constant(name, type)));
 }
 
 std::int32_t GubbinsBoard::font_size_or(const godot::StringName &name, std::int32_t fallback) const {
-	return has_theme_font_size(name) ? get_theme_font_size(name) : fallback;
+	const godot::StringName type = type_with(godot::Theme::DATA_TYPE_FONT_SIZE, name);
+	return type.is_empty() ? fallback : suite_theme()->get_font_size(name, type);
+}
+
+godot::Ref<godot::StyleBox> GubbinsBoard::box_or_none(const godot::StringName &name, const godot::StringName &type) const {
+	const godot::Ref<godot::Theme> theme = suite_theme();
+	return theme.is_valid() && theme->has_stylebox(name, type) ? theme->get_stylebox(name, type) : godot::Ref<godot::StyleBox>();
 }
 
 godot::Ref<godot::Font> GubbinsBoard::tabular(const godot::Ref<godot::Font> &font) {
@@ -336,12 +361,13 @@ godot::Ref<godot::Font> GubbinsBoard::tabular(const godot::Ref<godot::Font> &fon
 }
 
 void GubbinsBoard::read_theme() {
-	const godot::Ref<godot::Font> font = get_theme_font("font");
-	const std::int32_t size = scaled_size(get_theme_font_size("font_size"));
+	const godot::Ref<godot::Font> font = font_or("font", godot::ThemeDB::get_singleton()->get_fallback_font());
+	const std::int32_t size = scaled_size(font_size_or("font_size", LABEL_SIZE));
 	label_style_.set(font, size);
 	heading_style_.set(font_or("heading_font", font), scaled_size(font_size_or("heading_font_size", HEADING_SIZE)));
 	// Figures in a font with tabular figures, so a column of changing values holds still; their units in the labels'.
-	const godot::Ref<godot::Font> figures = has_theme_font("figure_font") ? get_theme_font("figure_font") : tabular(font);
+	const godot::Ref<godot::Font> own_figures = font_or("figure_font", godot::Ref<godot::Font>());
+	const godot::Ref<godot::Font> figures = own_figures.is_valid() ? own_figures : tabular(font);
 	figure_style_.set_figures(figures, size, font, scaled(UNIT_GAP));
 	// A graph's scale is quiet: the labels' font at the small size, with tabular figures so its labels line up.
 	scale_style_.set_figures(tabular(font), scaled_size(font_size_or("small_font_size", SCALE_SIZE)), font,
@@ -351,8 +377,7 @@ void GubbinsBoard::read_theme() {
 	row_pitch_ = std::max(constant_or("row_pitch", rhythm.row_pitch), label_style_.line_height());
 	graph_height_ = constant_or("graph_height", rhythm.graph_height);
 	section_gap_ = constant_or("section_gap", rhythm.section_gap);
-	const godot::StringName type = get_class();
-	frame_ = has_theme_stylebox("panel", type) ? get_theme_stylebox("panel", type) : godot::Ref<godot::StyleBox>();
+	frame_ = box_or_none("panel", get_class());
 	padding_ = frame_.is_valid() ? frame_->get_content_margin(godot::SIDE_LEFT) : default_padding();
 	// Measured the way the values are drawn, so the column fits them exactly.
 	value_width_ = figure_style_.value_width(WIDEST_VALUE);

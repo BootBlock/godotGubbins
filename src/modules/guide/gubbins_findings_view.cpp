@@ -227,13 +227,12 @@ void GubbinsFindingsView::_notification(int p_what) {
 			update_activity(true);
 			break;
 		case NOTIFICATION_THEME_CHANGED:
-			// A theme the game set and then cleared gives way to the host's again, after the engine has finished
-			// handing the cleared theme down to the children (a theme set now would be undone for them).
+			// A theme that the game sets gives way to the suite's again, after the engine has finished handing it
+			// down to the children (a theme set now would be undone for them).
 			if (!theming_self_ && active_ && host_.is_valid() && !retheme_due_) {
 				retheme_due_ = true;
 				callable_mp(this, &GubbinsFindingsView::retheme).call_deferred();
 			}
-			share_theme();
 			[[fallthrough]];
 		case NOTIFICATION_TRANSLATION_CHANGED:
 			// While it starts (its controls made, its host not yet read), `start` rewords it itself; while it gives
@@ -455,14 +454,7 @@ bool GubbinsFindingsView::apply_theme() {
 void GubbinsFindingsView::retheme() {
 	retheme_due_ = false;
 	if (active_ && apply_theme()) {
-		share_theme();
 		reword();
-	}
-}
-
-void GubbinsFindingsView::share_theme() {
-	if (preview_ != nullptr) {
-		preview_->set_theme_inherited(theme_.overridden(*this, *GubbinsHost::get_installed().ptr()));
 	}
 }
 
@@ -672,8 +664,10 @@ void GubbinsFindingsView::fit_list() {
 }
 
 void GubbinsFindingsView::place_content() {
-	frame_ = has_theme_stylebox("panel", TYPE_NAME) ? get_theme_stylebox("panel", TYPE_NAME) :
-													 godot::Ref<godot::StyleBox>();
+	// From the theme itself, as the control would also ask the overrides on it.
+	const godot::Ref<godot::Theme> theme = host_->suite_theme();
+	frame_ = theme.is_valid() && theme->has_stylebox("panel", TYPE_NAME) ? theme->get_stylebox("panel", TYPE_NAME) :
+																		   godot::Ref<godot::StyleBox>();
 	for (const godot::Side side : { godot::SIDE_LEFT, godot::SIDE_TOP, godot::SIDE_RIGHT, godot::SIDE_BOTTOM }) {
 		margins_[side] = frame_.is_valid() ? frame_->get_content_margin(side) : PADDING;
 	}
@@ -1338,7 +1332,6 @@ GubbinsPromptPreview *GubbinsFindingsView::get_preview() {
 		preview_->set_builder(builder_);
 		preview_->connect("copied", callable_mp(this, &GubbinsFindingsView::on_copied));
 		add_child(preview_, false, INTERNAL_MODE_BACK);
-		share_theme();
 	}
 	return preview_;
 }

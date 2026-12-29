@@ -535,7 +535,6 @@ gubbins_module(
         src/core/gubbins_modules.h
         src/core/motion.cpp
         src/core/motion.h
-        src/core/gubbins_palette.cpp
         src/core/gubbins_palette.h
         src/core/gubbins_probes.cpp
         src/core/gubbins_probes.h

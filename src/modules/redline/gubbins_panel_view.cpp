@@ -176,10 +176,10 @@ void GubbinsPanelView::read_own_theme() {
 	tab_style_.set(font_or("tab_font", label_style().font), label_style().size);
 	tab_height_ = std::max(constant_or("tab_height", TAB_HEIGHT), tab_style_.line_height());
 	// The tab bar looks like every other tab bar of the theme: its hover is the theme's, and so is its title's inset.
-	hover_box_ = get_theme_stylebox("tab_hovered", "TabBar");
+	hover_box_ = box_or_none("tab_hovered", "TabBar");
 	const float inset = hover_box_.is_valid() ? hover_box_->get_content_margin(godot::SIDE_LEFT) : -1.0f;
 	tab_inset_ = scaled(inset >= 0.0f ? inset : TAB_INSET);
-	separator_box_ = get_theme_stylebox("separator", "HSeparator");
+	separator_box_ = box_or_none("separator", "HSeparator");
 	// The indicator is the accent's, with round ends.
 	if (indicator_box_.is_null()) {
 		indicator_box_.instantiate();

@@ -13,7 +13,7 @@
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/string.hpp>
 
-#include "core/default_palette.h"
+#include "core/palettes.h"
 #include "core/gubbins_host.h"
 #include "core/ui_theme_slot.h"
 #include "modules/guide/gubbins_evidence.h"
@@ -56,10 +56,6 @@ public:
 	void set_builder(const godot::Ref<GubbinsPromptBuilder> &builder) { builder_ = builder; }
 	godot::Ref<GubbinsPromptBuilder> get_builder() const { return builder_; }
 
-	/// Whether it leaves its theme to its parent's: a findings view sets this while it wears a theme the game gave it,
-	/// so that theme reaches its preview too. Otherwise it takes the host's when opened.
-	void set_theme_inherited(bool inherited);
-
 	godot::Ref<GubbinsEvidence> get_evidence() const { return evidence_; }
 	/// The prompt shown, which is what Copy copies.
 	godot::Ref<GubbinsPrompt> get_prompt() const { return prompt_; }
@@ -78,7 +74,7 @@ public:
 
 private:
 	void ensure_built();
-	/// Takes the host's theme, or leaves it to its parent's.
+	/// Takes the host's theme.
 	void apply_theme();
 	/// Follows the host's colours and theme while the dialog is open.
 	void on_host_changed();
@@ -103,7 +99,6 @@ private:
 	godot::Ref<GubbinsPrompt> prompt_;
 	godot::Ref<GubbinsHost> host_;
 	UiThemeSlot theme_;
-	bool theme_inherited_ = false;
 	/// Set while it gives itself a theme, so the theme change that makes is not taken for the game's.
 	bool theming_self_ = false;
 	/// Set while a `retheme` waits for the end of the frame's theme change.

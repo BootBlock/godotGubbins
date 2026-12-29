@@ -22,7 +22,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
-#include "core/default_palette.h"
+#include "core/palettes.h"
 #include "core/gubbins_host.h"
 #include "core/host_tooltip.h"
 #include "core/ui_theme_slot.h"
@@ -273,12 +273,10 @@ private:
 	/// The metadata line of `finding`: its rule and area, when it was raised, resolved and verified, and its
 	/// "Bound by" verdict.
 	godot::String meta_text(const GubbinsFinding &finding) const;
-	/// Gives the suite's theme to the view (unless the game gave it one); answers whether its theme changed.
+	/// Gives the suite's theme to the view; answers whether its theme changed.
 	bool apply_theme();
 	/// Reads its theme's `panel` style box and places its content inside that box's content margins.
 	void place_content();
-	/// Lets a theme the game gave the view reach its preview, which takes the host's otherwise.
-	void share_theme();
 	/// Gives the view the host's theme again once a theme change has reached its children.
 	void retheme();
 	void show_detail();

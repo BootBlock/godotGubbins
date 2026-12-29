@@ -9,50 +9,30 @@
 
 namespace gubbins {
 
-/// The theme one of the suite's own roots (a view, a board, a dialog) wears: the host's `suite_theme`, set on that root
-/// alone, so the game's own UI is never restyled. A theme the game set on the root itself is the game's choice and is
-/// never replaced. Applied when the root reads its host (shown, or the host changed) or its theme changed, never in a
-/// frame. In the editor it gives no theme, so a scene saved there holds none of the suite's.
+/// Gives one of the suite's own roots (a view, a board, a dialog) the host's `suite_theme`, always, so that nothing of the
+/// game's look reaches it. The theme is on that root alone, so the game's own UI is never restyled. Applied when the root
+/// reads its host (shown, or the host changed) or its theme changed, never in a frame. In the editor it gives no theme,
+/// so a scene saved there holds none of the suite's.
 class UiThemeSlot {
 public:
-	/// Gives `root` (a `Control` or a `Window`) the theme `host` names now, unless the game set one of its own on it.
+	/// Gives `root` (a `Control` or a `Window`) the theme that `host` has now, and warns where the game had set another.
 	/// Answers whether the root's theme changed.
 	template <typename Root>
 	bool apply(Root &root, const GubbinsHost &host) {
-		if (godot::Engine::get_singleton()->is_editor_hint() || overridden(root, host)) {
+		if (godot::Engine::get_singleton()->is_editor_hint()) {
 			return false;
 		}
-		const godot::Ref<godot::Theme> current = root.get_theme();
-		applied_ = host.suite_theme();
-		if (applied_ == current) {
+		const godot::Ref<godot::Theme> worn = root.get_theme();
+		const godot::Ref<godot::Theme> own = host.suite_theme();
+		if (worn == own) {
 			return false;
 		}
-		root.set_theme(applied_);
+		if (worn.is_valid() && !worn->has_meta(GubbinsUiTheme::SHIPPED_META)) {
+			GubbinsUiTheme::warn_gone("The theme of a " + root.get_class());
+		}
+		root.set_theme(own);
 		return true;
 	}
-
-	/// Whether `root` wears a theme the game set on it: not the one this slot gave it, not the one `host` gives the
-	/// suite now, and no copy of a shipped theme a host painted.
-	template <typename Root>
-	bool overridden(const Root &root, const GubbinsHost &host) const {
-		const godot::Ref<godot::Theme> current = root.get_theme();
-		return current.is_valid() && current != applied_ && !current->has_meta(GubbinsUiTheme::SHIPPED_META) &&
-				current != host.suite_theme();
-	}
-
-	/// Takes back the theme this slot gave `root`, so `root` inherits its parent's. A theme the game set stays.
-	template <typename Root>
-	void withdraw(Root &root) {
-		const bool worn = applied_.is_valid() && root.get_theme() == applied_;
-		applied_.unref();
-		if (worn) {
-			root.set_theme(applied_);
-		}
-	}
-
-private:
-	/// The theme this slot last set, so it tells it from one the game set.
-	godot::Ref<godot::Theme> applied_;
 };
 
 } // namespace gubbins

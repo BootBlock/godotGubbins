@@ -5,7 +5,7 @@
 #include <godot_cpp/classes/theme.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
-#include "core/default_palette.h"
+#include "core/palettes.h"
 
 namespace gubbins {
 
@@ -14,7 +14,7 @@ class GubbinsHost;
 /// Paints a UI theme from the host's palette roles. A theme to paint (such as the shipped `ui_default.tres`) holds the
 /// shape of the suite's controls (its style boxes, fonts, sizes and constants) and, in its `gubbins_roles` metadata,
 /// which palette role each of its colours takes. `paint` copies it with every bound colour read from the host, so one
-/// theme suits every palette, a game's own roles and a host that overrides `_colour`.
+/// theme suits every palette.
 ///
 /// Each key of `gubbins_roles` names a colour of the theme as the theme's own properties name it: `Type/colors/name`
 /// for a colour item (`Button/colors/font_color`), or `Type/styles/name:property` for a colour of a style box
@@ -32,16 +32,15 @@ protected:
 	static void _bind_methods();
 
 public:
-	/// The theme the suite paints for a host that gives none.
-	static constexpr const char *DEFAULT_PATH = "res://addons/gubbins/themes/ui_default.tres";
+	/// The suite's theme.
+	static constexpr const char *PATH = "res://addons/gubbins/themes/ui_default.tres";
 	/// The metadata of a theme that binds its colours to palette roles.
 	static constexpr const char *ROLES_META = "gubbins_roles";
-	/// The metadata that marks the shipped theme a host painted, so a copy of it (saved in a scene, or taken by
-	/// `Node.duplicate`) is still known as the suite's and never taken for a theme the game chose.
+	/// The metadata that marks the theme a host painted, so a copy of it (saved in a scene, or taken by `Node.duplicate`)
+	/// is known as the suite's and gives no warning.
 	static constexpr const char *SHIPPED_META = "gubbins_shipped";
 
-	/// The type variations the suite's controls take, which the shipped theme styles. A theme without one leaves that
-	/// control to its base type (a `Label` or a `PanelContainer`), so a game's theme need not know them.
+	/// The type variations the suite's controls take, which its theme styles.
 	/// A figure: tabular digits, so a column of numbers lines up and a changing value does not jitter.
 	static constexpr const char *TYPE_NUMBER = "GubbinsNumber";
 	/// A line of metadata: units, moments, counts and sources, smaller and muted.
@@ -81,6 +80,9 @@ public:
 	static constexpr float LIGHT_LUMINANCE = 0.18f;
 	/// The contrast of `text` on `background` from which a palette is high contrast (white on black is 21:1).
 	static constexpr float HIGH_CONTRAST_RATIO = 19.0f;
+
+	/// Says once that `option`, by which a game gave the suite a look of the game's, does nothing now.
+	static void warn_gone(const godot::String &option);
 
 	/// The type variation of a status badge in `role`'s colour (`bad`, `warning`, `good`, `accent` or `text_muted`;
 	/// any other role takes the muted one).

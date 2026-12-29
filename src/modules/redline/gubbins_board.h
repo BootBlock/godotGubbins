@@ -17,7 +17,7 @@
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
 
-#include "core/default_palette.h"
+#include "core/palettes.h"
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
 #include "core/draw/graph_guides.h"
@@ -243,6 +243,12 @@ protected:
 	float scaled(float units) const { return units * ui_scale_; }
 	/// A font size of the theme at the board's scale.
 	std::int32_t scaled_size(std::int32_t size) const;
+	/// The suite's theme, which the board reads itself, so that no look of the game reaches it.
+	godot::Ref<godot::Theme> suite_theme() const;
+	/// The type of the board, its own or `GubbinsBoard`, for which the theme has the item `name`, or none.
+	godot::StringName type_with(godot::Theme::DataType data, const godot::StringName &name) const;
+	/// The theme's style box `name` of `type`, or null.
+	godot::Ref<godot::StyleBox> box_or_none(const godot::StringName &name, const godot::StringName &type) const;
 	/// The theme's font `name` for the board's type, or `fallback` where the theme has none.
 	godot::Ref<godot::Font> font_or(const godot::StringName &name, const godot::Ref<godot::Font> &fallback) const;
 	/// The theme's constant `name` for the board's type at its scale, or `fallback` (in units) where the theme has none.

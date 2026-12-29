@@ -92,8 +92,8 @@ void GubbinsPromptPreview::_notification(int p_what) {
 	}
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED:
-			// A theme the game set and then cleared gives way to the host's again, after the engine has finished
-			// handing the cleared theme down to the children (a theme set now would be undone for them).
+			// A theme that the game sets gives way to the suite's again, after the engine has finished handing it
+			// down to the children (a theme set now would be undone for them).
 			if (!theming_self_ && host_.is_valid() && is_visible() && !retheme_due_) {
 				retheme_due_ = true;
 				callable_mp(this, &GubbinsPromptPreview::retheme).call_deferred();
@@ -184,23 +184,9 @@ void GubbinsPromptPreview::ensure_built() {
 	apply_text_font();
 }
 
-void GubbinsPromptPreview::set_theme_inherited(bool inherited) {
-	if (inherited == theme_inherited_) {
-		return;
-	}
-	theme_inherited_ = inherited;
-	if (host_.is_valid()) {
-		apply_theme();
-	}
-}
-
 void GubbinsPromptPreview::apply_theme() {
 	theming_self_ = true;
-	if (theme_inherited_) {
-		theme_.withdraw(*this);
-	} else {
-		theme_.apply(*this, *host_.ptr());
-	}
+	theme_.apply(*this, *host_.ptr());
 	theming_self_ = false;
 }
 

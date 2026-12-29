@@ -11,32 +11,31 @@
 #include <godot_cpp/core/gdvirtual.gen.inc>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/variant.hpp>
 
-#include "core/default_palette.h"
 #include "core/gubbins_budget.h"
-#include "core/gubbins_palette.h"
+#include "core/palettes.h"
 
 namespace gubbins {
 
-/// The seam between the suite and the game it runs in: how the game colours, styles, translates and shows tooltips, its
+/// The seam between the suite and the game it runs in: how the game translates and shows tooltips, its
 /// budgets, its graphics tier, its memory pressure and its frame cap. A game keeps its own rules by overriding the
 /// virtual methods in a script that extends `GubbinsHost` and installing it with `GubbinsHost.install`; every method it
 /// does not override keeps the default described on the public method.
 ///
 /// The suite asks only through the public methods, at the rate of what it shows, never every frame, and reads again
-/// what it keeps of them when the host emits `changed` (a game calls `notify_changed` when its theme, budgets, tier or
-/// language change).
+/// what it keeps of them when the host emits `changed` (a game calls `notify_changed` when its budgets, tier or
+/// language change). How the suite looks is its own: a game chooses only one of its three palettes.
 class GubbinsHost : public godot::RefCounted {
 	GDCLASS(GubbinsHost, godot::RefCounted)
 
 protected:
 	static void _bind_methods();
 
-	GDVIRTUAL1RC(godot::Color, _colour, godot::StringName)
 	GDVIRTUAL2RC(bool, _show_tooltip, godot::String, godot::Rect2)
 	GDVIRTUAL0C(_hide_tooltip)
 	GDVIRTUAL1RC(godot::String, _translate, godot::StringName)
@@ -45,29 +44,25 @@ protected:
 	GDVIRTUAL0RC(godot::Dictionary, _memory_pressure)
 	GDVIRTUAL0RC(double, _frame_cap_ms)
 	GDVIRTUAL0RC(godot::String, _frame_cap_name)
-	GDVIRTUAL0RC(godot::Ref<godot::Theme>, _suite_theme)
 
 public:
 	/// The path of the shipped budgets the default host reads.
 	static constexpr const char *DEFAULT_BUDGETS_PATH = "res://addons/gubbins/budgets/default.tres";
 
-	/// The colour of `role` (such as `good`, `warning`, `bad`, `text`). Default: the host's `palette`, then the suite's
-	/// default palette.
+	/// The colour of `role` (such as `good`, `warning`, `bad`, `text`) in the palette that `colour_scheme` chooses.
 	godot::Color colour(const godot::StringName &role) const;
 
-	/// Native: the colour of each role of the suite's default palette (`colour` of each), by `PaletteRole`, as a view
+	/// The name of each role.
+	static godot::PackedStringArray get_colour_roles();
+
+	/// Native: the colour of each role (`colour` of each), by `PaletteRole`, as a view
 	/// reads them once a build or a host change.
 	std::array<godot::Color, ROLE_MAX> role_colours() const;
 
-	/// The theme the suite's own controls (its views, boards and dialogs) wear, or null to leave them to the game's own
-	/// theme (the themes of the nodes above them, then the project's). Default: the host's `ui_theme` when it has one;
-	/// else null when `use_project_theme` is on; else the shipped theme (`get_default_ui_theme`). A theme the game set
-	/// on one of the suite's controls itself is never replaced, and no control of the game's own is ever restyled.
+	/// The theme that every control of the suite wears: the one in `GubbinsUiTheme.PATH`, painted from this host's colours.
+	/// It is made at the first ask and kept until the host changes (`notify_changed`); null when it is not installed. No
+	/// theme, font or colour of the game reaches a control of the suite, and this one reaches no control of the game.
 	godot::Ref<godot::Theme> suite_theme() const;
-
-	/// The shipped theme (`GubbinsUiTheme.DEFAULT_PATH`) painted from this host's colours, made at the first ask and
-	/// kept until the host changes (`notify_changed`); null when the theme is not installed.
-	godot::Ref<godot::Theme> get_default_ui_theme() const;
 
 	/// Shows `text` as a tooltip beside `rect` (in the viewport's coordinates) and returns true, or returns false to let
 	/// the suite use Godot's own tooltip. Default: false.
@@ -120,18 +115,15 @@ public:
 	/// the host's `budgets`; BAND_NONE when the figure has no budget.
 	GubbinsBudget::Band band_of(const godot::StringName &figure, double value, bool higher_is_worse) const;
 
-	/// The theme's colours the default `_colour` reads, or null for the suite's default palette.
-	void set_palette(const godot::Ref<GubbinsPalette> &palette);
-	godot::Ref<GubbinsPalette> get_palette() const { return palette_; }
-
-	/// The theme the default `_suite_theme` gives, or null for the shipped one (or the game's, with `use_project_theme`).
-	void set_ui_theme(const godot::Ref<godot::Theme> &theme);
-	godot::Ref<godot::Theme> get_ui_theme() const { return ui_theme_; }
-
-	/// Whether the default `_suite_theme`, given no `ui_theme`, leaves the suite's controls to the game's own theme rather
-	/// than the shipped one. Default: off.
-	void set_use_project_theme(bool use);
-	bool get_use_project_theme() const { return use_project_theme_; }
+	/// The suite's palettes, by their place in `PALETTES`.
+	enum ColourScheme : std::int32_t {
+		SCHEME_DARK,
+		SCHEME_LIGHT,
+		SCHEME_HIGH_CONTRAST,
+	};
+	/// Which of the suite's palettes its views, boards and dialogs have. Default: SCHEME_DARK.
+	void set_colour_scheme(ColourScheme scheme);
+	ColourScheme get_colour_scheme() const { return colour_scheme_; }
 
 	/// How the suite's views move: MOTION_SYSTEM follows the system's reduce-animation setting (full motion where the
 	/// system does not say), MOTION_FULL always eases, MOTION_REDUCED drops movement and keeps only short fades.
@@ -168,20 +160,25 @@ private:
 	/// The budget that the host or its resource names, or NAN for none.
 	double own_budget(const godot::StringName &figure, const godot::StringName &tier) const;
 
+	/// The setter and the getter of the options that are gone. They only say so.
+	void set_palette(const godot::Variant &value);
+	void set_ui_theme(const godot::Variant &value);
+	void set_use_project_theme(const godot::Variant &value);
+	godot::Variant get_gone() const { return {}; }
+
 	static godot::Ref<GubbinsHost> installed_;
 
-	godot::Ref<GubbinsPalette> palette_;
 	// Mutable: the default budgets load at the first ask, from a const reader.
 	mutable godot::Ref<GubbinsBudget> budgets_;
 	mutable bool budgets_loaded_ = false;
-	godot::Ref<godot::Theme> ui_theme_;
-	bool use_project_theme_ = false;
+	ColourScheme colour_scheme_ = SCHEME_DARK;
 	Motion motion_ = MOTION_SYSTEM;
 	// Mutable: painted at the first ask, from a const reader, and dropped when the host changes.
-	mutable godot::Ref<godot::Theme> default_ui_theme_;
-	mutable bool default_ui_theme_painted_ = false;
+	mutable godot::Ref<godot::Theme> theme_;
+	mutable bool is_theme_painted_ = false;
 };
 
 } // namespace gubbins
 
+VARIANT_ENUM_CAST(gubbins::GubbinsHost::ColourScheme);
 VARIANT_ENUM_CAST(gubbins::GubbinsHost::Motion);
