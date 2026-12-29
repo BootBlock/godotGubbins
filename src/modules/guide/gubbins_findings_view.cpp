@@ -917,9 +917,11 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 	}
 	if (!same_finding || row.shown_cost != cost_key) {
 		// The figure and its unit apart, as the one formatter writes them ("5.00 ms"; "---" has no unit).
-		const godot::String text = cost == 0.0 ? host.translate("none") :
+		const godot::Ref<GubbinsRule> rule = finding->get_rule();
+		const bool no_time = rule.is_valid() && rule->costs_no_frame_time();
+		const godot::String text = no_time ? host.translate("none") :
 												 value_text(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
-		const int64_t space = cost == 0.0 ? -1 : text.rfind(" ");
+		const int64_t space = no_time ? -1 : text.rfind(" ");
 		row.cost->set_text(space < 0 ? text : text.substr(0, space));
 		row.unit->set_text(space < 0 ? godot::String() : text.substr(space + 1));
 		row.unit->set_visible(space >= 0);
@@ -1021,7 +1023,7 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 				{ { "count", value_text(static_cast<double>(evidence), logic::ValueUnit::COUNT, 0) } })));
 	}
 	const godot::String verdict = finding.get_verdict();
-	if (finding.get_cost_ms() == 0.0) {
+	if (rule.is_valid() && rule->costs_no_frame_time()) {
 		// What limits the frame says nothing of a finding that takes no time.
 		parts.push_back(whole(host.translate("costs no frame time")));
 	} else if (!verdict.is_empty()) {

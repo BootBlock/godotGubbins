@@ -75,6 +75,10 @@ func _check_no_frame_time(checks: Checks, tree: SceneTree) -> void:
 	var meta := (_row_part(view, 0, "Meta") as Label).text.replace(NBSP, " ")
 	checks.expect(meta.contains("costs no frame time") and not meta.contains("Bound by"),
 			"and says so in place of what limits the frame (%s)" % meta)
+	# A cost that is worked out is a time, also while it is 0.
+	diagnosis.rules = [_rule("TEST-TIME-001", "gpu > budget.gpu_ms", "gpu - 15", &"test.gpu")] as Array[GubbinsRule]
+	_evaluate(diagnosis, {"gpu": 15.0})
+	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "0.00", "a time of 0 is shown as a time")
 	view.free()
 	await tree.process_frame
 

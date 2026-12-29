@@ -43,7 +43,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 ## step: a history that only grows fires it and not the leak rule, and one that stops as a full cache does is silent.
 static func _check_growth(checks: Checks, tree: SceneTree) -> void:
 	var rules := _rules_of(PackedStringArray(["MEM-LEAK-001", "MEM-GROWTH-001"]))
-	for full_at: int in [Proofs.GROWTH_WINDOWS, 20]:
+	for full_at: int in [Proofs.GROWTH_WINDOWS, 40]:
 		var scene: Node = load(Proofs.GROWTH).instantiate()
 		tree.root.add_child(scene)
 		var fired := PackedStringArray()
@@ -56,7 +56,7 @@ static func _check_growth(checks: Checks, tree: SceneTree) -> void:
 				for entry in int(scene.PER_SECOND):
 					scene.remember()
 			diagnosis.evaluate(window * 1_000_000)
-		checks.expect_eq(fired, PackedStringArray(["MEM-GROWTH-001"] if full_at > 20 else []),
+		checks.expect_eq(fired, PackedStringArray(["MEM-GROWTH-001"] if full_at > 40 else []),
 				"what a history that grows for %d seconds fires" % full_at)
 		scene.free()
 

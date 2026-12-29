@@ -83,7 +83,7 @@ func _run() -> void:
 	if grew:
 		verdict = Verdict.GROWS
 	if holders.was_cut:
-		print("A list or an object with very much in it was not read to its end.")
+		print("Not all lists were read, because there are too many or they are too deep in others. A list that grows can be missing here.")
 	print("verdict: ", VERDICTS[verdict])
 	if verdict != Verdict.LEVEL:
 		print("This is what %s of the game showed. A cache that still fills looks like a leak until it is full. Watch longer to tell them apart." % _time(_seconds))

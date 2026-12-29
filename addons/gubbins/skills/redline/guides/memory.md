@@ -23,7 +23,7 @@ growth. The exit code is 0 for level, 1 for growth, 2 for not known and 3 when n
 - **lost nodes** are in no tree, and nobody freed them. Look in the named script for `remove_child` and for a node that `new` or
   `instantiate` made. Use `queue_free`.
 - **A list with two counts** had more and more elements in the second half. The place in brackets says where it is. Decide what removes an element.
-- **Only `memory` grows:** a list of an engine class, of C# or of a plugin can hold it. Take parts out of the scene until it is level.
+- **Only `memory` grows:** a text that gets longer can hold it, or a list of an engine class, of C# or of a plugin. Take parts out of the scene until it is level.
 - **Growth can be right,** such as in a level that gets more enemies.
 
 Nobody plays in this run, and it reads each variable of your scripts fifteen times, so your getters run. If the growth needs an action, let a script of the scene do that action again and again.

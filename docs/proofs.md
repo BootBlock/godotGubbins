@@ -141,7 +141,7 @@ other seven are written but **not yet run**: they need a window and a real GPU.
   `MEM-LEAK-001`, `CPU-LOG-001`, `CPU-LOG-002`) run headless (`project/tests/check_diagnose_scenes.gd`):
   each scene must fire its rule and no other of the five, and the clean scene none.
 - `MEM-GROWTH-001` runs there too, on the memory that the engine counts, with a second of the diagnosis for each
-  step: a list that only grows fires it, and one that stops does not.
+  step: a list that only grows fires it, and one that is full after 40 does not.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part
   of a release's measurement block (never on a shared runner):
 
@@ -149,8 +149,7 @@ other seven are written but **not yet run**: they need a window and a real GPU.
   godot --path project --script res://diagnose/run_proofs.gd [-- --only=<scene>]
   ```
 
-  It runs each scene, and the clean scene, for the proof horizon under a live diagnosis of the core
-  pack, with the host's budgets the proof budgets (`project/diagnose/proof_budgets.tres`: the
+  It runs each scene, and the clean scene, under a live diagnosis of the core pack, with the proof budgets (`project/diagnose/proof_budgets.tres`: the
   shipped budgets with the GPU's and each part's time budget halved or lower, and the frame budget
   kept at 16.67 ms, which "Bound by" judges against), prints the rules each scene fired, then checks on the
   shadows scene that each render pass figure reads its own pass (headless every pass reads 0). It

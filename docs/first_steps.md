@@ -25,7 +25,7 @@ second. The core pack covers:
 - global illumination and volumetrics on weak hardware;
 - physics jitter without physics interpolation;
 - physics cost;
-- leaks (orphan nodes, objects and resources that keep growing);
+- leaks (orphan nodes, objects and resources that keep growing), and lists that only grow;
 - a log that never stops: messages written many times a second in normal play;
 - log functions that run while their switch is off: a `_process` that only prints still costs its call.
 

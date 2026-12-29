@@ -30,7 +30,7 @@ func _run() -> void:
 			print(GubbinsPromptBuilder.new().build(GubbinsEvidence.gather(finding)).get_text())
 			continue
 		# What limits the frame says nothing of a finding that takes no time.
-		var has_cost := finding.get_cost_ms() != 0.0
+		var has_cost := not finding.get_rule().costs_no_frame_time()
 		print(finding.get_rule_id(), ", bound by: " + finding.get_verdict() if has_cost else "")
 		print("  cost: ", "not measured" if is_nan(finding.get_cost_ms()) else "%.2f ms a frame" % finding.get_cost_ms() if has_cost else "none in the time of a frame. It takes memory"
 				if finding.get_rule().area == &"memory" else "none in the time of a frame")

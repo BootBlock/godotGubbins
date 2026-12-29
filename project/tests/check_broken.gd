@@ -42,8 +42,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		if finding.get_rule_id() == RULE:
 			raised.append(finding))
 	diagnosis.acquire()
-	# For the proof horizon, past the last window at which any core rule can first be raised, so "nothing else" covers
-	# every rule: a span to watch, not a timing.
+	# For the proof horizon, past the last window at which any core rule but MEM-GROWTH-001 can first be raised, so "nothing
+	# else" covers those: a span to watch, not a timing.
 	checks.expect(await Proofs.watch(tree, diagnosis), "the broken scene runs for the whole horizon")
 	checks.expect_eq(fired, PackedStringArray([RULE]), "the broken scene raises its one fault and nothing else")
 

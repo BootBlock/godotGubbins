@@ -13,9 +13,18 @@ const BUSY_LISTS := 300
 var _log: Array[Dictionary] = []
 var _busy: Array[Array] = []
 var _cache := {}
+## Lists that hold each other: a reader without a limit never comes back.
+var _squad: Array[Dictionary] = []
 var _of_a_part := {"part": {"events": []}}
 var _passed := 0.0
 var _lost: Array[int] = []
+
+
+func _ready() -> void:
+	seed(1) # The same coming and going in each run.
+	if kind == Kind.HIDDEN_LIST:
+		for unit in 1000:
+			_squad.append({"squad": _squad})
 
 
 func _process(delta: float) -> void:

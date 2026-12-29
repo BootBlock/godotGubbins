@@ -1,7 +1,8 @@
 # Find the problems of a scene
 
 This runs a scene, lets the rules judge it, and prints what they found. Give it the scene and the seconds to watch. Most rules need a
-condition to hold for some seconds, so give 10 or more. For memory that grows, give 40:
+condition to hold for some seconds, so give 10 or more. For lost nodes and objects, give 40. For
+other memory that grows, give 100:
 
 ```console
 $ godot --headless --path . --script res://addons/gubbins/tools/find_problems.gd -- res://diagnose/nodes_processing.tscn 8
@@ -22,7 +23,8 @@ If the game must reach a state first, copy the script to the project, and wait f
   risk and not the cause of a low frame rate. `Waiting` means that most of the frame went outside the work of the game. With a short
   frame, as here, the game has time to spare. With a long one, look for something that holds the main thread.
 - **cost** is what the rule takes the problem to cost, in milliseconds a frame, and the costliest finding comes first. For some rules
-  it is an estimate: CPU-NODES-001 takes 0.001 ms for each node over the limit. 0 or NaN means that no time is known. The script prints the cost as it was at the end.
+  it is an estimate: CPU-NODES-001 takes 0.001 ms for each node over the limit. `none in the time of a frame` is a risk
+  or takes memory. `not measured` means that nobody can tell. The script prints the cost as it was at the end.
 - **evidence** has the figures that the rule read when the finding began, so they can differ from the cost.
   `budget.` is the limit. NaN means that it is not measured.
 - **No findings:** the scene is within its budgets, or the time was too short, or the fault is one that a run without a window

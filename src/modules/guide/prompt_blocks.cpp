@@ -88,7 +88,8 @@ godot::String BlockWriter::tr(const char *text, std::initializer_list<GubbinsHos
 /// The metric whose change a second `id` is, or nothing where it is no such expression over one metric.
 static godot::String metric_of_slope(const godot::String &id) {
 	static constexpr const char *OPENING = "slope(";
-	return id.begins_with(OPENING) ? id.trim_prefix(OPENING).get_slice(",", 0).strip_edges() : godot::String();
+	const bool is_whole = id.begins_with(OPENING) && id.find(")") == id.length() - 1;
+	return is_whole ? id.trim_prefix(OPENING).get_slice(",", 0).strip_edges() : godot::String();
 }
 
 godot::String BlockWriter::value(const godot::String &id, double number) const {
@@ -186,7 +187,7 @@ void add_finding_blocks(
 	const double cost = finding.get_cost_ms();
 	if (std::isnan(cost)) {
 		writer.add("cost", writer.tr("not measured"));
-	} else if (cost <= 0.0) {
+	} else if (rule.is_valid() && rule->costs_no_frame_time()) {
 		writer.add("cost", writer.tr("none in frame time"));
 	} else {
 		writer.add("cost",

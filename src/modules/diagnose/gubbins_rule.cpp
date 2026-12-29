@@ -40,6 +40,7 @@ void GubbinsRule::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_severity"), &GubbinsRule::get_severity);
 	ClassDB::bind_method(D_METHOD("set_cost", "cost"), &GubbinsRule::set_cost);
 	ClassDB::bind_method(D_METHOD("get_cost"), &GubbinsRule::get_cost);
+	ClassDB::bind_method(D_METHOD("costs_no_frame_time"), &GubbinsRule::costs_no_frame_time);
 	ClassDB::bind_method(D_METHOD("set_evidence", "evidence"), &GubbinsRule::set_evidence);
 	ClassDB::bind_method(D_METHOD("get_evidence"), &GubbinsRule::get_evidence);
 	ClassDB::bind_method(D_METHOD("set_guidance_id", "id"), &GubbinsRule::set_guidance_id);

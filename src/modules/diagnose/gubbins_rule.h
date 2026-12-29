@@ -53,6 +53,9 @@ public:
 	Severity get_severity() const { return severity_; }
 	void set_cost(const godot::String &cost) { cost_ = cost; }
 	godot::String get_cost() const { return cost_; }
+	/// Whether a finding never takes time of the frame, as a leak does not: its cost is written as 0. A cost that is
+	/// worked out can be 0 for a moment.
+	bool costs_no_frame_time() const { return cost_.strip_edges() == "0"; }
 	void set_evidence(const godot::PackedStringArray &evidence) { evidence_ = evidence; }
 	godot::PackedStringArray get_evidence() const { return evidence_; }
 	void set_guidance_id(const godot::StringName &id) { guidance_id_ = id; }

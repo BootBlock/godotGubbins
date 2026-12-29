@@ -1,5 +1,5 @@
 ## The windowed proof of the core rule pack: runs each proof scene (proofs.gd) for the proof horizon (proofs.gd,
-## HORIZON_WINDOWS, past the last window at which any core rule can first be raised) with a live diagnosis of the core
+## HORIZON_WINDOWS, past the last window at which any core rule but MEM-GROWTH-001 can first be raised, or the `windows` of a scene) with a live diagnosis of the core
 ## pack, then the clean scene for as long, and prints which rules each one fired; then, on the shadows scene, checks
 ## that each render info figure reads its own pass of the main view (headless every pass reads 0, so only a run that
 ## draws can tell the passes apart). Exit code 0 when every scene fired its rules and nothing else, the clean scene
