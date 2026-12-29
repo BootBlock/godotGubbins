@@ -1,0 +1,131 @@
+#include "modules/remote/input_target.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+
+#include <godot_cpp/classes/base_button.hpp>
+#include <godot_cpp/classes/button.hpp>
+#include <godot_cpp/classes/control.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/sub_viewport.hpp>
+#include <godot_cpp/classes/sub_viewport_container.hpp>
+#include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+
+#include "core/running_tree.h"
+#include "core/text.h"
+#include "modules/remote/node_access.h"
+#include "modules/remote/value_text.h"
+
+namespace gubbins::remote {
+
+std::string point_text(const godot::Vector2 &point) {
+	return std::to_string(static_cast<std::int64_t>(point.x)) + ", " + std::to_string(static_cast<std::int64_t>(point.y));
+}
+
+std::string control_text(const godot::Control &control) {
+	std::string text = utf8_of(control.get_class());
+	if (const auto *button = godot::Object::cast_to<godot::Button>(&control); button != nullptr && !button->get_text().is_empty()) {
+		text += " " + value_text(button->get_text());
+	}
+	text += ", " + path_text(control);
+	const auto *button = godot::Object::cast_to<godot::BaseButton>(&control);
+	if (button != nullptr && button->is_disabled()) {
+		text += ". It is disabled";
+	}
+	if (!control.can_process()) {
+		text += ". It does not run now, because of a pause or its process mode, so it does not react";
+	}
+	return text;
+}
+
+godot::Window *main_window() {
+	const godot::SceneTree *tree = running_tree();
+	return tree == nullptr ? nullptr : tree->get_root();
+}
+
+godot::Control *control_with_focus(godot::Window &root) {
+	godot::Window *window = &root;
+	for (bool has_inner = true; has_inner;) {
+		has_inner = false;
+		const godot::TypedArray<godot::Window> inside = window->get_embedded_subwindows();
+		for (std::int64_t index = 0; index < inside.size() && !has_inner; ++index) {
+			if (auto *one = godot::Object::cast_to<godot::Window>(inside[index]); one != nullptr && one->is_visible() && one->has_focus()) {
+				window = one;
+				has_inner = true;
+			}
+		}
+	}
+	if (godot::Control *control = window->gui_get_focus_owner()) {
+		return control;
+	}
+	// The window does not know the focus inside a SubViewport.
+	const godot::TypedArray<godot::Node> views = window->find_children("*", "SubViewport", true, false);
+	for (std::int64_t index = 0; index < views.size(); ++index) {
+		const auto *view = godot::Object::cast_to<godot::SubViewport>(views[index]);
+		if (view != nullptr && godot::Object::cast_to<godot::SubViewportContainer>(view->get_parent()) != nullptr && view->gui_get_focus_owner() != nullptr) {
+			return view->gui_get_focus_owner();
+		}
+	}
+	return nullptr;
+}
+
+std::string UnderMouse::text() const {
+	return control != nullptr ? control_text(*control) : window != nullptr ? "the window " + value_text(window->get_title()) + ", " + path_text(*window) : std::string();
+}
+
+UnderMouse under_mouse(const godot::Window &root, godot::Vector2 point) {
+	UnderMouse under;
+	const godot::Window *window = &root;
+	for (bool has_inner = true; has_inner;) {
+		has_inner = false;
+		const godot::TypedArray<godot::Window> inside = window->get_embedded_subwindows();
+		// The last one is in front.
+		for (std::int64_t index = inside.size() - 1; index >= 0 && !has_inner; --index) {
+			const auto *one = godot::Object::cast_to<godot::Window>(inside[index]);
+			if (one != nullptr && one->is_visible() && !one->get_flag(godot::Window::FLAG_MOUSE_PASSTHROUGH) &&
+					godot::Rect2(one->get_position_with_decorations(), one->get_size_with_decorations()).has_point(point)) {
+				point = one->get_final_transform().affine_inverse().xform(point - godot::Vector2(one->get_position()));
+				window = under.window = one;
+				has_inner = true;
+			}
+		}
+	}
+	under.control = window->gui_get_hovered_control();
+	while (const auto *container = godot::Object::cast_to<godot::SubViewportContainer>(under.control)) {
+		const godot::Control *inner = nullptr;
+		for (std::int32_t index = 0; index < container->get_child_count() && inner == nullptr; ++index) {
+			const auto *view = godot::Object::cast_to<godot::SubViewport>(container->get_child(index));
+			inner = view == nullptr ? nullptr : view->gui_get_hovered_control();
+		}
+		if (inner == nullptr) {
+			break;
+		}
+		under.control = inner;
+	}
+	return under;
+}
+
+std::optional<godot::Vector2> middle_of(const godot::Control &control, const godot::Window &root, std::string &problem) {
+	if (!control.is_visible_in_tree()) {
+		problem = "it is not visible";
+		return std::nullopt;
+	}
+	const godot::Viewport *view = control.get_viewport();
+	for (const godot::Viewport *outer = view; outer != &root;) {
+		if (const auto *window = godot::Object::cast_to<godot::Window>(outer)) {
+			if (!window->is_embedded()) {
+				problem = "it is in a window of its own. Only the main window gets input";
+				return std::nullopt;
+			}
+		} else if (godot::Object::cast_to<godot::SubViewportContainer>(outer->get_parent()) == nullptr) {
+			problem = "it is in a SubViewport without a SubViewportContainer, which gets no mouse";
+			return std::nullopt;
+		}
+		outer = outer->get_parent()->get_viewport();
+	}
+	return (view->get_screen_transform() * control.get_global_transform_with_canvas()).xform(control.get_size() / 2.0F);
+}
+
+} // namespace gubbins::remote

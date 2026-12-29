@@ -767,6 +767,12 @@ gubbins_module(
         src/modules/remote/headless_view.h
         src/modules/remote/input_call.cpp
         src/modules/remote/input_call.h
+        src/modules/remote/input_command.cpp
+        src/modules/remote/input_command.h
+        src/modules/remote/input_sender.cpp
+        src/modules/remote/input_sender.h
+        src/modules/remote/input_target.cpp
+        src/modules/remote/input_target.h
         src/modules/remote/inspect_calls.cpp
         src/modules/remote/inspect_calls.h
         src/modules/remote/node_access.cpp
