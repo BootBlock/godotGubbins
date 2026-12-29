@@ -40,6 +40,26 @@ TEST_CASE("a part missing from a turn reads 0, never the frame before's") {
 	CHECK(frame.work_ms == 0.0);
 }
 
+// Without this, each script of a headless game seems to take no time.
+TEST_CASE("the turn's end ends the process part of a turn that draws nothing") {
+	FrameSplit split;
+	split.mark(Mark::TURN_END, 100); // before the first process mark: no part to end
+	split.mark(Mark::PROCESS, 1'000);
+	split.mark(Mark::TURN_END, 3'500);
+	split.mark(Mark::PHYSICS, 6'000);
+	REQUIRE(split.mark(Mark::PROCESS, 7'000));
+	CHECK(split.last().process_ms == doctest::Approx(2.5));
+	CHECK(split.last().draw_ms == 0.0);
+	CHECK(split.last().work_ms == doctest::Approx(3.5)); // the wait between the turns is no work
+	// A drawn turn ends its process part at the draw, and its end changes nothing.
+	split.mark(Mark::PRE_DRAW, 8'000);
+	split.mark(Mark::POST_DRAW, 9'000);
+	split.mark(Mark::TURN_END, 9'500);
+	REQUIRE(split.mark(Mark::PROCESS, 10'000));
+	CHECK(split.last().process_ms == doctest::Approx(1.0));
+	CHECK(split.last().draw_ms == doctest::Approx(1.0));
+}
+
 TEST_CASE("a reset forgets the frame in flight") {
 	FrameSplit split;
 	split.mark(Mark::PROCESS, 0);

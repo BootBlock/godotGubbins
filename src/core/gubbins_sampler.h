@@ -16,6 +16,7 @@
 #include "core/logic/part_figures.h"
 #include "core/logic/rolling_stats.h"
 #include "core/logic/sampled_frames.h"
+#include "core/main_loop_hooks.h"
 
 namespace gubbins {
 
@@ -66,6 +67,7 @@ public:
 		MARK_PROCESS,
 		MARK_PRE_DRAW,
 		MARK_POST_DRAW,
+		MARK_TURN_END, ///< The end of the turn, drawn or not. It ends the process part where nothing was drawn.
 	};
 
 	/// The samples each part's history keeps for a graph, and the frames each rolling window spans.
@@ -139,11 +141,23 @@ private:
 
 	const logic::PartFigures &figures(Part part) const { return frames_.figures(static_cast<logic::SampledPart>(part)); }
 
+	/// Hears of the end of each turn. A member, and no second base class: with two bases, the engine cannot tell that two
+	/// callables of one method are the same, so a signal could not be disconnected.
+	class TurnEnd : public TurnListener {
+	public:
+		explicit TurnEnd(GubbinsSampler &sampler) : sampler_(sampler) {}
+		void turn_ended() override;
+
+	private:
+		GubbinsSampler &sampler_;
+	};
+
 	struct AttachedRun {
 		Part part;
 		godot::Ref<GubbinsRunStats> run;
 	};
 
+	TurnEnd turn_end_{ *this };
 	logic::SampledFrames frames_;
 	std::vector<AttachedRun> runs_;
 	logic::ListenerList<FrameListener> listeners_;

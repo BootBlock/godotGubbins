@@ -524,6 +524,8 @@ gubbins_module(
         src/core/gpu_pass_track.h
         src/core/host_tooltip.h
         src/core/load_resource.h
+        src/core/main_loop_hooks.cpp
+        src/core/main_loop_hooks.h
         src/core/log_listener.cpp
         src/core/log_listener.h
         src/core/module_definition.h

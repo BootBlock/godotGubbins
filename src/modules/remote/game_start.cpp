@@ -1,9 +1,6 @@
 #include "modules/remote/game_start.h"
 
-#include <gdextension_interface.h>
-
-#include <godot_cpp/godot.hpp>
-
+#include "core/main_loop_hooks.h"
 #include "modules/remote/headless_view.h"
 #include "modules/remote/random_seed.h"
 #include "modules/remote/time_control.h"
@@ -17,10 +14,8 @@ void GameStart::prepare(const Wishes &wishes) {
 	if (wishes.seed.has_value()) {
 		GubbinsRandomSeed::set(*wishes.seed);
 	}
-	// The library loads before the engine shows its display server to extensions, and before there is a tree. godot-cpp
-	// registers this only for a library that begins at the core level.
-	static const GDExtensionMainLoopCallbacks callbacks{ &GameStart::on_startup, nullptr, nullptr };
-	godot::gdextension_interface::register_main_loop_callbacks(godot::gdextension_interface::library, &callbacks);
+	// The library loads before the engine shows its display server to extensions, and before there is a tree.
+	MainLoopHooks::set_startup(&GameStart::on_startup);
 }
 
 void GameStart::close() {

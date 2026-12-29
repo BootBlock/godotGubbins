@@ -56,6 +56,7 @@ void GubbinsSampler::_bind_methods() {
 	BIND_ENUM_CONSTANT(MARK_PROCESS);
 	BIND_ENUM_CONSTANT(MARK_PRE_DRAW);
 	BIND_ENUM_CONSTANT(MARK_POST_DRAW);
+	BIND_ENUM_CONSTANT(MARK_TURN_END);
 	BIND_CONSTANT(HISTORY_FRAMES);
 	BIND_CONSTANT(WINDOW_FRAMES);
 }
@@ -86,6 +87,7 @@ void GubbinsSampler::start() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->connect(SIGNAL_PRE_DRAW, callable_mp(this, &GubbinsSampler::on_pre_draw));
 	server->connect(SIGNAL_POST_DRAW, callable_mp(this, &GubbinsSampler::on_post_draw));
+	MainLoopHooks::add_turn_listener(&turn_end_);
 	tree_id_ = godot::ObjectID(tree->get_instance_id());
 	running_ = true;
 }
@@ -101,6 +103,7 @@ void GubbinsSampler::stop() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->disconnect(SIGNAL_PRE_DRAW, callable_mp(this, &GubbinsSampler::on_pre_draw));
 	server->disconnect(SIGNAL_POST_DRAW, callable_mp(this, &GubbinsSampler::on_post_draw));
+	MainLoopHooks::remove_turn_listener(&turn_end_);
 	tree_id_ = godot::ObjectID();
 	running_ = false;
 	frames_.reset_split();
@@ -122,8 +125,12 @@ void GubbinsSampler::on_post_draw() {
 	mark(MARK_POST_DRAW, now_usec());
 }
 
+void GubbinsSampler::TurnEnd::turn_ended() {
+	sampler_.mark(MARK_TURN_END, now_usec());
+}
+
 void GubbinsSampler::mark(Mark kind, int64_t usec) {
-	ERR_FAIL_INDEX(static_cast<int>(kind), 4);
+	ERR_FAIL_INDEX(static_cast<int>(kind), static_cast<int>(MARK_TURN_END) + 1);
 	if (!frames_.mark(static_cast<logic::FrameSplit::Mark>(kind), usec)) {
 		return;
 	}

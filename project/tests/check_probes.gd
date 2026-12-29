@@ -4,10 +4,13 @@ extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
 const FRAMES_TO_TIME := 8
+## How long each planted `_process` takes at least, in milliseconds.
+const BUSY_MS := 3.0
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_sampler(checks, tree)
+	await _check_process_part(checks, tree)
 	_check_marks(checks)
 	_check_render_time(checks, tree)
 	checks.expect(GubbinsProbes.get_shared() == GubbinsProbes.get_shared(), "the game has one shared set of probes")
@@ -43,6 +46,26 @@ func _check_sampler(checks: Checks, tree: SceneTree) -> void:
 	await Checks.frames(tree, 3)
 	checks.expect_eq(run.count(), timed, "a released sampler times nothing more")
 	checks.expect(not probes.is_any_on(), "no probe is left on")
+
+
+## A script's time is in the process part, also here, where a headless engine draws nothing.
+func _check_process_part(checks: Checks, tree: SceneTree) -> void:
+	var script := GDScript.new()
+	script.source_code = "extends Node\nfunc _process(_delta: float) -> void:\n\tOS.delay_usec(%d)\n" % int(BUSY_MS * 1000.0)
+	script.reload()
+	var busy := Node.new()
+	busy.set_script(script)
+	tree.root.add_child(busy)
+	var probes := GubbinsProbes.new()
+	var sampler := probes.acquire_sampler()
+	await Checks.frames(tree, FRAMES_TO_TIME)
+	var process := sampler.get_mean(GubbinsSampler.PART_PROCESS)
+	var work := sampler.get_mean(GubbinsSampler.PART_WORK)
+	var frame := sampler.get_mean(GubbinsSampler.PART_FRAME)
+	checks.expect(process >= BUSY_MS, "the process part has a script's time (%.2f of %.2f ms)" % [process, BUSY_MS])
+	checks.expect(work >= process and work <= frame, "the work has the process part and is within the frame (%.2f, %.2f ms)" % [work, frame])
+	probes.release_sampler()
+	busy.free()
 
 
 func _check_marks(checks: Checks) -> void:

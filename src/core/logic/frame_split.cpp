@@ -47,6 +47,11 @@ bool FrameSplit::mark(Mark kind, std::int64_t usec) {
 				post_draw_at_ = usec;
 			}
 			return false;
+		case Mark::TURN_END:
+			if (process_at_ >= 0 && pre_draw_at_ < 0) {
+				process_ms_ = ms_between(process_at_, usec);
+			}
+			return false;
 	}
 	return false;
 }
