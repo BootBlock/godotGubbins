@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import functools
 import json
 import queue
 import re
@@ -49,6 +50,7 @@ SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
 COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
+INPUT_WORLD_SCENE = "res://tests/remote/input_world.tscn"
 SILENT_SCENE = "res://tests/remote/silent_game.tscn"
 # Longer than the engine's count of its frames takes, also where one frame takes 1.4 s.
 SILENT_S = 4
@@ -777,9 +779,9 @@ def check_silent(checks: Checks, client: Client, options: argparse.Namespace) ->
     client.stop()
 
 
-def start_input_game(client: Client, *arguments: str, headless: bool = True) -> tuple[str, str]:
+def start_input_game(client: Client, *arguments: str, headless: bool = True, scene: str = INPUT_SCENE) -> tuple[str, str]:
     """Starts and pauses the game that counts its inputs. Gives its id and the answer of the start."""
-    good, text = client.call("session", action="start", scene=INPUT_SCENE, headless=headless, args=list(arguments))
+    good, text = client.call("session", action="start", scene=scene, headless=headless, args=list(arguments))
     if not good:
         raise SystemExit("The game for the inputs did not start:\n" + text)
     client.call("session", action="pause")
@@ -801,21 +803,23 @@ def wait_for_walk(client: Client, before: int) -> None:
         time.sleep(0.02)
 
 
+def expect_input(checks: Checks, client: Client, what: str, wanted: dict[str, object], *entries: dict[str, object], said: tuple[str, ...] = (), good: bool = True) -> str:
+    """Sends `entries`, and expects by how much the game's numbers change, or their new value where it is a text."""
+    numbers = {name: value for name, value in wanted.items() if isinstance(value, int)}
+    before = counts(client, *wanted)
+    went, text = client.call("input", do=list(entries))
+    after = counts(client, *wanted, "is_anything_down")
+    change = {name: int(after[name]) - int(before[name]) if name in numbers else after[name] for name in wanted}
+    checks.expect(went == good and change == wanted and all(part in text for part in said), what, (change, text))
+    checks.expect(not good or ("paused by an agent" in text and after["is_anything_down"] == "false"), what + ", then all is up and the game is paused", (after, text))
+    return text
+
+
 def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game, started = start_input_game(client)
     checks.expect("\n  No window. View: 1152 x 648 pixels, the project's size." in started, "a game without a window has the view of the project", started)
 
-    def sent(what: str, wanted: dict[str, object], *entries: dict[str, object], said: tuple[str, ...] = (), good: bool = True) -> str:
-        """Sends `entries`, and expects by how much the game's numbers change, or their new value where it is a text."""
-        numbers = {name: value for name, value in wanted.items() if isinstance(value, int)}
-        before = counts(client, *wanted)
-        went, text = client.call("input", do=list(entries))
-        after = counts(client, *wanted, "is_anything_down")
-        change = {name: int(after[name]) - int(before[name]) if name in numbers else after[name] for name in wanted}
-        checks.expect(went == good and change == wanted and all(part in text for part in said), what, (change, text))
-        checks.expect(not good or ("paused by an agent" in text and after["is_anything_down"] == "false"), what + ", then all is up and the game is paused", (after, text))
-        return text
-
+    sent = functools.partial(expect_input, checks, client)
     sent("a text needs a field", {}, {"text": "Ada"}, said=("text of 3 characters: NOT SENT, no control has the focus.",))
     walk = {"press": "move_forward", "steps": 30}
     text = sent("an action is down for its steps", {"walked": 30, "walks": 1}, walk, said=("1 of 1 input sent, in ", "press move_forward: sent, down for 30 steps."))
@@ -854,7 +858,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a covered control is not clicked, and nothing follows", {"covered": 0, "jumps": 0}, {"click": "Covered"}, {"press": "jump"},
          said=("0 of 2 inputs sent", "click Covered: NOT SENT, at 190, 40 the mouse reaches Panel, /root/InputGame/Cover.", "press jump: NOT SENT."))
     sent("a disabled button is told", {}, {"click": "Off"}, said=("on Button \"Off\", /root/InputGame/Off. It is disabled.",))
-    for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("World", "it is a Node2D and no Control"), ("Nobody", "No node is at Nobody.")):
+    for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("Nobody", "No node is at Nobody.")):
         sent(f"{path} is not clicked", {}, {"click": path}, said=(f"click {path}: NOT SENT, ", reason))
     for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`")):
         good, text = client.call("input", do=[{"press": "jump"}, entry])
@@ -946,6 +950,44 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     way = [float(one["looked"].strip("()").split(",")[0]) for one in (before, after)]
     checks.expect(abs(way[1] - way[0] - 30) < 0.01, "in a slow game, the mouse moves no further than asked", way)
     client.stop()
+
+
+def check_input_world(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    """Clicks on nodes of a game's world. The game tells which of its bodies the engine picked for the last press."""
+    start_input_game(client, scene=INPUT_WORLD_SCENE)
+    sent = functools.partial(expect_input, checks, client)
+
+    def hits(what: str, path: str, picked: str, *said: str) -> None:
+        sent(what, {"picked": f'"{picked}"'}, {"click": path}, said=said)
+
+    def misses(what: str, path: str, reason: str) -> None:
+        sent(what, {"presses": 0}, {"click": path}, said=(f"click {path}: NOT SENT, {reason}",))
+
+    hits("a click reaches a body in 3D", "Door/Body", "Door", ", on StaticBody3D, /root/InputGame/Door/Body.")
+    hits("a click on a node reaches the body in it", "Door", "Door", ", on StaticBody3D, /root/InputGame/Door/Body.")
+    hits("a click on a mesh reaches the body around it", "Door/Body/Mesh", "Door", ", on StaticBody3D, /root/InputGame/Door/Body.")
+    hits("a click finds a ring whose middle is in the air", "Ring", "Ring", ", on StaticBody3D, /root/InputGame/Ring.")
+    hits("a click finds the part of a body that is not behind another", "Half", "Half", ", on StaticBody3D, /root/InputGame/Half.")
+    hits("a click finds the part of a body that no control covers", "Edge", "Edge", ", on Area2D, /root/InputGame/Edge.")
+    hits("a body that the mouse does not pick is passed, and told", "Shop", "Shop", ". A ray for bodies alone meets StaticBody3D, /root/InputGame/Glass.")
+    hits("a body behind an area is clicked for a ray, and the area is told", "Chest", "Zone", "Chest. But `_input_event` goes to Area3D, /root/InputGame/Zone, which is in front.")
+    hits("a mesh without a body is clicked where it is drawn", "Bare", "", ", on MeshInstance3D, /root/InputGame/Bare. It has no collision shape there. A ray meets nothing.")
+    hits("a body with no layer is clicked, and told", "Lost", "", ". No ray finds its collision shape. Look at its collision_layer. A ray meets nothing.")
+    hits("a control that passes the mouse on stops no click", "Seen", "Seen", ", on Area2D, /root/InputGame/Seen.")
+    hits("all that is at one point in 2D is told", "Coin", "Coin", ", on Area2D, /root/InputGame/Coin. At the same point: StaticBody2D, /root/InputGame/Crate.")
+    hits("a body in 2D that is not pickable is told", "Crate", "Coin", ", on StaticBody2D, /root/InputGame/Crate. Its input_pickable is off, so its `_input_event` gets nothing.")
+    hits("a click reaches a body of a canvas layer", "Layer/Gem", "Gem", ", on Area2D, /root/InputGame/Layer/Gem.")
+    hits("a drawing in 2D without a body is clicked in its middle", "Flat", "", "at 930, 330, on Polygon2D, /root/InputGame/Flat. It has no collision shape there.")
+    hits("a picture in 2D without a body is clicked in its middle", "Picture", "", "at 1040, 340, on Sprite2D, /root/InputGame/Picture. It has no collision shape there.")
+    hits("a click reaches a body in a SubViewport", "Screen/View/Inside", "Inside", ", on StaticBody3D, /root/InputGame/Screen/View/Inside.")
+    misses("a body behind another is not clicked", "Hid", "StaticBody3D, /root/InputGame/Wall is in front of it.")
+    misses("a body behind the camera is not clicked", "Back", "it is behind the camera.")
+    misses("a body beyond the camera's sight is not clicked", "Far", "it is farther away than the camera sees.")
+    misses("a body beside the view is not clicked", "Side", "it is outside the view of the camera, at ")
+    misses("a hidden node is not clicked", "Gone", "it is not visible.")
+    misses("a node without a place is not clicked", "Timer", "it is Timer, /root/InputGame/Timer, which has no place in the view.")
+    misses("a body under a control is not clicked", "Under", "at 700, 560 the mouse reaches Panel, /root/InputGame/Cover.")
+    client.call("session", action="stop")
 
 
 def check_input_of_two(checks: Checks, options: argparse.Namespace) -> None:
@@ -1164,7 +1206,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
 OWN_CLIENTS = {"alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop", "window-input-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "window-input", "launcher", "killed")

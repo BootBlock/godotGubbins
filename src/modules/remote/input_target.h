@@ -7,6 +7,8 @@
 
 namespace godot {
 class Control;
+class Node;
+class Viewport;
 class Window;
 } // namespace godot
 
@@ -17,8 +19,8 @@ godot::Window *main_window();
 /// The whole pixels of a point, for the answer.
 std::string point_text(const godot::Vector2 &point);
 
-/// A control for the answer, with what it cannot do now.
-std::string control_text(const godot::Control &control);
+/// A node for the answer, with what it cannot do now.
+std::string node_text(const godot::Node &node);
 
 /// The control of the window, or of a window that it draws inside, that gets the keys.
 godot::Control *control_with_focus(godot::Window &root);
@@ -33,6 +35,12 @@ struct UnderMouse {
 
 /// What is under `point` of the view, after the mouse moved there. A window or a SubViewport knows its own controls, and the one that holds it does not.
 UnderMouse under_mouse(const godot::Window &root, godot::Vector2 point);
+
+/// The control that stops a click on `control`: itself or one that holds it, as each one may pass the click on. Null where it goes on to the game's world.
+const godot::Control *stops_mouse(const godot::Control *control);
+
+/// Whether the mouse of `root` reaches what is in `view`, or the reason in `problem` why not.
+bool gets_mouse(const godot::Viewport &view, const godot::Window &root, std::string &problem);
 
 /// Where the middle of `control` is in the main window, or the reason in `problem` why a click cannot find it.
 std::optional<godot::Vector2> middle_of(const godot::Control &control, const godot::Window &root, std::string &problem);

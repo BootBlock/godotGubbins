@@ -767,6 +767,10 @@ gubbins_module(
         src/modules/remote/headless_view.h
         src/modules/remote/input_call.cpp
         src/modules/remote/input_call.h
+        src/modules/remote/control_map.cpp
+        src/modules/remote/control_map.h
+        src/modules/remote/input_click.cpp
+        src/modules/remote/input_click.h
         src/modules/remote/input_command.cpp
         src/modules/remote/input_command.h
         src/modules/remote/input_sender.cpp
@@ -798,6 +802,8 @@ gubbins_module(
         src/modules/remote/waits_call.h
         src/modules/remote/watch_calls.cpp
         src/modules/remote/watch_calls.h
+        src/modules/remote/world_target.cpp
+        src/modules/remote/world_target.h
         src/modules/remote/value_text.cpp
         src/modules/remote/value_text.h
 )

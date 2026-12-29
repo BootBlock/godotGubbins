@@ -21,6 +21,7 @@
 
 #include "core/text.h"
 #include "modules/remote/headless_view.h"
+#include "modules/remote/input_click.h"
 #include "modules/remote/input_command.h"
 #include "modules/remote/input_sender.h"
 #include "modules/remote/input_target.h"
@@ -187,7 +188,7 @@ private:
 				}
 				return true;
 			case InputCommand::Kind::CLICK:
-				return click(command, note);
+				return click(sender_, command, note);
 			case InputCommand::Kind::TEXT:
 				return type(command, note);
 			case InputCommand::Kind::MOVE:
@@ -207,63 +208,6 @@ private:
 		}
 	}
 
-	bool click(const InputCommand &command, std::string &note) {
-		godot::Window *root = main_window();
-		if (root == nullptr) {
-			note = "the game has no scene tree";
-			return false;
-		}
-		const godot::Rect2 view = root->get_visible_rect();
-		const godot::Transform2D to_window = root->get_screen_transform();
-		godot::ObjectID wanted;
-		godot::Vector2 point;
-		if (command.point.has_value()) {
-			point = to_window.xform(*command.point);
-		} else {
-			Answer refusal;
-			const godot::Node *node = node_at(command.what, refusal);
-			const auto *control = godot::Object::cast_to<godot::Control>(node);
-			if (control == nullptr) {
-				// The caller ends the sentence.
-				note = node == nullptr ? refusal.text.substr(0, refusal.text.size() - 1) : "it is a " + utf8_of(node->get_class()) + " and no Control. Give a point [x, y] of the view";
-				return false;
-			}
-			const std::optional<godot::Vector2> middle = middle_of(*control, *root, note);
-			if (!middle.has_value()) {
-				return false;
-			}
-			point = *middle;
-			wanted = godot::ObjectID(control->get_instance_id());
-		}
-		const godot::Vector2 in_view = to_window.affine_inverse().xform(point);
-		if (!view.has_point(in_view)) {
-			note = "the point " + point_text(in_view) + " is outside the view of " + std::to_string(static_cast<std::int64_t>(view.size.x)) + " x " + std::to_string(static_cast<std::int64_t>(view.size.y));
-			return false;
-		}
-		sender_.move(point, point - sender_.pointer());
-		// A script of the game may have run, and freed the node or taken it out of the tree.
-		const auto *target = godot::Object::cast_to<godot::Control>(godot::ObjectDB::get_instance(wanted));
-		target = target != nullptr && target->is_inside_tree() ? target : nullptr;
-		const std::string under = under_mouse(*root, in_view).text();
-		if (!command.point.has_value()) {
-			godot::Control *hovered = target == nullptr ? nullptr : target->get_viewport()->gui_get_hovered_control();
-			if (target != nullptr && !sender_.is_control_known()) {
-				note = "another window of the game is open, and nobody knows which control is under this mouse. Close that window first";
-				return false;
-			}
-			if (hovered == nullptr || (hovered != target && !target->is_ancestor_of(hovered))) {
-				note = target == nullptr ? "it left the game as the mouse came"
-						: under.empty() ? "the mouse does not reach it at " + point_text(in_view)
-										: "at " + point_text(in_view) + " the mouse reaches " + under;
-				return false;
-			}
-		}
-		note = !sender_.is_control_known() ? "at " + point_text(in_view) + ". Another window of the game is open, so nobody knows which control is there"
-				: "at " + point_text(in_view) + ", on " + (under.empty() ? std::string("no control, so the click goes on to the game's world") : under);
-		sender_.mouse_button(command.button, true);
-		return true;
-	}
-
 	bool type(const InputCommand &command, std::string &note) {
 		godot::Window *root = main_window();
 		const godot::Control *control = root == nullptr ? nullptr : control_with_focus(*root);
@@ -274,14 +218,14 @@ private:
 		const auto *line = godot::Object::cast_to<godot::LineEdit>(control);
 		const auto *text = godot::Object::cast_to<godot::TextEdit>(control);
 		if ((line != nullptr && !line->is_editable()) || (text != nullptr && !text->is_editable())) {
-			note = control_text(*control) + " has the focus and takes no text";
+			note = node_text(*control) + " has the focus and takes no text";
 			return false;
 		}
 		if (line != nullptr && !line->is_editing()) {
-			note = control_text(*control) + " has the focus and is not being edited. Click on it first";
+			note = node_text(*control) + " has the focus and is not being edited. Click on it first";
 			return false;
 		}
-		note = "into " + control_text(*control);
+		note = "into " + node_text(*control);
 		const godot::String all = string_of(command.what);
 		for (std::int64_t index = 0; index < all.length(); ++index) {
 			sender_.type(all[index]);
