@@ -73,6 +73,16 @@ TEST_CASE("a change is told by its side, paired or not") {
 	}
 }
 
+TEST_CASE("a change that is certain but tiny is not told") {
+	const std::vector<Change> changes{ { runs(STEADY), runs(moved(0.004)) }, { runs(STEADY), runs(moved(0.006)) },
+		{ runs(STEADY), runs(moved(-0.004)) } };
+	const std::vector<ChangeJudgement> judged = judge_changes(changes, true);
+	CHECK(judged[0].verdict == ChangeVerdict::NO_CHANGE);
+	CHECK(*judged[0].p <= SIGNIFICANCE);
+	CHECK(judged[1].verdict == ChangeVerdict::HIGHER);
+	CHECK(judged[2].verdict == ChangeVerdict::NO_CHANGE);
+}
+
 TEST_CASE("pairs show a change that the drift between the rounds hides from two sets") {
 	std::vector<double> before;
 	std::vector<double> after;

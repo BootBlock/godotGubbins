@@ -65,9 +65,11 @@ func _print_times(recorded: Dictionary, capture: GubbinsCapture) -> void:
 		var times := ran.map(func(frame: Dictionary) -> float: return frame["scopes"][scope]["ms"])
 		if times.is_empty():
 			continue
-		print("scope %s: mean %.2f ms, worst %.2f ms, %.1f calls a frame, in %d of %d frames, mean of those %.2f ms" % [scope,
-				_sum(times) / frames.size(), times.max(), capture.get_scope_calls(scope) / float(frames.size()), ran.size(), frames.size(),
-				_sum(times) / ran.size()])
+		var text := "scope %s: ran in %d of %d frames: mean %.2f ms, worst %.2f ms, %d calls." % [scope, ran.size(), frames.size(),
+				_sum(times) / ran.size(), times.max(), capture.get_scope_calls(scope)]
+		if ran.size() < frames.size():
+			text += " Over all frames %.2f ms." % (_sum(times) / frames.size())
+		print(text)
 	_print_longest(frames)
 
 

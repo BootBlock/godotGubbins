@@ -22,7 +22,7 @@ If the game must reach a state first, copy the script to the project, and wait f
   risk and not the cause of a low frame rate. `Waiting` means that most of the frame went outside the work of the game. With a short
   frame, as here, the game has time to spare. With a long one, look for something that holds the main thread.
 - **cost** is what the rule takes the problem to cost, in milliseconds a frame, and the costliest finding comes first. For some rules
-  it is an estimate: CPU-NODES-001 takes 0.001 ms for each node over the limit. 0 or NaN means that no time is known. It is of now.
+  it is an estimate: CPU-NODES-001 takes 0.001 ms for each node over the limit. 0 or NaN means that no time is known. The script prints the cost as it was at the end.
 - **evidence** has the figures that the rule read when the finding began, so they can differ from the cost.
   `budget.` is the limit. NaN means that it is not measured.
 - **No findings:** the scene is within its budgets, or the time was too short, or the fault is one that a run without a window

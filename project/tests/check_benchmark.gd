@@ -103,6 +103,25 @@ func _check_problems(checks: Checks) -> void:
 	faulty.frames = 0
 	faulty.limits = [_limit("frame", 1.0, ["c"]), _limit("", 1.0, [])] as Array[GubbinsBenchmarkLimit]
 	checks.expect_eq(faulty.get_problems().size(), 4, "each fault is told (%s)" % [faulty.get_problems()])
+	_check_statistic(checks)
+
+
+## Godot makes 0 of a word in a number's place, which is the mean, so a limit on the worst frame passed by its mean.
+func _check_statistic(checks: Checks) -> void:
+	const PATH := "user://gubbins/checks/statistic.tres"
+	DirAccess.make_dir_recursive_absolute(PATH.get_base_dir())
+	for written: String in ['"worst"', "4", '"worse"', "7", "2.5"]:
+		FileAccess.open(PATH, FileAccess.WRITE).store_string('[gd_resource type="GubbinsBenchmarkLimit" format=3]\n\n[resource]\nfigure = "work"\nstatistic = %s\nmaximum = 1.0\n' % written)
+		var limit := ResourceLoader.load(PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as GubbinsBenchmarkLimit
+		var benchmark := _benchmark()
+		benchmark.limits = [limit] as Array[GubbinsBenchmarkLimit]
+		var problems := benchmark.get_problems()
+		if written in ['"worst"', "4"]:
+			checks.expect(limit.statistic == GubbinsBenchmarkLimit.STATISTIC_WORST and problems.is_empty(), "the statistic %s is the worst (%s)" % [written, problems])
+		else:
+			checks.expect(problems.size() == 1 and problems[0].contains("one of mean, median, p95, p99, worst, low_1, low_01, or 0 to 6"),
+					"the statistic %s is refused (%s)" % [written, problems])
+	DirAccess.remove_absolute(PATH)
 
 
 ## A run in this process: a scope in every other frame, and a value of the host's a frame.
@@ -214,6 +233,8 @@ func _check_limits(checks: Checks, measured: Dictionary) -> void:
 	checks.expect_eq(passing.get_limits().size(), 3, "a limit with no conditions holds for each")
 	checks.expect_eq(passing.get_verdict(), "pass", "limits well above the runs pass")
 	checks.expect_eq(passing.get_exit_code(), 0, "with exit code 0")
+	var free := _report(measured, [], 0.0, 0.5)
+	checks.expect(free.get_exit_code() == 0 and free.to_markdown().contains("**: no limits set\n"), "without limits the text claims no pass (%s)" % free.to_markdown())
 	var failing := _report(measured, [_limit("scope.x", 2.2, []), _limit("gpu_pass.x", 1.0, [])], 0.0, 0.5)
 	checks.expect_eq(failing.get_exit_code(), 1, "one failure beats a missing result")
 	var unknown := _report(measured, [_limit("scope.x", 3.0, []), _limit("gpu_pass.x", 1.0, ["a"]),
@@ -392,6 +413,7 @@ func _check_against(checks: Checks, measured: Dictionary, baseline: GubbinsBench
 	var same := GubbinsBenchmarkComparison.with_baseline(baseline, _report(measured, [], 0.0, 0.5))
 	checks.expect_eq(same.get_comparisons()[0]["mismatches"], [], "the same settings are no mismatch")
 	checks.expect_eq(_change(same, 0, "scope.x")["verdict"], "no_change", "the same runs are no change")
+	checks.expect(same.to_markdown().contains("| `scope.x` median |"), "a scope is in the table also without a change (%s)" % same.to_markdown())
 	checks.expect_eq(_change(same, 0, "no_such_figure")["reason"], "unknown_figure", "an unknown figure has no result")
 	var faster := GubbinsBenchmarkComparison.with_baseline(baseline, _report(measured, [], -1.0, 0.5))
 	var change := _change(faster, 0, "scope.x")

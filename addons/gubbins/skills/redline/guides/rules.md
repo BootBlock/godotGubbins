@@ -37,18 +37,23 @@
    rules/packs=PackedStringArray("res://my_rules")
    ```
 
-   The warning is in the output, with the evidence. It comes once, and again after the problem went away and came back. A release build
-   does not warn.
-5. Show that it works: lower the limit until it warns, and then set it back. Or add work to the scope.
+   The warning is in the output, with the limit and the evidence. It comes once, and again after the problem went away and came back.
+   A release build does not warn.
+5. Show that it works, in both directions. Record the scene to see what the code takes now. Set the limit below that: the warning comes.
+   Set it above that: the output has no line of the rule. Then write the real limit.
+
+Is the code over the real limit from the start? Then the rule is right, and it warns in each run. Make the code faster, or ask the
+user for the limit. Do not raise it yourself.
 
 ### Which figure?
 
-Each is over the last 1,200 frames, which is 20 s at 60 frames a second:
+Each is a time in milliseconds over the last 1,200 frames, which is 20 s at 60 frames a second. The rules are judged once a second, so
+they miss no frame:
 
 | Figure | Use it for |
 |---|---|
-| `scope.enemies.think.active` | The usual time in the frames that run the code. Correct for `_physics_process` too, which does not run in each frame |
-| `scope.enemies.think.worst` | The longest frame, so that one slow frame warns: `scope.enemies.think.worst > 2ms`. Another program on the computer can cause one too |
+| `scope.enemies.think.active` | "It usually takes more than": the mean of the frames that run the code. Correct for `_physics_process` too, which does not run in each frame |
+| `scope.enemies.think.worst` | "It ever takes more than": the longest frame, so that one slow frame warns: `scope.enemies.think.worst > 2ms`. Another program on the computer can cause one too |
 | `scope.enemies.think` | The mean over all frames, also those that did not run it. A rare or physics scope reads low |
 
 A trigger compares figures with `<`, `<=`, `>`, `>=`, `==` and `!=`, joins them with `and`, `or` and `not`, and may end with the time

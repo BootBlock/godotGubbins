@@ -483,9 +483,10 @@ godot::String GubbinsBenchmarkReport::to_json() const {
 godot::String GubbinsBenchmarkReport::to_markdown() const {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
 	const godot::Dictionary fields = benchmark_fields();
-	godot::String text = "**" + benchmark_form::table_text(fields.get("id", godot::String())) + "**: " +
-			host->translate(get_verdict()) + "\n\n";
 	const godot::Array limits = get_limits();
+	const godot::String verdict = get_verdict();
+	godot::String text = "**" + benchmark_form::table_text(fields.get("id", godot::String())) + "**: " +
+			host->translate(limits.is_empty() && verdict == "pass" ? godot::String("no limits set") : verdict) + "\n\n";
 	if (limits.is_empty()) {
 		text += "| " + host->translate("Condition") + " | " + host->translate("Runs") + " | " +
 				host->translate("Figure") + " | " + host->translate("Median") + " | " + host->translate("99th percentile") +

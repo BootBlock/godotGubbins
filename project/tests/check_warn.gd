@@ -20,7 +20,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	rule.id = "TEST-WARN-001"
 	rule.title = &"The check ran"
 	rule.trigger = "scope.check.warn.worst > 0ms and scope.check.warn.active > 0ms"
-	rule.evidence = PackedStringArray(["scope.check.warn.calls"])
+	rule.evidence = PackedStringArray(["scope.check.warn.worst", "scope.check.warn.calls"])
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	checks.expect_eq(ResourceSaver.save(rule, FOLDER + "/warn.tres"), OK, "the rule is saved")
 	var before: Variant = ProjectSettings.get_setting(PACKS)
@@ -46,8 +46,10 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		await tree.process_frame
 	host.budgets = budgets
 	checks.expect(_has_core_finding(warn), "a core rule has a finding")
-	checks.expect(texts.size() == 1 and texts[0].begins_with("TEST-WARN-001: The check ran. scope.check.warn.calls = "),
-			"a rule of the game warns, with its evidence, and no core rule does (%s)" % [texts])
+	var expected := RegEx.create_from_string("^TEST-WARN-001: The check ran\\. Limit: scope\\.check\\.warn\\.worst > 0ms and scope\\.check\\.warn\\.active > 0ms\\."
+			+ " scope\\.check\\.warn\\.worst = \\d+\\.\\d\\d ms\\. scope\\.check\\.warn\\.calls = \\d+\\.\\d\\d calls a frame, over all frames\\.$")
+	checks.expect(texts.size() == 1 and expected.search(texts[0]) != null,
+			"a rule of the game warns, with its limit and its evidence with units, and no core rule does (%s)" % [texts])
 	warn.free()
 	checks.expect(not GubbinsScope.is_recording(), "a node that is gone holds nothing")
 	ProjectSettings.set_setting(PACKS, before)

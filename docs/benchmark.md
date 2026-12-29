@@ -62,7 +62,8 @@ the `engine_arguments` of its runs, such as `--rendering-method` and `mobile`. U
 compare levels, or to switch off one system at a time.
 
 A **limit** has a `figure`, a `statistic` of the run's frames (the mean, the median, which is the default,
-the 95th or 99th percentile, the worst, or the 1 % or 0.1 % low), a `maximum` in the figure's own unit, and
+the 95th or 99th percentile, the worst, or the 1 % or 0.1 % low: write the number, or `"mean"`, `"median"`, `"p95"`, `"p99"`,
+`"worst"`, `"low_1"` or `"low_01"`), a `maximum` in the figure's own unit, and
 the `conditions` it holds for (all of them when empty).
 
 | Figure | What it is |
@@ -189,8 +190,9 @@ the report as JSON. This table shows the form, not a measurement:
 | `scope.crowd` median | 2.040 ms | 1.220 ms | -0.820 ms (-40.2 %) | Faster |
 
 The frame is compared by its mean, median, 95th and 99th percentiles, and 1 % and 0.1 % lows (the mean
-of its slowest frames). Each other figure is compared by its median. The table leaves out the other
-figures that did not change, and counts them.
+of its slowest frames). Each other figure is compared by its median. The table always shows the
+time of your scopes. It leaves out the other figures with no change to tell, and counts them. A change of less than 0.1 % is
+never told as faster or slower, and `--gate` lets it pass: the table says "No change that matters" where it is certain.
 
 - **Against a baseline** the runs are two separate sets. The change is the Hodges-Lehmann shift, tested
   by the exact rank-sum test. A drift of the machine between the two sessions is not in the interval.

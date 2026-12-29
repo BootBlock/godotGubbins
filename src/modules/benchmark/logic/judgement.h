@@ -59,7 +59,7 @@ struct Change {
 enum class ChangeVerdict : std::uint8_t {
 	LOWER,
 	HIGHER,
-	NO_CHANGE, ///< No significant change.
+	NO_CHANGE, ///< No significant change, or one of less than `LEAST_PERCENT`.
 	NO_RESULT,
 };
 
@@ -76,6 +76,10 @@ struct ChangeJudgement {
 	/// The p value corrected for the count of the changes judged together.
 	std::optional<double> p;
 };
+
+/// The smallest change that is told, in percent of the value before. A steady figure such as the memory shows a smaller
+/// one as significant, and nobody gains by it.
+inline constexpr double LEAST_PERCENT = 0.1;
 
 /// Judges `changes` together, each corrected for their count (Holm), so that twenty figures of one unchanged game do
 /// not show one false change. `paired` where the n-th runs of both sides ran in one round, as two conditions of one

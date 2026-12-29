@@ -61,8 +61,11 @@ public:
 
 	void set_figure(const godot::String &figure) { figure_ = figure; }
 	godot::String get_figure() const { return figure_; }
-	void set_statistic(Statistic statistic) { statistic_ = statistic; }
+	/// Takes a number of `Statistic`, or its word as a report writes it (`worst`), which a benchmark written by hand has.
+	void set_statistic(const godot::Variant &statistic);
 	Statistic get_statistic() const { return statistic_; }
+	/// What `set_statistic` was given and did not know, or empty. A limit that has one makes its benchmark faulty.
+	const godot::String &unknown_statistic() const { return unknown_statistic_; }
 	void set_maximum(double maximum) { maximum_ = maximum; }
 	double get_maximum() const { return maximum_; }
 	void set_conditions(const godot::PackedStringArray &conditions) { conditions_ = conditions; }
@@ -71,6 +74,7 @@ public:
 private:
 	godot::String figure_;
 	Statistic statistic_ = STATISTIC_MEDIAN;
+	godot::String unknown_statistic_;
 	double maximum_ = 0.0;
 	godot::PackedStringArray conditions_;
 };

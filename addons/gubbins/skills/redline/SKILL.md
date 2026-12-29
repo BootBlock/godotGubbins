@@ -25,6 +25,7 @@ Is there a folder `addons/gubbins` in the project? If not, the addon is not inst
 |---|---|
 | What limits the frame rate? Which problems does this scene have? What do I do about a finding? | [findings](guides/findings.md) |
 | How long does my code take? Why does it stutter now and then? | [record](guides/record.md) |
+| Which frames are long while somebody plays? | [hitch](guides/hitch.md) |
 | Is it faster now? Does it stay under a limit in CI? | [prove](guides/prove.md) |
 | Which pass is slow on the GPU? | [gpu](guides/gpu.md) |
 | How does the user see the figures in the game? | [show](guides/show.md) |

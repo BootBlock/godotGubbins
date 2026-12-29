@@ -1,6 +1,7 @@
 #include "modules/benchmark/logic/judgement.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 namespace gubbins::benchmark {
@@ -120,7 +121,10 @@ std::vector<ChangeJudgement> judge_changes(std::span<const Change> changes, bool
 		ChangeJudgement &judgement = judgements[test.change];
 		const double estimate = judgement.interval->estimate;
 		judgement.p = corrected[index];
-		if (corrected[index] <= SIGNIFICANCE && estimate != 0.0) {
+		const bool matters = !judgement.percent.has_value() || std::abs(*judgement.percent) >= LEAST_PERCENT;
+		if (!matters || estimate == 0.0) {
+			judgement.verdict = ChangeVerdict::NO_CHANGE;
+		} else if (corrected[index] <= SIGNIFICANCE) {
 			judgement.verdict = estimate < 0.0 ? ChangeVerdict::LOWER : ChangeVerdict::HIGHER;
 		} else if (test.p <= SIGNIFICANCE && test.least * static_cast<double>(tests.size()) > SIGNIFICANCE) {
 			// It stands out by itself, but so few runs could not show a change among so many figures.

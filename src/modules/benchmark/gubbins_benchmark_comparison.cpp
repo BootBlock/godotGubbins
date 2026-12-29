@@ -365,7 +365,9 @@ godot::String GubbinsBenchmarkComparison::to_markdown(bool all) const {
 			const godot::Dictionary change = changes[place];
 			const godot::String unit = change["unit"];
 			const godot::String verdict = change["verdict"];
-			if (verdict == "no_change" && !all && change["figure"] != comparison["main_figure"]) {
+			// The time of a scope is what the game's author asked about, so it is never folded away.
+			const bool is_scope_time = godot::String(change["figure"]).begins_with("scope.") && unit == "ms";
+			if (verdict == "no_change" && !all && !is_scope_time && change["figure"] != comparison["main_figure"]) {
 				++unchanged;
 				continue;
 			}
@@ -388,7 +390,9 @@ godot::String GubbinsBenchmarkComparison::to_markdown(bool all) const {
 					said = host->translate(is_higher ? "Higher (better)" : "Lower (better)");
 				}
 			} else if (verdict == "no_change") {
-				said = host->translate("No significant change");
+				const bool is_certain = static_cast<double>(change["p"]) <= benchmark::SIGNIFICANCE;
+				const bool moved_at_all = static_cast<double>(change["estimate"]) != 0.0;
+				said = host->translate(is_certain && moved_at_all ? "No change that matters" : "No significant change");
 			} else {
 				said = host->translate("No result") + ": " + godot::String(change["reason_text"]);
 			}
@@ -402,7 +406,7 @@ godot::String GubbinsBenchmarkComparison::to_markdown(bool all) const {
 					" |\n|---|---:|---:|---:|---|\n" + rows;
 		}
 		if (unchanged > 0) {
-			text += "\n" + host->translate_filled("Other figures with no significant change: {count}", { { "count", unchanged } }) +
+			text += "\n" + host->translate_filled("Other figures with no change to tell: {count}", { { "count", unchanged } }) +
 					"\n";
 		}
 		godot::String messages;

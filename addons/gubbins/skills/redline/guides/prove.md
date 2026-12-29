@@ -1,6 +1,7 @@
 # Prove that a change made the game faster
 
-A benchmark runs the same work several times, each time in a process of its own, and compares two versions of the project.
+This is about speed. A benchmark runs the same work several times, each time in a process of its own, and compares two versions of the
+project.
 
 1. Write a benchmark. In this one, `scene` is the slow scene. The parts `frame`, `work`, `physics`, `process` and `draw`, your cost
    scopes and the hitches are always measured. `figures` has what else you expect to change: `GubbinsFigures.get_ids()` gives every
@@ -27,7 +28,7 @@ A benchmark runs the same work several times, each time in a process of its own,
 2. Before the change, save a baseline:
 
    ```console
-   $ godot --headless --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/coins.tres --runs=6 --save-baseline=before
+   $ godot --headless --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/coins.tres --save-baseline=before
    [...]
    **coins**: pass
 
@@ -42,7 +43,7 @@ A benchmark runs the same work several times, each time in a process of its own,
 4. Run it again in the same way, and compare:
 
    ```console
-   $ godot --headless --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/coins.tres --runs=6 --baseline=before
+   $ godot --headless --path . --script res://addons/gubbins/benchmark/run.gd -- --benchmark=res://benchmarks/coins.tres --baseline=before
    [...]
    **coins**: pass
 
@@ -79,6 +80,11 @@ Here nothing was changed between the two, so nothing is faster. Give the user th
   not run. With `--gate`, a figure that became worse fails too. A build server can read this.
 - The default is 9 runs. Fewer than 6 give no verdict, and with 6 a table of many figures can say `Too few runs`.
 - A baseline is a file in `res://benchmarks/baselines`. It is good only for the same machine and settings.
+
+## Show that the game still does the same
+
+A benchmark does not see a wrong result. Print what the player sees each time it changes, such as a score or a position, in both
+versions, with the same seed and with `--fixed-fps`. Compare the two texts line by line: each line that differs is a change of behaviour.
 
 ## Get a fair result
 

@@ -3,6 +3,7 @@
 #include <godot_cpp/classes/resource_uid.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
+#include "core/text.h"
 #include "modules/gpu_passes/gubbins_gpu_pass_run.h"
 
 namespace gubbins {
@@ -45,6 +46,19 @@ void GubbinsBenchmarkCondition::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "options"), "set_options", "get_options");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "engine_arguments"), "set_engine_arguments",
 			"get_engine_arguments");
+}
+
+void GubbinsBenchmarkLimit::set_statistic(const godot::Variant &statistic) {
+	const bool is_word = statistic.get_type() == godot::Variant::STRING || statistic.get_type() == godot::Variant::STRING_NAME;
+	for (std::size_t index = 0; index < benchmark::RUN_STATISTIC_NAMES.size(); ++index) {
+		if (is_word ? godot::String(statistic) == string_of(benchmark::RUN_STATISTIC_NAMES[index]) :
+					  statistic == godot::Variant(static_cast<int64_t>(index))) {
+			statistic_ = static_cast<Statistic>(index);
+			unknown_statistic_ = godot::String();
+			return;
+		}
+	}
+	unknown_statistic_ = statistic.stringify();
 }
 
 void GubbinsBenchmarkLimit::_bind_methods() {
@@ -191,6 +205,14 @@ godot::PackedStringArray GubbinsBenchmark::get_problems() const {
 		if (limit.is_null() || limit->get_figure().is_empty()) {
 			problems.push_back(godot::vformat("Limit %d names no figure.", index));
 			continue;
+		}
+		if (!limit->unknown_statistic().is_empty()) {
+			godot::PackedStringArray words;
+			for (const std::string_view word : benchmark::RUN_STATISTIC_NAMES) {
+				words.push_back(string_of(word));
+			}
+			problems.push_back(godot::vformat("The limit of %s has an unknown statistic, %s. It is one of %s, or 0 to %d.",
+					limit->get_figure(), limit->unknown_statistic(), godot::String(", ").join(words), words.size() - 1));
 		}
 		for (const godot::String &id : limit->get_conditions()) {
 			if (!ids.has(id)) {

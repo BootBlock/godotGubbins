@@ -13,6 +13,8 @@ const KNOWN_ARGUMENTS := ["benchmark", "runs", "conditions", "windowed-runs", "s
 		"save-baseline", "baseline", "allow", "base", "figures", "gate"]
 const DEFAULT_RUNS := 9
 const MAX_RUNS := 30
+## The frames that the hitch recorder must see before it judges one.
+const HITCH_WARM_UP := 120
 const SECONDS_BETWEEN_LOOKS := 0.1
 
 var _tree: SceneTree
@@ -69,6 +71,8 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 		OS.low_processor_usage_mode = true
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 
+	if _benchmark.warm_up < HITCH_WARM_UP:
+		print("benchmark: no hitches are counted, because warm_up is %d frames. They need %d" % [_benchmark.warm_up, HITCH_WARM_UP])
 	var report := GubbinsBenchmarkReport.make(_benchmark, conditions)
 	report.commit = arguments.get("commit", "")
 	if not await _run_rounds(report, path, conditions, runs, arguments):

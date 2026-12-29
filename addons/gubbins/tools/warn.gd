@@ -31,9 +31,26 @@ func _exit_tree() -> void:
 func _warn(finding: GubbinsFinding) -> void:
 	if finding.get_rule().resource_path.begins_with(CORE_RULES):
 		return
-	var text := "%s: %s." % [finding.get_rule_id(), finding.get_rule().title]
+	var text := "%s: %s. Limit: %s." % [finding.get_rule_id(), finding.get_rule().title, finding.get_rule().trigger]
 	var evidence := finding.get_evidence()
 	for figure: String in evidence:
-		text += " %s = %.2f." % [figure, evidence[figure]]
+		text += " %s = %s." % [figure, _with_unit(figure, evidence[figure])]
 	push_warning(text)
 	warned.emit(text)
+
+
+func _with_unit(figure: String, value: float) -> String:
+	if is_nan(value):
+		return "not measured"
+	if figure.begins_with("scope.") and figure.ends_with(".calls"):
+		return "%.2f calls a frame, over all frames" % value
+	match GubbinsFigures.describe(figure).get("unit", GubbinsRowSpec.UNIT_NONE):
+		GubbinsRowSpec.UNIT_MILLISECONDS:
+			return "%.2f ms" % value
+		GubbinsRowSpec.UNIT_BYTES:
+			return String.humanize_size(int(value))
+		GubbinsRowSpec.UNIT_PERCENT:
+			return "%.1f %%" % value
+		GubbinsRowSpec.UNIT_FRAMES_PER_SECOND:
+			return "%.1f frames a second" % value
+	return "%.2f" % value
