@@ -62,14 +62,17 @@ std::string text_field(const GameReply &reply, const char *name) {
 	return std::string(reply.fields().text(name).value_or(""));
 }
 
-/// The kinds of a request that found nothing, so that nobody takes them for all kinds.
+/// That nothing was found, with the kinds of the request where they are not all, so that nobody takes them for all.
 std::string none_found(const std::vector<std::string_view> &kinds, bool has_match) {
-	std::string text;
-	for (const std::string_view kind : kinds) {
-		text += (text.empty() ? "" : ", ") + std::string(kind);
+	const auto asks_for = [&kinds](std::string_view kind) { return std::find(kinds.begin(), kinds.end(), kind) != kinds.end(); };
+	std::string text = kinds.empty() ? "errors or warnings" : "";
+	for (const auto &[kind, name] : { std::pair("error", "errors"), std::pair("warning", "warnings"), std::pair("output", "lines of output") }) {
+		if (asks_for(kind)) {
+			text += (text.empty() ? "" : " or ") + std::string(name);
+		}
 	}
-	text = kinds.empty() || text == "error, warning" ? "No errors or warnings" : "No entries of the kind " + text;
-	return text + (has_match ? " with this `match`" : "");
+	const bool has_all = asks_for("error") && asks_for("warning") && asks_for("output");
+	return "No " + (has_all ? "entries" : text) + (has_match ? " with this `match`" : "");
 }
 
 std::string redacted_note(std::int64_t count) {

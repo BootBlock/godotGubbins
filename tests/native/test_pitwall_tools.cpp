@@ -280,7 +280,8 @@ TEST_CASE("logs gives every entry once, though the game sends them in parts") {
 	const std::string none = run(tools, "logs", R"({"match":"PROBLEM"})").text;
 	CHECK(none.ends_with("No errors or warnings with this `match`, the last number is #60."));
 	const std::string unmatched = run(tools, "logs", R"({"after":60,"kinds":["output"],"match":"never"})").text;
-	CHECK_MESSAGE(unmatched.ends_with("No entries of the kind output with this `match` after #60, the last number is #60."), unmatched);
+	CHECK_MESSAGE(unmatched.ends_with("No lines of output with this `match` after #60, the last number is #60."), unmatched);
+	CHECK(run(tools, "logs", R"({"after":60,"kinds":["output","warning","error"]})").text.ends_with(" No entries after #60, the last number is #60."));
 }
 
 TEST_CASE("logs waits for an entry that has the text, and no longer") {

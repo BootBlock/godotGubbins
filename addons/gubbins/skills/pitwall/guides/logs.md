@@ -70,7 +70,7 @@ Here the harbour should close when all boats are in, and it does not:
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
 harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 1 s ago by this server.
 > logs {"kinds": ["output"], "match": "The harbour closes", "wait_s": 10}
-harbour-4f2a: running, frame 1462. No entries of the kind output with this `match`, the last number is #5.
+harbour-4f2a: running, frame 1462. No lines of output with this `match`, the last number is #5.
 > session {"action": "status", "waits": true}
 1 running game with a Pitwall link in godotGubbins sample.
 harbour-4f2a: running, frame 1492. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. 145 frames in the last second. The last log line came 8 s ago. Started 10 s ago by this server.
