@@ -135,7 +135,8 @@ public:
 
 	Answer answer() override {
 		Answer answer;
-		answer.fields = { { "is_known", is_known_ }, { "waits", count_ }, { "signals", signals_ }, { "looked_at", looked_at_ }, { "frames", frames_ } };
+		answer.fields = { { "is_known", is_known_ }, { "waits", count_ }, { "signals", signals_ }, { "looked_at", looked_at_ }, { "frames", frames_ },
+			{ "process_frame", has_process_frame_ }, { "physics_frame", has_physics_frame_ } };
 		std::sort(first_.begin(), first_.end(), is_before);
 		for (const Line &line : first_) {
 			answer.long_text.add("\n    " + line.text);
@@ -192,6 +193,10 @@ private:
 			return waits.connections;
 		}
 		count_ += waits.count;
+		if (godot::Object::cast_to<godot::SceneTree>(emitter) != nullptr) {
+			has_process_frame_ = has_process_frame_ || connected.signal == process_frame_;
+			has_physics_frame_ = has_physics_frame_ || connected.signal == physics_frame_;
+		}
 		++signals_;
 		if (first_.size() == MOST_NAMED) {
 			const auto last = std::max_element(first_.begin(), first_.end(), is_before);
@@ -259,6 +264,11 @@ private:
 	}
 
 	const AwaitReader reader_;
+	const godot::StringName process_frame_{ "process_frame" };
+	const godot::StringName physics_frame_{ "physics_frame" };
+	/// Something waits for the next frame. The list of the first signals may not have it.
+	bool has_process_frame_ = false;
+	bool has_physics_frame_ = false;
 	bool has_begun_ = false;
 	bool is_known_ = false;
 	TreeWalk walk_;

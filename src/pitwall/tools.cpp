@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <map>
 #include <system_error>
 #include <utility>
 
 #include "core/machine_names.h"
 #include "modules/remote/logic/path_text.h"
+#include "modules/remote/logic/script_hash.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/guides.h"
 #include "pitwall/log_file.h"
@@ -44,6 +46,9 @@ constexpr std::int64_t DEFAULT_SIDE = 1'024;
 /// How long `watch` waits for the end of a record, in seconds. The answer of the game may come a little after that.
 constexpr std::int64_t DEFAULT_WATCH_S = 50;
 constexpr std::int64_t WATCH_MARGIN_MS = 5'000;
+/// The scripts, and the loops of each, that `status` names where something waits for the next frame.
+constexpr std::size_t MOST_LOOP_LINES = 20;
+constexpr std::size_t MOST_LOOPS_A_LINE = 8;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
 
@@ -138,8 +143,8 @@ std::string view_note(const GameReply &state) {
 			(fields.flag("has_project_size").value_or(false) ? "the project's size." : "set by the game.");
 }
 
-/// The lines for the open waits of a game. `reply` is nothing for a game whose main thread does not answer.
-std::string waits_text(const std::optional<GameReply> &reply) {
+/// The lines for the open waits of a game, with `loops`, the lines for the loops that can wait. `reply` is nothing for a game whose main thread does not answer.
+std::string waits_text(const std::optional<GameReply> &reply, const std::string &loops) {
 	const std::string begins = "\n  Open waits: ";
 	if (!reply.has_value()) {
 		return begins + "not known, because the main thread does not answer.";
@@ -161,13 +166,60 @@ std::string waits_text(const std::optional<GameReply> &reply) {
 		text += shown < signals ? ", the first " + std::to_string(shown) + " of " + std::to_string(signals) + " signals" : std::string();
 		text += ". Probably the oldest first, because the engine numbers its objects as it makes them:" + reply->block;
 		text += "\n  Which function waits: not known, because the engine does not tell it. Search the scripts for `await` and the name of the signal.";
-		if (reply->block.find("SceneTree: process_frame") != std::string::npos || reply->block.find("SceneTree: physics_frame") != std::string::npos) {
-			text += " A function that waits for one frame after another usually has its `await` in a loop.";
-		}
+		text += loops;
 	} else {
 		text += ".";
 	}
 	return text + "\n  Not seen: create_timer, add_user_signal, threads, C# and signals of other objects. The game may wait for one of those.";
+}
+
+/// The loops of the scripts that a game has loaded, one line for each script. Those with a `while` come first: such a loop can go
+/// on without an end.
+std::string loop_lines(const std::vector<WaitLoop> &loops, const std::map<std::string, remote::ScriptState> &state_of) {
+	struct Script {
+		const std::string *path = nullptr;
+		bool has_while = false;
+		std::vector<const WaitLoop *> loops;
+	};
+	std::vector<Script> scripts;
+	for (const WaitLoop &loop : loops) {
+		if (scripts.empty() || *scripts.back().path != loop.script) {
+			scripts.push_back({ &loop.script, false, {} });
+		}
+		scripts.back().has_while = scripts.back().has_while || loop.is_in_while;
+		scripts.back().loops.push_back(&loop);
+	}
+	constexpr const char *NOT_SEEN = "\n  This search may miss: scripts of an exported game, scripts inside a scene file or made while the game runs, C#, a signal in "
+									 "a variable, and a loop that is more than one call away.";
+	if (scripts.empty()) {
+		return std::string("none found in the loaded scripts.") + NOT_SEEN;
+	}
+	std::stable_partition(scripts.begin(), scripts.end(), [](const Script &script) { return script.has_while; });
+	std::string text = count_text(static_cast<std::int64_t>(loops.size()), "place", "places") + " in " + count_text(static_cast<std::int64_t>(scripts.size()), "loaded script", "loaded scripts");
+	text += scripts.size() > MOST_LOOP_LINES ? ", the first " + std::to_string(MOST_LOOP_LINES) + " scripts." : ".";
+	text += " Scripts with a `while` loop first. Nothing here shows that one of them waits now:";
+	bool has_name_only = false;
+	for (std::size_t index = 0; index < std::min(scripts.size(), MOST_LOOP_LINES); ++index) {
+		Script &script = scripts[index];
+		std::stable_partition(script.loops.begin(), script.loops.end(), [](const WaitLoop *loop) { return loop->is_in_while; });
+		text += "\n    " + *script.path + ": ";
+		for (std::size_t place = 0; place < std::min(script.loops.size(), MOST_LOOPS_A_LINE); ++place) {
+			const WaitLoop &loop = *script.loops[place];
+			text += (place == 0 ? "line " : ", ") + std::to_string(loop.line) + (loop.is_in_while ? " while" : " for");
+			text += loop.calls.empty() ? "" : " (" + loop.calls + (loop.is_name_only ? "?)" : ")");
+			has_name_only = has_name_only || loop.is_name_only;
+		}
+		if (script.loops.size() > MOST_LOOPS_A_LINE) {
+			text += " and " + std::to_string(script.loops.size() - MOST_LOOPS_A_LINE) + " more";
+		}
+		const remote::ScriptState state = state_of.at(*script.path);
+		text += state == remote::ScriptState::DIFFERS ? ". The file changed after the game loaded it, so the lines may differ"
+				: state == remote::ScriptState::NO_TEXT ? ". The game has no text of it, so the lines are those of the file in the project"
+														: "";
+	}
+	text += "\n  A name in brackets is the function that the loop calls and that waits.";
+	text += has_name_only ? " With a ?, the loop calls a function of this name, and it may be another one." : "";
+	return text + NOT_SEEN;
 }
 
 /// What the first line of an answer says of a record.
@@ -217,6 +269,7 @@ Tools::Tools(Options options) :
 		finder_(std::move(options.project), options.folder, options.read_only),
 		client_(client_name()),
 		started_(finder_, options.folder, client_, std::move(options.engine)),
+		scripts_(finder_.project().folder),
 		quit_ms_(options.quit_ms),
 		allows_picture_(options.allows_picture),
 		allows_hold_(options.allows_hold),
@@ -393,7 +446,13 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 		running += "\n" + described(session, game.state);
 		if (with_waits && game.state.is_good()) {
 			// A search of a large or slow game takes many frames.
-			running += waits_text(has_stopped(game.state) ? std::nullopt : std::optional(game.link->ask("waits", "{}", patience_ms(answers_by), &interest)));
+			std::optional<GameReply> waits;
+			std::string loops;
+			if (!has_stopped(game.state)) {
+				waits = game.link->ask("waits", "{}", patience_ms(answers_by), &interest);
+				loops = loops_text(*game.link, *waits, patience_ms(answers_by), interest);
+			}
+			running += waits_text(waits, loops);
 		}
 	}
 	Reply reply;
@@ -407,6 +466,38 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 		reply.body += (reply.body.empty() ? "" : "\n") + std::string("Ended in the last day, their logs can be read:") + ended;
 	}
 	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);
+}
+
+std::string Tools::loops_text(GameLink &link, const GameReply &waits, std::int64_t answers_ms, const Interest &interest) {
+	const FrameSignals signals{ waits.fields().flag("process_frame").value_or(false), waits.fields().flag("physics_frame").value_or(false) };
+	if (!waits.is_good() || !signals.any()) {
+		return {};
+	}
+	const std::string begins = "\n  Loops that can wait for the next frame: ";
+	std::optional<ProjectScripts::Loops> found = scripts_.loops(signals, interest);
+	if (!found.has_value()) {
+		return {};
+	}
+	remote::JsonDraft draft;
+	yyjson_mut_val *arguments = remote::start_object(draft);
+	yyjson_mut_val *paths = yyjson_mut_obj_add_arr(draft.get(), arguments, "paths");
+	yyjson_mut_val *hashes = yyjson_mut_obj_add_arr(draft.get(), arguments, "hashes");
+	for (const auto &[path, hash] : found->hashes) {
+		yyjson_mut_arr_add_strn(draft.get(), paths, path.data(), path.size());
+		yyjson_mut_arr_add_strn(draft.get(), hashes, hash.data(), hash.size());
+	}
+	const GameReply reply = found->hashes.empty() ? GameReply() : link.ask("scripts", remote::written(draft), answers_ms, &interest);
+	const std::string_view states = reply.fields().text("states").value_or("");
+	if (!reply.is_good() || states.size() != found->hashes.size()) {
+		return begins + "not known. " + reply.text;
+	}
+	std::map<std::string, remote::ScriptState> state_of;
+	std::size_t index = 0;
+	for (const auto &[path, _] : found->hashes) {
+		state_of.emplace(path, static_cast<remote::ScriptState>(states[index++]));
+	}
+	std::erase_if(found->loops, [&state_of](const WaitLoop &loop) { return state_of.at(loop.script) == remote::ScriptState::NOT_LOADED; });
+	return begins + loop_lines(found->loops, state_of);
 }
 
 std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &problem) {
@@ -747,9 +838,9 @@ ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
 	if (!has_stopped(state)) {
 		state = game->link->ask("status");
 	}
-	const std::int64_t entries = std::count(seen.block.begin(), seen.block.end(), '\n');
+	const std::int64_t inputs = number("inputs");
 	const std::int64_t steps = number("steps");
-	Reply reply{ head_of(game->session, state) + " " + std::to_string(number("sent")) + " of " + count_text(entries, "input", "inputs") + " sent, in " + count_text(steps, "physics step", "physics steps"), {} };
+	Reply reply{ head_of(game->session, state) + " " + (inputs == 0 ? "No input" : std::to_string(number("sent")) + " of " + count_text(inputs, "input", "inputs") + " sent") + ", in " + count_text(steps, "physics step", "physics steps"), {} };
 	reply.head += (steps == 0 ? std::string() : steps == 1 ? ", physics frame " + std::to_string(number("first_frame")) : ", physics frames " + std::to_string(number("first_frame")) + " to " + std::to_string(number("last_frame"))) + "." + why + redacted_note(seen.redacted);
 	reply.body = seen.block.empty() ? std::string() : seen.block.substr(1);
 	return pages_.first(std::move(reply), Pages::DEFAULT_CHARACTERS);

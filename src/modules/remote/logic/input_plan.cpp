@@ -44,7 +44,10 @@ InputPlan::Turn InputPlan::begin_step(std::int64_t process_frame) {
 		if (progress_[index].state != State::DOWN) {
 			continue;
 		}
-		if (progress_[index].ran >= entries_[index].steps && process_frame > changed_[index].process_frame) {
+		if (entries_[index].is_wait) {
+			any_down = true;
+			run_wait(index);
+		} else if (progress_[index].ran >= entries_[index].steps && process_frame > changed_[index].process_frame) {
 			progress_[index].state = State::UP;
 			changed_[index] = now;
 			last_up_ = now;
@@ -62,7 +65,12 @@ InputPlan::Turn InputPlan::begin_step(std::int64_t process_frame) {
 		const auto from = [this](std::size_t index) { return entries_.begin() + static_cast<std::ptrdiff_t>(index); };
 		if (std::none_of(from(next_), from(end), [&](const Entry &entry) { return rests(entry, process_frame); })) {
 			for (; next_ < end; ++next_) {
-				progress_[next_] = { State::DOWN, 1 };
+				progress_[next_] = { State::DOWN, 0 };
+				if (entries_[next_].is_wait) {
+					run_wait(next_);
+					continue;
+				}
+				progress_[next_].ran = 1;
 				changed_[next_] = now;
 				turn.down.push_back(next_);
 			}
@@ -70,6 +78,10 @@ InputPlan::Turn InputPlan::begin_step(std::int64_t process_frame) {
 	}
 	++step_;
 	return turn;
+}
+
+void InputPlan::run_wait(std::size_t index) {
+	progress_[index].state = ++progress_[index].ran >= entries_[index].steps ? State::UP : State::DOWN;
 }
 
 bool InputPlan::rests(const Entry &entry, std::int64_t process_frame) const {

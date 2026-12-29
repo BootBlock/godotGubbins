@@ -69,6 +69,7 @@ add_executable(
     test_pitwall_reply.cpp
     test_pitwall_schema.cpp
     test_pitwall_tools.cpp
+    test_pitwall_wait_loops.cpp
     test_rate_clock.cpp
     test_redactor.cpp
     test_refresh_spread.cpp

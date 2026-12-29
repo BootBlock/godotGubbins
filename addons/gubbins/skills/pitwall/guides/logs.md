@@ -88,7 +88,7 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 - **Few frames in the last second:** the game is slow. A script or the drawing takes too long.
 - **An open window that takes all input:** the game waits for its button.
 - **An open wait:** a function goes on only when the signal comes. Find its `await`, then find out why nobody emits the signal.
-- **A wait for `process_frame` or `physics_frame`:** find the `await` in a loop, then find out why the loop does not end.
+- **A wait for `process_frame` or `physics_frame`:** `status` lists the loops that can wait. Find the one that does not end.
 - **A stopped or paused timer in the list:** its `timeout` does not come by itself.
 - **None of these:** the list is not complete, see its last line. [Read the nodes](inspect.md) that should move.
 

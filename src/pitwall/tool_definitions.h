@@ -16,7 +16,7 @@ inline constexpr const char *INSTRUCTIONS =
 // at most 400, and all of them 7,000: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
-		R"({"name":"session","description":"Start, find and control running Godot games of this project. Start here: status lists the games and their state. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control its time. A game that the user started can only be read, unless the server has --allow-hold.",)"
+		R"({"name":"session","description":"Start, find and control running Godot games of this project. status lists them and their state. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control its time. A game that the user started can only be read, unless the server has --allow-hold.",)"
 		R"("annotations":{"destructiveHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["status","start","stop","pause","resume","step"]},)"
@@ -43,10 +43,10 @@ inline constexpr const char *LOGS_TOOL =
 		R"("inputSchema":{"type":"object","additionalProperties":false,"properties":{)"
 		R"("game":{"type":"string"},)"
 		R"("kinds":{"type":"array","items":{"enum":["error","warning","output"]},"default":["error","warning"]},)"
-		R"("match":{"type":"string","description":"Only entries that contain this text. Case-sensitive."},)"
+		R"("match":{"type":"string","description":"Only entries with this text. Case-sensitive."},)"
 		R"("after":{"type":"integer","minimum":0,"description":"Only entries after this number (each answer gives the last)."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":0,"description":"Wait until an entry fits. Give after too, or an old one answers at once."},)"
-		R"("cursor":{"type":"string","description":"The word after next= in the last answer."},)"
+		R"("cursor":{"type":"string","description":"Text after next= in the last answer."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
 /// `inspect`, with the view `screenshot` where the user allowed pictures.
@@ -63,28 +63,28 @@ inline std::string inspect_tool(bool allows_picture) {
 		R"("find":{"type":"string","description":"tree: search at every depth by name pattern (* and ?), class:Name or group:name."},)"
 		R"("depth":{"type":"integer","minimum":1,"maximum":32,"default":3,"description":"tree without find: levels to list."},)"
 		R"("properties":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"node: only these; position:x gives one part. Default: script variables, and stored properties that differ from the class default."},)"
-		R"("cursor":{"type":"string","description":"The word after next= in the last answer."},)"
+		R"("cursor":{"type":"string","description":"Text after next= in the last answer."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 }
 
 inline constexpr const char *WATCH_TOOL =
-		R"({"name":"watch","description":"Record numbers of nodes at each physics step, then get for each the smallest, largest and mean, and the steps in which it left its range. Use it for a value that is wrong only for a moment. start waits for the end of the record; in a paused game it answers at once, and session step runs the steps. Changes nothing.",)"
+		R"({"name":"watch","description":"Record numbers of nodes at each physics step, then get for each the smallest, largest and mean, and the steps outside its range. Use it for a value that is wrong only for a moment. start waits for the end of the record; in a paused game it answers at once, and session step runs the steps. Changes nothing.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["start","read","stop"]},)"
 		R"("game":{"type":"string"},)"
 		R"("values":{"type":"array","minItems":1,"maxItems":16,"description":"start: position:x is one part. min and max apply to the length of a vector.","items":{"type":"object","additionalProperties":false,"required":["path","property"],"properties":{"path":{"type":"string"},"property":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"}}}},)"
 		R"("steps":{"type":"integer","minimum":1,"maximum":36000,"default":600},)"
-		R"("may_be_missing":{"type":"boolean","description":"start: accept a node that comes later."},)"
-		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":50,"description":"start, read: wait for the end, or for the step `to`."},)"
-		R"("from":{"type":"integer","minimum":1,"description":"read: the values of each step from this one, at most 2000."},)"
+		R"("may_be_missing":{"type":"boolean","description":"start: a node may come later."},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":50,"description":"start, read: wait for the end or for `to`."},)"
+		R"("from":{"type":"integer","minimum":1,"description":"read: values of each step from this one, at most 2000."},)"
 		R"("to":{"type":"integer","minimum":1},)"
-		R"("cursor":{"type":"string","description":"The word after next= in the last answer."},)"
+		R"("cursor":{"type":"string","description":"Text after next= in the last answer."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
 /// Not for a server that may only read.
 inline constexpr const char *INPUT_TOOL =
-		R"({"name":"input","description":"Press keys, click and move the mouse in a game that session pause holds. Runs the physics steps it needs, then pauses again. Entries follow each other. At the end, all is up.",)"
+		R"({"name":"input","description":"Press keys, click and move the mouse in a game that session pause holds. Runs the steps it needs, then pauses again. Entries follow each other. At the end, all is up.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["do"],"properties":{"game":{"type":"string"},)"
 		R"("do":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","additionalProperties":false,"properties":{)"
@@ -92,14 +92,15 @@ inline constexpr const char *INPUT_TOOL =
 		R"("key":{"type":"string","description":"Escape, Ctrl+S"},)"
 		R"("click":{"description":"Path of a Control, or [x,y] in the view."},)"
 		R"("button":{"enum":["left","right","middle"]},)"
-		R"("move":{"type":"array","description":"[x,y] of mouse movement.","minItems":2,"maxItems":2,"items":{"type":"number"}},)"
-		R"("text":{"type":"string","description":"For the field with the focus."},)"
+		R"("move":{"type":"array","description":"Mouse movement [x,y].","minItems":2,"maxItems":2,"items":{"type":"number"}},)"
+		R"("text":{"type":"string","description":"For the focused field."},)"
+		R"("wait":{"type":"integer","minimum":1,"maximum":600,"description":"Steps to run without a new input."},)"
 		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it."},)"
 		R"("with":{"type":"boolean","description":"Begin together with the entry before."}}}}}}})";
 
 /// The topics are those of `GUIDES`. It has no cursor: each guide fits one answer.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"Explains how to do a task with these tools, with real examples. Topic start says which tool answers which question. Each error names the topic that helps.",)"
+		R"({"name":"guide","description":"How to do a task with these tools, with real examples. Topic start says which tool answers which question. Each error names the topic that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
 		R"("topic":{"enum":["start","connect","logs","inspect","watch","input","picture","privacy","reference"]}}}})";

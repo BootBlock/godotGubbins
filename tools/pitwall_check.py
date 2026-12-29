@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import json
 import queue
 import re
@@ -38,6 +39,7 @@ import tempfile
 import threading
 import time
 import zlib
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +80,16 @@ class Checks:
     def __init__(self) -> None:
         self.failed = 0
         self.passed = 0
+
+    @contextlib.contextmanager
+    def part(self, name: str) -> Iterator[None]:
+        """Prints the checks of a part after it. Without a check it did not run, and that is a fault."""
+        failed, passed = self.failed, self.passed
+        yield
+        if (failed, passed) == (self.failed, self.passed):
+            self.expect(False, f"the part {name} makes a check")
+        failed, passed = self.failed - failed, self.passed - passed
+        print(f"{name}: {passed} of {passed + failed} checks passed.", flush=True)
 
     def expect(self, condition: bool, what: str, seen: object = "") -> None:
         if condition:
@@ -502,8 +514,6 @@ def check_watch_of_two(checks: Checks, client: Client, options: argparse.Namespa
 
 def check_alert(checks: Checks, options: argparse.Namespace) -> None:
     """`OS.alert` holds the main thread. Its window opens on a desktop that nobody sees, so the part runs there as a whole."""
-    if sys.platform != "win32":
-        return
     import hidden_desktop
     code, output = hidden_desktop.run([sys.executable, str(Path(__file__).resolve()), "--godot", options.godot, "--pitwall", str(Path(options.pitwall).resolve()),
                                        "--project", str(options.project), "--part", "alert-on-this-desktop"], 2 * HUNG_S)
@@ -528,10 +538,10 @@ def status_of(client: Client, *arguments: str, **more: object) -> str:
 
 
 def wait_lines(text: str) -> list[str]:
-    return [re.sub(r"\d+\.\d s", "N s", line.strip()) for line in text.splitlines() if line.startswith("    ")]
+    return [re.sub(r"\d+\.\d s", "N s", line.strip()) for line in text.split("\n  Which function waits")[0].splitlines() if line.startswith("    ")]
 
 
-def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+def check_silent(checks: Checks, client: Client, options: argparse.Namespace) -> None:
     text = status_of(client)
     frames = re.search(r"\b(\d+) frames? in the last second", text)
     age = re.search(r"last log line came (\d+) s ago", text)
@@ -555,7 +565,7 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     lines = wait_lines(text)
     checks.expect("Open waits: 9 `await` on signals" in text and [line for line in lines if line not in FRAME_WAITS] == WAITS,
                   "each wait on a node, a tween or the tree is told once", text)
-    checks.expect("Which function waits: not known" in text and "in a loop" in text, "and that nobody knows which function waits", text)
+    checks.expect("Which function waits: not known" in text, "and that nobody knows which function waits", text)
     good, text = client.call("logs", kinds=["output"], match="a wait tells ")
     # A later engine may tell the function. Then `waits` can name it, and its text is no longer true.
     checks.expect("a wait tells _signal_callback, GDScriptFunctionState, completed" in text.splitlines()[-1], "this engine does not tell it", text)
@@ -572,6 +582,14 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     text = status_of(client, "--many", waits=True)
     checks.expect("Open waits: 25 `await`" in text and "the first 20 of 25 signals" in text and "Bell0:" in text and "Bell19:" in text and "Bell20:" not in text,
                   "a long list keeps the first ones and the whole count", text)
+    client.stop()
+
+    text = status_of(client, "--loop", waits=True)
+    line = 1 + next(index for index, code in enumerate((options.project / "tests/remote/silent_game.gd").read_text(encoding="utf-8").splitlines()) if "await SilentFrames.next(" in code)
+    checks.expect(f"\n    res://tests/remote/silent_game.gd: line {line} while (next)\n" in text, "a loop that calls a function which waits for the next frame is told", text)
+    checks.expect("\n    res://tests/remote/silent_frames.gd: line 9 for\n" in text and "2 places in 2 loaded scripts" in text, "and the loop of that function, and no other", text)
+    good, text = client.call("logs", kinds=["output"], match="silent_unused.gd")
+    checks.expect("No lines" in text, "the search loads no script", text)
     client.stop()
 
     text = status_of(client, "--windows")
@@ -629,6 +647,11 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect(32 <= ran[0] <= 40 and ran[2] - ran[1] == ran[0] - 1, "the call names its physics frames", text)
     sent("a short press is seen once in each kind of frame", {"jumps": 1, "jumps_in_process": 1, "releases": 1}, {"press": "jump"})
     sent("a press that comes twice is two", {"jumps": 2, "jumps_in_process": 2, "releases": 2}, {"press": "jump"}, {"press": "jump"})
+    text = sent("a wait takes its steps between two inputs", {"walked": 2, "walks": 2}, {"press": "move_forward"}, {"wait": 30}, {"press": "move_forward"},
+                said=("2 of 2 inputs sent, in ", "\nwait 30: waited 30 steps.\n"))
+    checks.expect(33 <= int(re.search(r"in (\d+) physics steps", text).group(1)) <= 42, "and the call counts them", text)
+    text = sent("a call can only wait", {"walked": 0}, {"wait": 25}, said=("No input, in 25 physics steps", "wait 25: waited 25 steps."))
+    sent("nothing waits after an input that could not be sent", {}, {"click": "Hidden"}, {"wait": 25}, said=("0 of 1 input sent", "wait 25: NOT BEGUN."), good=True)
     sent("entries go together", {"walked": 10, "jumps": 1}, {"press": "move_forward", "steps": 10}, {"press": "jump", "with": True})
     sent("a key reaches the action that has it", {"walked": 30}, {"key": "W", "steps": 30})
     sent("keys go together", {"saves": 1}, {"key": "Ctrl+S"})
@@ -656,7 +679,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a disabled button is told", {}, {"click": "Off"}, said=("on Button \"Off\", /root/InputGame/Off. It is disabled.",))
     for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("World", "it is a Node2D and no Control"), ("Nobody", "No node is at Nobody.")):
         sent(f"{path} is not clicked", {}, {"click": path}, said=(f"click {path}: NOT SENT, ", reason))
-    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of")):
+    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`")):
         good, text = client.call("input", do=[{"press": "jump"}, entry])
         checks.expect(not good and text.startswith("bad_value") and reason in text and "Nothing was sent" in text, f"{entry} is refused before anything is sent", text)
 
@@ -924,8 +947,10 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
+SEVERAL_ENGINES = {"alert": check_alert, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")
+SKIPPED = {} if sys.platform == "win32" else {"alert": "its message window needs a desktop that nobody sees, which only Windows has"}
 PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
 
 
@@ -941,25 +966,24 @@ def main(argv: list[str]) -> int:
     parts = options.part or list(DEFAULT_PARTS)
     options.project = options.project.resolve()
     checks = Checks()
+    for name in parts:
+        if name in SKIPPED:
+            print(f"{name}: SKIPPED on this system, because {SKIPPED[name]}.", flush=True)
     with Client(options) as client:
         for name, part in ONE_ENGINE.items():
             if name in parts:
-                part(checks, client, options)
-    checks.expect(not client.strays, "the program writes nothing but messages", client.strays)
-    checks.expect(client.process.returncode == 0, "the program ends with its input", client.process.returncode)
-    with Client(options, "--read-only") as client:
-        good, refused = client.call("session", action="start")
-        checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)
-    if "alert" in parts:
-        check_alert(checks, options)
-    if "launcher" in parts:
-        check_launcher(checks, options)
-    if "killed" in parts:
-        check_killed(checks, options)
-    if "input" in parts:
-        check_input_of_two(checks, options)
-    if "picture" in parts:
-        check_picture(checks, options)
+                with checks.part(name):
+                    part(checks, client, options)
+    with checks.part("server"):
+        checks.expect(not client.strays, "the program writes nothing but messages", client.strays)
+        checks.expect(client.process.returncode == 0, "the program ends with its input", client.process.returncode)
+        with Client(options, "--read-only") as client:
+            good, refused = client.call("session", action="start")
+            checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)
+    for name, part in SEVERAL_ENGINES.items():
+        if name in parts and name not in SKIPPED:
+            with checks.part(name + ", several servers" if name in ONE_ENGINE else name):
+                part(checks, options)
     print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")
     return 1 if checks.failed else 0
 

@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -20,6 +21,7 @@
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/logic/path_text.h"
+#include "modules/remote/logic/script_hash.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/log_file.h"
 #include "pitwall/platform/child_process.h"
@@ -84,11 +86,22 @@ struct FakeGame {
 		options.calls.push_back({ "waits", [this](const JsonObject &) {
 									 ++wait_calls;
 									 Answer answer;
-									 answer.fields = { { "is_known", shows_waits.load() }, { "waits", std::int64_t{ 0 } }, { "signals", std::int64_t{ waiting == nullptr ? 0 : 1 } }, { "frames", std::int64_t{ 1 } } };
+									 answer.fields = { { "is_known", shows_waits.load() }, { "waits", std::int64_t{ 0 } }, { "signals", std::int64_t{ waiting == nullptr ? 0 : 1 } }, { "frames", std::int64_t{ 1 } }, { "process_frame", waiting != nullptr && std::string_view(waiting).starts_with("SceneTree: process") } };
 									 if (waiting != nullptr) {
 										 answer.long_text.add("\n    " + std::string(waiting));
 									 }
 									 return answer;
+								 },
+				nullptr });
+		options.calls.push_back({ "scripts", [this](const JsonObject &arguments) {
+									 ++script_calls;
+									 std::string states;
+									 const std::vector<std::string_view> hashes = arguments.texts("hashes");
+									 for (const std::string_view path : arguments.texts("paths")) {
+										 const auto loaded = loaded_scripts.find(std::string(path));
+										 states += loaded == loaded_scripts.end() ? 'n' : script_hash(loaded->second) == hashes[states.size()] ? 's' : 'd';
+									 }
+									 return Answer{ {}, {}, { { "states", states } }, {} };
 								 },
 				nullptr });
 		options.calls.push_back({ "logs", [this](const JsonObject &arguments) {
@@ -160,6 +173,9 @@ struct FakeGame {
 	std::atomic<bool> is_silent{ false };
 	std::atomic<int> status_calls{ 0 };
 	std::atomic<int> wait_calls{ 0 };
+	std::atomic<int> script_calls{ 0 };
+	/// The text of each script that the game has loaded, by its path.
+	std::map<std::string, std::string> loaded_scripts;
 	/// Whether the engine shows an `await` in the way that the game's end knows.
 	std::atomic<bool> shows_waits{ true };
 	/// The line of the one signal that something waits for, or null.
@@ -224,9 +240,53 @@ TEST_CASE("status says that nobody knows which function waits, and how to find i
 	game.waiting = "/root/Main: door_opened";
 	const std::string text = run(tools, "session", call).text;
 	CHECK(has(text, "\n    /root/Main: door_opened\n  Which function waits: not known, "));
-	CHECK_FALSE(has(text, "in a loop"));
+	CHECK_FALSE(has(text, "Loops that can wait"));
 	game.waiting = "SceneTree: process_frame";
-	CHECK(has(run(tools, "session", call).text, "in a loop"));
+	CHECK(has(run(tools, "session", call).text, "\n  Loops that can wait for the next frame: none found in the loaded scripts."));
+	CHECK(game.script_calls == 0);
+}
+
+TEST_CASE("status lists the loops of the loaded scripts that can wait for the next frame") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	game.waiting = "SceneTree: process_frame";
+	const std::string call = R"({"action":"status","waits":true})";
+	const std::string folder = world.path + "/game/";
+	const auto write = [&](const std::string &name, const std::string &text) { REQUIRE(write_private_file(folder + name, text)); };
+	const std::string helper = "class_name Frames\nstatic func next(tree):\n\tfor turn in 2:\n\t\tawait tree.process_frame\n";
+	const std::string loader = "func run():\n\twhile true:\n\t\tawait Frames.next(get_tree())\n";
+	write("helper.gd", helper);
+	write("loader.gd", loader);
+	write("unused.gd", loader);
+	game.loaded_scripts = { { "res://helper.gd", helper }, { "res://loader.gd", "\xEF\xBB\xBF" + loader } };
+	const std::string text = run(tools, "session", call).text;
+	CHECK_MESSAGE(has(text, "frame: 2 places in 2 loaded scripts. Scripts with a `while` loop first. Nothing here shows that one of them waits now:"
+							"\n    res://loader.gd: line 3 while (next)\n    res://helper.gd: line 4 for\n  A name in brackets"), text);
+	CHECK_FALSE(has(text, "?)"));
+
+	// The game has the old text, and the program reads the new one.
+	write("loader.gd", "# A new line.\n" + loader);
+	const std::string changed = run(tools, "session", call).text;
+	CHECK_MESSAGE(has(changed, "res://loader.gd: line 4 while (next). The file changed after the game loaded it, so the lines may differ\n"), changed);
+
+	std::string many;
+	for (int place = 0; place < 10; ++place) {
+		many += "func run" + std::to_string(place) + "():\n\twhile true:\n\t\tawait process_frame\n";
+	}
+	for (int script = 0; script < 25; ++script) {
+		const std::string name = "many" + std::to_string(script) + ".gd";
+		write(name, many);
+		game.loaded_scripts.emplace("res://" + name, many);
+	}
+	const std::string cut = run(tools, "session", call).text;
+	CHECK_MESSAGE(has(cut, "frame: 252 places in 27 loaded scripts, the first 20 scripts."), cut);
+	CHECK(has(cut, " and 2 more\n"));
+	std::size_t lines = 0;
+	for (std::size_t at = cut.find("\n    res://"); at != std::string::npos; at = cut.find("\n    res://", at + 1)) {
+		++lines;
+	}
+	CHECK(lines == 20);
 }
 
 TEST_CASE("status waits as long as it may while the games run, and then says how they are") {

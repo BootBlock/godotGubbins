@@ -30,6 +30,7 @@
 #include "modules/remote/platform/system.h"
 #include "modules/remote/picture_call.h"
 #include "modules/remote/remote_calls.h"
+#include "modules/remote/scripts_call.h"
 #include "modules/remote/time_control.h"
 #include "modules/remote/waits_call.h"
 #include "modules/remote/watch_calls.h"
@@ -202,6 +203,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	add_watch_calls(options.calls);
 	add_input_calls(options.calls);
 	options.calls.push_back(waits_call());
+	options.calls.push_back(scripts_call());
 	options.calls.push_back(picture_call());
 	options.redactor = redactor;
 	options.starter = session_.starter;

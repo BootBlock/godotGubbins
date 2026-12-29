@@ -267,6 +267,7 @@ add_library(
     src/modules/remote/logic/pause_hold.h
     src/modules/remote/logic/picture.cpp
     src/modules/remote/logic/picture.h
+    src/modules/remote/logic/script_hash.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
     src/modules/remote/logic/token.cpp
@@ -318,6 +319,8 @@ add_library(
     src/pitwall/platform/file_space.h
     src/pitwall/program_options.cpp
     src/pitwall/program_options.h
+    src/pitwall/project_scripts.cpp
+    src/pitwall/project_scripts.h
     src/pitwall/reply.cpp
     src/pitwall/reply.h
     src/pitwall/schema_check.cpp
@@ -327,6 +330,8 @@ add_library(
     src/pitwall/tool_definitions.h
     src/pitwall/tools.cpp
     src/pitwall/tools.h
+    src/pitwall/wait_loops.cpp
+    src/pitwall/wait_loops.h
     ${GUBBINS_PITWALL_PLATFORM}
 )
 target_include_directories(gubbins_pitwall_logic PUBLIC src)
@@ -766,6 +771,8 @@ gubbins_module(
         src/modules/remote/remote_module.cpp
         src/modules/remote/time_control.cpp
         src/modules/remote/time_control.h
+        src/modules/remote/scripts_call.cpp
+        src/modules/remote/scripts_call.h
         src/modules/remote/waits_call.cpp
         src/modules/remote/waits_call.h
         src/modules/remote/watch_calls.cpp

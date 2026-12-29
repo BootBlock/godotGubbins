@@ -1,5 +1,5 @@
 ## A small game that prints nothing after its start, for the part `silent` of tools/pitwall_check.py. Arguments after --:
-## --waits for functions that wait in every way that the check names, --many for more waits than an answer names, --crowd
+## --loop for a loop that calls a function which waits for the next frame, --waits for functions that wait in every way that the check names, --many for more waits than an answer names, --crowd
 ## for 10,000 nodes more, --windows for a message window, a second window, a menu and a tooltip, --slow for five frames a second,
 ## --very-slow for a frame that takes longer than a second, and --alert for a message window of the system.
 extends Node
@@ -30,6 +30,8 @@ func _ready() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	if "--waits" in arguments:
 		_wait_in_every_way()
+	if "--loop" in arguments:
+		_wait_in_a_loop()
 	if "--many" in arguments:
 		for index in MANY:
 			_wait_for(_new_timer("Bell%d" % index).timeout)
@@ -85,6 +87,12 @@ func _wait_in_every_way() -> void:
 	add_child(waiter)
 	waiter.wait_for(door_opened)
 	waiter.free()
+
+
+## Without an end, as a loop that waits for something that never comes.
+func _wait_in_a_loop() -> void:
+	while is_inside_tree():
+		await SilentFrames.next(get_tree())
 
 
 func _wait_for(what: Signal) -> void:

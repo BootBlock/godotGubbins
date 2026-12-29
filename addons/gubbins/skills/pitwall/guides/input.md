@@ -34,6 +34,7 @@ Each entry has one of these. They follow each other, at most 32 in a call.
 | `{"click": "Menu/Start"}` | Clicks the middle of a `Control`. If something covers it, nothing is clicked, and the answer names what is in front |
 | `{"click": [640, 360], "button": "right"}` | Clicks a point of the view, in the pixels that `global_position` has |
 | `{"move": [200, 0], "steps": 20}` | Moves the mouse by so much, spread over the steps |
+| `{"wait": 30}` | Runs 30 physics steps with no new input, for example until a menu has opened |
 | `{"text": "Ada"}` | Types into the field that has the focus. Click on the field first |
 
 - `steps` is how long it stays down, in physics steps. It stays down longer when no frame was drawn in that time, so that code in

@@ -24,6 +24,8 @@ public:
 		/// The keys, actions and buttons that it presses. One that went up stays up for a step and a process frame
 		/// before it goes down again, or the game would see one long press.
 		std::vector<std::string> inputs{};
+		/// Only passes the time. Nobody has to see it end, so it takes its steps exactly.
+		bool is_wait = false;
 	};
 	enum class State : std::uint8_t {
 		WAITS,
@@ -61,6 +63,8 @@ private:
 		std::int64_t step = 0;
 		std::int64_t process_frame = 0;
 	};
+	/// Counts a step of the wait `index`. It is over at the start of its last step, so the next entry begins in the step after.
+	void run_wait(std::size_t index);
 	bool rests(const Entry &entry, std::int64_t process_frame) const;
 
 	std::vector<Entry> entries_;

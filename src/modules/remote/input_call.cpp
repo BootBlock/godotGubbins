@@ -56,7 +56,7 @@ constexpr const char *MOUSE_BUTTONS[] = { "left", "right", "middle" };
 
 /// One entry of the call.
 struct Command {
-	enum class Kind : std::uint8_t { ACTION, KEY, CLICK, TEXT, MOVE };
+	enum class Kind : std::uint8_t { ACTION, KEY, CLICK, TEXT, MOVE, WAIT };
 	Kind kind = Kind::ACTION;
 	/// What the call says of it, for the answer.
 	std::string label;
@@ -79,6 +79,7 @@ struct Report {
 		/// More about it, such as the control under the mouse. Strings of the game are marked.
 		std::string note;
 		bool needs_captured_mouse = false;
+		bool is_wait = false;
 	};
 	std::int64_t number = 0;
 	std::mutex mutex;
@@ -97,7 +98,7 @@ std::int64_t last_number = 0;
 std::shared_ptr<Report> new_report(const std::vector<Command> &commands) {
 	auto report = std::make_shared<Report>();
 	for (const Command &command : commands) {
-		report->lines.push_back({ command.label, {}, {} });
+		report->lines.push_back({ command.label, {}, {}, false, command.plan.is_wait });
 	}
 	report->has_window = !HeadlessView::size().has_value();
 	const std::lock_guard lock(reports_mutex);
@@ -438,6 +439,7 @@ private:
 			case Command::Kind::TEXT:
 				return type(command, note);
 			case Command::Kind::MOVE:
+			case Command::Kind::WAIT:
 				return true;
 		}
 		return false;
@@ -612,10 +614,20 @@ std::string read_command(const JsonObject &entry, Command &command) {
 	if (!point("click", Command::Kind::CLICK) || !point("move", Command::Kind::MOVE)) {
 		return "`click` takes the path of a node or a point [x, y], and `move` a way [x, y].";
 	}
-	if (kinds != 1) {
-		return "Each entry of `do` needs one of `press`, `key`, `click`, `text` and `move`.";
+	const std::optional<std::int64_t> wait = entry.number("wait");
+	if (wait.has_value()) {
+		++kinds;
+		command.kind = Command::Kind::WAIT;
+		command.label = "wait " + std::to_string(*wait);
+		command.plan.is_wait = true;
 	}
-	command.plan.steps = std::clamp(entry.number("steps").value_or(1), std::int64_t{ 1 }, MOST_ENTRY_STEPS);
+	if (kinds != 1) {
+		return "Each entry of `do` needs one of `press`, `key`, `click`, `text`, `move` and `wait`.";
+	}
+	if (wait.has_value() && entry.has("steps")) {
+		return "`wait` is itself the number of steps. Leave out `steps`.";
+	}
+	command.plan.steps = std::clamp(wait.value_or(entry.number("steps").value_or(1)), std::int64_t{ 1 }, MOST_ENTRY_STEPS);
 	command.plan.with_last = entry.flag("with").value_or(false);
 	if (command.kind == Command::Kind::CLICK) {
 		const auto *const button = std::find(std::begin(MOUSE_BUTTONS), std::end(MOUSE_BUTTONS), entry.text("button").value_or(MOUSE_BUTTONS[0]));
@@ -721,6 +733,19 @@ std::string line_text(const Report::Line &line, bool is_over, bool has_window) {
 	const InputPlan::Progress &progress = line.progress;
 	const std::string steps = std::to_string(progress.ran) + (progress.ran == 1 ? " step" : " steps");
 	std::string text = "\n" + line.label + ": ";
+	if (line.is_wait) {
+		switch (progress.state) {
+			case InputPlan::State::WAITS:
+			case InputPlan::State::REFUSED:
+				return text + (is_over ? "NOT BEGUN." : "not begun yet.");
+			case InputPlan::State::DOWN:
+				return text + steps + " so far.";
+			case InputPlan::State::UP:
+				return text + "waited " + steps + ".";
+			case InputPlan::State::CUT:
+				return text + "CUT after " + steps + ".";
+		}
+	}
 	switch (progress.state) {
 		case InputPlan::State::WAITS:
 			return text + (is_over ? "NOT SENT." : "not sent yet.");
@@ -756,10 +781,11 @@ Answer read_report(const JsonObject &arguments) {
 	}
 	const std::lock_guard lock(report->mutex);
 	const auto sent = std::count_if(report->lines.begin(), report->lines.end(), [](const Report::Line &line) {
-		return line.progress.state != InputPlan::State::WAITS && line.progress.state != InputPlan::State::REFUSED;
+		return !line.is_wait && line.progress.state != InputPlan::State::WAITS && line.progress.state != InputPlan::State::REFUSED;
 	});
+	const auto inputs = std::count_if(report->lines.begin(), report->lines.end(), [](const Report::Line &line) { return !line.is_wait; });
 	Answer answer;
-	answer.fields = { { "is_over", report->is_over }, { "sent", static_cast<std::int64_t>(sent) }, { "steps", report->steps }, { "first_frame", report->first_frame },
+	answer.fields = { { "is_over", report->is_over }, { "inputs", static_cast<std::int64_t>(inputs) }, { "sent", static_cast<std::int64_t>(sent) }, { "steps", report->steps }, { "first_frame", report->first_frame },
 		{ "last_frame", report->last_frame } };
 	for (const Report::Line &line : report->lines) {
 		answer.long_text.add(line_text(line, report->is_over, report->has_window));

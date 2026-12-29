@@ -90,9 +90,10 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(false, "inspect", R"({"view":"tree"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"start"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"stop"})").empty());
-	CHECK(fault(false, "input", R"({"do":[{"press":"jump","steps":600},{"click":"/root/Main/Start","button":"right","with":true},{"click":[3,4.5]},{"move":[-10,0]}]})").empty());
+	CHECK(fault(false, "input", R"({"do":[{"press":"jump","steps":600},{"click":"/root/Main/Start","button":"right","with":true},{"click":[3,4.5]},{"move":[-10,0]},{"wait":600}]})").empty());
 	CHECK_FALSE(fault(false, "input", R"({"do":[]})").empty());
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"move":[1]}]})").empty());
+	CHECK_FALSE(fault(false, "input", R"({"do":[{"wait":601}]})").empty());
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"tap":"jump"}]})").empty());
 	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
 }

@@ -15,6 +15,7 @@
 #include "pitwall/game_finder.h"
 #include "pitwall/game_link.h"
 #include "pitwall/mcp_server.h"
+#include "pitwall/project_scripts.h"
 #include "pitwall/reply.h"
 #include "pitwall/started_games.h"
 
@@ -110,12 +111,17 @@ private:
 	/// One line of `status` for a running game.
 	std::string described(const remote::Session &session, const GameReply &state) const;
 
+	/// The lines of `status` for the loops that can wait for the frame that something in the game waits for. `waits` is the game's answer
+	/// to that call. Empty where nothing waits for a frame.
+	std::string loops_text(GameLink &link, const GameReply &waits, std::int64_t answers_ms, const Interest &interest);
+
 	/// Rewrites what is personal in a text that this program read itself, as the game does with its own.
 	logic::Redactor redactor_for(const remote::Session &session) const;
 
 	GameFinder finder_;
 	std::string client_;
 	StartedGames started_;
+	ProjectScripts scripts_;
 	Pages pages_;
 	std::int64_t quit_ms_;
 	bool allows_picture_;

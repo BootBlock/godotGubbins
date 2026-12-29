@@ -76,6 +76,28 @@ TEST_CASE("an input that comes twice is up for a step between, also under anothe
 	CHECK(plan.begin_step(2).down == Numbers{ 1 });
 }
 
+TEST_CASE("a wait takes its steps exactly, and the next entry begins after them") {
+	for (const std::int64_t steps_a_frame : { 1, 8 }) {
+		CHECK(run({ { 30, false, {}, true } }, steps_a_frame).all == 30);
+	}
+	InputPlan plan({ { 1, false, { "jump" } }, { 3, false, {}, true }, { 1, false, { "jump" } } });
+	CHECK(plan.begin_step(0).down == Numbers{ 0 });
+	InputPlan::Turn turn = plan.begin_step(1);
+	CHECK(turn.up == Numbers{ 0 });
+	CHECK(turn.down.empty());
+	CHECK(plan.begin_step(2).down.empty());
+	CHECK(plan.begin_step(3).down.empty());
+	CHECK(plan.progress()[1].state == State::UP);
+	CHECK(plan.progress()[1].ran == 3);
+	CHECK(plan.begin_step(4).down == Numbers{ 2 });
+
+	InputPlan cut({ { 5, false, {}, true }, { 1 } });
+	cut.begin_step(0);
+	cut.begin_step(1);
+	CHECK(cut.cut() == Numbers{ 0 });
+	CHECK(cut.progress()[0].ran == 2);
+}
+
 TEST_CASE("nothing follows an input that could not begin, and what is down still goes up") {
 	InputPlan plan({ { 2 }, { 1, true }, { 1, true }, { 1 } });
 	CHECK(plan.begin_step(0).down == Numbers{ 0, 1, 2 });

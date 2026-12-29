@@ -49,7 +49,7 @@ Finds, starts and controls games.
 | `in_front` | `start`: the window comes to the front, with sound. Default: minimised, without the focus, silent |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
-| `waits` | `status`: also which signals an `await` waits for. Default: no |
+| `waits` | `status`: also which signals an `await` waits for, and the loops that can wait for the next frame. Default: no |
 | `wait_s` | `status`: answer after this pause, up to 50 seconds. Default: at once. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
 - `start` waits up to 50 seconds for the game to answer.
@@ -74,6 +74,13 @@ Finds, starts and controls games.
 - The search with `waits` takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. The engine gives the connections of one signal
   only all at once, so a signal with many of them takes more of one frame. In a test on Windows, a signal with 5,000 connections took
   6 to 8 ms.
+- Where something waits for `process_frame` or `physics_frame`, `waits` lists the loops that can wait for it: at most 20 scripts with 8 places each, and
+  always the whole number. It names a loop with the `await` in it, and a loop that calls a function with such an `await`, one call away. A `?` means
+  that it knows only the name of that function. This is a list of places to look at, and no proof that one of them waits.
+- For this list, Pitwall reads the scripts in the project folder, outside the game. The first search of 2,000 scripts took 0.4 s, and a later one
+  0.04 s, because it reads only files that changed. The game says which of the scripts it has loaded, and loads none for it. The list says when a file changed after the game loaded it.
+- The list may miss scripts inside a scene file or made while the game runs, C#, a signal in a variable, and a loop that is more than one call away.
+  It was not tried with an exported game.
 - `waits` was not tried with C# or in an exported game. It does not see an `await` in C#.
 
 | State | Meaning | What answers |
@@ -159,8 +166,9 @@ Presses keys, actions and mouse buttons in a game that an agent paused, and move
 
 | Parameter | Meaning |
 |---|---|
-| `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move` and `text`. Required. The guide `input` explains them |
+| `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move`, `text` and `wait`. Required. The guide `input` explains them |
 | `steps` | In an entry: 1 to 600 physics steps to stay down. Default 1. All entries of a call together: at most 1,800 |
+| `wait` | An entry of its own: 1 to 600 physics steps without a new input. It counts in the 1,800 |
 | `with` | In an entry: begin together with the entry before it |
 | `button` | In an entry with `click`: `left`, `right` or `middle`. Default `left` |
 | `game` | The id of a game |
