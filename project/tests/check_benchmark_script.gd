@@ -42,8 +42,11 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	var spoilt := GubbinsBenchmarkReport.load(ERRORS_REPORT)
 	checks.expect(spoilt != null and spoilt.get_run_count("default") == 1, "and ends the rounds")
 	var told := spoilt.get_messages("default") if spoilt != null else []
-	checks.expect(told.size() == 1 and told[0]["kind"] == "script error" and told[0]["frame"] == 3.0
+	checks.expect(told.size() == 1 and told[0]["kind"] == "script error"
 			and String(told[0]["place"]).begins_with("res://tests/benchmark_errors.gd:"), "the report has the error (%s)" % [told])
+	if spoilt != null and told.size() == 1:
+		var calls: Array = spoilt.to_dictionary()["runs"][0]["figures"]["scope.bad_frame.calls"]["samples"]
+		checks.expect_eq(told[0]["frame"], calls.find(1.0) + 1.0, "with the frame that had it (%s)" % [calls])
 	checks.expect(not GubbinsBenchmarkReport.get_baselines().has("errors"), "and it is no baseline")
 	DirAccess.remove_absolute(ERRORS_REPORT)
 	await _expect_code(checks, tree, [SUMS, "--runs=6", "--conditions=light", "--report=" + LIGHT_REPORT], 0,

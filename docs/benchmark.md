@@ -91,7 +91,8 @@ falls on each of them. Close other programs, and do not use the machine while it
 |---|---|
 | `--runs=<count>` | The runs of each condition: 9 by default, 30 at most. Fewer than 6 give no verdict for a limit or for `--base`. Without it, `--base` does as many more as the count of the figures needs. |
 | `--conditions=<id>,<id>` | Runs only these conditions, and judges only their limits. |
-| `--windowed-runs` | Gives each run a window although the script has none. |
+| `--windowed-runs` | Gives each run a window although the script has none. On Windows it opens on a desktop that no screen shows, and takes neither the keyboard nor the mouse. |
+| `--show-windows` | Gives each run a window that you see. |
 | `--commit=<text>` | Writes the version of your game in the report. |
 | `--report=<file>` | Where to write the JSON (`user://gubbins/benchmark/<id>.json` by default). |
 | `--markdown=<file>` | Writes the tables to a file too. |
@@ -104,6 +105,16 @@ falls on each of them. Close other programs, and do not use the machine while it
 
 **The GPU needs a window.** A headless run gives the processor's figures only. For GPU figures, add
 `--windowed-runs`, or leave `--headless` out.
+
+**A pause is not the time of a frame.** With no window that can draw, Godot holds each frame to 6.9 ms. A run
+that something held back, such as this pause, a minimised window, a frame cap that your game sets or a
+driver that forces the vertical sync, gives no value for `frame` and `fps` (`paced`). Its report and its
+comparisons then show `work` in place of `frame`. A benchmark with `fixed_fps` has no such pause.
+
+**An error in your game takes the verdict.** The report lists each error and warning of the runs, with its
+place and its first measured frame. When an error stops a script, or a shader does not compile, a part of the
+work did not run. That condition then has no result (`work_failed`), the rounds end, and no baseline is saved.
+A comparison names the messages that are new and those that went.
 
 **A headless run needs no headset.** The suite starts each headless run with `--xr-mode off`, unless the
 `engine_arguments` of a condition say otherwise. If your project has `xr/openxr/enabled` on, start the script
@@ -132,6 +143,8 @@ fails when the whole interval is above it. Otherwise it has no result, and says 
 | `warm_up_too_short` | Use a warm-up of 120 frames or more, to judge hitches. |
 | `spans_dropped` | Scopes ran too often in one frame, and some were not recorded. Put fewer scopes in loops. |
 | `timestamps_lost` | The game reads data back from the GPU in every frame, which drops the timestamps. |
+| `work_failed` | An error stopped a part of the work. Correct it: the report names it. |
+| `paced` | Something held the frames back. Put the limit on `work`, or set `fixed_fps`. |
 | `runs_differ` | The runs of one condition had different settings, such as another window size. |
 | `module_off`, `no_rendering_device`, `no_renderer_marks` | Turn on what measures the figure. |
 
@@ -198,10 +211,11 @@ report.save("user://harbour.json")
 ```
 
 This measures the running game as it is. It loads no scene and calls no starter. One run has no
-interval, so its limits have no result.
+interval, so its limits have no result. Call `run.listen()` before you load the work, so that the run also has
+the errors of the load.
 
 `GubbinsBenchmarkReport` also has `load`, `save_baseline`, `load_baseline`, `get_baselines`,
-`get_limits`, `get_verdict`, `get_exit_code` and `to_markdown`. `make(benchmark, conditions)` judges only
+`get_limits`, `get_messages(condition)`, `has_failed_work(condition)`, `get_verdict`, `get_exit_code` and `to_markdown`. `make(benchmark, conditions)` judges only
 the limits of those conditions. `GubbinsBenchmarkComparison` has
 `with_baseline(baseline, report, allowed, figures)`, `of_conditions(report, base, figures)`,
 `get_rounds_needed()`, `get_comparisons()`, `has_worse()`, `has_higher()`, `get_exit_code()`, `save(path)` and
@@ -216,7 +230,7 @@ the limits of those conditions. `GubbinsBenchmarkComparison` has
 | `benchmark`, `resource` | What two reports must share, and the benchmark's path. |
 | `asked` | The limits, one for each condition. |
 | `where` | For each condition: `options`, `engine_arguments`, `environment`, `machine`, `settings`, `host_settings`, and `runs_differ`. |
-| `runs` | Each run: `condition`, `round`, `frames_measured`, `gpu_frames_missed`, `unmeasured`, and `figures`. |
+| `runs` | Each run: `condition`, `round`, `frames_measured`, `gpu_frames_missed`, `unmeasured`, `messages` and `figures`. |
 | `limits` | The limits judged: `verdict`, `reason`, `reason_text`, `estimate`, `low` and `high`. |
 | `verdict`, `exit_code` | `pass`, `fail` or `no_result`, and the exit code of the limits. |
 

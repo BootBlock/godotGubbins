@@ -296,7 +296,7 @@ void GubbinsBenchmarkRun::watch_pace(const logic::FrameParts &frame) {
 	const double asked_ms = benchmark_->get_max_fps() > 0 ? 1000.0 / benchmark_->get_max_fps() : 0.0;
 	// The engine takes the longer of the two (`OS::add_frame_delay`). A cap that the benchmark asked for is no fault.
 	const double pause_ms =
-			drawn && !os->is_in_low_processor_usage_mode() ? 0.0 : os->get_low_processor_usage_mode_sleep_usec() / USEC_PER_MSEC;
+			drawn && !os->is_in_low_processor_usage_mode() ? 0.0 : static_cast<double>(os->get_low_processor_usage_mode_sleep_usec()) / USEC_PER_MSEC;
 	const double hold_ms = std::max(pause_ms, cap_ms);
 	pace_.take(frame.frame_ms, frame.work_ms, { hold_ms > asked_ms ? hold_ms : 0.0, drawn && asked_ms <= 0.0 ? refresh_ms_ : 0.0 });
 }
