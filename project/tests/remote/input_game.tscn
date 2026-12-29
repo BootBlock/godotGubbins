@@ -80,6 +80,15 @@ offset_top = 80.0
 offset_right = 220.0
 offset_bottom = 120.0
 
+[node name="Hint" type="Button" parent="."]
+unique_name_in_owner = true
+offset_left = 20.0
+offset_top = 140.0
+offset_right = 120.0
+offset_bottom = 180.0
+tooltip_text = "This button gives a hint"
+text = "Hint"
+
 [node name="Screen" type="SubViewportContainer" parent="."]
 offset_left = 240.0
 offset_top = 80.0

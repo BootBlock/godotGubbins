@@ -51,6 +51,8 @@ To see what happens during the input, begin a [watch](watch.md) in the paused ga
 - **The camera does not turn.** Many games turn it only while they hold the mouse (`MOUSE_MODE_CAPTURED`). A game without a
   window cannot hold it, and the answer to `move` says so. Do not start such a game with a window for this: it may take the user's real mouse.
 - **The control does not react.** The answer says when a button is disabled, or does not run now, because of a pause or its process mode.
+- **The game's other windows are windows of the system** (`embed_subwindows` is off). While one is open, no control of the main
+  window gets a click. The answer says so.
 - **The code asks for the real mouse,** as with `DisplayServer.mouse_get_position()`. It does not see this input.
 - **The user moves the mouse over the game's window.** That input mixes with yours. Use `headless`.
 

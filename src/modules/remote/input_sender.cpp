@@ -1,5 +1,7 @@
 #include "modules/remote/input_sender.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
 
 #include <godot_cpp/classes/display_server.hpp>
@@ -8,8 +10,12 @@
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
+#include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
 
 #include "core/text.h"
+#include "modules/remote/input_target.h"
 
 namespace gubbins::remote {
 
@@ -21,9 +27,27 @@ void send(const godot::Ref<godot::InputEvent> &event) {
 	godot::Input::get_singleton()->flush_buffered_events();
 }
 
+bool has_other_windows() {
+	const godot::PackedInt32Array windows = godot::DisplayServer::get_singleton()->get_window_list();
+	// The engine has one with a negative number for itself.
+	return std::any_of(windows.ptr(), windows.ptr() + windows.size(), [](std::int32_t id) { return id > godot::DisplayServer::MAIN_WINDOW_ID; });
+}
+
+/// The next movement or press would close it too, but its window only goes at the end of the frame.
+void hide_tooltips(const godot::Window &root) {
+	const godot::TypedArray<godot::Node> panels = root.find_children("*", "PopupPanel", true, false);
+	for (std::int64_t index = 0; index < panels.size(); ++index) {
+		if (auto *panel = godot::Object::cast_to<godot::Window>(panels[index]); panel != nullptr && panel->get_theme_type_variation() == godot::StringName("TooltipPanel")) {
+			panel->hide();
+		}
+	}
+}
+
 } // namespace
 
 godot::Vector2 InputSender::pointer_;
+bool InputSender::is_control_known_ = true;
+bool InputSender::owes_own_windows_ = false;
 
 void InputSender::action(const std::string &name, bool is_down) {
 	int &count = actions_[name];
@@ -62,12 +86,42 @@ void InputSender::type(char32_t sign) {
 }
 
 void InputSender::move(const godot::Vector2 &point, const godot::Vector2 &relative) {
+	const bool is_same_point = point == pointer_;
 	godot::Ref<godot::InputEventMouseMotion> event;
 	event.instantiate();
 	place(*event.ptr(), point);
 	event->set_relative(relative);
 	event->set_screen_relative(relative);
+	settle();
+	godot::Window *root = main_window();
+	if (root == nullptr || root->is_embedding_subwindows()) {
+		send(event);
+		is_control_known_ = true;
+		return;
+	}
+	// The game's other windows are windows of the system. Then the engine looks for a control only under the real mouse, but
+	// under this one too while the main window draws the others inside. That can change only while no other one is open.
+	root->notification(godot::Node::NOTIFICATION_VP_MOUSE_ENTER);
+	if (has_other_windows()) {
+		hide_tooltips(*root);
+	}
+	const bool can_draw_inside = !has_other_windows();
+	if (can_draw_inside) {
+		root->set_embedding_subwindows(true);
+		owes_own_windows_ = true;
+	}
 	send(event);
+	is_control_known_ = can_draw_inside || (is_control_known_ && is_same_point);
+	settle();
+}
+
+void InputSender::settle() {
+	godot::Window *root = owes_own_windows_ ? main_window() : nullptr;
+	// A window that opened during the movement keeps the main window as it is.
+	if (root != nullptr && root->get_embedded_subwindows().is_empty()) {
+		root->set_embedding_subwindows(false);
+		owes_own_windows_ = false;
+	}
 }
 
 void InputSender::push(const godot::Vector2 &way, const godot::Rect2 &window) {

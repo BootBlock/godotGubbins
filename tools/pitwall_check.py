@@ -9,7 +9,8 @@ be stopped; a call that may wait 50 s and gives up sooner, because the game is b
 record that misses a step, names a wrong one, reads a value at another moment, or leaves work behind in the game; an
 exit code that is lost, because the program that started the game ends late; a game that stays after its server was ended by force, also while a later
 game of that server runs or its main thread hangs; a key or a mouse button that stays down after a call, in whatever way the call
-ended; a click on a control that something covers, or that lands beside it; a game that is not paused as before, or whose own pause
+ended; a click on a control that something covers, or that lands beside it, or that never
+comes because the game's windows are windows of the system; a game that is not paused as before, or whose own pause
 is lost; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
@@ -682,11 +683,16 @@ def check_fixed(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.stop()
 
 
-def check_alert(checks: Checks, options: argparse.Namespace) -> None:
-    """`OS.alert` holds the main thread. Its window opens on a desktop that nobody sees, so the part runs there as a whole."""
+def on_hidden_desktop(options: argparse.Namespace, part: str) -> tuple[int | None, str]:
+    """Runs a part as a whole on a desktop that nobody sees. Gives its exit code and its output."""
     import hidden_desktop
-    code, output = hidden_desktop.run([sys.executable, str(Path(__file__).resolve()), "--godot", options.godot, "--pitwall", str(Path(options.pitwall).resolve()),
-                                       "--project", str(options.project), "--part", "alert-on-this-desktop"], 2 * HUNG_S)
+    return hidden_desktop.run([sys.executable, str(Path(__file__).resolve()), "--godot", options.godot, "--pitwall", str(Path(options.pitwall).resolve()),
+                               "--project", str(options.project), "--part", part], 2 * HUNG_S)
+
+
+def check_alert(checks: Checks, options: argparse.Namespace) -> None:
+    """`OS.alert` holds the main thread, and its window opens on the screen."""
+    code, output = on_hidden_desktop(options, "alert-on-this-desktop")
     checks.expect(code == 0, "a message window of the system is told", output)
 
 
@@ -771,9 +777,9 @@ def check_silent(checks: Checks, client: Client, options: argparse.Namespace) ->
     client.stop()
 
 
-def start_input_game(client: Client, *arguments: str) -> tuple[str, str]:
+def start_input_game(client: Client, *arguments: str, headless: bool = True) -> tuple[str, str]:
     """Starts and pauses the game that counts its inputs. Gives its id and the answer of the start."""
-    good, text = client.call("session", action="start", scene=INPUT_SCENE, headless=True, args=list(arguments))
+    good, text = client.call("session", action="start", scene=INPUT_SCENE, headless=headless, args=list(arguments))
     if not good:
         raise SystemExit("The game for the inputs did not start:\n" + text)
     client.call("session", action="pause")
@@ -917,6 +923,9 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect("View: 1920 x 1080 pixels, the project's size." in started, "a view that is stretched has its own size", started)
     sent("clicks find their control in it", {"clicks": 2}, {"click": "Start"}, {"click": [115, 55]}, said=("at 70, 40, on Button \"Start\"", "click 115, 55: sent"))
     client.stop()
+    start_input_game(client, "--own-windows")
+    sent("a click reaches a control where the game's windows are not drawn inside it", {"clicks": 1}, {"click": "Start"}, said=("on Button \"Start\"",))
+    client.stop()
     start_input_game(client, "--slow")
     sent("a slow game sees a press in _process once", {"jumps": 1, "jumps_in_process": 1, "held_in_process": 1, "releases": 1, "clicks": 1}, {"press": "jump"}, {"click": "Start"})
     before, after = counts(client, "looked"), client.call("input", do=[{"move": [30, 0]}]) and counts(client, "looked")
@@ -946,6 +955,30 @@ def check_input_of_two(checks: Checks, options: argparse.Namespace) -> None:
             good, text = stranger.call("input", do=[{"press": "jump"}])
             checks.expect(not good and text.startswith("not_allowed"), "a game of another server gets no input without the right for it", text)
         owner.stop()
+
+
+def check_window_input(checks: Checks, options: argparse.Namespace) -> None:
+    """A game with a window, whose other windows are windows of the system too."""
+    code, output = on_hidden_desktop(options, "window-input-on-this-desktop")
+    checks.expect(code == 0, "a game with a window gets its input", output)
+
+
+def check_window_input_here(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    start_input_game(client, "--own-windows", headless=False)
+    text = client.call("input", do=[{"click": "Start"}])[1]
+    checks.expect(counts(client, "clicks")["clicks"] == "1", "a click reaches a control", text)
+    # A press ends the wait for the tooltip, and a movement begins it again.
+    text = client.call("input", do=[{"click": "Hint"}, {"move": [9, 0]}])[1]
+    deadline = time.monotonic() + HUNG_S
+    while counts(client, "windows")["windows"] != "2" and time.monotonic() < deadline:
+        time.sleep(0.1)
+        client.call("session", action="step", frames=2)
+    checks.expect(counts(client, "windows", "hints") == {"windows": "2", "hints": "1"}, "a tooltip has a window of its own", text)
+    text = client.call("input", do=[{"click": "Hint"}, {"click": "Start"}, {"click": "Hint"}])[1]
+    checks.expect(counts(client, "clicks", "hints") == {"clicks": "2", "hints": "3"}, "a tooltip does not stop the next clicks", text)
+    text = client.call("input", do=[{"click": "Open"}, {"wait": 5}, {"click": "Start"}])[1]
+    checks.expect(counts(client, "clicks")["clicks"] == "2" and "click Start: NOT SENT, another window of the game is open" in text, "an open window stops them, and the answer says so", text)
+    client.stop()
 
 
 def check_cost(checks: Checks, client: Client, _: argparse.Namespace) -> None:
@@ -1117,11 +1150,11 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
-OWN_CLIENTS = {"alert": check_alert, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
-ASKED_PARTS = ("cost", "alert-on-this-desktop")
-DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")
-SKIPPED = {} if sys.platform == "win32" else {"alert": "its message window needs a desktop that nobody sees, which only Windows has"}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
+OWN_CLIENTS = {"alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+ASKED_PARTS = ("cost", "alert-on-this-desktop", "window-input-on-this-desktop")
+DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "window-input", "launcher", "killed")
+SKIPPED = {} if sys.platform == "win32" else dict.fromkeys(("alert", "window-input"), "its windows need a desktop that nobody sees, which only Windows has")
 PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
 
 
@@ -1130,7 +1163,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, picture and alert-on-this-desktop, which opens a window)")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, picture and those on this desktop, which open a window)")
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)

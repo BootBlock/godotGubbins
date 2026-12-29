@@ -27,6 +27,10 @@ public:
 	/// Moves the mouse as a person does who pushes it: the pointer stops at the edge of the window, or stands still while the game holds it.
 	void push(const godot::Vector2 &way, const godot::Rect2 &window);
 	const godot::Vector2 &pointer() const { return pointer_; }
+	/// Whether the engine looked for the control under the mouse at the last movement. It does not while a window of the game that is a window of the system is open.
+	bool is_control_known() const { return is_control_known_; }
+	/// Gives the game its own setting for its windows back, where `move` could not yet.
+	static void settle();
 	void mouse_button(int button, bool is_down);
 
 private:
@@ -42,6 +46,9 @@ private:
 	std::map<int, int> buttons_;
 	/// Where the mouse of the game is, in its window. The next call goes on from there.
 	static godot::Vector2 pointer_;
+	static bool is_control_known_;
+	/// Whether the main window still draws other windows inside, which the game did not ask for.
+	static bool owes_own_windows_;
 };
 
 } // namespace gubbins::remote

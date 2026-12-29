@@ -1,6 +1,7 @@
 ## A small game for the part `input` of tools/pitwall_check.py: it counts what its keys, its mouse and its menus do. Some of
 ## it is in the way that a real game has it: a jump read in `_process`, a menu that pauses the game, a covered button.
 ## With --size after --, it sets the size of its window itself. With --stretch, its view is larger than its window. With --slow, its frames take 100 ms.
+## With --own-windows, it does not draw its other windows inside its own one.
 class_name InputGame
 extends Control
 
@@ -13,6 +14,8 @@ var jumps_in_process := 0
 var held_in_process := 0
 var releases := 0
 var clicks := 0
+var hints := 0
+var windows := 0
 var right_steps := 0
 var covered := 0
 var resumes := 0
@@ -28,6 +31,8 @@ var is_anything_down := false
 func _enter_tree() -> void:
 	if "--size" in OS.get_cmdline_user_args():
 		get_window().size = Vector2i(800, 600)
+	if "--own-windows" in OS.get_cmdline_user_args():
+		get_window().gui_embed_subwindows = false
 	if "--stretch" in OS.get_cmdline_user_args():
 		get_window().content_scale_size = Vector2i(1920, 1080)
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
@@ -40,6 +45,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	(%Start as Button).pressed.connect(func() -> void: clicks += 1)
+	(%Hint as Button).pressed.connect(func() -> void: hints += 1)
 	(%Covered as Button).pressed.connect(func() -> void: covered += 1)
 	(%Resume as Button).pressed.connect(_resume)
 	(%Open as Button).pressed.connect(func() -> void: (%Dialog as Window).show())
@@ -51,6 +57,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	windows = 0
+	for id: int in DisplayServer.get_window_list():
+		windows += int(id >= 0)
 	jumps_in_process += int(Input.is_action_just_pressed("jump"))
 	held_in_process += int(Input.is_action_pressed("jump"))
 	releases += int(Input.is_action_just_released("jump"))

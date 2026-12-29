@@ -137,6 +137,7 @@ public:
 				tell_record(commands_[index], Moment::UP);
 			}
 		}
+		InputSender::settle();
 		const std::lock_guard lock(report_->mutex);
 		tell_progress();
 		report_->is_over = true;
@@ -248,6 +249,10 @@ private:
 		const std::string under = under_mouse(*root, in_view).text();
 		if (!command.point.has_value()) {
 			godot::Control *hovered = target == nullptr ? nullptr : target->get_viewport()->gui_get_hovered_control();
+			if (target != nullptr && !sender_.is_control_known()) {
+				note = "another window of the game is open, and then the engine does not look for a control under this mouse. Close that window first";
+				return false;
+			}
 			if (hovered == nullptr || (hovered != target && !target->is_ancestor_of(hovered))) {
 				note = target == nullptr ? "it left the game as the mouse came"
 						: under.empty() ? "the mouse does not reach it at " + point_text(in_view)
@@ -255,7 +260,8 @@ private:
 				return false;
 			}
 		}
-		note = "at " + point_text(in_view) + ", on " + (under.empty() ? std::string("no control, so the click goes on to the game's world") : under);
+		note = !sender_.is_control_known() ? "at " + point_text(in_view) + ". Another window of the game is open, so nobody knows which control is there, and a button does not react"
+				: "at " + point_text(in_view) + ", on " + (under.empty() ? std::string("no control, so the click goes on to the game's world") : under);
 		sender_.mouse_button(command.button, true);
 		return true;
 	}
