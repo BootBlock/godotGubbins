@@ -529,7 +529,7 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect(frames is not None and 1 <= int(frames.group(1)) <= 6, "a slow game has few frames", text)
     client.stop()
     text = status_of(client, "--very-slow")
-    checks.expect(re.search(r"Less than one frame a second: one took at least \d+ s\.", text) is not None, "a frame of more than a second is told", text)
+    checks.expect(re.search(r"\. [12] frames? in the engine's last count, which took more than a second because of a frame of at least \d+ s\.", text) is not None, "a frame of more than a second is told", text)
     client.stop()
 
     text = status_of(client, "--waits", waits=True)
@@ -538,6 +538,9 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.call("session", action="pause")
     good, text = client.call("session", action="status", waits=True)
     checks.expect(good and "/root/SilentGame/Running: timeout, " in text and text.count("the timer is paused") == 2, "a pause holds the timers", text)
+    client.stop()
+    text = status_of(client, "--waits", "--crowd", waits=True)
+    checks.expect(re.search(r"Open waits: 7 `await` on signals of nodes, tweens and the SceneTree, read over \d+ frames\.", text) is not None, "and in a tree of 10,000 nodes too", text)
     client.stop()
     text = status_of(client, "--many", waits=True)
     checks.expect("Open waits: 25 `await`" in text and "the first 20 of 25 signals" in text and "Bell0:" in text and "Bell19:" in text and "Bell20:" not in text,
@@ -548,7 +551,7 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect('\n  Open window of the game: AcceptDialog "Save failed" with the text "The disk\\nis full.", takes all input, /root/SilentGame/SaveFailed.' in text,
                   "a message window is told", text)
     checks.expect('\n  Open window of the game: Window "Tools", /root/SilentGame/Tools.' in text and text.count("Open window") == 2,
-                  "another window too, but no menu and no hidden one", text)
+                  "another window too, but no menu, no tooltip and no hidden one", text)
     client.stop()
 
 

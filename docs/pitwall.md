@@ -60,11 +60,11 @@ Finds, starts and controls games.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
 - `status` also lists the last five games that ended in the last day.
 - `status` gives the frames of the last full second that the engine counted, and the time since the last log line. A game in its
-  first second has no count yet.
-- `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus, and no window
+  first second has no count yet. A frame of a second or more makes that count longer, and `status` then gives the time of the frame.
+- `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
   that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
-  the `SceneTree`. The engine does not promise a way to see these, so Pitwall first tries it with a small script of its own. If that fails, the
+  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. The engine does not promise a way to see these, so Pitwall first tries it with a small script of its own. If that fails, the
   answer is "not known". The engine numbers its objects as it makes them, so the first line is probably the oldest wait. Its age
   is not known.
 - The search with `waits` takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. The engine gives the connections of one signal

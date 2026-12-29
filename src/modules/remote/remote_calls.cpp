@@ -72,7 +72,7 @@ public:
 		const godot::Performance *performance = godot::Performance::get_singleton();
 		longest_s_ = std::max(performance->get_monitor(godot::Performance::TIME_PROCESS),
 				performance->get_monitor(godot::Performance::TIME_PHYSICS_PROCESS));
-		frames_a_second_ = static_cast<std::int64_t>(engine->get_frames_per_second());
+		frames_counted_ = static_cast<std::int64_t>(engine->get_frames_per_second());
 		add_open_windows(windows_);
 		return Progress::DONE;
 	}
@@ -84,10 +84,11 @@ public:
 		answer.fields.emplace_back("frame", frame_);
 		answer.fields.emplace_back("physics_frame", physics_frame_);
 		// Before the first count is over, the engine gives a number that it did not count, and no time.
+		if (longest_s_ > 0.0) {
+			answer.fields.emplace_back("frames_counted", frames_counted_);
+		}
 		if (longest_s_ >= 1.0) {
 			answer.fields.emplace_back("slow_frame_ms", static_cast<std::int64_t>(longest_s_ * 1'000.0));
-		} else if (longest_s_ > 0.0) {
-			answer.fields.emplace_back("frames_a_second", frames_a_second_);
 		}
 		answer.long_text.add(windows_);
 		return answer;
@@ -129,7 +130,7 @@ private:
 	PausedBy paused_by_ = PausedBy::NOBODY;
 	LastScene scene_;
 	double longest_s_ = 0.0;
-	std::int64_t frames_a_second_ = 0;
+	std::int64_t frames_counted_ = 0;
 	logic::TextEntries windows_;
 };
 

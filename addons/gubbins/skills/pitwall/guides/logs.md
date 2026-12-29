@@ -60,7 +60,7 @@ Put a `print` before and after the places you suspect, start the game again, and
 far it came.
 
 Where the main thread waits for `OS.alert`, `status` also gives the title and the text of that message window. It can do so on
-Windows only.
+Windows only. On Linux, no answer says that such a window is open.
 
 ## The game runs, but nothing happens
 
@@ -73,10 +73,10 @@ harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbou
 harbour-4f2a: running, frame 1462. No entries, the last number is #5.
 > session {"action": "status", "waits": true}
 1 running game with a Pitwall link in godotGubbins sample.
-harbour-4f2a: running, frame 1467. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. 145 frames in the last second. The last log line came 8 s ago. Started 11 s ago by this server.
+harbour-4f2a: running, frame 1492. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. 145 frames in the last second. The last log line came 8 s ago. Started 10 s ago by this server.
   Open waits: 1 `await` on signals of nodes, tweens and the SceneTree. Probably the oldest first, because the engine numbers its objects as it makes them:
     /root/Harbour: boat_arrived
-  Not seen: create_timer, threads, C# and signals of other objects. The game may wait for one of those.
+  Not seen: create_timer, add_user_signal, threads, C# and signals of other objects. The game may wait for one of those.
 [...]
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. Its logs can still be read.

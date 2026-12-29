@@ -133,17 +133,13 @@ constexpr const wchar_t *DIALOG_CLASS = L"#32770";
 constexpr int MESSAGE_ID = 0xFFFF;
 /// The most characters of a title and of a text.
 constexpr std::size_t MOST_CHARACTERS = 1'024;
-/// How long a window may take to give its text.
-constexpr UINT TEXT_MS = 200;
 
-/// Asks `window` for its text. A window that does not answer in time gives nothing.
-std::optional<std::string> text_of(HWND window) {
-	std::wstring text(MOST_CHARACTERS, L'\0');
-	DWORD_PTR length = 0;
-	if (SendMessageTimeoutW(window, WM_GETTEXT, text.size(), reinterpret_cast<LPARAM>(text.data()), SMTO_ABORTIFHUNG, TEXT_MS, &length) == 0) {
-		return std::nullopt;
-	}
-	return narrow_of(std::wstring_view(text).substr(0, length));
+/// The text that Windows keeps for `window`. It sends no message, so a thread that is stuck cannot hold it up, or write
+/// into the buffer later.
+std::string text_of(HWND window) {
+	std::array<wchar_t, MOST_CHARACTERS> text{};
+	const int length = InternalGetWindowText(window, text.data(), static_cast<int>(text.size()));
+	return narrow_of(std::wstring_view(text.data(), static_cast<std::size_t>(length)));
 }
 
 /// The text of a message box. A dialog of a newer kind draws all in one control, and has none.
@@ -154,7 +150,7 @@ std::optional<std::string> message_of(HWND dialog) {
 		}
 	}
 	const HWND message = GetDlgItem(dialog, MESSAGE_ID);
-	return message == nullptr ? std::nullopt : text_of(message);
+	return message == nullptr ? std::nullopt : std::optional(text_of(message));
 }
 
 BOOL CALLBACK add_dialog(HWND window, LPARAM dialogs) {
@@ -166,7 +162,7 @@ BOOL CALLBACK add_dialog(HWND window, LPARAM dialogs) {
 	std::array<wchar_t, 16> name{};
 	GetClassNameW(window, name.data(), static_cast<int>(name.size()));
 	if (std::wstring_view(name.data()) == DIALOG_CLASS) {
-		reinterpret_cast<std::vector<SystemDialog> *>(dialogs)->push_back({ text_of(window).value_or(""), message_of(window) });
+		reinterpret_cast<std::vector<SystemDialog> *>(dialogs)->push_back({ text_of(window), message_of(window) });
 	}
 	return TRUE;
 }

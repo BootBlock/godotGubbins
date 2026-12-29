@@ -66,7 +66,7 @@ private:
 	};
 
 	ToolAnswer session(const remote::JsonObject &arguments, const Interest &interest);
-	ToolAnswer status(std::string_view id, bool with_waits);
+	ToolAnswer status(std::string_view id, bool with_waits, const Interest &interest);
 	ToolAnswer start(const remote::JsonObject &arguments, const Interest &interest);
 	ToolAnswer stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest);
 	/// `pause`, `resume` or `step`.

@@ -1,6 +1,6 @@
 ## A small game that prints nothing after its start, for the part `silent` of tools/pitwall_check.py. Arguments after --:
 ## --waits for functions that wait in every way that the check names, --many for more waits than an answer names, --crowd
-## for 10,000 nodes more, --windows for a message window, a second window and a menu, --slow for five frames a second,
+## for 10,000 nodes more, --windows for a message window, a second window, a menu and a tooltip, --slow for five frames a second,
 ## --very-slow for a frame that takes longer than a second, and --alert for a message window of the system.
 extends Node
 
@@ -13,6 +13,13 @@ const CROWD := 10_000
 const SLOW_MS := 200
 const VERY_SLOW_MS := 1_400
 const TICKS_BEFORE_ALERT := 60
+
+class Waiter:
+	extends Node
+
+	func wait_for(what: Signal) -> void:
+		await what
+
 
 var _frame_ms := 0
 var _ticks := 0
@@ -66,11 +73,15 @@ func _wait_in_every_way() -> void:
 	# The engine tells nothing of these two.
 	_wait_for(get_tree().create_timer(LONG_S).timeout)
 	_wait_for(Resource.new().changed)
-	# A wait that ended with its function's node.
+	# A wait ends with the node that has the signal, and with the node that waits.
 	var gone := Node.new()
 	add_child(gone)
 	_wait_for(gone.renamed)
 	gone.free()
+	var waiter := Waiter.new()
+	add_child(waiter)
+	waiter.wait_for(door_opened)
+	waiter.free()
 
 
 func _wait_for(what: Signal) -> void:
@@ -111,6 +122,13 @@ func _open_windows() -> void:
 	menu.add_item("Copy")
 	add_child(menu)
 	menu.popup()
+	# As the engine makes the window of a tooltip.
+	var tooltip := PopupPanel.new()
+	tooltip.set_flag(Window.FLAG_NO_FOCUS, true)
+	tooltip.set_flag(Window.FLAG_POPUP, false)
+	tooltip.set_flag(Window.FLAG_MOUSE_PASSTHROUGH, true)
+	add_child(tooltip)
+	tooltip.show()
 	var hidden := Window.new()
 	hidden.title = "Hidden"
 	hidden.visible = false

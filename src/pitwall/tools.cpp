@@ -82,10 +82,11 @@ void add_entries(std::string_view text, std::string_view match, std::string &fou
 /// How fast frames come, and how long the log is silent.
 std::string pace_note(const JsonObject &fields) {
 	std::string note;
-	if (const auto slow_ms = fields.number("slow_frame_ms")) {
-		note += " Less than one frame a second: one took at least " + duration_text(*slow_ms / 1000) + ".";
-	} else if (const auto frames = fields.number("frames_a_second")) {
-		note += " " + count_text(*frames, "frame", "frames") + " in the last second.";
+	if (const auto frames = fields.number("frames_counted")) {
+		const auto slow_ms = fields.number("slow_frame_ms");
+		note += " " + count_text(*frames, "frame", "frames") +
+				(slow_ms.has_value() ? " in the engine's last count, which took more than a second because of a frame of at least " + duration_text(*slow_ms / 1000) + "."
+									 : " in the last second.");
 	}
 	if (const auto log_ms = fields.number("log_ms")) {
 		note += " The last log line came " + duration_text(*log_ms / 1000) + " ago.";
@@ -96,8 +97,11 @@ std::string pace_note(const JsonObject &fields) {
 /// The lines for the open waits of a game. `reply` is nothing for a game whose main thread does not answer.
 std::string waits_text(const std::optional<GameReply> &reply) {
 	const std::string begins = "\n  Open waits: ";
-	if (!reply.has_value() || !reply->is_good()) {
+	if (!reply.has_value()) {
 		return begins + "not known, because the main thread does not answer.";
+	}
+	if (!reply->is_good()) {
+		return begins + "not known. " + reply->text;
 	}
 	const JsonObject &fields = reply->fields();
 	if (!fields.flag("is_known").value_or(false)) {
@@ -115,7 +119,7 @@ std::string waits_text(const std::optional<GameReply> &reply) {
 	} else {
 		text += ".";
 	}
-	return text + "\n  Not seen: create_timer, threads, C# and signals of other objects. The game may wait for one of those.";
+	return text + "\n  Not seen: create_timer, add_user_signal, threads, C# and signals of other objects. The game may wait for one of those.";
 }
 
 /// What the first line of an answer says of a record.
@@ -187,7 +191,7 @@ ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest)
 	const std::string action(arguments.text("action").value_or("status"));
 	const std::string_view id = arguments.text("game").value_or("");
 	if (action == "status") {
-		return status(id, arguments.flag("waits").value_or(false));
+		return status(id, arguments.flag("waits").value_or(false), interest);
 	}
 	if (action == "start") {
 		return start(arguments, interest);
@@ -255,7 +259,8 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 	return line + state.block;
 }
 
-ToolAnswer Tools::status(std::string_view id, bool with_waits) {
+ToolAnswer Tools::status(std::string_view id, bool with_waits, const Interest &interest) {
+	const Clock::time_point answers_by = Clock::now() + std::chrono::milliseconds(MOST_WAIT_MS);
 	std::vector<Session> sessions = finder_.list();
 	if (!id.empty()) {
 		std::erase_if(sessions, [id](const Session &session) { return session.id != id; });
@@ -298,7 +303,8 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits) {
 		}
 		running += "\n" + described(session, state);
 		if (with_waits && state.is_good()) {
-			running += waits_text(state.fields().number("silent_ms").has_value() ? std::nullopt : std::optional(asked[index].link->ask("waits")));
+			// A search of a large or slow game takes many frames.
+			running += waits_text(state.fields().number("silent_ms").has_value() ? std::nullopt : std::optional(asked[index].link->ask("waits", "{}", patience_ms(answers_by), &interest)));
 		}
 	}
 	Reply reply;

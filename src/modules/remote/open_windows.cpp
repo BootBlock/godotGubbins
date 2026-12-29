@@ -65,7 +65,9 @@ void add_open_windows(logic::TextEntries &lines) {
 				windows.push_back(one);
 			}
 		}
-		if (window != root && window->is_visible() && !window->get_flag(godot::Window::FLAG_POPUP) && ++count <= MOST_NAMED) {
+		// The engine clears the first flag of its tooltips, and lets the mouse through them.
+		const bool is_passing = window->get_flag(godot::Window::FLAG_POPUP) || window->get_flag(godot::Window::FLAG_MOUSE_PASSTHROUGH);
+		if (window != root && window->is_visible() && !is_passing && ++count <= MOST_NAMED) {
 			lines.add(window_line(*window));
 		}
 	}
