@@ -57,8 +57,8 @@ constexpr std::size_t MOST_LOOP_LINES = 20;
 constexpr std::size_t MOST_LOOPS_A_LINE = 8;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
-/// The log that the answer to an input has with it, about this long.
-constexpr std::int64_t MOST_NEW_LOG_BYTES = 1'000;
+/// The log that the answer to an input has with it: about so many bytes of messages, without their numbers.
+constexpr std::int64_t MOST_NEW_LOG_BYTES = 600;
 
 /// A random name, by which a game tells this program from another client.
 std::string client_name() {
