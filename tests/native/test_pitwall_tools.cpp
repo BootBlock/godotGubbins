@@ -690,7 +690,7 @@ TEST_CASE("records are compared after their games ended, and a missing one is to
 		const std::string begins = " " + std::string(id) + " ended ";
 		REQUIRE_MESSAGE(has(text, begins), text);
 		const std::string rest = text.substr(text.find(begins) + begins.size());
-		CHECK_MESSAGE(has(rest, " ago. Its record is from its file. "), text);
+		CHECK_MESSAGE(has(rest, " ago. Its record is from its file."), text);
 		// On a busy machine more than those 40 seconds pass.
 		const int since = std::atoi(rest.c_str());
 		CHECK_MESSAGE((rest.starts_with(std::to_string(since) + " s ago") && since >= 40), text);
