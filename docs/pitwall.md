@@ -192,11 +192,10 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
   physics step and in one `_process`. The call runs at least two more steps, so the game sees the release.
 - **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
   server is ended by force, the input runs to its end in the game. After 40 seconds the call ends the input.
-- **The answer:** what each entry reached, what covers a part of a control that was clicked (looked up at 9 points of it), and about
-  1,000 characters of what came into the log.
+- **The answer:** what each entry reached, what covers a part of it, and the new log.
 - **The game's own pause:** if the game pauses itself during the input, that pause stays after `resume`.
 - **The game ends or hangs:** the answer has what the game told last. In a crash, the last entry may be missing.
-- **Not proved:** a captured mouse in a game with a window.
+- **Not proved:** a captured mouse in a window.
 
 ## `guide`
 

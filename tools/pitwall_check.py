@@ -832,7 +832,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     text = sent("a wait takes its steps between two inputs", {"walked": 2, "walks": 2}, {"press": "move_forward"}, {"wait": 30}, {"press": "move_forward"},
                 said=("2 of 2 inputs sent and 1 wait, in ", "\nwait 30: waited 30 steps.\n"))
     checks.expect(33 <= int(re.search(r"in (\d+) physics steps", text).group(1)) <= 42, "and the call counts them", text)
-    text = sent("a call can only wait", {"walked": 0}, {"wait": 25}, said=("No input, in 25 physics steps", "wait 25: waited 25 steps."))
+    text = sent("a call can only wait", {"walked": 0}, {"wait": 25}, said=("No input and 1 wait, in 25 physics steps", "wait 25: waited 25 steps."))
     sent("nothing waits after an input that could not be sent", {}, {"click": "Hidden"}, {"wait": 25}, said=("0 of 1 input sent", "wait 25: NOT BEGUN."), good=True)
     sent("entries go together", {"walked": 10, "jumps": 1}, {"press": "move_forward", "steps": 10}, {"press": "jump", "with": True})
     sent("a key reaches the action that has it", {"walked": 30}, {"key": "W", "steps": 30})
