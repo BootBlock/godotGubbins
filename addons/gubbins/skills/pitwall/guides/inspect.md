@@ -4,7 +4,7 @@ The harbour's log says that the node `Pier/Lamp` is missing. Look at what is the
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 1 s ago by this server.
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
 > inspect {"view": "tree", "path": "Pier"}
 harbour-4f2a: running, frame 7. 2 nodes, to depth 3.
 Pier (Node2D), 1 child

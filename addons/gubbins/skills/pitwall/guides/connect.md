@@ -2,10 +2,10 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
 > session {"action": "status", "game": "harbour-4f2a"}
 1 running game with a Pitwall link in godotGubbins sample.
-harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
+harbour-4f2a: running, frame 11. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```

@@ -4,16 +4,16 @@ This scene lights a lamp when it starts, and something is wrong:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
 > logs {}
-harbour-4f2a: running, frame 4. 2 entries, the last number is #4.
+harbour-4f2a: running, frame 6. 2 entries, the last number is #4.
 #3 error: Node not found: "Pier/Lamp" (relative to "/root/Harbour").
     at: get_node (scene/main/node.cpp:1993)
-    _light_the_lamp (res://samples/harbour/harbour.gd:35)
-    _ready (res://samples/harbour/harbour.gd:21)
-#4 script error: Invalid assignment of property or key 'color' with value of type 'Color' on a base object of type 'null instance'.
     _light_the_lamp (res://samples/harbour/harbour.gd:36)
-    _ready (res://samples/harbour/harbour.gd:21)
+    _ready (res://samples/harbour/harbour.gd:22)
+#4 script error: Invalid assignment of property or key 'color' with value of type 'Color' on a base object of type 'null instance'.
+    _light_the_lamp (res://samples/harbour/harbour.gd:37)
+    _ready (res://samples/harbour/harbour.gd:22)
 > logs {"kinds": ["output"], "match": "at the quay", "wait_s": 20}
 harbour-4f2a: running, frame 244. 1 entry, the last number is #5.
 #5 output: Tug is at the quay.
@@ -44,12 +44,13 @@ innermost function first. Open that file at that line.
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--stuck"]}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
 > logs {"after": 4, "wait_s": 5}
-harbour-4f2a: not_answering, its main thread has not answered for 2 s. No entries after #4, the last number is #4.
+harbour-4f2a: not_answering, frame 287, no frame for at least 2 s, because the main thread does not answer. No entries after #4, the last number is #4.
 > session {"action": "status", "game": "harbour-4f2a"}
 1 running game with a Pitwall link in godotGubbins sample.
-harbour-4f2a: not_answering, its main thread has not answered for 4 s. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 10 s ago by this server.
+harbour-4f2a: not_answering, frame 287, no frame for at least 4 s, because the main thread does not answer. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 7 s ago. Started 9 s ago by this server.
+  Open windows of the game: not known, because the main thread does not answer.
 > session {"action": "stop"}
 harbour-4f2a: did not quit in 6 s, and was ended by force. Its logs can still be read.
 ```
@@ -67,13 +68,18 @@ Here the harbour should close when all boats are in, and it does not:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-<record>
+harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 1 s ago by this server.
 > logs {"kinds": ["output"], "match": "The harbour closes", "wait_s": 10}
-<record>
+harbour-4f2a: running, frame 1462. No entries, the last number is #5.
 > session {"action": "status", "waits": true}
-<record>
+1 running game with a Pitwall link in godotGubbins sample.
+harbour-4f2a: running, frame 1467. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. 145 frames in the last second. The last log line came 8 s ago. Started 11 s ago by this server.
+  Open waits: 1 `await` on signals of nodes, tweens and the SceneTree. Probably the oldest first, because the engine numbers its objects as it makes them:
+    /root/Harbour: boat_arrived
+  Not seen: create_timer, threads, C# and signals of other objects. The game may wait for one of those.
+[...]
 > session {"action": "stop"}
-<record>
+harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
 - **Few frames in the last second:** the game is slow. A script or the drawing takes too long.
@@ -93,9 +99,9 @@ game by force. Pass the id of one to `logs`:
 
 ```console windows
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--crash"]}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
+harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
 > logs {"game": "harbour-4f2a", "match": "CrashHandler", "wait_s": 20}
-harbour-4f2a: ended 1 s ago, exit code 3221225501. It ended during this call. 1 entry in its log file. In this file, the text of printerr counts as "output". 1 path or private value was rewritten.
+harbour-4f2a: ended 0 s ago, exit code 3221225501. It ended during this call. 1 entry in its log file. In this file, the text of printerr counts as "output". 1 path or private value was rewritten.
 #4 error: CrashHandlerException: Program crashed with signal 4
 Engine version: Godot Engine v4.8.stable.official (<token>)
 Dumping the backtrace. Please include this when reporting the bug on: https://github.com/godotengine/godot/issues
@@ -104,8 +110,8 @@ Load address: 7ff5d91a0000
 [...]
 -- END OF C++ BACKTRACE --
 GDScript backtrace (most recent call first):
-    [0] _do_planted_fault (res://samples/harbour/harbour.gd:50)
-    [1] _physics_process (res://samples/harbour/harbour.gd:31)
+    [0] _do_planted_fault (res://samples/harbour/harbour.gd:57)
+    [1] _physics_process (res://samples/harbour/harbour.gd:32)
 -- END OF GDSCRIPT BACKTRACE --
 ```
 
