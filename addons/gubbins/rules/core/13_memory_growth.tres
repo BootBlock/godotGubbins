@@ -1,0 +1,11 @@
+[gd_resource type="GubbinsRule" format=3]
+
+[resource]
+id = "MEM-GROWTH-001"
+version = 1
+title = &"Memory keeps rising while the counts stay level"
+area = &"memory"
+trigger = "slope(static_memory, 30s) > 20480 and slope(orphan_nodes, 30s) <= 0.5 and slope(resources, 30s) <= 0.5 and slope(objects, 30s) <= 10 for 60s"
+cost = "0"
+evidence = PackedStringArray("static_memory", "slope(static_memory, 30s)", "slope(objects, 30s)", "slope(resources, 30s)", "nodes")
+guidance_id = &"guide.memory.growth"

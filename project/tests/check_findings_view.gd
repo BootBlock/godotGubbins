@@ -50,6 +50,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		return
 	_now = Time.get_ticks_usec()
 	await _check_rows(checks, tree)
+	await _check_no_frame_time(checks, tree)
 	await _check_hidden(checks, tree)
 	await _check_guidance(checks, tree)
 	await _check_preview(checks, tree)
@@ -60,6 +61,22 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_rewrite_advice(checks, tree)
 	await _check_rewrite_prompt(checks, tree)
 	_check_no_rewrite_source(checks, tree)
+
+
+## A finding whose cost is known to be nothing, such as a leak: "0.00 ms" and the frame's limit would read as harmless.
+func _check_no_frame_time(checks: Checks, tree: SceneTree) -> void:
+	var guidebook := _guidebook()
+	var diagnosis := _diagnosis(guidebook)
+	diagnosis.rules = [_rule("TEST-LEAK-001", "gpu > budget.gpu_ms", "0", &"test.gpu")] as Array[GubbinsRule]
+	var view := _shown_view(tree, diagnosis, guidebook)
+	_evaluate(diagnosis, {"gpu": 15.0})
+	checks.expect((_row_part(view, 0, "Cost") as Label).text == "none" and not _row_part(view, 0, "Unit").visible,
+			"a finding that takes no time of the frame shows none")
+	var meta := (_row_part(view, 0, "Meta") as Label).text.replace(NBSP, " ")
+	checks.expect(meta.contains("costs no frame time") and not meta.contains("Bound by"),
+			"and says so in place of what limits the frame (%s)" % meta)
+	view.free()
+	await tree.process_frame
 
 
 static func _rule(id: String, trigger: String, cost: String, guidance_id: StringName) -> GubbinsRule:

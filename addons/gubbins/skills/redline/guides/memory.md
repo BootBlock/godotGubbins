@@ -23,8 +23,8 @@ growth. The exit code is 0 for level, 1 for growth, 2 for not known and 3 when n
   `instantiate` made. Use `queue_free`.
 - **A list with two counts** had more elements at each look. The place in brackets says where it is. Decide what removes an element.
 - **Only `memory` grows:** a list of an engine class, of C# or of a plugin can hold it. Take parts out of the scene until it is level.
-- **Growth can be right,** such as in a level that gets more enemies. Watch longer: a leak never becomes level.
+- **Growth can be right,** such as in a level that gets more enemies.
 
-Nobody plays in this run. If the growth needs an action, let a script of the scene do that action again and again.
+Nobody plays in this run, and it reads each variable of your scripts three times, so your getters run. If the growth needs an action, let a script of the scene do that action again and again.
 
 After the cure, run the same command again. The verdict must be `level`.

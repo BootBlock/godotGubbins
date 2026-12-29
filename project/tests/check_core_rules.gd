@@ -10,7 +10,7 @@ const Proofs := preload("res://diagnose/proofs.gd")
 const CORE_PACK := "res://addons/gubbins/rules/core"
 const SECOND := 1_000_000
 ## The windows a rule is fed for: past the slowest rule's slope window and sustain window together.
-const WINDOWS := 40
+const WINDOWS := 100
 ## The window a spike falls in.
 const SPIKE_WINDOW := 10
 
@@ -27,7 +27,7 @@ const CLEAN := {
 	"physics_interpolation": 1, "physics_ticks": 60, "frame_cap": 1000.0 / 60.0, "max_physics_steps": 8,
 	"physics.mean": 0.5, "budget.physics_ms": 4.0, "physics_3d_active": 5, "physics_3d_pairs": 10,
 	"physics_3d_islands": 3, "physics_2d_active": 0, "physics_2d_pairs": 0,
-	"orphan_nodes": 10, "resources": 500, "objects": 5000, "nodes": 300,
+	"orphan_nodes": 10, "resources": 500, "objects": 5000, "nodes": 300, "static_memory": 100_000_000,
 	"log.per_second": 1.0, "log.per_frame": 0.1, "log.idle_hooks": 0,
 }
 
@@ -58,10 +58,16 @@ static func cases() -> Array[Dictionary]:
 			"cause": func(window: int) -> Dictionary: return {"orphan_nodes": 10 + window},
 			"spike": func(window: int) -> Dictionary: return {"orphan_nodes": 210 if window == SPIKE_WINDOW else 10},
 			"after": func(_window: int) -> Dictionary: return {"orphan_nodes": 10 + 25}},
-		{"id": "CPU-LOG-001", "level": {"log.per_second": 30.0, "log.per_frame": 0.5}, "raises_at": 5, "cost": 0.0,
+		{"id": "CPU-LOG-001", "level": {"log.per_second": 30.0, "log.per_frame": 0.5}, "raises_at": 5, "cost": NAN,
 				"places": ["res://spawner.gd:12: about 80% of the messages", "res://enemy.gd:40: about 20% of the messages"]},
 		{"id": "CPU-LOG-002", "level": {"log.idle_hooks": 200}, "raises_at": 6, "cost": 0.2,
 				"places": ["res://enemy.gd:41: _process does nothing while trace is off (nodes: 200)"]},
+		# Its slope fills its 31 values at the 31st window, then holds for 60 seconds. The spike is one load, which stays.
+		{"id": "MEM-GROWTH-001", "raises_at": 90, "cost": 0.0, "resolve_within": 90,
+			"cause": func(window: int) -> Dictionary: return {"static_memory": 100_000_000 + 60_000 * window},
+			"spike": func(window: int) -> Dictionary: return {
+					"static_memory": 100_000_000 if window < SPIKE_WINDOW else 150_000_000},
+			"after": func(_window: int) -> Dictionary: return {"static_memory": 100_000_000 + 60_000 * 90}},
 	]
 
 
@@ -86,11 +92,11 @@ static func _core_rules(checks: Checks) -> Dictionary:
 		var rule := load(CORE_PACK.path_join(file)) as GubbinsRule
 		checks.expect(rule != null, "%s is a rule" % file)
 		if rule != null:
-			checks.expect(rule.version == 1 and not String(rule.guidance_id).is_empty() and not rule.cost.is_empty(),
-					"%s has its version, a cost and a guidance id" % rule.id)
+			checks.expect(rule.version == 1 and not String(rule.guidance_id).is_empty() and
+					rule.cost.is_empty() == (rule.id == "CPU-LOG-001"), "%s has its version, a guidance id and a cost if it can be told" % rule.id)
 			rules[rule.id] = rule
 	checks.expect_eq(PackedStringArray(rules.keys()), Proofs.rule_ids(false),
-			"the core pack holds the twelve rules, in order")
+			"the core pack holds the thirteen rules, in order")
 	return rules
 
 
@@ -146,8 +152,9 @@ func _check_rule(checks: Checks, rule: GubbinsRule, case: Dictionary) -> void:
 		_feed(diagnosis, window, cause.call(window))
 	checks.expect_eq(raised, [raises_at] as Array[int], "%s raises once its cause has held for its sustain window" % id)
 	var findings := diagnosis.get_findings()
-	checks.expect(findings.size() == 1 and is_equal_approx(findings[0].get_cost_ms(), case["cost"]),
-			"%s costs %s ms (%s)" % [id, case["cost"], findings[0].get_cost_ms() if not findings.is_empty() else NAN])
+	var cost := findings[0].get_cost_ms() if findings.size() == 1 else INF
+	checks.expect(is_nan(cost) if is_nan(case["cost"]) else is_equal_approx(cost, case["cost"]),
+			"%s costs %s ms (%s)" % [id, case["cost"], cost])
 	var resolve_within: int = case.get("resolve_within", raises_at)
 	for window in range(raises_at + 1, raises_at + resolve_within + 1):
 		_feed(diagnosis, window, after.call(window))

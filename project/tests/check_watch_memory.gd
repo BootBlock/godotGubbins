@@ -9,9 +9,9 @@ const FOLDER := "user://gubbins/checks/watch_memory"
 const LONGEST_S := 60.0
 ## The exit code of each game, the texts that its answer has, and those that it must not have.
 const GAMES := {
-	"level": [0, ["verdict: level"], ["GROWS"]],
-	"leaks": [1, ["lost nodes of Node2D: ", "memory_game.gd._log: ", "MiB a minute", "verdict: GROWS"], ["_busy"]],
-	"cache_once": [0, ["verdict: level"], ["GROWS"]],
+	"level": [0, ["verdict: level"], ["GROWS", "A cache"]],
+	"leaks": [1, ["lost nodes of Node2D: ", "memory_game.gd._log: ", "MiB a minute", "verdict: GROWS", "60 s of the game showed. A cache that still fills"], ["_busy"]],
+	"cache_once": [0, ["verdict: level"], ["GROWS", "A cache"]],
 	"hidden_list": [1, ["(/root/HiddenList._of_a_part[part][events])", "verdict: GROWS"], ["lost nodes of"]],
 	"leaves": [3, ["the game ended itself before 60 s were over"], ["verdict"]],
 }

@@ -35,12 +35,38 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	var clean := await _fired_in(checks, tree, Proofs.CLEAN, rules)
 	checks.expect(clean.is_empty(), "the clean scene fires no rule (fired %s)" % clean)
 	Engine.max_fps = max_fps_before
+	_check_growth(checks, tree)
 	GubbinsHost.install(host_before)
+
+
+## The rule that takes a minute and a half, on the memory that the engine counts, with a second of the diagnosis for each
+## step: a history that only grows fires it and not the leak rule, and one that stops as a full cache does is silent.
+static func _check_growth(checks: Checks, tree: SceneTree) -> void:
+	var rules := _rules_of(PackedStringArray(["MEM-LEAK-001", "MEM-GROWTH-001"]))
+	for full_at: int in [Proofs.GROWTH_WINDOWS, 20]:
+		var scene: Node = load(Proofs.GROWTH).instantiate()
+		tree.root.add_child(scene)
+		var fired := PackedStringArray()
+		var diagnosis := GubbinsDiagnosis.new()
+		diagnosis.probes = GubbinsProbes.new()
+		diagnosis.rules = rules
+		diagnosis.finding_raised.connect(func(finding: GubbinsFinding) -> void: fired.append(finding.get_rule_id()))
+		for window in range(1, Proofs.GROWTH_WINDOWS + 1):
+			if window <= full_at:
+				for entry in int(scene.PER_SECOND):
+					scene.remember()
+			diagnosis.evaluate(window * 1_000_000)
+		checks.expect_eq(fired, PackedStringArray(["MEM-GROWTH-001"] if full_at > 20 else []),
+				"what a history that grows for %d seconds fires" % full_at)
+		scene.free()
 
 
 ## The core pack's rules that the headless proofs fire.
 static func _headless_rules() -> Array[GubbinsRule]:
-	var ids := Proofs.rule_ids(true)
+	return _rules_of(Proofs.rule_ids(true))
+
+
+static func _rules_of(ids: PackedStringArray) -> Array[GubbinsRule]:
 	var rules: Array[GubbinsRule] = []
 	var files := ResourceLoader.list_directory(CORE_PACK)
 	files.sort()

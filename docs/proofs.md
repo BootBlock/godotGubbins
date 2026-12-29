@@ -131,17 +131,19 @@ the clean figures keep it quiet; a single window's spike does not raise it; and 
 cause goes. Each also has a **real scene** (`project/diagnose/`, listed in `proofs.gd`) that causes
 it, a modest cause, and a clean scene that causes none. Every scene, headless or windowed, runs for
 the same **proof horizon** (`proofs.gd`, `HORIZON_WINDOWS`, 28 diagnose windows): past the last window at
-which any core rule can first be raised (the leak rule's, window 25), so a scene that must fire its
+which any core rule but `MEM-GROWTH-001` can first be raised (the leak rule's, window 25), so a scene that must fire its
 rule and nothing else, or the clean scene that must fire nothing, is watched long enough for every
-rule to show a false fire. A scene whose rule reads a count or a rate is sized from the rule's
+rule to show a false fire. `MEM-GROWTH-001` needs 90 windows, so its scene and the windowed clean scene run for 93. A scene whose rule reads a count or a rate is sized from the rule's
 threshold, one whose rule reads a time or the GPU is a chosen cause. Five of the scene proofs run
-now, headless, in CI; the other seven are written but **not yet run**: they need a window and a
+now, headless, in CI; the other eight are written but **not yet run**: they need a window and a
 real GPU, and run in the deferred measurement block.
 
 - The rules that read only counts and settings (`CPU-NODES-001`, `PHYS-JITTER-001`,
   `MEM-LEAK-001`, `CPU-LOG-001`, `CPU-LOG-002`) run on their scenes headless in CI (`project/tests/check_diagnose_scenes.gd`):
   each scene, and the clean scene, runs for the proof horizon under a diagnosis of these five rules
   alone, and must fire its rule and no other of the five; the clean scene none.
+- The scene of `MEM-GROWTH-001` also runs headless in CI, against the memory that the engine counts, with a second of the
+  diagnosis for each step, so it takes no minute and a half: a list that only grows fires it, and one that stops does not.
 - The rules that read times or the GPU run windowed, on a real GPU, one process at a time, as part
   of a release's measurement block (never on a shared runner):
 

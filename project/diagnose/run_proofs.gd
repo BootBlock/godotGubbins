@@ -56,7 +56,7 @@ func _run() -> void:
 
 	var runs: Array[Dictionary] = []
 	runs.append_array(Proofs.PROOFS)
-	runs.append({"scene": Proofs.CLEAN, "fires": []})
+	runs.append({"scene": Proofs.CLEAN, "fires": [], "windows": Proofs.GROWTH_WINDOWS})
 	if not only.is_empty():
 		var names := runs.map(func(proof: Dictionary) -> String: return proof["scene"].get_file().get_basename())
 		if not names.has(only):
@@ -70,7 +70,7 @@ func _run() -> void:
 		var scene_path: String = proof["scene"]
 		if not only.is_empty() and scene_path.get_file().get_basename() != only:
 			continue
-		var fired := await _fired_in(scene_path)
+		var fired := await _fired_in(scene_path, proof.get("windows", Proofs.HORIZON_WINDOWS))
 		var verdict := Proofs.verdict(PackedStringArray(proof["fires"]), fired)
 		print("%s: fired %s; %s" % [scene_path.get_file().get_basename(), fired,
 				"PASS" if verdict["passed"] else "FAIL (missed %s, false fires %s)" % [verdict["missed"],
@@ -119,7 +119,7 @@ func _render_passes_read() -> bool:
 
 ## Runs the scene at `scene_path` for the proof horizon under a diagnosis of its own, and answers the rules it raised, in
 ## order.
-func _fired_in(scene_path: String) -> PackedStringArray:
+func _fired_in(scene_path: String, windows: int) -> PackedStringArray:
 	var scene: Node = load(scene_path).instantiate()
 	root.add_child(scene)
 	var fired := PackedStringArray()
@@ -128,7 +128,7 @@ func _fired_in(scene_path: String) -> PackedStringArray:
 		if not fired.has(finding.get_rule_id()):
 			fired.append(finding.get_rule_id()))
 	diagnosis.acquire()
-	if not await Proofs.watch(self, diagnosis):
+	if not await Proofs.watch(self, diagnosis, windows):
 		# No rule's id, so the scene fails, the clean one too.
 		fired.append("(the horizon was not reached)")
 	diagnosis.release()

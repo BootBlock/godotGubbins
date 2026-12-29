@@ -98,6 +98,7 @@ The core pack holds one guidance for each rule of Diagnose's core pack, with God
 | `MEM-LEAK-001` | `guide.memory.leaks` | `slope(orphan_nodes, 5s) <= 0 and slope(resources, 5s) <= 0.1 and slope(objects, 5s) <= 2 for 30s` |
 | `CPU-LOG-001` | `guide.cpu.log` | `log.per_second <= 2 for 5s` |
 | `CPU-LOG-002` | `guide.cpu.idle_log` | `log.idle_hooks == 0 for 6s` |
+| `MEM-GROWTH-001` | `guide.memory.growth` | `slope(static_memory, 30s) <= 2048 for 60s` |
 
 The core pack also holds a guidance for each of the seven rewrites that the
 [advisor](advisor.md) can recommend, `guide.advisor.<rewrite>`.

@@ -5,11 +5,13 @@
 ## With --fixed-fps the game's time passes as fast as the computer can run the frames. Without it, a second takes a second.
 ## The first half may load and fill caches. The verdict is over the second half. The program ends with 0 for level, 1 when
 ## something grows, 2 when it is not known and 3 when it could not measure.
+##
+## To find the lists, it reads each variable of the game's scripts three times, so a getter of the game runs then.
 extends SceneTree
 
 enum Verdict { LEVEL, GROWS, NOT_KNOWN, NOT_MEASURED }
 
-const VERDICTS: Array[String] = ["level", "GROWS", "not known: it rose once. Watch longer"]
+const VERDICTS: Array[String] = ["level", "GROWS", "not known: it rose once"]
 ## Each figure: its name, its monitor, and a rise of the second half that says nothing.
 const FIGURES := [
 	["memory", Performance.MEMORY_STATIC, 65_536.0],
@@ -79,6 +81,8 @@ func _run() -> void:
 	if holders.was_cut:
 		print("A list or an object with very much in it was not read to its end.")
 	print("verdict: ", VERDICTS[verdict])
+	if verdict != Verdict.LEVEL:
+		print("This is what %s of the game showed. A cache that still fills looks like a leak until it is full. Watch longer to tell them apart." % _time(_seconds))
 	_is_over = true
 	quit(verdict)
 
