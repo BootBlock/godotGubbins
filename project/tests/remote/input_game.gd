@@ -8,6 +8,13 @@ extends Control
 const SLOW_MSEC := 100
 const PEEK_FRAMES := 600
 
+## Each gives the frame that it is read in, and takes most of the time that a call has in one frame.
+var moment_a: int:
+	get = _moment
+var moment_b: int:
+	get = _moment
+var moment_c: int:
+	get = _moment
 var walked := 0
 var walks := 0
 var jumps := 0
@@ -153,6 +160,11 @@ func _physics_process(_delta: float) -> void:
 	gas = maxf(gas, Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT))
 	pads = Input.get_connected_joypads().size()
 	is_anything_down = Input.is_anything_pressed() or absf(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)) > 0.0
+
+
+func _moment() -> int:
+	OS.delay_usec(700)
+	return Engine.get_process_frames()
 
 
 func _notification(what: int) -> void:

@@ -954,6 +954,10 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a menu works in the game's own pause, and ends it", {"resumes": 1, "walked": 30}, {"click": "Menu/Resume"}, walk)
     good, resumed = client.call("session", action="resume")
     checks.expect(good and f"{game}: running" in resumed, "and then the game runs", resumed)
+    moments = counts(client, "moment_a", "moment_b", "moment_c")
+    checks.expect(len(moments) == 3 and len(set(moments.values())) == 1, "the values that a call names are of one frame", moments)
+    good, text = client.call("inspect", view="node", path="/root/InputGame")
+    checks.expect(good and re.search(r"Read in \d+ frames, so these values are not of one moment", text) is not None, "a node whose reading takes more frames says so", text[-400:])
     good, text = client.call("input", do=[{"press": "jump"}])
     checks.expect(not good and text.startswith("bad_value") and "not paused" in text, "an input needs a pause", text)
 

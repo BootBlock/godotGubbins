@@ -162,7 +162,17 @@ public:
 			return Progress::DONE;
 		}
 		if (next_property_ < properties_.size()) {
+			last_frame_ = static_cast<std::int64_t>(godot::Engine::get_singleton()->get_process_frames());
+			first_frame_ = next_property_ == 0 ? last_frame_ : first_frame_;
 			read(*node, properties_[next_property_++]);
+			// The caller compares those that it named, so they are of one moment.
+			while (!asked_.empty() && next_property_ < properties_.size()) {
+				node = godot::Object::cast_to<godot::Node>(godot::ObjectDB::get_instance(id_));
+				if (node == nullptr) {
+					return Progress::GOES_ON;
+				}
+				read(*node, properties_[next_property_++]);
+			}
 		} else if (next_signal_ < signals_.size()) {
 			read_signal(*node, signals_[next_signal_++]);
 		}
@@ -177,6 +187,10 @@ public:
 		add_part(answer.long_text, asked_.empty() ? "Variables of the script" : "Properties", variables_);
 		add_part(answer.long_text, "Properties that differ from the default of the class", changed_);
 		add_part(answer.long_text, "Signals", connections_);
+		if (last_frame_ > first_frame_) {
+			answer.long_text.add("\n\nRead in " + std::to_string(last_frame_ - first_frame_ + 1) +
+					" frames, so these values are not of one moment. Name them in `properties` to read them at once, or pause the game first.");
+		}
 		return answer;
 	}
 
@@ -317,6 +331,9 @@ private:
 	std::vector<Property> properties_;
 	std::vector<std::string> signals_;
 	std::size_t next_property_ = 0;
+	/// The frames that the first and the last property were read in.
+	std::int64_t first_frame_ = 0;
+	std::int64_t last_frame_ = 0;
 	std::size_t next_signal_ = 0;
 	logic::TextEntries header_;
 	logic::TextEntries variables_;
