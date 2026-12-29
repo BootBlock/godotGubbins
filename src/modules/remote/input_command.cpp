@@ -19,6 +19,8 @@ namespace gubbins::remote {
 namespace {
 
 constexpr std::int64_t MOST_ENTRY_STEPS = 600;
+constexpr std::int64_t DRAG_STEPS = 10;
+constexpr std::int64_t LEAST_DRAG_STEPS = 2;
 constexpr std::int32_t MOST_CHARACTERS = 200;
 
 /// The keys of `text`, those that are held first.
@@ -39,6 +41,29 @@ std::vector<godot::Key> keys_of(const std::string &text) {
 	return keys;
 }
 
+/// Reads two numbers. Answers false where `name` is something else.
+bool read_pair(const JsonObject &entry, const char *name, godot::Vector2 &pair) {
+	const std::vector<double> parts = entry.reals(name);
+	if (parts.size() != 2) {
+		return false;
+	}
+	pair = godot::Vector2(static_cast<real_t>(parts[0]), static_cast<real_t>(parts[1]));
+	return true;
+}
+
+/// Reads a path or a point. Answers false where `name` is something else.
+bool read_place(const JsonObject &entry, const char *name, InputPlace &place) {
+	if (const auto path = entry.text(name)) {
+		place.path = *path;
+		return true;
+	}
+	return read_pair(entry, name, place.point.emplace());
+}
+
+std::string place_label(const InputPlace &place) {
+	return place.point.has_value() ? point_text(*place.point) : place.path;
+}
+
 } // namespace
 
 std::string read_command(const JsonObject &entry, InputCommand &command) {
@@ -51,26 +76,25 @@ std::string read_command(const JsonObject &entry, InputCommand &command) {
 			command.label = std::string(name) + " " + command.what;
 		}
 	};
-	const auto point = [&](const char *name, InputCommand::Kind kind) -> bool {
-		if (!entry.has(name) || entry.text(name).has_value()) {
-			return true;
-		}
-		const std::vector<double> parts = entry.reals(name);
-		if (parts.size() != 2) {
-			return false;
-		}
-		++kinds;
-		command.kind = kind;
-		command.point = godot::Vector2(static_cast<real_t>(parts[0]), static_cast<real_t>(parts[1]));
-		command.label = std::string(name) + " " + point_text(*command.point);
-		return true;
-	};
 	text("press", InputCommand::Kind::ACTION);
 	text("key", InputCommand::Kind::KEY);
 	text("text", InputCommand::Kind::TEXT);
-	text("click", InputCommand::Kind::CLICK);
-	if (!point("click", InputCommand::Kind::CLICK) || !point("move", InputCommand::Kind::MOVE)) {
-		return "`click` takes the path of a node or a point [x, y], and `move` a way [x, y].";
+	const char *const place_fault = "`click` and `to` take the path of a node or a point [x, y].";
+	if (entry.has("click")) {
+		++kinds;
+		command.kind = InputCommand::Kind::CLICK;
+		if (!read_place(entry, "click", command.place)) {
+			return place_fault;
+		}
+		command.label = "click " + place_label(command.place);
+	}
+	if (entry.has("move")) {
+		++kinds;
+		command.kind = InputCommand::Kind::MOVE;
+		if (!read_pair(entry, "move", command.way)) {
+			return "`move` takes a way [x, y].";
+		}
+		command.label = "move " + point_text(command.way);
 	}
 	const std::optional<std::int64_t> wait = entry.number("wait");
 	if (wait.has_value()) {
@@ -85,7 +109,20 @@ std::string read_command(const JsonObject &entry, InputCommand &command) {
 	if (wait.has_value() && entry.has("steps")) {
 		return "`wait` is itself the number of steps. Leave out `steps`.";
 	}
-	command.plan.steps = std::clamp(wait.value_or(entry.number("steps").value_or(1)), std::int64_t{ 1 }, MOST_ENTRY_STEPS);
+	if (entry.has("to")) {
+		if (command.kind != InputCommand::Kind::CLICK) {
+			return "`to` is the end of a drag, and goes with `click`.";
+		}
+		if (!read_place(entry, "to", command.to.emplace())) {
+			return place_fault;
+		}
+		command.label += " to " + place_label(*command.to);
+	}
+	command.plan.steps = std::clamp(wait.value_or(entry.number("steps").value_or(command.to.has_value() ? DRAG_STEPS : 1)), std::int64_t{ 1 }, MOST_ENTRY_STEPS);
+	if (command.to.has_value()) {
+		// The engine begins a drag with one movement, and looks for its end with the next. The press takes a step too.
+		command.plan.steps = std::max(command.plan.steps, LEAST_DRAG_STEPS) + 1;
+	}
 	command.plan.with_last = entry.flag("with").value_or(false);
 	if (command.kind == InputCommand::Kind::CLICK) {
 		const auto *const button = std::find(std::begin(MOUSE_BUTTONS), std::end(MOUSE_BUTTONS), entry.text("button").value_or(MOUSE_BUTTONS[0]));

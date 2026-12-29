@@ -22,8 +22,8 @@
 
 namespace gubbins::remote {
 
-std::string point_text(const godot::Vector2 &point) {
-	return std::to_string(static_cast<std::int64_t>(point.x)) + ", " + std::to_string(static_cast<std::int64_t>(point.y));
+std::string point_text(const godot::Vector2 &point, const char *between) {
+	return std::to_string(static_cast<std::int64_t>(point.x)) + between + std::to_string(static_cast<std::int64_t>(point.y));
 }
 
 std::string node_text(const godot::Node &node) {

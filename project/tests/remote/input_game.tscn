@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://tests/remote/input_game.gd" id="1"]
 
+[ext_resource type="Script" path="res://tests/remote/input_slot.gd" id="2"]
+
 [node name="InputGame" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -120,6 +122,28 @@ offset_left = 10.0
 offset_right = 190.0
 offset_bottom = 28.0
 theme_override_font_sizes/font_size = 8
+
+[node name="Bag" type="Panel" parent="."]
+offset_left = 600.0
+offset_top = 80.0
+offset_right = 680.0
+offset_bottom = 120.0
+script = ExtResource("2")
+item = "potion"
+
+[node name="Belt" type="Panel" parent="."]
+offset_left = 760.0
+offset_top = 160.0
+offset_right = 840.0
+offset_bottom = 200.0
+script = ExtResource("2")
+
+[node name="Ring" type="TextureButton" parent="."]
+offset_left = 900.0
+offset_top = 20.0
+offset_right = 964.0
+offset_bottom = 84.0
+ignore_texture_size = true
 
 [node name="Behind" type="Button" parent="."]
 offset_left = 460.0

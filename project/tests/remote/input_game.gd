@@ -26,6 +26,8 @@ var resumes := 0
 var dialog_clicks := 0
 var inner_clicks := 0
 var saves := 0
+var rings := 0
+var potion_at := ""
 var world_clicks := 0
 var looked := Vector2.ZERO
 var shift_clicks := 0
@@ -58,10 +60,18 @@ func _ready() -> void:
 	(%Inner as Button).pressed.connect(func() -> void: inner_clicks += 1)
 	(%Quit as Button).pressed.connect(func() -> void: get_tree().quit(3))
 	(%Fleeting as Button).mouse_entered.connect(func() -> void: remove_child(%Fleeting as Button))
+	# It takes a click only at its edge.
+	var mask := BitMap.new()
+	mask.create(Vector2i(64, 64))
+	mask.set_bit_rect(Rect2i(0, 0, 64, 64), true)
+	mask.set_bit_rect(Rect2i(16, 16, 32, 32), false)
+	($Ring as TextureButton).texture_click_mask = mask
+	($Ring as TextureButton).pressed.connect(func() -> void: rings += 1)
 	(%Hang as Button).pressed.connect(_hang)
 
 
 func _process(_delta: float) -> void:
+	potion_at = "Bag" if ($Bag as InputSlot).item != "" else "Belt" if ($Belt as InputSlot).item != "" else ""
 	embeds = get_window().gui_embed_subwindows
 	peeked += int(peeked > 0)
 	if peeked > PEEK_FRAMES:

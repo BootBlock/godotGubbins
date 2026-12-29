@@ -769,10 +769,14 @@ gubbins_module(
         src/modules/remote/input_call.h
         src/modules/remote/control_map.cpp
         src/modules/remote/control_map.h
+        src/modules/remote/input_aim.cpp
+        src/modules/remote/input_aim.h
         src/modules/remote/input_click.cpp
         src/modules/remote/input_click.h
         src/modules/remote/input_command.cpp
         src/modules/remote/input_command.h
+        src/modules/remote/input_drag.cpp
+        src/modules/remote/input_drag.h
         src/modules/remote/input_sender.cpp
         src/modules/remote/input_sender.h
         src/modules/remote/input_target.cpp

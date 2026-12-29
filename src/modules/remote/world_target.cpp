@@ -51,6 +51,7 @@ constexpr int GRID = 4;
 constexpr int MOST_PASSED = 64;
 constexpr std::int64_t MOST_FACES = 64;
 constexpr std::size_t MOST_NAMED = 3;
+constexpr const char *NO_CAMERA = "its view has no Camera3D that is in use";
 
 /// Part of a node as the view shows it.
 struct Part {
@@ -65,6 +66,8 @@ struct Met {
 	/// What the engine tells of the click, and what a ray finds that a script sends for bodies alone.
 	godot::Node *picked = nullptr;
 	godot::Node *found = nullptr;
+	godot::Vector3 picked_at;
+	godot::Vector3 found_at;
 };
 
 /// `node` and all in it that is a `T` in the same view.
@@ -167,6 +170,11 @@ public:
 		}
 	}
 
+	/// What `point` shows as far away as `node` is.
+	godot::Vector3 place_beside(const godot::Node3D &node, const godot::Vector2 &point) const {
+		return camera_.project_position(point, static_cast<float>(-camera_.get_camera_transform().xform_inv(node.get_global_position()).z));
+	}
+
 	/// The first thing that the mouse picks at `point`, and the first body.
 	Met met_at(const godot::Vector2 &point) const {
 		if (space_ == nullptr) {
@@ -175,12 +183,15 @@ public:
 		const godot::Vector3 from = camera_.project_ray_origin(point);
 		const godot::Ref<godot::PhysicsRayQueryParameters3D> ray = godot::PhysicsRayQueryParameters3D::create(from, from + camera_.project_ray_normal(point) * camera_.get_far());
 		Met met;
-		met.found = godot::Object::cast_to<godot::Node>(space_->intersect_ray(ray).get("collider", godot::Variant()));
+		const godot::Dictionary body_hit = space_->intersect_ray(ray);
+		met.found = godot::Object::cast_to<godot::Node>(body_hit.get("collider", godot::Variant()));
+		met.found_at = body_hit.get("position", godot::Vector3());
 		ray->set_collide_with_areas(true);
 		godot::TypedArray<godot::RID> passed;
 		for (int count = 0; count < MOST_PASSED; ++count) {
 			const godot::Dictionary hit = space_->intersect_ray(ray);
 			met.picked = godot::Object::cast_to<godot::Node>(hit.get("collider", godot::Variant()));
+			met.picked_at = hit.get("position", godot::Vector3());
 			auto *body = godot::Object::cast_to<godot::CollisionObject3D>(met.picked);
 			if (body == nullptr || body->is_ray_pickable()) {
 				break;
@@ -265,7 +276,7 @@ godot::Rect2 drawn_box(const godot::Node2D &node) {
 void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, WorldAim &aim) {
 	const godot::Camera3D *camera = viewport.get_camera_3d();
 	if (camera == nullptr) {
-		aim.problem = "its view has no Camera3D that is in use";
+		aim.problem = NO_CAMERA;
 		return;
 	}
 	const View3D view(viewport, *camera);
@@ -302,6 +313,7 @@ void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, WorldAim &aim) 
 			return;
 		}
 		aim.point = seen->points.front();
+		aim.spot = { target.get_global_transform().affine_inverse().xform(view.place_beside(target, *aim.point)), true };
 		met = view.met_at(*aim.point);
 		godot::Node *front = met.picked != nullptr ? met.picked : met.found;
 		if (has_shape && belongs(front, target, around)) {
@@ -315,6 +327,7 @@ void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, WorldAim &aim) 
 		return;
 	}
 	const bool is_picked = belongs(met.picked, target, around);
+	aim.spot = { target.get_global_transform().affine_inverse().xform(is_picked ? met.picked_at : met.found_at), true };
 	aim.note = name_of(is_picked ? met.picked : met.found);
 	if (!is_picked) {
 		auto *body = godot::Object::cast_to<godot::CollisionObject3D>(met.found);
@@ -417,6 +430,8 @@ void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, WorldAim &aim) 
 			own = body;
 		}
 	}
+	const godot::Vector2 spot = target.get_global_transform_with_canvas().affine_inverse().xform(*aim.point);
+	aim.spot = { godot::Vector3(spot.x, spot.y, 0.0F), true };
 	if (is_met) {
 		aim.note = name_of(own == nullptr ? &target : static_cast<godot::Node *>(own));
 		if (own != nullptr && !own->is_pickable()) {
@@ -432,29 +447,53 @@ void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, WorldAim &aim) 
 	}
 }
 
+/// Whether the mouse could meet `target` at all, or the reason in `problem` why not.
+bool is_shown(const godot::Node &target, const godot::Window &root, std::string &problem) {
+	const auto *in_3d = godot::Object::cast_to<godot::Node3D>(&target);
+	const auto *in_2d = godot::Object::cast_to<godot::Node2D>(&target);
+	if (in_3d == nullptr && in_2d == nullptr) {
+		problem = "it is " + node_text(target) + ", which has no place in the view";
+	} else if (in_3d != nullptr ? !in_3d->is_visible_in_tree() : !in_2d->is_visible_in_tree()) {
+		problem = "it is not visible";
+	} else {
+		return gets_mouse(*target.get_viewport(), root, problem);
+	}
+	return false;
+}
+
 } // namespace
 
 WorldAim aim_at_world(godot::Node &target, const godot::Window &root) {
 	WorldAim aim;
 	godot::Viewport *viewport = target.get_viewport();
-	if (!gets_mouse(*viewport, root, aim.problem)) {
+	if (!is_shown(target, root, aim.problem)) {
 		return aim;
 	}
-	auto *in_3d = godot::Object::cast_to<godot::Node3D>(&target);
-	auto *in_2d = godot::Object::cast_to<godot::Node2D>(&target);
-	if (in_3d == nullptr && in_2d == nullptr) {
-		aim.problem = "it is " + node_text(target) + ", which has no place in the view";
-	} else if (in_3d != nullptr ? !in_3d->is_visible_in_tree() : !in_2d->is_visible_in_tree()) {
-		aim.problem = "it is not visible";
-	} else if (in_3d != nullptr) {
+	if (auto *in_3d = godot::Object::cast_to<godot::Node3D>(&target)) {
 		aim_in_3d(*in_3d, *viewport, aim);
-	} else {
+	} else if (auto *in_2d = godot::Object::cast_to<godot::Node2D>(&target)) {
 		aim_in_2d(*in_2d, *viewport, aim);
 	}
 	if (aim.point.has_value()) {
 		aim.point = viewport->get_screen_transform().xform(*aim.point);
 	}
 	return aim;
+}
+
+std::optional<godot::Vector2> point_of_spot(const godot::Node &target, const WorldSpot &spot, const godot::Window &root, std::string &problem) {
+	if (!is_shown(target, root, problem)) {
+		return std::nullopt;
+	}
+	godot::Viewport *viewport = target.get_viewport();
+	std::optional<godot::Vector2> point;
+	if (const auto *in_2d = godot::Object::cast_to<godot::Node2D>(&target)) {
+		point = in_2d->get_global_transform_with_canvas().xform(godot::Vector2(spot.place.x, spot.place.y));
+	} else if (const godot::Camera3D *camera = viewport->get_camera_3d(); camera == nullptr) {
+		problem = NO_CAMERA;
+	} else if (const auto *in_3d = godot::Object::cast_to<godot::Node3D>(&target)) {
+		point = View3D(*viewport, *camera).point_of(in_3d->get_global_transform().xform(spot.place), problem);
+	}
+	return point.has_value() ? viewport->get_screen_transform().xform(*point) : point;
 }
 
 } // namespace gubbins::remote

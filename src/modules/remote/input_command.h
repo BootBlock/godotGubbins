@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
+#include "modules/remote/input_aim.h"
 #include "modules/remote/logic/input_plan.h"
 #include "modules/remote/logic/json.h"
 
@@ -19,12 +20,15 @@ struct InputCommand {
 	Kind kind = Kind::ACTION;
 	/// What the call says of it, for the answer.
 	std::string label;
-	/// The action, the path of the node to click, or the text.
+	/// The action or the text.
 	std::string what;
 	/// The keys of a chord, in the order in which they go down.
 	std::vector<godot::Key> keys;
-	/// The point to click in the view, or the whole way of the mouse. A click without one is on the node `what`.
-	std::optional<godot::Vector2> point;
+	/// What to click, and where a drag ends.
+	InputPlace place;
+	std::optional<InputPlace> to;
+	/// The whole way of the mouse.
+	godot::Vector2 way;
 	/// In `MOUSE_BUTTONS`.
 	int button = 0;
 	InputPlan::Entry plan;

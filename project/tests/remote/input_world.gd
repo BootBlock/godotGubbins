@@ -7,11 +7,14 @@ const PICTURE := Vector2(60, 60)
 
 var presses := 0
 var picked := ""
+## Where the left button went up last: the body or the area there.
+var dropped := ""
 var is_anything_down := false
+## With --turn after --, it turns for as long as the left button is down.
+var camera := Camera3D.new()
 
 
 func _ready() -> void:
-	var camera := Camera3D.new()
 	camera.position.z = 10
 	camera.far = 100
 	add_child(camera)
@@ -89,7 +92,14 @@ func _process(_delta: float) -> void:
 	is_anything_down = Input.is_anything_pressed()
 
 
+func _physics_process(_delta: float) -> void:
+	if "--turn" in OS.get_cmdline_user_args() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		camera.rotate_y(0.02)
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and not (event as InputEventMouseButton).pressed:
+		dropped = ""
 	if _is_press(event):
 		presses += 1
 		picked = ""
@@ -102,6 +112,8 @@ static func _is_press(event: InputEvent) -> bool:
 func _pick(event: InputEvent, what: String) -> void:
 	if _is_press(event):
 		picked += what
+	elif event is InputEventMouseButton:
+		dropped += what
 
 
 ## A view with a world of its own, on the left at the bottom.
@@ -117,9 +129,9 @@ func _add_screen() -> void:
 	view.own_world_3d = true
 	view.physics_object_picking = true
 	screen.add_child(view)
-	var camera := Camera3D.new()
-	camera.position.z = 5
-	view.add_child(camera)
+	var inner := Camera3D.new()
+	inner.position.z = 5
+	view.add_child(inner)
 	_body(view, "Inside", Vector3(1, 1, 0), _box(1), "Inside")
 
 

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -23,6 +24,7 @@
 #include "modules/remote/headless_view.h"
 #include "modules/remote/input_click.h"
 #include "modules/remote/input_command.h"
+#include "modules/remote/input_drag.h"
 #include "modules/remote/input_sender.h"
 #include "modules/remote/input_target.h"
 #include "modules/remote/logic/input_plan.h"
@@ -99,14 +101,14 @@ public:
 
 	void begin_step() override {
 		const InputPlan::Turn turn = plan_.begin_step(process_frame());
+		std::vector<std::string> notes(commands_.size());
 		for (const std::size_t index : turn.up) {
-			release(commands_[index]);
+			notes[index] = release(index);
 			tell_record(commands_[index], Moment::UP);
 		}
-		std::vector<std::string> notes(commands_.size());
 		for (const std::size_t index : turn.down) {
 			std::string note;
-			if (press(commands_[index], note)) {
+			if (press(index, note)) {
 				notes[index] = note;
 				tell_record(commands_[index], Moment::DOWN);
 				continue;
@@ -121,6 +123,10 @@ public:
 		for (std::size_t index = 0; index < commands_.size(); ++index) {
 			// It may stay down longer than its steps, but its way is over then.
 			const InputPlan::Progress &progress = plan_.progress()[index];
+			if (commands_[index].to.has_value() && progress.state == InputPlan::State::DOWN && progress.ran > 1) {
+				drags_[index].move(sender_, commands_[index], progress.ran);
+				tell_record(commands_[index], Moment::TURNS);
+			}
 			if (commands_[index].kind == InputCommand::Kind::MOVE && progress.state == InputPlan::State::DOWN && progress.ran <= commands_[index].plan.steps) {
 				turn_mouse(commands_[index]);
 				tell_record(commands_[index], Moment::TURNS);
@@ -133,7 +139,11 @@ public:
 	void end(bool was_cut) override {
 		if (was_cut) {
 			for (const std::size_t index : plan_.cut()) {
-				release(commands_[index]);
+				if (commands_[index].to.has_value()) {
+					InputDrag::cut(sender_, commands_[index]);
+				} else {
+					release(index);
+				}
 				tell_record(commands_[index], Moment::UP);
 			}
 		}
@@ -167,17 +177,29 @@ private:
 		for (const godot::Key key : command.keys) {
 			add(static_cast<std::int64_t>(key));
 		}
-		if (command.point.has_value()) {
-			const godot::Vector2 point = is_move ? *command.point / static_cast<real_t>(command.plan.steps) : *command.point;
-			add(point.x);
-			add(point.y);
+		const auto add_place = [&](const InputPlace &place) {
+			all += '\0' + place.path;
+			if (place.point.has_value()) {
+				add(place.point->x);
+				add(place.point->y);
+			}
+		};
+		if (is_move) {
+			add_place({ command.way / static_cast<real_t>(command.plan.steps), {} });
+		} else if (command.kind == InputCommand::Kind::CLICK) {
+			add_place(command.place);
+		}
+		if (command.to.has_value()) {
+			add_place(*command.to);
+			add(command.plan.steps);
 		}
 		note_input(input_number(all));
 	}
 	static std::int64_t process_frame() { return static_cast<std::int64_t>(godot::Engine::get_singleton()->get_process_frames()); }
 
 	/// Answers false with the reason in `note` where nothing can be pressed. Else `note` says who gets it, where that is known.
-	bool press(const InputCommand &command, std::string &note) {
+	bool press(std::size_t index, std::string &note) {
+		const InputCommand &command = commands_[index];
 		switch (command.kind) {
 			case InputCommand::Kind::ACTION:
 				sender_.action(command.what, true);
@@ -188,7 +210,7 @@ private:
 				}
 				return true;
 			case InputCommand::Kind::CLICK:
-				return click(sender_, command, note);
+				return command.to.has_value() ? drags_[index].begin(sender_, command, note) : click(sender_, command, note);
 			case InputCommand::Kind::TEXT:
 				return type(command, note);
 			case InputCommand::Kind::MOVE:
@@ -198,7 +220,12 @@ private:
 		return false;
 	}
 
-	void release(const InputCommand &command) {
+	/// Answers what more there is to say of it now, or empty.
+	std::string release(std::size_t index) {
+		const InputCommand &command = commands_[index];
+		if (command.to.has_value()) {
+			return drags_[index].end(sender_, command);
+		}
 		if (command.kind == InputCommand::Kind::ACTION) {
 			sender_.action(command.what, false);
 		} else if (command.kind == InputCommand::Kind::CLICK) {
@@ -206,6 +233,7 @@ private:
 		} else if (command.kind == InputCommand::Kind::KEY) {
 			std::for_each(command.keys.rbegin(), command.keys.rend(), [this](godot::Key key) { sender_.key(key, false); });
 		}
+		return {};
 	}
 
 	bool type(const InputCommand &command, std::string &note) {
@@ -236,7 +264,7 @@ private:
 	void turn_mouse(const InputCommand &command) {
 		if (const godot::Window *root = main_window()) {
 			const godot::Transform2D to_window = root->get_screen_transform();
-			sender_.push(to_window.basis_xform(*command.point / static_cast<real_t>(command.plan.steps)), to_window.xform(root->get_visible_rect()));
+			sender_.push(to_window.basis_xform(command.way / static_cast<real_t>(command.plan.steps)), to_window.xform(root->get_visible_rect()));
 		}
 	}
 
@@ -263,6 +291,8 @@ private:
 	const std::shared_ptr<Report> report_;
 	InputPlan plan_;
 	InputSender sender_;
+	/// Those of the entries that have one, by their index.
+	std::map<std::size_t, InputDrag> drags_;
 };
 
 /// The actions of the game that are nearest to `name`, or empty where it has `name` itself.
@@ -290,6 +320,9 @@ public:
 		// Of the entries that go together, the longest one counts.
 		std::int64_t together = 0;
 		std::vector<int> buttons;
+		// Whether those that go together have a drag, and anything that moves the mouse.
+		bool has_drag = false;
+		bool has_way = false;
 		for (const std::string &entry : entries_) {
 			const JsonDocument document = read_json(entry);
 			InputCommand command;
@@ -299,7 +332,13 @@ public:
 			}
 			if (!command.plan.with_last) {
 				buttons.clear();
+				has_drag = has_way = false;
 			}
+			has_drag = has_drag || command.to.has_value();
+			if (fault.empty() && has_drag && has_way && (command.kind == InputCommand::Kind::CLICK || command.kind == InputCommand::Kind::MOVE)) {
+				fault = "A drag moves the mouse itself, so it cannot go together with another click or move. Leave out `with`.";
+			}
+			has_way = has_way || command.kind == InputCommand::Kind::CLICK || command.kind == InputCommand::Kind::MOVE;
 			if (fault.empty() && command.kind == InputCommand::Kind::CLICK) {
 				// The game has one mouse, so the second press would go to nobody.
 				fault = std::find(buttons.begin(), buttons.end(), command.button) == buttons.end() ? std::string() : "Two clicks with one button cannot begin together. Leave out `with`.";

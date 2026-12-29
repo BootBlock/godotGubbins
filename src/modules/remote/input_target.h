@@ -17,7 +17,7 @@ namespace gubbins::remote {
 godot::Window *main_window();
 
 /// The whole pixels of a point, for the answer.
-std::string point_text(const godot::Vector2 &point);
+std::string point_text(const godot::Vector2 &point, const char *between = ", ");
 
 /// A node for the answer, with what it cannot do now.
 std::string node_text(const godot::Node &node);

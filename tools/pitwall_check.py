@@ -857,16 +857,29 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 
     sent("a covered control is not clicked, and nothing follows", {"covered": 0, "jumps": 0}, {"click": "Covered"}, {"press": "jump"},
          said=("0 of 2 inputs sent", "click Covered: NOT SENT, at 190, 40 the mouse reaches Panel, /root/InputGame/Cover.", "press jump: NOT SENT."))
+    sent("a button whose click mask leaves its middle out is not clicked there", {"rings": 0}, {"click": "Ring"}, said=("click Ring: NOT SENT, the mouse does not reach it at 932, 52.",))
+    sent("and is clicked at its edge", {"rings": 1}, {"click": [905, 50]}, said=("on TextureButton, /root/InputGame/Ring.",))
+
+    sent("a drag brings an item to a slot", {"potion_at": '"Belt"'}, {"click": "Bag", "to": "Belt"},
+         said=("click Bag to Belt: sent, down for 11 steps, at 640, 100, on Panel, /root/InputGame/Bag. Let go at 800, 180, on Panel, /root/InputGame/Belt. What was dragged was taken.",))
+    sent("a drag goes back from point to point", {"potion_at": '"Bag"'}, {"click": [800, 180], "to": [640, 100], "steps": 2}, said=("down for 3 steps",))
+    sent("a drag that nobody takes is told", {"potion_at": '"Bag"'}, {"click": "Bag", "to": [900, 500]}, said=("on no control. What was dragged was NOT taken.",))
+    sent("a drag from a button gives nothing", {"clicks": 0}, {"click": "Start", "to": "Belt"}, said=("No control gave anything to drag.",))
+    sent("a drag to a covered control says what it hit", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Covered"}, said=("on Panel, /root/InputGame/Cover, and not on Covered. What was dragged was NOT taken.",))
+    sent("a drag to a wrong name begins nothing", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Bolt"}, said=("NOT SENT, its end cannot be found: ",))
+    sent("a drag to a hidden control picks up and stays", {"potion_at": '"Bag"'}, {"click": "Bag", "to": "Hidden"}, said=("at 640, 100, and no further, because it is not visible.",))
     sent("a disabled button is told", {}, {"click": "Off"}, said=("on Button \"Off\", /root/InputGame/Off. It is disabled.",))
     for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("Nobody", "No node is at Nobody.")):
         sent(f"{path} is not clicked", {}, {"click": path}, said=(f"click {path}: NOT SENT, ", reason))
-    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`")):
+    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`"), ({"key": "W", "to": "Belt"}, "goes with `click`"), ({"click": "Bag", "to": [1]}, "take the path of a node or a point")):
         good, text = client.call("input", do=[{"press": "jump"}, entry])
         checks.expect(not good and text.startswith("bad_value") and reason in text and "Nothing was sent" in text, f"{entry} is refused before anything is sent", text)
 
     sent("a control that leaves the tree as the mouse comes is not clicked", {}, {"click": "Fleeting"}, said=("click Fleeting: NOT SENT, it left the game as the mouse came.",))
     good, text = client.call("input", do=[{"click": "Start"}, {"click": "Off", "with": True}])
     checks.expect(not good and "Two clicks with one button cannot begin together" in text, "one mouse button cannot click twice at once", text)
+    good, text = client.call("input", do=[{"click": "Bag", "to": "Belt"}, {"move": [9, 9], "with": True}])
+    checks.expect(not good and "A drag moves the mouse itself" in text, "nothing else moves the mouse in a drag", text)
     pairs = [{"press": "jump"}, {"key": "W", "steps": 600, "with": True}]
     good, text = client.call("input", do=pairs * 4)
     checks.expect(not good and "at most 1800 steps together, and these are 2400" in text, "the longest of the entries that go together counts for the limit", text)
@@ -900,6 +913,18 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
         client.call("session", action="pause")
         client.call("session", action="step", frames=2)
         checks.expect(counts(client, "is_anything_down")["is_anything_down"] == "false", f"and after the {action} nothing is down", text)
+
+    # Over the free slot, where a mere release would drop it.
+    dragged = client.begin("input", do=[{"click": "Bag", "to": "Belt", "steps": 600}])
+    deadline = time.monotonic() + 8
+    while counts(client, "potion_at") != {"potion_at": '""'} and time.monotonic() < deadline:
+        time.sleep(0.02)
+    client.call("session", action="step", frames=1)
+    client.call("session", action="pause")
+    good, text = client.end(dragged)
+    client.call("session", action="step", frames=2)
+    after = counts(client, "potion_at", "is_anything_down")
+    checks.expect(good and "sent, CUT after " in text and after == {"potion_at": '"Bag"', "is_anything_down": "false"}, "a drag that is cut gives its item back", (after, text))
 
     cancelled = client.begin("input", do=[{"press": "move_forward", "steps": 600}])
     before = int(counts(client, "walked")["walked"])
@@ -980,6 +1005,10 @@ def check_input_world(checks: Checks, client: Client, _: argparse.Namespace) -> 
     hits("a drawing in 2D without a body is clicked in its middle", "Flat", "", "at 930, 330, on Polygon2D, /root/InputGame/Flat. It has no collision shape there.")
     hits("a picture in 2D without a body is clicked in its middle", "Picture", "", "at 1040, 340, on Sprite2D, /root/InputGame/Picture. It has no collision shape there.")
     hits("a click reaches a body in a SubViewport", "Screen/View/Inside", "Inside", ", on StaticBody3D, /root/InputGame/Screen/View/Inside.")
+    sent("a drag goes from a body to another in 3D", {"picked": '"Door"', "dropped": '"Ring"'}, {"click": "Door", "to": "Ring"},
+         said=("on StaticBody3D, /root/InputGame/Door/Body. Let go at ", ", on StaticBody3D, /root/InputGame/Ring. No control gave anything to drag."))
+    sent("a drag goes from a body to another in 2D", {"picked": '"Coin"', "dropped": '"Gem"'}, {"click": "Coin", "to": "Layer/Gem", "steps": 5}, said=("down for 6 steps",))
+    sent("a drag tells what is in front of its end", {"dropped": '"Wall"'}, {"click": "Door", "to": "Hid"}, said=("But StaticBody3D, /root/InputGame/Wall is in front of it.",))
     misses("a body behind another is not clicked", "Hid", "StaticBody3D, /root/InputGame/Wall is in front of it.")
     misses("a body behind the camera is not clicked", "Back", "it is behind the camera.")
     misses("a body beyond the camera's sight is not clicked", "Far", "it is farther away than the camera sees.")
@@ -987,6 +1016,9 @@ def check_input_world(checks: Checks, client: Client, _: argparse.Namespace) -> 
     misses("a hidden node is not clicked", "Gone", "it is not visible.")
     misses("a node without a place is not clicked", "Timer", "it is Timer, /root/InputGame/Timer, which has no place in the view.")
     misses("a body under a control is not clicked", "Under", "at 700, 560 the mouse reaches Panel, /root/InputGame/Cover.")
+    client.call("session", action="stop")
+    start_input_game(client, "--turn", scene=INPUT_WORLD_SCENE)
+    sent("a drag finds its end while the camera turns", {"picked": '"Door"', "dropped": '"Ring"'}, {"click": "Door", "to": "Ring", "steps": 15}, said=("on StaticBody3D, /root/InputGame/Ring.",))
     client.call("session", action="stop")
 
 
