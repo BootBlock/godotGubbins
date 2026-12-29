@@ -466,7 +466,9 @@ void add_watch_calls(std::vector<Call> &calls) {
 								 std::clamp(arguments.number("wait_ms").value_or(0), std::int64_t{ 0 }, MOST_WAIT_MS), arguments.number("from"), arguments.number("to") });
 					 } });
 	calls.push_back({ "watch_stop", nullptr, [](const JsonObject &, Answer &) -> std::unique_ptr<Work> {
-						 return std::make_unique<WatchReadWork>(WatchReadWork::Request{ .stops = true });
+						 WatchReadWork::Request request;
+						 request.stops = true;
+						 return std::make_unique<WatchReadWork>(request);
 					 } });
 }
 
