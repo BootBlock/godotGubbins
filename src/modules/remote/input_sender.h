@@ -27,9 +27,9 @@ public:
 	/// Moves the mouse as a person does who pushes it: the pointer stops at the edge of the window, or stands still while the game holds it.
 	void push(const godot::Vector2 &way, const godot::Rect2 &window);
 	const godot::Vector2 &pointer() const { return pointer_; }
-	/// Whether the engine looked for the control under the mouse at the last movement. It does not while a window of the game that is a window of the system is open.
+	/// Whether the engine told which control is under the mouse at the last movement. It may not, while a window of the game that is a window of the system is open.
 	bool is_control_known() const { return is_control_known_; }
-	/// Gives the game its own setting for its windows back, where `move` could not yet.
+	/// Gives the game its own setting for its windows back, as soon as no window is in the way.
 	static void settle();
 	void mouse_button(int button, bool is_down);
 

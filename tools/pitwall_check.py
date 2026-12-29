@@ -925,6 +925,20 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.stop()
     start_input_game(client, "--own-windows")
     sent("a click reaches a control where the game's windows are not drawn inside it", {"clicks": 1}, {"click": "Start"}, said=("on Button \"Start\"",))
+    seen = counts(client, "embeds")
+    checks.expect(seen == {"embeds": "false"}, "and the game keeps its own setting for them", seen)
+    # From the button Start to Peek, which opens a window as the mouse comes.
+    text = client.call("input", do=[{"move": [110, 120]}])[1]
+    seen = counts(client, "embeds", "peeked")
+    checks.expect(seen["embeds"] == "true" and seen["peeked"] != "0", "a window that opens during a movement keeps the setting for now", (seen, text))
+    client.call("session", action="resume")
+    deadline = time.monotonic() + HUNG_S
+    while (seen := counts(client, "embeds", "peeked")) != {"embeds": "false", "peeked": "0"} and time.monotonic() < deadline:
+        time.sleep(0.1)
+    checks.expect(seen == {"embeds": "false", "peeked": "0"}, "and the game has it back as soon as that window closes", seen)
+    client.call("session", action="pause")
+    sent("a second click at one point does not pass an open window", {"clicks": 0}, {"click": "Open"}, {"wait": 5}, {"click": "Open"},
+         said=("click Open: NOT SENT, another window of the game is open",))
     client.stop()
     start_input_game(client, "--slow")
     sent("a slow game sees a press in _process once", {"jumps": 1, "jumps_in_process": 1, "held_in_process": 1, "releases": 1, "clicks": 1}, {"press": "jump"}, {"click": "Start"})

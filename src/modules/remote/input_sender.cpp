@@ -10,11 +10,14 @@
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
 #include "core/text.h"
+#include "modules/remote/headless_view.h"
 #include "modules/remote/input_target.h"
 
 namespace gubbins::remote {
@@ -27,13 +30,24 @@ void send(const godot::Ref<godot::InputEvent> &event) {
 	godot::Input::get_singleton()->flush_buffered_events();
 }
 
-bool has_other_windows() {
+/// Whether a window of the game is open that the main one does not draw inside.
+bool has_other_windows(const godot::Window &root) {
+	if (HeadlessView::size().has_value()) {
+		// The engine keeps no list of the windows of a game that has none.
+		const godot::TypedArray<godot::Node> nodes = root.find_children("*", "Window", true, false);
+		for (std::int64_t index = 0; index < nodes.size(); ++index) {
+			if (const auto *window = godot::Object::cast_to<godot::Window>(nodes[index]); window != nullptr && window->is_visible() && !window->is_embedded()) {
+				return true;
+			}
+		}
+		return false;
+	}
 	const godot::PackedInt32Array windows = godot::DisplayServer::get_singleton()->get_window_list();
 	// The engine has one with a negative number for itself.
 	return std::any_of(windows.ptr(), windows.ptr() + windows.size(), [](std::int32_t id) { return id > godot::DisplayServer::MAIN_WINDOW_ID; });
 }
 
-/// The next movement or press would close it too, but its window only goes at the end of the frame.
+/// A press would close one too, but its window only goes at the end of the frame. The engine shows it again when the mouse comes back to its control.
 void hide_tooltips(const godot::Window &root) {
 	const godot::TypedArray<godot::Node> panels = root.find_children("*", "PopupPanel", true, false);
 	for (std::int64_t index = 0; index < panels.size(); ++index) {
@@ -86,7 +100,6 @@ void InputSender::type(char32_t sign) {
 }
 
 void InputSender::move(const godot::Vector2 &point, const godot::Vector2 &relative) {
-	const bool is_same_point = point == pointer_;
 	godot::Ref<godot::InputEventMouseMotion> event;
 	event.instantiate();
 	place(*event.ptr(), point);
@@ -99,28 +112,44 @@ void InputSender::move(const godot::Vector2 &point, const godot::Vector2 &relati
 		is_control_known_ = true;
 		return;
 	}
-	// The game's other windows are windows of the system. Then the engine looks for a control only under the real mouse, but
-	// under this one too while the main window draws the others inside. That can change only while no other one is open.
+	// The game's other windows are windows of the system. Then the engine looks for a control only while the real mouse is
+	// over a window of the game, but it always does while the main window draws the others inside. That can change only while
+	// no other one is open.
+	hide_tooltips(*root);
+	const bool can_draw_inside = !has_other_windows(*root);
 	root->notification(godot::Node::NOTIFICATION_VP_MOUSE_ENTER);
-	if (has_other_windows()) {
-		hide_tooltips(*root);
-	}
-	const bool can_draw_inside = !has_other_windows();
 	if (can_draw_inside) {
 		root->set_embedding_subwindows(true);
 		owes_own_windows_ = true;
+	} else {
+		// It forgets the control of an earlier movement. So one that it knows afterwards is under this mouse.
+		root->notify_mouse_exited();
+		root->notification(godot::Node::NOTIFICATION_VP_MOUSE_ENTER);
 	}
 	send(event);
-	is_control_known_ = can_draw_inside || (is_control_known_ && is_same_point);
+	// A script of the game may have run, and ended it.
+	root = main_window();
+	is_control_known_ = can_draw_inside || (root != nullptr && root->gui_get_hovered_control() != nullptr);
 	settle();
 }
 
 void InputSender::settle() {
 	godot::Window *root = owes_own_windows_ ? main_window() : nullptr;
-	// A window that opened during the movement keeps the main window as it is.
-	if (root != nullptr && root->get_embedded_subwindows().is_empty()) {
+	if (root == nullptr) {
+		return;
+	}
+	godot::SceneTree *tree = root->get_tree();
+	const godot::Callable later = callable_mp_static(&InputSender::settle);
+	const bool is_connected = tree->is_connected("process_frame", later);
+	if (root->get_embedded_subwindows().is_empty()) {
 		root->set_embedding_subwindows(false);
 		owes_own_windows_ = false;
+		if (is_connected) {
+			tree->disconnect("process_frame", later);
+		}
+	} else if (!is_connected) {
+		// A window opened during the movement, and the engine changes nothing until it closes.
+		tree->connect("process_frame", later);
 	}
 }
 

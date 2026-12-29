@@ -6,6 +6,7 @@ class_name InputGame
 extends Control
 
 const SLOW_MSEC := 100
+const PEEK_FRAMES := 600
 
 var walked := 0
 var walks := 0
@@ -16,6 +17,9 @@ var releases := 0
 var clicks := 0
 var hints := 0
 var windows := 0
+## Whether the game's window now draws the other ones inside, and for how many frames the button Peek has shown one.
+var embeds := true
+var peeked := 0
 var right_steps := 0
 var covered := 0
 var resumes := 0
@@ -45,6 +49,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	(%Start as Button).pressed.connect(func() -> void: clicks += 1)
+	(%Peek as Button).mouse_entered.connect(_peek)
 	(%Hint as Button).pressed.connect(func() -> void: hints += 1)
 	(%Covered as Button).pressed.connect(func() -> void: covered += 1)
 	(%Resume as Button).pressed.connect(_resume)
@@ -57,6 +62,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	embeds = get_window().gui_embed_subwindows
+	peeked += int(peeked > 0)
+	if peeked > PEEK_FRAMES:
+		peeked = 0
+		(%Dialog as Window).hide()
 	windows = 0
 	for id: int in DisplayServer.get_window_list():
 		windows += int(id >= 0)
@@ -100,6 +110,11 @@ func _resume() -> void:
 	resumes += 1
 	(%Menu as Control).hide()
 	get_tree().paused = false
+
+
+func _peek() -> void:
+	peeked = 1
+	(%Dialog as Window).show()
 
 
 func _hang() -> void:
