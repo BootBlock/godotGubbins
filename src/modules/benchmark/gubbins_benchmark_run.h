@@ -100,6 +100,8 @@ private:
 		Samples *samples = nullptr;
 	};
 
+	/// The frames it leaves out: one or more, so that it knows when its first measured frame begins.
+	int64_t warm_up() const;
 	void hold_figures();
 	void release_holds();
 	void take(const logic::FrameParts &frame, const capture::ScopeTotals *totals);

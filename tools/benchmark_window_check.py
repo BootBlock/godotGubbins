@@ -166,7 +166,8 @@ def main(argv: list[str]) -> int:
     script = subprocess.Popen([*command, "--runs=1", "--conditions=plain"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                               creationflags=CREATE_NO_WINDOW)
     try:
-        began = wait_until(lambda: len(descendants(script.pid)) > 0)
+        # Its window is the proof that the run itself started, and not only the script.
+        began = wait_until(lambda: bool(descendants(script.pid) & visible_windows(DESKTOP_OF_RUNS)))
         runs = descendants(script.pid)
     finally:
         script.kill()

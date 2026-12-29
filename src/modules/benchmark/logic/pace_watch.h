@@ -18,7 +18,7 @@ public:
 	struct Holds {
 		/// The time to which the engine holds this frame, in milliseconds, or 0.
 		double engine_ms = 0.0;
-		/// The refresh interval of the screen in milliseconds, or 0 where no frame can wait for it.
+		/// The refresh interval of the screen in milliseconds, or 0 where no frame can wait for it, or a frame cap was asked for.
 		double refresh_ms = 0.0;
 		/// Whether the vertical sync is on.
 		bool synced = false;
@@ -30,7 +30,8 @@ public:
 		// A frame with more work than the hold took its own time.
 		by_engine_ += holds.engine_ms > 0.0 && work_ms < holds.engine_ms * NEAR_BELOW && frame_ms >= holds.engine_ms * NEAR_BELOW ? 1 : 0;
 		by_sync_ += holds.synced ? 1 : 0;
-		if (holds.refresh_ms > 0.0 && std::abs(frame_ms - holds.refresh_ms) <= holds.refresh_ms * REFRESH_SPREAD) {
+		// A cap at the rate of the screen looks the same, and it waits outside the work.
+		if (holds.engine_ms <= 0.0 && holds.refresh_ms > 0.0 && std::abs(frame_ms - holds.refresh_ms) <= holds.refresh_ms * REFRESH_SPREAD) {
 			++near_refresh_;
 			off_refresh_ += frame_ms / holds.refresh_ms - 1.0;
 		}

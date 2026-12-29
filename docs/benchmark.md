@@ -28,7 +28,7 @@ A benchmark is a `GubbinsBenchmark` resource. Make one in the editor and save it
 | `version` | From 1. Raise it when you change the work. Runs of two versions are not compared. |
 | `scene` | The scene to load, or nothing. |
 | `starter` | A script that starts the work: see below. |
-| `warm_up`, `frames` | The frames to leave out (120), then the frames to measure (600 by default, 100,000 at most). |
+| `warm_up`, `frames` | The frames to leave out (120, and always 1 or more), then the frames to measure (600 by default, 100,000 at most). |
 | `conditions` | The ways to run it, each a `GubbinsBenchmarkCondition`. With none, there is one, `default`. |
 | `limits` | The most that a figure may be, each a `GubbinsBenchmarkLimit`. |
 | `figures` | Further figures to read each frame, by their ids (`GubbinsFigures.get_ids()`). By default `draw_calls`, `primitives`, `objects`, `nodes`, `static_memory` and `video_memory`. |
@@ -242,6 +242,6 @@ Each figure of a run has its `unit`, `higher_is_worse`, its `reason` (null when 
 
 ## Its cost
 
-What a run costs the frames it measures is **not yet measured** for this version. While it records, it
+While it records, it
 holds the frame sampler, the cost scopes, the GPU timestamps and what the benchmark's `figures` need.
 A run is compared with runs that have the same cost. While nothing records, it holds nothing.

@@ -165,13 +165,17 @@ bool GubbinsBenchmarkRun::record(const godot::Ref<GubbinsBenchmark> &benchmark, 
 	gpu_result_.unref();
 	recording_ = true;
 	listen();
-	messages_->open_frame(benchmark->get_warm_up() == 0 ? 1 : 0);
+	messages_->open_frame(0);
 	kept_runs().emplace_back(this);
 	hold_figures();
 	gpu_run_.instantiate();
 	gpu_run_->connect(SIGNAL_FINISHED, callable_mp(this, &GubbinsBenchmarkRun::gpu_finished));
-	gpu_run_->record(benchmark->get_frames(), benchmark->get_warm_up());
+	gpu_run_->record(benchmark->get_frames(), warm_up());
 	return true;
+}
+
+int64_t GubbinsBenchmarkRun::warm_up() const {
+	return std::max<int64_t>(benchmark_->get_warm_up(), 1);
 }
 
 void GubbinsBenchmarkRun::hold_figures() {
@@ -213,7 +217,7 @@ void GubbinsBenchmarkRun::hold_figures() {
 		unmeasured_["scope"] = "module_off";
 		sampler_->add_frame_listener(&listener_);
 	}
-	gate_ = benchmark::FrameGate(benchmark_->get_warm_up(), on_scopes_ ? recorder->dropped_spans() : 0);
+	gate_ = benchmark::FrameGate(warm_up(), on_scopes_ ? recorder->dropped_spans() : 0);
 	holding_ = true;
 }
 
@@ -255,6 +259,7 @@ void GubbinsBenchmarkRun::take(const logic::FrameParts &frame, const capture::Sc
 		return;
 	}
 	if (place == benchmark::FrameGate::Frame::LEFT_OUT) {
+		messages_->leave_frame_out();
 		return;
 	}
 	const bool hitch = hitch_detector_.judge(frame);
@@ -308,15 +313,16 @@ void GubbinsBenchmarkRun::watch_pace(const logic::FrameParts &frame) {
 	const double pause_ms =
 			drawn && !os->is_in_low_processor_usage_mode() ? 0.0 : static_cast<double>(os->get_low_processor_usage_mode_sleep_usec()) / USEC_PER_MSEC;
 	const double hold_ms = std::max(pause_ms, cap_ms);
-	const double refresh_ms = drawn && refresh_ms_ > asked_ms ? refresh_ms_ : 0.0;
 	bool synced = false;
-	if (refresh_ms > 0.0) {
+	// A cap that was asked for and is as long as the refresh holds the frame first: 59.94 Hz is 60 here.
+	constexpr double LONGER = 1.01;
+	if (drawn && refresh_ms_ > asked_ms * LONGER) {
 		const godot::DisplayServer::VSyncMode mode = display->window_get_vsync_mode();
 		// The adaptive sync lets a frame go that is late.
 		synced = mode == godot::DisplayServer::VSYNC_ENABLED ||
-				(mode == godot::DisplayServer::VSYNC_ADAPTIVE && frame.frame_ms <= refresh_ms);
+				(mode == godot::DisplayServer::VSYNC_ADAPTIVE && frame.frame_ms <= refresh_ms_);
 	}
-	pace_.take(frame.frame_ms, frame.work_ms, { hold_ms > asked_ms ? hold_ms : 0.0, refresh_ms, synced });
+	pace_.take(frame.frame_ms, frame.work_ms, { hold_ms > asked_ms ? hold_ms : 0.0, drawn && asked_ms <= 0.0 ? refresh_ms_ : 0.0, synced });
 }
 
 void GubbinsBenchmarkRun::judge_pace() {

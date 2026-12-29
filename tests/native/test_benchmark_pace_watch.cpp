@@ -49,4 +49,7 @@ TEST_CASE("frames on the screen's refresh are held though the sync is off, and f
 	CHECK_FALSE(watched(8, 16.67, 16.0, SCREEN, 2, 12.0).work_held());
 	CHECK_FALSE(watched(10, 12.0, 11.0, SCREEN).frame_held());
 	CHECK_FALSE(watched(10, 16.67, 16.0, {}).frame_held());
+	// A frame cap of the game at the rate of the screen: it waits outside the work.
+	CHECK(watched(10, 16.67, 2.0, { 16.67, 16.67, false }).frame_held());
+	CHECK_FALSE(watched(10, 16.67, 2.0, { 16.67, 16.67, false }).work_held());
 }

@@ -33,9 +33,11 @@ public:
 	static constexpr std::size_t MOST_KEPT = 32;
 
 	/// Adds `message`, whose `frame` and `times` it sets itself.
-	void add(RunMessage message);
+	void add(const RunMessage &message);
 	/// Says that the messages from now on belong to the measured frame `frame`, or to none with 0. The main thread's.
 	void open_frame(std::int64_t frame) { frame_.store(frame, std::memory_order_relaxed); }
+	/// Says that the open frame was not measured after all: its number goes to the next one.
+	void leave_frame_out();
 
 	/// What it holds now, a copy.
 	struct Found {

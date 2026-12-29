@@ -47,7 +47,7 @@ You do not need it to use the suite.
 ## Benchmark
 
 - The statistics against published tables, the p values, the correction for many figures (200 sets of
-  20 unchanged figures), ties, a wild run, too few runs, and the verdict of a limit and of a
+  20 unchanged figures), ties, a wild run, too few runs, the verdict of a limit and of a
   change (`test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
 - Which frames a run leaves out for an unused headset, and when it gives up
   (`test_benchmark_frame_gate.cpp`).
@@ -58,7 +58,7 @@ You do not need it to use the suite.
 - The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,
   and a condition that works 3 ms a frame, which fails the gate against one that works 0.2 ms.
 - Runs with a window (`tools/benchmark_window_check.py`, not in CI): nobody sees it, held
-  frames are `paced`, and no process stays.
+  frames are `paced`, no process stays.
 - Not yet proven: a driver that forces the vertical sync.
 
 ## Capture

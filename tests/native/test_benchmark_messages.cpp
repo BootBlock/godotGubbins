@@ -42,6 +42,19 @@ TEST_CASE("the same message is kept once, with its first measured frame and its 
 	CHECK_FALSE(found.work_failed);
 }
 
+TEST_CASE("a frame that was not measured gives its messages no number") {
+	MessageList list;
+	list.open_frame(3);
+	list.add(message(LogKind::WARNING, "before"));
+	list.open_frame(4);
+	list.add(message(LogKind::WARNING, "away"));
+	list.leave_frame_out();
+	CHECK(list.found().kept[0].frame == 3);
+	CHECK(list.found().kept[1].frame == 0);
+	list.add(message(LogKind::WARNING, "away"));
+	CHECK(list.found().kept[1].frame == 4);
+}
+
 TEST_CASE("a message past the limit is counted, and warnings hide no error that stopped work") {
 	MessageList list;
 	for (std::size_t index = 0; index <= MessageList::MOST_KEPT; ++index) {
