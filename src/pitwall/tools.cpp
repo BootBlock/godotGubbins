@@ -33,6 +33,8 @@ constexpr std::int64_t STATUS_LOOK_MS = 1'000;
 /// How often a call looks how far its input came. The game's main thread takes no part in that. A game may end right after an input, and
 /// what the call saw last is then all that it knows.
 constexpr std::int64_t INPUT_LOOK_MS = 10;
+/// How often a game that starts is asked whether it has come to its first frame.
+constexpr std::int64_t START_LOOK_MS = 10;
 /// After how long without a physics step a call asks whether the game hangs.
 constexpr std::chrono::milliseconds INPUT_SILENT{ 1'000 };
 /// The time in which inputs must end. The rest is for the answer.
@@ -145,6 +147,16 @@ std::string view_note(const GameReply &state) {
 	const JsonObject fields = state.fields();
 	return "\n  No window. View: " + std::to_string(fields.number("view_width").value_or(0)) + " x " + std::to_string(fields.number("view_height").value_or(0)) + " pixels, " +
 			(fields.flag("has_project_size").value_or(false) ? "the project's size." : "set by the game.");
+}
+
+/// What a start says where the game does not stand still as asked.
+std::string hold_note(const GameReply &state) {
+	if (!state.is_good() || text_field(state, "state") == "paused") {
+		return {};
+	}
+	return state.fields().flag("awaits_first_step").value_or(false) || text_field(state, "state") != "running"
+			? "\n  Not paused yet: the game has not come to its first physics step. It stops there."
+			: "\n  NOT PAUSED: the game ended the pause itself, or it runs without a SceneTree.";
 }
 
 /// The lines for the open waits of a game, with `loops`, the lines for the loops that can wait. `reply` is nothing for a game whose main thread does not answer.
@@ -538,6 +550,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	request.scene = std::string(arguments.text("scene").value_or(""));
 	request.headless = arguments.flag("headless").value_or(false);
 	request.in_front = arguments.flag("in_front").value_or(false);
+	request.held = arguments.flag("paused").value_or(false);
 	for (const std::string_view argument : arguments.texts("args")) {
 		request.arguments.emplace_back(argument);
 	}
@@ -565,12 +578,13 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state, false, left_ms(), &interest)) {
 		do {
 			state = link->ask("status", "{}", std::max<std::int64_t>(GameLink::ANSWER_MS, left_ms()), &interest);
-		} while (state.is_good() && text_field(state, "state") == "not_answering" && left_ms() > 0 && !interest.has_ended());
+		} while (state.is_good() && (text_field(state, "state") == "not_answering" || state.fields().flag("awaits_first_step").value_or(false)) &&
+				left_ms() > 0 && interest.sleep(START_LOOK_MS));
 	}
 	if (state.code == code::GAME_ENDED) {
 		return refusal(code::GAME_ENDED, session.id + " ended soon after its start. Read its logs.");
 	}
-	return pages_.first({ described(session, state) + view_note(state), {} }, Pages::DEFAULT_CHARACTERS);
+	return pages_.first({ described(session, state) + (request.held ? hold_note(state) : std::string()) + view_note(state), {} }, Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest) {

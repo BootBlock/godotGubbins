@@ -4,11 +4,8 @@
 #include <string>
 #include <vector>
 
-#include <gdextension_interface.h>
-
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
-#include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
 #include "core/text.h"
@@ -55,13 +52,6 @@ godot::Vector2i window_size() {
 godot::Vector2i HeadlessView::wanted_;
 
 void HeadlessView::take_project_size() {
-	// The library loads before the engine shows its display server to extensions, and godot-cpp registers this only for a
-	// library that begins at the core level.
-	static const GDExtensionMainLoopCallbacks callbacks{ &HeadlessView::on_startup, nullptr, nullptr };
-	godot::gdextension_interface::register_main_loop_callbacks(godot::gdextension_interface::library, &callbacks);
-}
-
-void HeadlessView::on_startup() {
 	if (!is_headless()) {
 		return;
 	}

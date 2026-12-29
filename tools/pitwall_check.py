@@ -519,7 +519,7 @@ def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None
     values = [watched(name, "CompareGame") for name in ("gear", "speed", "way", "tick")]
 
     def run(*arguments: str, more: tuple[str, ...] = (), steps: int = 60, record: bool = True) -> str:
-        good, text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, args=list(arguments))
+        good, text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, paused=record, args=list(arguments))
         if not good:
             raise SystemExit("The game to compare did not start:\n" + text)
         game = text.split(":", 1)[0]
@@ -568,7 +568,7 @@ def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None
     checks.expect(good and "is at step 20, in 1 of 5 values" in text, "two runs with random numbers differ from the step in which they begin", text)
     end(short, other, noisy, noisy_again)
 
-    pressed, silent = run("--no-pause", record=False), run("--120", record=False)
+    pressed, silent = run(record=False), run("--120", record=False)
     good, text = compare(old, pressed)
     checks.expect(not good and "OTHER: This game has no record" in text, "a game without a record is named", text)
     for game in (pressed, silent):
@@ -584,6 +584,31 @@ def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None
     good, text = compare(old, silent)
     checks.expect(not good and "120" in text and "not of the same time" in text, "other physics steps a second are refused", text)
     end(old, pressed, silent)
+
+
+def check_held(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    """A start with `paused` holds the game before its first physics step and its first frame."""
+
+    def start(*arguments: str) -> tuple[str, list[str]]:
+        text = client.call("session", action="start", scene=COMPARE_SCENE, headless=True, paused=True, args=list(arguments))[1]
+        return text, ran()
+
+    def ran() -> list[str]:
+        text = client.call("inspect", view="node", path="CompareGame", properties=["tick", "frames"])[1]
+        return re.findall(r"^\s*(tick|frames)\b\D*(\d+)", text, re.MULTILINE)
+
+    for arguments, what in (((), "a game starts held"), (("--own-pause",), "and one that pauses itself"), (("--ends-pause",), "and one that ends a pause as it gets ready")):
+        text, seen = start(*arguments)
+        checks.expect(": paused by an agent, " in text and "PAUSED" not in text and "Not paused" not in text, what, text)
+        checks.expect(seen == [("tick", "0"), ("frames", "0")], "no node of it processed", seen)
+        client.call("session", action="step", frames=5)
+        checks.expect(ran()[:1] == [("tick", "5")], "and its steps run from there", ran())
+        client.stop()
+    text, seen = start("--no-pause")
+    checks.expect("NOT PAUSED: the game ended the pause itself" in text or ": paused by an agent, " in text, "a game that ends the pause is told", text)
+    status = client.call("session", action="status")[1]
+    checks.expect(": running" in status, "and runs", status)
+    client.stop()
 
 
 def check_alert(checks: Checks, options: argparse.Namespace) -> None:
@@ -1021,7 +1046,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
 OWN_CLIENTS = {"alert": check_alert, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")

@@ -18,6 +18,9 @@ public:
 	/// Set to anything, it asks for a game whose window stays minimised and never takes the focus.
 	static constexpr const char *BEHIND_ENVIRONMENT = "GUBBINS_PITWALL_BEHIND";
 
+	/// Set to anything, it asks to hold a game before its first physics step.
+	static constexpr const char *HELD_ENVIRONMENT = "GUBBINS_PITWALL_HELD";
+
 	/// Whether the one who starts the game wants it behind the person's windows.
 	static bool starts_behind();
 	/// The engine reads the settings of the first window after this. A project's file keeps its own.

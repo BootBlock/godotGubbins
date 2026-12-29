@@ -34,6 +34,12 @@ public:
 	/// Gives the tree the pause that the game wants. Answers false where no agent paused it.
 	static bool resume();
 
+	/// Pauses the tree at its first frame, before any node processes. A pause that the game sets or ends as it gets ready is
+	/// its own state by then. `pause` and `resume` before that frame take its place.
+	static void hold_first_step();
+	/// Whether that frame is still to come.
+	static bool awaits_first_step() { return awaits_first_; }
+
 	/// Lets `frames` physics frames pass, and pauses again before the next one. It ends on its own, also when nobody waits
 	/// for it any more. Null without a tree. No other step may be under way.
 	static std::shared_ptr<const PauseHold::Step> start_step(std::int64_t frames, PauseHold::OwnPause own_pause = PauseHold::OwnPause::LIFTED);
@@ -58,9 +64,14 @@ private:
 
 	static void end_driver(bool was_cut);
 
+	static void on_first_frame();
+	/// Connects or disconnects `on_first_frame`.
+	static void await_first_step(bool awaits);
+
 	static PauseHold hold_;
 	static std::unique_ptr<StepDriver> driver_;
 	static StepBegins begins_;
+	static bool awaits_first_;
 };
 
 } // namespace gubbins::remote

@@ -76,7 +76,7 @@ TEST_CASE("the tools cost a conversation no more than their budget") {
 }
 
 TEST_CASE("the definitions take the calls that an agent makes, and no other") {
-	CHECK(fault(false, "session", R"({"action":"start","scene":"res://a.tscn","headless":true,"args":["--level=2"]})").empty());
+	CHECK(fault(false, "session", R"({"action":"start","scene":"res://a.tscn","headless":true,"paused":true,"args":["--level=2"]})").empty());
 	CHECK(fault(false, "session", R"({"action":"step","game":"a-1","frames":600})").empty());
 	CHECK_FALSE(fault(false, "session", R"({"action":"step","frames":601})").empty());
 	CHECK_FALSE(fault(false, "session", R"({})").empty());

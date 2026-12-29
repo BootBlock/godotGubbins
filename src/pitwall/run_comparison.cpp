@@ -260,7 +260,7 @@ std::string comparison_head(const RunComparison &found, const NamedRun &one, con
 		return head;
 	}
 	if (at == 1) {
-		head += " Either the runs did not begin equal, or the change works at once.";
+		head += " Either the runs did not begin equal (start both games with `paused`), or the change works at once.";
 		if (one.run.first_frame != other.run.first_frame) {
 			head += " Step 1 was physics frame " + std::to_string(one.run.first_frame) + " in " + one.id + " and " + std::to_string(other.run.first_frame) + " in " + other.id + ".";
 		}

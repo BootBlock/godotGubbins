@@ -45,18 +45,19 @@ Finds, starts and controls games.
 | `action` | `status`, `start`, `stop`, `pause`, `resume` or `step`. Required |
 | `game` | The id of a game, from `status`. Needed only when several are running |
 | `scene` | `start`: a path with `res://` or `uid://`. Default: the main scene |
-| `headless` | `start`: no window, no picture and no sound. The view has the size of the project's window, unless the game sets another |
-| `in_front` | `start`: the window comes to the front, with sound. Default: minimised, without the focus, silent |
+| `headless` | `start`: no window, picture or sound. The view has the size of the project's window, unless the game sets another |
+| `in_front` | `start`: window in front, with sound. Default: minimised, without focus, silent |
+| `paused` | `start`: hold the game before its first physics step, so that two runs begin equal |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
 | `waits` | `status`: also which signals an `await` waits for, and the loops that can wait for the next frame. Default: no |
 | `wait_s` | `status`: answer after this pause, up to 50 seconds. Default: at once. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
-- `start` waits up to 50 seconds for the game to answer.
+- `start` waits up to 50 seconds for the game to answer. With `paused`, every `_ready` ran, and no `_process` or `_physics_process` did.
 - `stop` asks the game to quit. If a game that this server started has not ended after `wait_s` seconds, the server ends
   it by force. Give more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
-  "always" keep running, and the answer names the first ten.
+  "always" keep running, and the answer names the first ten. So does a `create_timer` that the game did not tell to stop.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
 - `status` with `wait_s` answers after that time, or before it when a game ends or its main thread does not answer. With `game`, only that
   game counts. It asks each game once a second, and does not wait when no game runs.
@@ -70,21 +71,20 @@ Finds, starts and controls games.
   first tries its way with a small script of its own, and answers "not known" if that fails. The first line is probably the oldest wait.
 - `waits` cannot say which function waits: Godot 4.8 gives no script and no extension a way to read it. It sees no `await` in C#, and was not
   tried in an exported game.
-- The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. A signal with many connections takes more of one frame: 5,000
-  took 6 to 8 ms in a test on Windows.
+- The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
+  took 6 to 8 ms of one frame on Windows.
 - Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
   scripts, and the number of all. Such a loop has the `await` in it, or calls a function that has it. With a `?`, only the name of that
-  function fits. None of them is proved to wait, and
-  the answer says what the list may miss.
-- For this list, Pitwall reads the project folder, and the game says which scripts it has loaded. It loads none. On Windows, the first search
-  of 2,000 scripts took 0.4 s, and a later one 0.04 s, because it reads only files that changed.
+  function fits. None is proved to wait. The answer says what the list may miss.
+- For this list, Pitwall reads the project folder, and the game says which scripts it has loaded. It loads none. On Windows, 2,000 scripts
+  took 0.4 s at first, and 0.04 s later.
 
 | State | Meaning | What answers |
 |---|---|---|
 | `running`, `paused` | The main thread answers | Every tool |
 | `not_answering` | The main thread gave no answer in 2 seconds: it hangs or loads | `status`, `logs`, and `stop` for a game that this server started |
-| `crashed` | The main thread crashed, and the engine still writes its report. The state is soon `ended` | `status`, `logs`, and `stop` for a game that this server started |
-| `stopped_at_error` | A debugger holds the game at a script error | `status`, `logs`, and `stop` for a game that this server started |
+| `crashed` | The main thread crashed, and the engine still writes its report. The state is soon `ended` | The same |
+| `stopped_at_error` | A debugger holds the game at a script error | The same |
 | `ended` | The game is gone | `logs`, with the game's name |
 
 ## `logs`

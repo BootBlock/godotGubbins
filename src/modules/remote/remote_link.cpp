@@ -22,7 +22,7 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
-#include "modules/remote/headless_view.h"
+#include "modules/remote/game_start.h"
 #include "modules/remote/input_call.h"
 #include "modules/remote/inspect_calls.h"
 #include "modules/remote/log_keeper.h"
@@ -127,6 +127,8 @@ void RemoteLink::open_if_asked() {
 	// A program that the game starts must not open a link of its own, and has windows of its own.
 	os->unset_environment(ENVIRONMENT);
 	os->unset_environment(BEHIND_ENVIRONMENT);
+	const GameStart::Wishes wishes{ os->has_environment(HELD_ENVIRONMENT) };
+	os->unset_environment(HELD_ENVIRONMENT);
 	if (running_ != nullptr || godot::Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}
@@ -137,6 +139,10 @@ void RemoteLink::open_if_asked() {
 		return;
 	}
 	running_ = std::move(link);
+	if (!running_->session_.starter.empty()) {
+		// A person's own game stays as it is.
+		GameStart::prepare(wishes);
+	}
 	AgentLink::set_open(true);
 	godot::UtilityFunctions::print(
 			"godotGubbins: a link for agents is open. The name of this game is " + string_of(running_->session_.id) + ".");
@@ -215,10 +221,6 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 		return false;
 	}
 	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
-	if (!session_.starter.empty()) {
-		// A person's own game stays as it is.
-		HeadlessView::take_project_size();
-	}
 	desk_ = std::make_unique<Desk>(std::move(options));
 	return true;
 }

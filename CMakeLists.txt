@@ -755,6 +755,8 @@ gubbins_module(
     SOURCES
         src/modules/remote/gubbins_remote.cpp
         src/modules/remote/gubbins_remote.h
+        src/modules/remote/game_start.cpp
+        src/modules/remote/game_start.h
         src/modules/remote/headless_view.cpp
         src/modules/remote/headless_view.h
         src/modules/remote/input_call.cpp

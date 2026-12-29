@@ -58,10 +58,10 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 does not. Both games run at the same time. Here the new version has a mended lantern:
 
 ```console
-> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--paused"]}
+> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "paused": true}
 harbour-4f2a: paused by the game itself, frame 7. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
-> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--paused", "--repaired"]}
+> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "paused": true, "args": ["--repaired"]}
 harbour-9c1e: paused by the game itself, frame 7. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > watch {"action": "start", "game": "harbour-4f2a", "values": [{"path": "Pier/Lantern", "property": "brightness"}, {"path": "Boats/Tug", "property": "position:x"}], "steps": 90}
@@ -86,8 +86,8 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 harbour-9c1e: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
-1. Let both runs begin equal: the game pauses itself at its start, as this one does with its own argument `--paused`. If step 1
-   differs, they did not, or the change works at once.
+1. Let both runs begin equal: `paused` holds each game before its first physics step. A `create_timer` goes on in a pause unless
+   the game says otherwise. If step 1 differs, they did not begin equal, or the change works at once.
 2. **First compare two runs of the unchanged game.** If these differ at step 20, because of random numbers or real time, then a
    difference after step 20 proves nothing.
 3. Then compare the old game with the new one. Edit the scripts only after the old game loaded them.

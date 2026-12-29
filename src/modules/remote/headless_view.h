@@ -10,8 +10,8 @@ namespace gubbins::remote {
 /// controls lie outside the view and no click finds them.
 class HeadlessView {
 public:
-	/// Gives a game without a window the size that its window would have, once the engine is ready and before any node of the
-	/// game is in the tree. A size that the game sets itself stays.
+	/// Gives a game without a window the size that its window would have. For the time before any node of the game is in the
+	/// tree. A size that the game set itself stays.
 	static void take_project_size();
 	/// The size of the window now, or nothing for a game with a window.
 	static std::optional<godot::Vector2i> size();
@@ -19,8 +19,6 @@ public:
 	static bool has_project_size();
 
 private:
-	static void on_startup();
-
 	static godot::Vector2i wanted_;
 };
 

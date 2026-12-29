@@ -13,13 +13,40 @@ namespace gubbins::remote {
 PauseHold TimeControl::hold_;
 std::unique_ptr<StepDriver> TimeControl::driver_;
 TimeControl::StepBegins TimeControl::begins_ = nullptr;
+bool TimeControl::awaits_first_ = false;
 
 PausedBy TimeControl::paused_by() {
 	const godot::SceneTree *tree = running_tree();
 	return tree == nullptr ? PausedBy::NOBODY : hold_.paused_by(tree->is_paused());
 }
 
+void TimeControl::hold_first_step() {
+	await_first_step(true);
+}
+
+void TimeControl::on_first_frame() {
+	pause();
+}
+
+void TimeControl::await_first_step(bool awaits) {
+	godot::SceneTree *tree = running_tree();
+	if (tree == nullptr || awaits == awaits_first_) {
+		return;
+	}
+	awaits_first_ = awaits;
+	const godot::Callable callback = callable_mp_static(&TimeControl::on_first_frame);
+	// The first frame can come without a physics step.
+	for (const char *signal : { "physics_frame", "process_frame" }) {
+		if (awaits) {
+			tree->connect(signal, callback);
+		} else {
+			tree->disconnect(signal, callback);
+		}
+	}
+}
+
 void TimeControl::pause() {
+	await_first_step(false);
 	end_driver(true);
 	if (godot::SceneTree *tree = running_tree()) {
 		hold_.take(tree->is_paused());
@@ -29,6 +56,7 @@ void TimeControl::pause() {
 }
 
 bool TimeControl::resume() {
+	await_first_step(false);
 	end_driver(true);
 	godot::SceneTree *tree = running_tree();
 	if (tree == nullptr) {
@@ -112,6 +140,7 @@ void TimeControl::watch_frames() {
 }
 
 void TimeControl::clear() {
+	await_first_step(false);
 	end_driver(true);
 	hold_ = PauseHold();
 	begins_ = nullptr;

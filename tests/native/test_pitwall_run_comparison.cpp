@@ -129,7 +129,7 @@ TEST_CASE("only the steps that both have are compared, and the answer says so") 
 	CHECK(has(dropped, "leaves out the steps before 3"));
 	CHECK(has(dropped, "may differ since an earlier step"));
 	CHECK(has(text_of(run_of("old", { steps({ 1 }) }), run_of("new", { steps({ 1 }) }, 3)), "refused: The two records have no step in common: old has the steps 1 to 1, and new has the steps 3 to 3."));
-	CHECK(has(text_of(one, run_of("new", { steps({ 2, 1 }) })), "Either the runs did not begin equal, or the change works at once. It proves"));
+	CHECK(has(text_of(one, run_of("new", { steps({ 2, 1 }) })), "Either the runs did not begin equal (start both games with `paused`), or the change works at once. It proves"));
 	NamedRun later = run_of("new", { steps({ 2, 1 }) });
 	later.run.first_frame = 9;
 	CHECK(has(text_of(one, later), "Step 1 was physics frame 0 in old and 9 in new."));
