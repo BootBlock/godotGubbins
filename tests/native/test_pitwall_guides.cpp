@@ -34,11 +34,31 @@ TEST_CASE("an error names a guide that is there, and an answer names none") {
 				 gubbins::remote::code::NOT_ANSWERING, gubbins::remote::code::TOO_LONG, gubbins::remote::code::NO_PICTURE,
 				 gubbins::remote::code::VERSION_DIFFERS, "a new one" }) {
 		for (const char *tool : { "session", "inspect", "logs", "watch", "input", "guide" }) {
-			CHECK_MESSAGE(!guide_text(topic_after(code, tool, "")).empty(), code);
+			const HelpPlace place = help_after(code, tool, "");
+			CHECK_MESSAGE(!guide_answer(place.topic, place.section).is_error, code, " of ", tool);
 		}
 	}
 	const ToolAnswer refused = with_topic(refusal("not_found", "No node is there."), "inspect", "node");
 	CHECK(refused.text == "not_found: No node is there.\nMore help: `guide` with the topic inspect.");
-	CHECK(with_topic(refusal("bad_value", "No."), "inspect", "screenshot").text.ends_with(" picture."));
+	CHECK(with_topic(refusal("not_found", "No."), "inspect", "screenshot").text.ends_with(" picture."));
+	CHECK(with_topic(refusal("bad_value", "No."), "watch", "").text.ends_with("the topic reference and the section \"watch\"."));
 	CHECK(with_topic({ "not_found: a line of the game" }, "logs", "").text == "not_found: a line of the game");
+}
+
+TEST_CASE("a guide gives one section, and a long one its list of sections first") {
+	const std::string start = guide_answer("reference", "").text;
+	CHECK(start.starts_with("# Pitwall"));
+	CHECK(start.find("[session](#session)") != std::string::npos);
+	CHECK(start.find("\n## ") == std::string::npos);
+	CHECK(guide_answer("connect", "").text == guide_text("connect"));
+
+	const std::string errors = guide_answer("reference", "errors").text;
+	CHECK(errors.starts_with("## Errors\n"));
+	CHECK(errors.find("\n## ") == std::string::npos);
+	// The heading has backticks, and the section before it has an example.
+	CHECK(guide_answer("reference", "Session").text.starts_with("## `session`\n"));
+
+	const ToolAnswer none = guide_answer("reference", "nothing");
+	CHECK(none.is_error);
+	CHECK(none.text.find("Errors, Sizes") != std::string::npos);
 }

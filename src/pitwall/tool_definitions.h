@@ -25,13 +25,13 @@ inline constexpr const char *SESSION_TOOL =
 		R"("headless":{"type":"boolean","description":"start: no window, picture or sound."},)"
 		R"("in_front":{"type":"boolean","description":"start: focus and sound, for a user to watch. Default minimised, silent."},)"
 		R"("paused":{"type":"boolean","description":"start: hold before physics step 1."},)"
-		R"("fixed_time":{"type":"boolean","description":"start: each frame lasts one physics step, not real time. For equal runs."},)"
+		R"("fixed_time":{"type":"boolean","description":"start: each frame lasts one physics step. For equal runs."},)"
 		R"("seed":{"type":"integer","description":"start: for randi(), randf()."},)"
 		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: for the game, after --."},)"
-		R"("waits":{"type":"boolean","description":"status: also what an await waits for, and loops that can wait."},)"
+		R"("waits":{"type":"boolean","description":"status: also open awaits, and loops that can wait."},)"
 		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames. Pause first."},)"
 		R"("cursor":{"type":"string"},)"
-		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"status: answer after this, or when a game ends or hangs. stop: time to quit, at least 5 (default), then a game of this server is ended by force. Saving needs more."}}}})";
+		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"status: answer after this, or when a game ends or hangs. stop: time to quit, at least 5 (default), then a game of this server is ended by force."}}}})";
 
 /// The same tool for a server that may only read.
 inline constexpr const char *SESSION_STATUS_TOOL =
@@ -48,14 +48,14 @@ inline constexpr const char *LOGS_TOOL =
 		R"("game":{"type":"string"},)"
 		R"("kinds":{"type":"array","items":{"enum":["error","warning","output"]},"default":["error","warning"]},)"
 		R"("match":{"type":"string","description":"Only entries with this text. Case-sensitive."},)"
-		R"("after":{"type":"integer","minimum":0,"description":"Only entries after this number (each answer gives the last)."},)"
+		R"("after":{"type":"integer","minimum":0,"description":"Only entries after this number."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"Wait until an entry fits. Give after too, or an old one answers at once."},)"
 		R"("cursor":{"type":"string"},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
 /// `inspect`, with the view `screenshot` where the user allowed pictures.
 inline std::string inspect_tool(bool allows_picture) {
-	return std::string(R"({"name":"inspect","description":"Read the running game: its scene tree, or one node with its properties, script variables, groups, signal connections and scene file)") +
+	return std::string(R"({"name":"inspect","description":"Read the running game: its scene tree, or one node with its properties, groups, signal connections and scene file)") +
 		(allows_picture ? ", or a picture of its window" : "") +
 		R"(. Works while the game is paused.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
@@ -63,16 +63,16 @@ inline std::string inspect_tool(bool allows_picture) {
 		R"("view":{"enum":["tree","node")" +
 		(allows_picture ? R"(,"screenshot"]},"max_side":{"type":"integer","minimum":64,"maximum":2048,"default":1024,"description":"screenshot: longest side in pixels."},)" : "]},") +
 		R"("game":{"type":"string"},)"
-		R"("path":{"type":"string","description":"Node path, from /root or from the current scene. tree: where to start, default /root."},)"
-		R"("find":{"type":"string","description":"tree: search at every depth by name pattern (* and ?), class:Name or group:name."},)"
+		R"("path":{"type":"string","description":"From /root or from the current scene. tree: where to start, default /root."},)"
+		R"("find":{"type":"string","description":"tree: at every depth, a name with * and ?, class:Name or group:name."},)"
 		R"("depth":{"type":"integer","minimum":1,"maximum":32,"default":3,"description":"tree without find: levels to list."},)"
-		R"("properties":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"node: only these; position:x gives one part. Default: script variables, and stored properties that differ from the class default."},)"
+		R"("properties":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"node: only these; position:x gives one part. Default: script variables, and stored properties that differ from the class."},)"
 		R"("cursor":{"type":"string","description":"Word after next= in the last answer."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 }
 
 inline constexpr const char *WATCH_TOOL =
-		R"({"name":"watch","description":"Record numbers of nodes at each physics step: smallest, largest, mean, and the steps outside a range. For a value that is wrong only for a moment. start waits for the end; in a paused game it answers at once, and session step runs the steps. compare finds the first step where the records of two games differ, also after they ended.",)"
+		R"({"name":"watch","description":"Record numbers of nodes at each physics step: smallest, largest, mean, and the steps outside a range. For a value that is wrong only for a moment. In a paused game, start answers at once, and session step runs the steps. compare finds the first step where the records of two games differ, also after they ended.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["start","read","stop","compare"]},)"
@@ -106,12 +106,12 @@ inline constexpr const char *INPUT_TOOL =
 		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it, or for the way of a drag (then default 10)."},)"
 		R"("with":{"type":"boolean","description":"Begin with the entry before."}}}}}}})";
 
-/// The topics are those of `GUIDES`. It has no cursor: each guide fits one answer.
+/// The topics are those of `GUIDES`. It has no cursor: each answer is a short guide, or a part of a long one.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers what. Each error names its topic.",)"
+		R"({"name":"guide","description":"How to do a task, with real examples. start says which tool answers what. Errors name the part that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","inspect","watch","input","picture","privacy","reference"]}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","watch","compare","input","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, bool allows_picture) {

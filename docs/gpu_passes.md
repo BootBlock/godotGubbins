@@ -10,6 +10,18 @@ With the Project Setting `gubbins/modules/gpu_passes/enabled` off (or
 `GUBBINS_MODULE_GPU_PASSES=OFF` at build time) it does nothing at all: a run finishes with no frames
 and says that the module is off.
 
+| Question | Section |
+|---|---|
+| How do I record a number of frames? | [Measure a run](#measure-a-run) |
+| How do I time a pass of my own? | [Mark your own passes](#mark-your-own-passes) |
+| How do I time shadows, sky and the renderer's other passes? | [The renderer's passes](#the-renderers-passes) |
+| What does the result say, and why is one not known? | [The result](#the-result) |
+| How do I show a pass live, or use one in a rule? | [The passes as figures](#the-passes-as-figures) |
+| Are the passes in a capture? | [The passes in a capture](#the-passes-in-a-capture) |
+| My compute work has its own device. | [A device of your own](#a-device-of-your-own) |
+| How are the times read? | [How it reads](#how-it-reads) |
+| What does it cost the game? | [Its cost](#its-cost) |
+
 ## Measure a run
 
 ```gdscript
@@ -163,21 +175,6 @@ frame counts once. A frame that loses its timestamps counts as missed: the engin
 game reads data back from the GPU in the middle of a frame (`get_image()` on a viewport's texture,
 for example). A run ends early when 120 frames in a row lose them. While nothing reads them, nothing is
 connected and the render thread is asked for nothing.
-
-## The proofs
-
-- The names, the pairs, the groups, the time that passes share, a missing begin or end and a clock
-  that runs backwards; the run's warm-up, missed and repeated frames, states and shares; and the queue
-  between the two threads (`tests/native/test_pass_table.cpp`, `test_pass_run.cpp`, `test_frame_queue.cpp`).
-- The figures' window, its percentiles against the exact ones, and its shares (`test_pass_window.cpp`); the
-  runs a capture keeps, and the lines a trace draws them on (`test_pass_table.cpp`,
-  `test_capture_record.cpp`, `test_capture_export.cpp`).
-- The checks (`project/tests/check_gpu_passes.gd`), headless on Windows and Linux in CI: a run that
-  can measure nothing finishes and says why; frames given by hand come out as the right JSON; and
-  with the module off nothing is measured. The figures resolve, and a capture that asks for the passes
-  records without them.
-- Not yet proven: a run on a real GPU, its passes against the engine's own `--gpu-profile` table. It
-  needs a window.
 
 ## Its cost
 

@@ -1,5 +1,16 @@
 # Building godotGubbins from source
 
+| Question | Section |
+|---|---|
+| What do I need? | [Requirements](#requirements) |
+| How do I build it? | [Steps](#steps) |
+| How do I run its tests? | [Native tests](#native-tests) |
+| How do I check for Linux on another system? | [Check for Linux from another system](#check-for-linux-from-another-system) |
+| How do I leave a module out? | [Modules](#modules) |
+| How is the gain of a rewrite measured? | [The calibration pairs](#the-calibration-pairs) |
+| Can another project use these build rules? | [Reusing the build rules](#reusing-the-build-rules) |
+| Which engine API does it use? | [The engine API](#the-engine-api) |
+
 ## Requirements
 
 - Godot 4.8 (to run the sample project).

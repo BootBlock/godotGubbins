@@ -57,6 +57,6 @@ Both do no work while they are hidden.
   the panel pins it.
 - **Other rows:** give the panel a `GubbinsLayout`. `GubbinsFigures.get_ids()` lists every id, and `GubbinsFigures.describe(id)` explains
   one. A scope is `scope.<name>`.
-- **Another look:** see [the theme](https://github.com/BootBlock/godotGubbins/blob/main/docs/theme.md).
+- **Another look:** see [the theme](https://github.com/BootBlock/godotGubbins/blob/main/docs/theme.md#which-theme-the-suites-controls-wear).
 - **Not in the released game:** leave the layer out of the exported scenes, or set `gubbins/modules/redline/enabled` and
   `gubbins/modules/guide/enabled` to `false`.

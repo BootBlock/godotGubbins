@@ -7,6 +7,20 @@ nodes, records values over time, uses keys, mouse, touch and gamepad, and takes 
 To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
 
+| Question | Section |
+|---|---|
+| How do I install it? | [Set it up](#set-it-up) |
+| How do I start, stop, pause or step a game? | [session](#session) |
+| How do I read errors and output? | [logs](#logs) |
+| How do I read nodes, or take a picture? | [inspect](#inspect) |
+| How do I record numbers over time? | [watch](#watch) |
+| How do I press, click, drag or type? | [input](#input) |
+| How does an agent read these pages? | [guide](#guide) |
+| What does an error word mean? | [Errors](#errors) |
+| What are the limits? | [Sizes](#sizes) |
+| What can an agent see and do? | [Privacy and safety](#privacy-and-safety) |
+| What is not possible? | [What it cannot do](#what-it-cannot-do) |
+
 ## Set it up
 
 Pitwall runs on Windows and Linux, on x86-64 processors.
@@ -184,12 +198,16 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
 
 ## `guide`
 
-Gives a page of the skill, or this one. `topic` is `start`, `connect`, `logs`, `inspect`, `watch`, `input`, `picture`, `privacy` or
-`reference`.
+Gives a page of the skill, or this one.
+
+| Parameter | Meaning |
+|---|---|
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `watch`, `compare`, `input`, `picture`, `privacy` or `reference`. Required |
+| `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors
 
-An error begins with one of these words. Its text says what to do next, and its last line names the guide that helps.
+An error begins with one of these words. Its text says what to do next, and its last line names the guide, or the section of one, that helps.
 
 | Word | Meaning |
 |---|---|

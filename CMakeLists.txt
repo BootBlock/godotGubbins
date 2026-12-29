@@ -308,6 +308,8 @@ set(GUBBINS_SKILL addons/gubbins/skills/pitwall)
 set(GUBBINS_PITWALL_GUIDES "${CMAKE_CURRENT_BINARY_DIR}/generated/pitwall_guides.gen.cpp")
 gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
+    hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
+    crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
     inspect=${GUBBINS_SKILL}/guides/inspect.md input=${GUBBINS_SKILL}/guides/input.md
     picture=${GUBBINS_SKILL}/guides/picture.md
     privacy=${GUBBINS_SKILL}/guides/privacy.md watch=${GUBBINS_SKILL}/guides/watch.md reference=docs/pitwall.md)

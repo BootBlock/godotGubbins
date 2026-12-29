@@ -314,7 +314,7 @@ Tools::Tools(Options options) :
 
 ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, const Interest &interest) {
 	if (name == "guide") {
-		return { std::string(guide_text(arguments.text("topic").value_or(""))) };
+		return guide_answer(arguments.text("topic").value_or(""), arguments.text("section").value_or(""));
 	}
 	if (name == "logs") {
 		return logs(arguments, interest);

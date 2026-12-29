@@ -8,6 +8,17 @@ change before 1.0).
 A coding agent can use [the skill `redline`](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/redline/SKILL.md) to find a
 performance problem and to prove a gain. [The README](https://github.com/BootBlock/godotGubbins#working-with-a-coding-agent) says how to install it.
 
+| Question | Section |
+|---|---|
+| How do I show it? | [Start](#start) |
+| How do I choose its tabs and rows? | [The panel](#the-panel) |
+| How do I show only a few figures? | [The overlay](#the-overlay) |
+| How do I change the colours and the limits? | [Colours and budgets](#colours-and-budgets) |
+| How do I show a figure of my game? | [Your own figures](#your-own-figures) |
+| How do I read a figure in a script? | [Read the figures from a script](#read-the-figures-from-a-script) |
+| How do I switch it off? | [Switching it off](#switching-it-off) |
+| What does it cost the game? | [Its cost](#its-cost) |
+
 ## Start
 
 Add a panel, or an overlay, to a `CanvasLayer` so it draws over your game:
@@ -69,7 +80,7 @@ the inspector, or copy a shipped one. `GubbinsFigures.get_ids()` lists every id,
 
 While Capture runs, an open panel or overlay holds its hitch recorder (unless
 `gubbins/capture/hitches` is off) and marks each hitch on its graphs, its tooltip in the panel naming
-the hitch's largest part and costliest scope (see [capture.md](capture.md#the-hitch-recorder)).
+the hitch's largest part and costliest scope (see [capture.md](hitches.md#record-hitches)).
 
 Redline needs only the core. Where the module that adds a figure is switched off or not built, a
 layout or a pin that names it leaves its row out quietly (`GubbinsFigures.get_missing_module(id)`

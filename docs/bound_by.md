@@ -1,0 +1,60 @@
+# "Bound by": what limits the frame rate
+
+Redline's panel shows this verdict on its Overview, and each finding has it. It is a part of [Diagnose](diagnose.md).
+Stability: **experimental** (its API may change before 1.0).
+
+## The verdict
+
+"Bound by" judges what holds the frame rate back, over a window of 2.5 seconds, so the text holds
+still long enough to read. It is fed four times a second with the mean of the frames since the last
+sample (the frame and its physics, process and draw), the GPU's time of the main view, and the value
+of each host row (below). The rules, first match wins:
+
+1. Nothing measured yet: "Measuring".
+2. The mean frame is no more than 5 % over the cap's interval (the frame cap, vertical sync or a
+   headset's refresh, from the host's `frame_cap_ms`): **held by** the cap ("Held by VSync at 144 FPS"),
+   whatever else is busy.
+3. The mean frame is over the frame budget (the host's `budget("frame_ms", tier)`) and the host
+   reports a shortfall (`memory_pressure`): **memory** ("Memory: 0.6 GB available"), or failing that
+   **video memory** ("Video memory 93% full").
+4. The GPU was measured and its mean is at least 85 % of the frame: **GPU** ("GPU: 14.0 of
+   16.7 ms").
+5. Physics, process and draw together are under 60 % of the frame: **waiting** on something outside
+   the game, such as the machine's load or the display's pacing ("Waiting: work 9.0 of 35.9 ms").
+6. Otherwise the largest part (physics, then draw, then process on a tie): **physics**, **CPU
+   rendering** or **game logic**, unless a host row spent inside that part has a mean of at least
+   half of it, when the verdict names that row ("Streaming: 6.0 of 20.0 ms").
+
+## A cause of your own
+
+A `GubbinsRowSpec` of a registered source can say which part of the frame its
+milliseconds are spent inside (`frame_part`: physics, process or draw). A game whose world streamer
+runs inside the process step declares its streamer's time that way, and "Bound by" then tells
+streaming apart from the rest of the game's logic. Every text passes the host's `translate`.
+
+## Give your own verdict
+
+The frame budget, the cap and the memory pressure are the host's (`GubbinsHost`), so
+a game keeps its own rules: `_budget`, `_frame_cap_ms`, `_frame_cap_name` (what the cap is called;
+by default "VSync", "the headset" or "the frame cap") and `_memory_pressure`, whose dictionary gives
+`system_shortfall` and `video_shortfall` in bytes and may give the figures the text shows:
+`available_bytes` (else the machine's own reading), `video_used_bytes` and `video_bytes`. The
+default host reports no shortfall, so it never says memory.
+
+## In the panel
+
+The figure `bound_by` is a text row, the first figure of the shipped Overview,
+under its Timing heading. It holds the sampler and the main view's render-time probe only while it
+is shown, and a span the panel was hidden for never counts. **For a script**, `GubbinsBoundBy`
+judges figures you feed it (a benchmark, a fly-through, a test of your host) with the same rules and
+text.
+
+## Switching it off
+
+"Bound by" is Diagnose's: its figures (`bound_by` and `bound_by.<cause>`) are a
+family the module adds to the figure catalogue as it starts. Redline needs only the core, so with
+Diagnose switched off (`gubbins/modules/diagnose/enabled`) or not built (`GUBBINS_MODULE_DIAGNOSE=OFF`)
+the panel loads the shipped Overview without the row, quietly, and holds nothing for it: the
+catalogue knows the ids as Diagnose's (`GubbinsFigures.get_missing_module("bound_by")` is
+`diagnose`), so a layout or a pin that names one leaves it out, while an id no one knows is still
+shown as such.

@@ -16,7 +16,7 @@ struct Guide {
 	std::string_view text;
 };
 
-inline constexpr std::size_t GUIDE_COUNT = 9;
+inline constexpr std::size_t GUIDE_COUNT = 13;
 /// Every guide, the skill itself first and the reference last.
 extern const std::array<Guide, GUIDE_COUNT> GUIDES;
 
@@ -24,10 +24,19 @@ extern const std::array<Guide, GUIDE_COUNT> GUIDES;
 /// is left out.
 std::string_view guide_text(std::string_view topic);
 
-/// The topic that helps after the error `code` of `tool`. `view` is that of `inspect`.
-std::string_view topic_after(std::string_view code, std::string_view tool, std::string_view view);
+/// What the tool `guide` answers: the guide `topic`, or its one section with the heading `section`, where case and backticks do
+/// not count. Of a guide that is longer than one answer it gives only the start, which has the list of its sections.
+ToolAnswer guide_answer(std::string_view topic, std::string_view section);
 
-/// `answer`, and where it is an error also the topic that helps.
+/// A place in the guides. `section` is empty for a whole guide.
+struct HelpPlace {
+	std::string_view topic;
+	std::string_view section;
+};
+/// The place that helps after the error `code` of `tool`. `view` is that of `inspect`.
+HelpPlace help_after(std::string_view code, std::string_view tool, std::string_view view);
+
+/// `answer`, and where it is an error also the place in the guides that helps.
 ToolAnswer with_topic(ToolAnswer answer, std::string_view tool, std::string_view view);
 
 } // namespace gubbins::pitwall

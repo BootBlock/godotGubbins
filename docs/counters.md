@@ -12,6 +12,14 @@ build time) it does nothing at all: no counter figure resolves (a layout or a ru
 leaves it out quietly, `GubbinsFigures.get_missing_module`, the shipped layout's Counters heading
 with it), no worker starts, nothing is read, and every counter's reason says the module is off.
 
+| Question | Section |
+|---|---|
+| Which counters are there? | [The figures](#the-figures) |
+| How often are they read? | [The reader](#the-reader) |
+| Why is one not known? | [Unavailable figures](#unavailable-figures) |
+| What does the processor figure count? | [A process's processor time](#a-processs-processor-time) |
+| What does it cost the game? | [Its cost](#its-cost) |
+
 ## The figures
 
 | Figure | What it is | Windows | Linux |
@@ -110,36 +118,6 @@ no board. A check that has its answer early leaves out the other windows. Memory
 of the process takes counts too, but not as a leak where it falls in three windows or fewer. Memory
 lost in fewer than four of the windows is thus not found. The check plants leaks of 256 bytes a window
 and must find them, and plants memory that is no leak and must pass it. Where there is no count, the run prints `NOT RUN` with the reason.
-
-## The proofs
-
-- The readings and their reasons through the worker's handover, the reads' schedule (a read at each
-  sample of a board that samples once a second), the holds counted per counter, the rates' first
-  reading dropped, the processor shares (zero time, a counter run backwards, the logical processors,
-  the clamp), Windows' GPU Engine instances (parsed, summed per engine, the busiest taken, another
-  adapter's ignored; a load read after a failed read is the new read's; the instances' buffer grown
-  only to the size PDH gives when asked with no buffer), the engine's adapter chosen only where it
-  alone has the engine's name, and the texts of Linux's files: a process's name with spaces and `)`,
-  a missing `smaps_rollup` field, a text a full buffer cut short, a DRM client open through two
-  files, the vendors' names, the graphics device chosen only where it alone is of the engine's
-  vendor (`tests/native/test_counter_reading.cpp`, `test_worker_reading.cpp`, `test_cpu_share.cpp`,
-  `test_gpu_engine_instances.cpp`, `test_proc_text.cpp`).
-- The count of the heaps, on a Windows that has it: it moves by the blocks taken and freed, in the
-  addon's C runtime and in the engine's, and never fails while other threads allocate
-  (`test_heap_bytes.cpp`).
-- The checks (`project/tests/check_counters.gd`), on Windows and on Linux in CI: the bindings and
-  every counter listed; nothing read and no worker started while nothing is held; held through a
-  panel, the process's processor use and memory read above 0 (a wait of 60 seconds at most), the
-  machine's read or explained, and the adapter's counters headless each with its reason; the
-  resident memory within a tenth of the operating system's own tool's (`tasklist` on Windows,
-  `ps -o rss=` on Linux); the process's counters still read the moment their panel rebuilds; no read
-  once the last holder lets go; a process's processor time read, and an unreadable one explained; no
-  reason that names the
-  adapter or a system path; and, run with Counters switched off (CI's counters-off run), that
-  nothing is read, no worker starts and every counter says why.
-- Not yet proven: the processor, GPU and video memory figures against the operating system's own
-  tools (Task Manager or `typeperf` on Windows, `top` and `radeontop` on Linux) on a real GPU, which
-  needs a windowed run on that hardware.
 
 ## Its cost
 

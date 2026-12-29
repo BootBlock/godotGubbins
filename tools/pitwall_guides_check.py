@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 import pitwall_check
+from docs_check import sections
 from guide_answers import fits
 
 ROOT = pitwall_check.ROOT
@@ -34,6 +35,8 @@ BLOCK = re.compile(r"^```console([^\n]*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 CALL = re.compile(r"^> (\w+) (\{.*\})$")
 GAME = re.compile(r"\b(harbour)-[0-9a-f]{4}\b")
 SHOWN_GAME = "harbour-4f2a"
+# Of a longer guide, the program first gives the start.
+MOST_AT_ONCE = 8_000
 # The names of the games of one block, in the order of their start.
 SHOWN_GAMES = (SHOWN_GAME, "harbour-9c1e")
 CURSOR = re.compile(r"next=(\w+-\d+)")
@@ -103,8 +106,14 @@ def check_examples(checks: pitwall_check.Checks, options: argparse.Namespace) ->
         games: dict[str, str] = {}
         running: list[str] = []
         for topic, path in GUIDES.items():
+            whole = text_of(topic)
             good, given = client.call("guide", topic=topic)
-            checks.expect(good and given == text_of(topic), f"the program has the guide {topic} of the folder", given[:80])
+            if given != whole:
+                # Of a long one it gives the start, and each section on its own.
+                start, parts = sections(whole)
+                good = good and len(whole) > MOST_AT_ONCE and given.startswith(start) and "Pass the name of a section" in given
+                given = start + "".join(client.call("guide", topic=topic, section=heading)[1] for heading in parts)
+            checks.expect(good and given == whole, f"the program has the guide {topic} of the folder", given[:80])
 
             def run(block: re.Match, topic: str = topic) -> str:
                 if block[1].strip() not in marks:

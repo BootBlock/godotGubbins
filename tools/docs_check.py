@@ -6,7 +6,8 @@ The regressions it catches:
 - a link or an anchor that leads nowhere, or a page and a guide that nothing links to;
 - a path, a Project Setting, a rule or a command option that no longer exists, and a setting that no page names;
 - a tool of Pitwall whose parameters are not those of its table in docs/pitwall.md;
-- a guide that grew past its limit, or an example with no recorded answer.
+- a text that grew past its budget, a long page with no list of its sections, a skill that leads to the whole of such a page, or an
+  example with no recorded answer.
 
 project/tests/check_docs.gd checks the names of the classes and their members, with the engine. pitwall_guides_check.py and
 redline_guides_check.py run the examples.
@@ -26,11 +27,17 @@ WEB = "https://github.com/BootBlock/godotGubbins/blob/main/"
 HOME = "https://github.com/BootBlock/godotGubbins#"
 SKILLS = "addons/gubbins/skills"
 REFERENCE = "docs/pitwall.md"
-# The skill is read in every conversation that uses it, and the tool `guide` gives each page in one answer.
-MOST_SKILL_LINES = 120
-MOST_GUIDE_CHARACTERS = 8_000
-MOST_REFERENCE_CHARACTERS = 16_000
+RULES = "docs/core_rules.md"
+# An agent with one question should read one short text. So each text has a budget, a long page begins with a list of its sections, and
+# a skill leads to a section of a page and not to the whole page. Before you raise a budget, divide the text.
+MOST_README_CHARACTERS = 6_500
+MOST_SKILL_CHARACTERS = 4_600
+MOST_GUIDE_CHARACTERS = 6_700
+MOST_PAGE_CHARACTERS = 17_000
+MOST_SECTION_CHARACTERS = 6_500
 MOST_DESCRIPTION_CHARACTERS = 1_024
+# From this size on, a page needs the list.
+LONG_PAGE_CHARACTERS = 6_000
 UNRECORDED = "<record>"
 
 FENCE = re.compile(r"^ *(`{3,}).*?^ *\1$", re.MULTILINE | re.DOTALL)
@@ -137,7 +144,7 @@ def name_faults(repository: Repository) -> list[str]:
         faults += [f"{page}: no program takes {option}" for option in sorted(set(OPTION.findall(text)) - OPTIONS_OF_OTHERS - options)]
     named = "\n".join(repository.pages.values())
     faults += [f"no page names the setting {name}" for name in sorted(settings) if name not in named and name.count("/") > 1 and "/modules/" not in name]
-    faults += [f"docs/diagnose.md does not name the rule {rule}" for rule in sorted(rules) if rule not in repository.pages["docs/diagnose.md"]]
+    faults += [f"{RULES} does not name the rule {rule}" for rule in sorted(rules) if rule not in repository.pages[RULES]]
     return faults
 
 
@@ -154,17 +161,38 @@ def skill_faults(repository: Repository) -> list[str]:
         header = re.match(r"\A---\nname: (.+)\ndescription: (.+)\n---\n", text)
         if header is None or header[1] != skill or len(header[2]) > MOST_DESCRIPTION_CHARACTERS:
             faults.append(f"{start}: it needs a header with its folder's name and a description of at most {MOST_DESCRIPTION_CHARACTERS} characters")
-        if text.count("\n") > MOST_SKILL_LINES:
-            faults.append(f"{start}: it has more than {MOST_SKILL_LINES} lines")
         linked = {f"{SKILLS}/{skill}/guides/{name}" for name in re.findall(r"\]\(guides/([\w-]+\.md)\)", text)}
         faults += [f"{start}: it does not link to {guide}" for guide in sorted(guides - linked)]
         for page in sorted(guides | {start}):
-            if len(repository.pages[page]) > MOST_GUIDE_CHARACTERS:
-                faults.append(f"{page}: it has more than {MOST_GUIDE_CHARACTERS} characters")
             if UNRECORDED in repository.pages[page]:
                 faults.append(f"{page}: an example has no recorded answer")
-    if len(repository.pages[REFERENCE]) > MOST_REFERENCE_CHARACTERS:
-        faults.append(f"{REFERENCE}: it has more than {MOST_REFERENCE_CHARACTERS} characters")
+    return faults
+
+
+def sections(text: str) -> tuple[str, dict[str, str]]:
+    """The start of a page, and the text of each section by its heading. A line in an example is no heading."""
+    outside = FENCE.sub(lambda example: "\0" * len(example[0]), text)
+    starts = [heading.start() for heading in re.finditer(r"^## ", outside, re.MULTILINE)] + [len(text)]
+    parts = [text[start:end] for start, end in zip(starts, starts[1:])]
+    return text[:starts[0]], {part.partition("\n")[0].removeprefix("## "): part for part in parts}
+
+
+def size_faults(repository: Repository) -> list[str]:
+    faults = []
+    for page, text in repository.pages.items():
+        most = (MOST_README_CHARACTERS if page == "README.md" else MOST_SKILL_CHARACTERS if page.endswith("/SKILL.md")
+                else MOST_GUIDE_CHARACTERS if page.startswith(SKILLS) else MOST_PAGE_CHARACTERS)
+        if len(text) > most:
+            faults.append(f"{page}: it has {len(text)} characters, more than {most}")
+        start, parts = sections(text)
+        faults += [f"{page}: the section {heading} has {len(part)} characters, more than {MOST_SECTION_CHARACTERS}"
+                   for heading, part in parts.items() if len(part) > MOST_SECTION_CHARACTERS]
+        if page.startswith("docs/") and len(text) > LONG_PAGE_CHARACTERS and len(parts) > 1:
+            faults += [f"{page}: its list at the start does not have the section {heading}"
+                       for heading in parts if not any(f"](#{anchor})" in start for anchor in anchors(f"# {heading}"))]
+        if page.startswith(SKILLS):
+            faults += [f"{page}: the link to {link} needs a section" for link in LINK.findall(FENCE.sub("", text))
+                       if link.startswith(WEB) and len(repository.pages.get(link.removeprefix(WEB), "")) > LONG_PAGE_CHARACTERS and not link.endswith(REFERENCE)]
     return faults
 
 
@@ -199,7 +227,7 @@ def tool_faults(repository: Repository) -> list[str]:
 
 def faults_of(root: Path = ROOT) -> list[str]:
     repository = Repository(root)
-    return link_faults(repository) + name_faults(repository) + skill_faults(repository) + tool_faults(repository)
+    return link_faults(repository) + name_faults(repository) + skill_faults(repository) + size_faults(repository) + tool_faults(repository)
 
 
 def main() -> int:

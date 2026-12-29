@@ -8,6 +8,16 @@ change before 1.0).
 
 With the Project Setting `gubbins/modules/benchmark/enabled` off, no run starts.
 
+| Question | Section |
+|---|---|
+| What do I put in a benchmark? | [Write a benchmark](#write-a-benchmark) |
+| How do I run it, and what are its options and exit codes? | [Run it](#run-it) |
+| How do I keep a run to compare with later? | [Baselines](#baselines) |
+| How do I read the comparison? | [The report of a change](#the-report-of-a-change) |
+| How do I use it from my own script? | [From a script](#from-a-script) |
+| What is in the file? | [The JSON](#the-json) |
+| What does it cost the frames? | [Its cost](#its-cost) |
+
 ## Write a benchmark
 
 A benchmark is a `GubbinsBenchmark` resource. Make one in the editor and save it as a text resource.
@@ -212,19 +222,6 @@ the limits of those conditions. `GubbinsBenchmarkComparison` has
 
 Each figure of a run has its `unit`, `higher_is_worse`, its `reason` (null when it is known), its `statistics` (`mean`,
 `median`, `p95`, `p99`, `worst`, `low_1`, `low_01`) and its `samples`, to a ten-thousandth.
-
-## The proofs
-
-- The statistics against published tables, the p values, the correction for many figures (200 sets of
-  20 figures with no change), ties, a wild run, too few runs, and the verdict of a limit and of a
-  change (`tests/native/test_benchmark_statistics.cpp`, `test_benchmark_judgement.cpp`).
-- Which frames a run leaves out for a headset not in use, and when it gives up
-  (`test_benchmark_frame_gate.cpp`).
-- The checks (`project/tests/check_benchmark.gd`): a short run, its scopes and its reasons; the limits;
-  a baseline saved, loaded and refused under other settings; and the switched-off module.
-- The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,
-  and a condition that works 3 ms a frame, which fails the gate against one that works 0.2 ms.
-- Not yet proven: a run with a window on a real GPU.
 
 ## Its cost
 

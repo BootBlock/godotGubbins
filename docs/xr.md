@@ -5,7 +5,18 @@ long the render thread takes to submit it, how far ahead the runtime predicts it
 frames came late. While a session runs, the headset's refresh interval is the frame's budget and its
 cap, in place of the desktop's. A figure that the runtime does not give says why; it is never a
 guess. Stability: **experimental** (its API may change before 1.0). **It has not yet run with a
-headset**: see [The proofs](#the-proofs).
+headset**: see [The proofs](proofs.md#xr).
+
+| Question | Section |
+|---|---|
+| How do I turn it on? | [Turn it on](#turn-it-on) |
+| Which figures are there? | [The figures](#the-figures) |
+| Which budget is in force? | [The budget and the cap](#the-budget-and-the-cap) |
+| What if nobody wears the headset? | [A session without focus](#a-session-without-focus) |
+| How do I change the refresh rate or the foveation? | [The session and the foveation](#the-session-and-the-foveation) |
+| The engine prints a warning. | [A warning from the engine](#a-warning-from-the-engine) |
+| What does it cost the game? | [Its cost](#its-cost) |
+| How do I test it with a headset? | [The experiments](#the-experiments) |
 
 ## Turn it on
 
@@ -123,17 +134,6 @@ Not yet measured. While no reader holds a headset figure, each hook of the frame
 One case reads more: where the runtime reports no refresh rate, the first 120 focused frames are read
 to find the interval. While a figure is held, a frame adds clock reads on the main and the render
 thread, one call to the render thread and one entry in a ring of a fixed size.
-
-## The proofs
-
-- Written, with no headset: whether the library loads early, the refresh interval, late frames, the
-  render thread's times, every figure with its reasons, and the foveation rules
-  (`tests/native/test_xr_frames.cpp`, `tests/native/test_xr_headset.cpp`); the budget, the cap and the
-  sampler's statistics with a scripted headset (`tests/native/test_headset_wiring.cpp`).
-- Written, on the engine with no headset (`project/tests/check_xr.gd`): the library's load level with
-  XR on and off, every figure's reason, and the project's own budget where there is no headset.
-- Not yet proven: any figure on a real headset; the wrapper beside another that asks for the same
-  extension; the foveation answers; the cost.
 
 ## The experiments
 

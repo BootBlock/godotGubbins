@@ -30,17 +30,8 @@ Is there a folder `addons/gubbins` in the project? If not, the addon is not inst
 | How does the user see the figures in the game? | [show](guides/show.md) |
 | How do I change a limit, switch a rule off, or write a rule? | [rules](guides/rules.md) |
 
-The full reference is one page for each module:
-[Redline](https://github.com/BootBlock/godotGubbins/blob/main/docs/redline.md),
-[Diagnose](https://github.com/BootBlock/godotGubbins/blob/main/docs/diagnose.md),
-[Guide](https://github.com/BootBlock/godotGubbins/blob/main/docs/guide.md),
-[Advisor](https://github.com/BootBlock/godotGubbins/blob/main/docs/advisor.md),
-[Capture](https://github.com/BootBlock/godotGubbins/blob/main/docs/capture.md),
-[Counters](https://github.com/BootBlock/godotGubbins/blob/main/docs/counters.md),
-[GPU passes](https://github.com/BootBlock/godotGubbins/blob/main/docs/gpu_passes.md),
-[Benchmark](https://github.com/BootBlock/godotGubbins/blob/main/docs/benchmark.md),
-[XR](https://github.com/BootBlock/godotGubbins/blob/main/docs/xr.md) and
-[the theme](https://github.com/BootBlock/godotGubbins/blob/main/docs/theme.md).
+A question that no guide answers: the [list of pages](https://github.com/BootBlock/godotGubbins/blob/main/README.md#what-it-does) has one
+for each task. A long page begins with a list of its sections. Read that one section.
 
 To press keys, read errors or look at nodes while the game runs, use the skill `pitwall`.
 

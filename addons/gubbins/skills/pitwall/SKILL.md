@@ -29,16 +29,20 @@ Pass a game's id as `game` only when several games are running, or to read the l
 | Question | Tool | Guide |
 |---|---|---|
 | How do I start a game, or read one that the user started? | `session` | [connect](guides/connect.md) |
-| What went wrong? Why does it hang? Why did it end? | `logs` | [logs](guides/logs.md) |
+| What went wrong? What did the game print? | `logs` | [logs](guides/logs.md) |
+| Why does it hang? | `session`, `logs` | [hang](guides/hang.md) |
+| Why does nothing happen, though it runs? | `session` | [waits](guides/waits.md) |
+| Why did it end or crash? | `logs` | [crash](guides/crash.md) |
 | Is the node there? What is its value now? How does it change? | `inspect`, `session` | [inspect](guides/inspect.md) |
 | Is a value wrong for a moment? How does it move? | `watch` | [watch](guides/watch.md) |
-| In which step do two runs of a game begin to differ? | `watch` | [watch](guides/watch.md) |
+| In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
 | What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
 | What does it look like? | `inspect` | [picture](guides/picture.md) |
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
 | What are all the parameters, states, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
 
-If you cannot open these files, call `guide` with the name in the last column as its `topic`.
+If you cannot open these files, call `guide` with the name in the last column as its `topic`. The reference is long: with
+`topic` alone you get its list of sections, and with `section` one of them.
 
 ## Long answers
 
