@@ -13,7 +13,7 @@ You have no tool named `session`? Then the server is not set up. Show the user
 
 ## Start here
 
-1. See which games are running: `session` with `{"action": "status"}`.
+1. See the running games: `session` with `{"action": "status"}`.
 2. Start the scene you care about: `session` with `{"action": "start", "scene": "res://…", "headless": true}`. Leave out
    `headless` when you need a picture. The game ends when your client closes.
 3. Read what went wrong: `logs` with `{}`. You get errors and warnings, with the script's file and line. If the fault needs
