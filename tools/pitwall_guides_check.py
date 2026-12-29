@@ -3,7 +3,7 @@
 
 A block that begins with ```console has calls, each a line "> tool {arguments}", and the answer below each. This runs them
 in order on the sample project and compares. Names of games, times, frame numbers and cursors may differ,
-and so may whether a game ended before or during a call, how many messages and private values it had by then, how long a record took, and in which steps of it a value
+and so may whether a game ended before or during a call, how many messages and private values it had by then, how long a record took, for how many steps an input ran, and in which steps of it a value
 left its range or had which value. A line [...] in
 an answer stands for any lines. A cursor "<next>" is the one of the answer before.
 
@@ -48,6 +48,8 @@ PACE = re.compile(r" \d+ frames? in (the last second|the engine's last count, wh
 # A line of Linux, and what a slow machine adds.
 SOMETIMES = re.compile(r"\n  Open message windows of the system: not known here\.[^\n]*|, read over \d+ frames")
 VARIES = ((PACE, ""), (SOMETIMES, ""), (GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
+          # An input stays down until a frame saw it. The part `input` checks how long an input is down.
+          (re.compile(r"\bdown for \d+ steps?"), "down for … steps"), (re.compile(r"\bin \d+ physics steps"), "in … physics steps"),
           (re.compile(r"\bphysics frames \d+ to \d+"), "physics frames …"), (re.compile(r"\(step \d+\)"), "(step …)"),
           (re.compile(r"(?:\d+(?: to \d+)? \(((?:worst )?[^()]*)\)(?:, |$))+", re.MULTILINE), r"… (\1)"), (re.compile(r"The record took .* us a step"), "The record took … us a step"), (re.compile(r"^(\d+), \d+ \| -?[\d.]+$", re.MULTILINE), r"\1, … | …"),
           (re.compile(r"the last number is #\d+"), "the last number is #…"), (re.compile(r" It ended during this call\."), ""),

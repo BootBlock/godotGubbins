@@ -5,7 +5,6 @@
 
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/logic/script_hash.h"
-#include "modules/remote/logic/session_file.h"
 #include "modules/remote/platform/system.h"
 
 namespace gubbins::pitwall {
@@ -21,6 +20,7 @@ constexpr int MOST_DEPTH = 32;
 bool ProjectScripts::read_all(const Interest &interest) {
 	namespace fs = std::filesystem;
 	std::map<std::string, Script> scripts;
+	unread_ = 0;
 	struct Folder {
 		fs::path path;
 		std::string name;
@@ -34,11 +34,12 @@ bool ProjectScripts::read_all(const Interest &interest) {
 		const Folder folder = std::move(folders.back());
 		folders.pop_back();
 		std::error_code error;
+		std::error_code no_file;
 		// As the engine: it does not look into such a folder.
-		if (fs::exists(folder.path / ".gdignore", error)) {
+		if (fs::exists(folder.path / ".gdignore", no_file)) {
 			continue;
 		}
-		for (fs::directory_iterator entry(folder.path, fs::directory_options::skip_permission_denied, error); !error && entry != fs::directory_iterator(); entry.increment(error)) {
+		for (fs::directory_iterator entry(folder.path, error); !error && entry != fs::directory_iterator(); entry.increment(error)) {
 			const std::string name = remote::text_of(entry->path().filename());
 			std::error_code no_entry;
 			if (name.starts_with(".")) {
@@ -62,8 +63,11 @@ bool ProjectScripts::read_all(const Interest &interest) {
 			}
 			if (const std::optional<std::string> text = remote::read_file(remote::text_of(entry->path()), MOST_FILE_BYTES)) {
 				scripts.emplace(path, Script{ size, changed, remote::script_hash(*text), script_facts(path, *text) });
+			} else {
+				++unread_;
 			}
 		}
+		unread_ += error ? 1 : 0;
 	}
 	scripts_ = std::move(scripts);
 	return true;
@@ -78,7 +82,8 @@ std::optional<ProjectScripts::Loops> ProjectScripts::loops(const FrameSignals &s
 	for (const auto &[path, script] : scripts_) {
 		list.emplace(path, &script.facts);
 	}
-	Loops found{ wait_loops(list, autoload_scripts(remote::read_file(folder_ + "/project.godot", MOST_FILE_BYTES).value_or("")), signals), {} };
+	const std::optional<std::string> project = remote::read_file(folder_ + "/project.godot", MOST_FILE_BYTES);
+	Loops found{ wait_loops(list, autoload_scripts(project.value_or("")), signals), {}, unread_ + (project.has_value() ? 0 : 1) };
 	for (const WaitLoop &loop : found.loops) {
 		found.hashes.try_emplace(loop.script, scripts_.at(loop.script).hash);
 	}

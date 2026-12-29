@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,9 +43,11 @@ struct ScriptFacts {
 	static constexpr std::string_view UNCLEAR = "?";
 
 	std::string class_name;
-	/// The class or the res:// path that it extends.
+	/// The class or the path that it extends, or `UNCLEAR` for an inner class of another one.
 	std::string base;
 	std::vector<std::string> inner_classes;
+	/// All functions of the script itself, also those that never wait.
+	std::set<std::string> functions;
 	/// The scripts that a constant preloads, by the name of the constant.
 	std::map<std::string, std::string> preloads;
 	std::vector<Wait> waits;

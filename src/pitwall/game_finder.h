@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,8 @@ struct Project {
 
 /// The project in `start` or in the nearest folder above it that has a `project.godot`.
 std::optional<Project> find_project(const std::string &start);
+/// The settings in `section` of the text of a `project.godot` whose value is a text, by their names.
+std::map<std::string, std::string> project_texts(std::string_view text, std::string_view section);
 /// The project's name in the text of a `project.godot`, or empty.
 std::string project_name(std::string_view text);
 

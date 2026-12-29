@@ -58,30 +58,26 @@ Finds, starts and controls games.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
-- `status` with `wait_s` waits, and then answers. It answers before that when a game ends or its main thread does not answer. With
-  `game`, only that game counts. During the pause it asks each game once a second. The answer says how long it waited.
-  It does not wait when no game runs.
+- `status` with `wait_s` answers after that time, or before it when a game ends or its main thread does not answer. With `game`, only that
+  game counts. It asks each game once a second, and does not wait when no game runs.
 - `status` also lists the last five games that ended in the last day.
 - `status` gives the frames of the last full second that the engine counted, and the time since the last log line. A game in its
   first second has no count yet. A frame of a second or more makes that count longer, and `status` then gives the time of the frame.
 - `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
   that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
-  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. The engine does not promise a way to see these, so Pitwall first tries it with a small script of its own. If that fails, the
-  answer is "not known". The engine numbers its objects as it makes them, so the first line is probably the oldest wait. Its age
-  is not known.
-- `waits` cannot say which function waits. The engine keeps the name, but Godot 4.8 gives no script and no extension a way to read it.
-- The search with `waits` takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. The engine gives the connections of one signal
-  only all at once, so a signal with many of them takes more of one frame. In a test on Windows, a signal with 5,000 connections took
-  6 to 8 ms.
-- Where something waits for `process_frame` or `physics_frame`, `waits` lists the loops that can wait for it: at most 20 scripts with 8 places each, and
-  always the whole number. It names a loop with the `await` in it, and a loop that calls a function with such an `await`, one call away. A `?` means
-  that it knows only the name of that function. This is a list of places to look at, and no proof that one of them waits.
-- For this list, Pitwall reads the scripts in the project folder, outside the game. The first search of 2,000 scripts took 0.4 s, and a later one
-  0.04 s, because it reads only files that changed. The game says which of the scripts it has loaded, and loads none for it. The list says when a file changed after the game loaded it.
-- The list may miss scripts inside a scene file or made while the game runs, C#, a signal in a variable, and a loop that is more than one call away.
-  It was not tried with an exported game.
-- `waits` was not tried with C# or in an exported game. It does not see an `await` in C#.
+  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. The engine promises no way to see these. Pitwall
+  first tries its way with a small script of its own, and answers "not known" if that fails. The first line is probably the oldest wait.
+- `waits` cannot say which function waits: Godot 4.8 gives no script and no extension a way to read it. It sees no `await` in C#, and was not
+  tried in an exported game.
+- The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. A signal with many connections takes more of one frame: 5,000
+  took 6 to 8 ms in a test on Windows.
+- Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
+  scripts, and the number of all. Such a loop has the `await` in it, or calls a function that has it. With a `?`, only the name of that
+  function fits. None of them is proved to wait, and
+  the answer says what the list may miss.
+- For this list, Pitwall reads the project folder, and the game says which scripts it has loaded. It loads none. On Windows, the first search
+  of 2,000 scripts took 0.4 s, and a later one 0.04 s, because it reads only files that changed.
 
 | State | Meaning | What answers |
 |---|---|---|

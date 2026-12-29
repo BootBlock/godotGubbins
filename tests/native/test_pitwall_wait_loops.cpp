@@ -72,6 +72,7 @@ TEST_CASE("a loop that calls a function which waits is named, and certain where 
 	CHECK(with_helper("const F = preload(\"frames.gd\")\n" + loop("await F.next(tree)")) == Lines{ "a.gd:4 while next" });
 	CHECK(with_helper("extends Frames\n" + loop("await next(tree)")) == Lines{ "a.gd:4 while next" });
 	CHECK(with_helper("extends \"res://frames.gd\"\n" + loop("await super.next(tree)")) == Lines{ "a.gd:4 while next" });
+	CHECK(lines_of({ { "res://deep/a.gd", "extends \"../frames.gd\"\n" + loop("await next(tree)") }, { "res://frames.gd", HELPER } }) == Lines{ "deep/a.gd:4 while next" });
 	// Nobody knows from the text what `thing` is.
 	CHECK(with_helper(loop("await thing.next(tree)")) == Lines{ "a.gd:3 while next?" });
 	CHECK(with_helper(loop("await get_node(p).next(tree)")) == Lines{ "a.gd:3 while next?" });
@@ -87,6 +88,18 @@ TEST_CASE("a function of an inner class, and one that a script overrides") {
 	CHECK(lines_of({ { "res://a.gd", inner + loop("await next()") } }).empty());
 	CHECK(lines_of({ { "res://base.gd", "class_name Base\nfunc turn():\n\tpass\n" + loop("await turn()") },
 					 { "res://child.gd", "extends Base\nfunc turn():\n\tawait t.process_frame\n" } }) == Lines{ "base.gd:6 while turn?" });
+	// The nearest function of the name runs, and this one does not wait for a frame.
+	const std::string base = "class_name Base\nfunc turn():\n\tawait t.process_frame\n";
+	const std::string middle = "class_name Middle\nextends Base\nfunc turn():\n\tpass\n";
+	CHECK(lines_of({ { "res://base.gd", base }, { "res://child.gd", "extends Base\nfunc turn():\n\tawait t.timeout\n" + loop("await turn()") } }).empty());
+	CHECK(lines_of({ { "res://base.gd", base }, { "res://middle.gd", middle }, { "res://child.gd", "extends Middle\n" + loop("await super.turn()") } }).empty());
+	CHECK(lines_of({ { "res://base.gd", base }, { "res://middle.gd", middle }, { "res://other.gd", loop("await Middle.turn()") } }).empty());
+	// `super()` calls the function of the same name.
+	CHECK(lines_of({ { "res://base.gd", base }, { "res://child.gd", "extends Base\nfunc turn():\n\twhile busy:\n\t\tawait super()\n" } }) == Lines{ "child.gd:4 while turn" });
+	// Nobody knows the script behind this path, and every script knows that `Node` is no script.
+	const std::string unknown = "const Far = preload(\"uid://abc\")\nextends Far\n" + loop("await turn()");
+	CHECK(lines_of({ { "res://base.gd", base }, { "res://child.gd", unknown } }) == Lines{ "child.gd:5 while turn?" });
+	CHECK(lines_of({ { "res://base.gd", base }, { "res://child.gd", "extends Node\n" + loop("await turn()") } }).empty());
 	// Two that extend each other end.
 	CHECK(lines_of({ { "res://a.gd", "class_name A\nextends B\n" + loop("await next()") }, { "res://b.gd", "class_name B\nextends A\n" }, { "res://frames.gd", HELPER } }).empty());
 }

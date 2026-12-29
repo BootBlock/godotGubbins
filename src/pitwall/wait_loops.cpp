@@ -1,11 +1,12 @@
 #include "pitwall/wait_loops.h"
 
 #include <algorithm>
-#include <optional>
 #include <set>
 #include <utility>
 
 #include "core/logic/gdscript_reader.h"
+#include "modules/remote/logic/path_text.h"
+#include "pitwall/game_finder.h"
 
 namespace gubbins::pitwall {
 
@@ -25,7 +26,30 @@ bool is_word(const Token &token, std::string_view word) {
 
 /// `path` of a script text, seen from the script `from`.
 std::string full_path(const std::string &from, std::string_view path) {
-	return path.find("://") != std::string_view::npos ? std::string(path) : from.substr(0, from.rfind('/') + 1) + std::string(path);
+	if (path.find("://") != std::string_view::npos) {
+		return std::string(path);
+	}
+	constexpr std::string_view ROOT = "res://";
+	const std::string folder = from.substr(ROOT.size(), from.rfind('/') + 1 - ROOT.size());
+	return std::string(ROOT) + remote::text_of(remote::path_of(folder + std::string(path)).lexically_normal());
+}
+
+/// The functions of a script itself, whose lines begin without a tab. Faster than a whole reading, which most scripts do not need.
+std::set<std::string> function_names(std::string_view source) {
+	constexpr std::string_view FUNCTION = "func ";
+	std::set<std::string> names;
+	while (!source.empty()) {
+		std::string_view line = source.substr(0, source.find('\n'));
+		source.remove_prefix(std::min(source.size(), line.size() + 1));
+		const std::size_t at = line.starts_with(FUNCTION) || line.starts_with("static ") || line.starts_with('@') ? line.find(FUNCTION) : std::string_view::npos;
+		if (at == std::string_view::npos) {
+			continue;
+		}
+		line.remove_prefix(at + FUNCTION.size());
+		line.remove_prefix(std::min(line.find_first_not_of(' '), line.size()));
+		names.emplace(line.substr(0, line.find_first_of("( ")));
+	}
+	return names;
 }
 
 /// The last part of the expression that an `await` waits for: `next` and `Frames` of `Frames.next(tree)`.
@@ -86,7 +110,8 @@ private:
 		}
 		if (is_outer && at + 1 < statement.end && is_word(tokens_[at], "extends")) {
 			const Token &base = tokens_[at + 1];
-			facts_.base = base.kind == TokenKind::STRING ? full_path(path_, logic::string_content(base)) : std::string(base.text);
+			const bool is_inner = at + 2 < statement.end && tokens_[at + 2].is(".");
+			facts_.base = is_inner ? std::string(ScriptFacts::UNCLEAR) : base.kind == TokenKind::STRING ? full_path(path_, logic::string_content(base)) : std::string(base.text);
 		} else if (is_outer && is_word(tokens_[at], "const")) {
 			for (std::uint32_t next = at + 2; next + 2 < statement.end; ++next) {
 				if (tokens_[next].is("preload") && tokens_[next + 1].is("(") && tokens_[next + 2].kind == TokenKind::STRING) {
@@ -108,7 +133,9 @@ private:
 		if (signal.any()) {
 			facts_.waits.push_back({ line, signal, std::move(place.function), std::move(place.owner), place.is_in_loop, place.is_in_while });
 		} else if (place.is_in_loop) {
-			facts_.calls.push_back({ line, std::string(awaited.name), std::string(awaited.receiver), std::move(place.owner), place.is_in_while });
+			// `super()` is the function of the same name.
+			const bool is_same = awaited.name == "super" && awaited.receiver.empty();
+			facts_.calls.push_back({ line, is_same ? std::move(place.function) : std::string(awaited.name), std::string(is_same ? awaited.name : awaited.receiver), std::move(place.owner), place.is_in_while });
 		}
 	}
 
@@ -242,41 +269,69 @@ public:
 		}
 		const std::set<Place> &places = found->second;
 		if (call.receiver.empty() && call.owner.empty()) {
-			if (is_in(places, chain_of(path))) {
-				return Match::SURE;
+			if (const Match own = match_from(path, call.function, places); own != Match::NONE) {
+				return own;
 			}
 			// The function of a script that extends this one can run in its place.
-			return std::any_of(places.begin(), places.end(), [&](const Place &place) {
-				const std::vector<std::string> chain = chain_of(place.first);
-				return place.second.empty() && std::find(chain.begin(), chain.end(), path) != chain.end();
-			})
-					? Match::NAME_ONLY
-					: Match::NONE;
+			return std::any_of(places.begin(), places.end(), [&](const Place &place) { return place.second.empty() && extends(place.first, path); }) ? Match::NAME_ONLY : Match::NONE;
 		}
 		if (call.receiver.empty()) {
 			return places.contains({ path, call.owner }) ? Match::SURE : Match::NAME_ONLY;
 		}
 		if (call.receiver == "super" && call.owner.empty()) {
-			std::vector<std::string> chain = chain_of(path);
-			chain.erase(chain.begin());
-			return is_in(places, chain) ? Match::SURE : Match::NONE;
+			const Base base = base_of(path);
+			return base.is_unknown ? Match::NAME_ONLY : base.path == nullptr ? Match::NONE : match_from(*base.path, call.function, places);
 		}
 		if (std::find(facts.inner_classes.begin(), facts.inner_classes.end(), call.receiver) != facts.inner_classes.end()) {
 			return places.contains({ path, call.receiver }) ? Match::SURE : Match::NAME_ONLY;
 		}
 		const std::string *script = script_of(facts, call.receiver);
-		if (script == nullptr || !scripts_.contains(*script)) {
-			return Match::NAME_ONLY;
-		}
-		return is_in(places, chain_of(*script)) ? Match::SURE : Match::NONE;
+		return script == nullptr || !scripts_.contains(*script) ? Match::NAME_ONLY : match_from(*script, call.function, places);
 	}
 
 private:
 	/// A script and an inner class of it, or empty.
 	using Place = std::pair<std::string, std::string>;
 
-	static bool is_in(const std::set<Place> &places, const std::vector<std::string> &scripts) {
-		return std::any_of(scripts.begin(), scripts.end(), [&places](const std::string &script) { return places.contains({ script, {} }); });
+	/// The script that a script extends. Null for a class of the engine, and `is_unknown` where the project has no such file.
+	struct Base {
+		const std::string *path = nullptr;
+		bool is_unknown = false;
+	};
+	Base base_of(const std::string &path) const {
+		const ScriptFacts &facts = *scripts_.at(path);
+		const std::string *base = facts.base.find("://") != std::string::npos ? &facts.base : script_of(facts, facts.base);
+		if (base == nullptr) {
+			return { nullptr, facts.base == ScriptFacts::UNCLEAR };
+		}
+		return scripts_.contains(*base) ? Base{ base, false } : Base{ nullptr, true };
+	}
+
+	/// Whether the function that runs for `path`, its own or the nearest one that it inherits, is in `places`.
+	Match match_from(const std::string &path, const std::string &function, const std::set<Place> &places) const {
+		const std::string *script = &path;
+		for (int count = 0; count < MOST_BASES; ++count) {
+			if (scripts_.at(*script)->functions.contains(function)) {
+				return places.contains({ *script, {} }) ? Match::SURE : Match::NONE;
+			}
+			const Base base = base_of(*script);
+			if (base.path == nullptr) {
+				return base.is_unknown ? Match::NAME_ONLY : Match::NONE;
+			}
+			script = base.path;
+		}
+		return Match::NONE;
+	}
+
+	bool extends(const std::string &path, const std::string &wanted) const {
+		const std::string *script = &path;
+		for (int count = 0; count < MOST_BASES && script != nullptr; ++count) {
+			script = base_of(*script).path;
+			if (script != nullptr && *script == wanted) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	const std::string *script_of(const ScriptFacts &facts, const std::string &name) const {
@@ -288,25 +343,6 @@ private:
 		return nullptr;
 	}
 
-	/// The script and those that it extends, the nearest first.
-	std::vector<std::string> chain_of(std::string path) const {
-		std::vector<std::string> chain;
-		while (chain.size() < MOST_BASES) {
-			chain.push_back(path);
-			const auto found = scripts_.find(path);
-			if (found == scripts_.end() || found->second->base.empty()) {
-				break;
-			}
-			const std::string &base = found->second->base;
-			const std::string *next = base.find("://") != std::string::npos ? &base : script_of(*found->second, base);
-			if (next == nullptr) {
-				break;
-			}
-			path = *next;
-		}
-		return chain;
-	}
-
 	const ScriptList &scripts_;
 	const std::map<std::string, std::string> &autoloads_;
 	std::map<std::string, std::string> classes_;
@@ -316,11 +352,14 @@ private:
 } // namespace
 
 ScriptFacts script_facts(const std::string &path, std::string_view source) {
+	std::set<std::string> functions = function_names(source);
 	// Most scripts never wait. Of those, only the names at the top count.
 	if (source.find("await") == std::string_view::npos) {
 		source = source.substr(0, std::min(source.find("\nfunc "), source.find("\nstatic func ")));
 	}
-	return Reader(path, source).facts();
+	ScriptFacts facts = Reader(path, source).facts();
+	facts.functions = std::move(functions);
+	return facts;
 }
 
 std::vector<WaitLoop> wait_loops(const ScriptList &scripts, const std::map<std::string, std::string> &autoloads, const FrameSignals &signals) {
@@ -345,24 +384,10 @@ std::vector<WaitLoop> wait_loops(const ScriptList &scripts, const std::map<std::
 
 std::map<std::string, std::string> autoload_scripts(std::string_view project) {
 	std::map<std::string, std::string> scripts;
-	bool is_in_section = false;
-	while (!project.empty()) {
-		const std::size_t end = std::min(project.find('\n'), project.size());
-		const std::string_view line = project.substr(0, end);
-		project.remove_prefix(std::min(end + 1, project.size()));
-		if (line.starts_with("[")) {
-			is_in_section = line.starts_with("[autoload]");
-			continue;
-		}
-		const std::size_t equals = line.find("=\"");
-		const std::size_t last = line.rfind('"');
-		if (!is_in_section || equals == std::string_view::npos || last < equals + 2) {
-			continue;
-		}
-		std::string_view path = line.substr(equals + 2, last - equals - 2);
-		path.remove_prefix(path.starts_with("*") ? 1 : 0);
+	for (const auto &[name, value] : project_texts(project, "autoload")) {
+		const std::string path = value.substr(value.starts_with("*") ? 1 : 0);
 		if (path.ends_with(".gd")) {
-			scripts.emplace(line.substr(0, equals), path);
+			scripts.emplace(name, path);
 		}
 	}
 	return scripts;

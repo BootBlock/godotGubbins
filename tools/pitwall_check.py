@@ -588,8 +588,9 @@ def check_silent(checks: Checks, client: Client, options: argparse.Namespace) ->
     line = 1 + next(index for index, code in enumerate((options.project / "tests/remote/silent_game.gd").read_text(encoding="utf-8").splitlines()) if "await SilentFrames.next(" in code)
     checks.expect(f"\n    res://tests/remote/silent_game.gd: line {line} while (next)\n" in text, "a loop that calls a function which waits for the next frame is told", text)
     checks.expect("\n    res://tests/remote/silent_frames.gd: line 9 for\n" in text and "2 places in 2 loaded scripts" in text, "and the loop of that function, and no other", text)
+    unused = (options.project / "tests/remote/silent_unused.gd").read_text(encoding="utf-8")
     good, text = client.call("logs", kinds=["output"], match="silent_unused.gd")
-    checks.expect("No lines" in text, "the search loads no script", text)
+    checks.expect("No lines" in text and "\t\tawait get_tree().process_frame\n" in unused and '\tprint("silent_unused.gd was loaded")\n' in unused, "the search loads no script", text)
     client.stop()
 
     text = status_of(client, "--windows")
@@ -947,7 +948,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "cost": check_cost, "alert-on-this-desktop": check_alert_here}
-SEVERAL_ENGINES = {"alert": check_alert, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+OWN_CLIENTS = {"alert": check_alert, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "launcher", "killed")
 SKIPPED = {} if sys.platform == "win32" else {"alert": "its message window needs a desktop that nobody sees, which only Windows has"}
@@ -980,7 +981,7 @@ def main(argv: list[str]) -> int:
         with Client(options, "--read-only") as client:
             good, refused = client.call("session", action="start")
             checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)
-    for name, part in SEVERAL_ENGINES.items():
+    for name, part in OWN_CLIENTS.items():
         if name in parts and name not in SKIPPED:
             with checks.part(name + ", several servers" if name in ONE_ENGINE else name):
                 part(checks, options)

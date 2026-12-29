@@ -50,25 +50,33 @@ std::string duration_text(std::int64_t seconds) {
 	return seconds < 7'200 ? std::to_string(seconds / 60) + " min" : std::to_string(seconds / 3'600) + " h";
 }
 
-std::string project_name(std::string_view text) {
-	constexpr std::string_view KEY = "config/name=\"";
-	bool in_application = false;
+std::map<std::string, std::string> project_texts(std::string_view text, std::string_view section) {
+	constexpr std::string_view BEGINS = "=\"";
+	std::map<std::string, std::string> texts;
+	bool is_in_section = false;
 	while (!text.empty()) {
 		std::string_view line = text.substr(0, text.find('\n'));
 		text.remove_prefix(std::min(text.size(), line.size() + 1));
 		if (line.starts_with('[')) {
-			in_application = line.starts_with("[application]");
-		} else if (in_application && line.starts_with(KEY)) {
-			std::string name;
-			line.remove_prefix(KEY.size());
-			for (std::size_t at = 0; at < line.size() && line[at] != '"'; ++at) {
-				at += line[at] == '\\' && at + 1 < line.size() ? 1 : 0;
-				name.push_back(line[at]);
-			}
-			return name;
+			is_in_section = line.substr(1).starts_with(section) && line.substr(1 + section.size()).starts_with(']');
+			continue;
+		}
+		const std::size_t begins = line.find(BEGINS);
+		if (!is_in_section || begins == std::string_view::npos) {
+			continue;
+		}
+		std::string &value = texts[std::string(line.substr(0, begins))];
+		line.remove_prefix(begins + BEGINS.size());
+		for (std::size_t at = 0; at < line.size() && line[at] != '"'; ++at) {
+			at += line[at] == '\\' && at + 1 < line.size() ? 1 : 0;
+			value.push_back(line[at]);
 		}
 	}
-	return {};
+	return texts;
+}
+
+std::string project_name(std::string_view text) {
+	return project_texts(text, "application")["config/name"];
 }
 
 std::optional<Project> find_project(const std::string &start) {

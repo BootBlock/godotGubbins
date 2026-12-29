@@ -450,7 +450,8 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 			std::string loops;
 			if (!has_stopped(game.state)) {
 				waits = game.link->ask("waits", "{}", patience_ms(answers_by), &interest);
-				loops = loops_text(*game.link, *waits, patience_ms(answers_by), interest);
+				// The program read the names in it itself.
+				loops = redactor_for(session).redact(loops_text(*game.link, *waits, patience_ms(answers_by), interest)).text;
 			}
 			running += waits_text(waits, loops);
 		}
@@ -497,7 +498,8 @@ std::string Tools::loops_text(GameLink &link, const GameReply &waits, std::int64
 		state_of.emplace(path, static_cast<remote::ScriptState>(states[index++]));
 	}
 	std::erase_if(found->loops, [&state_of](const WaitLoop &loop) { return state_of.at(loop.script) == remote::ScriptState::NOT_LOADED; });
-	return begins + loop_lines(found->loops, state_of);
+	const std::string unread = found->unread == 0 ? std::string() : "\n  " + count_text(found->unread, "file or folder", "files or folders") + " of the project could not be read, so loops may be missing.";
+	return begins + loop_lines(found->loops, state_of) + unread;
 }
 
 std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &problem) {

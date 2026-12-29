@@ -112,7 +112,7 @@ private:
 	std::string described(const remote::Session &session, const GameReply &state) const;
 
 	/// The lines of `status` for the loops that can wait for the frame that something in the game waits for. `waits` is the game's answer
-	/// to that call. Empty where nothing waits for a frame.
+	/// to that call. Empty where nothing waits for a frame, or nobody waits for the answer.
 	std::string loops_text(GameLink &link, const GameReply &waits, std::int64_t answers_ms, const Interest &interest);
 
 	/// Rewrites what is personal in a text that this program read itself, as the game does with its own.

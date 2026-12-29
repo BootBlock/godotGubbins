@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "child_program.h"
+#include "core/machine_names.h"
 #include "modules/remote/logic/desk.h"
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/node_text.h"
@@ -264,6 +265,17 @@ TEST_CASE("status lists the loops of the loaded scripts that can wait for the ne
 	CHECK_MESSAGE(has(text, "frame: 2 places in 2 loaded scripts. Scripts with a `while` loop first. Nothing here shows that one of them waits now:"
 							"\n    res://loader.gd: line 3 while (next)\n    res://helper.gd: line 4 for\n  A name in brackets"), text);
 	CHECK_FALSE(has(text, "?)"));
+
+	// The text of these paths does not come from the game, and is made private here.
+	const std::vector<std::string> names = gubbins::machine_redaction_inputs().user_names;
+	REQUIRE_FALSE(names.empty());
+	const std::string &own = names.front();
+	write(own + ".gd", loader);
+	game.loaded_scripts.emplace("res://" + own + ".gd", loader);
+	const std::string hidden = run(tools, "session", call).text;
+	CHECK(has(hidden, ".gd: line 3 while (next)\n"));
+	CHECK_FALSE(has(hidden, own));
+	game.loaded_scripts.erase("res://" + own + ".gd");
 
 	// The game has the old text, and the program reads the new one.
 	write("loader.gd", "# A new line.\n" + loader);

@@ -22,6 +22,8 @@ public:
 		std::vector<WaitLoop> loops;
 		/// The hash of the text of each script in `loops`, by its path.
 		std::map<std::string, std::string> hashes;
+		/// The files and folders that could not be read, so their loops are missing.
+		std::int64_t unread = 0;
 	};
 	/// The loops that wait for `signals`. Nothing where the client no longer wants the answer. Several calls may ask at once.
 	std::optional<Loops> loops(const FrameSignals &signals, const Interest &interest);
@@ -39,6 +41,8 @@ private:
 	std::mutex mutex_;
 	/// By their res:// paths.
 	std::map<std::string, Script> scripts_;
+	/// Of the last reading.
+	std::int64_t unread_ = 0;
 };
 
 } // namespace gubbins::pitwall

@@ -25,7 +25,7 @@ inline constexpr const char *SESSION_TOOL =
 		R"("headless":{"type":"boolean","description":"start: no window, no picture and no sound."},)"
 		R"("in_front":{"type":"boolean","description":"start: window in front, with sound, for a user who wants to watch. Default minimised and silent."},)"
 		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: arguments for the game, after --."},)"
-		R"("waits":{"type":"boolean","description":"status: also which signals an await waits for."},)"
+		R"("waits":{"type":"boolean","description":"status: also what an await waits for, and loops that can wait."},)"
 		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames to run in a paused game."},)"
 		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"status: pause first, but answer at once when a game ends or hangs. stop: time to quit, at least 5 (default). Then a game of this server is ended by force. A game that saves needs more."}}}})";
 
@@ -34,7 +34,7 @@ inline constexpr const char *SESSION_STATUS_TOOL =
 		R"({"name":"session","description":"List the running Godot games of this project and their state. This server may only read.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
-		R"("action":{"enum":["status"]},"game":{"type":"string"},"waits":{"type":"boolean","description":"Also which signals an await waits for."},)"
+		R"("action":{"enum":["status"]},"game":{"type":"string"},"waits":{"type":"boolean","description":"Also what an await waits for, and loops that can wait."},)"
 		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"Answer after this pause, or at once when a game ends or hangs."}}}})";
 
 inline constexpr const char *LOGS_TOOL =
@@ -46,7 +46,7 @@ inline constexpr const char *LOGS_TOOL =
 		R"("match":{"type":"string","description":"Only entries with this text. Case-sensitive."},)"
 		R"("after":{"type":"integer","minimum":0,"description":"Only entries after this number (each answer gives the last)."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":0,"description":"Wait until an entry fits. Give after too, or an old one answers at once."},)"
-		R"("cursor":{"type":"string","description":"Text after next= in the last answer."},)"
+		R"("cursor":{"type":"string","description":"Word after next= in the last answer."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
 /// `inspect`, with the view `screenshot` where the user allowed pictures.
@@ -63,12 +63,12 @@ inline std::string inspect_tool(bool allows_picture) {
 		R"("find":{"type":"string","description":"tree: search at every depth by name pattern (* and ?), class:Name or group:name."},)"
 		R"("depth":{"type":"integer","minimum":1,"maximum":32,"default":3,"description":"tree without find: levels to list."},)"
 		R"("properties":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"node: only these; position:x gives one part. Default: script variables, and stored properties that differ from the class default."},)"
-		R"("cursor":{"type":"string","description":"Text after next= in the last answer."},)"
+		R"("cursor":{"type":"string","description":"Word after next= in the last answer."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 }
 
 inline constexpr const char *WATCH_TOOL =
-		R"({"name":"watch","description":"Record numbers of nodes at each physics step, then get for each the smallest, largest and mean, and the steps outside its range. Use it for a value that is wrong only for a moment. start waits for the end of the record; in a paused game it answers at once, and session step runs the steps. Changes nothing.",)"
+		R"({"name":"watch","description":"Record numbers of nodes at each physics step, then get for each the smallest, largest and mean, and the steps outside its range. For a value that is wrong only for a moment. start waits for the end of the record; in a paused game it answers at once, and session step runs the steps. Changes nothing.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["start","read","stop"]},)"
@@ -76,10 +76,10 @@ inline constexpr const char *WATCH_TOOL =
 		R"("values":{"type":"array","minItems":1,"maxItems":16,"description":"start: position:x is one part. min and max apply to the length of a vector.","items":{"type":"object","additionalProperties":false,"required":["path","property"],"properties":{"path":{"type":"string"},"property":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"}}}},)"
 		R"("steps":{"type":"integer","minimum":1,"maximum":36000,"default":600},)"
 		R"("may_be_missing":{"type":"boolean","description":"start: a node may come later."},)"
-		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":50,"description":"start, read: wait for the end or for `to`."},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":50,"description":"start, read: wait for the end or for step `to`."},)"
 		R"("from":{"type":"integer","minimum":1,"description":"read: values of each step from this one, at most 2000."},)"
 		R"("to":{"type":"integer","minimum":1},)"
-		R"("cursor":{"type":"string","description":"Text after next= in the last answer."},)"
+		R"("cursor":{"type":"string","description":"Word after next= in the last answer."},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
 /// Not for a server that may only read.
@@ -88,7 +88,7 @@ inline constexpr const char *INPUT_TOOL =
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["do"],"properties":{"game":{"type":"string"},)"
 		R"("do":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","additionalProperties":false,"properties":{)"
-		R"("press":{"type":"string","description":"Action of the input map."},)"
+		R"("press":{"type":"string","description":"Input map action."},)"
 		R"("key":{"type":"string","description":"Escape, Ctrl+S"},)"
 		R"("click":{"description":"Path of a Control, or [x,y] in the view."},)"
 		R"("button":{"enum":["left","right","middle"]},)"
@@ -96,7 +96,7 @@ inline constexpr const char *INPUT_TOOL =
 		R"("text":{"type":"string","description":"For the focused field."},)"
 		R"("wait":{"type":"integer","minimum":1,"maximum":600,"description":"Steps to run without a new input."},)"
 		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it."},)"
-		R"("with":{"type":"boolean","description":"Begin together with the entry before."}}}}}}})";
+		R"("with":{"type":"boolean","description":"Begin with the entry before."}}}}}}})";
 
 /// The topics are those of `GUIDES`. It has no cursor: each guide fits one answer.
 inline constexpr const char *GUIDE_TOOL =
