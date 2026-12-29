@@ -1010,7 +1010,7 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 	const bool no_time = rule.is_valid() && rule->costs_no_frame_time();
 	if (no_time) {
 		// Before the times, so that a row too narrow for the whole line still says what its cost "none" means.
-		parts.push_back(whole(host.translate("costs no frame time")));
+		parts.push_back(whole(host.translate("no frame time")));
 	}
 	parts.push_back(
 			whole(host.translate_filled("raised at {time}", { { "time", clock_text(finding.get_raised_usec()) } })));

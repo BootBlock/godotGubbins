@@ -73,9 +73,9 @@ func _check_no_frame_time(checks: Checks, tree: SceneTree) -> void:
 	checks.expect((_row_part(view, 0, "Cost") as Label).text == "none" and not _row_part(view, 0, "Unit").visible,
 			"a finding that takes no time of the frame shows none")
 	var meta := (_row_part(view, 0, "Meta") as Label).text.replace(NBSP, " ")
-	checks.expect(meta.contains("costs no frame time") and not meta.contains("Bound by"),
+	checks.expect(meta.contains("no frame time") and not meta.contains("Bound by"),
 			"and says so in place of what limits the frame (%s)" % meta)
-	checks.expect(meta.find("costs no frame time") < meta.find("raised at"),
+	checks.expect(meta.find("no frame time") < meta.find("raised at"),
 			"and before the times, which a narrow row cuts (%s)" % meta)
 	# A cost that is worked out is a time, also while it is 0.
 	diagnosis.rules = [_rule("TEST-TIME-001", "gpu > budget.gpu_ms", "gpu - 15", &"test.gpu")] as Array[GubbinsRule]

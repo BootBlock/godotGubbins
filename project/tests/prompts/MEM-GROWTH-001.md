@@ -48,7 +48,7 @@ The memory of the game kept rising for about a minute, and the numbers of object
 
 ## Check first
 
-1. Run `res://addons/gubbins/tools/watch_memory.gd` on the scene: it names the lists that grow and says where they are.
+1. Run res://addons/gubbins/tools/watch_memory.gd on the scene: it names the lists that grow and says where they are.
 2. Let the game run for some minutes more. A cache becomes level when it is full, and a leak never does.
 3. Search the scripts for append(), push_back() and assignments to a new key, and find what removes each element.
 

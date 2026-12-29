@@ -157,6 +157,10 @@ func _check_core_guidance(checks: Checks) -> void:
 	for id in held:
 		var guidance := guidebook.get_guidance(id)
 		checks.expect(_is_whole(guidance), "%s has every part" % guidance.id)
+		var texts := guidance.causes + guidance.first_checks + PackedStringArray([guidance.title, guidance.meaning])
+		for fix: GubbinsGuidanceFix in guidance.fixes:
+			texts.append_array([fix.action, fix.trade_off])
+		checks.expect(not "".join(texts).contains("`"), "%s has no Markdown, which the findings view shows as it is" % id)
 		for fix: GubbinsGuidanceFix in guidance.fixes:
 			checks.expect(not fix.action.is_empty() and not fix.trade_off.is_empty(),
 					"each of %s's fixes states its trade-off" % guidance.id)
