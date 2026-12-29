@@ -47,3 +47,5 @@ The user gives permissions in the server's command. You cannot give them to your
 
 After `not_allowed`, do not try to work around it. Do what you can without the permission, or tell the user which argument you
 need and why.
+
+No permission shows a private value. `watch` refuses a property with a private name, such as `password`, with `not_allowed`.

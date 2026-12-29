@@ -32,10 +32,23 @@ bool is_same(double one, double other) {
 	return one == other || (std::isnan(one) && std::isnan(other));
 }
 
+/// Whether `number` is `limit` as a 32-bit value has it: the engine keeps most numbers so, and 0.9 is then a little less.
+/// A length comes from several such numbers, so it may differ by a few of their last places.
+bool is_at_limit(double number, double limit, bool is_length) {
+	if (is_length) {
+		constexpr double LAST_PLACES = 4.0 * std::numeric_limits<float>::epsilon();
+		return std::abs(number - limit) <= LAST_PLACES * std::abs(limit);
+	}
+	return limit != std::trunc(limit) && std::abs(limit) <= std::numeric_limits<float>::max() && number == static_cast<double>(static_cast<float>(limit));
+}
+
 /// How far `number` is outside, or 0. NaN is as far as infinity.
-double distance_outside(double number, const WatchedValue &value) {
+double distance_outside(double number, const WatchedValue &value, bool is_length) {
 	if (!std::isfinite(number)) {
 		return std::numeric_limits<double>::infinity();
+	}
+	if ((std::isfinite(value.least) && is_at_limit(number, value.least, is_length)) || (std::isfinite(value.most) && is_at_limit(number, value.most, is_length))) {
+		return 0.0;
 	}
 	return std::max({ value.least - number, number - value.most, 0.0 });
 }
@@ -62,7 +75,7 @@ std::string stretches_text(const Stretches &stretches, bool has_worst) {
 	return text;
 }
 
-void add_part(logic::TextEntries &text, const char *name, const PartFigures &part, const WatchedValue &value, std::int64_t steps, bool has_range) {
+void add_part(logic::TextEntries &text, const char *name, const PartFigures &part, std::int64_t steps, bool has_range) {
 	const std::string lead = std::string("\n  ") + name + (*name == '\0' ? "" : ": ");
 	if (part.counted == 0) {
 		text.add(lead + "never a finite number");
@@ -74,7 +87,7 @@ void add_part(logic::TextEntries &text, const char *name, const PartFigures &par
 	}
 	if (part.outside.steps > 0) {
 		text.add("\n    OUT OF RANGE in " + std::to_string(part.outside.steps) + " of " + steps_text(steps) + ": " + stretches_text(part.outside, true));
-	} else if (has_range && value.kind != ValueKind::NONE) {
+	} else if (has_range) {
 		text.add("\n    never out of range");
 	}
 	if (part.not_finite.steps > 0) {
@@ -197,7 +210,7 @@ void ValueRecord::set(std::size_t value, ValueKind kind, const ValueParts &parts
 			part.not_finite.add(step_, number);
 		}
 		const bool has_range = figures.value.has_range && index == ranged_part(kind);
-		if (const double distance = has_range ? distance_outside(number, figures.value) : 0.0; distance > 0.0) {
+		if (const double distance = has_range ? distance_outside(number, figures.value, kind != ValueKind::NUMBER) : 0.0; distance > 0.0) {
 			part.outside.add(step_, number, distance);
 		}
 	}
@@ -277,7 +290,7 @@ logic::TextEntries figures_text(const std::vector<ValueFigures> &values, std::in
 			text.add("\n  no value came");
 		} else {
 			for (std::size_t part = 0; part < part_count(value.kind); ++part) {
-				add_part(text, part_name(value.kind, part), figures.parts[part], value, steps, value.has_range && part == ranged);
+				add_part(text, part_name(value.kind, part), figures.parts[part], steps, value.has_range && part == ranged);
 			}
 		}
 		if (value.has_range && ranged == MOST_PARTS) {

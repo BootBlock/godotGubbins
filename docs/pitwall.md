@@ -132,8 +132,8 @@ A game has one record at a time. It keeps the last one until the next `start` or
   renamed or moved is followed.
 - **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
   answer says how many. The figures cover every step.
-- **Cost:** a game without a record does no work for it. A record of 1 value and one of 16 each made a physics step about 25 us
-  longer, at 60 steps a second in a headless game on a desktop computer. The answer gives the time that the record took in your
+- **Cost:** a game without a record does no work for it. In a headless game with 60 steps a second on a desktop computer,
+  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time that the record took in your
   game. It counts a little more than the step grows, because it also loads data that the game would load next.
 
 ## `guide`
@@ -152,9 +152,9 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `start_failed` | The game did not start. The answer has the end of its output |
 | `game_ended` | The game is gone. Its logs can be read |
 | `not_answering` | The game did not answer in time: it hangs, loads, or did not quit when it was asked |
-| `busy` | Too many calls at once. Ask again |
-| `not_allowed` | The user did not give this permission |
-| `not_found` | There is no such node, scene or log |
+| `busy` | Too many calls at once, or another step or record is under way. The text says which. Wait for it, then ask again |
+| `not_allowed` | The user did not give this permission, or the value is private |
+| `not_found` | There is no such node, property, scene or log, or the game has no record |
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
 | `no_picture` | The game has no window, or no picture came |
 | `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |

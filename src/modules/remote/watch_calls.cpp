@@ -275,6 +275,10 @@ public:
 							std::to_string(record.wanted_steps()) + ". Wait for its end with `read`, or use `stop`.");
 			return Progress::DONE;
 		}
+		if (running_tree() == nullptr) {
+			refusal_ = Answer::refusal(code::NOT_FOUND, "This game has no scene tree, so it has no physics steps to record.");
+			return Progress::DONE;
+		}
 		std::vector<Source> sources;
 		for (WatchedValue &value : values_) {
 			std::optional<Source> source = source_of(value);
@@ -386,12 +390,12 @@ public:
 		const auto count = [this](auto is_one) { return static_cast<std::int64_t>(std::count_if(figures_.begin(), figures_.end(), is_one)); };
 		answer.fields.emplace_back("ranged", count([](const ValueFigures &one) { return one.value.has_range; }));
 		answer.fields.emplace_back("outside", count([](const ValueFigures &one) { return one.is_outside(); }));
-		answer.fields.emplace_back("not_finite", count([](const ValueFigures &one) { return !one.value.has_range && one.is_not_finite(); }));
+		answer.fields.emplace_back("not_finite", count([](const ValueFigures &one) { return one.is_not_finite(); }));
 		if (has_lines_) {
 			answer.fields.emplace_back("lines", static_cast<std::int64_t>(lines_.frames.size()));
 			answer.fields.emplace_back("first_line", lines_.first);
 			answer.long_text = lines_text(lines_);
-		} else if (!figures_.empty()) {
+		} else {
 			answer.long_text = figures_text(figures_, steps_, now_at_);
 		}
 		return answer;
@@ -451,7 +455,11 @@ std::unique_ptr<Work> start_work(const JsonObject &arguments, Answer &refusal) {
 
 void add_watch_calls(std::vector<Call> &calls) {
 	calls.push_back({ "watch_start", nullptr, &start_work });
-	calls.push_back({ "watch_read", nullptr, [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
+	calls.push_back({ "watch_read", nullptr, [](const JsonObject &arguments, Answer &refusal) -> std::unique_ptr<Work> {
+						 if (arguments.number("from").value_or(1) > arguments.number("to").value_or(MOST_STEPS)) {
+							 refusal = Answer::refusal(code::BAD_VALUE, "`from` is larger than `to`.");
+							 return nullptr;
+						 }
 						 return std::make_unique<WatchReadWork>(WatchReadWork::Request{ false,
 								 std::clamp(arguments.number("wait_ms").value_or(0), std::int64_t{ 0 }, MOST_WAIT_MS), arguments.number("from"), arguments.number("to") });
 					 } });

@@ -3,7 +3,8 @@
 
 A block that begins with ```console has calls, each a line "> tool {arguments}", and the answer below each. This runs them
 in order on the sample project and compares. Names of games, times, frame numbers and cursors may differ,
-and so may whether a game ended before or during a call, and how many messages and private values it had by then. A line [...] in
+and so may whether a game ended before or during a call, how many messages and private values it had by then, how long a record took, and in which steps of it a value
+left its range or had which value. A line [...] in
 an answer stands for any lines. A cursor "<next>" is the one of the answer before.
 
 The regressions it catches: a guide with a call that the tools refuse, or with an answer that they no longer give; an
@@ -44,7 +45,7 @@ CURSOR = re.compile(r"next=(\w+-\d+)")
 # What differs between two runs of the same call.
 VARIES = ((GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
           (re.compile(r"\bphysics frames \d+ to \d+"), "physics frames …"), (re.compile(r"\(step \d+\)"), "(step …)"),
-          (re.compile(r"(of \d+ steps): .*"), r"\1: …"), (re.compile(r"The record took .* us a step"), "The record took … us a step"), (re.compile(r"^\d+, \d+ \| .*$", re.MULTILINE), "…"),
+          (re.compile(r"(?:\d+(?: to \d+)? \(((?:worst )?[^()]*)\)(?:, |$))+", re.MULTILINE), r"… (\1)"), (re.compile(r"The record took .* us a step"), "The record took … us a step"), (re.compile(r"^(\d+), \d+ \| -?[\d.]+$", re.MULTILINE), r"\1, … | …"),
           (re.compile(r"the last number is #\d+"), "the last number is #…"), (re.compile(r" It ended during this call\."), ""),
           (re.compile(r"\d+ (path or private value was|paths or private values were) rewritten"), "… rewritten"),
           (re.compile(r"exit code -?\d{2,}"), "exit code …"), (re.compile(r"Load address: [0-9a-f]+"), "Load address: …"), (re.compile(r"\b0x[0-9a-fA-F]+|\(\S*0x\S*\)"), "0x…"))

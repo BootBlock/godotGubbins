@@ -44,6 +44,30 @@ TEST_CASE("a record names exactly the steps outside the range") {
 	CHECK_FALSE(record.is_full());
 }
 
+TEST_CASE("a 32-bit number on the limit is in the range, and its neighbours outside are not") {
+	ValueRecord record({ number(0.9, 1.1) }, 10);
+	for (const double value : { static_cast<double>(0.9F), static_cast<double>(1.1F), 0.8999, 1.1001, 0.8999999 }) {
+		add(record, value);
+	}
+	CHECK(record.figures()[0].parts[0].outside.steps == 3);
+	// A whole limit is exact, so nothing below it is on it.
+	ValueRecord whole({ number(0.0, 16'000'000.0) }, 10);
+	add(whole, 16'000'001.0);
+	CHECK(whole.figures()[0].is_outside());
+
+	// 0.6 and 0.8 have the length 1, but not in 32 bits.
+	WatchedValue push{ "Boat", "push", -INFINITE, 1.0, true, ValueKind::VECTOR2 };
+	ValueRecord length({ push }, 10);
+	const double x = 0.6F;
+	const double y = 0.8F;
+	for (const double more : { 1.0, 1.00001 }) {
+		length.begin_step(100);
+		length.set(0, ValueKind::VECTOR2, { x * more, y * more, std::sqrt(x * x + y * y) * more });
+	}
+	REQUIRE(length.figures()[0].parts[2].outside.first_ones.size() == 1);
+	CHECK(length.figures()[0].parts[2].outside.first_ones[0].first == 2);
+}
+
 TEST_CASE("NaN and infinity count as outside, and spoil no figure") {
 	ValueRecord record({ number(0.0) }, 10);
 	for (const double value : { 1.0, NAN_NUMBER, -INFINITE, 3.0 }) {

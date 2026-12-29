@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Check the pitwall program from outside: an agent's client starts it, and it starts, reads, pauses and stops real, headless
-games (project/tests/remote/pitwall_game.tscn).
+games (project/tests/remote/pitwall_game.tscn, and watch_game.tscn for the records of values).
 
 The regressions it catches: a game that is not found after its start, or whose error, stack or arguments do not arrive; a
 step that lets another number of physics frames pass; a game that hangs and makes `status` or `logs` wait, or that cannot
-be stopped; a call that may wait 50 s and gives up sooner, because the game is busy; a crash that is not in the logs; an
+be stopped; a call that may wait 50 s and gives up sooner, because the game is busy; a crash that is not in the logs; a
+record that misses a step, names a wrong one, reads a value at another moment, or leaves work behind in the game; an
 exit code that is lost, because the program that started the game ends late; a game that stays after its server was ended by force, also while a later
 game of that server runs or its main thread hangs; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
 The project is staged and imported. It exits with 0 when every check passed. The parts follow each other, because each
 expects no other game of the project. Only `killed` runs two engines at a time.
+
+The part `cost` measures for about two minutes, so it too runs only where --part names it.
 
 The part `picture` needs a graphics card, so it runs only where --part names it. It starts drawn games, minimised and
 without the focus, from a copy of the project, and takes a picture of four known colours on each renderer. The
@@ -38,6 +41,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
+# Values, and turns with and without a record. Enough steps that the mean of each is known to about a microsecond.
+COST_VALUES = (1, 16)
+COST_TURNS = 14
+COST_STEPS = 180
 MODERN = "2026-07-28"
 # Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
@@ -357,6 +364,21 @@ WATCHED: list[tuple[dict[str, object], list[str]]] = [
 ]
 
 
+# The same for a record of the ticks 81 to 85.
+WATCHED_LATER: list[tuple[dict[str, object], list[str]]] = [
+    (watched("is_even"), ["smallest 0 (step 1), largest 1 (step 2), mean 0.4"]),
+    (watched("tint"), ["r: always 1", "g: always 1", "b: always 1", "a: always 1"]),
+    (watched("quaternion", "WatchGame/Guest"), ["x: always 0", "y: always 0", "z: always 0", "w: always 1"]),
+    # A 32-bit number is not quite 0.9, and stands on the limit.
+    (watched("scale:x", "WatchGame/Guest", min=0.9, max=1), ["always 0.9", "  never out of range"]),
+    (watched("fading"), ["smallest 81 (step 1), largest 83 (step 3), mean 82", "no such property, or of another type, in 2 steps: 4 to 5"]),
+]
+
+
+def figures_of(record: list[tuple[dict[str, object], list[str]]]) -> str:
+    return "\n".join(line for value, lines in record for line in (named(value), *("  " + one for one in lines)))
+
+
 def check_watch(checks: Checks, client: Client, options: argparse.Namespace) -> None:
     good, text = client.call("session", action="start", scene=WATCH_SCENE, headless=True)
     checks.expect(good and "paused by the game itself" in text, "the game of the record starts paused", text)
@@ -368,7 +390,7 @@ def check_watch(checks: Checks, client: Client, options: argparse.Namespace) -> 
     good, text = client.call("watch", action="read")
     checks.expect(not good and text.startswith("not_found"), "a game without a record says so", text)
     for value, code in ((watched("tick", "Nobody"), "not_found"), (watched("nothing"), "not_found"), (watched("api_key"), "not_allowed"),
-                        (watched("name"), "bad_value"), (watched("tint", max=1), "bad_value"), (watched("tick", min=2, max=1), "bad_value"),
+                        (watched("name"), "bad_value"), (watched("lights"), "bad_value"), (watched("multiplayer"), "bad_value"), (watched("tint", max=1), "bad_value"), (watched("tick", min=2, max=1), "bad_value"),
                         (watched("transform", "WatchGame/Guest"), "bad_value")):
         good, text = client.call("watch", action="start", values=[value])
         checks.expect(not good and text.startswith(code), f"a record of {value} is refused", text)
@@ -386,15 +408,24 @@ def check_watch(checks: Checks, client: Client, options: argparse.Namespace) -> 
     checks.expect(good and "20 of 50 physics steps recorded" in text, "a record tells how far it is", text.splitlines()[0])
     client.call("session", action="step", frames=60)
     good, text = client.call("watch", action="read", max_chars=40000)
-    checks.expect(good and " 50 physics steps recorded, physics frames " in text and "2 of 4 values with a range left it. 1 value without a range had steps with no finite number." in text, "the record ends by itself", text)
+    checks.expect(good and " 50 physics steps recorded, physics frames " in text and "2 of 4 values with a range left it. 1 value had steps with no finite number." in text, "the record ends by itself", text)
     print("watch:", text.splitlines()[0])
-    expected = "\n".join(line for value, lines in WATCHED for line in (named(value), *("  " + one for one in lines)))
-    checks.expect(text.split("\n", 1)[-1] == expected, "a record says what the game did", text)
+    checks.expect(text.split("\n", 1)[-1] == figures_of(WATCHED), "a record says what the game did", text)
     checks.expect(listeners() == "0", "a record that ended leaves nothing behind", listeners())
     good, text = client.call("watch", action="read", **{"from": 24, "to": 26}, max_chars=40000)
     rows = [line.split(" | ") for line in text.splitlines()[2:]]
     checks.expect(good and [(row[0].split(",")[0], row[1], row[4]) for row in rows] == [("24", "24", "3, 4, 0, 5"), ("25", "25", "30, 40, 0, 50"), ("26", "26", "3, 4, 0, 5")],
                   "a record gives the values of single steps", text)
+
+    good, text = client.call("watch", action="read", **{"from": 3, "to": 2})
+    checks.expect(not good and text.startswith("bad_value"), "steps that end before they begin are refused", text)
+    client.call("watch", action="start", values=[value for value, _ in WATCHED_LATER], steps=5)
+    client.call("session", action="step", frames=2)
+    good, text = client.call("watch", action="read", **{"from": 3})
+    checks.expect(good and "2 of 5" in text and "These steps are not recorded yet." in text, "steps that did not run yet are told", text)
+    client.call("session", action="step", frames=3)
+    good, text = client.call("watch", action="read")
+    checks.expect(good and text.split("\n", 1)[-1] == figures_of(WATCHED_LATER), "a second record has the other kinds of values", text)
 
     # A paused `_process` runs on in no node, so this one needs a game that runs.
     client.call("session", action="resume")
@@ -427,7 +458,7 @@ def check_watch_of_two(checks: Checks, client: Client, options: argparse.Namespa
         waits = client.begin("watch", action="start", values=[watched("tick")], steps=36000, wait_s=50)
         deadline = time.monotonic() + HUNG_S
         good, text = False, ""
-        while " of 36000 physics steps" not in text and time.monotonic() < deadline:
+        while "The record goes on" not in text and time.monotonic() < deadline:
             good, text = other.call("watch", action="read", wait_s=0)
         checks.expect(good and "The record goes on" in text, "another client sees the record", text)
         good, text = other.call("watch", action="start", values=[watched("tick")])
@@ -436,6 +467,20 @@ def check_watch_of_two(checks: Checks, client: Client, options: argparse.Namespa
         checks.expect(good and "goes on" not in text, "but can stop it", text)
         good, waited = client.end(waits)
         checks.expect(good and waited.split("\n", 1)[-1] == text.split("\n", 1)[-1], "and the first client gets the same figures", waited)
+
+
+def check_cost(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    """Prints what a physics step takes with a record and without one, in turns in one game. A figure, and no limit."""
+    for count in COST_VALUES:
+        client.call("session", action="start", scene=WATCH_SCENE, headless=True, args=["--busy"])
+        values = [watched("position:x" if index % 2 else "position", f"WatchGame/Mover{index}", max=100) for index in range(count)]
+        for _ in range(COST_TURNS):
+            good, text = client.call("watch", action="start", values=values, steps=COST_STEPS)
+            checks.expect(good, "a record runs beside a busy game", text)
+            time.sleep(COST_STEPS / 60)
+        seen = client.call("inspect", view="node", path="WatchGame", properties=["cost"])[1].splitlines()[-1].strip()
+        print(f"{count} value(s), microseconds a step without | with a record: {seen}")
+        client.stop()
 
 
 def named(value: dict[str, object]) -> str:
@@ -593,9 +638,9 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "hang": check_hang, "crash": check_crash}
-DEFAULT_PARTS = (*ONE_ENGINE, "launcher", "killed")
-PARTS = (*DEFAULT_PARTS, "picture")
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "hang": check_hang, "crash": check_crash, "cost": check_cost}
+DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name != "cost"), "launcher", "killed")
+PARTS = (*DEFAULT_PARTS, "cost", "picture")
 
 
 def main(argv: list[str]) -> int:
@@ -603,7 +648,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but picture)")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost and picture)")
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)

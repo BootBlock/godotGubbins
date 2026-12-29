@@ -99,14 +99,16 @@ std::string watch_note(const JsonObject &fields) {
 		note += " " + std::to_string(outside) + " of " + count_text(number("ranged"), "value", "values") + " with a range left it.";
 	}
 	if (const std::int64_t not_finite = number("not_finite"); not_finite > 0) {
-		note += " " + count_text(not_finite, "value", "values") + " without a range had steps with no finite number.";
+		note += " " + count_text(not_finite, "value", "values") + " had steps with no finite number.";
 	}
 	if (const std::int64_t dropped = number("dropped"); dropped > 0) {
 		note += " The lines of the first " + count_text(dropped, "step", "steps") + " are dropped, because a record keeps 500,000 numbers. The figures cover every step.";
 	}
 	if (const std::optional<std::int64_t> lines = fields.number("lines")) {
 		const std::int64_t first = number("first_line");
-		note += *lines == 0 ? std::string(" No line of these steps is left.") : " Lines of the steps " + std::to_string(first) + " to " + std::to_string(first + *lines - 1) + ".";
+		note += first > steps ? std::string(" These steps are not recorded yet.")
+				: *lines == 0 ? std::string(" No line of these steps is left.")
+							  : " Lines of the steps " + std::to_string(first) + " to " + std::to_string(first + *lines - 1) + ".";
 	}
 	const std::int64_t step_ns = number("step_ns");
 	return note + " The record took " + (step_ns < 1'000 ? "less than 1" : std::to_string((step_ns + 500) / 1'000)) + " us a step.";

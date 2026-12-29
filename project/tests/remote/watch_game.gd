@@ -1,7 +1,7 @@
 ## A small game for the record in tools/pitwall_check.py. It pauses itself as it starts, so its ticks are the steps of a
 ## record that was begun before the first one. Each fault comes in the ticks that the check names.
-## Arguments after --: --busy for a game that runs and whose nodes move, which is the one to measure. With --busy, --rate=N
-## gives another number of physics steps a second, and `cost` has what the steps took with a record and without one.
+## Arguments after --: --busy for a game that runs and whose nodes move, which is the one to measure: `cost` has
+## what its steps took with a record and without one.
 ## --reload loads the scene again in tick 5.
 extends Node
 
@@ -27,6 +27,10 @@ var odd := 0.0
 var push := Vector3(3, 4, 0)
 var mixed: Variant = 1
 var tint := Color.WHITE
+var lights: Array[int] = [1, 2]
+var is_even: bool:
+	get:
+		return tick % 2 == 0
 ## Wrong until the end of each step: a deferred call, a timer and a tween put them right.
 var deferred := 1
 var timed := 1
@@ -63,9 +67,6 @@ func _ready() -> void:
 	if "--busy" in OS.get_cmdline_user_args():
 		for index in MOVERS:
 			_movers.append(_add("Mover%d" % index))
-		for argument in OS.get_cmdline_user_args():
-			if argument.begins_with("--rate="):
-				Engine.physics_ticks_per_second = argument.get_slice("=", 1).to_int()
 		# The first of the listeners, so that all the work of a record is after it.
 		get_tree().physics_frame.connect(func() -> void: _began = Time.get_ticks_usec())
 		_own_listeners = 1
@@ -89,6 +90,11 @@ func _cost_of(times: PackedInt64Array) -> String:
 	for time in kept:
 		sum += time
 	return "%d steps, middle %d, mean %.2f" % [times.size(), 0 if kept.is_empty() else sorted[sorted.size() / 2], sum / maxf(kept.size(), 1.0)]
+
+
+## `fading` is a property until tick 84.
+func _get(property: StringName) -> Variant:
+	return tick if property == &"fading" and tick < 84 else null
 
 
 func _add(title: String) -> Node3D:
@@ -123,6 +129,7 @@ func _physics_process(_delta: float) -> void:
 			$Guest.queue_free()
 		35:
 			_add("Guest").position.x = 7.0
+			$Guest.scale.x = 0.9
 		40:
 			$Walker.name = "Runner"
 		45:
