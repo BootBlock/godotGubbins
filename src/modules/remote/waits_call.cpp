@@ -31,6 +31,8 @@ namespace {
 
 /// The nodes that one step of the walk looks at.
 constexpr std::int64_t NODES_A_STEP = 16;
+/// The connections after which a step takes no further signal.
+constexpr std::int64_t CONNECTIONS_A_STEP = 32;
 /// The most signals that an answer names.
 constexpr std::size_t MOST_NAMED = 20;
 
@@ -47,16 +49,22 @@ struct Waits {
 	std::int64_t count = 0;
 	/// The order of the first of them.
 	std::uint64_t order = 0;
+	/// The connections that were read for it.
+	std::int64_t connections = 0;
 };
 
 /// Knows an `await` by the connection that it makes: to an object that keeps the function that waits.
 class AwaitReader {
 public:
-	Waits read(const godot::Object &emitter, const godot::StringName &signal) const {
+	/// `Object::get_signal_connection_list` is not for this: it copies the connections of every signal of the object, each
+	/// time. The engine has no way to give a part of the list, and the list must not outlast the call: it holds the
+	/// functions that wait, with all that they hold.
+	Waits read(godot::Object &emitter, const godot::StringName &signal) const {
+		const godot::Array connections = godot::Signal(&emitter, signal).get_connections();
 		Waits waits;
-		const godot::TypedArray<godot::Dictionary> connections = emitter.get_signal_connection_list(signal);
+		waits.connections = connections.size();
 		for (std::int64_t index = 0; index < connections.size(); ++index) {
-			const godot::Callable callable = godot::Dictionary(connections[index])["callable"];
+			const godot::Callable callable = godot::Dictionary(connections[index])[callable_];
 			if (callable.get_method() != method_) {
 				continue;
 			}
@@ -96,6 +104,7 @@ public:
 private:
 	const godot::String class_{ "GDScriptFunctionState" };
 	const godot::StringName method_{ "_signal_callback" };
+	const godot::Variant callable_{ "callable" };
 };
 
 class WaitsWork : public Work {
@@ -108,13 +117,20 @@ public:
 			begin();
 			return is_known_ ? Progress::GOES_ON : Progress::DONE;
 		}
-		const bool is_done = walk_.step(NODES_A_STEP, [this](const godot::Node &node) {
-			++looked_at_;
-			look_at(node, signals_of(node), [&node] { return path_text(node); });
-			return std::int64_t{ 0 };
-		});
 		frames_ = frame - first_frame_ + 1;
-		return is_done || !walk_.under_way() ? Progress::DONE : Progress::GOES_ON;
+		for (std::int64_t read = 0; !connected_.empty() && read < CONNECTIONS_A_STEP;) {
+			const Connected next = connected_.back();
+			connected_.pop_back();
+			read += 1 + look_at(next);
+		}
+		if (connected_.empty()) {
+			walk_.step(NODES_A_STEP, [this](const godot::Node &node) {
+				++looked_at_;
+				add_connected(node, signals_of(node));
+				return std::int64_t{ 0 };
+			});
+		}
+		return connected_.empty() && !walk_.under_way() ? Progress::DONE : Progress::GOES_ON;
 	}
 
 	Answer answer() override {
@@ -133,6 +149,11 @@ private:
 		std::uint64_t order = 0;
 		std::string text;
 	};
+	/// A signal that has a connection, not read yet.
+	struct Connected {
+		std::uint64_t emitter = 0;
+		godot::StringName signal;
+	};
 	static bool is_before(const Line &one, const Line &other) { return one.order < other.order; }
 
 	void begin() {
@@ -142,42 +163,56 @@ private:
 		if (!is_known_ || tree == nullptr) {
 			return;
 		}
-		look_at(*tree, class_signals(*tree), [] { return std::string("SceneTree"); });
+		add_connected(*tree, class_signals(*tree));
 		const godot::TypedArray<godot::Tween> tweens = tree->get_processed_tweens();
 		for (std::int64_t index = 0; index < tweens.size(); ++index) {
 			if (const godot::Ref<godot::Tween> tween = tweens[index]; tween.is_valid()) {
-				look_at(*tween.ptr(), class_signals(*tween.ptr()), [] { return std::string("a tween"); });
+				add_connected(*tween.ptr(), class_signals(*tween.ptr()));
 			}
 		}
 		walk_.begin();
 	}
 
-	/// Looks at each signal of `emitter`. `name` makes the text for it, only where a line needs one.
-	template <typename Name>
-	void look_at(const godot::Object &emitter, const Signals &signals, Name &&name) {
+	void add_connected(const godot::Object &emitter, const Signals &signals) {
 		for (const godot::StringName &signal : signals) {
-			if (!emitter.has_connections(signal)) {
-				continue;
+			if (emitter.has_connections(signal)) {
+				connected_.push_back({ emitter.get_instance_id(), signal });
 			}
-			const Waits waits = reader_.read(emitter, signal);
-			if (waits.count == 0) {
-				continue;
-			}
-			count_ += waits.count;
-			++signals_;
-			if (first_.size() == MOST_NAMED) {
-				const auto last = std::max_element(first_.begin(), first_.end(), is_before);
-				if (last->order < waits.order) {
-					continue;
-				}
-				first_.erase(last);
-			}
-			std::string text = name() + ": " + utf8_of(godot::String(signal));
-			if (waits.count > 1) {
-				text += " (" + std::to_string(waits.count) + " waits)";
-			}
-			first_.push_back({ waits.order, text + timer_note(emitter) });
 		}
+	}
+
+	/// Counts the waits for one signal and gives the connections that it read. An emitter that is gone has no waits.
+	std::int64_t look_at(const Connected &connected) {
+		godot::Object *emitter = godot::ObjectDB::get_instance(connected.emitter);
+		if (emitter == nullptr) {
+			return 0;
+		}
+		const Waits waits = reader_.read(*emitter, connected.signal);
+		if (waits.count == 0) {
+			return waits.connections;
+		}
+		count_ += waits.count;
+		++signals_;
+		if (first_.size() == MOST_NAMED) {
+			const auto last = std::max_element(first_.begin(), first_.end(), is_before);
+			if (last->order < waits.order) {
+				return waits.connections;
+			}
+			first_.erase(last);
+		}
+		std::string text = name_of(*emitter) + ": " + utf8_of(godot::String(connected.signal));
+		if (waits.count > 1) {
+			text += " (" + std::to_string(waits.count) + " waits)";
+		}
+		first_.push_back({ waits.order, text + timer_note(*emitter) });
+		return waits.connections;
+	}
+
+	static std::string name_of(const godot::Object &emitter) {
+		if (const auto *node = godot::Object::cast_to<godot::Node>(&emitter)) {
+			return path_text(*node);
+		}
+		return godot::Object::cast_to<godot::SceneTree>(&emitter) != nullptr ? "SceneTree" : "a tween";
 	}
 
 	/// How long a Timer node still runs, or empty for any other object.
@@ -227,6 +262,8 @@ private:
 	bool has_begun_ = false;
 	bool is_known_ = false;
 	TreeWalk walk_;
+	/// The signals of the last nodes. Empty before the walk goes on.
+	std::vector<Connected> connected_;
 	std::unordered_map<std::string, Signals> classes_;
 	std::unordered_map<std::uint64_t, Signals> scripts_;
 	/// The first signals by their order, at most `MOST_NAMED`.

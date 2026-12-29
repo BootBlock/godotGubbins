@@ -66,7 +66,10 @@ Finds, starts and controls games.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
   the `SceneTree`. The engine does not promise a way to see these, so Pitwall first tries it with a small script of its own. If that fails, the
   answer is "not known". The engine numbers its objects as it makes them, so the first line is probably the oldest wait. Its age
-  is not known. The search takes about 1 ms of each frame, and about 20 frames for 10,000 nodes.
+  is not known.
+- The search with `waits` takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. The engine gives the connections of one signal
+  only all at once, so a signal with many of them takes more of one frame. In a test on Windows, a signal with 5,000 connections took
+  6 to 8 ms.
 - `waits` was not tried with C# or in an exported game. It does not see an `await` in C#.
 
 | State | Meaning | What answers |
