@@ -14,7 +14,7 @@ Pier/Lantern brightness, range 0.9 to 1
 Boats/Tug speed
   always 60
 > session {"action": "stop"}
-harbour-4f2a: ended, exit code 0. Its logs can still be read.
+harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 The range found the fault. The figures of a value tell you that it was wrong, and the steps tell you when. Then read the
@@ -45,7 +45,7 @@ step, physics frame | Boats/Tug position:x
 29, 35 | 332
 30, 36 | 333
 > session {"action": "stop"}
-harbour-4f2a: ended, exit code 0. Its logs can still be read.
+harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 `from` and `to` give the value of each step, at most 2,000 steps in one call. With `to`, `read` waits only for that step.

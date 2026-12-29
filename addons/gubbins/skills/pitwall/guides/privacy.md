@@ -11,7 +11,7 @@ Scene: res://samples/harbour/harbour.tscn
 Properties:
   harbour_master = {"name": "Ada", "password": <secret>}
 > session {"action": "stop"}
-harbour-4f2a: ended, exit code 0. Its logs can still be read.
+harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 ## Hidden text

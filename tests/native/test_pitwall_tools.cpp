@@ -278,7 +278,9 @@ TEST_CASE("logs gives every entry once, though the game sends them in parts") {
 	const std::string matched = run(tools, "logs", R"({"match":"problem 7 of"})").text;
 	CHECK(has(matched, "1 entry, the last number is #60.\n#13 error: problem 7 of\nthe game"));
 	const std::string none = run(tools, "logs", R"({"match":"PROBLEM"})").text;
-	CHECK(none.ends_with("No entries, the last number is #60."));
+	CHECK(none.ends_with("No errors or warnings with this `match`, the last number is #60."));
+	const std::string unmatched = run(tools, "logs", R"({"after":60,"kinds":["output"],"match":"never"})").text;
+	CHECK_MESSAGE(unmatched.ends_with("No entries of the kind output with this `match` after #60, the last number is #60."), unmatched);
 }
 
 TEST_CASE("logs waits for an entry that has the text, and no longer") {
@@ -484,7 +486,7 @@ TEST_CASE("a game that quits late has the time that the call gives it") {
 	});
 	const ToolAnswer answer = run(tools, "session", R"({"action":"stop","wait_s":50})");
 	quitting.join();
-	CHECK_MESSAGE(answer.text == "main-0001: ended. Its logs can still be read.", answer.text);
+	CHECK_MESSAGE(answer.text == "main-0001: ended. To read its logs, pass this id as `game`.", answer.text);
 }
 
 TEST_CASE("a start that fails says why, and shows the end of the output") {

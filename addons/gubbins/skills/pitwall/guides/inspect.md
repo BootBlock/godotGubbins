@@ -41,7 +41,7 @@ Properties:
   speed = 60.0
   course = (0.0, 0.0)
 > session {"action": "stop"}
-harbour-4f2a: ended, exit code 0. Its logs can still be read.
+harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 The position is the same after 60 physics frames, because the course is zero.

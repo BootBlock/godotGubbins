@@ -12,7 +12,7 @@ harbour-4f2a: paused by an agent, frame 4.
 harbour-4f2a: paused by an agent, frame 29. Picture of 512 x 288 pixels, from 1152 x 648, as frame 19 was drawn.
 [a picture, image/png]
 > session {"action": "stop"}
-harbour-4f2a: ended, exit code 0. Its logs can still be read.
+harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 The answer has the picture itself, not a file, and a line with its size and the number of the frame it shows.

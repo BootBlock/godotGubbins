@@ -7,7 +7,7 @@ harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbou
 1 running game with a Pitwall link in godotGubbins sample.
 harbour-4f2a: running, frame 11. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
 > session {"action": "stop"}
-harbour-4f2a: ended, exit code 0. Its logs can still be read.
+harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```
 
 The answer begins with the game's id. Without `game`, `status` lists every game of the project, and those that ended today.

@@ -62,6 +62,16 @@ std::string text_field(const GameReply &reply, const char *name) {
 	return std::string(reply.fields().text(name).value_or(""));
 }
 
+/// The kinds of a request that found nothing, so that nobody takes them for all kinds.
+std::string none_found(const std::vector<std::string_view> &kinds, bool has_match) {
+	std::string text;
+	for (const std::string_view kind : kinds) {
+		text += (text.empty() ? "" : ", ") + std::string(kind);
+	}
+	text = kinds.empty() || text == "error, warning" ? "No errors or warnings" : "No entries of the kind " + text;
+	return text + (has_match ? " with this `match`" : "");
+}
+
 std::string redacted_note(std::int64_t count) {
 	return count == 0 ? std::string() : " " + count_text(count, "path or private value was", "paths or private values were") + " rewritten.";
 }
@@ -441,7 +451,7 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 			text += ". Its exit code is not known, because the program that started it did not end and was ended by force";
 		}
 	}
-	return pages_.first({ text + ". Its logs can still be read.", {} }, Pages::DEFAULT_CHARACTERS);
+	return pages_.first({ text + ". To read its logs, pass this id as `game`.", {} }, Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::control_time(const std::string &action, const JsonObject &arguments, const Interest &interest) {
@@ -624,7 +634,7 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 		}
 		if (state.is_good()) {
 			Reply reply{ head_of(*session, state), std::move(found.text) };
-			reply.head += " " + (found.entries == 0 ? std::string("No entries") : count_text(static_cast<std::int64_t>(found.entries), "entry", "entries")) +
+			reply.head += " " + (found.entries == 0 ? none_found(request.kinds, !request.match.empty()) : count_text(static_cast<std::int64_t>(found.entries), "entry", "entries")) +
 					(request.after > 0 ? " after #" + std::to_string(request.after) : "") + ", the last number is #" + std::to_string(found.last) + ".";
 			if (found.lost > 0) {
 				reply.head += " " + count_text(found.lost, "older message is", "older messages are") + " gone.";
@@ -690,7 +700,7 @@ ToolAnswer Tools::ended_logs(const Session &session, const LogRequest &request, 
 	std::size_t count = 0;
 	add_entries(remote::log_entries(page).text, request.match, entries, count);
 	Reply reply{ ended_head(session) + std::string(note), std::move(entries) };
-	reply.head += " " + (count == 0 ? std::string("No entries") : count_text(static_cast<std::int64_t>(count), "entry", "entries")) + " in its log file.";
+	reply.head += " " + (count == 0 ? none_found(request.kinds, !request.match.empty()) : count_text(static_cast<std::int64_t>(count), "entry", "entries")) + " in its log file.";
 	if (log->is_cut) {
 		reply.head += " The start of the file is left out.";
 	}
