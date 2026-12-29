@@ -21,8 +21,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	var processes := {}
 	for game: String in GAMES:
-		processes[game] = OS.create_process(OS.get_executable_path(), ["--headless", "--fixed-fps", "60", "--log-file", _log_of(game),
-				"--path", ProjectSettings.globalize_path("res://"), "--script", TOOL, "--", "res://tests/memory/%s.tscn" % game, "60"])
+		processes[game] = GubbinsChildEngine.start(ProjectSettings.globalize_path("res://"), TOOL,
+				PackedStringArray(["res://tests/memory/%s.tscn" % game, "60"]),
+				PackedStringArray(["--fixed-fps", "60", "--log-file", _log_of(game)]))
 	for game: String in GAMES:
 		var wanted: Array = GAMES[game]
 		if not await Checks.child_ended(tree, processes[game], LONGEST_S):
