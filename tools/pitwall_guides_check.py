@@ -46,7 +46,7 @@ CURSOR = re.compile(r"next=(\w+-\d+)")
 # A game says how many frames came only after its first second.
 PACE = re.compile(r" \d+ frames? in (the last second|the engine's last count, which took more than a second because of a frame of at least \d+ \w+)\.")
 # A line of Linux, and what a slow machine adds.
-SOMETIMES = re.compile(r"\n  Open message windows of the system: not known here\.|, read over \d+ frames")
+SOMETIMES = re.compile(r"\n  Open message windows of the system: not known here\.[^\n]*|, read over \d+ frames")
 VARIES = ((PACE, ""), (SOMETIMES, ""), (GAME, SHOWN_GAME), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
           (re.compile(r"\bphysics frames \d+ to \d+"), "physics frames …"), (re.compile(r"\(step \d+\)"), "(step …)"),
           (re.compile(r"(?:\d+(?: to \d+)? \(((?:worst )?[^()]*)\)(?:, |$))+", re.MULTILINE), r"… (\1)"), (re.compile(r"The record took .* us a step"), "The record took … us a step"), (re.compile(r"^(\d+), \d+ \| -?[\d.]+$", re.MULTILINE), r"\1, … | …"),

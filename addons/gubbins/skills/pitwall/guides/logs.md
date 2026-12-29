@@ -60,7 +60,7 @@ Put a `print` before and after the places you suspect, start the game again, and
 far it came.
 
 Where the main thread waits for `OS.alert`, `status` also gives the title and the text of that message window. It can do so on
-Windows only. On Linux, no answer says that such a window is open.
+Windows only. On Linux, no answer shows such a window: where the main thread does not answer, look for `OS.alert` in the scripts.
 
 ## The game runs, but nothing happens
 

@@ -253,7 +253,7 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 	if (state.fields().number("silent_ms").has_value()) {
 		line += "\n  Open windows of the game: not known, because the main thread does not answer.";
 		if (!state.fields().flag("sees_system_windows").value_or(false)) {
-			line += "\n  Open message windows of the system: not known here.";
+			line += "\n  Open message windows of the system: not known here. Such a window, as `OS.alert` opens one, may be the reason.";
 		}
 	}
 	return line + state.block;

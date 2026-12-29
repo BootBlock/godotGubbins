@@ -273,7 +273,7 @@ def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     good, text = client.call("session", action="status", waits=True)
     checks.expect(good and re.search(r"not_answering, frame \d+, no frame for at least \d+ s, ", text) is not None and re.search(r"last log line came \d+ s ago", text) is not None,
                   "a game that hangs says for how long", text)
-    checks.expect(text.count("not known, because the main thread does not answer.") == 2 and ("windows of the system: not known here" in text) == (sys.platform != "win32"),
+    checks.expect(text.count("not known, because the main thread does not answer.") == 2 and ("windows of the system: not known here. Such a window, as `OS.alert` opens one, may be the reason." in text) == (sys.platform != "win32"),
                   "and what cannot be known", text)
     good, stopped = client.call("session", action="stop")
     checks.expect(good and " s, and was ended by force" in stopped and not runs(process_id), "a game that hangs is ended", stopped)
