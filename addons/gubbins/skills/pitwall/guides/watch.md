@@ -48,7 +48,7 @@ step, physics frame | Boats/Tug position:x
 harbour-4f2a: ended, exit code 0. Its logs can still be read.
 ```
 
-`from` and `to` give the value of each step, at most 2,000 steps in one call.
+`from` and `to` give the value of each step, at most 2,000 steps in one call. With `to`, `read` waits only for that step.
 
 ## What a step shows
 

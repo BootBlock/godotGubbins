@@ -435,6 +435,10 @@ def check_watch(checks: Checks, client: Client, options: argparse.Namespace) -> 
     checks.expect(good and re.search(r"WatchGame drawn, .*\n.*\n    never out of range\n  also changes between the steps, after \d+ of them\nWatchGame tick\n.*mean [\d.]+$", text) is not None,
                   "a value that `_process` changes is told, and is no fault", text)
     client.call("watch", action="start", values=[watched("tick")], steps=36000, wait_s=0)
+    began = time.monotonic()
+    good, text = client.call("watch", action="read", **{"from": 2, "to": 30})
+    checks.expect(good and "The record goes on" in text and "Lines of the steps 2 to 30." in text and time.monotonic() - began < 45,
+                  "steps are read as soon as they are there", text)
     good, text = client.call("watch", action="stop")
     checks.expect(good and " of 36000 physics steps recorded" in text and "goes on" not in text and listeners() == "0", "a record can be stopped", text)
     check_watch_of_two(checks, client, options)

@@ -74,7 +74,7 @@ inline constexpr const char *WATCH_TOOL =
 		R"("values":{"type":"array","minItems":1,"maxItems":16,"description":"start: position:x is one part. min and max apply to the length of a vector.","items":{"type":"object","additionalProperties":false,"required":["path","property"],"properties":{"path":{"type":"string"},"property":{"type":"string"},"min":{"type":"number"},"max":{"type":"number"}}}},)"
 		R"("steps":{"type":"integer","minimum":1,"maximum":36000,"default":600},)"
 		R"("may_be_missing":{"type":"boolean","description":"start: accept a node that comes later."},)"
-		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":50,"description":"start, read: wait for the end."},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"default":50,"description":"start, read: wait for the end, or for the step `to`."},)"
 		R"("from":{"type":"integer","minimum":1,"description":"read: the values of each step from this one, at most 2000."},)"
 		R"("to":{"type":"integer","minimum":1},)"
 		R"("cursor":{"type":"string","description":"The word after next= in the last answer."},)"

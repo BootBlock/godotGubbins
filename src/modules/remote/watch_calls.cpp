@@ -340,7 +340,8 @@ private:
 	Answer refusal_;
 };
 
-/// Gives the figures of the record, or the lines of some steps. It waits for the end of a record that goes on.
+/// Gives the figures of the record, or the lines of some steps. It waits for the end of a record that goes on, or for the
+/// last of the steps.
 class WatchReadWork : public Work {
 public:
 	struct Request {
@@ -365,7 +366,8 @@ public:
 		}
 		// In a paused game, nothing comes until somebody steps it.
 		is_held_ = TimeControl::paused_by() != PausedBy::NOBODY && !TimeControl::is_stepping();
-		if (Watch::is_running() && !is_held_ && Clock::now() < *waits_until_) {
+		const bool has_steps = request_.to.has_value() && *request_.to <= watch->record().steps();
+		if (Watch::is_running() && !is_held_ && !has_steps && Clock::now() < *waits_until_) {
 			return Progress::NEXT_FRAME;
 		}
 		const ValueRecord &record = watch->record();

@@ -113,7 +113,7 @@ Records numbers of nodes at each physics step, and says how each one moved and w
 | `values` | `start`: 1 to 16 entries with `path` and `property`, and `min`, `max` or both for a range. `position:x` is one part |
 | `steps` | `start`: physics steps to record, 1 to 36,000. Default 600 |
 | `may_be_missing` | `start`: accept a node that is not there yet. Without it, a wrong path is refused |
-| `wait_s` | `start`, `read`: wait up to 50 seconds for the end of the record. Default 50 |
+| `wait_s` | `start`, `read`: wait up to 50 seconds for the end of the record, or for the step `to`. Default 50 |
 | `from`, `to` | `read`: the values of these steps, at most 2,000 of them |
 | `game` | The id of a game |
 | `cursor`, `max_chars` | See [Sizes](#sizes) |
