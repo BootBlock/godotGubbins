@@ -316,10 +316,14 @@ def check_crash(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--crash")
     began = time.monotonic()
     good, text = client.call("session", action="status", game=game, wait_s=50)
-    checks.expect(good and re.search(rf"{game}: (?:ended|crashed|game_ended)\b", text) is not None and time.monotonic() - began < 45, "a wait of `status` ends when the game crashes", text)
+    checks.expect(good and re.search(rf"{game}: (?:ended|crashed)\b", text) is not None and time.monotonic() - began < 45, "a wait of `status` ends when the game crashes", text)
+    game = client.start("--crash")
     deadline = time.monotonic() + HUNG_S
-    while f"{game}: ended" not in client.call("session", action="status")[1] and time.monotonic() < deadline:
-        time.sleep(0.2)
+    states: list[str] = []
+    # One of these calls is under way when the link closes. It waits until the process is gone too.
+    while states[-1:] != ["ended"] and time.monotonic() < deadline:
+        states.append(re.search(rf"{game}: (\w+)", client.call("session", action="status")[1]).group(1))
+    checks.expect(set(states) <= {"running", "crashed", "ended"} and states[-1] == "ended", "each `status` until the end of a crash knows the state", sorted(set(states)))
     good, logs = client.call("logs", game=game)
     checks.expect(good and "exit code" in logs.splitlines()[0] and "exit code 0" not in logs.splitlines()[0]
                   or sys.platform != "win32", "a crash has its exit code", logs)

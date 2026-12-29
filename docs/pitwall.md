@@ -81,7 +81,7 @@ Finds, starts and controls games.
   A `pause` during a step ends it.
 - `status` with `wait_s` answers after these real seconds, or when a game ends or its main thread does not answer. With `game`, only that
   game counts. It does not wait when no game runs.
-- `status` also lists the last five games that ended in the last day.
+- `status` also lists the last five games that ended in a day.
 - Answers tell what another agent did to the game in the last minute.
 - `status` gives the frames of the last full second that the engine counted, and the time since the last log line. There is no count in the
   first second. If a frame takes a second or more, `status` gives its time.
@@ -94,16 +94,17 @@ Finds, starts and controls games.
 - The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
   took 6 to 8 ms of one frame on Windows.
 - Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
-  scripts, and the number of all. Such a loop has the `await` in it, or calls a function that has it. With a `?`, only the name of that
-  function fits. None is proved to wait.
-- For this list, Pitwall only reads the project folder, and asks the game which scripts are loaded.
+  scripts, and how many there are. Such a loop has the `await`, or calls a function that has it. With a `?`, only that function's name
+  fits. None is proved to wait.
+- For this list, Pitwall reads the project folder and asks the game what is loaded.
 
 | State | Meaning | What answers |
 |---|---|---|
 | `running`, `paused` | The main thread answers | Every tool |
-| `not_answering` | The main thread gave no answer in 2 seconds: it hangs or loads | `status`, `logs`, and `stop` for a game that this server started |
-| `crashed` | It crashed, and the engine still writes its report. The state is soon `ended` | The same |
+| `not_answering` | No answer of the main thread in 2 seconds: it hangs or loads | `status`, `logs`, and `stop` for a game that this server started |
+| `crashed` | It crashed, and the engine writes its report | The same |
 | `stopped_at_error` | A debugger holds the game at a script error | The same |
+| `ending` | It closed its link, its process is not gone | `logs` |
 | `ended` | The game is gone | `logs` and `watch` `compare`, with the game's id |
 
 ## `logs`

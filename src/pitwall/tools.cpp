@@ -347,6 +347,10 @@ ToolAnswer Tools::session(const JsonObject &arguments, const Interest &interest)
 
 std::string Tools::head_of(const Session &session, const GameReply &state) const {
 	std::string head = session.id + ": ";
+	if (state.code == code::GAME_ENDED) {
+		// `status` waited for its end.
+		return head + "ending, because it closed its link and its process is not gone yet.";
+	}
 	if (!state.is_good()) {
 		return head + state.code + ".";
 	}
@@ -481,6 +485,13 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 		return problem;
 	}
 	ask_states(games, interest);
+	for (Asked &game : games) {
+		// It closed its link instead of an answer, a moment before its process is gone.
+		if (game.state.code == code::GAME_ENDED && game.session.ended == 0) {
+			await_end(game.session, interest);
+			game.session.ended = remote::still_runs(game.session) ? 0 : now_s();
+		}
+	}
 	const std::int64_t tenths = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count() / 100;
 	std::string running;
 	std::string ended;
