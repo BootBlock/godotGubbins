@@ -42,11 +42,11 @@ Process mean: at most 3.60 ms (90 % of its budget)
 
 GPU-COMPILE-001 0
 After the finding resolves, the fix is verified when this stays true for 2 s:
-Pipeline compiles (While drawing), change over 1.0 s: more than 0 a second
+Pipeline compiles (While drawing), change over 1 s: more than 0 a second
 
 GPU-COMPILE-001 1
 After the finding resolves, the fix is verified when this stays true for 10 s:
-Pipeline compiles (While drawing), change over 1.0 s: 0 a second
+Pipeline compiles (While drawing), change over 1 s: 0 a second
 
 GPU-FILL-001 0
 After the finding resolves, the fix is verified when all of these stay true for 3 s:
@@ -65,7 +65,7 @@ GPU: at most 10.80 ms (90 % of its budget)
 GPU-GI-001 0
 After the finding resolves, the fix is verified when all of these stay true for 3 s:
 GPU: more than 12.00 ms (its budget)
-SDFGI: on or Volumetric fog: on or SSIL: on or VoxelGI volumes: more than 0
+SDFGI: on, or Volumetric fog: on, or SSIL: on, or VoxelGI volumes: more than 0
 
 GPU-GI-001 1
 After the finding resolves, the fix is verified when this stays true for 5 s:
@@ -90,26 +90,26 @@ Free commit memory: at least 1.0 GiB (200 % of its budget)
 
 MEM-GROWTH-001 0
 After the finding resolves, the fix is verified when all of these stay true for 60 s:
-Engine memory, change over 30.0 s: more than 20.0 KiB a second
-Orphan nodes, change over 30.0 s: at most 0.50 a second
-Resources, change over 30.0 s: at most 0.50 a second
-Objects, change over 30.0 s: at most 10 a second
+Engine memory, change over 30 s: more than 20.0 KiB a second
+Orphan nodes, change over 30 s: at most 0.50 a second
+Resources, change over 30 s: at most 0.50 a second
+Objects, change over 30 s: at most 10 a second
 
 MEM-GROWTH-001 1
 After the finding resolves, the fix is verified when this stays true for 60 s:
-Engine memory, change over 30.0 s: at most 2.0 KiB a second
+Engine memory, change over 30 s: at most 2.0 KiB a second
 
 MEM-LEAK-001 0
 After the finding resolves, the fix is verified when one of these stays true for 20 s:
-Orphan nodes, change over 5.0 s: more than 0.50 a second
-Resources, change over 5.0 s: more than 0.50 a second
-Objects, change over 5.0 s: more than 10 a second
+Orphan nodes, change over 5 s: more than 0.50 a second
+Resources, change over 5 s: more than 0.50 a second
+Objects, change over 5 s: more than 10 a second
 
 MEM-LEAK-001 1
 After the finding resolves, the fix is verified when all of these stay true for 30 s:
-Orphan nodes, change over 5.0 s: at most 0 a second
-Resources, change over 5.0 s: at most 0.10 a second
-Objects, change over 5.0 s: at most 2 a second
+Orphan nodes, change over 5 s: at most 0 a second
+Resources, change over 5 s: at most 0.10 a second
+Objects, change over 5 s: at most 2 a second
 
 MEM-PRESSURE-001 0
 After the finding resolves, the fix is verified when this stays true for 5 s:
