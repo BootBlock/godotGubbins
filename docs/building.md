@@ -42,6 +42,19 @@ ctest --test-dir <build folder> --output-on-failure
 
 Configure with `-DGUBBINS_BUILD_TESTS=OFF` to leave them out.
 
+## Check for Linux from another system
+
+MSVC accepts code that GCC and Clang refuse with the warnings of the Linux build. Before you push a change in C++, compile
+the files that it can affect with Clang for Linux:
+
+```
+python -m pip install ziglang==0.15.2
+python tools/linux_compile_check.py --build <build folder>
+```
+
+The build folder is the one of your `template_debug` build. The check links and runs nothing, and GCC has a few warnings of
+its own. So the build server still has the last word.
+
 ## Modules
 
 Every module is built into the one library by default. To leave one out, configure with
