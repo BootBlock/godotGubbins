@@ -253,9 +253,13 @@ add_library(
     gubbins_remote_logic STATIC
     src/modules/remote/logic/desk.cpp
     src/modules/remote/logic/desk.h
+    src/modules/remote/logic/folder_files.cpp
+    src/modules/remote/logic/folder_files.h
     src/modules/remote/logic/input_plan.cpp
     src/modules/remote/logic/input_plan.h
     src/modules/remote/logic/json.h
+    src/modules/remote/logic/kept_runs.cpp
+    src/modules/remote/logic/kept_runs.h
     src/modules/remote/logic/log_ring.cpp
     src/modules/remote/logic/log_ring.h
     src/modules/remote/logic/message.cpp

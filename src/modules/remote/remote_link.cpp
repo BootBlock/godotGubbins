@@ -26,6 +26,7 @@
 #include "modules/remote/input_call.h"
 #include "modules/remote/inspect_calls.h"
 #include "modules/remote/log_keeper.h"
+#include "modules/remote/logic/kept_runs.h"
 #include "modules/remote/logic/token.h"
 #include "modules/remote/platform/system.h"
 #include "modules/remote/picture_call.h"
@@ -152,12 +153,14 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	const std::string folder = private_folder();
 	sessions_ = private_subfolder(folder, "sessions");
 	const std::string sockets = private_subfolder(folder, "links");
+	const std::string runs = private_subfolder(folder, "runs");
 	TokenBytes bytes{};
 	if (sessions_.empty() || sockets.empty()) {
 		problem = "Pitwall found no private folder for this user account.";
 		return false;
 	}
 	tidy_sessions(sessions_, sockets, now_s());
+	tidy_runs(runs);
 
 	const godot::PackedStringArray arguments = godot::OS::get_singleton()->get_cmdline_args();
 	const godot::ProjectSettings *settings = godot::ProjectSettings::get_singleton();
@@ -221,6 +224,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 		return false;
 	}
 	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
+	keep_records(runs, session_.id);
 	desk_ = std::make_unique<Desk>(std::move(options));
 	return true;
 }

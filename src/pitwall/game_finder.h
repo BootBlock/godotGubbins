@@ -44,6 +44,9 @@ public:
 	/// The folder of the session files.
 	const std::string &sessions_folder() const { return sessions_; }
 
+	/// The folder of the records that ended games left (`remote::kept_run`).
+	const std::string &runs_folder() const { return runs_; }
+
 	/// The project's games that run, and those that ended in the last day, the newest first. A game whose process is gone
 	/// is marked as ended here.
 	std::vector<remote::Session> list() const;
@@ -60,6 +63,7 @@ private:
 	std::string how_to_start_;
 	std::string sessions_;
 	std::string sockets_;
+	std::string runs_;
 };
 
 } // namespace gubbins::pitwall

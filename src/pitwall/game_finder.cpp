@@ -104,7 +104,8 @@ GameFinder::GameFinder(Project project, const std::string &folder, bool read_onl
 		project_(std::move(project)),
 		how_to_start_(read_only ? "The user can start one with GUBBINS_PITWALL=1 in its environment." : "Start one with session start."),
 		sessions_(remote::private_subfolder(folder, "sessions")),
-		sockets_(remote::private_subfolder(folder, "links")) {}
+		sockets_(remote::private_subfolder(folder, "links")),
+		runs_(remote::private_subfolder(folder, "runs")) {}
 
 bool GameFinder::is_ours(const Session &session) const {
 	if (session.project.empty()) {

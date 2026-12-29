@@ -20,6 +20,7 @@
 #include "child_program.h"
 #include "core/machine_names.h"
 #include "modules/remote/logic/desk.h"
+#include "modules/remote/logic/kept_runs.h"
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/logic/path_text.h"
@@ -660,6 +661,37 @@ TEST_CASE("a game that quits late has the time that the call gives it") {
 	const ToolAnswer answer = run(tools, "session", R"({"action":"stop","wait_s":50})");
 	quitting.join();
 	CHECK_MESSAGE(answer.text == "main-0001: ended. To read its logs, pass this id as `game`.", answer.text);
+}
+
+TEST_CASE("records are compared after their games ended, and a missing one is told") {
+	const World world;
+	Tools tools(world.options());
+	const std::string sessions = private_subfolder(world.path, "sessions");
+	const std::string runs = private_subfolder(world.path, "runs");
+	const auto end_with = [&](const std::string &id, double last) {
+		Session session;
+		session.id = id;
+		session.project = world.path + "/game";
+		REQUIRE(end_session(sessions, session, now_s() - 40));
+		ValueRecord record({ { "Boat", "speed" } }, 2);
+		for (const double speed : { 1.0, last }) {
+			record.begin_step(1);
+			record.set_rate(60);
+			record.set(0, { ValueKind::NUMBER, { speed } });
+		}
+		REQUIRE(keep_run(runs, id, record));
+	};
+	end_with("main-0001", 2.0);
+	end_with("main-0002", 3.0);
+	const std::string call = R"({"action":"compare","game":"main-0001","with":"main-0002"})";
+	const std::string text = run(tools, "watch", call).text;
+	CHECK_MESSAGE(has(text, "the first difference is at step 2, in 1 of 1 value"), text);
+	CHECK_MESSAGE(has(text, " main-0001 ended 40 s ago. Its record is from its file. main-0002 ended 40 s ago. "), text);
+	CHECK(has(text, "2: 2 | 3"));
+	forget_run(runs, "main-0002");
+	const ToolAnswer gone = run(tools, "watch", call);
+	CHECK(gone.is_error);
+	CHECK_MESSAGE(gone.text.starts_with("not_found: main-0002 ended, and no record of it is left."), gone.text);
 }
 
 TEST_CASE("a start that fails says why, and shows the end of the output") {

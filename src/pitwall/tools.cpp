@@ -8,8 +8,8 @@
 #include <utility>
 
 #include "core/machine_names.h"
+#include "modules/remote/logic/kept_runs.h"
 #include "modules/remote/logic/path_text.h"
-#include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/logic/script_hash.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/guides.h"
@@ -795,32 +795,60 @@ ToolAnswer Tools::watch(const JsonObject &arguments, const Interest &interest) {
 	return pages_.first(std::move(reply), most_characters);
 }
 
+std::optional<remote::RecordedRun> Tools::last_run(Session &session, const Interest &interest, ToolAnswer &problem) const {
+	if (session.ended == 0) {
+		GameReply numbers;
+		if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, numbers)) {
+			numbers = link->ask("watch_numbers", "{}", GameLink::ANSWER_MS, &interest);
+		}
+		if (numbers.is_good()) {
+			std::optional<remote::RecordedRun> run = remote::unpacked_run(numbers.block);
+			if (!run.has_value()) {
+				problem = refusal(remote::code::BAD_VALUE, session.id + " gave a record that this server cannot read. The addon of the game may have another version.");
+			}
+			return run;
+		}
+		if (numbers.code != code::GAME_ENDED) {
+			problem = refusal(numbers.code, session.id + ": " + numbers.text);
+			return std::nullopt;
+		}
+		await_end(session, interest);
+		session.ended = now_s();
+	}
+	std::optional<remote::RecordedRun> run = remote::kept_run(finder_.runs_folder(), session.id);
+	if (!run.has_value()) {
+		problem = refusal(remote::code::NOT_FOUND, session.id + " ended, and no record of it is left. It recorded nothing, or it crashed or was ended by force during its last record. "
+						"Pitwall keeps records for a day, and removes the oldest above 64 MiB.");
+	}
+	return run;
+}
+
 ToolAnswer Tools::compare(const JsonObject &arguments, const Interest &interest) {
 	const std::string_view with = arguments.text("with").value_or("");
 	if (with.empty()) {
 		return refusal(remote::code::BAD_VALUE, "`compare` needs the id of one game in `game` and of the other one in `with`.");
 	}
 	std::vector<NamedRun> runs;
+	std::string ended;
 	std::optional<logic::Redactor> redactor;
 	for (const std::string_view id : { arguments.text("game").value_or(""), with }) {
 		ToolAnswer problem;
-		const std::optional<Reached> game = reach(id, problem);
-		if (!game.has_value()) {
+		std::optional<Session> session = finder_.pick(id, true, problem);
+		if (!session.has_value()) {
 			return problem;
 		}
-		if (!runs.empty() && runs.front().id == game->session.id) {
+		if (!runs.empty() && runs.front().id == session->id) {
 			return refusal(remote::code::BAD_VALUE, "`game` and `with` are the same game. A game keeps only its last record, so a comparison needs two games.");
 		}
-		const GameReply numbers = game->link->ask("watch_numbers", "{}", GameLink::ANSWER_MS, &interest);
-		if (!numbers.is_good()) {
-			return refusal(numbers.code, game->session.id + ": " + numbers.text);
-		}
-		std::optional<remote::RecordedRun> run = remote::unpacked_run(numbers.block);
+		std::optional<remote::RecordedRun> run = last_run(*session, interest, problem);
 		if (!run.has_value()) {
-			return refusal(remote::code::BAD_VALUE, game->session.id + " gave a record that this server cannot read. The addon of the game may have another version.");
+			return problem;
 		}
-		runs.push_back({ game->session.id, std::move(*run) });
-		redactor = redactor.has_value() ? std::move(redactor) : redactor_for(game->session);
+		if (session->ended != 0) {
+			ended += " " + session->id + " ended " + duration_text(now_s() - session->ended) + " ago. Its record is from its file.";
+		}
+		runs.push_back({ session->id, std::move(*run) });
+		redactor = redactor.has_value() ? std::move(redactor) : redactor_for(*session);
 	}
 	const double tolerance = arguments.real("tolerance").value_or(DEFAULT_TOLERANCE);
 	const RunComparison found = compare_runs(runs[0], runs[1], tolerance);
@@ -828,7 +856,7 @@ ToolAnswer Tools::compare(const JsonObject &arguments, const Interest &interest)
 		return refusal(remote::code::BAD_VALUE, redactor->redact(found.problem).text);
 	}
 	logic::Redaction body = redactor->redact(comparison_body(found, runs[0], runs[1]));
-	Reply reply{ comparison_head(found, runs[0], runs[1], tolerance) + redacted_note(static_cast<std::int64_t>(body.total())), std::move(body.text) };
+	Reply reply{ comparison_head(found, runs[0], runs[1], tolerance) + ended + redacted_note(static_cast<std::int64_t>(body.total())), std::move(body.text) };
 	return pages_.first(std::move(reply), static_cast<std::size_t>(arguments.number("max_chars").value_or(Pages::DEFAULT_CHARACTERS)));
 }
 

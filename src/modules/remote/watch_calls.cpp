@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include <godot_cpp/classes/engine.hpp>
@@ -17,9 +18,11 @@
 #include "core/logic/secrets.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/logic/kept_runs.h"
 #include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/logic/value_record.h"
 #include "modules/remote/node_access.h"
+#include "modules/remote/platform/system.h"
 #include "modules/remote/time_control.h"
 
 namespace gubbins::remote {
@@ -137,6 +140,52 @@ struct Source {
 	}
 };
 
+/// Writes the finished records on a thread of its own, because a large one takes longer than a frame. All calls are the
+/// main thread's.
+class RunKeeper {
+public:
+	static void open(std::string folder, std::string id) {
+		folder_ = std::move(folder);
+		id_ = std::move(id);
+	}
+	static void keep(std::shared_ptr<const ValueRecord> record) {
+		if (folder_.empty() || record->steps() == 0) {
+			return;
+		}
+		wait();
+		writer_ = std::thread([folder = folder_, id = id_, record = std::move(record)] {
+			name_this_thread("Pitwall record");
+			keep_run(folder, id, *record);
+		});
+	}
+	/// The game begins another record, so its last one is no longer the one that it had at its end.
+	static void forget() {
+		wait();
+		if (!folder_.empty()) {
+			forget_run(folder_, id_);
+		}
+	}
+	static void close() {
+		wait();
+		folder_.clear();
+	}
+
+private:
+	static void wait() {
+		if (writer_.joinable()) {
+			writer_.join();
+		}
+	}
+
+	static std::string folder_;
+	static std::string id_;
+	static std::thread writer_;
+};
+
+std::string RunKeeper::folder_;
+std::string RunKeeper::id_;
+std::thread RunKeeper::writer_;
+
 /// The one record of the game. All of it is the main thread's. While none runs, nothing of it is connected.
 class Watch {
 public:
@@ -144,6 +193,7 @@ public:
 	static Watch *last() { return watch_.get(); }
 
 	static void begin(std::vector<Source> sources, std::vector<WatchedValue> values, std::int64_t steps) {
+		RunKeeper::forget();
 		watch_ = std::make_unique<Watch>(std::move(sources), std::move(values), steps);
 		TimeControl::on_each_step(&Watch::on_step_begins);
 	}
@@ -151,6 +201,7 @@ public:
 		if (is_running()) {
 			watch_->runs_ = false;
 			TimeControl::on_each_step(nullptr);
+			RunKeeper::keep(watch_->record_);
 		}
 	}
 	static void clear() {
@@ -521,8 +572,13 @@ void note_input(std::uint64_t what) {
 	}
 }
 
+void keep_records(std::string folder, std::string id) {
+	RunKeeper::open(std::move(folder), std::move(id));
+}
+
 void clear_watch() {
 	Watch::clear();
+	RunKeeper::close();
 }
 
 } // namespace gubbins::remote

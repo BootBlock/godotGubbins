@@ -551,13 +551,28 @@ def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None
     good, text = compare(old, new, tolerance=1000)
     checks.expect(good and "is at step 40, in 1 of 4 values" in text and "CompareGame speed: not exactly, the largest difference is 2 (step 48)" in text,
                   "a tolerance is for numbers with a fraction, and tells how near they are", text)
+    live = text.splitlines()[1:]
     good, text = compare(old, old)
     checks.expect(not good and text.startswith("bad_value") and "the same game" in text, "a game is not compared with itself", text)
     good, text = client.call("watch", action="compare", game=old)
     checks.expect(not good and "needs the id" in text, "and not with nothing", text)
     good, text = compare(old, "nobody-0000")
     checks.expect(not good and text.startswith("no_game"), "or with a game that is not there", text)
-    end(again, new)
+    client.call("session", action="stop", game=old)
+    for one_ended in (True, False):
+        good, text = compare(old, new, tolerance=1000)
+        checks.expect(good and re.search(r" ONE ended \d+ s ago\. Its record is from its file\.", text) is not None and ("OTHER ended" in text) != one_ended
+                      and text.splitlines()[1:] == live, "a record outlives its game" if one_ended else "and two games that ended are compared too", text)
+        if one_ended:
+            client.call("session", action="stop", game=new)
+    good, text = client.call("watch", action="read", game=old)
+    checks.expect(not good and text.startswith("game_ended"), "but only `compare` reads the record of a game that ended", text)
+    end(again)
+    crashed = run("--crash")
+    client.call("session", action="step", game=crashed, frames=20)
+    client.call("session", action="status", game=crashed, wait_s=20)
+    good, text = compare(old, crashed)
+    checks.expect(good and text.startswith("ONE and OTHER: exactly the same in all 60 steps") and "OTHER ended" in text, "a record that was full before a crash is left", text)
 
     short, other, noisy, noisy_again = run(steps=20), run(more=("noise",)), run("--noise", more=("noise",)), run("--noise", more=("noise",))
     good, text = compare(old, short)

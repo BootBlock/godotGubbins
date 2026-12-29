@@ -1,11 +1,11 @@
 #include "modules/remote/logic/session_file.h"
 
 #include <algorithm>
-#include <chrono>
 #include <filesystem>
 #include <system_error>
 #include <utility>
 
+#include "modules/remote/logic/folder_files.h"
 #include "modules/remote/logic/json.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/platform/system.h"
@@ -23,17 +23,6 @@ std::string file_of(const std::string &folder, const std::string &id) {
 	return folder + "/" + id + std::string(EXTENSION);
 }
 
-/// The paths of the files in `folder`.
-std::vector<std::filesystem::path> files_in(const std::string &folder) {
-	std::vector<std::filesystem::path> files;
-	std::error_code error;
-	std::filesystem::directory_iterator entry(path_of(folder), error);
-	for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
-		files.push_back(entry->path());
-	}
-	return files;
-}
-
 /// The session whose file is `path`. A file under another name than its session's is not one: its id could not be
 /// trusted to name it.
 std::optional<Session> session_at(const std::filesystem::path &path) {
@@ -49,16 +38,6 @@ void sort_newest_first(std::vector<Session> &sessions) {
 	std::sort(sessions.begin(), sessions.end(), [](const Session &left, const Session &right) {
 		return left.opened != right.opened ? left.opened > right.opened : left.id < right.id;
 	});
-}
-
-/// The seconds since the file was written, or 0 where that is not known.
-std::int64_t age_s(const std::filesystem::path &path) {
-	std::error_code error;
-	const std::filesystem::file_time_type changed = std::filesystem::last_write_time(path, error);
-	if (error) {
-		return 0;
-	}
-	return std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - changed).count();
 }
 
 } // namespace

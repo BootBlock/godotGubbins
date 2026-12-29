@@ -11,6 +11,7 @@
 #include "core/logic/redactor.h"
 #include "modules/remote/logic/json.h"
 #include "modules/remote/logic/log_ring.h"
+#include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/logic/session_file.h"
 #include "pitwall/game_finder.h"
 #include "pitwall/game_link.h"
@@ -85,6 +86,9 @@ private:
 	/// Records values at each physics step, and reads the record.
 	ToolAnswer watch(const remote::JsonObject &arguments, const Interest &interest);
 	/// Finds the first step at which the records of two games differ.
+	/// The finished record of a game: from the game, or from its file where it ended. Marks `session` as ended where it ends now.
+	/// Nothing with the reason in `problem`.
+	std::optional<remote::RecordedRun> last_run(remote::Session &session, const Interest &interest, ToolAnswer &problem) const;
 	ToolAnswer compare(const remote::JsonObject &arguments, const Interest &interest);
 	/// Has a held game take inputs, and waits for the end of them. Where nobody waits any more or the time is over, it ends them.
 	ToolAnswer input(const remote::JsonObject &arguments, const Interest &interest);

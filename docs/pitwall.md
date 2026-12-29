@@ -23,8 +23,8 @@ Pitwall runs on Windows and Linux, on x86-64 processors.
 3. If your client has skills, copy the folder `addons/gubbins/skills/pitwall` into its skills folder. For Claude Code, that is
    `.claude/skills/pitwall` in the project. Without skills, the tool `guide` gives the same pages.
 
-The program is not signed, so Windows or a virus scanner may warn you. To check your download, compare it with the `.sha256`
-file beside each release package.
+The program is not signed, so Windows or a virus scanner may warn you. The `.sha256` file beside each release package checks your
+download.
 
 | Argument of the server | Use |
 |---|---|
@@ -59,23 +59,22 @@ Finds, starts and controls games.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten. So does a `create_timer` that the game did not tell to stop.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
-- `status` with `wait_s` answers after that time, or before it when a game ends or its main thread does not answer. With `game`, only that
-  game counts. It asks each game once a second, and does not wait when no game runs.
+- `status` with `wait_s` answers after that time, or when a game ends or its main thread does not answer. With `game`, only that
+  game counts. It does not wait when no game runs.
 - `status` also lists the last five games that ended in the last day.
-- `status` gives the frames of the last full second that the engine counted, and the time since the last log line. A game in its
-  first second has no count yet. A frame of a second or more makes that count longer, and `status` then gives the time of the frame.
+- `status` gives the frames of the last full second that the engine counted, and the time since the last log line. There is no count in the
+  first second. If a frame takes a second or more, `status` gives its time.
 - `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
   that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
   the `SceneTree`, but not on a signal that the game made with `add_user_signal`. The engine promises no way to see these. Pitwall
-  first tries its way with a small script of its own, and answers "not known" if that fails. The first line is probably the oldest wait.
-- `waits` cannot say which function waits: Godot 4.8 gives no script and no extension a way to read it. It sees no `await` in C#, and was not
-  tried in an exported game.
+  first tests its way with a script of its own, and answers "not known" if that fails. The first line is probably the oldest wait.
+- `waits` cannot say which function waits, because Godot 4.8 does not tell it. It sees no `await` in C#. An exported game was not tried.
 - The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
   took 6 to 8 ms of one frame on Windows.
 - Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
   scripts, and the number of all. Such a loop has the `await` in it, or calls a function that has it. With a `?`, only the name of that
-  function fits. None is proved to wait. The answer says what the list may miss.
+  function fits. None is proved to wait.
 - For this list, Pitwall reads the project folder, and the game says which scripts it has loaded. It loads none. On Windows, 2,000 scripts
   took 0.4 s at first, and 0.04 s later.
 
@@ -139,7 +138,7 @@ Records numbers of nodes at each physics step, and says how each one moved and w
 | `game` | The id of a game |
 | `cursor`, `max_chars` | See [Sizes](#sizes) |
 
-A game has one record at a time. It keeps the last one until the next `start` or its own end. In a paused game, `start` and
+A game has one record at a time. It keeps the last one until the next `start`. In a paused game, `start` and
 `read` answer at once, and `session` `step` runs the steps. Steps in which the game is paused do not count.
 
 - **When:** at the end of each physics step, after every `_physics_process`, its deferred calls, timers and tweens, and before
@@ -149,13 +148,14 @@ A game has one record at a time. It keeps the last one until the next `start` or
 - **Not a number, and infinite:** always out of the range, and left out of the smallest, the largest and the mean.
 - **A node that ends:** the steps without it are counted. A new node with the same path is recorded from then on. A node that is
   renamed or moved is followed.
-- **`compare`:** the first step where the records of two running games differ, for each value. It needs the same values and physics
+- **`compare`:** the first step where the records of two games differ, for each value. It needs the same values and physics
   steps a second. Whole numbers, yes and no have no tolerance.
+- **After the game ends:** `compare` can use its last record for a day. All records take at most 64 MiB, and the oldest go
+  first. A crash loses a record that still runs.
 - **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
   answer says how many. The figures cover every step.
-- **Cost:** a game without a record does no work for it. In a headless game with 60 steps a second on a desktop computer,
-  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time in
-  your game, a little more than the step grows.
+- **Cost:** a game without a record does no work for it. In a headless game on a desktop computer,
+  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time in your game.
 
 ## `input`
 
@@ -224,6 +224,7 @@ An error begins with one of these words. Its text says what to do next, and its 
   miss a value. After such a name, the rest of the message is hidden too, with a mark that says so.
   In the log file of a game that ended, everything up to the next error of the engine is hidden. A value that contains a whole
   error of the engine, with its place, could end that hidden part too early. Read a log yourself before you share it. Pictures are not checked at all.
+- Records of ended games are files for your user only, with numbers and the names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.
 
 ## What it cannot do

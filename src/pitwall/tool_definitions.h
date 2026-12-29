@@ -16,7 +16,7 @@ inline constexpr const char *INSTRUCTIONS =
 // at most 400, and all of them 7,000: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
-		R"({"name":"session","description":"Start, find and control running Godot games of this project. status lists them and their state. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control its time. A game that the user started can only be read, unless the server has --allow-hold.",)"
+		R"({"name":"session","description":"Start, find and control running Godot games of this project. status lists them and their state. start runs a scene and waits until it answers; the game ends with this server. pause, resume and step control its time. A game of the user can only be read, unless the server has --allow-hold.",)"
 		R"("annotations":{"destructiveHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["status","start","stop","pause","resume","step"]},)"
@@ -69,7 +69,7 @@ inline std::string inspect_tool(bool allows_picture) {
 }
 
 inline constexpr const char *WATCH_TOOL =
-		R"({"name":"watch","description":"Record numbers of nodes at each physics step: smallest, largest, mean, and the steps outside a range. For a value that is wrong only for a moment. start waits for the end; in a paused game it answers at once, and session step runs the steps. compare finds the first step where the records of two games differ.",)"
+		R"({"name":"watch","description":"Record numbers of nodes at each physics step: smallest, largest, mean, and the steps outside a range. For a value that is wrong only for a moment. start waits for the end; in a paused game it answers at once, and session step runs the steps. compare finds the first step where the records of two games differ, also after they ended.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["start","read","stop","compare"]},)"
@@ -103,7 +103,7 @@ inline constexpr const char *INPUT_TOOL =
 
 /// The topics are those of `GUIDES`. It has no cursor: each guide fits one answer.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"How to do a task with these tools, with real examples. Topic start says which tool answers which question. Each error names the topic that helps.",)"
+		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers which question. Each error names the topic that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
 		R"("topic":{"enum":["start","connect","logs","inspect","watch","input","picture","privacy","reference"]}}}})";
