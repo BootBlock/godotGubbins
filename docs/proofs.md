@@ -57,9 +57,9 @@ You do not need it to use the suite.
   a baseline saved, loaded and refused under other settings; the switched-off module.
 - The script as you start it (`project/tests/check_benchmark_script.gd`): its exit codes, its files,
   and a condition that works 3 ms a frame, which fails the gate against one that works 0.2 ms.
-- Runs with a window (`tools/benchmark_window_check.py`, not in CI): nobody sees it, held
+- Runs in a window (`tools/benchmark_window_check.py`, not in CI): nobody sees it, held
   frames are `paced`, no process stays.
-- Not yet proven: a driver that forces the vertical sync.
+- Not proven: a driver that forces the vertical sync.
 
 ## Capture
 

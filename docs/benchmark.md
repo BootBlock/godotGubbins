@@ -242,6 +242,7 @@ Each figure of a run has its `unit`, `higher_is_worse`, its `reason` (null when 
 
 ## Its cost
 
-While it records, it
-holds the frame sampler, the cost scopes, the GPU timestamps and what the benchmark's `figures` need.
-A run is compared with runs that have the same cost. While nothing records, it holds nothing.
+While it records, a run holds the frame sampler, the cost scopes, the GPU timestamps and what the benchmark's
+`figures` need. In an empty headless scene that is about 0.002 ms a frame, measured on one desktop computer. The
+scopes and the GPU passes of your game add to it. Each error or warning adds about 0.002 ms while a run listens. A
+run is compared with runs that have the same cost. While nothing records, it holds nothing.
