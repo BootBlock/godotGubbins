@@ -76,6 +76,7 @@ harbour-4f2a: running, frame 1462. No lines of output with this `match`, the las
 harbour-4f2a: running, frame 1492. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. 145 frames in the last second. The last log line came 8 s ago. Started 10 s ago by this server.
   Open waits: 1 `await` on signals of nodes, tweens and the SceneTree. Probably the oldest first, because the engine numbers its objects as it makes them:
     /root/Harbour: boat_arrived
+  Which function waits: not known, because the engine does not tell it. Search the scripts for `await` and the name of the signal.
   Not seen: create_timer, add_user_signal, threads, C# and signals of other objects. The game may wait for one of those.
 [...]
 > session {"action": "stop"}
@@ -84,12 +85,12 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 
 - **Few frames in the last second:** the game is slow. A script or the drawing takes too long.
 - **An open window that takes all input:** the game waits for its button.
-- **An open wait:** the function after that `await` goes on only when the signal comes. Search the scripts for
-  `await` and the name of the signal, then find out why nobody emits it. Pitwall cannot say which function waits, or for how long.
+- **An open wait:** a function goes on only when the signal comes. Find its `await`, then find out why nobody emits the signal.
+- **A wait for `process_frame` or `physics_frame`:** find the `await` in a loop, then find out why the loop does not end.
 - **A stopped or paused timer in the list:** its `timeout` does not come by itself.
-- **None of these:** the list is not complete. It does not have `await get_tree().create_timer(…).timeout`, threads, C#, signals that
-  the game made with `add_user_signal`, or signals of objects that are not in the tree. [Read the nodes](inspect.md) that should move.
+- **None of these:** the list is not complete, see its last line. [Read the nodes](inspect.md) that should move.
 
+To look again later, use `status` with `wait_s`, up to 50 seconds. It answers at once if the game ends or hangs.
 The waits are read while the game runs, a few in each frame, so a wait of one frame may be missing.
 
 ## The game ended or crashed

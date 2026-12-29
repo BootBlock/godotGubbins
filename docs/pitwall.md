@@ -50,7 +50,7 @@ Finds, starts and controls games.
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
 | `waits` | `status`: also which signals an `await` waits for. Default: no |
-| `wait_s` | `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
+| `wait_s` | `status`: answer after this pause, up to 50 seconds. Default: at once. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
 - `start` waits up to 50 seconds for the game to answer.
 - `stop` asks the game to quit. If a game that this server started has not ended after `wait_s` seconds, the server ends
@@ -58,6 +58,8 @@ Finds, starts and controls games.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten.
 - `step` runs exactly as many physics frames as you ask, then the game is paused again. A `pause` during a step ends it.
+- `status` with `wait_s` waits, and then answers. It answers before that when a game ends or its main thread does not answer. With
+  `game`, only that game counts. During the pause it asks each game once a second. The answer says how long it waited.
 - `status` also lists the last five games that ended in the last day.
 - `status` gives the frames of the last full second that the engine counted, and the time since the last log line. A game in its
   first second has no count yet. A frame of a second or more makes that count longer, and `status` then gives the time of the frame.
@@ -67,6 +69,7 @@ Finds, starts and controls games.
   the `SceneTree`, but not on a signal that the game made with `add_user_signal`. The engine does not promise a way to see these, so Pitwall first tries it with a small script of its own. If that fails, the
   answer is "not known". The engine numbers its objects as it makes them, so the first line is probably the oldest wait. Its age
   is not known.
+- `waits` cannot say which function waits. The engine keeps the name, but Godot 4.8 gives no script and no extension a way to read it.
 - The search with `waits` takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. The engine gives the connections of one signal
   only all at once, so a signal with many of them takes more of one frame. In a test on Windows, a signal with 5,000 connections took
   6 to 8 ms.

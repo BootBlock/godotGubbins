@@ -265,6 +265,10 @@ def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--hang")
     process_id = client.process_id(game)
+    began = time.monotonic()
+    good, text = client.call("session", action="status", wait_s=50)
+    checks.expect(good and "not_answering" in text and re.search(r"Waited \d+ of 50 s\.", text) is not None and time.monotonic() - began < 45,
+                  "a wait of `status` ends when the game hangs", text)
     client.output(game, "tick 120 ")
     time.sleep(0.5)
     for tool, arguments, wanted in (("session", {"action": "status"}, "not_answering"), ("logs", {}, "script error")):
@@ -286,6 +290,8 @@ def check_hang(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 
 def check_crash(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game = client.start("--crash")
+    good, text = client.call("session", action="status", game=game, wait_s=50)
+    checks.expect(good and (f"{game}: ended" in text or f"{game}: crashed" in text), "a wait of `status` ends when the game crashes", text)
     deadline = time.monotonic() + HUNG_S
     while f"{game}: ended" not in client.call("session", action="status")[1] and time.monotonic() < deadline:
         time.sleep(0.2)
@@ -514,6 +520,10 @@ def status_of(client: Client, *arguments: str, **more: object) -> str:
     return client.call("session", action="status", **more)[1]
 
 
+def wait_lines(text: str) -> list[str]:
+    return [re.sub(r"\d+\.\d s", "N s", line.strip()) for line in text.splitlines() if line.startswith("    ")]
+
+
 def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     text = status_of(client)
     frames = re.search(r"\b(\d+) frames? in the last second", text)
@@ -535,9 +545,15 @@ def check_silent(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.stop()
 
     text = status_of(client, "--waits", waits=True)
-    lines = [re.sub(r"\d+\.\d s", "N s", line.strip()) for line in text.splitlines() if line.startswith("    ")]
+    lines = wait_lines(text)
     checks.expect("Open waits: 9 `await` on signals" in text and [line for line in lines if line not in FRAME_WAITS] == WAITS,
                   "each wait on a node, a tween or the tree is told once", text)
+    checks.expect("Which function waits: not known" in text and "in a loop" in text, "and that nobody knows which function waits", text)
+    good, text = client.call("logs", kinds=["output"], match="a wait tells ")
+    # A later engine may tell the function. Then `waits` can name it, and its text is no longer true.
+    checks.expect("a wait tells _signal_callback, GDScriptFunctionState, completed" in text.splitlines()[-1], "this engine does not tell it", text)
+    good, text = client.call("session", action="status", waits=True)
+    lines = wait_lines(text)
     checks.expect(FRAME_WAITS <= set(lines) and len(lines) == len(WAITS) + len(FRAME_WAITS), "a wait for the next frame is told too", text)
     client.call("session", action="pause")
     good, text = client.call("session", action="status", waits=True)

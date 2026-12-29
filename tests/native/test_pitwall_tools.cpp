@@ -74,13 +74,20 @@ struct FakeGame {
 		options.token = session.token;
 		options.calls.push_back({ "status", [this](const JsonObject &) {
 									 ++status_calls;
-									 return Answer{ {}, {}, { { "state", std::string(state.load()) }, { "scene", std::string("Main") }, { "scene_file", std::string("res://main.tscn") }, { "errors", std::int64_t{ 1 } }, { "warnings", std::int64_t{ 0 } }, { "frame", std::int64_t{ 812 } } }, {} };
+									 Answer answer{ {}, {}, { { "state", std::string(state.load()) }, { "scene", std::string("Main") }, { "scene_file", std::string("res://main.tscn") }, { "errors", std::int64_t{ 1 } }, { "warnings", std::int64_t{ 0 } }, { "frame", std::int64_t{ 812 } } }, {} };
+									 if (is_silent) {
+										 answer.fields.emplace_back("silent_ms", std::int64_t{ 2'000 });
+									 }
+									 return answer;
 								 },
 				nullptr });
 		options.calls.push_back({ "waits", [this](const JsonObject &) {
 									 ++wait_calls;
 									 Answer answer;
-									 answer.fields = { { "is_known", shows_waits.load() }, { "waits", std::int64_t{ 0 } }, { "signals", std::int64_t{ 0 } }, { "frames", std::int64_t{ 1 } } };
+									 answer.fields = { { "is_known", shows_waits.load() }, { "waits", std::int64_t{ 0 } }, { "signals", std::int64_t{ waiting == nullptr ? 0 : 1 } }, { "frames", std::int64_t{ 1 } } };
+									 if (waiting != nullptr) {
+										 answer.long_text.add("\n    " + std::string(waiting));
+									 }
 									 return answer;
 								 },
 				nullptr });
@@ -149,10 +156,14 @@ struct FakeGame {
 	LogRing ring;
 	std::size_t most_bytes = 60;
 	std::atomic<const char *> state{ "running" };
+	/// Whether the main thread does not answer.
+	std::atomic<bool> is_silent{ false };
 	std::atomic<int> status_calls{ 0 };
 	std::atomic<int> wait_calls{ 0 };
 	/// Whether the engine shows an `await` in the way that the game's end knows.
 	std::atomic<bool> shows_waits{ true };
+	/// The line of the one signal that something waits for, or null.
+	const char *waiting = nullptr;
 	std::atomic<int> log_calls{ 0 };
 	/// How long the next answer to `logs` takes.
 	std::atomic<std::int64_t> first_log_ms{ 0 };
@@ -202,6 +213,61 @@ TEST_CASE("status tells of open waits only where it was asked, and never calls a
 	const std::string text = run(tools, "session", R"({"action":"status","waits":true})").text;
 	CHECK(has(text, "\n  Open waits: not known, because this engine"));
 	CHECK_FALSE(has(text, "0 `await`"));
+}
+
+TEST_CASE("status says that nobody knows which function waits, and how to find it") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	const std::string call = R"({"action":"status","waits":true})";
+	CHECK_FALSE(has(run(tools, "session", call).text, "Which function waits"));
+	game.waiting = "/root/Main: door_opened";
+	const std::string text = run(tools, "session", call).text;
+	CHECK(has(text, "\n    /root/Main: door_opened\n  Which function waits: not known, "));
+	CHECK_FALSE(has(text, "in a loop"));
+	game.waiting = "SceneTree: process_frame";
+	CHECK(has(run(tools, "session", call).text, "in a loop"));
+}
+
+TEST_CASE("status waits as long as it may while the games run, and then says how they are") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	const auto began = std::chrono::steady_clock::now();
+	const std::string text = run(tools, "session", R"({"action":"status","wait_s":2})").text;
+	CHECK(std::chrono::steady_clock::now() - began >= std::chrono::seconds(2));
+	CHECK_MESSAGE(has(text, "in Harbour. Waited 2 of 2 s.\nmain-0001: running"), text);
+	// Without a game there is nothing to wait for, and a client that no longer waits ends the call.
+	const auto left = std::chrono::steady_clock::now();
+	CHECK(run(tools, "session", R"({"action":"status","game":"none-1","wait_s":50})").text.starts_with("no_game: "));
+	Interest gone;
+	gone.end();
+	run(tools, "session", R"({"action":"status","wait_s":50})", gone);
+	CHECK(std::chrono::steady_clock::now() - left < std::chrono::milliseconds(HUNG_MS));
+}
+
+TEST_CASE("status stops to wait when one of the games hangs or ends") {
+	const World world;
+	FakeGame healthy(world, "main-0001");
+	FakeGame game(world, "main-0002");
+	Tools tools(world.options());
+	const std::string call = R"({"action":"status","wait_s":50})";
+	const auto began = std::chrono::steady_clock::now();
+	std::thread hanging([&game] {
+		comes_true([&game] { return game.status_calls >= 1; });
+		game.is_silent = true;
+	});
+	CHECK(has(run(tools, "session", call).text, "main-0002: running, frame 812, no frame for at least 2 s"));
+	hanging.join();
+	game.is_silent = false;
+	// Its link closes, as at the end of a process.
+	std::thread ending([&game, seen = game.status_calls.load()] {
+		comes_true([&game, seen] { return game.status_calls > seen; });
+		game.desk.reset();
+	});
+	CHECK(has(run(tools, "session", call).text, "main-0001: running"));
+	ending.join();
+	CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(HUNG_MS));
 }
 
 TEST_CASE("a tree that is longer than a message comes in pages without a loss, and without what is private") {

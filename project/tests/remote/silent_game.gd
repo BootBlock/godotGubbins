@@ -58,6 +58,7 @@ func _wait_in_every_way() -> void:
 	# No wait: a connection for one time.
 	door_opened.connect(func() -> void: pass, CONNECT_ONE_SHOT)
 	_wait_for(door_opened)
+	_print_what_a_wait_tells()
 	_wait_for(_new_timer("Running").timeout)
 	var stopped := _new_timer("Stopped")
 	_wait_for(stopped.timeout)
@@ -88,6 +89,23 @@ func _wait_in_every_way() -> void:
 
 func _wait_for(what: Signal) -> void:
 	await what
+
+
+## Prints all that the engine shows of a function that waits, beyond what every RefCounted has.
+func _print_what_a_wait_tells() -> void:
+	var waiting: Object = (door_opened.get_connections().back().callable as Callable).get_object()
+	var plain := RefCounted.new()
+	var told: Array[String] = []
+	for list: StringName in [&"get_method_list", &"get_property_list", &"get_signal_list"]:
+		var known: Array = (plain.call(list) as Array).map(_name_of)
+		for item: Dictionary in waiting.call(list):
+			if item.name not in known:
+				told.append(item.name)
+	print("a wait tells ", ", ".join(told))
+
+
+func _name_of(item: Dictionary) -> String:
+	return item.name
 
 
 ## Waits again as soon as the signal comes, as a loop that looks at something in each frame.

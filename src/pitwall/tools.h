@@ -49,6 +49,12 @@ private:
 		remote::Session session;
 		std::unique_ptr<GameLink> link;
 	};
+	/// A game that `status` asks. No link: it ended, or `state` says why there is none.
+	struct Asked {
+		remote::Session session;
+		std::unique_ptr<GameLink> link;
+		GameReply state;
+	};
 	/// What `logs` found, before it is written.
 	struct Found {
 		std::string text;
@@ -66,7 +72,7 @@ private:
 	};
 
 	ToolAnswer session(const remote::JsonObject &arguments, const Interest &interest);
-	ToolAnswer status(std::string_view id, bool with_waits, const Interest &interest);
+	ToolAnswer status(std::string_view id, bool with_waits, std::int64_t wait_s, const Interest &interest);
 	ToolAnswer start(const remote::JsonObject &arguments, const Interest &interest);
 	ToolAnswer stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest);
 	/// `pause`, `resume` or `step`.
@@ -83,6 +89,14 @@ private:
 	GameReply read_running(GameLink &link, const LogRequest &request, std::chrono::steady_clock::time_point waits_until, const Interest &interest, Found &found);
 	ToolAnswer ended_logs(const remote::Session &session, const LogRequest &request, std::string_view note);
 
+	/// The game `id`, or every game of the project.
+	std::vector<Asked> games_of(std::string_view id) const;
+	/// Asks each running game for its state. All are asked before one answers, so several that hang take no longer than one.
+	void ask_states(std::vector<Asked> &games, const Interest &interest) const;
+	/// Waits `wait_s`, or until one of the games ends or its main thread does not answer.
+	void wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const;
+	/// Where only the program that started the game can tell the exit code, it does so at its own end. This waits for that.
+	void await_exit_code(const remote::Session &session, const Interest &interest) const;
 	std::optional<Reached> reach(std::string_view id, ToolAnswer &problem);
 	/// Whether the agent may hold or end this game: its own, or any with the right for it. Else `problem` says why not.
 	bool may_hold(const remote::Session &session, ToolAnswer &problem) const;
