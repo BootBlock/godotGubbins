@@ -11,12 +11,13 @@
 #include "modules/remote/input_aim.h"
 #include "modules/remote/logic/input_plan.h"
 #include "modules/remote/logic/json.h"
+#include "modules/remote/logic/pad.h"
 
 namespace gubbins::remote {
 
 /// One entry of the call `input`.
 struct InputCommand {
-	enum class Kind : std::uint8_t { ACTION, KEY, CLICK, TEXT, MOVE, WAIT };
+	enum class Kind : std::uint8_t { ACTION, KEY, CLICK, TEXT, MOVE, WAIT, PAD };
 	Kind kind = Kind::ACTION;
 	/// What the call says of it, for the answer.
 	std::string label;
@@ -27,7 +28,8 @@ struct InputCommand {
 	/// What to click, and where a drag ends.
 	InputPlace place;
 	std::optional<InputPlace> to;
-	/// The whole way of the mouse.
+	PadPart pad;
+	/// The whole way of the mouse, how far a stick is pushed, or in `x` how far a trigger.
 	godot::Vector2 way;
 	/// In `BUTTONS`.
 	int button = 0;

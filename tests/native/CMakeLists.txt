@@ -77,6 +77,7 @@ add_executable(
     test_secrets.cpp
     test_remote_desk.cpp
     test_remote_input_plan.cpp
+    test_remote_pad.cpp
     test_remote_json.cpp
     test_remote_kept_runs.cpp
     test_remote_log_ring.cpp

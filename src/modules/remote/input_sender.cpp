@@ -7,6 +7,8 @@
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_action.hpp>
+#include <godot_cpp/classes/input_event_joypad_button.hpp>
+#include <godot_cpp/classes/input_event_joypad_motion.hpp>
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
@@ -76,6 +78,27 @@ void InputSender::action(const std::string &name, bool is_down) {
 	event->set_pressed(is_down);
 	event->set_strength(is_down ? 1.0F : 0.0F);
 	send(event);
+}
+
+void InputSender::pad(const PadPart &part, const godot::Vector2 &way, bool is_down) {
+	if (part.kind == PadPart::Kind::BUTTON) {
+		godot::Ref<godot::InputEventJoypadButton> event;
+		event.instantiate();
+		event->set_device(0);
+		event->set_button_index(static_cast<godot::JoyButton>(part.number));
+		event->set_pressed(is_down);
+		event->set_pressure(is_down ? 1.0F : 0.0F);
+		send(event);
+		return;
+	}
+	for (int axis = 0; axis < (part.kind == PadPart::Kind::STICK ? 2 : 1); ++axis) {
+		godot::Ref<godot::InputEventJoypadMotion> event;
+		event.instantiate();
+		event->set_device(0);
+		event->set_axis(static_cast<godot::JoyAxis>(part.number + axis));
+		event->set_axis_value(is_down ? static_cast<float>(way[axis]) : 0.0F);
+		send(event);
+	}
 }
 
 void InputSender::key(godot::Key code, bool is_down) {

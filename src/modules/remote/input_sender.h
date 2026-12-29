@@ -11,6 +11,8 @@
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
+#include "modules/remote/logic/pad.h"
+
 namespace gubbins::remote {
 
 /// What a call may click with: the buttons of the mouse, then two fingers. `InputSender` takes the index.
@@ -23,6 +25,8 @@ class InputSender {
 public:
 	void action(const std::string &name, bool is_down);
 	void key(godot::Key code, bool is_down);
+	/// Pushes a part of the first gamepad by `way`, or lets it go. The engine still says that none is connected: only it can add one.
+	void pad(const PadPart &part, const godot::Vector2 &way, bool is_down);
 	void type(char32_t sign);
 	/// Moves the mouse as a person does who pushes it: the pointer stops at the edge of the window, or stands still while the game holds it.
 	void push(const godot::Vector2 &way, const godot::Rect2 &window);

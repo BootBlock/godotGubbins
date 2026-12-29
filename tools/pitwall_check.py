@@ -877,10 +877,16 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("the mouse goes on after a finger", {"potion_at": '"Bag"'}, {"click": "Belt", "to": "Bag"})
     sent("two fingers go together", {"swiped": "(120.0, 80.0)", "second_swiped": "(100.0, 0.0)", "touches": 2, "lifts": 1, "second_lifts": 1},
          {"click": [900, 500], "to": [860, 500], "button": "touch"}, {"click": [950, 500], "to": [1050, 500], "button": "touch2", "with": True}, said=("so the touch goes on to the game's world", "2 of 2 inputs sent"))
+
+    sent("a button of a gamepad reaches the action that has it", {"fires": 1, "fire_events": 1, "pads": 0}, {"pad": "x"}, said=("pad X: sent, down for 1 step, but the game finds no connected gamepad if it asks for one.",))
+    text = sent("a stick is pushed for its steps", {"walked": 20, "walks": 1, "stick_steps": 20}, {"pad": "left stick", "move": [0, -1], "steps": 20}, {"pad": "A"}, said=("pad left stick 0.0, -1.0: sent, down for 20 steps, but", "pad A: sent, down for 1 step."))
+    sent("a trigger is pressed by half", {"gas": "0.5"}, {"pad": "RT", "move": 0.5}, said=("pad RT 0.5: sent",))
+    sent("and in full", {"gas": "1.0"}, {"pad": "RT"})
     sent("a disabled button is told", {}, {"click": "Off"}, said=("on Button \"Off\", /root/InputGame/Off. It is disabled.",))
     for path, reason in (("Hidden", "it is not visible"), ("Away", "is outside the view of 1152 x 648"), ("Nobody", "No node is at Nobody.")):
         sent(f"{path} is not clicked", {}, {"click": path}, said=(f"click {path}: NOT SENT, ", reason))
-    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`"), ({"move": [1]}, "takes a way [x, y]"), ({"key": "W", "to": "Belt"}, "goes with `click`"), ({"click": "Bag", "to": [1]}, "take the path of a node or a point")):
+    for entry, reason in (({"press": "jmup"}, "The nearest are jump"), ({"key": "Nokey"}, "There is no key Nokey"), ({"press": "jump", "key": "W"}, "needs one of"), ({}, "needs one of"), ({"wait": 5, "steps": 5}, "Leave out `steps`"), ({"move": [1]}, "takes a way [x, y]"), ({"pad": "Z"}, "A gamepad has no Z. The names are A, B, "), ({"pad": "left stick"}, "A stick needs `move`"), ({"pad": "A", "move": 1}, "A is a button."),
+                          ({"pad": "LT", "move": 2}, "a number from 0 to 1"), ({"key": "W", "to": "Belt"}, "goes with `click`"), ({"click": "Bag", "to": [1]}, "take the path of a node or a point")):
         good, text = client.call("input", do=[{"press": "jump"}, entry])
         checks.expect(not good and text.startswith("bad_value") and reason in text and "Nothing was sent" in text, f"{entry} is refused before anything is sent", text)
 
@@ -1015,6 +1021,8 @@ def check_input_world(checks: Checks, client: Client, _: argparse.Namespace) -> 
     hits("a body that the mouse does not pick is passed, and told", "Shop", "Shop", ". A ray for bodies alone meets StaticBody3D, /root/InputGame/Glass.")
     hits("a body behind an area is clicked for a ray, and the area is told", "Chest", "Zone", "Chest. But `_input_event` goes to Area3D, /root/InputGame/Zone, which is in front.")
     hits("a mesh without a body is clicked where it is drawn", "Bare", "", ", on MeshInstance3D, /root/InputGame/Bare. It has no collision shape there. A ray meets nothing.")
+    hits("a node with nothing in it is clicked at its place, and what is there is told", "Mark", "Door", "Marker3D, /root/InputGame/Mark. It has no collision shape and draws nothing, so this is only its position. A ray meets StaticBody3D, /root/InputGame/Door/Body.")
+    hits("so is one in 2D", "Mark2", "", "at 1100, 600, on Marker2D, /root/InputGame/Mark2. It has no collision shape and draws nothing, so this is only its position. No body is at that point.")
     hits("a body with no layer is clicked, and told", "Lost", "", ". No ray finds its collision shape. Look at its collision_layer. A ray meets nothing.")
     hits("a control that passes the mouse on stops no click", "Seen", "Seen", ", on Area2D, /root/InputGame/Seen.")
     hits("all that is at one point in 2D is told", "Coin", "Coin", ", on Area2D, /root/InputGame/Coin. At the same point: StaticBody2D, /root/InputGame/Crate.")

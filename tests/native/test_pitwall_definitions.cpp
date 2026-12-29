@@ -20,7 +20,8 @@ using gubbins::remote::read_json;
 
 namespace {
 
-constexpr std::size_t MOST_ALL = 7'000;
+// It was 7,000. Readers who had only the definitions missed words about dragging, touch and gamepads.
+constexpr std::size_t MOST_ALL = 7'300;
 constexpr std::size_t MOST_ONE = 1'600;
 constexpr std::size_t MOST_DESCRIPTION = 400;
 constexpr std::size_t MOST_INSTRUCTIONS = 600;
@@ -90,7 +91,7 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(false, "inspect", R"({"view":"tree"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"start"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"stop"})").empty());
-	CHECK(fault(false, "input", R"({"do":[{"press":"jump","steps":600},{"click":"/root/Main/Start","button":"right","with":true},{"click":[3,4.5],"to":"Slot","button":"touch2"},{"move":[-10,0]},{"wait":600}]})").empty());
+	CHECK(fault(false, "input", R"({"do":[{"press":"jump","steps":600},{"click":"/root/Main/Start","button":"right","with":true},{"click":[3,4.5],"to":"Slot","button":"touch2"},{"move":[-10,0]},{"pad":"LT","move":0.5},{"wait":600}]})").empty());
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"wait":601}]})").empty());
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"tap":"jump"}]})").empty());
 	CHECK(fault(true, "watch", R"({"action":"compare","game":"a-1","with":"b-2","tolerance":0})").empty());

@@ -1,6 +1,6 @@
 ---
 name: pitwall
-description: Look into a running Godot game through the pitwall MCP server. Use it to start a scene, read its errors with stack traces, find a node and read its live values, pause and step time, record values over time, press keys and click, take a picture, or find out why a game hangs or crashed. Not for reading or editing the project's files.
+description: Look into a running Godot game through the pitwall MCP server. Use it to start a scene, read its errors with stack traces, find a node and read its live values, pause and step time, record values over time, press keys, click, drag, touch or use a gamepad, take a picture, or find out why a game hangs or crashed. Not for reading or editing the project's files.
 ---
 
 # Pitwall: look into a running Godot game

@@ -160,19 +160,20 @@ A game has one record at a time. It keeps the last one until the next `start`. I
 
 ## `input`
 
-Presses keys, actions and mouse buttons in a game that an agent paused, and moves its mouse. The user's own mouse and keyboard take no part.
+Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused. The user's own mouse and keyboard take no part.
 
 | Parameter | Meaning |
 |---|---|
-| `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move`, `text` and `wait`. Required. The guide `input` explains them |
-| `steps` | In an entry: 1 to 600 physics steps to stay down. Default 1. All entries of a call together: at most 1,800 |
-| `wait` | An entry of its own: 1 to 600 physics steps without a new input. It counts in the 1,800 |
-| `with` | In an entry: begin together with the entry before it |
-| `button` | In an entry with `click`: `left`, `right` or `middle`. Default `left` |
+| `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move`, `pad`, `text` and `wait`. Required. See the guide `input` |
+| `steps` | 1 to 600 physics steps to stay down. Default 1, for a drag 10. A call: at most 1,800 in all |
+| `wait` | Runs 1 to 600 physics steps without a new input, part of the 1,800 |
+| `with` | Begin together with the entry before it |
+| `button` | With `click`: `left` (default), `right`, `middle`, or a finger, `touch` or `touch2` |
+| `to` | With `click`: the end of a drag, a node or a point |
 | `game` | The id of a game |
 
 - **When:** each input goes down and up at the start of a physics step, before any node runs. `is_action_just_pressed` is true in one
-  physics step and in one `_process`. The call runs at least two steps after the last release, so that the game sees that too.
+  physics step and in one `_process`. The call runs at least two more steps, so the game sees the release.
 - **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
   server is ended by force, the input runs to its end in the game. After 40 seconds the call ends the input.
 - **The game's own pause:** if the game pauses itself during the input, that pause stays after `resume`.

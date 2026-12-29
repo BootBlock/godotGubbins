@@ -260,6 +260,8 @@ add_library(
     src/modules/remote/logic/json.h
     src/modules/remote/logic/kept_runs.cpp
     src/modules/remote/logic/kept_runs.h
+    src/modules/remote/logic/pad.cpp
+    src/modules/remote/logic/pad.h
     src/modules/remote/logic/log_ring.cpp
     src/modules/remote/logic/log_ring.h
     src/modules/remote/logic/message.cpp

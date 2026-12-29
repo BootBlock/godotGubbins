@@ -5,6 +5,7 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -41,6 +42,11 @@ std::vector<godot::Key> keys_of(const std::string &text) {
 	return keys;
 }
 
+/// With two decimals at most.
+std::string short_number(double value) {
+	return utf8_of(godot::String::num(value, 2));
+}
+
 /// Reads two numbers. Answers false where `name` is something else.
 bool read_pair(const JsonObject &entry, const char *name, godot::Vector2 &pair) {
 	const std::vector<double> parts = entry.reals(name);
@@ -58,6 +64,43 @@ bool read_place(const JsonObject &entry, const char *name, InputPlace &place) {
 		return true;
 	}
 	return read_pair(entry, name, place.point.emplace());
+}
+
+/// Reads the part of a gamepad and how far it is pushed. Answers the fault, or empty.
+std::string read_pad(const JsonObject &entry, std::string_view name, InputCommand &command) {
+	const std::optional<PadPart> part = pad_part(name);
+	if (!part.has_value()) {
+		return "A gamepad has no " + std::string(name) + ". The names are " + pad_names() + ".";
+	}
+	command.pad = *part;
+	command.label = "pad " + std::string(part->name);
+	const bool has_move = entry.has("move");
+	const auto is_fit = [](double value, double least) { return value >= least && value <= 1.0; };
+	switch (part->kind) {
+		case PadPart::Kind::BUTTON:
+			if (has_move) {
+				return std::string(part->name) + " is a button. `move` is for left stick, right stick, LT and RT.";
+			}
+			command.plan.inputs.push_back("pad button " + std::to_string(part->number));
+			return {};
+		case PadPart::Kind::TRIGGER: {
+			const double value = has_move ? entry.real("move").value_or(-1.0) : 1.0;
+			if (!is_fit(value, 0.0)) {
+				return "`move` of a trigger takes a number from 0 to 1.";
+			}
+			command.way.x = static_cast<real_t>(value);
+			command.label += has_move ? " " + short_number(value) : "";
+			break;
+		}
+		case PadPart::Kind::STICK:
+			if (!read_pair(entry, "move", command.way) || !is_fit(command.way.x, -1.0) || !is_fit(command.way.y, -1.0)) {
+				return "A stick needs `move` [x, y], each from -1 to 1. Up is -1.";
+			}
+			command.label += " " + short_number(command.way.x) + ", " + short_number(command.way.y);
+			break;
+	}
+	command.plan.inputs.push_back("pad axis " + std::to_string(part->number));
+	return {};
 }
 
 std::string place_label(const InputPlace &place) {
@@ -88,11 +131,17 @@ std::string read_command(const JsonObject &entry, InputCommand &command) {
 		}
 		command.label = "click " + place_label(command.place);
 	}
-	if (entry.has("move")) {
+	if (const auto name = entry.text("pad")) {
+		++kinds;
+		command.kind = InputCommand::Kind::PAD;
+		if (const std::string fault = read_pad(entry, *name, command); !fault.empty()) {
+			return fault;
+		}
+	} else if (entry.has("move")) {
 		++kinds;
 		command.kind = InputCommand::Kind::MOVE;
 		if (!read_pair(entry, "move", command.way)) {
-			return "`move` takes a way [x, y].";
+			return "`move` takes a way [x, y]. One number is for a trigger of `pad`.";
 		}
 		command.label = "move " + point_text(command.way);
 	}
@@ -104,7 +153,7 @@ std::string read_command(const JsonObject &entry, InputCommand &command) {
 		command.plan.is_wait = true;
 	}
 	if (kinds != 1) {
-		return "Each entry of `do` needs one of `press`, `key`, `click`, `text`, `move` and `wait`.";
+		return "Each entry of `do` needs one of `press`, `key`, `click`, `text`, `move`, `pad` and `wait`.";
 	}
 	if (wait.has_value() && entry.has("steps")) {
 		return "`wait` is itself the number of steps. Leave out `steps`.";

@@ -52,6 +52,14 @@ func _ready() -> void:
 	bare.name = "Bare"
 	bare.position = Vector3(-6, 0, 0)
 	add_child(bare)
+	var mark := Marker3D.new()
+	mark.name = "Mark"
+	mark.position = Vector3(-9, 5, 0)
+	add_child(mark)
+	var mark_2d := Marker2D.new()
+	mark_2d.name = "Mark2"
+	mark_2d.position = Vector2(1100, 600)
+	add_child(mark_2d)
 	var timer := Timer.new()
 	timer.name = "Timer"
 	add_child(timer)

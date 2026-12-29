@@ -13,7 +13,7 @@ inline constexpr const char *INSTRUCTIONS =
 
 // The definitions of the tools as the client gets them. Each call's arguments are checked by the same text
 // (`schema_fault`), so it is the one place that says what a tool takes. A tool has at most 1,600 characters, its description
-// at most 400, and all of them 7,000: an agent pays for each in every conversation.
+// at most 400, and all of them 7,300: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
 		R"({"name":"session","description":"Start, find and control this project's games. start runs a scene; the game ends with this server. A user's game can only be read, unless the server has --allow-hold.",)"
@@ -95,13 +95,14 @@ inline constexpr const char *INPUT_TOOL =
 		R"("do":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{)"
 		R"("press":{"type":"string","description":"Input map action."},)"
 		R"("key":{"type":"string","description":"Escape, Ctrl+S"},)"
-		R"("click":{"description":"Path of a node, or [x,y] in the view."},)"
+		R"("click":{"description":"Path of a control or a 2D or 3D node, or [x,y] in the view."},)"
 		R"("to":{"description":"Drags from click to this node or [x,y]."},)"
-		R"("button":{"enum":["left","right","middle","touch","touch2"]},)"
-		R"("move":{"type":"array","description":"Mouse movement [x,y].","items":{"type":"number"}},)"
+		R"("button":{"enum":["left","right","middle","touch","touch2"],"default":"left","description":"touch: a finger. touch2: a second one."},)"
+		R"("pad":{"type":"string","description":"Gamepad: A, LB, LT, Up, Start, left stick, right stick."},)"
+		R"("move":{"type":["array","number"],"description":"Mouse movement [x,y]. With pad: stick [x,y] from -1 to 1, up is -1, or trigger 0.5.","items":{"type":"number"}},)"
 		R"("text":{"type":"string","description":"For the focused field."},)"
 		R"("wait":{"type":"integer","minimum":1,"maximum":600,"description":"Steps to run without a new input."},)"
-		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it."},)"
+		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it, or for the way of a drag (then default 10)."},)"
 		R"("with":{"type":"boolean","description":"Begin with the entry before."}}}}}}})";
 
 /// The topics are those of `GUIDES`. It has no cursor: each guide fits one answer.

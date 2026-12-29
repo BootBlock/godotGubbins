@@ -91,6 +91,15 @@ std::string joined(const std::vector<std::string> &names) {
 	return text;
 }
 
+/// What a caller must know of a gamepad that is none, or empty where `is_told`.
+std::string pad_note(bool is_told) {
+	if (is_told) {
+		return {};
+	}
+	return godot::Input::get_singleton()->get_connected_joypads().has(0) ? "and a real gamepad is connected too, so what a person does with it mixes in"
+																		 : "but the game finds no connected gamepad if it asks for one";
+}
+
 /// Sends the inputs of one call, step by step.
 class InputRun : public StepDriver {
 public:
@@ -191,6 +200,11 @@ private:
 		} else if (command.kind == InputCommand::Kind::CLICK) {
 			add_place(command.place);
 		}
+		if (command.kind == InputCommand::Kind::PAD) {
+			add(static_cast<int>(command.pad.kind));
+			add(command.pad.number);
+			add_place({ command.way, {} });
+		}
 		if (command.to.has_value()) {
 			add_place(*command.to);
 			add(command.plan.steps);
@@ -215,6 +229,11 @@ private:
 				return command.to.has_value() ? drags_[index].begin(sender_, command, note) : click(sender_, command, note);
 			case InputCommand::Kind::TEXT:
 				return type(command, note);
+			case InputCommand::Kind::PAD:
+				sender_.pad(command.pad, command.way, true);
+				note = pad_note(is_pad_told_);
+				is_pad_told_ = true;
+				return true;
 			case InputCommand::Kind::MOVE:
 			case InputCommand::Kind::WAIT:
 				return true;
@@ -230,6 +249,8 @@ private:
 		}
 		if (command.kind == InputCommand::Kind::ACTION) {
 			sender_.action(command.what, false);
+		} else if (command.kind == InputCommand::Kind::PAD) {
+			sender_.pad(command.pad, command.way, false);
 		} else if (command.kind == InputCommand::Kind::CLICK) {
 			sender_.press(command.button, false);
 		} else if (command.kind == InputCommand::Kind::KEY) {
@@ -295,6 +316,7 @@ private:
 	InputSender sender_;
 	/// Those of the entries that have one, by their index.
 	std::map<std::size_t, InputDrag> drags_;
+	bool is_pad_told_ = false;
 };
 
 /// The actions of the game that are nearest to `name`, or empty where it has `name` itself.

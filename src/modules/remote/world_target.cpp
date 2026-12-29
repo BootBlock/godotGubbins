@@ -245,6 +245,11 @@ std::string name_of(const godot::Node *node) {
 	return node == nullptr ? "nothing" : node_text(*node);
 }
 
+/// Says of a node without a collision shape what was clicked instead.
+const char *missing_shape(bool is_empty) {
+	return is_empty ? ". It has no collision shape and draws nothing, so this is only its position" : ". It has no collision shape there";
+}
+
 /// Why the engine tells nobody of a click in this view, or empty.
 std::string picking_fault(godot::Viewport &viewport) {
 	if (!viewport.get_physics_object_picking()) {
@@ -292,7 +297,8 @@ void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, WorldAim &aim) 
 			}
 		}
 	}
-	if (parts.empty()) {
+	const bool is_empty = parts.empty();
+	if (is_empty) {
 		Part &place = parts.emplace_back();
 		view.add_point(place, target.get_global_position(), problem);
 	}
@@ -322,7 +328,7 @@ void aim_in_3d(godot::Node3D &target, godot::Viewport &viewport, WorldAim &aim) 
 		} else if (has_shape && front != nullptr) {
 			aim.problem = name_of(front) + " is in front of it";
 		} else {
-			aim.note = node_text(target) + (has_shape ? ". No ray finds its collision shape. Look at its collision_layer" : ". It has no collision shape there") + ". A ray meets " + name_of(front);
+			aim.note = node_text(target) + (has_shape ? ". No ray finds its collision shape. Look at its collision_layer" : missing_shape(is_empty)) + ". A ray meets " + name_of(front);
 		}
 		return;
 	}
@@ -398,7 +404,8 @@ void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, WorldAim &aim) 
 			}
 		}
 	}
-	if (parts.empty()) {
+	const bool is_empty = parts.empty();
+	if (is_empty) {
 		add(godot::Rect2(), target.get_global_transform_with_canvas());
 	}
 	std::vector<godot::Node *> met;
@@ -419,7 +426,8 @@ void aim_in_2d(godot::Node2D &target, godot::Viewport &viewport, WorldAim &aim) 
 		}
 		aim.point = seen->points.front();
 		met = met_in_2d(target, viewport, *aim.point);
-		aim.note = node_text(target) + (has_shape ? ". Nothing finds its collision shape. Look at its collision_layer" : ". It has no collision shape there");
+		aim.note = node_text(target) + (has_shape ? ". Nothing finds its collision shape. Look at its collision_layer" : missing_shape(is_empty));
+		aim.note += met.empty() ? ". No body is at that point" : "";
 	}
 	std::vector<godot::Node *> others;
 	godot::CollisionObject2D *own = nullptr;

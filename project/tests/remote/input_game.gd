@@ -29,6 +29,11 @@ var saves := 0
 var rings := 0
 var potion_at := ""
 var touches := 0
+var fires := 0
+var fire_events := 0
+var stick_steps := 0
+var gas := 0.0
+var pads := 0
 var lifts := 0
 var second_lifts := 0
 var swiped := Vector2.ZERO
@@ -47,11 +52,18 @@ func _enter_tree() -> void:
 	if "--stretch" in OS.get_cmdline_user_args():
 		get_window().content_scale_size = Vector2i(1920, 1080)
 		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-	for action: String in ["move_forward", "jump"]:
+	for action: String in ["move_forward", "jump", "fire"]:
 		InputMap.add_action(action)
 	var walk := InputEventKey.new()
 	walk.physical_keycode = KEY_W
 	InputMap.action_add_event("move_forward", walk)
+	var push := InputEventJoypadMotion.new()
+	push.axis = JOY_AXIS_LEFT_Y
+	push.axis_value = -1.0
+	InputMap.action_add_event("move_forward", push)
+	var fire := InputEventJoypadButton.new()
+	fire.button_index = JOY_BUTTON_X
+	InputMap.action_add_event("fire", fire)
 
 
 func _ready() -> void:
@@ -97,13 +109,18 @@ func _physics_process(_delta: float) -> void:
 	walks += int(Input.is_action_just_pressed("move_forward"))
 	jumps += int(Input.is_action_just_pressed("jump"))
 	right_steps += int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
-	is_anything_down = Input.is_anything_pressed()
+	fires += int(Input.is_action_just_pressed("fire"))
+	stick_steps += int(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down").y < -0.9)
+	gas = maxf(gas, Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT))
+	pads = Input.get_connected_joypads().size()
+	is_anything_down = Input.is_anything_pressed() or absf(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)) > 0.0
 
 
 func _input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null:
 		looked += motion.relative
+	fire_events += int(event is InputEventJoypadButton and event.is_pressed())
 	var touch := event as InputEventScreenTouch
 	if touch != null:
 		touches += int(touch.pressed)
