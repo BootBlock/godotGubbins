@@ -256,7 +256,7 @@ func _check_core_verified(checks: Checks) -> void:
 			CoreRules._feed(diagnosis, window, cause.call(window))
 			window += 1
 		var resolved_at := -1
-		while window <= case["raises_at"] + 100 and verified.is_empty():
+		while window <= case["raises_at"] + CoreRules.WINDOWS * 2 and verified.is_empty():
 			CoreRules._feed(diagnosis, window, after.call(window))
 			if resolved_at < 0 and not diagnosis.get_verifying().is_empty():
 				resolved_at = window

@@ -1,6 +1,6 @@
 ## The command watch_memory.gd on small games, each in a process of its own, all at the same time. The regressions it catches:
 ## growth that the counts of the engine do not show; a list deep in a dictionary that nobody finds; a cache that fills once
-## called a leak; and a game that ends itself, told as level.
+## called a leak; one of many busy lists called a leak by chance; and a game that ends itself, told as level.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")

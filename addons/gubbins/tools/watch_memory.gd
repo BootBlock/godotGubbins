@@ -6,12 +6,12 @@
 ## The first half may load and fill caches. The verdict is over the second half. The program ends with 0 for level, 1 when
 ## something grows, 2 when it is not known and 3 when it could not measure.
 ##
-## To find the lists, it reads each variable of the game's scripts three times, so a getter of the game runs then.
+## To find the lists, it reads each variable of the game's scripts fifteen times, so a getter of the game runs then.
 extends SceneTree
 
 enum Verdict { LEVEL, GROWS, NOT_KNOWN, NOT_MEASURED }
 
-const VERDICTS: Array[String] = ["level", "GROWS", "not known: it rose once"]
+const VERDICTS: Array[String] = ["level", "GROWS", "not known: it rose, but only once or by little"]
 ## Each figure: its name, its monitor, and a rise of the second half that says nothing.
 const FIGURES := [
 	["memory", Performance.MEMORY_STATIC, 65_536.0],
@@ -26,6 +26,10 @@ const BYTES := 2
 const WINDOWS := 6
 const SAMPLES_A_WINDOW := 10
 const SAMPLES := WINDOWS * SAMPLES_A_WINDOW
+## The verdict is over the second half, in thirds. The game is looked into as often in each.
+const THIRDS := 3
+const LOOKS_A_THIRD := 5
+const SAMPLES_A_LOOK := SAMPLES / 2 / (THIRDS * LOOKS_A_THIRD)
 const LEAST_SECONDS := 6.0
 const MOST_PRINTED := 10
 
@@ -34,6 +38,11 @@ const Holders := preload("res://addons/gubbins/tools/memory_holders.gd")
 var _samples: Array[PackedFloat64Array] = []
 ## What this script itself holds, which is no part of the game.
 var _own := PackedFloat64Array()
+var _before := PackedFloat64Array()
+## By place, or by kind for the lost nodes: what is counted there, and its count at each look so far.
+var _lists := {}
+var _lost := {}
+var _looks := 0
 var _scene := ""
 var _seconds := 0.0
 var _is_over := false
@@ -54,28 +63,23 @@ func _run() -> void:
 		_fail("the scene did not load")
 		return
 	_own.resize(FIGURES.size())
+	_before.resize(FIGURES.size())
 	for figure in FIGURES:
 		var values := PackedFloat64Array()
 		values.resize(SAMPLES)
 		_samples.append(values)
 	var began := Time.get_ticks_msec()
 	var holders := Holders.new()
-	var half := {}
-	var later := {}
 	for sample in SAMPLES:
 		await create_timer(_seconds / SAMPLES, true, false, true).timeout
 		for index in FIGURES.size():
 			_samples[index][sample] = Performance.get_monitor(FIGURES[index][1]) - _own[index]
-		# Halfway, and after three quarters.
-		if sample == SAMPLES / 2 - 1:
-			half = _held_by(holders)
-		elif sample == SAMPLES * 3 / 4 - 1:
-			later = _held_by(holders)
-	var end := holders.read(root)
+		if sample >= SAMPLES / 2 and sample % SAMPLES_A_LOOK == SAMPLES_A_LOOK - 1:
+			_look(holders)
 	print("%s: %s of the game in %s" % [_scene, _time(_seconds), _time((Time.get_ticks_msec() - began) / 1000.0)])
 	var verdict := _print_figures()
-	var grew := _print_lost(half, end)
-	grew = _print_lists(half, later, end) or grew
+	var grew := _print_lost()
+	grew = _print_lists() or grew
 	if grew:
 		verdict = Verdict.GROWS
 	if holders.was_cut:
@@ -87,13 +91,41 @@ func _run() -> void:
 	quit(verdict)
 
 
-## What the game holds now. What the answer takes is no part of the game's memory.
-func _held_by(holders: Holders) -> Dictionary:
-	var before := FIGURES.map(func(figure: Array) -> float: return Performance.get_monitor(figure[1]))
-	var held := holders.read(root)
+## Counts what the game holds now. What the counts take is no part of the game's memory.
+func _look(holders: Holders) -> void:
 	for index in FIGURES.size():
-		_own[index] += Performance.get_monitor(FIGURES[index][1]) - before[index]
-	return held
+		_before[index] = Performance.get_monitor(FIGURES[index][1])
+	_count_all(holders)
+	for index in FIGURES.size():
+		_own[index] += Performance.get_monitor(FIGURES[index][1]) - _before[index]
+
+
+func _count_all(holders: Holders) -> void:
+	var held := holders.read(root)
+	for place: String in held[Holders.LISTS]:
+		_count(_lists, place, held[Holders.LISTS][place][1], held[Holders.LISTS][place][0])
+	for kind: String in held[Holders.LOST]:
+		_count(_lost, kind, kind, held[Holders.LOST][kind])
+	_looks += 1
+
+
+## A place that a look does not find, or finds empty, has nothing at that look.
+func _count(places: Dictionary, place: String, what: String, count: int) -> void:
+	if not places.has(place):
+		var counts := PackedInt64Array()
+		counts.resize(THIRDS * LOOKS_A_THIRD)
+		places[place] = [what, counts]
+	places[place][1][_looks] = count
+
+
+## Whether each third has more at its lowest than the third before it at its highest. By chance, that is one in a million.
+static func _rises(counts: PackedInt64Array) -> bool:
+	for third in range(1, THIRDS):
+		var before := Array(counts.slice((third - 1) * LOOKS_A_THIRD, third * LOOKS_A_THIRD))
+		var after := Array(counts.slice(third * LOOKS_A_THIRD, (third + 1) * LOOKS_A_THIRD))
+		if after.min() <= before.max():
+			return false
+	return true
 
 
 func _print_figures() -> Verdict:
@@ -105,17 +137,23 @@ func _print_figures() -> Verdict:
 				print("memory: not known, because only the editor's program counts it")
 			continue
 		var lows := PackedFloat64Array()
+		var spreads := PackedFloat64Array()
 		for window in WINDOWS:
 			var part := values.slice(window * SAMPLES_A_WINDOW, (window + 1) * SAMPLES_A_WINDOW)
 			part.sort()
 			lows.append(part[0])
+			spreads.append(part[SAMPLES_A_WINDOW - 1] - part[0])
 		var rises := 0
 		for window in range(WINDOWS / 2, WINDOWS):
 			rises += int(lows[window] > lows[window - 1])
 		var rise := lows[WINDOWS - 1] - lows[WINDOWS / 2 - 1]
+		# How far it goes up and down within a window says how much of a rise is chance.
+		var usual := spreads.slice(WINDOWS / 2)
+		usual.sort()
+		var spread := usual[usual.size() / 2]
 		var verdict := Verdict.LEVEL
-		if rise > FIGURES[index][2]:
-			verdict = Verdict.GROWS if rises >= 2 else Verdict.NOT_KNOWN
+		if rise > maxf(FIGURES[index][2], spread / 2.0):
+			verdict = Verdict.GROWS if rises >= 2 and rise > spread else Verdict.NOT_KNOWN
 		var shown := PackedStringArray()
 		for low in lows:
 			shown.append(_amount(index, low))
@@ -128,27 +166,24 @@ func _print_figures() -> Verdict:
 	return worst
 
 
-## The kinds of nodes outside the tree of which there are more now than halfway.
-func _print_lost(half: Dictionary, end: Dictionary) -> bool:
+## The kinds of nodes in no tree of which there are ever more.
+func _print_lost() -> bool:
 	var grew := false
-	for kind: String in end[Holders.LOST]:
-		var before: int = half[Holders.LOST].get(kind, 0)
-		var now: int = end[Holders.LOST][kind]
-		if now - before > 2:
+	for kind: String in _lost:
+		var counts: PackedInt64Array = _lost[kind][1]
+		if _rises(counts):
 			grew = true
-			print("lost nodes of %s: %d, then %d" % [kind, before, now])
+			print("lost nodes of %s: %d, then %d" % [kind, counts[0], counts[-1]])
 	return grew
 
 
-## The lists that had more in them at each look. Lists of the same variable of the same script are one line.
-func _print_lists(half: Dictionary, later: Dictionary, end: Dictionary) -> bool:
+## The lists that have ever more in them. Lists of the same variable of the same script are one line.
+func _print_lists() -> bool:
 	var grew := {}
-	for place: String in end[Holders.LISTS]:
-		var now: Array = end[Holders.LISTS][place]
-		var first: Array = half[Holders.LISTS].get(place, [0])
-		var second: Array = later[Holders.LISTS].get(place, [0])
-		if first[0] < second[0] and second[0] < now[0]:
-			grew.get_or_add(now[1], []).append([now[0] - first[0], first[0], now[0], place])
+	for place: String in _lists:
+		var counts: PackedInt64Array = _lists[place][1]
+		if _rises(counts):
+			grew.get_or_add(_lists[place][0], []).append([counts[-1] - counts[0], counts[0], counts[-1], place])
 	var kinds := grew.keys()
 	for kind: String in kinds:
 		grew[kind].sort_custom(func(one: Array, other: Array) -> bool: return one[0] > other[0])

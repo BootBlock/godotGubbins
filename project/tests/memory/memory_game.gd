@@ -5,11 +5,13 @@ enum Kind { LEVEL, LEAKS, CACHE_ONCE, HIDDEN_LIST, LEAVES }
 
 const A_SECOND := 20
 const CACHE_FULL := 100
+## Many lists that come and go: by chance, some of them have more each time that somebody looks.
+const BUSY_LISTS := 300
 
 @export var kind := Kind.LEVEL
 
 var _log: Array[Dictionary] = []
-var _busy: Array[int] = []
+var _busy: Array[Array] = []
 var _cache := {}
 var _of_a_part := {"part": {"events": []}}
 var _passed := 0.0
@@ -19,7 +21,13 @@ var _lost: Array[int] = []
 func _process(delta: float) -> void:
 	_passed += delta
 	# The usual coming and going, which is no growth.
-	_busy.resize(randi_range(0, 50))
+	_busy.resize(BUSY_LISTS)
+	for list in _busy:
+		list.resize(randi_range(0, 50))
+	for shot in get_children():
+		shot.free()
+	for shot in randi_range(0, 50):
+		add_child(Node.new())
 	if _passed < 1.0 / A_SECOND:
 		return
 	_passed -= 1.0 / A_SECOND

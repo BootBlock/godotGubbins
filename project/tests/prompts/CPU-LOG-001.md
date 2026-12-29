@@ -7,7 +7,7 @@ godotGubbins, a performance suite that runs inside this Godot project, raised th
 ## What was measured
 
 - Bound by: Game logic: 3.0 of 6.0 ms
-- Cost: none in frame time
+- Cost: not measured
 - The rule fires when: `log.per_second > 20 for 5s`
 
 | Metric | Value | How it was read |

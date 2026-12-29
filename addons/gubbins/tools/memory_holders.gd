@@ -2,8 +2,8 @@
 ## and the nodes that are in no tree. watch_memory.gd compares the counts of several moments.
 extends RefCounted
 
-## Keys of an answer. `LISTS` has a place (such as "/root/Main.waves") with its count and its variable. `LOST` has the kind
-## of a node with how many are in no tree.
+## Keys of an answer. `LISTS` has, for each list that is not empty, its place (such as "/root/Main.waves") with its count and
+## its variable. `LOST` has the kind of a node with how many are in no tree.
 const LISTS := &"lists"
 const LOST := &"lost"
 const MOST_DEEP := 6
@@ -25,7 +25,7 @@ var _static := RegEx.create_from_string("(?m)^static var (\\w+)")
 func read(top: Node) -> Dictionary:
 	_lists = {}
 	_seen = {}
-	_read_node(top)
+	_read_node(top, "/" + top.name)
 	var lost := {}
 	for id in Node.get_orphan_node_ids():
 		var node := instance_from_id(id) as Node
@@ -42,11 +42,13 @@ func read(top: Node) -> Dictionary:
 	return {LISTS: lists, LOST: lost}
 
 
-func _read_node(node: Node) -> void:
-	_lists[str(node.get_path()) + " children"] = [node.get_child_count(), "children of a " + _kind_of(node)]
-	_read_object(node, str(node.get_path()), 0)
+## `place` is the path of `node`. `Node.get_path` keeps its answer in the node, which changes the memory of the game.
+func _read_node(node: Node, place: String) -> void:
+	if node.get_child_count() > 0:
+		_lists[place + " children"] = [node.get_child_count(), "children of a " + _kind_of(node)]
+	_read_object(node, place, 0)
 	for child in node.get_children():
-		_read_node(child)
+		_read_node(child, "%s/%s" % [place, child.name])
 
 
 func _read_object(object: Object, place: String, depth: int) -> void:
@@ -79,6 +81,8 @@ func _read_value(value: Variant, place: String, variable: String, depth: int) ->
 			_read_object(value, place, depth + 1)
 		return
 	if type < TYPE_DICTIONARY:
+		return
+	if value.is_empty():
 		return
 	_lists[place] = [value.size(), variable]
 	if type > TYPE_ARRAY or depth >= MOST_DEEP or not _can_hold_more(value):
