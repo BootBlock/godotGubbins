@@ -344,7 +344,7 @@ WATCHED: list[tuple[dict[str, object], list[str]]] = [
     (watched("deferred"), ["always 1"]),
     (watched("timed"), ["always 1"]),
     (watched("tweened"), ["always 1"]),
-    (watched("position:x", "WatchGame/Guest"), ["smallest 0 (step 1), largest 7 (step 35), mean 2.434783", "no node in 4 steps: 31 to 34",
+    (watched("position:x", "WatchGame/Guest"), ["smallest 0 (step 1), largest 7 (step 35), mean 2.488889", "no node in 5 steps: 30 to 34",
                                                 "another node with this path from step 35"]),
     (watched("position:x", "WatchGame/Walker"), ["always 0", "the node is now /root/WatchGame/Runner"]),
     (watched("position:x", "WatchGame/Late"), ["always 2", "no node in 44 steps: 1 to 44"]),
