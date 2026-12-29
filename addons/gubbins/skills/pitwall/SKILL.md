@@ -22,7 +22,7 @@ You have no tool named `session`? Then the server is not set up. Show the user
 5. Change the files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game does not load
    your change.
 
-Pass a game's id as `game` only when several games are running, or to read the logs or compare the record of one that ended.
+Pass a game's id as `game` only when several games run, or for the logs or the record of one that ended.
 
 ## Which guide?
 
@@ -36,7 +36,8 @@ Pass a game's id as `game` only when several games are running, or to read the l
 | Is the node there? What is its value now? | `inspect`, `session` | [inspect](guides/inspect.md) |
 | Is a value wrong for a moment? | `watch` | [watch](guides/watch.md) |
 | In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
-| What happens after a key, a click, a drag or a mouse movement? | `input` | [input](guides/input.md) |
+| What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
+| How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |
 | How do I use a finger or a gamepad? | `input` | [touch](guides/touch.md) |
 | What does it look like? | `inspect` | [picture](guides/picture.md) |
@@ -67,6 +68,6 @@ An answer stops at 8,000 characters. If more is there, its first line ends with 
 
 ## Tell us
 
-A guide that is wrong or hard to follow, an answer that misled you, a missing feature, or a step that could be easier: file it as an
+A guide or answer that misled you, a missing feature, a step that could be easier: file it as an
 [issue](https://github.com/BootBlock/godotGubbins/issues). Search first. Issues are public, so ask the user before you file one,
 and name no private project, path or person.

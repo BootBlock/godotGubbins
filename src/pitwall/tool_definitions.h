@@ -42,7 +42,7 @@ inline constexpr const char *SESSION_STATUS_TOOL =
 		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"Answer after this pause, or at once when a game ends or hangs."}}}})";
 
 inline constexpr const char *LOGS_TOOL =
-		R"({"name":"logs","description":"Read the game's errors, warnings and output with script stack traces, repeats counted once. Works while the game is paused, hung, stopped at a script error, and after it ended.",)"
+		R"({"name":"logs","description":"Read the game's errors, warnings and output with script stack traces, repeats counted once. Works while the game is paused, hung, stopped at an error, and after it ended.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"properties":{)"
 		R"("game":{"type":"string"},)"
@@ -72,7 +72,7 @@ inline std::string inspect_tool(bool allows_picture) {
 }
 
 inline constexpr const char *WATCH_TOOL =
-		R"({"name":"watch","description":"Record numbers of nodes at each physics step: smallest, largest, mean, and the steps outside a range. For a value that is wrong only for a moment. In a paused game, start answers at once, and session step runs the steps. compare finds the first step where the records of two games differ, also after they ended.",)"
+		R"({"name":"watch","description":"Record numbers of nodes at each physics step: smallest, largest, mean, and the steps outside a range. For a value that is wrong only for a moment. In a paused game, start answers at once, and session step or input runs the steps. compare finds the first step where the records of two games differ, also after they ended.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["start","read","stop","compare"]},)"
@@ -90,28 +90,28 @@ inline constexpr const char *WATCH_TOOL =
 
 /// Not for a server that may only read.
 inline constexpr const char *INPUT_TOOL =
-		R"({"name":"input","description":"Press keys, click, drag, touch or use a gamepad in a paused game. Runs the steps it needs, then pauses again, and tells new log lines. Entries follow each other. At the end, all is up.",)"
+		R"({"name":"input","description":"Press keys, click, drag, touch or use a gamepad in a paused game, also without a window. Runs the steps it needs, then pauses again, and tells new log lines. At the end, all is up.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["do"],"properties":{"game":{"type":"string"},)"
 		R"("do":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{)"
-		R"("press":{"type":"string","description":"Input map action."},)"
+		R"("press":{"type":"string","description":"Input map action. Code that reads keys needs key."},)"
 		R"("key":{"type":"string","description":"Escape, Ctrl+S"},)"
-		R"("click":{"description":"Path, as in inspect, of a control or a 2D or 3D node, or [x,y] in the view."},)"
-		R"("to":{"description":"Drags from click to this node or [x,y]."},)"
-		R"("button":{"enum":["left","right","middle","touch","touch2"],"default":"left","description":"touch: a finger. touch2: a second one."},)"
+		R"("click":{"description":"Path, as in inspect, of a control, 2D or 3D node, or [x,y] in the view."},)"
+		R"("to":{"description":"Drag from click to this node or [x,y]."},)"
+		R"("button":{"enum":["left","right","middle","touch","touch2"],"default":"left","description":"touch: a finger, touch2: a second."},)"
 		R"("pad":{"type":"string","description":"Gamepad: A, LB, LT, Up, Start, left stick, right stick."},)"
 		R"("move":{"type":["array","number"],"description":"Mouse movement [x,y]. With pad: stick [x,y] from -1 to 1, up is -1, or trigger 0.5.","items":{"type":"number"}},)"
 		R"("text":{"type":"string","description":"For the focused field."},)"
-		R"("wait":{"type":"integer","minimum":1,"maximum":600,"description":"Steps to run without a new input."},)"
-		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it, or for the way of a drag (then default 10)."},)"
+		R"("wait":{"type":"integer","minimum":1,"maximum":600,"description":"Steps without a new input."},)"
+		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it, or of a drag (default 10)."},)"
 		R"("with":{"type":"boolean","description":"Begin with the entry before."}}}}}}})";
 
 /// The topics are those of `GUIDES`. It has no cursor: each answer is a short guide, or a part of a long one.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"How to do a task, with real examples. start says which tool answers what. Errors name the part that helps.",)"
+		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers what. Errors name the part that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","watch","compare","input","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, bool allows_picture) {

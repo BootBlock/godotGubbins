@@ -1,6 +1,6 @@
 # Click a node of the game's world
 
-`{"click": "World/Door"}` clicks a `Node2D` or a `Node3D` where the camera sees it. How to send an input, and how to drag: [input](input.md).
+`{"click": "World/Door"}` clicks a `Node2D` or a `Node3D` where the camera sees it. How to send an input: [input](input.md). How to drag: [drag](drag.md).
 
 `click` takes the first point of the node's collision shapes that the camera sees and that no other body and no control covers.
 Without a collision shape it takes the middle of what the node draws, or else only its position. The answer says so, and names the body there.

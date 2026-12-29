@@ -14,8 +14,10 @@
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/input.hpp>
+#include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/input_map.hpp>
 #include <godot_cpp/classes/line_edit.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/text_edit.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
@@ -98,6 +100,20 @@ std::string pad_note(bool is_told) {
 	}
 	return godot::Input::get_singleton()->get_connected_joypads().has(0) ? "and a real gamepad is connected too, so what a person does with it mixes in"
 																		 : "but the game finds no connected gamepad if it asks for one";
+}
+
+/// The key of `action` that code which reads keys itself would see, or empty where the action has none.
+std::string key_note(const std::string &action) {
+	const godot::TypedArray<godot::InputEvent> events = godot::InputMap::get_singleton()->action_get_events(string_of(action));
+	for (std::int64_t index = 0; index < events.size(); ++index) {
+		const auto *key = godot::Object::cast_to<godot::InputEventKey>(static_cast<godot::Object *>(events[index]));
+		if (key == nullptr) {
+			continue;
+		}
+		const godot::Key code = key->get_keycode() != godot::KEY_NONE ? key->get_keycode_with_modifiers() : key->get_physical_keycode_with_modifiers();
+		return "as an action. Code that reads the key itself gets it only from `key` " + utf8_of(godot::OS::get_singleton()->get_keycode_string(code));
+	}
+	return {};
 }
 
 /// Sends the inputs of one call, step by step.
@@ -217,6 +233,8 @@ private:
 		switch (command.kind) {
 			case InputCommand::Kind::ACTION:
 				sender_.action(command.what, true);
+				note = is_key_told_ ? std::string() : key_note(command.what);
+				is_key_told_ = true;
 				return true;
 			case InputCommand::Kind::KEY:
 				for (const godot::Key key : command.keys) {
@@ -315,6 +333,7 @@ private:
 	/// Those of the entries that have one, by their index.
 	std::map<std::size_t, InputDrag> drags_;
 	bool is_pad_told_ = false;
+	bool is_key_told_ = false;
 };
 
 /// The actions of the game that are nearest to `name`, or empty where it has `name` itself.

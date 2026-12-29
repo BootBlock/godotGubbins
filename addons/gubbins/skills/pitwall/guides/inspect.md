@@ -17,9 +17,9 @@ arrives:
 
 ```console
 > session {"action": "pause"}
-harbour-4f2a: paused by an agent, process frame 39.
+harbour-4f2a: paused by an agent.
 > inspect {"view": "node", "path": "Boats/Ferry"}
-harbour-4f2a: paused by an agent, process frame 57.
+harbour-4f2a: paused by an agent.
 /root/Harbour/Boats/Ferry (Polygon2D)
 Script: res://samples/harbour/boat.gd
 Placed in: res://samples/harbour/harbour.tscn
@@ -31,9 +31,9 @@ Properties that differ from the default of the class:
   color = (0.9, 0.9, 0.85, 1.0)
   polygon = [(-30.0, -10.0), (30.0, -10.0), (20.0, 10.0), (-20.0, 10.0)]
 > session {"action": "step", "frames": 60}
-harbour-4f2a: paused by an agent, process frame 225. 60 physics frames ran.
+harbour-4f2a: paused by an agent. 60 physics frames ran.
 > inspect {"view": "node", "path": "Boats/Ferry", "properties": ["position", "speed", "course"]}
-harbour-4f2a: paused by an agent, process frame 239.
+harbour-4f2a: paused by an agent.
 /root/Harbour/Boats/Ferry (Polygon2D)
 Script: res://samples/harbour/boat.gd
 Placed in: res://samples/harbour/harbour.tscn

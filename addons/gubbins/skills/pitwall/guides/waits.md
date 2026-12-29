@@ -10,8 +10,8 @@ harbour-4f2a: running, process frame 6. Scene res://samples/harbour/harbour.tscn
 harbour-4f2a: running, process frame 1482. No lines of output with this `match`, the last number is #5.
 > session {"action": "status", "waits": true}
 1 running game with a Pitwall link in godotGubbins sample.
-harbour-4f2a: running, process frame 1506. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. 145 frames in the last second. The last log line came 8 s ago. Started 10 s ago by this server.
-  Open waits: 1 `await` on signals of nodes, tweens and the SceneTree, read over 2 frames. Probably the oldest first, because the engine numbers its objects as it makes them:
+harbour-4f2a: running, process frame 1502. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. 145 frames in the last second. The last log line came 8 s ago. Started 11 s ago by this server.
+  Open waits: 1 `await` on signals of nodes, tweens and the SceneTree:
     /root/Harbour: boat_arrived
   Which function waits: not known, because the engine does not tell it. Search the scripts for `await` and the name of the signal.
   Not seen: create_timer, add_user_signal, threads, C# and signals of other objects. The game may wait for one of those.

@@ -150,7 +150,12 @@ std::string object_text(const godot::Object *object) {
 	if (object == nullptr) {
 		return "null";
 	}
-	std::string text = "<" + utf8_of(object->get_class());
+	const std::string name = utf8_of(object->get_class());
+	if (name == "GDScriptFunctionState") {
+		// What an `await` leaves in the variable of its caller. The engine does not tell which function it is.
+		return "<a function that waits for a signal, see `session` status with `waits`>";
+	}
+	std::string text = "<" + name;
 	if (const auto *node = godot::Object::cast_to<godot::Node>(object)) {
 		text += " " + utf8_of(node->is_inside_tree() ? godot::String(node->get_path()) : godot::String(node->get_name()) + " outside the tree");
 	} else if (const auto *resource = godot::Object::cast_to<godot::Resource>(object)) {

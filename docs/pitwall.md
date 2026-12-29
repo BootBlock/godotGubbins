@@ -89,7 +89,7 @@ Finds, starts and controls games.
   that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
   the `SceneTree`, but not on a signal that the game made with `add_user_signal`. If the
-  engine does not show these, the answer is "not known". The first line is probably the oldest wait.
+  engine does not show these, the answer is "not known".
 - `waits` cannot say which function waits: Godot 4.8 does not tell it. It sees no `await` in C#. An exported game was not tried.
 - The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
   took 6 to 8 ms of one frame on Windows.
@@ -204,7 +204,7 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `watch`, `compare`, `input`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
 | `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors

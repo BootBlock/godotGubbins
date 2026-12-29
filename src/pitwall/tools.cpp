@@ -203,7 +203,7 @@ std::string waits_text(const std::optional<GameReply> &reply, const std::string 
 	}
 	if (signals > 0) {
 		text += shown < signals ? ", the first " + std::to_string(shown) + " of " + std::to_string(signals) + " signals" : std::string();
-		text += ". Probably the oldest first, because the engine numbers its objects as it makes them:" + reply->block;
+		text += (signals > 1 ? ". Probably the oldest first, because the engine numbers its objects as it makes them:" : ":") + reply->block;
 		text += "\n  Which function waits: not known, because the engine does not tell it. Search the scripts for `await` and the name of the signal.";
 		text += loops;
 	} else {
@@ -271,7 +271,7 @@ std::string watch_note(const JsonObject &fields) {
 	if (steps > 0) {
 		note += ", physics frames " + std::to_string(number("first_frame")) + " to " + std::to_string(number("last_frame"));
 	}
-	note += runs ? fields.flag("held").value_or(false) ? ". The game is paused, so the record waits. Use `session` step, then `read`."
+	note += runs ? fields.flag("held").value_or(false) ? ". The game is paused, so the record waits. Use `session` step or `input`, then `read`."
 														: ". The record goes on. Use `read` to wait for its end."
 				 : ".";
 	if (steps == 0) {
@@ -359,7 +359,8 @@ std::string Tools::head_of(const Session &session, const GameReply &state) const
 	if (const std::string by = text_field(state, "paused_by"); !by.empty()) {
 		head += by == "agent" ? " by an agent" : " by the game itself";
 	}
-	if (const auto frame = state.fields().number("frame")) {
+	// The engine counts on while the nodes stand still, so the number of a paused game says nothing.
+	if (const auto frame = state.fields().number("frame"); frame.has_value() && name != "paused") {
 		head += ", process frame " + std::to_string(*frame);
 	}
 	if (name == CRASHED) {

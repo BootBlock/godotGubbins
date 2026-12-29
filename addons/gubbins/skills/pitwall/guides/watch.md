@@ -36,17 +36,17 @@ To see each step from a known moment, `pause` the game first. Then `start` answe
 harbour-4f2a: running, process frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > session {"action": "pause"}
-harbour-4f2a: paused by an agent, process frame 24.
+harbour-4f2a: paused by an agent.
 > watch {"action": "start", "values": [{"path": "Boats/Tug", "property": "position:x"}], "steps": 30}
-harbour-4f2a: paused by an agent, process frame 46. 0 of 30 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
+harbour-4f2a: paused by an agent. 0 of 30 physics steps recorded. The game is paused, so the record waits. Use `session` step or `input`, then `read`.
 > session {"action": "step", "frames": 30}
-harbour-4f2a: paused by an agent, process frame 141. 30 physics frames ran.
+harbour-4f2a: paused by an agent. 30 physics frames ran.
 > watch {"action": "read", "from": 28, "to": 30}
-harbour-4f2a: paused by an agent, process frame 163. 30 physics steps recorded, physics frames 29 to 58. Lines of the steps 28 to 30. The record took 29 us a step.
+harbour-4f2a: paused by an agent. 30 physics steps recorded, physics frames 33 to 62. Lines of the steps 28 to 30. The record took 26 us a step.
 step, physics frame | Boats/Tug position:x
-28, 56 | 339
-29, 57 | 340
-30, 58 | 341
+28, 60 | 341
+29, 61 | 342
+30, 62 | 343
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```

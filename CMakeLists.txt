@@ -315,6 +315,7 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
     inspect=${GUBBINS_SKILL}/guides/inspect.md input=${GUBBINS_SKILL}/guides/input.md
+    drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
     picture=${GUBBINS_SKILL}/guides/picture.md
     privacy=${GUBBINS_SKILL}/guides/privacy.md watch=${GUBBINS_SKILL}/guides/watch.md reference=docs/pitwall.md)

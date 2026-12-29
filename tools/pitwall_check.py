@@ -628,7 +628,7 @@ def check_held(checks: Checks, client: Client, _: argparse.Namespace) -> None:
 
     for arguments, what in (((), "a game starts held"), (("--own-pause",), "and one that pauses itself"), (("--ends-pause",), "and one that ends a pause as it gets ready")):
         text, seen = start(*arguments)
-        checks.expect(": paused by an agent, " in text and "PAUSED" not in text and "Not paused" not in text, what, text)
+        checks.expect(": paused by an agent. " in text and "PAUSED" not in text and "Not paused" not in text, what, text)
         checks.expect(seen == [("tick", "0"), ("frames", "0")], "no node of it processed", seen)
         client.call("session", action="step", frames=5)
         checks.expect(ran()[:1] == [("tick", "5")], "and its steps run from there", ran())
@@ -827,7 +827,10 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent = functools.partial(expect_input, checks, client)
     sent("a text needs a field", {}, {"text": "Ada"}, said=("text of 3 characters: NOT SENT, no control has the focus.",))
     walk = {"press": "move_forward", "steps": 30}
-    text = sent("an action is down for its steps", {"walked": 30, "walks": 1}, walk, said=("1 of 1 input sent, in ", "press move_forward: sent, down for 30 steps."))
+    text = sent("an action is down for its steps", {"walked": 30, "walks": 1}, walk, said=("1 of 1 input sent, in ", "press move_forward: sent, down for 30 steps, as an action. Code that reads the key itself gets it only from `key` W."))
+    checks.expect("process frame" not in text, "a paused game tells no frame that goes on by itself", text)
+    good, held = client.call("inspect", view="node", path="/root/InputGame", properties=["waiting"])
+    checks.expect(good and "<a function that waits for a signal, see `session` status with `waits`>" in held, "a function that waits is told in plain words", held)
     # A slow machine may need some more, until a frame has seen the release.
     ran = [int(number) for number in re.search(r"in (\d+) physics steps, physics frames (\d+) to (\d+)\.", text).groups()]
     checks.expect(32 <= ran[0] <= 40 and ran[2] - ran[1] == ran[0] - 1, "the call names its physics frames", text)

@@ -52,6 +52,8 @@ var world_clicks := 0
 var looked := Vector2.ZERO
 var shift_clicks := 0
 var is_anything_down := false
+## What a caller holds that did not wait for the end.
+var waiting: Variant
 
 
 func _enter_tree() -> void:
@@ -102,6 +104,11 @@ func _ready() -> void:
 			print("chatter ", line))
 	(%Hang as Button).pressed.connect(_hang)
 	($Twins/Second/Deep as Button).pressed.connect(func() -> void: deep_clicks += 1)
+	waiting = call(&"_wait_for_dialog")
+
+
+func _wait_for_dialog() -> void:
+	await (%Dialog as Window).tree_exited
 
 
 func _process(_delta: float) -> void:
