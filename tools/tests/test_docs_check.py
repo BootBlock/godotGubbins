@@ -36,6 +36,7 @@ class PlantedFaults(unittest.TestCase):
     def test_links(self) -> None:
         self.assertIn("leads to no file", self.faults_with("README.md", "](docs/redline.md)", "](docs/redlin.md)"))
         self.assertIn("leads to no heading", self.faults_with("README.md", "](#quick-start)", "](#quick)"))
+        self.assertIn("redline/SKILL.md: no page links to it", self.faults_with("docs/redline.md", "skills/redline/SKILL.md", "skills/pitwall/SKILL.md"))
         self.assertIn("docs/theme.md: no page links to it", "\n".join(docs_check.link_faults(self.without("docs/theme.md"))))
 
     def test_names(self) -> None:
@@ -43,6 +44,7 @@ class PlantedFaults(unittest.TestCase):
         self.assertIn("there is no setting gubbins/capture/hitch_most", self.faults_with("docs/capture.md", "gubbins/capture/hitch_keep", "gubbins/capture/hitch_most"))
         self.assertIn("no page names the setting gubbins/capture/hitch_keep", self.faults_with("docs/capture.md", "gubbins/capture/hitch_keep", "gubbins/capture/hitches"))
         self.assertIn("there is no rule GPU-FILL-009", self.faults_with("docs/diagnose.md", "GPU-FILL-001", "GPU-FILL-009"))
+        self.assertIn("no program takes --run", self.faults_with("docs/benchmark.md", "--runs=", "--run="))
         self.assertIn("no program takes --run-count", self.faults_with("docs/benchmark.md", "--runs=", "--run-count="))
 
     def test_skills(self) -> None:
@@ -53,6 +55,7 @@ class PlantedFaults(unittest.TestCase):
     def test_tools(self) -> None:
         self.assertIn("session has no parameter head_less", self.faults_with("docs/pitwall.md", "| `headless` |", "| `head_less` |"))
         self.assertIn("session takes headless", self.faults_with("docs/pitwall.md", "`headless`", "`head_less`"))
+        self.assertIn("logs takes wait_s", self.faults_with("docs/pitwall.md", "| `wait_s` | Wait up to", "| | Wait up to"))
         self.assertIn("no section on the tool watch", self.faults_with("docs/pitwall.md", "## `watch`", "## `watches`"))
 
 

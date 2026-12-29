@@ -2,7 +2,9 @@
 
 A benchmark runs the same work several times, each time in a process of its own, and compares two versions of the project.
 
-1. Write a benchmark. In this one, `scene` is the slow scene and `figures` has what you expect to change:
+1. Write a benchmark. In this one, `scene` is the slow scene. The parts `frame`, `work`, `physics`, `process` and `draw`, your cost
+   scopes and the hitches are always measured. `figures` has what else you expect to change: `GubbinsFigures.get_ids()` gives every
+   name. Hitches need a `warm_up` of 120 or more.
 
    ```ini res://benchmarks/coins.tres
    [gd_resource type="GubbinsBenchmark" format=3]
@@ -36,7 +38,7 @@ A benchmark runs the same work several times, each time in a process of its own,
 
    | Condition | Figure | Measured | 95 % interval | Limit | Verdict |
    |---|---|---:|---:|---:|---|
-   | default | `process` median | 0.000 ms | 0.000 ms to 0.000 ms | 4.000 ms | pass |
+   | default | `process` median | 0.679 ms | 0.637 ms to 0.754 ms | 4.000 ms | pass |
 
    benchmark: the report is in <user folder>/gubbins/benchmark/coins.json
    ```
@@ -56,18 +58,18 @@ A benchmark runs the same work several times, each time in a process of its own,
 
    | Condition | Figure | Measured | 95 % interval | Limit | Verdict |
    |---|---|---:|---:|---:|---|
-   | default | `process` median | 0.599 ms | 0.583 ms to 0.619 ms | 4.000 ms | pass |
+   | default | `process` median | 0.846 ms | 0.667 ms to 0.971 ms | 4.000 ms | pass |
 
    **default**
 
    | Figure | Before | After | Change | Verdict |
    |---|---:|---:|---:|---|
-   | `frame` mean | 0.705 ms | 0.651 ms | -0.047 ms (-6.7 %) | No significant change |
-   | `frame` median | 0.615 ms | 0.597 ms | -0.021 ms (-3.3 %) | No significant change |
-   | `frame` p95 | 1.291 ms | 1.070 ms | -0.201 ms (-15.5 %) | No significant change |
-   | `frame` p99 | 1.551 ms | 1.462 ms | -0.125 ms (-8.1 %) | No significant change |
-   | `frame` low_1 | 1.801 ms | 1.552 ms | -0.199 ms (-11.0 %) | No significant change |
-   | `frame` low_01 | 2.116 ms | 1.692 ms | -0.148 ms (-7.0 %) | No significant change |
+   | `frame` mean | 0.903 ms | 1.007 ms | +0.110 ms (+12.2 %) | No significant change |
+   | `frame` median | 0.675 ms | 0.873 ms | +0.163 ms (+24.1 %) | No significant change |
+   | `frame` p95 | 1.721 ms | 1.736 ms | +0.010 ms (+0.6 %) | No significant change |
+   | `frame` p99 | 2.188 ms | 2.114 ms | -0.070 ms (-3.2 %) | No significant change |
+   | `frame` low_1 | 2.236 ms | 2.362 ms | +0.101 ms (+4.5 %) | No significant change |
+   | `frame` low_01 | 2.364 ms | 2.632 ms | +0.220 ms (+9.3 %) | No significant change |
 
    Other figures with no significant change: 6
 

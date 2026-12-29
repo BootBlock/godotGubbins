@@ -15,7 +15,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	change_scene_to_file(OS.get_cmdline_user_args()[0])
-	var run := GubbinsGpuPasses.record(300, 60)
+	var run: GubbinsGpuPassRun = GubbinsGpuPasses.record(300, 60)
 	var result: GubbinsGpuPassResult = await run.finished
 	if result.is_available():
 		for one: Dictionary in result.get_passes():

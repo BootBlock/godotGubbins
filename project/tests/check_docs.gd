@@ -1,5 +1,5 @@
 ## The names in the documents: each class, and each member that a page writes after a class or after a variable of that
-## class, exists. The regressions it catches: a guide with a name that the library no longer has, and a class that no page
+## class (one that an example gives a type, or makes with `new`), exists. The regressions it catches: a guide with a name that the library no longer has, and a class that no page
 ## names. tools/docs_check.py checks what needs no engine.
 extends RefCounted
 
@@ -44,14 +44,15 @@ func _add_pages(folder: String, pages: PackedStringArray) -> void:
 func _check_page(checks: Checks, page: String, text: String, named: Dictionary) -> void:
 	for found in RegEx.create_from_string("\\b(Gubbins[A-Z]\\w*)(?:\\.(\\w+))?").search_all(text):
 		var type := found.get_string(1)
-		if not ClassDB.class_exists(type) and Array(_styles).any(func(style: String) -> bool: return style.begins_with(type)):
+		# A style that is no class, or a pattern for several, such as GubbinsButton*.
+		if not ClassDB.class_exists(type) and (_styles.has(type) or text.substr(found.get_end(1), 1) == "*"):
 			continue
 		named[type] = true
 		if not _has_class(checks, page, type):
 			continue
 		if not found.get_string(2).is_empty():
 			_check_member(checks, page, type, found.get_string(2))
-	var declared := RegEx.create_from_string("var (\\w+)(?: := (Gubbins\\w+)\\.(?:new|get_shared|get_installed)\\(\\)\\s*\\n|: (Gubbins\\w+) =)")
+	var declared := RegEx.create_from_string("\\b(\\w+)(?: := (Gubbins\\w+)\\.(?:new|get_shared|get_installed)\\(\\)\\s*\\n|: (Gubbins\\w+)\\b)")
 	# A name counts to the end of its example.
 	for block in RegEx.create_from_string("(?s)```gdscript.*?```").search_all(text):
 		var code := block.get_string()

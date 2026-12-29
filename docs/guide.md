@@ -126,8 +126,8 @@ guidance, how to verify the fix and re-measure with the suite, the constraints (
 measure before and after) and the definition of done.
 
 ```gdscript
-var evidence := GubbinsEvidence.gather(finding) # the environment and the scene, now
-var prompt := GubbinsPromptBuilder.new().build(evidence)
+var evidence: GubbinsEvidence = GubbinsEvidence.gather(finding) # the environment and the scene, now
+var prompt: GubbinsPrompt = GubbinsPromptBuilder.new().build(evidence)
 print(prompt.get_character_count(), " characters, about ", prompt.get_token_estimate(), " tokens")
 print(prompt.get_redactions()) # each kind's count
 

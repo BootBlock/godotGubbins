@@ -112,7 +112,7 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 	recorder.finished.connect(func(measured: Dictionary) -> void: runs.append(measured))
 	GubbinsFigures.register_source(&"bench", CountedSource.new())
 	var benchmark := _benchmark()
-	benchmark.figures = PackedStringArray(["nodes", "no_such_figure", "bench/polls"])
+	benchmark.figures = PackedStringArray(["nodes", "no_such_figure", "bench/polls", "work"])
 	checks.expect(recorder.record(benchmark, "a"), "a run starts")
 	for span in TOO_MANY_SPANS:
 		GubbinsScope.begin(&"benchmark.check")
@@ -124,7 +124,7 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 		if frame % 2 == 0:
 			GubbinsScope.begin(&"benchmark.check")
 			GubbinsScope.end()
-		recorder.add_sample("score", 7.0, "count")
+		recorder.add_sample("score", 7.0, "count", false)
 		await tree.process_frame
 	GubbinsFigures.unregister_source(&"bench")
 	checks.expect_eq(runs.size(), 1, "it finishes once")
@@ -145,6 +145,8 @@ func _check_run(checks: Checks, tree: SceneTree) -> Dictionary:
 	checks.expect_eq(figures["hitches"]["reason"], "warm_up_too_short", "hitches are not judged after a short warm-up")
 	checks.expect(figures.has("host.score") and figures["host.score"]["statistics"]["median"] == 7.0,
 			"the host's values are taken")
+	checks.expect(not figures["host.score"]["higher_is_worse"] and not figures["fps"]["higher_is_worse"] and figures["frame"]["higher_is_worse"],
+			"each figure says whether higher is worse")
 	if GubbinsModules.is_enabled("capture"):
 		checks.expect_eq(figures["scope.benchmark.check"]["reason"], null, "spans lost in the warm-up spoil nothing")
 		var calls: Array = figures["scope.benchmark.check.calls"]["samples"]
@@ -215,6 +217,8 @@ func _check_limits(checks: Checks, measured: Dictionary) -> void:
 	var few := _report(measured, [_limit("scope.x", 3.0, [])], 0.0, 0.5, 5)
 	checks.expect_eq([few.get_exit_code(), few.get_limits()[0]["reason"]], [2, "too_few_runs"], "five runs are too few")
 	checks.expect_eq(GubbinsBenchmarkReport.make(_benchmark()).get_exit_code(), 2, "a report with no runs is no pass")
+	checks.expect(passing.to_markdown().contains("- `no_such_figure`: No figure has this name."),
+			"the text of a report says what was not measured")
 	checks.expect(passing.to_markdown().contains("| a | `scope.x` median | 2.0"), "the limits make a table (%s)" %
 			passing.to_markdown())
 
@@ -299,6 +303,11 @@ func _check_baseline(checks: Checks, measured: Dictionary) -> void:
 		checks.expect(not baseline.to_json().contains("samples"), "a baseline has no samples")
 		checks.expect_eq(baseline.commit, "0123456789ab", "it names the commit, which the redactor leaves in")
 		_check_against(checks, measured, baseline)
+		var path := GubbinsBenchmarkReport.get_baseline_path("before")
+		var older: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		older["version"] -= 1
+		FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(older))
+		checks.expect(GubbinsBenchmarkReport.load_baseline("before") == null, "a baseline that measured in another way is refused")
 	DirAccess.remove_absolute(GubbinsBenchmarkReport.get_baseline_path("before"))
 	DirAccess.remove_absolute("user://gubbins/checks/report.json")
 	ProjectSettings.set_setting(BASELINES_SETTING, folder)

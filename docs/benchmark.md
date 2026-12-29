@@ -62,7 +62,7 @@ the `conditions` it holds for (all of them when empty).
 | `gpu_pass.<path>` | The GPU time of a pass that your game marks (see [gpu_passes.md](gpu_passes.md)). |
 | `gpu_renderer_pass.<path>`, `gpu_frame` | The renderer's own passes and the GPU's frame. They need `renderer_passes`. |
 | `hitches` | The hitches in the run. It needs a warm-up of 120 frames or more. |
-| `draw_calls`, `nodes`, `video_memory`... | The benchmark's `figures`. |
+| `draw_calls`, `nodes`, `video_memory`... | The benchmark's `figures`. `GubbinsFigures.get_ids()` gives every name. |
 | `host.<name>` | Your own samples. |
 
 A scope or a pass that did not run in a frame has 0 for that frame. One that did not run at all in a run,
@@ -143,6 +143,8 @@ cards, drivers or processors apart without naming them. The suite redacts the te
 you give to `--commit`. The names that you chose for conditions, figures and settings stay as you wrote
 them, because two reports are compared by them.
 
+A baseline of an earlier version of godotGubbins that measured in another way is refused. Save it again.
+
 A prompt that the suite makes for a coding agent names the baselines of the finding's scene, or says
 how to save one (see [guide.md](guide.md)).
 
@@ -180,7 +182,7 @@ var benchmark: GubbinsBenchmark = load("res://benchmarks/harbour.tres")
 var run := GubbinsBenchmarkRun.new()
 run.record(benchmark, "high")
 var measured: Dictionary = await run.finished
-var report := GubbinsBenchmarkReport.make(benchmark)
+var report: GubbinsBenchmarkReport = GubbinsBenchmarkReport.make(benchmark)
 report.add_run(measured, 1)
 report.save("user://harbour.json")
 ```
@@ -208,7 +210,7 @@ the limits of those conditions. `GubbinsBenchmarkComparison` has
 | `limits` | The limits judged: `verdict`, `reason`, `reason_text`, `estimate`, `low` and `high`. |
 | `verdict`, `exit_code` | `pass`, `fail` or `no_result`, and the exit code of the limits. |
 
-Each figure of a run has its `unit`, its `reason` (null when it is known), its `statistics` (`mean`,
+Each figure of a run has its `unit`, `higher_is_worse`, its `reason` (null when it is known), its `statistics` (`mean`,
 `median`, `p95`, `p99`, `worst`, `low_1`, `low_01`) and its `samples`, to a ten-thousandth.
 
 ## The proofs

@@ -109,8 +109,7 @@ void HotPathGauge::read() {
 	}
 	const double process_ms = process_time_.has_value() ? read_figure(*process_time_, context) : NOT_MEASURED;
 	const double physics_ms = physics_time_.has_value() ? read_figure(*physics_time_, context) : NOT_MEASURED;
-	// A step whose time the frames did not show has no share: with nothing drawn (a headless run), no mark of the
-	// engine ends the process step, so its time reads 0.
+	// A step that did not run, or whose time is not known, has no share.
 	for (MeasuredPath &path : measured_) {
 		// Nor has a path that both steps may run: nothing says which of them its time is in.
 		const bool both = path.candidate.in_process_step && path.candidate.in_physics_step;

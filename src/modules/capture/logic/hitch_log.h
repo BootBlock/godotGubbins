@@ -106,7 +106,7 @@ std::vector<CounterChange> counter_changes(const Hitch &hitch, std::span<const s
 /// of the same room; past it, its later spans are dropped). A frame judged a hitch (`HitchDetector`) opens a hitch in
 /// the oldest of `keep` slots: the pre-roll (the newest frames before it whose spans fit half of `max_spans`) and the
 /// frame are copied into the slot's record, and every frame after goes into it too. Consecutive hitch frames are one
-/// hitch, its run, up to `MAX_RUN_FRAMES`; the first frame that is not a hitch starts its post-roll, and the hitch is
+/// hitch, its run; the first frame that is not a hitch starts its post-roll, and the hitch is
 /// recorded once `post_roll` frames have passed, when its record is full, or when a hitch frame in its post-roll opens
 /// the next hitch. Every slot's storage is made as the log is and reused, unless a hitch handed out still holds its
 /// record: it is then left to its holder and the slot takes a spare, made off the frame by `prepare_spares` when the
@@ -114,7 +114,8 @@ std::vector<CounterChange> counter_changes(const Hitch &hitch, std::span<const s
 /// where more than `OPENS_BETWEEN_PREPARATIONS` hitches open before the next preparation).
 class HitchLog {
 public:
-	/// The longest run a hitch's record has room for; a longer one fills it, and the hitch is recorded there.
+	/// The room of a hitch's record for its run; a longer run takes the room that the pre-roll and the post-roll leave,
+	/// and the hitch is recorded when the record is full.
 	static constexpr std::size_t MAX_RUN_FRAMES = 60;
 	/// The hitches whose time `recorded_since` counts back over.
 	static constexpr std::size_t RECENT_HITCHES = 256;

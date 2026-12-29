@@ -243,7 +243,7 @@ The figures a rule may read:
 
 | Figures | What they are |
 |---|---|
-| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). The share is not known for a hot path that both steps can run, nor where nothing is drawn, as in a headless run: the engine then marks no end of the step. |
+| `hot.ms`, `hot.calls`, `hot.unseen`, `hot.unchanged`, `hot.elements`, `hot.scaling`, `hot.share_of_process` | The hot path's scope: its own time and its calls a frame, the percent of calls for unseen objects and with unchanged results, the elements a call, how its own time grows with the elements, and its share of the process step (of the physics step, for a hot path that only that step runs). The share is not known for a hot path that both steps can run. |
 | `static.*` | What the reading of the script counted, such as `static.untyped_in_loop`, `static.engine_calls_in_loop` (known engine calls), `static.unread_calls`, `static.loops` or `static.recursive_functions` (functions that may call themselves). |
 | `proof.worker`, `proof.compute`, `proof.vertex`, `proof.fragment` | 1 where [the proof](#the-proof) holds. Else it is not known. It is never 0. |
 | `calibration.ratio` | The smallest measured ratio for the rule's shape, target and platform. |

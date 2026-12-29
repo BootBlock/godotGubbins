@@ -13,7 +13,7 @@ and says that the module is off.
 ## Measure a run
 
 ```gdscript
-var run := GubbinsGpuPasses.record(600, 120)
+var run: GubbinsGpuPassRun = GubbinsGpuPasses.record(600, 120)
 run.conditions = {"scene": "harbour", "level": "high"}
 var result: GubbinsGpuPassResult = await run.finished
 FileAccess.open("user://gpu_passes.json", FileAccess.WRITE).store_string(result.to_json())

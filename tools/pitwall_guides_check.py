@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 import pitwall_check
+from guide_answers import fits
 
 ROOT = pitwall_check.ROOT
 SKILL = ROOT / "addons" / "gubbins" / "skills" / "pitwall"
@@ -57,14 +58,6 @@ def text_of(topic: str) -> str:
     return re.sub(r"\A---\n.*?^---\n\n*", "", text, count=1, flags=re.MULTILINE | re.DOTALL)
 
 
-def fits(shown: str, given: str) -> bool:
-    """Whether the answer `given` is the one that a guide shows."""
-    for pattern, same in VARIES:
-        shown, given = pattern.sub(same, shown), pattern.sub(same, given)
-    parts = [re.escape(part) for part in re.split(r"^\[\.\.\.\]$", shown, flags=re.MULTILINE)]
-    return re.fullmatch(".*?".join(parts), given, re.DOTALL) is not None
-
-
 def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic: str, body: str, write: bool, games: dict[str, str], running: list[str]) -> str:
     """Runs the calls of one block, and gives the block with the answers that it should have. `games` has the real name of
     each game, which stays known after its end, and `running` those that still run. A later block may go on with them."""
@@ -94,7 +87,7 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
         running[:] = [one for one in running if not given.startswith((f"{one}: ended", f"{one}: did not quit"))]
         cursor = (CURSOR.search(given) or [None, ""])[1]
         shown = "\n".join(shown_lines)
-        good = fits(shown, given)
+        good = fits(shown, given, VARIES)
         if write:
             checks.expect(good or not result.get("isError", True), f"{topic}: {line} has no new error", given)
         else:

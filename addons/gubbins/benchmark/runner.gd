@@ -50,6 +50,8 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 	var baseline: GubbinsBenchmarkReport = null
 	if arguments.has("baseline"):
 		baseline = GubbinsBenchmarkReport.load_baseline(arguments["baseline"])
+		if baseline == null and arguments["baseline"] in GubbinsBenchmarkReport.get_baselines():
+			return _fail("the baseline %s cannot be used, for the reason above" % arguments["baseline"])
 		if baseline == null:
 			return _fail("there is no baseline %s. The baselines: %s" % [arguments["baseline"],
 					", ".join(GubbinsBenchmarkReport.get_baselines())])

@@ -21,8 +21,9 @@ namespace gubbins::benchmark_form {
 inline constexpr const char *RUN_FORMAT = "gubbins_benchmark_run";
 inline constexpr const char *REPORT_FORMAT = "gubbins_benchmark";
 inline constexpr const char *COMPARISON_FORMAT = "gubbins_benchmark_comparison";
-/// The version of the three forms, moved whenever a field changes its meaning or goes.
-inline constexpr int VERSION = 1;
+/// The version of the three forms, moved whenever a field changes its meaning or goes. In version 1 the time of the scripts
+/// was 0 in a run without a window, and a figure did not say whether higher is worse.
+inline constexpr int VERSION = 2;
 
 /// What the script that runs a benchmark exits with.
 enum ExitCode {

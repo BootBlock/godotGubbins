@@ -1,5 +1,6 @@
 #include "modules/benchmark/gubbins_benchmark_run.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -59,7 +60,7 @@ const char *unit_name(logic::ValueUnit unit) {
 /// Whether the run reads the figure `id` itself, frame by frame, so that a benchmark that lists it does not add the
 /// catalogue's rolling mean under the same id.
 bool reads_itself(std::string_view id) {
-	return id == "hitches" || in_family(id, "scope") || in_family(id, "gpu_pass") || in_family(id, "gpu_renderer_pass");
+	return id == "hitches" || std::find(PART_IDS.begin(), PART_IDS.end(), id) != PART_IDS.end() || in_family(id, "scope") || in_family(id, "gpu_pass") || in_family(id, "gpu_renderer_pass");
 }
 
 /// `value` to a ten-thousandth, which is finer than any clock here: a float's own digits would double a report's size.

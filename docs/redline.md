@@ -5,6 +5,9 @@ compact overlay of the figures you pin. Both are written in C++ and do no work a
 What they cost while shown is [not yet measured](#its-cost). Stability: **experimental** (its API may
 change before 1.0).
 
+A coding agent can use [the skill `redline`](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/redline/SKILL.md) to find a
+performance problem and to prove a gain. [The README](https://github.com/BootBlock/godotGubbins#working-with-a-coding-agent) says how to install it.
+
 ## Start
 
 Add a panel, or an overlay, to a `CanvasLayer` so it draws over your game:

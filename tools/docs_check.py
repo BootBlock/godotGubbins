@@ -112,13 +112,19 @@ def link_faults(repository: Repository) -> list[str]:
                 faults.append(f"{page}: the link {link} leads to no heading")
             if target != page:
                 linked.add(target)
-    return faults + [f"{page}: no page links to it" for page in repository.pages if page not in linked and page.startswith("docs/")]
+    return faults + [f"{page}: no page links to it" for page in repository.pages if page not in linked and page.startswith(("docs/", SKILLS)) and "/guides/" not in page]
 
 
 def name_faults(repository: Repository) -> list[str]:
     settings = set(re.findall(r'"(gubbins/[a-z_/]*[a-z_])"', repository.source))
     settings |= {f"gubbins/modules/{module}/enabled" for module in modules(repository)}
     rules = set(re.findall(r'^id = "([A-Z]+-[A-Z]+-\d{3})"', "\n".join(repository.read(file) for file in repository.files if file.startswith("addons/gubbins/rules/")), re.MULTILINE))
+    # The benchmark's script lists its options without the two dashes.
+    listed = re.search(r"KNOWN_ARGUMENTS.*?\]", repository.read("addons/gubbins/benchmark/runner.gd"), re.DOTALL)
+    options = set(OPTION.findall(repository.source)) | {f"--{name}" for name in re.findall(r'"([a-z-]+)"', listed[0] if listed else "")}
+    options |= {f"--{name}" for name in re.findall(r'\bhas\("([a-z-]+)"\)', repository.source)}
+    # The scripts in the guides take some of their own.
+    options |= {name for text in repository.pages.values() for name in re.findall(r'\bhas\("(--[a-z-]+)"\)', text)}
     faults = []
     for page, text in repository.pages.items():
         for path in sorted(set(PATH.findall(text))):
@@ -128,8 +134,7 @@ def name_faults(repository: Repository) -> list[str]:
         faults += [f"{page}: there is no setting {name}" for name in sorted(set(SETTING.findall(text)) - settings)]
         # A page may show a rule of a game. Its name is in an example, and nowhere else.
         faults += [f"{page}: there is no rule {rule}" for rule in sorted(set(RULE.findall(FENCE.sub("", text))) - rules) if "EXAMPLE" not in rule]
-        faults += [f"{page}: no program takes {option}" for option in sorted(set(OPTION.findall(text)) - OPTIONS_OF_OTHERS)
-                   if option not in repository.source and f'has("{option[2:]}")' not in repository.source and f'"{option[2:]}"' not in repository.source]
+        faults += [f"{page}: no program takes {option}" for option in sorted(set(OPTION.findall(text)) - OPTIONS_OF_OTHERS - options)]
     named = "\n".join(repository.pages.values())
     faults += [f"no page names the setting {name}" for name in sorted(settings) if name not in named and name.count("/") > 1 and "/modules/" not in name]
     faults += [f"docs/diagnose.md does not name the rule {rule}" for rule in sorted(rules) if rule not in repository.pages["docs/diagnose.md"]]
@@ -171,6 +176,10 @@ def tool_faults(repository: Repository) -> list[str]:
     tools = re.split(r'\{"name":"', definitions)[1:]
     if len(tools) < 6:
         return ["src/pitwall/tool_definitions.h: its tools were not found"]
+    # A parameter that several tools take is in the section on the sizes.
+    shared = re.search(r"^## Sizes$(.*?)(?=^## |\Z)", reference, re.MULTILINE | re.DOTALL)
+    if shared is None:
+        return [f"{REFERENCE}: there is no section on the sizes"]
     given: dict[str, set[str]] = {}
     not_parameters = {"inputSchema", "items"}
     for tool in tools:
@@ -182,9 +191,9 @@ def tool_faults(repository: Repository) -> list[str]:
             faults.append(f"{REFERENCE}: there is no section on the tool {name}")
             continue
         rows = {one for row in re.findall(r"^\| ((?:`\w+`(?:, )?)+) \|", section[1].split("| State |")[0], re.MULTILINE) for one in CODE.findall(row)}
-        in_text = set(CODE.findall(reference))
+        in_text = set(CODE.findall(section[1] + shared[1]))
         faults += [f"{REFERENCE}: {name} has no parameter {one}" for one in sorted(rows - parameters)]
-        faults += [f"{REFERENCE}: {name} takes {one}, which the page does not name" for one in sorted(parameters - rows - in_text)]
+        faults += [f"{REFERENCE}: {name} takes {one}, which its section does not name" for one in sorted(parameters - rows - in_text)]
     return faults
 
 

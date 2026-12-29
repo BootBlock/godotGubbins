@@ -126,14 +126,15 @@ godot::Ref<GubbinsBenchmarkReport> GubbinsBenchmarkReport::load(const godot::Str
 	ERR_FAIL_COND_V_MSG(parsed.get_type() != godot::Variant::DICTIONARY, {},
 			"GubbinsBenchmarkReport: " + path + " is not JSON of a report.");
 	const godot::Dictionary data = parsed;
-	const bool ours = data.get("format", godot::Variant()) == godot::Variant(benchmark_form::REPORT_FORMAT) &&
-			number_or_nan(data.get("version", godot::Variant())) == benchmark_form::VERSION &&
+	const bool is_report = data.get("format", godot::Variant()) == godot::Variant(benchmark_form::REPORT_FORMAT);
+	ERR_FAIL_COND_V_MSG(is_report && number_or_nan(data.get("version", godot::Variant())) != benchmark_form::VERSION, {},
+			"GubbinsBenchmarkReport: " + path + " was made by another version of godotGubbins, which measured in another way. Make it again.");
+	const bool ours = is_report &&
 			data.get("runs", godot::Variant()).get_type() == godot::Variant::ARRAY &&
 			data.get("asked", godot::Variant()).get_type() == godot::Variant::ARRAY &&
 			data.get("where", godot::Variant()).get_type() == godot::Variant::DICTIONARY &&
 			data.get("benchmark", godot::Variant()).get_type() == godot::Variant::DICTIONARY;
-	ERR_FAIL_COND_V_MSG(
-			!ours, {}, "GubbinsBenchmarkReport: " + path + " is not a report, or is of a version this suite does not read.");
+	ERR_FAIL_COND_V_MSG(!ours, {}, "GubbinsBenchmarkReport: " + path + " is not a report.");
 	godot::Ref<GubbinsBenchmarkReport> report;
 	report.instantiate();
 	report->data_ = data;
@@ -430,7 +431,7 @@ godot::String GubbinsBenchmarkReport::to_markdown() const {
 			}
 			text += " |\n";
 		}
-		return text;
+		return text + unmeasured_note();
 	}
 	text += "| " + host->translate("Condition") + " | " + host->translate("Figure") + " | " +
 			host->translate("Measured") + " | " + host->translate("95 % interval") + " | " + host->translate("Limit") +
@@ -450,7 +451,32 @@ godot::String GubbinsBenchmarkReport::to_markdown() const {
 				" | " + benchmark_form::cell(limit, "maximum", unit) + " | " +
 				host->translate(godot::String(limit["verdict"])) + benchmark_form::table_text(why) + " |\n";
 	}
-	return text;
+	return text + unmeasured_note();
+}
+
+godot::String GubbinsBenchmarkReport::unmeasured_note() const {
+	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+	const godot::Array runs = data_.get("runs", godot::Array());
+	godot::Dictionary reasons;
+	for (int64_t index = 0; index < runs.size(); ++index) {
+		const godot::Dictionary figures = static_cast<godot::Dictionary>(runs[index])["figures"];
+		const godot::Array ids = figures.keys();
+		for (int64_t entry = 0; entry < ids.size(); ++entry) {
+			const godot::Variant reason = static_cast<godot::Dictionary>(figures[ids[entry]]).get("reason", godot::Variant());
+			if (reason.get_type() != godot::Variant::NIL && !reasons.has(ids[entry])) {
+				reasons[ids[entry]] = benchmark_form::reason_text(*host.ptr(), reason);
+			}
+		}
+	}
+	if (reasons.is_empty()) {
+		return {};
+	}
+	godot::String note = "\n" + host->translate("Not measured") + ":\n\n";
+	const godot::Array ids = reasons.keys();
+	for (int64_t index = 0; index < ids.size(); ++index) {
+		note += "- `" + benchmark_form::table_text(ids[index]) + "`: " + godot::String(reasons[ids[index]]) + "\n";
+	}
+	return note;
 }
 
 godot::Error GubbinsBenchmarkReport::save(const godot::String &path) const {

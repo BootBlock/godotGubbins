@@ -46,17 +46,6 @@ var _settings := {
 }
 
 
-## Marks a frame's draw as the engine does, once every other node has processed: a headless run draws nothing, so
-## nothing else tells the sampler where the process step ends.
-class Draw extends Node:
-	func _init() -> void:
-		process_priority = 1000
-
-	func _process(_delta: float) -> void:
-		RenderingServer.frame_pre_draw.emit()
-		RenderingServer.frame_post_draw.emit()
-
-
 ## A scope that is all another scope's time, and one that takes longer on a worker. The first frame that the advisor
 ## measures in is a stall, outside every scope.
 class Nest extends Node:
@@ -378,10 +367,6 @@ func _check_work(checks: Checks, tree: SceneTree) -> void:
 	Engine.max_fps = FRAME_RATE
 	var scene: Node = load(HOT_SCENE).instantiate()
 	tree.root.add_child(scene)
-	var draw: Node = null
-	if DisplayServer.get_name() == "headless":
-		draw = Draw.new()
-		tree.root.add_child(draw)
 	# A script in use whose file is another text: a line was added above everything since it was loaded.
 	var script: GDScript = load(HOT_SCRIPT)
 	var file_source := FileAccess.get_file_as_string(HOT_SCRIPT)
@@ -439,8 +424,6 @@ func _check_work(checks: Checks, tree: SceneTree) -> void:
 
 	tree.root.remove_child(scene)
 	scene.free()
-	if draw != null:
-		draw.free()
 	Engine.max_fps = max_fps_before
 	await Checks.frames(tree, 2)
 	checks.expect_eq(Checks.frame_connections(tree), connections, "it leaves no frame signal connected")

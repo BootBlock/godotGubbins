@@ -98,6 +98,8 @@ private:
 	benchmark::LimitJudgement judgement_of(const godot::Dictionary &limit) const;
 	/// `figure` of the first run that has it, or an empty dictionary.
 	godot::Dictionary first_entry(const godot::String &figure) const;
+	/// The figures that the runs say they could not measure, each with the reason. Empty where there is none.
+	godot::String unmeasured_note() const;
 	/// The redactor of this game, made at its first use.
 	GubbinsRedactor &redactor();
 	/// The runs of `condition`, in the order of their rounds.

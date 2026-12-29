@@ -278,8 +278,10 @@ afresh. A run of consecutive hitch frames is one hitch; its peak is the run's lo
 **Context.** Every frame recorded goes into a pre-roll sized once: the newest
 `gubbins/capture/hitch_pre_roll` frames (120), each with what a capture keeps (its parts, the 13
 counters and its scope spans). A hitch keeps, as one capture record, the pre-roll's frames before it,
-its run (up to 60 frames) and the `gubbins/capture/hitch_post_roll` frames after it (30), and is
-recorded (`hitch_recorded(hitch)`, after the frame that ends it) once its post-roll has passed. A
+its run and the `gubbins/capture/hitch_post_roll` frames after it (30), and is
+recorded (`hitch_recorded(hitch)`, after the frame that ends it) once its post-roll has passed. The
+record has room for a run of 60 frames. A longer run takes the room that the other two parts leave, and
+the hitch is recorded when the record is full. A
 hitch frame in a post-roll ends it there and opens the next hitch. Of
 `gubbins/capture/hitch_max_spans` spans a hitch keeps (8,192), at most half go to its pre-roll (the
 newest frames whose spans fit; older ones are left out), and the rest to its run and post-roll; a

@@ -149,6 +149,10 @@ have tracks of their own.
 An agent that can use tools can look into the running game itself with
 [Pitwall](docs/pitwall.md). For any other agent, copy a prompt.
 
+If your agent has skills, copy the folders of [`addons/gubbins/skills`](addons/gubbins/skills) into its skills folder. For
+Claude Code, that is `.claude/skills` in the project. The skill `redline` finds a performance problem, and proves that a change
+made the game faster. The skill `pitwall` is for errors, wrong behaviour and input.
+
 Every finding has **Copy prompt for an agent**. The prompt is plain Markdown, written for no one
 agent in particular, so it works in any coding agent or chat. It states the task, what was measured
 and how, where the game ran (as hardware classes, never a processor's or graphics card's model or a
@@ -176,8 +180,8 @@ after) and the definition of done.
 From code, build the prompt of a `GubbinsFinding` (here `finding`):
 
 ```gdscript
-var evidence := GubbinsEvidence.gather(finding)
-var prompt := GubbinsPromptBuilder.new().build(evidence)
+var evidence: GubbinsEvidence = GubbinsEvidence.gather(finding)
+var prompt: GubbinsPrompt = GubbinsPromptBuilder.new().build(evidence)
 print(prompt.get_character_count(), " characters, about ", prompt.get_token_estimate(), " tokens")
 ```
 
