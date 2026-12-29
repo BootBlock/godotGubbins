@@ -7,13 +7,11 @@ and so may whether a game ended before or during a call, how many messages and p
 left its range or had which value. A line [...] in
 an answer stands for any lines. A cursor "<next>" is the one of the answer before.
 
-The regressions it catches: a guide with a call that the tools refuse, or with an answer that they no longer give; an
-example that nobody recorded; a guide in the program that is not the one in the folder; a link that leads nowhere; and a
-text that grew past its limit.
+The regressions it catches: a guide with a call that the tools refuse, or with an answer that they no longer give; and a
+guide in the program that is not the one in the folder. docs_check.py checks the links and the sizes.
 
-Usage: pitwall_guides_check.py --texts
-       pitwall_guides_check.py --godot <editor binary> --pitwall <program> [--write] [--mark drawn|windows ...]
---texts checks only links, sizes and that each example is recorded. --write puts the answers into the guides. A block
+Usage: pitwall_guides_check.py --godot <editor binary> --pitwall <program> [--write] [--mark drawn|windows ...]
+--write puts the answers into the guides. A block
 "```console windows" runs only on Windows, and "```console drawn" only with --mark drawn, because it needs a graphics card.
 """
 
@@ -31,12 +29,6 @@ ROOT = pitwall_check.ROOT
 SKILL = ROOT / "addons" / "gubbins" / "skills" / "pitwall"
 REFERENCE = ROOT / "docs" / "pitwall.md"
 GUIDES = {"start": SKILL / "SKILL.md", **{path.stem: path for path in sorted((SKILL / "guides").glob("*.md"))}, "reference": REFERENCE}
-# Each guide fits one answer, and the skill is read in every conversation that uses it.
-MOST_SKILL_LINES = 120
-MOST_CHARACTERS = {"reference": 16_000}
-MOST_GUIDE_CHARACTERS = 8_000
-WEB = "https://github.com/BootBlock/godotGubbins/blob/main/"
-UNRECORDED = "<record>"
 BLOCK = re.compile(r"^```console([^\n]*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 CALL = re.compile(r"^> (\w+) (\{.*\})$")
 GAME = re.compile(r"\b(harbour)-[0-9a-f]{4}\b")
@@ -63,21 +55,6 @@ def text_of(topic: str) -> str:
     """The guide as the tool gives it: without the header of the skill."""
     text = GUIDES[topic].read_text(encoding="utf-8")
     return re.sub(r"\A---\n.*?^---\n\n*", "", text, count=1, flags=re.MULTILINE | re.DOTALL)
-
-
-def check_texts(checks: pitwall_check.Checks) -> None:
-    for topic, path in GUIDES.items():
-        text = path.read_text(encoding="utf-8")
-        most = MOST_CHARACTERS.get(topic, MOST_GUIDE_CHARACTERS)
-        checks.expect(len(text) <= most, f"{topic} has at most {most} characters", len(text))
-        checks.expect(UNRECORDED not in text, f"each example of {topic} is recorded", text.count(UNRECORDED))
-        for link in re.findall(r"\]\(([^)#]+)[^)]*\)", text):
-            target = ROOT / link.removeprefix(WEB) if link.startswith(WEB) else path.parent / link
-            checks.expect("://" in link and not link.startswith(WEB) or target.is_file(), f"a link of {topic} leads to a file", link)
-    lines = GUIDES["start"].read_text(encoding="utf-8").count("\n")
-    checks.expect(lines <= MOST_SKILL_LINES, f"the skill has at most {MOST_SKILL_LINES} lines", lines)
-    linked = set(re.findall(r"\]\(guides/(\w+)\.md\)", GUIDES["start"].read_text(encoding="utf-8")))
-    checks.expect(linked == set(GUIDES) - {"start", "reference"}, "the skill links to each guide", linked)
 
 
 def fits(shown: str, given: str) -> bool:
@@ -150,20 +127,15 @@ def check_examples(checks: pitwall_check.Checks, options: argparse.Namespace) ->
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--texts", action="store_true")
-    parser.add_argument("--godot")
-    parser.add_argument("--pitwall")
+    parser.add_argument("--godot", required=True)
+    parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--mark", action="append", default=[], choices=["drawn", "windows"])
     options = parser.parse_args(argv)
-    if not options.texts and not (options.godot and options.pitwall):
-        parser.error("give --texts, or --godot and --pitwall")
     options.project = options.project.resolve()
     checks = pitwall_check.Checks()
-    if not options.texts:
-        check_examples(checks, options)
-    check_texts(checks)
+    check_examples(checks, options)
     print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")
     return 1 if checks.failed else 0
 

@@ -29,6 +29,8 @@ jobs:
           python-version: "3.12"
       - name: Fetch the licence that the notices repeat
         run: git submodule update --init --depth 1 extern/yyjson
+      - name: Check the documents against the repository
+        run: python tools/docs_check.py
       - name: Tool tests
         run: python -m unittest discover -s tools/tests -v
       - name: Personal-data scan of the tree and every commit
@@ -202,6 +204,10 @@ jobs:
         timeout-minutes: 5
         run: |
           python tools/pitwall_guides_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
+      - name: Check the guides for performance work
+        shell: bash
+        timeout-minutes: 5
+        run: python tools/redline_guides_check.py --godot "$GODOT_BIN"
       - name: Check the pitwall program with a public client
         shell: bash
         timeout-minutes: 3

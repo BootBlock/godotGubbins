@@ -2,7 +2,8 @@
 ## Run: godot --headless --path project --script res://tests/run_tests.gd [-- --expect-stale] [-- --redline-off]
 ## [-- --diagnose-off] [-- --guide-off] [-- --capture-off] [-- --counters-off] [-- --trace-out=<path>]
 ## [-- --advisor-off] [-- --gpu-passes-off] [-- --benchmark-off] [-- --xr-off] [-- --xr-on]
-## [-- --remote-off] [-- --hitch-trace-out=<path>] [-- --update-golden]
+## [-- --remote-off] [-- --hitch-trace-out=<path>] [-- --update-golden] [-- --only=<group>,<group>]
+## With --only, only these groups run, each by its name, such as check_docs. Several runs then share the work.
 ## With --expect-stale, the library must report itself stale (CI runs it after corrupting the
 ## recorded hashes, to prove the check can fail). With --redline-off, Redline must be switched off (CI runs it with an
 ## override.cfg that turns its module off, to prove a switched-off module does nothing). With --diagnose-off, the same
@@ -23,6 +24,7 @@ const GROUPS := [
 	"res://tests/check_library.gd",
 	"res://tests/check_modules.gd",
 	"res://tests/check_scripts.gd",
+	"res://tests/check_docs.gd",
 	"res://tests/check_run_stats.gd",
 	"res://tests/check_probes.gd",
 	"res://tests/check_machine_memory.gd",
@@ -64,13 +66,15 @@ func _run() -> void:
 	if not GDExtensionManager.is_extension_loaded(EXTENSION_PATH):
 		checks.fail("%s is not loaded" % EXTENSION_PATH)
 	else:
-		for path: String in GROUPS:
+		for path in _groups(checks):
 			var group: Script = load(path)
 			if group == null or not group.can_instantiate():
 				checks.fail("%s did not load" % path)
 				continue
 			checks.group = path.get_file().get_basename()
+			var began := Time.get_ticks_msec()
 			await group.new().run(checks, self)
+			print("%s: %.1f s" % [checks.group, (Time.get_ticks_msec() - began) / 1000.0])
 	for left_out in checks.not_run:
 		print("NOT RUN: ", left_out)
 	for failure in checks.failures:
@@ -78,3 +82,20 @@ func _run() -> void:
 	print("%d check(s) failed." % checks.failures.size() if not checks.failures.is_empty() else
 			"All %d checks passed." % checks.passed)
 	quit(1 if not checks.failures.is_empty() else 0)
+
+
+## The paths of the groups to run: all, or those that --only names. A name that no group has is a failure.
+func _groups(checks: Checks) -> PackedStringArray:
+	var all := PackedStringArray(GROUPS)
+	for argument in OS.get_cmdline_user_args():
+		if not argument.begins_with("--only="):
+			continue
+		var chosen := PackedStringArray()
+		for group in argument.trim_prefix("--only=").split(","):
+			var path := "res://tests/%s.gd" % group
+			if all.has(path):
+				chosen.append(path)
+			else:
+				checks.fail("there is no group %s" % group)
+		return chosen
+	return all
