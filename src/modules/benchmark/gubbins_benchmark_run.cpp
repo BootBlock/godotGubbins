@@ -293,7 +293,7 @@ void GubbinsBenchmarkRun::watch_pace(const logic::FrameParts &frame) {
 	const bool drawn = godot::DisplayServer::get_singleton()->window_can_draw();
 	const int max_fps = godot::Engine::get_singleton()->get_max_fps();
 	const double cap_ms = max_fps > 0 ? 1000.0 / max_fps : 0.0;
-	const double asked_ms = benchmark_->get_max_fps() > 0 ? 1000.0 / benchmark_->get_max_fps() : 0.0;
+	const double asked_ms = benchmark_->get_max_fps() > 0 ? 1000.0 / static_cast<double>(benchmark_->get_max_fps()) : 0.0;
 	// The engine takes the longer of the two (`OS::add_frame_delay`). A cap that the benchmark asked for is no fault.
 	const double pause_ms =
 			drawn && !os->is_in_low_processor_usage_mode() ? 0.0 : static_cast<double>(os->get_low_processor_usage_mode_sleep_usec()) / USEC_PER_MSEC;
