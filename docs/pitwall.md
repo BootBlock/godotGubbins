@@ -83,8 +83,8 @@ Finds, starts and controls games.
   game counts. It does not wait when no game runs.
 - `status` also lists the last five games that ended in a day.
 - Answers tell what another agent did to the game in the last minute.
-- `status` gives the frames of the last full second that the engine counted, and the time since the last log line. There is no count in the
-  first second. If a frame takes a second or more, `status` gives its time.
+- `status` gives the frames of the last full second that the engine counted. There is no count in the first second. If a
+  frame takes a second or more, `status` gives its time. It tells the age of the last log line from 5 seconds, or if no frame comes.
 - `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
   that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or

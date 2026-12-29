@@ -12,7 +12,7 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--stuck"]}
-harbour-4f2a: running, process frame 10. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 1 s ago by this server.
+harbour-4f2a: running, process frame 20. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > logs {"after": 4, "wait_s": 5}
 harbour-4f2a: not_answering, process frame 288, no frame for at least 2 s, because the main thread does not answer. No errors or warnings after #4, the last number is #5.

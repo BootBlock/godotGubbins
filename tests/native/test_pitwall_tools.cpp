@@ -103,6 +103,9 @@ struct FakeGame {
 									 if (is_silent) {
 										 answer.fields.emplace_back("silent_ms", std::int64_t{ 2'000 });
 									 }
+									 if (const std::int64_t quiet = log_ms; quiet >= 0) {
+										 answer.fields.emplace_back("log_ms", quiet);
+									 }
 									 return answer;
 								 },
 				nullptr });
@@ -206,6 +209,8 @@ struct FakeGame {
 	std::atomic<int> log_calls{ 0 };
 	/// How long the next answer to `logs` takes.
 	std::atomic<std::int64_t> first_log_ms{ 0 };
+	/// How long ago the last line of the log came, or below 0 before the first.
+	std::atomic<std::int64_t> log_ms{ -1 };
 	std::atomic<int> stops{ 0 };
 	std::atomic<int> steps{ 0 };
 	std::atomic<std::int64_t> asked_depth{ 0 };
@@ -238,6 +243,21 @@ TEST_CASE("status describes each game of the project on a line") {
 	CHECK(has(only, "main-0002"));
 	CHECK_FALSE(has(only, "main-0001"));
 	CHECK(run(tools, "session", R"({"action":"status","game":"none-1"})").text.starts_with("no_game: "));
+}
+
+TEST_CASE("status tells the age of the last log line only for a long silence, or for a game that gives no frame") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Tools tools(world.options());
+	const auto status = [&tools] { return run(tools, "session", R"({"action":"status"})").text; };
+	game.log_ms = 4'999;
+	CHECK_FALSE(has(status(), "last log line"));
+	game.log_ms = 5'000;
+	CHECK(has(status(), "0 warnings. The last log line came 5 s ago. Started "));
+	game.log_ms = 0;
+	game.state = "not_answering";
+	game.is_silent = true;
+	CHECK(has(status(), " The last log line came 0 s ago."));
 }
 
 TEST_CASE("status tells of open waits only where it was asked, and never calls a list empty that it cannot know") {

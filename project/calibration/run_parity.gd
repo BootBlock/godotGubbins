@@ -7,6 +7,7 @@
 extends SceneTree
 
 const Checks := preload("res://tests/checks.gd")
+const BrokenChecks := preload("res://tests/broken_checks.gd")
 const Inputs := preload("res://calibration/calibration_inputs.gd")
 
 const EXTENSION_PATH := "res://calibration/native/calibration.gdextension"
@@ -35,7 +36,12 @@ func _initialize() -> void:
 func _run() -> void:
 	_bytes.resize(16)
 	_checks.group = "native"
+	var broken := BrokenChecks.new()
+	OS.add_logger(broken)
 	_check_native_versions()
+	OS.remove_logger(broken)
+	for fault in broken.take():
+		_checks.fail(fault)
 	for failure in _checks.failures:
 		printerr("FAIL: ", failure)
 	print("%d check(s) failed." % _checks.failures.size() if not _checks.failures.is_empty() else

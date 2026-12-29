@@ -5,7 +5,7 @@ server ended the game by force. Pass the id of one to `logs`:
 
 ```console windows
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--crash"]}
-harbour-4f2a: running, process frame 8. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 4. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > logs {"game": "harbour-4f2a", "match": "CrashHandler", "wait_s": 20}
 harbour-4f2a: ended 0 s ago, exit code 3221225501. It ended during this call. 1 entry in its log file. In this file, the text of printerr counts as "output". 1 path or private value was rewritten.

@@ -5,7 +5,7 @@ fine in one look, but the user says that it flickers:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, process frame 7. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 14. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness", "min": 0.9, "max": 1}, {"path": "Boats/Tug", "property": "speed"}], "steps": 180}
 harbour-4f2a: running, process frame 460. 180 physics steps recorded, physics frames 12 to 191. 1 of 1 value with a range left it. The record took 33 us a step.
@@ -33,7 +33,7 @@ To see each step from a known moment, `pause` the game first. Then `start` answe
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, process frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 15. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > session {"action": "pause"}
 harbour-4f2a: paused by an agent.

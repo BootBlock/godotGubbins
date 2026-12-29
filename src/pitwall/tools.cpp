@@ -35,6 +35,8 @@ constexpr std::int64_t STATUS_LOOK_MS = 1'000;
 constexpr std::int64_t INPUT_LOOK_MS = 10;
 /// How often a game that starts is asked whether it has come to its first frame.
 constexpr std::int64_t START_LOOK_MS = 10;
+/// A healthy game whose log is silent for less than this is not worth a word.
+constexpr std::int64_t LONG_SILENCE_MS = 5'000;
 /// After how long without a physics step a call asks whether the game hangs.
 constexpr std::chrono::milliseconds INPUT_SILENT{ 1'000 };
 /// The time in which inputs must end. The rest is for the answer.
@@ -126,7 +128,8 @@ void add_entries(std::string_view text, std::string_view match, std::string &fou
 	}
 }
 
-/// How fast frames come, and how long the log is silent.
+/// How fast frames come, and how long the log is silent where that can say something: the game gives no frame, or no line
+/// came for a while.
 std::string pace_note(const JsonObject &fields) {
 	std::string note;
 	if (const auto frames = fields.number("frames_counted")) {
@@ -135,7 +138,7 @@ std::string pace_note(const JsonObject &fields) {
 				(slow_ms.has_value() ? " in the engine's last count, which took more than a second because of a frame of at least " + duration_text(*slow_ms / 1000) + "."
 									 : " in the last second.");
 	}
-	if (const auto log_ms = fields.number("log_ms")) {
+	if (const auto log_ms = fields.number("log_ms"); log_ms.has_value() && (*log_ms >= LONG_SILENCE_MS || fields.number("silent_ms").has_value())) {
 		note += " The last log line came " + duration_text(*log_ms / 1000) + " ago.";
 	}
 	return note;

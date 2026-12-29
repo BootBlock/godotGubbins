@@ -8,7 +8,7 @@ To drag something, see [drag](drag.md). For a node of the 2D or 3D world, see [w
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "paused": true}
-harbour-4f2a: paused by an agent. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: paused by an agent. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > input {"do": [{"click": "Bell"}, {"press": "ui_accept", "steps": 3}]}
 harbour-4f2a: paused by an agent. 2 of 2 inputs sent, in 6 physics steps, physics frames 21 to 26.

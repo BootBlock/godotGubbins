@@ -45,9 +45,7 @@ CURSOR = re.compile(r"next=(\w+-\d+)")
 PACE = re.compile(r" \d+ frames? in (the last second|the engine's last count, which took more than a second because of a frame of at least \d+ \w+)\.")
 # A line of Linux, and what a slow machine adds.
 SOMETIMES = re.compile(r"\n  Open message windows of the system: not known here\.[^\n]*|, read over \d+ frames")
-# A game that the engine drew before its first line came in the log.
-LOG_AGE = re.compile(r" The last log line came \d+ \w+ ago\.")
-VARIES = ((PACE, ""), (LOG_AGE, ""), (SOMETIMES, ""), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
+VARIES = ((PACE, ""), (SOMETIMES, ""), (CURSOR, "next=…"), (re.compile(r"\bframe \d+"), "frame …"), (re.compile(r"\b\d+ (s|min|h|ms)\b"), "… s"),
           # An input stays down until a frame saw it. The part `input` checks how long an input is down.
           (re.compile(r"\bdown for \d+ steps?"), "down for … steps"), (re.compile(r"\bin \d+ physics steps"), "in … physics steps"),
           (re.compile(r"\bphysics frames \d+ to \d+"), "physics frames …"), (re.compile(r"\(step \d+\)"), "(step …)"),

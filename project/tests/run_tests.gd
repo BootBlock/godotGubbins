@@ -56,27 +56,7 @@ const GROUPS := [
 ]
 
 const Checks := preload("res://tests/checks.gd")
-
-
-## Hears a script error in a check. The engine then leaves the function, so all checks below that line would be missing
-## without a word.
-class BrokenChecks extends Logger:
-	var _lock := Mutex.new()
-	var _found := PackedStringArray()
-
-	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int,
-			_script_backtraces: Array[ScriptBacktrace]) -> void:
-		if error_type == ERROR_TYPE_SCRIPT and file.begins_with("res://tests/check"):
-			_lock.lock()
-			_found.append("%s:%d stopped: %s" % [file, line, rationale if not rationale.is_empty() else code])
-			_lock.unlock()
-
-	func take() -> PackedStringArray:
-		_lock.lock()
-		var found := _found
-		_found = PackedStringArray()
-		_lock.unlock()
-		return found
+const BrokenChecks := preload("res://tests/broken_checks.gd")
 
 
 func _initialize() -> void:

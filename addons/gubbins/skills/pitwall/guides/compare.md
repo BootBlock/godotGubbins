@@ -7,7 +7,7 @@ does not. The first game may have ended. Here the second one has a mended lanter
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "paused": true}
-harbour-4f2a: paused by an agent. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: paused by an agent. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 1 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness"}, {"path": "Boats/Tug", "property": "position:x"}], "steps": 90}
 harbour-4f2a: paused by an agent. 0 of 90 physics steps recorded. The game is paused, so the record waits. Use `session` step or `input`, then `read`.
@@ -16,7 +16,7 @@ harbour-4f2a: paused by an agent. 90 physics frames ran.
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "paused": true, "args": ["--repaired"]}
-harbour-9c1e: paused by an agent. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-9c1e: paused by an agent. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness"}, {"path": "Boats/Tug", "property": "position:x"}], "steps": 90}
 harbour-9c1e: paused by an agent. 0 of 90 physics steps recorded. The game is paused, so the record waits. Use `session` step or `input`, then `read`.

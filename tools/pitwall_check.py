@@ -55,6 +55,8 @@ INPUT_WORLD_SCENE = "res://tests/remote/input_world.tscn"
 SILENT_SCENE = "res://tests/remote/silent_game.tscn"
 # Longer than the engine's count of its frames takes, also where one frame takes 1.4 s.
 SILENT_S = 4
+# From when `status` tells how old the last log line of a healthy game is.
+LONG_SILENCE_S = 5
 MOST_SILENT_FRAMES = 31
 # The waits of silent_game.gd that the engine shows, in the order in which they began. Two are for one signal.
 WAITS = ["/root/SilentGame: door_opened (2 waits)", "/root/SilentGame/Running: timeout, N s left", "/root/SilentGame/Stopped: timeout, the timer is stopped",
@@ -728,10 +730,12 @@ def wait_lines(text: str) -> list[str]:
 def check_silent(checks: Checks, client: Client, options: argparse.Namespace) -> None:
     text = status_of(client)
     frames = re.search(r"\b(\d+) frames? in the last second", text)
-    age = re.search(r"last log line came (\d+) s ago", text)
+    time.sleep(LONG_SILENCE_S - SILENT_S)
+    _, later = client.call("session", action="status")
+    age = re.search(r"last log line came (\d+) s ago", later)
     # A busy machine gives fewer frames, and never more than the game allows.
     checks.expect(frames is not None and 1 <= int(frames.group(1)) <= MOST_SILENT_FRAMES, "a healthy game says how many frames came", text)
-    checks.expect(age is not None and SILENT_S - 1 <= int(age.group(1)) <= SILENT_S + HUNG_S, "and how old its last log line is", text)
+    checks.expect(age is not None and LONG_SILENCE_S <= int(age.group(1)) <= LONG_SILENCE_S + HUNG_S, "and after a long silence how old its last log line is", later)
     checks.expect("\n  " not in text, "and nothing of windows or waits", text)
     good, text = client.call("session", action="status", waits=True)
     checks.expect("Open waits: 0 `await`" in text and "Not seen: create_timer" in text, "a game without a wait says what is not seen", text)

@@ -4,7 +4,7 @@ The harbour should close when all boats are in, and it does not:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, process frame 6. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 20. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 1 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > logs {"kinds": ["output"], "match": "The harbour closes", "wait_s": 10}
 harbour-4f2a: running, process frame 1482. No lines of output with this `match`, the last number is #5.

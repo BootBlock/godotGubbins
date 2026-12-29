@@ -13,6 +13,7 @@
 extends SceneTree
 
 const Proofs := preload("res://diagnose/proofs.gd")
+const BrokenChecks := preload("res://tests/broken_checks.gd")
 const EXTENSION_PATH := "res://addons/gubbins/gubbins.gdextension"
 ## The window every scene draws in, so the pixel-bound proofs cost the same on every run.
 const WINDOW_SIZE := Vector2i(1280, 720)
@@ -63,6 +64,8 @@ func _run() -> void:
 			quit(1)
 			return
 	var failed := 0
+	var broken := BrokenChecks.new()
+	OS.add_logger(broken)
 	for proof: Dictionary in runs:
 		var scene_path: String = proof["scene"]
 		if not only.is_empty() and scene_path.get_file().get_basename() != only:
@@ -74,6 +77,10 @@ func _run() -> void:
 						verdict["false_fires"]]])
 		failed += 0 if verdict["passed"] else 1
 	if only.is_empty() and not await _render_passes_read():
+		failed += 1
+	OS.remove_logger(broken)
+	for fault in broken.take():
+		printerr("run_proofs: ", fault)
 		failed += 1
 	if failed > 0:
 		print("%d check(s) failed." % failed)
