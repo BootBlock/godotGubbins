@@ -37,7 +37,7 @@ public:
 	/// Pauses the tree at its first frame, before any node processes. A pause that the game sets or ends as it gets ready is
 	/// its own state by then. `pause` and `resume` before that frame take its place.
 	static void hold_first_step();
-	/// Whether that frame is still to come.
+	/// Whether that frame is still to come, or not over: a node that a pause does not stop can end the hold in it.
 	static bool awaits_first_step() { return awaits_first_; }
 
 	/// Lets `frames` physics frames pass, and pauses again before the next one. It ends on its own, also when nobody waits
@@ -67,11 +67,14 @@ private:
 	static void on_first_frame();
 	/// Connects or disconnects `on_first_frame`.
 	static void await_first_step(bool awaits);
+	static void hold();
 
 	static PauseHold hold_;
 	static std::unique_ptr<StepDriver> driver_;
 	static StepBegins begins_;
 	static bool awaits_first_;
+	/// The process frame of the hold, or -1 before it.
+	static std::int64_t held_in_;
 };
 
 } // namespace gubbins::remote

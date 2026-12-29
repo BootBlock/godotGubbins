@@ -3,6 +3,7 @@
 #include <limits>
 #include <utility>
 
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
@@ -14,6 +15,7 @@ PauseHold TimeControl::hold_;
 std::unique_ptr<StepDriver> TimeControl::driver_;
 TimeControl::StepBegins TimeControl::begins_ = nullptr;
 bool TimeControl::awaits_first_ = false;
+std::int64_t TimeControl::held_in_ = -1;
 
 PausedBy TimeControl::paused_by() {
 	const godot::SceneTree *tree = running_tree();
@@ -25,7 +27,13 @@ void TimeControl::hold_first_step() {
 }
 
 void TimeControl::on_first_frame() {
-	pause();
+	const auto frame = static_cast<std::int64_t>(godot::Engine::get_singleton()->get_process_frames());
+	if (held_in_ < 0) {
+		held_in_ = frame;
+		hold();
+	} else if (frame > held_in_) {
+		await_first_step(false);
+	}
 }
 
 void TimeControl::await_first_step(bool awaits) {
@@ -34,6 +42,7 @@ void TimeControl::await_first_step(bool awaits) {
 		return;
 	}
 	awaits_first_ = awaits;
+	held_in_ = -1;
 	const godot::Callable callback = callable_mp_static(&TimeControl::on_first_frame);
 	// The first frame can come without a physics step.
 	for (const char *signal : { "physics_frame", "process_frame" }) {
@@ -47,6 +56,10 @@ void TimeControl::await_first_step(bool awaits) {
 
 void TimeControl::pause() {
 	await_first_step(false);
+	hold();
+}
+
+void TimeControl::hold() {
 	end_driver(true);
 	if (godot::SceneTree *tree = running_tree()) {
 		hold_.take(tree->is_paused());

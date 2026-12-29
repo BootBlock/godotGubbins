@@ -6,7 +6,7 @@
 
 namespace gubbins {
 
-/// Gives the engine's global random numbers a fixed seed before any script of the game runs. The engine takes one from the
+/// Gives the engine's global random numbers a fixed seed before any node of the game is made. The engine takes one from the
 /// clock as it makes the scene tree, and makes the autoloads and the first scene before it calls an extension again. The
 /// first file that it loads after the tree is there comes between the two, so this looks at that file and loads none.
 class GubbinsRandomSeed : public godot::ResourceFormatLoader {

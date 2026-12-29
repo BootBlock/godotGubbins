@@ -6,6 +6,7 @@
 #include <system_error>
 #include <utility>
 
+#include "modules/remote/logic/folder_files.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/log_file.h"
@@ -37,16 +38,12 @@ constexpr std::size_t SHOWN_OUTPUT_BYTES = 4'000;
 
 /// Removes the output files of games that no longer have a session file, but not of one that starts now.
 void remove_old_outputs(const std::string &folder, const std::vector<Session> &sessions) {
-	std::error_code error;
-	const auto oldest = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(remote::KEEP_ENDED_S);
-	std::filesystem::directory_iterator entry(path_of(folder), error);
-	for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
-		std::error_code ignored;
-		const auto changed = entry->last_write_time(ignored);
-		const std::string name = remote::text_of(entry->path().filename());
-		if (!ignored && changed < oldest &&
+	for (const std::filesystem::path &path : remote::files_in(folder)) {
+		const std::string name = remote::text_of(path.filename());
+		if (remote::age_s(path) > remote::KEEP_ENDED_S &&
 				std::none_of(sessions.begin(), sessions.end(), [&](const Session &one) { return !one.starter.empty() && name.starts_with(one.starter); })) {
-			std::filesystem::remove(entry->path(), ignored);
+			std::error_code ignored;
+			std::filesystem::remove(path, ignored);
 		}
 	}
 }

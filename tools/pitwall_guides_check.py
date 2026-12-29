@@ -41,7 +41,7 @@ BLOCK = re.compile(r"^```console([^\n]*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 CALL = re.compile(r"^> (\w+) (\{.*\})$")
 GAME = re.compile(r"\b(harbour)-[0-9a-f]{4}\b")
 SHOWN_GAME = "harbour-4f2a"
-# The names of the games that run at the same time in one block, in the order of their start.
+# The names of the games of one block, in the order of their start.
 SHOWN_GAMES = (SHOWN_GAME, "harbour-9c1e")
 CURSOR = re.compile(r"next=(\w+-\d+)")
 # What differs between two runs of the same call.
@@ -98,15 +98,19 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
         else:
             calls[-1].append(line)
     cursor, written = "", []
+    started: set[str] = set()
     for line, *shown_lines in calls:
         tool, arguments = CALL.match(line).groups()
         for shown_game, game in games.items():
             arguments = arguments.replace(shown_game, game)
         arguments = json.loads(arguments.replace("<next>", cursor))
-        content = client.answer(client.begin(tool, **arguments)).get("result", {}).get("content", [])
+        result = client.answer(client.begin(tool, **arguments)).get("result", {})
+        content = result.get("content", [])
         given = "\n".join(part.get("text") or f"[a picture, {part.get('mimeType')}]" for part in content)
         if tool == "session" and arguments.get("action") == "start":
-            running.append(next(one for one in SHOWN_GAMES if one not in running))
+            free = [one for one in SHOWN_GAMES if one not in running]
+            running.append(next((one for one in free if one not in started), free[0]))
+            started.add(running[-1])
             games[running[-1]] = given.split(":", 1)[0]
         for shown_game, game in games.items():
             given = given.replace(game, shown_game)
@@ -114,7 +118,9 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
         cursor = (CURSOR.search(given) or [None, ""])[1]
         shown = "\n".join(shown_lines)
         good = fits(shown, given)
-        if not write:
+        if write:
+            checks.expect(good or not result.get("isError", True), f"{topic}: {line} has no new error", given)
+        else:
             checks.expect(good, f"{topic}: {line} answers as the guide shows", given)
         written += [line, shown if good else GAME.sub(lambda name: name[0] if name[0] in games else SHOWN_GAME, given)]
     return "\n".join(written) + "\n"

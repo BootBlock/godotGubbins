@@ -22,7 +22,7 @@ You have no tool named `session`? Then the server is not set up. Show the user
 5. Change the project's files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game does not load
    your change.
 
-Pass a game's id as `game` only when several games are running, or to read the logs of one that ended.
+Pass a game's id as `game` only when several games are running, or to read the logs or compare the record of one that ended.
 
 ## Which guide?
 

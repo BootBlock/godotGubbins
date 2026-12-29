@@ -691,7 +691,7 @@ TEST_CASE("records are compared after their games ended, and a missing one is to
 	forget_run(runs, "main-0002");
 	const ToolAnswer gone = run(tools, "watch", call);
 	CHECK(gone.is_error);
-	CHECK_MESSAGE(gone.text.starts_with("not_found: main-0002 ended, and no record of it is left."), gone.text);
+	CHECK_MESSAGE(gone.text.starts_with("not_found: main-0002 ended, and left no record that this server can read."), gone.text);
 }
 
 TEST_CASE("a start that fails says why, and shows the end of the output") {

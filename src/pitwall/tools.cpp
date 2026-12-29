@@ -827,8 +827,8 @@ std::optional<remote::RecordedRun> Tools::last_run(Session &session, const Inter
 	}
 	std::optional<remote::RecordedRun> run = remote::kept_run(finder_.runs_folder(), session.id);
 	if (!run.has_value()) {
-		problem = refusal(remote::code::NOT_FOUND, session.id + " ended, and no record of it is left. It recorded nothing, or it crashed or was ended by force during its last record. "
-						"Pitwall keeps records for a day, and removes the oldest above 64 MiB.");
+		problem = refusal(remote::code::NOT_FOUND, session.id + " ended, and left no record that this server can read. It recorded nothing, or it crashed or was ended by force during its last record, or its addon has "
+						"another version. Pitwall keeps records for a day, and removes the oldest above 64 MiB.");
 	}
 	return run;
 }

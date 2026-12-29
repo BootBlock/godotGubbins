@@ -25,8 +25,8 @@ The answer has the picture itself, not a file, and a line with its size and the 
 ## Compare two pictures
 
 1. Pause the game, and take the first picture.
-2. Let time pass with `step`, or start the game again with your change and pause it.
+2. Let time pass with `step`, or start the game again with your change.
 3. Take the second picture with the same `max_side`, and compare the two by eye.
 
-Two starts never reach the same frame at the same time. If something moves, read its position in both games, and `step` until
-they agree. A picture shows that something looks wrong. The value of a node tells you why.
+To reach the same moment in two runs, start both with `paused`, and let the same number of steps pass with `step`. If something
+still moves in another way, read its position in both games. A picture shows that something looks wrong. The value of a node tells you why.

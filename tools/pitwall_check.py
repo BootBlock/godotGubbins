@@ -629,7 +629,7 @@ def check_held(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect("Seed 7 for `randi`" in text and "Still random: a RandomNumberGenerator without a seed" in text and ": running" in text, "a start says what its seed does not fix", text)
     client.stop()
     text, seen = start("--no-pause")
-    checks.expect("NOT PAUSED: the game ended the pause itself" in text or ": paused by an agent, " in text, "a game that ends the pause is told", text)
+    checks.expect("NOT PAUSED: the game ended the pause itself" in text and ": running" in text, "a game that ends the pause is told", text)
     status = client.call("session", action="status")[1]
     checks.expect(": running" in status, "and runs", status)
     client.stop()

@@ -74,6 +74,14 @@ TEST_CASE("old records go, and then the oldest above the limit") {
 
 TEST_CASE("a file that is no such record gives nothing") {
 	const Folder folder;
-	REQUIRE(write_private_file(folder.path + "/boat-0001.run", "another version"));
+	REQUIRE(keep_run(folder.path, "boat-0001", sample(1.0)));
+	const std::string path = folder.path + "/boat-0001.run";
+	std::string bytes = read_file(path, MOST_KEPT_BYTES).value();
+	// The first bytes name the version of the layout.
+	++bytes.front();
+	REQUIRE(write_private_file(path, bytes));
 	CHECK_FALSE(kept_run(folder.path, "boat-0001").has_value());
+	--bytes.front();
+	REQUIRE(write_private_file(path, bytes));
+	CHECK(kept_run(folder.path, "boat-0001").has_value());
 }

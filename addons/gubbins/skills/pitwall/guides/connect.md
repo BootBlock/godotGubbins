@@ -21,6 +21,8 @@ The answer begins with the game's id. Without `game`, `status` lists every game 
 - Without `headless`, the window starts minimised and silent, and does not take the focus. If a script brings it to the
   front, use `headless`. Set `in_front` only when the user asks to watch.
 - `args` are for the game, which reads them with `OS.get_cmdline_user_args()`. The engine does not see them.
+- `paused` holds the game before its first physics step. `seed` fixes `randf` and its like. Use both to
+  [compare two runs](watch.md).
 - `start` waits up to 50 seconds for the game to answer. If the answer says `not_answering`, the game is still loading, or it
   hangs: see [logs](logs.md).
 

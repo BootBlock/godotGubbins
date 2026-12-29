@@ -4,7 +4,7 @@ Pitwall lets a coding agent look into a running Godot game. The agent's client t
 Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
 nodes, records values over time, presses keys, clicks, and takes pictures. It changes no file of the project.
 
-This page is the reference. To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
+To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
 
 ## Set it up
@@ -54,8 +54,8 @@ Finds, starts and controls games.
 | `waits` | `status`: also which signals an `await` waits for, and the loops that can wait for the next frame. Default: no |
 | `wait_s` | `status`: answer after this pause, up to 50 seconds. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
 
-- `start` waits up to 50 seconds for the game to answer. With `paused`, every `_ready` ran, and no `_process` or `_physics_process` did.
-- `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the first script runs. Still random: a `RandomNumberGenerator`
+- `start` waits up to 50 seconds for the game to answer. With `paused`, `_ready` ran, and no `_process` of a node that a pause stops.
+- `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the game makes its first node. Still random: a `RandomNumberGenerator`
   without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process`.
 - `stop` asks the game to quit. If a game that this server started has not ended after `wait_s` seconds, the server ends
   it by force. Give more time to a game that saves as it quits. Any other game is only asked.
@@ -86,7 +86,7 @@ Finds, starts and controls games.
 | `not_answering` | The main thread gave no answer in 2 seconds: it hangs or loads | `status`, `logs`, and `stop` for a game that this server started |
 | `crashed` | The main thread crashed, and the engine still writes its report. The state is soon `ended` | The same |
 | `stopped_at_error` | A debugger holds the game at a script error | The same |
-| `ended` | The game is gone | `logs`, with the game's name |
+| `ended` | The game is gone | `logs` and `watch` `compare`, with the game's name |
 
 ## `logs`
 
