@@ -4,10 +4,10 @@ The harbour's log says that the node `Pier/Lamp` is missing. Look at what is the
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 4. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 6. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > inspect {"view": "tree", "path": "Pier"}
-harbour-4f2a: running, frame 7. 2 nodes, to depth 3.
+harbour-4f2a: running, process frame 22. 2 nodes, to depth 3.
 Pier (Node2D), 1 child
   Lantern (Polygon2D) res://samples/harbour/lantern.gd
 ```
@@ -17,9 +17,9 @@ arrives:
 
 ```console
 > session {"action": "pause"}
-harbour-4f2a: paused by an agent, frame 11.
+harbour-4f2a: paused by an agent, process frame 39.
 > inspect {"view": "node", "path": "Boats/Ferry"}
-harbour-4f2a: paused by an agent, frame 17.
+harbour-4f2a: paused by an agent, process frame 57.
 /root/Harbour/Boats/Ferry (Polygon2D)
 Script: res://samples/harbour/boat.gd
 Placed in: res://samples/harbour/harbour.tscn
@@ -31,9 +31,9 @@ Properties that differ from the default of the class:
   color = (0.9, 0.9, 0.85, 1.0)
   polygon = [(-30.0, -10.0), (30.0, -10.0), (20.0, 10.0), (-20.0, 10.0)]
 > session {"action": "step", "frames": 60}
-harbour-4f2a: paused by an agent, frame 167. 60 physics frames ran.
+harbour-4f2a: paused by an agent, process frame 225. 60 physics frames ran.
 > inspect {"view": "node", "path": "Boats/Ferry", "properties": ["position", "speed", "course"]}
-harbour-4f2a: paused by an agent, frame 172.
+harbour-4f2a: paused by an agent, process frame 239.
 /root/Harbour/Boats/Ferry (Polygon2D)
 Script: res://samples/harbour/boat.gd
 Placed in: res://samples/harbour/harbour.tscn

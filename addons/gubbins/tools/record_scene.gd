@@ -37,7 +37,7 @@ func _run() -> void:
 	writer.write(capture)
 	var written: Array = await writer.written
 	print("files: ", written[0])
-	print("folder: ", ProjectSettings.globalize_path(FOLDER))
+	print("folder: ", ProjectSettings.globalize_path(FOLDER).trim_suffix("/"))
 	for file: String in written[0]:
 		if file.ends_with(".json") and not file.ends_with(".trace.json"):
 			_print_times(JSON.parse_string(FileAccess.get_file_as_string(FOLDER + file)), capture)

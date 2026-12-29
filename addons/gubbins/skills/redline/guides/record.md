@@ -20,15 +20,18 @@ records, or as long as a third number says:
 
 ```console
 $ godot --headless --path . --script res://addons/gubbins/tools/record_scene.gd -- res://advisor/do_less_work/do_less_work.tscn 2
-files: ["capture-20261229-155836.csv", "capture-20261229-155836.json", "capture-20261229-155836.trace.json"]
+files: ["capture-20261229-162545.csv", "capture-20261229-162545.json", "capture-20261229-162545.trace.json"]
 folder: <user folder>/gubbins/captures
 frames: 288
-frame: mean 6.90 ms, worst 7.11 ms
-work: mean 0.64 ms, worst 1.19 ms
-physics: mean 0.02 ms, worst 0.11 ms
-process: mean 0.62 ms, worst 1.19 ms
+frame: mean 6.90 ms, worst 7.36 ms
+work: mean 0.70 ms, worst 1.18 ms
+physics: mean 0.02 ms, worst 0.24 ms
+process: mean 0.69 ms, worst 1.14 ms
 draw: mean 0.00 ms, worst 0.00 ms
-scope props.turn: mean 0.26 ms, worst 0.50 ms, 400.0 calls a frame
+scope props.turn: mean 0.29 ms, worst 0.56 ms, 400.0 calls a frame, in 288 of 288 frames, mean of those 0.29 ms
+long frame at 0.75 s: work 1.18 ms of 6.95 ms, physics 0.05, process 1.14, draw 0.00, scope props.turn 0.51
+long frame at 1.75 s: work 1.15 ms of 7.14 ms, physics 0.24, process 0.92, draw 0.00, scope props.turn 0.39
+long frame at 0.56 s: work 1.09 ms of 6.93 ms, physics 0.03, process 1.07, draw 0.00, scope props.turn 0.51
 ```
 
 The first mean of a scope is over all frames, and the last one over the frames that ran it. The time of a scope has the scopes inside

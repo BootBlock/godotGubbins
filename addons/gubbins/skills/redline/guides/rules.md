@@ -21,6 +21,8 @@
 
    ```console
    $ godot --headless --path . --script res://addons/gubbins/tools/check_rules.gd -- res://my_rules
+   rules: ["CPU-SCRIPT-001", "CPU-NODES-001", "GPU-COMPILE-001", "CPU-DRAWCALLS-001", "GPU-SHADOW-001", "GPU-FILL-001", "GPU-GI-001", "PHYS-JITTER-001", "PHYS-COST-001", "MEM-LEAK-001", "CPU-LOG-001", "CPU-LOG-002", "GAME-ENEMIES-001"]
+   problems: []
    ```
 
 4. Name the folder in `project.godot`, and add the autoload that warns:

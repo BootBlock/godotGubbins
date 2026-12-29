@@ -5,13 +5,13 @@ fine in one look, but the user says that it flickers:
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 7. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > watch {"action": "start", "values": [{"path": "Pier/Lantern", "property": "brightness", "min": 0.9, "max": 1}, {"path": "Boats/Tug", "property": "speed"}], "steps": 180}
-harbour-4f2a: running, frame 442. 180 physics steps recorded, physics frames 4 to 183. 1 of 1 value with a range left it. The record took 30 us a step.
+harbour-4f2a: running, process frame 460. 180 physics steps recorded, physics frames 12 to 191. 1 of 1 value with a range left it. The record took 33 us a step.
 Pier/Lantern brightness, range 0.9 to 1
-  smallest 0.2 (step 54), largest 1 (step 1), mean 0.96
-    OUT OF RANGE in 9 of 180 steps: 54 to 56 (worst 0.2), 114 to 116 (worst 0.2), 174 to 176 (worst 0.2)
+  smallest 0.2 (step 46), largest 1 (step 1), mean 0.96
+    OUT OF RANGE in 9 of 180 steps: 46 to 48 (worst 0.2), 106 to 108 (worst 0.2), 166 to 168 (worst 0.2)
 Boats/Tug speed
   always 60
 > session {"action": "stop"}
@@ -33,20 +33,20 @@ To see each step from a known moment, `pause` the game first. Then `start` answe
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 3. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > session {"action": "pause"}
-harbour-4f2a: paused by an agent, frame 7.
+harbour-4f2a: paused by an agent, process frame 24.
 > watch {"action": "start", "values": [{"path": "Boats/Tug", "property": "position:x"}], "steps": 30}
-harbour-4f2a: paused by an agent, frame 12. 0 of 30 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
+harbour-4f2a: paused by an agent, process frame 46. 0 of 30 physics steps recorded. The game is paused, so the record waits. Use `session` step, then `read`.
 > session {"action": "step", "frames": 30}
-harbour-4f2a: paused by an agent, frame 90. 30 physics frames ran.
+harbour-4f2a: paused by an agent, process frame 141. 30 physics frames ran.
 > watch {"action": "read", "from": 28, "to": 30}
-harbour-4f2a: paused by an agent, frame 96. 30 physics steps recorded, physics frames 7 to 36. Lines of the steps 28 to 30. The record took 31 us a step.
+harbour-4f2a: paused by an agent, process frame 163. 30 physics steps recorded, physics frames 29 to 58. Lines of the steps 28 to 30. The record took 29 us a step.
 step, physics frame | Boats/Tug position:x
-28, 34 | 331
-29, 35 | 332
-30, 36 | 333
+28, 56 | 339
+29, 57 | 340
+30, 58 | 341
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```

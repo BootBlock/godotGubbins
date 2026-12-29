@@ -7,12 +7,14 @@ For a node of the 2D or 3D world, see [world](world.md). For a finger or a gamep
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "paused": true}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: paused by an agent, process frame 8. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > input {"do": [{"click": "Bell"}, {"press": "ui_accept", "steps": 3}]}
-harbour-4f2a: paused by an agent, frame 31. 2 of 2 inputs sent, in 6 physics steps, physics frames 7 to 12.
+harbour-4f2a: paused by an agent, process frame 46. 2 of 2 inputs sent, in 6 physics steps, physics frames 12 to 17.
 click Bell: sent, down for 1 step, at 570, 40, on Button "Bell", /root/Harbour/Bell.
 press ui_accept: sent, down for 3 steps.
+New in the log:
+#6 output (2 times): The bell rings.
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```

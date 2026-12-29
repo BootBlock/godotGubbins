@@ -8,7 +8,7 @@ $ godot --headless --path . --script res://addons/gubbins/tools/find_problems.gd
 Findings: 1
 CPU-NODES-001, bound by: Waiting: work 0.4 of 6.9 ms
   cost: 0.10 ms a frame
-  evidence: { "nodes_processing": 1100.0, "nodes_physics_processing": 0.0, "budget.nodes_processing": 1000.0, "process.mean": 0.3674 }
+  evidence: { "nodes_processing": 1100.0, "nodes_physics_processing": 0.0, "budget.nodes_processing": 1000.0, "process.mean": 0.37363448275862 }
   check: Find the scripts with _process or _physics_process that are instanced most often (the Remote scene tree while the game runs shows the instances).
   check: For each, ask whether it needs to run every frame, or only on an event, a timer or while visible.
   check: Check the Profiler for script functions called thousands of times a frame.

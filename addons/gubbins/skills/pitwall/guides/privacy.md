@@ -2,10 +2,10 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
-harbour-4f2a: running, frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 5. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > inspect {"view": "node", "path": "/root/Harbour", "properties": ["harbour_master"]}
-harbour-4f2a: running, frame 11.
+harbour-4f2a: running, process frame 29.
 /root/Harbour (Node2D), 4 children
 Script: res://samples/harbour/harbour.gd
 Scene: res://samples/harbour/harbour.tscn

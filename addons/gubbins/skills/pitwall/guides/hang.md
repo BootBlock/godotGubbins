@@ -12,13 +12,13 @@
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true, "args": ["--stuck"]}
-harbour-4f2a: running, frame 0. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 0 s ago by this server.
+harbour-4f2a: running, process frame 10. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 0 s ago. Started 1 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > logs {"after": 4, "wait_s": 5}
-harbour-4f2a: not_answering, frame 287, no frame for at least 2 s, because the main thread does not answer. No errors or warnings after #4, the last number is #4.
+harbour-4f2a: not_answering, process frame 288, no frame for at least 2 s, because the main thread does not answer. No errors or warnings after #4, the last number is #5.
 > session {"action": "status", "game": "harbour-4f2a"}
 1 running game with a Pitwall link in godotGubbins sample.
-harbour-4f2a: not_answering, frame 287, no frame for at least 4 s, because the main thread does not answer. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 7 s ago. Started 9 s ago by this server.
+harbour-4f2a: not_answering, process frame 288, no frame for at least 4 s, because the main thread does not answer. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. The last log line came 7 s ago. Started 10 s ago by this server.
   Open windows of the game: not known, because the main thread does not answer.
 > session {"action": "stop"}
 harbour-4f2a: did not quit in 6 s, and was ended by force. To read its logs, pass this id as `game`.
