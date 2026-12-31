@@ -21,8 +21,8 @@ using gubbins::remote::read_json;
 namespace {
 
 // With less, readers who have only the definitions miss how to drag, touch and use a gamepad.
-// `performance` needs about 1,300 more, and part of its limit is kept for its live figures and watches.
-constexpr std::size_t MOST_ALL = 8'900;
+// `performance` needs 1,015 of these: what the rules found is in no other tool. The rest is room for a word or two.
+constexpr std::size_t MOST_ALL = 8'400;
 constexpr std::size_t MOST_ONE = 1'600;
 constexpr std::size_t MOST_DESCRIPTION = 400;
 constexpr std::size_t MOST_INSTRUCTIONS = 600;
