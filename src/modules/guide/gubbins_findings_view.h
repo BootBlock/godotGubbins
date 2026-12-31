@@ -28,6 +28,7 @@
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/guide/eased_layer.h"
+#include "modules/guide/finding_prompts.h"
 #include "modules/guide/gubbins_guidance.h"
 #include "modules/guide/gubbins_guidebook.h"
 #include "modules/guide/gubbins_prompt_builder.h"
@@ -57,8 +58,8 @@ class GubbinsPromptPreview;
 /// by keyboard and styled by the theme the host picks (`GubbinsHost.suite_theme`); the colours it sets are the host's
 /// palette roles, and every text passes the host's `translate`.
 ///
-/// **The diagnosis.** A game that runs a diagnosis of its own gives it (`diagnosis`); without one, the view makes its
-/// own (the project's rule packs, live figures) the first time it is shown and keeps it. Either way the view holds it
+/// **The diagnosis.** A game that runs a diagnosis of its own gives it (`diagnosis`); without one, the view
+/// takes the shared one (`GubbinsDiagnosis.get_shared`: the project's rule packs, live figures). Either way the view holds it
 /// (`GubbinsDiagnosis.acquire`) only while shown, as a board holds what it shows, and lets go when hidden.
 ///
 /// **Its cost.** It updates only when the diagnosis says something changed (`finding_raised`, `finding_resolved`,
@@ -89,10 +90,10 @@ public:
 
 	godot::Vector2 _get_minimum_size() const override;
 
-	/// The diagnosis it shows, given by the game; null (the default) has the view make its own.
+	/// The diagnosis it shows, given by the game; null (the default) has the view take the shared one.
 	void set_diagnosis(const godot::Ref<GubbinsDiagnosis> &diagnosis);
 	godot::Ref<GubbinsDiagnosis> get_diagnosis() const { return diagnosis_; }
-	/// The diagnosis it shows now: the one given, or its own (null before it is first shown).
+	/// The diagnosis it shows now: the one given, or the shared one (null before it is first shown).
 	godot::Ref<GubbinsDiagnosis> get_shown_diagnosis() const { return shown_; }
 
 	/// Where it reads each finding's guidance (null: the shared guidebook). The prompts it builds read the same.
@@ -312,11 +313,11 @@ private:
 	void on_content_resized();
 
 	godot::Ref<GubbinsDiagnosis> diagnosis_;
-	godot::Ref<GubbinsDiagnosis> own_;
 	godot::Ref<GubbinsDiagnosis> shown_;
 	godot::Ref<GubbinsGuidebook> guidebook_;
 	godot::Ref<GubbinsHost> host_;
-	godot::Ref<GubbinsPromptBuilder> builder_;
+	/// What the prompts of its buttons are built from.
+	FindingPrompts prompts_;
 	/// What advises on rewrites while the view is shown, or null.
 	godot::Ref<GubbinsRewriteSource> rewrites_;
 	std::array<godot::Color, ROLE_MAX> colours_{};

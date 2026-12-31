@@ -77,6 +77,10 @@ public:
 
 	/// Makes `source` the one every view asks (null for none); a module that advises installs its own as it starts.
 	static void install(const godot::Ref<GubbinsRewriteSource> &source);
+	/// The one installed while it advises, or null.
+	static godot::Ref<GubbinsRewriteSource> get_serving() {
+		return installed_.is_valid() && installed_->serves() ? installed_ : godot::Ref<GubbinsRewriteSource>();
+	}
 	/// The one installed, or null.
 	static godot::Ref<GubbinsRewriteSource> get_installed() { return installed_; }
 

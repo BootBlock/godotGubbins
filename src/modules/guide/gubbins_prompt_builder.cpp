@@ -1,7 +1,9 @@
 #include "modules/guide/gubbins_prompt_builder.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -13,6 +15,7 @@
 #include "core/text.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
+#include "modules/guide/finding_prompts.h"
 #include "modules/guide/guide_settings.h"
 #include "modules/guide/prompt_blocks.h"
 
@@ -21,6 +24,8 @@ namespace gubbins {
 void GubbinsPrompt::_bind_methods() {
 	using godot::ClassDB;
 	using godot::D_METHOD;
+	ClassDB::bind_static_method("GubbinsPrompt", D_METHOD("of_finding", "finding"), &GubbinsPrompt::of_finding);
+	ClassDB::bind_static_method("GubbinsPrompt", D_METHOD("of_rewrite", "finding"), &GubbinsPrompt::of_rewrite);
 	ClassDB::bind_method(D_METHOD("get_text"), &GubbinsPrompt::get_text);
 	ClassDB::bind_method(D_METHOD("get_character_count"), &GubbinsPrompt::get_character_count);
 	ClassDB::bind_method(D_METHOD("get_max_characters"), &GubbinsPrompt::get_max_characters);
@@ -29,6 +34,17 @@ void GubbinsPrompt::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_cut"), &GubbinsPrompt::get_cut);
 	ClassDB::bind_method(D_METHOD("get_cut_labels"), &GubbinsPrompt::get_cut_labels);
 	ClassDB::bind_method(D_METHOD("is_truncated"), &GubbinsPrompt::is_truncated);
+}
+
+godot::Ref<GubbinsPrompt> GubbinsPrompt::of_finding(const godot::Ref<GubbinsFinding> &finding) {
+	const GubbinsRewriteSource::Prepared prepared = FindingPrompts().task(finding);
+	return prepared.builder->build(prepared.evidence);
+}
+
+godot::Ref<GubbinsPrompt> GubbinsPrompt::of_rewrite(const godot::Ref<GubbinsFinding> &finding) {
+	const GubbinsRewriteSource::Prepared prepared =
+			FindingPrompts().rewrite(finding, GubbinsRewriteSource::get_serving());
+	return prepared.builder.is_valid() ? prepared.builder->build(prepared.evidence) : godot::Ref<GubbinsPrompt>();
 }
 
 godot::Ref<GubbinsPrompt> GubbinsPrompt::of(const guide::BuiltPrompt &built, int64_t max_characters) {
@@ -77,16 +93,22 @@ void GubbinsPromptBuilder::_bind_methods() {
 }
 
 godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEvidence> &evidence) {
+	const std::optional<guide::PromptParts> parts = parts_of(evidence);
+	return parts.has_value() ? GubbinsPrompt::of(parts->build(), static_cast<int64_t>(parts->max_characters)) :
+							   godot::Ref<GubbinsPrompt>();
+}
+
+std::optional<guide::PromptParts> GubbinsPromptBuilder::parts_of(const godot::Ref<GubbinsEvidence> &evidence) {
 	if (!GubbinsModules::is_active(GUIDE_MODULE) || evidence.is_null() || evidence->get_finding().is_null()) {
-		return godot::Ref<GubbinsPrompt>();
+		return std::nullopt;
 	}
 	const godot::Ref<GubbinsPromptTemplate> used =
 			prompt_template_.is_valid() ? prompt_template_ : default_template(**evidence);
 	if (used.is_null()) {
-		return godot::Ref<GubbinsPrompt>();
+		return std::nullopt;
 	}
 	ERR_FAIL_COND_V_MSG(static_cast<guide::TemplateKind>(used->get_kind()) != template_kind(),
-			godot::Ref<GubbinsPrompt>(), "GubbinsPromptBuilder: its prompt template is for another kind of prompt.");
+			std::nullopt, "GubbinsPromptBuilder: its prompt template is for another kind of prompt.");
 	godot::Ref<GubbinsRedactor> redactor = redactor_;
 	if (redactor.is_null()) {
 		if (game_redactor_.is_null()) {
@@ -108,10 +130,8 @@ godot::Ref<GubbinsPrompt> GubbinsPromptBuilder::build(const godot::Ref<GubbinsEv
 			":** ");
 	wording.truncated = utf8_of(writer.tr("_The prompt was cut short here to fit its size cap._"));
 
-	const std::vector<guide::PromptBlock> blocks = blocks_of(**evidence, *host.ptr());
-	const guide::BuiltPrompt built = guide::build_prompt(used->parsed(), blocks, used->cut_names(),
-			static_cast<std::size_t>(cap), redactor->rules(), wording);
-	return GubbinsPrompt::of(built, cap);
+	return guide::PromptParts{ used->parsed(), blocks_of(**evidence, *host.ptr()), used->cut_names(),
+		static_cast<std::size_t>(cap), redactor->rules(), std::move(wording) };
 }
 
 godot::Ref<GubbinsPromptTemplate> GubbinsPromptBuilder::default_template(const GubbinsEvidence & /*evidence*/) {

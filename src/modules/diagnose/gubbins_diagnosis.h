@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <godot_cpp/classes/ref.hpp>
@@ -13,6 +14,7 @@
 #include "core/gubbins_probes.h"
 #include "core/logic/probe_counts.h"
 #include "core/logic/rate_clock.h"
+#include "modules/diagnose/ended_findings.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
 #include "modules/diagnose/gubbins_scripted_metrics.h"
@@ -53,12 +55,22 @@ public:
 
 	~GubbinsDiagnosis() override;
 
+	/// The one diagnosis that every view and tool without a diagnosis of its own holds, so that they share its work and
+	/// its findings. Made when it is first asked for.
+	static godot::Ref<GubbinsDiagnosis> get_shared();
+	/// Native: the diagnosis of the running game that a tool joins, so that it makes no second one: the first that
+	/// somebody holds and that reads the game itself, else the shared one.
+	static godot::Ref<GubbinsDiagnosis> to_join();
+	static void free_shared();
+
 	/// Holds it working: the first holder starts it. False (and nothing done) while the diagnose module is off.
 	bool acquire();
 	/// Lets go of it; the last holder stops it, leaving no work behind.
 	void release();
 	/// Whether a holder keeps it working.
 	bool is_held() const { return holders_.on(); }
+	/// Native: how many holders it has.
+	int64_t holder_count() const { return holders_.count(); }
 
 	/// Loads and compiles the rules again now (it loads them itself before its first evaluation, and again when the
 	/// figure catalogue (its sources and families), its host, or its own `rules` or `metrics` change). A standing
@@ -72,6 +84,22 @@ public:
 	/// How many windows it has evaluated since it was last started. A frame longer than a window makes one window of it,
 	/// so on a busy machine there are fewer of them than seconds.
 	int64_t get_window_count() const { return window_count_; }
+
+	/// When it was last started (`Time.get_ticks_usec`), or -1 before it ever was.
+	int64_t get_started_usec() const { return started_usec_; }
+
+	/// Native: what each loaded rule needs before it can answer, by its id, with the figures that had no value in the last
+	/// window.
+	struct RuleGap {
+		std::string id;
+		int64_t watch_usec = 0;
+		std::vector<std::string> unmeasured;
+	};
+	std::vector<RuleGap> rule_gaps();
+	/// Native: the rules left out, and whether each is off or does not apply here.
+	const std::vector<diagnose::SkippedRule> &skipped_rules();
+	/// Native: the last findings that ended.
+	const EndedFindings &ended() const { return ended_; }
 
 	/// The standing findings, costliest first.
 	godot::TypedArray<GubbinsFinding> get_findings() const;
@@ -107,6 +135,12 @@ private:
 	void stop();
 	void on_frame();
 	void on_host_changed();
+	/// Marks `finding` as resolved at `at_usec`, and keeps it among the ended ones.
+	void end_finding(const godot::Ref<GubbinsFinding> &finding, int64_t at_usec);
+
+	static godot::Ref<GubbinsDiagnosis> shared_;
+	/// Every diagnosis that is held now, in the order in which they started.
+	static std::vector<GubbinsDiagnosis *> held_;
 
 	godot::TypedArray<GubbinsRule> rules_;
 	godot::Ref<GubbinsScriptedMetrics> metrics_;
@@ -130,6 +164,8 @@ private:
 	godot::ObjectID tree_id_;
 	int64_t window_start_usec_ = -1;
 	int64_t window_count_ = 0;
+	int64_t started_usec_ = -1;
+	EndedFindings ended_;
 	/// When an evaluation is due while held: once a diagnose window, primed as it starts.
 	logic::RateClock schedule_{ INTERVAL_USEC };
 	int64_t catalogue_revision_ = -1;

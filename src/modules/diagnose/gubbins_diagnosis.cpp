@@ -42,11 +42,15 @@ bool same_cost(double first, double second) {
 
 } // namespace
 
+godot::Ref<GubbinsDiagnosis> GubbinsDiagnosis::shared_;
+std::vector<GubbinsDiagnosis *> GubbinsDiagnosis::held_;
+
 void GubbinsDiagnosis::_bind_methods() {
 	using godot::ClassDB;
 	using godot::D_METHOD;
 	using godot::PropertyInfo;
 	using godot::Variant;
+	ClassDB::bind_static_method("GubbinsDiagnosis", D_METHOD("get_shared"), &GubbinsDiagnosis::get_shared);
 	ClassDB::bind_method(D_METHOD("acquire"), &GubbinsDiagnosis::acquire);
 	ClassDB::bind_method(D_METHOD("release"), &GubbinsDiagnosis::release);
 	ClassDB::bind_method(D_METHOD("is_held"), &GubbinsDiagnosis::is_held);
@@ -96,6 +100,23 @@ GubbinsDiagnosis::~GubbinsDiagnosis() {
 	}
 }
 
+godot::Ref<GubbinsDiagnosis> GubbinsDiagnosis::get_shared() {
+	if (shared_.is_null()) {
+		shared_.instantiate();
+	}
+	return shared_;
+}
+
+godot::Ref<GubbinsDiagnosis> GubbinsDiagnosis::to_join() {
+	const auto live = std::find_if(
+			held_.begin(), held_.end(), [](const GubbinsDiagnosis *diagnosis) { return diagnosis->metrics_.is_null(); });
+	return live != held_.end() ? godot::Ref<GubbinsDiagnosis>(*live) : get_shared();
+}
+
+void GubbinsDiagnosis::free_shared() {
+	shared_.unref();
+}
+
 MetricFeed &GubbinsDiagnosis::feed() {
 	if (metrics_.is_valid()) {
 		return *metrics_.ptr();
@@ -132,13 +153,16 @@ void GubbinsDiagnosis::start() {
 	}
 	const int64_t now = now_usec();
 	window_start_usec_ = now;
+	started_usec_ = now;
 	window_count_ = 0;
 	// Primed at the start, so the first evaluation is due a whole window later.
 	schedule_.reset();
 	schedule_.due(now);
+	held_.push_back(this);
 }
 
 void GubbinsDiagnosis::stop() {
+	std::erase(held_, this);
 	if (godot::Object *tree = godot::ObjectDB::get_instance(tree_id_)) {
 		tree->disconnect(SIGNAL_PROCESS, callable_mp(this, &GubbinsDiagnosis::on_frame));
 	}
@@ -285,9 +309,14 @@ void GubbinsDiagnosis::reload() {
 	// At the last evaluation's end: the diagnosis's own clock, a test's or the game's.
 	const int64_t resolved_at = window_start_usec_ >= 0 ? window_start_usec_ : now_usec();
 	for (const godot::Ref<GubbinsFinding> &finding : dropped) {
-		finding->resolve(resolved_at);
+		end_finding(finding, resolved_at);
 		emit_signal(SIGNAL_RESOLVED, finding);
 	}
+}
+
+void GubbinsDiagnosis::end_finding(const godot::Ref<GubbinsFinding> &finding, int64_t at_usec) {
+	finding->resolve(at_usec);
+	ended_.add(finding);
 }
 
 void GubbinsDiagnosis::evaluate(int64_t now) {
@@ -328,7 +357,7 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 			verifying_[event.rule].unref();
 			emitted.emplace_back(SIGNAL_RAISED, findings_[event.rule]);
 		} else if (event.change == diagnose::FindingChange::RESOLVED && findings_[event.rule].is_valid()) {
-			findings_[event.rule]->resolve(now);
+			end_finding(findings_[event.rule], now);
 			emitted.emplace_back(SIGNAL_RESOLVED, findings_[event.rule]);
 			if (rule.verifying) {
 				verifying_[event.rule] = findings_[event.rule];
@@ -387,12 +416,31 @@ godot::PackedStringArray GubbinsDiagnosis::get_rule_ids() {
 }
 
 godot::PackedStringArray GubbinsDiagnosis::get_skipped_ids() {
-	ensure_loaded();
 	godot::PackedStringArray ids;
-	for (const std::string &id : engine_.skipped()) {
-		ids.push_back(string_of(id));
+	for (const diagnose::SkippedRule &skipped : skipped_rules()) {
+		ids.push_back(string_of(skipped.id));
 	}
 	return ids;
+}
+
+const std::vector<diagnose::SkippedRule> &GubbinsDiagnosis::skipped_rules() {
+	ensure_loaded();
+	return engine_.skipped();
+}
+
+std::vector<GubbinsDiagnosis::RuleGap> GubbinsDiagnosis::rule_gaps() {
+	ensure_loaded();
+	std::vector<RuleGap> gaps;
+	gaps.reserve(engine_.rule_count());
+	for (std::size_t index = 0; index < engine_.rule_count(); ++index) {
+		const diagnose::RuleNeeds needs = engine_.needs(index, values_);
+		RuleGap gap{ engine_.rule(index).id, needs.watch_usec, {} };
+		for (const std::uint32_t slot : needs.unmeasured) {
+			gap.unmeasured.push_back(feed().slot_id(slot));
+		}
+		gaps.push_back(std::move(gap));
+	}
+	return gaps;
 }
 
 godot::PackedStringArray GubbinsDiagnosis::get_problems() {

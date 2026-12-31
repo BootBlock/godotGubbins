@@ -10,6 +10,10 @@ std::string count_text(std::int64_t count, const char *one, const char *many) {
 	return std::to_string(count) + " " + (count == 1 ? one : many);
 }
 
+std::string redacted_note(std::int64_t count) {
+	return count == 0 ? std::string() : " " + count_text(count, "path or private value was", "paths or private values were") + " rewritten.";
+}
+
 ToolAnswer refusal_of(const GameReply &reply) {
 	return refusal(reply.code, reply.text);
 }

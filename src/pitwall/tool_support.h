@@ -29,6 +29,8 @@ void look_until(Clock::time_point until, std::int64_t look_ms, const Interest &i
 }
 
 std::string count_text(std::int64_t count, const char *one, const char *many);
+/// How many private texts are gone from an answer, or empty for none.
+std::string redacted_note(std::int64_t count);
 ToolAnswer refusal_of(const GameReply &reply);
 std::string text_field(const GameReply &reply, const char *name);
 /// Whether a game that gave this answer ended, or its main thread does not answer. Any other refusal tells nothing of that.

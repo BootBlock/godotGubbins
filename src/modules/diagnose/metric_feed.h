@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
@@ -20,6 +21,8 @@ public:
 	virtual void clear_slots() = 0;
 	/// How many slots the rules compiled over.
 	virtual std::size_t slot_count() const = 0;
+	/// The id of the metric in `slot`.
+	virtual std::string slot_id(std::uint32_t slot) const = 0;
 	/// Holds what reading the slots needs (probes, the sampler, sources), or lets go of it all.
 	virtual void hold(bool held) = 0;
 	/// Each frame while held: takes the samples a window mean needs, at their own rate.

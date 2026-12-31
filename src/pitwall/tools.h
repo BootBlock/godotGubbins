@@ -94,6 +94,11 @@ private:
 	/// Has a held game take inputs, and waits for the end of them. Where nobody waits any more or the time is over, it ends them.
 	ToolAnswer input(const remote::JsonObject &arguments, const Interest &interest);
 
+	/// What the rules found in the running game, and the prompts for it.
+	ToolAnswer performance(const remote::JsonObject &arguments, const Interest &interest);
+	ToolAnswer findings(const Reached &game, const remote::JsonObject &arguments, const Interest &interest, std::size_t most_characters);
+	ToolAnswer prompt(const Reached &game, const remote::JsonObject &arguments, const Interest &interest, std::size_t most_characters);
+
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`, until an entry fits or `waits_until` comes. A code in the answer says why that stopped.
 	GameReply read_running(GameLink &link, const LogRequest &request, std::chrono::steady_clock::time_point waits_until, const Interest &interest, Found &found);

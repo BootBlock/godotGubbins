@@ -22,6 +22,7 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/findings_calls.h"
 #include "modules/remote/fixed_time.h"
 #include "modules/remote/game_start.h"
 #include "modules/remote/input_call.h"
@@ -216,6 +217,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	add_inspect_calls(options.calls);
 	add_watch_calls(options.calls);
 	add_input_calls(options.calls);
+	add_findings_calls(options.calls);
 	options.calls.push_back(waits_call());
 	options.calls.push_back(scripts_call());
 	options.calls.push_back(picture_call());

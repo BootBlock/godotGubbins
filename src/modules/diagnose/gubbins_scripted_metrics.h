@@ -42,6 +42,7 @@ public:
 	std::optional<std::uint32_t> resolve(std::string_view id) override;
 	void clear_slots() override { slots_.clear(); }
 	std::size_t slot_count() const override { return slots_.size(); }
+	std::string slot_id(std::uint32_t slot) const override;
 	void read(std::span<double> values, std::int64_t now_usec) override;
 	godot::String verdict() const override { return verdict_; }
 	godot::PackedStringArray places(const godot::PackedStringArray & /*ids*/) const override { return places_; }

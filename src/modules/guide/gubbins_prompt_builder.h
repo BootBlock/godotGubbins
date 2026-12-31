@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <godot_cpp/classes/ref.hpp>
@@ -33,6 +34,11 @@ protected:
 	static void _bind_methods();
 
 public:
+	/// The prompt of "Copy prompt for an agent" for `finding`, or null while the guide module is off.
+	static godot::Ref<GubbinsPrompt> of_finding(const godot::Ref<GubbinsFinding> &finding);
+	/// The prompt of "Copy rewrite prompt" for `finding`, or null where no advice on it is ready.
+	static godot::Ref<GubbinsPrompt> of_rewrite(const godot::Ref<GubbinsFinding> &finding);
+
 	godot::String get_text() const { return text_; }
 	int64_t get_character_count() const { return characters_; }
 	int64_t get_max_characters() const { return max_characters_; }
@@ -80,6 +86,10 @@ public:
 	/// The prompt of `evidence`'s finding, or null (with nothing done) while the guide module is off, or with no
 	/// finding or template, or (with an error) with a template of another kind.
 	virtual godot::Ref<GubbinsPrompt> build(const godot::Ref<GubbinsEvidence> &evidence);
+
+	/// Native: what `build` builds the prompt of `evidence` from, or nothing where it answers null. The main thread's,
+	/// because the texts pass the host's `translate`. Any thread can build the prompt from it.
+	std::optional<guide::PromptParts> parts_of(const godot::Ref<GubbinsEvidence> &evidence);
 
 	void set_prompt_template(const godot::Ref<GubbinsPromptTemplate> &prompt_template) {
 		prompt_template_ = prompt_template;

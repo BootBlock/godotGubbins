@@ -53,6 +53,10 @@ std::optional<std::uint32_t> GubbinsScriptedMetrics::resolve(std::string_view id
 	return static_cast<std::uint32_t>(slots_.size() - 1);
 }
 
+std::string GubbinsScriptedMetrics::slot_id(std::uint32_t slot) const {
+	return utf8_of(slots_[slot]);
+}
+
 void GubbinsScriptedMetrics::read(std::span<double> values, std::int64_t /*now_usec*/) {
 	for (std::size_t index = 0; index < slots_.size() && index < values.size(); ++index) {
 		values[index] = get_value(slots_[index]);

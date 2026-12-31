@@ -289,10 +289,7 @@ void GubbinsFindingsView::start() {
 	}
 	godot::Ref<GubbinsDiagnosis> diagnosis = diagnosis_;
 	if (diagnosis.is_null()) {
-		if (own_.is_null()) {
-			own_.instantiate();
-		}
-		diagnosis = own_;
+		diagnosis = GubbinsDiagnosis::get_shared();
 	}
 	if (diagnosis != shown_) {
 		// Another diagnosis's findings are not this one's.
@@ -355,8 +352,6 @@ void GubbinsFindingsView::build() {
 	// The texts are the host's translations already: the engine must not translate them again.
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	select_group_.instantiate();
-	builder_.instantiate();
-	builder_->set_guidebook(guidebook_);
 
 	content_ = new_column("Content");
 	content_->set_anchors_preset(PRESET_FULL_RECT);
@@ -1158,9 +1153,7 @@ void GubbinsFindingsView::set_diagnosis(const godot::Ref<GubbinsDiagnosis> &diag
 
 void GubbinsFindingsView::set_guidebook(const godot::Ref<GubbinsGuidebook> &guidebook) {
 	guidebook_ = guidebook;
-	if (builder_.is_valid()) {
-		builder_->set_guidebook(guidebook_);
-	}
+	prompts_.set_guidebook(guidebook_);
 	if (active_) {
 		show_detail();
 	}
@@ -1266,7 +1259,8 @@ void GubbinsFindingsView::copy_prompt(const godot::Ref<GubbinsFinding> &finding)
 		return;
 	}
 	ensure_ready();
-	copy_built(finding, GubbinsEvidence::gather(finding), builder_, SIGNAL_COPIED);
+	const GubbinsRewriteSource::Prepared prepared = prompts_.task(finding);
+	copy_built(finding, prepared.evidence, prepared.builder, SIGNAL_COPIED);
 }
 
 void GubbinsFindingsView::copy_rewrite_prompt(const godot::Ref<GubbinsFinding> &finding) {
@@ -1274,15 +1268,11 @@ void GubbinsFindingsView::copy_rewrite_prompt(const godot::Ref<GubbinsFinding> &
 		return;
 	}
 	ensure_ready();
-	const GubbinsRewriteSource::Prepared prepared =
-			rewrites_.is_valid() ? rewrites_->prepare(finding) : GubbinsRewriteSource::Prepared{};
-	if (prepared.evidence.is_null() || prepared.builder.is_null()) {
+	const GubbinsRewriteSource::Prepared prepared = prompts_.rewrite(finding, rewrites_);
+	if (prepared.builder.is_null()) {
 		set_status(host_->translate("There is no rewrite advice for this finding, so no prompt was built."),
 				ROLE_WARNING);
 		return;
-	}
-	if (guidebook_.is_valid()) {
-		prepared.builder->set_guidebook(guidebook_);
 	}
 	copy_built(finding, prepared.evidence, prepared.builder, SIGNAL_REWRITE_COPIED);
 }
@@ -1330,7 +1320,7 @@ GubbinsPromptPreview *GubbinsFindingsView::get_preview() {
 		}
 		preview_ = memnew(GubbinsPromptPreview);
 		preview_->set_name("Preview");
-		preview_->set_builder(builder_);
+		preview_->set_builder(prompts_.builder());
 		preview_->connect("copied", callable_mp(this, &GubbinsFindingsView::on_copied));
 		add_child(preview_, false, INTERNAL_MODE_BACK);
 	}

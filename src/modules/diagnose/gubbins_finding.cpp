@@ -7,6 +7,7 @@ namespace gubbins {
 void GubbinsFinding::_bind_methods() {
 	using godot::ClassDB;
 	using godot::D_METHOD;
+	ClassDB::bind_method(D_METHOD("get_number"), &GubbinsFinding::get_number);
 	ClassDB::bind_method(D_METHOD("get_rule_id"), &GubbinsFinding::get_rule_id);
 	ClassDB::bind_method(D_METHOD("get_rule"), &GubbinsFinding::get_rule);
 	ClassDB::bind_method(D_METHOD("get_severity"), &GubbinsFinding::get_severity);
@@ -26,6 +27,9 @@ godot::Ref<GubbinsFinding> GubbinsFinding::raised(const godot::String &rule_id, 
 		const godot::PackedStringArray &places, int64_t raised_usec) {
 	godot::Ref<GubbinsFinding> finding;
 	finding.instantiate();
+	// Findings are raised on the main thread only.
+	static int64_t last_number = 0;
+	finding->number_ = ++last_number;
 	finding->rule_id_ = rule_id;
 	finding->rule_ = rule;
 	finding->severity_ = severity;

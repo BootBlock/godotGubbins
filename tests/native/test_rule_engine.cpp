@@ -204,7 +204,9 @@ TEST_CASE("overrides turn rules off and on and change their severity, and one na
 	REQUIRE(engine.find("SEVERE-001").has_value());
 	CHECK(engine.rule(*engine.find("SEVERE-001")).severity == Severity::CRITICAL);
 	CHECK(engine.rule(*engine.find("OFF-001")).severity == Severity::WARNING);
-	CHECK(engine.skipped() == std::vector<std::string>{ "ON-001" });
+	REQUIRE(engine.skipped().size() == 1);
+	CHECK(engine.skipped()[0].id == "ON-001");
+	CHECK(engine.skipped()[0].is_off);
 	REQUIRE(engine.problems().size() == 1);
 	CHECK(engine.problems()[0].message() == "GONE-001: override: the override names no rule");
 	CHECK_FALSE(RuleOverride::parse("loud").has_value());
@@ -232,6 +234,7 @@ TEST_CASE("a rule loads only on the renderers, platforms and engine versions it 
 	}
 	CHECK(loaded == std::vector<std::string>{ "ANY", "DESKTOP", "THIS-MINOR" });
 	CHECK(engine.skipped().size() == 5);
+	CHECK(std::none_of(engine.skipped().begin(), engine.skipped().end(), [](const SkippedRule &skipped) { return skipped.is_off; }));
 	Environment patched = desktop();
 	patched.engine = EngineVersion{ 4, 8, 2 };
 	engine.load(specs, {}, patched, scripted, SECOND);

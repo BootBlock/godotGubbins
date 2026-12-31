@@ -59,10 +59,6 @@ std::string none_found(const std::vector<std::string_view> &kinds, bool has_matc
 	return "No " + (has_all ? "entries" : text) + (has_match ? " with this `match`" : "");
 }
 
-std::string redacted_note(std::int64_t count) {
-	return count == 0 ? std::string() : " " + count_text(count, "path or private value was", "paths or private values were") + " rewritten.";
-}
-
 /// Adds the entries of `text` that have `match` to `found`.
 void add_entries(std::string_view text, std::string_view match, std::string &found, std::size_t &count) {
 	while (!text.empty()) {
@@ -135,6 +131,9 @@ ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, cons
 	}
 	if (name == "input") {
 		return input(arguments, interest);
+	}
+	if (name == "performance") {
+		return performance(arguments, interest);
 	}
 	return name == "inspect" ? inspect(arguments, interest) : session(arguments, interest);
 }

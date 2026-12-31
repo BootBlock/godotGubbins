@@ -40,6 +40,7 @@ void start_diagnose() {
 void unload_diagnose() {
 	gubbins::unregister_figure_family(gubbins::log_family());
 	gubbins::unregister_figure_family(gubbins::bound_by_family());
+	gubbins::GubbinsDiagnosis::free_shared();
 	gubbins::HookScan::shut_down();
 	gubbins::GubbinsVerifySource::install(godot::Ref<gubbins::GubbinsVerifySource>());
 }

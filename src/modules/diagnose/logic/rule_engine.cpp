@@ -84,7 +84,7 @@ void RuleEngine::load(std::span<const RuleSpec> specs, const RuleOverrides &over
 		if (earlier.has_value()) {
 			rules_.erase(rules_.begin() + static_cast<std::ptrdiff_t>(*earlier));
 		}
-		std::erase(skipped_, spec.id);
+		std::erase_if(skipped_, [&spec](const SkippedRule &skipped) { return skipped.id == spec.id; });
 		std::erase_if(problems_, [&spec](const LoadProblem &problem) { return problem.rule_id == spec.id; });
 		const RuleOverride *override_found = override_of(overrides, spec.id);
 		const bool enabled = override_found != nullptr && override_found->enabled.has_value() ?
@@ -95,7 +95,7 @@ void RuleEngine::load(std::span<const RuleSpec> specs, const RuleOverrides &over
 			continue;
 		}
 		if (!enabled || !applies(spec.targets, environment)) {
-			skipped_.push_back(spec.id);
+			skipped_.push_back(SkippedRule{ spec.id, !enabled });
 			continue;
 		}
 		CompiledRule rule;
@@ -167,6 +167,23 @@ std::optional<std::size_t> RuleEngine::find(std::string_view id) const {
 		}
 	}
 	return std::nullopt;
+}
+
+RuleNeeds RuleEngine::needs(std::size_t index, std::span<const double> metrics) const {
+	const Program &trigger = rules_[index].trigger;
+	RuleNeeds needs;
+	// A slope has no value before its window is full, and only then does the time that the trigger must hold begin.
+	for (const std::int64_t window : trigger.slope_windows_usec) {
+		needs.watch_usec = std::max(needs.watch_usec, window);
+	}
+	needs.watch_usec += trigger.sustain_usec;
+	for (const Op &op : trigger.ops) {
+		if (op.code == OpCode::METRIC && op.operand < metrics.size() && std::isnan(metrics[op.operand]) &&
+				std::find(needs.unmeasured.begin(), needs.unmeasured.end(), op.operand) == needs.unmeasured.end()) {
+			needs.unmeasured.push_back(op.operand);
+		}
+	}
+	return needs;
 }
 
 std::span<const RuleEvent> RuleEngine::evaluate(std::span<const double> metrics, std::int64_t window_start_usec,

@@ -16,6 +16,7 @@
 #include "modules/guide/gubbins_prompt_template.h"
 #include "modules/guide/gubbins_rewrite_source.h"
 #include "modules/guide/gubbins_scripted_rewrite_source.h"
+#include "modules/guide/linked_findings.h"
 
 namespace {
 
@@ -41,9 +42,11 @@ void register_guide_classes() {
 /// Makes the shared guidebook every diagnosis's verify source. It reads no pack until a diagnosis or a view asks.
 void start_guide() {
 	gubbins::GubbinsVerifySource::install(gubbins::GubbinsGuidebook::get_shared());
+	gubbins::LinkedFindings::start_shared();
 }
 
 void unload_guide() {
+	gubbins::LinkedFindings::free_shared();
 	gubbins::GubbinsRewriteSource::install(godot::Ref<gubbins::GubbinsRewriteSource>());
 	gubbins::GubbinsVerifySource::install(godot::Ref<gubbins::GubbinsVerifySource>());
 	gubbins::GubbinsGuidebook::free_shared();

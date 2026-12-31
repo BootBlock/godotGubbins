@@ -28,6 +28,7 @@ public:
 	}
 
 	bool on() const { return holders_ > 0; }
+	std::uint32_t count() const { return holders_; }
 	/// Forgets every holder, for a caller that has turned the probe off itself.
 	void clear() { holders_ = 0; }
 

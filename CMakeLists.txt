@@ -317,7 +317,7 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
-    inspect=${GUBBINS_SKILL}/guides/inspect.md input=${GUBBINS_SKILL}/guides/input.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md input=${GUBBINS_SKILL}/guides/input.md
     drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
     picture=${GUBBINS_SKILL}/guides/picture.md
@@ -337,6 +337,7 @@ add_library(
     src/pitwall/log_file.h
     src/pitwall/mcp_server.cpp
     src/pitwall/mcp_server.h
+    src/pitwall/performance_tool.cpp
     src/pitwall/platform/child_process.h
     src/pitwall/platform/file_space.h
     src/pitwall/program_options.cpp
@@ -499,6 +500,8 @@ gubbins_module(
         src/core/platform/machine_memory.h
         src/core/platform/unseen_process.h
         src/core/agent_link.h
+        src/core/agent_findings.cpp
+        src/core/agent_findings.h
         src/core/background_writer.cpp
         src/core/background_writer.h
         src/core/baseline_list.cpp
@@ -608,6 +611,7 @@ gubbins_module(
         src/modules/diagnose/bound_by_feed.cpp
         src/modules/diagnose/bound_by_feed.h
         src/modules/diagnose/diagnose_module.cpp
+        src/modules/diagnose/ended_findings.h
         src/modules/diagnose/gubbins_bound_by.cpp
         src/modules/diagnose/gubbins_bound_by.h
         src/modules/diagnose/gubbins_diagnosis.cpp
@@ -642,6 +646,8 @@ gubbins_module(
         src/modules/guide/eased_layer.h
         src/modules/guide/clause_text.cpp
         src/modules/guide/clause_text.h
+        src/modules/guide/finding_prompts.cpp
+        src/modules/guide/finding_prompts.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h
         src/modules/guide/guide_module.cpp
@@ -667,6 +673,8 @@ gubbins_module(
         src/modules/guide/gubbins_rewrite_source.h
         src/modules/guide/gubbins_scripted_rewrite_source.cpp
         src/modules/guide/gubbins_scripted_rewrite_source.h
+        src/modules/guide/linked_findings.cpp
+        src/modules/guide/linked_findings.h
         src/modules/guide/prompt_blocks.cpp
         src/modules/guide/prompt_blocks.h
 )
@@ -808,6 +816,8 @@ gubbins_module(
     SOURCES
         src/modules/remote/gubbins_remote.cpp
         src/modules/remote/gubbins_remote.h
+        src/modules/remote/findings_calls.cpp
+        src/modules/remote/findings_calls.h
         src/modules/remote/fixed_time.cpp
         src/modules/remote/fixed_time.h
         src/modules/remote/game_start.cpp

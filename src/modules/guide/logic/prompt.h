@@ -117,4 +117,16 @@ BuiltPrompt build_prompt(const ParsedTemplate &parsed, std::span<const PromptBlo
 		std::span<const std::string> cut_order, std::size_t max_characters, const logic::Redactor &redactor,
 		const PromptWording &wording);
 
+/// All that a prompt is built from, with nothing of the engine's, so any thread can build it.
+struct PromptParts {
+	ParsedTemplate parsed;
+	std::vector<PromptBlock> blocks;
+	std::vector<std::string> cut_order;
+	std::size_t max_characters = 0;
+	logic::Redactor redactor;
+	PromptWording wording;
+
+	BuiltPrompt build() const { return build_prompt(parsed, blocks, cut_order, max_characters, redactor, wording); }
+};
+
 } // namespace gubbins::guide

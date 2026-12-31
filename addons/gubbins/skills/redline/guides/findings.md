@@ -44,10 +44,12 @@ fixes with their trade-offs, how to verify the fix, and Godot's own pages about 
 3. Make the fix.
 4. Run the script again for the same time. The finding must be gone. Then compare with the baseline.
 
-If the user gave you such a prompt, you have the first step already.
+If the user gave you such a prompt, you have the first step already. In a game that runs already, the `performance` tool of
+Pitwall gives the same findings and the same text.
 
 ## Which rewrite does a script need?
 
 The advisor reads the script that a cost scope times, and says what to change: less work, a better script, C++, threads or a
-shader. It works in the findings view, for a finding about the processor or physics: [show](show.md) it to the user, who can press
-**Copy rewrite prompt** for you. Put [cost scopes](record.md) around the suspects first. Without a scope it has nothing to read.
+shader. It works for a finding about the processor or physics. Put [cost scopes](record.md) around the suspects first. Without a
+scope it has nothing to read. Then run the script with `--rewrite`: for each finding you get the task to rewrite its code, or the
+reason why there is none. In the findings view, **Copy rewrite prompt** gives the user the same text.

@@ -24,6 +24,8 @@ protected:
 	static void _bind_methods();
 
 public:
+	/// A number that no other finding of this run of the game has, from 1 in the order in which they were raised.
+	int64_t get_number() const { return number_; }
 	godot::String get_rule_id() const { return rule_id_; }
 	/// The rule's resource, or null for one given by an engine-free caller.
 	godot::Ref<GubbinsRule> get_rule() const { return rule_; }
@@ -52,6 +54,7 @@ public:
 	void verify(int64_t verified_usec);
 
 private:
+	int64_t number_ = 0;
 	godot::String rule_id_;
 	godot::Ref<GubbinsRule> rule_;
 	GubbinsRule::Severity severity_ = GubbinsRule::SEVERITY_WARNING;

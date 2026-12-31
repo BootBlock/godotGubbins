@@ -110,6 +110,19 @@ struct CompiledRule {
 	double cost_ms = 0.0;
 };
 
+/// A rule left out of a load, and why: it is off, or it does not apply in this environment.
+struct SkippedRule {
+	std::string id;
+	bool is_off = false;
+};
+
+/// What keeps a loaded rule from an answer: how long it must watch before it can raise anything, and the slots that its
+/// trigger reads and that had no value at the last evaluation.
+struct RuleNeeds {
+	std::int64_t watch_usec = 0;
+	std::vector<std::uint32_t> unmeasured;
+};
+
 /// A rule's finding raised, resolved or verified by an evaluation.
 struct RuleEvent {
 	std::size_t rule = 0;
@@ -133,12 +146,15 @@ public:
 
 	const std::vector<LoadProblem> &problems() const { return problems_; }
 	/// The rules left out because they are off, or do not apply here.
-	const std::vector<std::string> &skipped() const { return skipped_; }
+	const std::vector<SkippedRule> &skipped() const { return skipped_; }
 
 	std::size_t rule_count() const { return rules_.size(); }
 	const CompiledRule &rule(std::size_t index) const { return rules_[index]; }
 	/// The index of the rule `id` names, or nothing.
 	std::optional<std::size_t> find(std::string_view id) const;
+
+	/// What the rule `index` needs, with `metrics` as the last evaluation got them.
+	RuleNeeds needs(std::size_t index, std::span<const double> metrics) const;
 
 	/// Evaluates every rule once over `metrics` (one value a slot the rules were compiled over) for the window from
 	/// `window_start_usec` to `now_usec`, and answers the findings it raised, resolved and verified, in the rules'
@@ -158,7 +174,7 @@ private:
 
 	std::vector<CompiledRule> rules_;
 	std::vector<LoadProblem> problems_;
-	std::vector<std::string> skipped_;
+	std::vector<SkippedRule> skipped_;
 	std::vector<RuleEvent> events_;
 	std::vector<std::size_t> ranked_;
 };

@@ -1,8 +1,9 @@
 ## Plays a scene, lets the rules judge it, and prints what they found, the costliest first.
 ##
-## godot --headless --path <project> --script res://addons/gubbins/tools/find_problems.gd -- <scene> <seconds> [--prompt]
+## godot --headless --path <project> --script res://addons/gubbins/tools/find_problems.gd -- <scene> <seconds> [--prompt] [--rewrite]
 ##
 ## With --prompt it prints the whole task for each finding: what was measured, the likely causes, the fixes and how to verify one.
+## With --rewrite it prints the task to rewrite the slow code of each finding, or why there is none.
 extends SceneTree
 
 
@@ -21,13 +22,22 @@ func _run() -> void:
 		return
 	var diagnosis := GubbinsDiagnosis.new()
 	diagnosis.acquire()
+	# Without its module there is no such class, so it is asked for by name.
+	var advisor: Object = null
+	if arguments.has("--rewrite") and ClassDB.class_exists(&"GubbinsAdvisor"):
+		advisor = ClassDB.class_call_static(&"GubbinsAdvisor", &"get_shared")
+	if advisor != null:
+		advisor.call(&"watch", diagnosis)
 	for problem in diagnosis.get_problems():
 		print("Problem with a rule: ", problem)
 	await create_timer(float(arguments[1])).timeout
 	print("Findings: ", diagnosis.get_findings().size())
 	for finding: GubbinsFinding in diagnosis.get_findings():
 		if arguments.has("--prompt"):
-			print(GubbinsPromptBuilder.new().build(GubbinsEvidence.gather(finding)).get_text())
+			print(GubbinsPrompt.of_finding(finding).get_text())
+		if arguments.has("--rewrite"):
+			_print_rewrite(finding, advisor)
+		if arguments.has("--prompt") or arguments.has("--rewrite"):
 			continue
 		# What limits the frame says nothing of a finding that takes no time.
 		var has_cost := not finding.get_rule().costs_no_frame_time()
@@ -42,5 +52,18 @@ func _run() -> void:
 		if guidance != null: # A rule of the game itself may have none.
 			for check in guidance.first_checks:
 				print("  check: ", check)
+	if advisor != null:
+		advisor.call(&"unwatch", diagnosis)
 	diagnosis.release()
 	quit()
+
+
+func _print_rewrite(finding: GubbinsFinding, advisor: Object) -> void:
+	var prompt := GubbinsPrompt.of_rewrite(finding)
+	if prompt != null:
+		print(prompt.get_text())
+	elif advisor == null:
+		print(finding.get_rule_id(), ": no rewrite prompt, because the module `advisor` does not run.")
+	else:
+		var reason: String = advisor.call(&"get_reason", finding)
+		print(finding.get_rule_id(), ": no rewrite prompt. ", reason if not reason.is_empty() else "No rewrite is advised for this finding, or the time was too short.")

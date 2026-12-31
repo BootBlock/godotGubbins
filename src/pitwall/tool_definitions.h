@@ -89,6 +89,20 @@ inline constexpr const char *WATCH_TOOL =
 		R"("cursor":{"type":"string"},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000,"default":8000}}}})";
 
+/// What costs time and memory in the running game. Its own tool, because it lets the game measure for a while, and `watch`,
+/// which measures nodes, has no room left for its arguments.
+inline constexpr const char *PERFORMANCE_TOOL =
+		R"({"name":"performance","description":"Let the game's rules look for what makes it slow or fills its memory. findings lists what they found, and says which rules could not answer yet. prompt gives the tool's own task text for one finding: evidence, causes, fixes, how to verify. rewrite gives the text to rewrite its slow code.",)"
+		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
+		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
+		R"("action":{"enum":["findings","prompt","rewrite"]},)"
+		R"("game":{"type":"string"},)"
+		R"("finding":{"type":"string","description":"prompt, rewrite: a rule's id or a finding's number."},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"findings: measure so long first. Default 10 where it begins, else 0."},)"
+		R"("run_s":{"type":"integer","minimum":0,"maximum":3600,"description":"findings: how long it goes on from now, default 120. 0 stops it."},)"
+		R"("cursor":{"type":"string"},)"
+		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000}}}})";
+
 /// Not for a server that may only read.
 inline constexpr const char *INPUT_TOOL =
 		R"({"name":"input","description":"Press keys, click, drag, touch or use a gamepad in a paused game, also without a window. Runs the steps it needs, then pauses again, and tells new log lines. At the end, all is up.",)"
@@ -112,11 +126,11 @@ inline constexpr const char *GUIDE_TOOL =
 		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers what. Errors name the part that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, bool allows_picture) {
-	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(allows_picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
+	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(allows_picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
 }
 
 } // namespace gubbins::pitwall
