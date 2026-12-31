@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include <godot_cpp/classes/canvas_item.hpp>
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/input.hpp>
@@ -65,16 +66,34 @@ void hide_tooltips(const godot::Window &root) {
 	}
 }
 
-/// The view that a drag from a control in `view` most likely began in: that of a script around it which gives an item, or `view`.
-godot::Viewport *giver_of(godot::Viewport *view) {
-	for (const godot::Viewport *inner = view; godot::Object::cast_to<godot::SubViewport>(inner) != nullptr; inner = inner->get_parent()->get_viewport()) {
-		for (const auto *control = godot::Object::cast_to<godot::Control>(inner->get_parent()); control != nullptr; control = control->get_parent_control()) {
+/// The control that the engine asks for an item where a press is on `container`, or null: the container itself, or one around it, up
+/// to the first that keeps the mouse to itself. Whether its script then gives something is not known here.
+const godot::Control *giver_around(const godot::Node *container) {
+	for (const auto *item = godot::Object::cast_to<godot::CanvasItem>(container); item != nullptr; item = godot::Object::cast_to<godot::CanvasItem>(item->get_parent())) {
+		if (const auto *control = godot::Object::cast_to<godot::Control>(item)) {
 			if (control->get_script().get_type() != godot::Variant::NIL && control->has_method("_get_drag_data")) {
-				return control->get_viewport();
+				return control;
+			}
+			if (control->get_mouse_filter_with_override() == godot::Control::MOUSE_FILTER_STOP) {
+				return nullptr;
 			}
 		}
+		if (item->is_set_as_top_level()) {
+			return nullptr;
+		}
 	}
-	return view;
+	return nullptr;
+}
+
+/// The view that a drag from a control in `view` most likely began in. The engine asks the outermost view first.
+godot::Viewport *giver_of(godot::Viewport *view) {
+	godot::Viewport *giver = view;
+	for (const godot::Viewport *inner = view; godot::Object::cast_to<godot::SubViewport>(inner) != nullptr; inner = inner->get_parent()->get_viewport()) {
+		if (const godot::Control *control = giver_around(inner->get_parent())) {
+			giver = control->get_viewport();
+		}
+	}
+	return giver;
 }
 
 } // namespace

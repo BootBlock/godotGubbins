@@ -1075,6 +1075,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     sent("a drag back frees the slot", {"potion_at": '"Bag"'}, {"click": "Belt", "to": "Bag"})
     sent("an item of a control around a SubViewport is told not to be taken", {"gem_at": '"Crate"'}, {**crate, "to": [900, 500]}, said=("What was dragged was NOT taken.",))
     cut_drag(checks, client, "a cut drag from a control around a SubViewport", "Crate", "gem_at", "Belt", [{**crate, "to": "Belt", "steps": 240}])
+    cut_drag(checks, client, "a cut drag in a SubViewport whose container keeps the mouse from a slot around it", "Jar", "pearl_at", "Bowl", [{"click": "Shelf/Case/View/Jar", "steps": 300}, {"move": [146, 0], "steps": 60, "with": True}])
     client.stop()
     start_input_game(client, "--slow")
     sent("a slow game sees a press in _process once", {"jumps": 1, "jumps_in_process": 1, "held_in_process": 1, "releases": 1, "clicks": 1}, {"press": "jump"}, {"click": "Start"})
