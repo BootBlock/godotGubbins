@@ -62,41 +62,40 @@ Finds, starts and controls games.
 | `headless` | `start`: no window, picture or sound. The view has the size of the project's window, unless the game sets another |
 | `in_front` | `start`: window in front, with sound. Default: minimised, without focus, silent |
 | `paused` | `start`: hold the game before its first physics step |
-| `fixed_time` | `start`: one frame for each physics step, no real time |
+| `fixed_time` | `start`: one frame for each physics step, no real time. Two runs get the same times |
 | `seed` | `start`: a whole number that fixes the engine's global random numbers |
+| `limit_s` | `start`: end a game that is not ready after this time. Default: none |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
 | `waits` | `status`: also which signals an `await` waits for, and the loops that can wait for the next frame |
-| `wait_s` | `status`: answer after this pause, up to 50 seconds. `stop`: how long the game may take to quit, 5 to 50 seconds. Default 5 |
+| `wait_s` | The longest wait in seconds, up to 50. `start`: for the first frame. Default 50. `status`: see below. `stop`: for the end of the game, at least 5. Default 5 |
 
-- `start` waits up to 50 seconds for the game to answer. With `paused`, `_ready` ran, and no `_process` of a node that a pause stops.
+- A game that needs longer than `wait_s` to start goes on. Until its link is open, its id is a name such as `starting-4f2a`.
+- If the server is killed on Linux, a game that still starts ends 20 seconds after it opens its link, and stays without one.
+- With `paused`, `_ready` ran, and no `_process` of a node that a pause stops.
 - `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the game makes its first node. Still random: a `RandomNumberGenerator`
   without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process` without `fixed_time`.
-- `fixed_time` gives `_process` the same times in two runs. See the guide `connect`.
 - `stop` asks the game to quit. If a game of this server still runs after `wait_s` seconds, the server ends it by force. Give
   more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten. So does a `create_timer` that the game did not tell to stop.
-- `step` runs exactly as many physics frames as you ask, then the game is paused again. It also moves a game that paused itself.
+- After `step`, the game is paused again. It also moves a game that paused itself.
   A `pause` during a step ends it.
-- `status` with `wait_s` answers after these real seconds, or when a game ends or its main thread does not answer. With `game`, only that
+- `status` with `wait_s` answers after these real seconds, or when a game is ready, ends, or its main thread does not answer. With `game`, only that
   game counts. It does not wait when no game runs.
 - `status` also lists the last five games that ended in a day.
 - Answers tell what another agent did to the game in the last minute.
-- `status` gives the frames of the last full second that the engine counted. There is no count in the first second. If a
-  frame takes a second or more, `status` gives its time. It tells the age of the last log line from 5 seconds, or if no frame comes.
+- `status` gives the frames of the last full second that the engine counted. There is no count in the first second. It also gives the
+  time of a frame of a second or more, and the age of the last log line from 5 seconds, or if no frame comes.
 - `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
-  that a `SubViewport` holds. On Windows it also names a message window of the system, as `OS.alert` opens one. On Linux that is not known.
+  that a `SubViewport` holds. On Windows it also names a message window of the system, as from `OS.alert`.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
-  the `SceneTree`, but not on a signal that the game made with `add_user_signal`. If the
-  engine does not show these, the answer is "not known".
-- `waits` cannot say which function waits: Godot 4.8 does not tell it. It sees no `await` in C#. An exported game was not tried.
-- The search takes about 1 ms of most frames, and about 20 frames for 10,000 nodes. One signal with 5,000 connections
-  took 6 to 8 ms of one frame on Windows.
+  the `SceneTree`, but not on one from `add_user_signal`, and none in C#. If the engine does not show these, the answer is "not known".
+- `waits` cannot say which function waits: Godot 4.8 does not tell it. An exported game was not tried. The search of 10,000 nodes takes about
+  1 ms of each of 20 frames.
 - Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
   scripts, and how many there are. Such a loop has the `await`, or calls a function that has it. With a `?`, only that function's name
   fits. None is proved to wait.
-- For this list, Pitwall reads the project folder and asks the game what is loaded.
 
 | State | Meaning | What answers |
 |---|---|---|
@@ -209,16 +208,17 @@ Gives a page of the skill, or this one.
 
 ## Errors
 
-An error begins with one of these words. Its text says what to do next, and its last line names the guide, or the section of one, that helps.
+An error begins with one of these words. Its text says what to do next, and its last line names a guide that helps.
 
 | Word | Meaning |
 |---|---|
 | `no_game` | No game with a link is running, or none has that id |
 | `several_games` | Several are running. Pass one of the ids as `game` |
 | `start_failed` | The game did not start. The answer has the end of its output |
+| `starting` | The game has not opened its link yet. Use `status` with `wait_s` |
 | `game_ended` | The game is gone. Its logs can be read |
 | `not_answering` | The game did not answer in time: it hangs, loads, or did not quit when it was asked |
-| `busy` | Too many calls at once, or another step, input or record is under way. The text says which. Ask again later |
+| `busy` | Too many calls at once, or another step, input or record is under way. The text says which. Ask again |
 | `not_allowed` | The user did not give this permission, or the value is private |
 | `not_found` | There is no such node, property, scene or log, or the game has no record |
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
@@ -246,7 +246,7 @@ An error begins with one of these words. Its text says what to do next, and its 
   game. The filter knows names such as `password` and `api_key`, and common forms of keys, but no list is complete.
   After such a name, the rest of the message is hidden too, with a mark.
   In the log file of a game that ended, everything up to the next error of the engine is hidden. A value that contains a whole
-  error of the engine, with its place, could end that part too early. Read a log yourself before you share it. Pictures are not checked.
+  error of the engine could end that part too early. Read a log yourself before you share it. Pictures are not checked.
 - Records of ended games are files for your user only: numbers, and names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.
 

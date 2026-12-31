@@ -59,7 +59,8 @@ std::string output_of(const Folder &folder) {
 } // namespace
 
 /// `print <arguments>`: prints them, the variable and the folder, and gives 7. `behind`: starts `sleep` and is gone.
-/// `sleep`: prints its id, and runs until it is ended. `handle <number>`: whether this process has that handle.
+/// `tied` (Windows): as `behind`, but what it starts is tied to it.
+/// `spin <file>`: reads the file, then keeps one core busy. `sleep`: prints its id, and runs until it is ended. `dots`: the same with a long line without an end. `handle <number>`: whether this process has that handle.
 int gubbins::pitwall::run_as_child() {
 	const std::vector<std::string> arguments = command_line();
 	const std::string what = arguments.at(2);
@@ -72,9 +73,18 @@ int gubbins::pitwall::run_as_child() {
 		std::fprintf(stderr, "error output\n");
 		return 7;
 	}
+	if (what == "spin") {
+		const std::string text = read_file(arguments.at(3), std::size_t{ 1 } << 30).value_or("");
+		std::printf("read %zu\n", text.size());
+		std::fflush(stdout);
+		for (const auto began = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - began < std::chrono::milliseconds(HUNG_MS);) {
+		}
+		return 0;
+	}
 #ifdef _WIN32
-	if (what == "behind") {
+	if (what == "behind" || what == "tied") {
 		ChildProcess::Start start;
+		start.is_tied = what == "tied";
 		start.command = { arguments.at(0), CHILD_ARGUMENT, "sleep" };
 		start.folder = ".";
 		start.output = arguments.at(3);
@@ -94,7 +104,11 @@ int gubbins::pitwall::run_as_child() {
 		}
 	}
 #endif
-	std::printf("id %lld\n", static_cast<long long>(own_process_id()));
+	if (what == "dots") {
+		std::printf("%s", std::string(5'000, '.').c_str());
+	} else {
+		std::printf("id %lld\n", static_cast<long long>(own_process_id()));
+	}
 	std::fflush(stdout);
 	std::this_thread::sleep_for(std::chrono::milliseconds(HUNG_MS));
 	return 0;
@@ -157,6 +171,46 @@ TEST_CASE("a game behind the PowerShell of the Microsoft Store starts, and ends 
 	child->end_all();
 	CHECK(comes_true([&] { return child->has_ended(); }));
 	CHECK(comes_true([&] { return !process_start(id).has_value(); }));
+}
+#endif
+
+TEST_CASE("the work of a program and of what it started is counted") {
+	const Folder folder;
+	const std::string file = folder.path + "/data.bin";
+	constexpr std::size_t BYTES = 3'000'000;
+	REQUIRE(write_private_file(file, std::string(BYTES, 'x')));
+	std::string problem;
+	const auto child = ChildProcess::start(start_of(folder, "spin", { file }), problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	CHECK(comes_true([&] { return child->work().read_bytes >= BYTES; }));
+	CHECK(comes_true([&] { return child->work().processor >= std::chrono::milliseconds(200); }));
+	child->end_all();
+	CHECK(comes_true([&] { return child->has_ended(); }));
+}
+
+#ifdef _WIN32
+TEST_CASE("a program that is tied to another one ends with it") {
+	const Folder folder;
+	std::string problem;
+	const auto child = ChildProcess::start(start_of(folder, "tied", { folder.path + "/out.txt" }), problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	REQUIRE(comes_true([&] { return child->exit_code().has_value(); }));
+	CHECK(child->exit_code() == 0);
+	CHECK(comes_true([&] { return child->has_ended(); }));
+}
+
+TEST_CASE("a process that a launcher started out of sight is added, and then ends with all") {
+	const Folder folder;
+	const Folder other;
+	std::string problem;
+	const auto child = ChildProcess::start(start_of(folder, "sleep"), problem);
+	const auto unseen = ChildProcess::start(start_of(other, "sleep"), problem);
+	REQUIRE_MESSAGE((child != nullptr && unseen != nullptr), problem);
+	REQUIRE(comes_true([&] { return output_of(other).find('\n') != std::string::npos; }));
+	const std::int64_t id = std::stoll(output_of(other).substr(3));
+	child->add(id, process_start(id).value_or(0));
+	child->end_all();
+	CHECK(comes_true([&] { return unseen->has_ended(); }));
 }
 #endif
 

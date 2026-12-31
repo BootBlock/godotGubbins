@@ -10,9 +10,12 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
+#include <sstream>
 #include <string_view>
 
+#include "modules/remote/logic/folder_files.h"
 #include "modules/remote/platform/system.h"
 
 extern char **environ;
@@ -20,6 +23,8 @@ extern char **environ;
 namespace gubbins::pitwall {
 
 namespace {
+
+constexpr std::size_t MOST_PROC_BYTES = 4'096;
 
 /// The array of pointers that the system takes, which ends with a null.
 std::vector<char *> pointers_to(std::vector<std::string> &texts) {
@@ -62,6 +67,39 @@ struct Actions {
 	posix_spawn_file_actions_t files;
 	posix_spawnattr_t attributes;
 };
+
+/// Adds what the process of `folder` has done to `work`, with its children that ended, if it is one of `group`.
+void add_work_of(const std::string &folder, pid_t group, ProcessWork &work) {
+	const std::string stat = remote::read_file(folder + "/stat", MOST_PROC_BYTES).value_or("");
+	// The name of the process, in parentheses, may have spaces and parentheses of its own.
+	const std::size_t name_end = stat.rfind(')');
+	if (name_end == std::string::npos) {
+		return;
+	}
+	std::istringstream fields(stat.substr(name_end + 1));
+	std::string skipped;
+	pid_t own_group = 0;
+	// Field 3, the state, follows the name. Field 5 is the group, and 14 to 17 are the times.
+	fields >> skipped >> skipped >> own_group;
+	for (int field = 6; field < 14; ++field) {
+		fields >> skipped;
+	}
+	std::int64_t ticks = 0;
+	for (int field = 14; field <= 17; ++field) {
+		std::int64_t one = 0;
+		fields >> one;
+		ticks += one;
+	}
+	if (own_group != group || !fields) {
+		return;
+	}
+	work.processor += std::chrono::nanoseconds(std::chrono::seconds(ticks)) / sysconf(_SC_CLK_TCK);
+	// "rchar: <bytes>" is the first line.
+	std::istringstream io(remote::read_file(folder + "/io", MOST_PROC_BYTES).value_or(""));
+	std::uint64_t read = 0;
+	io >> skipped >> read;
+	work.read_bytes += read;
+}
 
 } // namespace
 
@@ -125,6 +163,22 @@ void ChildProcess::end_all() {
 	const std::lock_guard lock(impl_->mutex);
 	// While one process of the group lives, no other process can have its id.
 	kill(-impl_->id, SIGKILL);
+}
+
+void ChildProcess::let_go() {}
+
+void ChildProcess::add(std::int64_t, std::uint64_t) {}
+
+ProcessWork ChildProcess::work() {
+	const std::lock_guard lock(impl_->mutex);
+	ProcessWork work;
+	for (const std::filesystem::path &folder : remote::files_in("/proc")) {
+		const std::string name = folder.filename().string();
+		if (name.find_first_not_of("0123456789") == std::string::npos) {
+			add_work_of("/proc/" + name, impl_->id, work);
+		}
+	}
+	return work;
 }
 
 struct HeldProcess::Impl {};

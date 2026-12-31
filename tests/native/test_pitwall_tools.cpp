@@ -23,11 +23,13 @@
 #include "modules/remote/logic/kept_runs.h"
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/node_text.h"
+#include "modules/remote/logic/folder_files.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/logic/script_hash.h"
 #include "modules/remote/platform/system.h"
 #include "pitwall/log_file.h"
 #include "pitwall/platform/child_process.h"
+#include "pitwall/lifeline.h"
 #include "pitwall/started_games.h"
 #include "pitwall/tools.h"
 #include "remote_support.h"
@@ -99,6 +101,7 @@ struct FakeGame {
 		options.token = session.token;
 		options.calls.push_back({ "status", [this](const JsonObject &) {
 									 ++status_calls;
+									 std::this_thread::sleep_for(std::chrono::milliseconds(state_ms.exchange(0)));
 									 Answer answer{ {}, {}, { { "state", std::string(state.load()) }, { "scene", std::string("Main") }, { "scene_file", std::string("res://main.tscn") }, { "errors", std::int64_t{ 1 } }, { "warnings", std::int64_t{ 0 } }, { "frame", std::int64_t{ 812 } } }, {} };
 									 if (is_silent) {
 										 answer.fields.emplace_back("silent_ms", std::int64_t{ 2'000 });
@@ -198,6 +201,8 @@ struct FakeGame {
 	/// Whether the main thread does not answer.
 	std::atomic<bool> is_silent{ false };
 	std::atomic<int> status_calls{ 0 };
+	/// How long the next answer to `status` takes.
+	std::atomic<std::int64_t> state_ms{ 0 };
 	std::atomic<int> wait_calls{ 0 };
 	std::atomic<int> script_calls{ 0 };
 	/// The text of each script that the game has loaded, by its path.
@@ -629,19 +634,17 @@ TEST_CASE("a game that this program did not start is only asked to stop") {
 TEST_CASE("a call to stop does not wait for another one longer than its own time") {
 	const World world;
 	FakeGame game(world, "main-0001");
-	StartedGame started;
 	GameReply problem;
-	started.lifeline = GameLink::open(game.session, "test", {}, problem);
-	REQUIRE_MESSAGE(started.lifeline != nullptr, problem.text);
-	{
-		const std::lock_guard other(started.lifeline_mutex);
-		GameReply reply;
-		// A thread of its own, because a thread may not wait for a lock that it has.
-		std::thread([&] { reply = started.ask_to_stop(50, Interest()); }).join();
-		CHECK(reply.code == gubbins::remote::code::NOT_ANSWERING);
-		CHECK(game.stops == 0);
-	}
-	CHECK(started.ask_to_stop(50, Interest()).is_good());
+	std::unique_ptr<GameLink> link = GameLink::open(game.session, "test", {}, problem);
+	REQUIRE_MESSAGE(link != nullptr, problem.text);
+	Lifeline lifeline(std::move(link));
+	game.state_ms = 1'000;
+	std::thread other([&] { lifeline.ask_state(Interest()); });
+	REQUIRE(comes_true([&] { return game.status_calls == 1; }));
+	CHECK(lifeline.ask_to_stop(50, Interest()).code == gubbins::remote::code::NOT_ANSWERING);
+	CHECK(game.stops == 0);
+	other.join();
+	CHECK(lifeline.ask_to_stop(50, Interest()).is_good());
 	CHECK(game.stops == 1);
 }
 
@@ -742,4 +745,133 @@ TEST_CASE("a start that fails says why, and shows the end of the output") {
 	std::string text = answer.text;
 	std::erase(text, '\r');
 	CHECK(has(text, "\n<--path>\n<res://>\n<--headless>\n<-->\n<--level>\n<two words>\n"));
+}
+
+namespace {
+
+/// A game that this program starts and that never opens a link by itself: the test program, which prints its id and sleeps.
+struct SlowStart {
+	explicit SlowStart(const World &world, const std::string &what = "sleep") : outputs(world.path + "/outputs"), options(world.options({ own_program(), CHILD_ARGUMENT, what })) {
+		options.quit_ms = 50;
+	}
+	static std::string own_program() {
+		std::error_code error;
+		return text_of(std::filesystem::absolute(path_of(command_line().front()), error));
+	}
+	/// The one-time value of the game, which names its output file.
+	std::string value() const {
+		const std::vector<std::filesystem::path> files = files_in(outputs);
+		REQUIRE(files.size() == 1);
+		return text_of(files.front().stem());
+	}
+	std::int64_t process_id() const {
+		std::string printed;
+		REQUIRE(comes_true([&] { return (printed = read_file_end(outputs + "/" + value() + ".log", 100).value_or(FileEnd()).text).find('\n') != std::string::npos; }));
+		return std::stoll(printed.substr(3));
+	}
+	const std::string outputs;
+	Tools::Options options;
+};
+
+} // namespace
+
+TEST_CASE("a game that needs longer than its start may wait goes on, and is reached by its first name") {
+	const World world;
+	SlowStart slow(world);
+	Tools tools(std::move(slow.options));
+	const ToolAnswer answer = run(tools, "session", R"({"action":"start","wait_s":1})");
+	CHECK_FALSE(answer.is_error);
+	CHECK_MESSAGE((answer.text.starts_with("starting-") && has(answer.text, "It has not opened its Pitwall link yet.") && has(answer.text, "It goes on.")), answer.text);
+	const std::string name = answer.text.substr(0, answer.text.find(':'));
+	const std::int64_t process_id = slow.process_id();
+	const std::string listed = run(tools, "session", R"({"action":"status"})").text;
+	CHECK_MESSAGE((has(listed, "No running game") && has(listed, " 1 game starts.") && has(listed, name + ": starting for ") && has(listed, "id " + std::to_string(process_id))), listed);
+	const std::string refused = run(tools, "logs", "{}").text;
+	CHECK_MESSAGE(refused.starts_with("starting: " + name), refused);
+
+	FakeGame game(world, "main-0001");
+	game.state = "not_answering";
+	game.is_silent = true;
+	game.session.process_id = process_id;
+	game.session.process_start = process_start(process_id).value_or(0);
+	game.session.starter = slow.value();
+	REQUIRE(write_session(game.folder, game.session));
+	const std::string wait = R"({"action":"status","game":")" + name + R"(","wait_s":)";
+	const std::string loads = run(tools, "session", wait + "2}").text;
+	// A game that loads does not end the wait as one that hangs would.
+	CHECK_MESSAGE((has(loads, "main-0001: not_answering") && has(loads, "It has not come to its first frame yet.") && has(loads, "Waited 2 of 2 s.")), loads);
+	std::thread loaded([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(300));
+		game.is_silent = false;
+		game.state = "running";
+	});
+	const std::string ready = run(tools, "session", wait + "50}").text;
+	loaded.join();
+	CHECK_MESSAGE((has(ready, "main-0001: running") && has(ready, " by this server") && !has(ready, "first frame") && !has(ready, "Waited 50 ")), ready);
+	const std::string stopped = run(tools, "session", R"({"action":"stop","game":")" + name + "\"}").text;
+	CHECK_MESSAGE(stopped.starts_with("main-0001: did not quit"), stopped);
+	CHECK(game.stops == 1);
+	CHECK(comes_true([&] { return !process_start(process_id).has_value(); }));
+}
+
+TEST_CASE("output without a line end is not shown, and is not taken for none") {
+	const World world;
+	SlowStart slow(world, "dots");
+	Tools tools(std::move(slow.options));
+	const std::string text = run(tools, "session", R"({"action":"start","wait_s":1})").text;
+	CHECK_MESSAGE(has(text, "The end of its output has no whole line, so it is not shown."), text);
+}
+
+TEST_CASE("a start that takes longer than the limit of its call is ended") {
+	const World world;
+	SlowStart slow(world);
+	Tools tools(std::move(slow.options));
+	const ToolAnswer answer = run(tools, "session", R"({"action":"start","limit_s":1})");
+	CHECK(answer.is_error);
+	CHECK_MESSAGE(answer.text.starts_with("start_failed: The game did not open its link in 1 s, the limit of this start, and was ended."), answer.text);
+	const std::int64_t process_id = slow.process_id();
+	CHECK(comes_true([&] { return !process_start(process_id).has_value(); }));
+}
+
+TEST_CASE("a start that failed after its answer is told, and stop ends one that goes on") {
+	const World world;
+	SlowStart slow(world);
+	Tools tools(std::move(slow.options));
+	const std::string name = run(tools, "session", R"({"action":"start","wait_s":1,"limit_s":2})").text.substr(0, 13);
+	const std::string failed = run(tools, "session", R"({"action":"status","wait_s":50})").text;
+	CHECK_MESSAGE(has(failed, "Did not start:\n" + name + ": The game did not open its link in 2 s"), failed);
+	CHECK(run(tools, "logs", R"({"game":")" + name + "\"}").text.starts_with("start_failed: " + name));
+	std::filesystem::remove_all(path_of(slow.outputs));
+	std::filesystem::create_directories(path_of(slow.outputs));
+	run(tools, "session", R"({"action":"start","wait_s":1})");
+	const std::int64_t process_id = slow.process_id();
+	const std::string stopped = run(tools, "session", R"({"action":"stop"})").text;
+	CHECK_MESSAGE(has(stopped, ": The game was ended before it opened its link."), stopped);
+	CHECK(comes_true([&] { return !process_start(process_id).has_value(); }));
+}
+
+TEST_CASE("a game that still starts ends with this program, and with a call that nobody waits for") {
+	const World world;
+	std::int64_t process_id = 0;
+	{
+		SlowStart slow(world);
+		Tools tools(std::move(slow.options));
+		run(tools, "session", R"({"action":"start","wait_s":1})");
+		process_id = slow.process_id();
+		CHECK(process_start(process_id).has_value());
+	}
+	CHECK(comes_true([&] { return !process_start(process_id).has_value(); }));
+	const World other;
+	SlowStart slow(other);
+	Tools tools(std::move(slow.options));
+	Interest gone;
+	std::thread leaving([&] {
+		process_id = 0;
+		comes_true([&] { return !files_in(slow.outputs).empty(); });
+		process_id = slow.process_id();
+		gone.end();
+	});
+	CHECK(run(tools, "session", R"({"action":"start"})", gone).is_error);
+	leaving.join();
+	CHECK(comes_true([&] { return !process_start(process_id).has_value(); }));
 }

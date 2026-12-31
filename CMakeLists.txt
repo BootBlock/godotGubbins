@@ -331,6 +331,8 @@ add_library(
     src/pitwall/game_link.h
     src/pitwall/guides.cpp
     src/pitwall/guides.h
+    src/pitwall/lifeline.cpp
+    src/pitwall/lifeline.h
     src/pitwall/log_file.cpp
     src/pitwall/log_file.h
     src/pitwall/mcp_server.cpp
@@ -350,6 +352,8 @@ add_library(
     src/pitwall/session_texts.cpp
     src/pitwall/session_texts.h
     src/pitwall/session_tool.cpp
+    src/pitwall/started_game.cpp
+    src/pitwall/started_game.h
     src/pitwall/started_games.cpp
     src/pitwall/started_games.h
     src/pitwall/tool_definitions.h
@@ -359,6 +363,8 @@ add_library(
     src/pitwall/tools.h
     src/pitwall/wait_loops.cpp
     src/pitwall/wait_loops.h
+    src/pitwall/work_meter.cpp
+    src/pitwall/work_meter.h
     ${GUBBINS_PITWALL_PLATFORM}
 )
 target_include_directories(gubbins_pitwall_logic PUBLIC src)

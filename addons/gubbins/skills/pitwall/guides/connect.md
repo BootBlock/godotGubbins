@@ -25,8 +25,16 @@ five that ended in the last day.
 - `paused` holds the game before its first physics step. `seed` fixes `randf` and its like. Use both to
   [compare two runs](watch.md).
 - `fixed_time` takes the game out of real time: see below.
-- `start` waits up to 50 seconds for the game to answer. If the answer says `not_answering`, the game is still loading, or it
-  hangs: see [logs](logs.md).
+- `start` waits up to 50 seconds for the first frame. A larger game goes on after the answer: see below.
+
+## A game that needs long to start
+
+The first start of a large game can take longer than one call. The game then goes on, and the answer gives it a name such as `starting-4f2a`.
+
+- Do not start it again. Call `status` with `wait_s` 50 until it is `running`. The answer then gives its id. The first name still works.
+- The answer tells the processor time, the megabytes read and the end of the output. If the game does almost nothing for a long time, it probably
+  waits for something: read the output. A long load and a loop without an end look the same.
+- `stop` ends a game that still starts. `limit_s` in `start` ends it if it is not ready by then. Without `limit_s`, there is no limit.
 
 ## A game in fixed time
 
@@ -54,7 +62,7 @@ You can read the logs and nodes of such a game. To pause, step, stop or play it,
 ## When a game does not start
 
 - **`Godot is not known`:** ask the user to add `--godot <file>` to the server's command, or to set `GODOT`.
-- **`did not open its link`:** check that the addon is in `addons/gubbins`, that the user has opened the project in the editor
+- **`has not opened its Pitwall link yet`, for a long time:** check that the addon is in `addons/gubbins`, that the user has opened the project in the editor
   once, and that the project setting `gubbins/modules/remote/enabled` is on.
 - **`game_ended`:** the game started and stopped again, often because a scene did not load. Read its `logs`.
 - **`action` accepts only `status`:** the server is read-only. Ask the user to start the game with `GUBBINS_PITWALL=1`.

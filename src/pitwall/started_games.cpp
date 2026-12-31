@@ -1,8 +1,8 @@
 #include "pitwall/started_games.h"
 
 #include <algorithm>
-#include <chrono>
 #include <filesystem>
+#include <iterator>
 #include <system_error>
 #include <utility>
 
@@ -15,9 +15,7 @@ namespace gubbins::pitwall {
 
 namespace {
 
-using remote::path_of;
 using remote::Session;
-using Clock = std::chrono::steady_clock;
 
 constexpr const char *LINK_VARIABLE = "GUBBINS_PITWALL";
 /// Asks the game to keep its window behind (`RemoteLink::BEHIND_ENVIRONMENT`).
@@ -26,13 +24,7 @@ constexpr const char *BEHIND_VARIABLE = "GUBBINS_PITWALL_BEHIND";
 constexpr const char *HELD_VARIABLE = "GUBBINS_PITWALL_HELD";
 /// The seed of the engine's global random numbers (`RemoteLink::SEED_ENVIRONMENT`).
 constexpr const char *SEED_VARIABLE = "GUBBINS_PITWALL_SEED";
-/// How often the folder of the session files is looked at while a game starts, and how often its files are read even
-/// where the system says that nothing in it changed: some systems keep that time only roughly.
-constexpr std::int64_t LOOK_MS = 20;
-constexpr std::chrono::milliseconds READ_AT_LEAST{ 500 };
 constexpr std::int64_t WATCH_MS = 2'000;
-/// How long after an answer without the main thread the game is asked to quit again.
-constexpr std::int64_t ASK_AGAIN_MS = 100;
 /// What an error shows of a game that did not start.
 constexpr std::size_t SHOWN_OUTPUT_BYTES = 4'000;
 
@@ -49,26 +41,6 @@ void remove_old_outputs(const std::string &folder, const std::vector<Session> &s
 }
 
 } // namespace
-
-GameReply StartedGame::ask_to_stop(std::int64_t timeout_ms, const Interest &interest) {
-	const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
-	std::unique_lock lock(lifeline_mutex, std::defer_lock);
-	while (!lock.try_lock_for(std::chrono::milliseconds(ASK_AGAIN_MS))) {
-		if (Clock::now() >= deadline || interest.has_ended()) {
-			GameReply reply;
-			reply.code = remote::code::NOT_ANSWERING;
-			reply.text = "The game has not answered another call to stop it.";
-			return reply;
-		}
-	}
-	for (;;) {
-		GameReply reply = lifeline->ask("stop", "{}", GameLink::ANSWER_MS, &interest);
-		const bool is_late = reply.code == remote::code::BUSY || reply.code == remote::code::NOT_ANSWERING;
-		if (!is_late || Clock::now() >= deadline || !interest.sleep(ASK_AGAIN_MS)) {
-			return reply;
-		}
-	}
-}
 
 StartedGames::StartedGames(const GameFinder &finder, const std::string &folder, std::string client, std::vector<std::string> engine) :
 		finder_(finder),
@@ -91,51 +63,37 @@ std::string StartedGames::output_of(const Session &session) const {
 	return remote::is_token(session.starter) ? output_file(session.starter) : std::string();
 }
 
-std::optional<std::int64_t> StartedGame::exit_code() const {
-	if (was_forced.load()) {
-		return std::nullopt;
-	}
-	if (const std::optional<std::int64_t> code = game == nullptr ? std::nullopt : game->exit_code()) {
-		return code;
-	}
-	return was_starter_forced.load() ? std::nullopt : process->exit_code();
-}
-
 std::shared_ptr<StartedGame> StartedGames::find(const Session &session) const {
 	const std::lock_guard lock(mutex_);
-	const auto found = std::find_if(games_.begin(), games_.end(), [&](const auto &game) { return game->value == session.starter; });
+	const auto found = std::find_if(games_.begin(), games_.end(), [&](const auto &game) { return game->value() == session.starter; });
 	return found == games_.end() ? nullptr : *found;
 }
 
-std::optional<Session> StartedGames::wait_for_session(StartedGame &game, std::int64_t timeout_ms, const Interest &interest) const {
-	const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
-	const std::filesystem::path folder = path_of(finder_.sessions_folder());
-	std::filesystem::file_time_type seen{};
-	Clock::time_point read_by = Clock::time_point::min();
-	for (;;) {
-		// Asked first: a game that wrote its file and ended at once is still found.
-		const bool has_ended = game.process->has_ended();
-		std::error_code error;
-		// Taken before the files are read, so a file that comes meanwhile changes it again.
-		const std::filesystem::file_time_type changed = std::filesystem::last_write_time(folder, error);
-		if (has_ended || error || changed != seen || Clock::now() >= read_by) {
-			seen = changed;
-			read_by = Clock::now() + READ_AT_LEAST;
-			for (Session &session : remote::list_sessions(finder_.sessions_folder())) {
-				if (session.starter == game.value) {
-					return std::move(session);
-				}
-			}
-		}
-		if (has_ended || Clock::now() >= deadline || !interest.sleep(LOOK_MS)) {
-			return std::nullopt;
-		}
-	}
+std::shared_ptr<StartedGame> StartedGames::find_start(std::string_view start_id) const {
+	const std::lock_guard lock(mutex_);
+	const auto found = std::find_if(games_.begin(), games_.end(), [start_id](const auto &game) { return game->start_id() == start_id; });
+	return found == games_.end() ? nullptr : *found;
 }
 
-StartedGames::Result StartedGames::start(const Request &request, std::int64_t timeout_ms, const Interest &interest) {
+std::vector<std::shared_ptr<StartedGame>> StartedGames::without_link() const {
+	const std::lock_guard lock(mutex_);
+	std::vector<std::shared_ptr<StartedGame>> games;
+	std::copy_if(games_.rbegin(), games_.rend(), std::back_inserter(games), [](const auto &game) {
+		const StartedGame::Stage stage = game->stage();
+		return stage == StartedGame::Stage::NO_LINK || (stage == StartedGame::Stage::FAILED && game->is_announced.load() && !game->session().has_value());
+	});
+	return games;
+}
+
+std::vector<std::shared_ptr<StartedGame>> StartedGames::starting() const {
+	const std::lock_guard lock(mutex_);
+	std::vector<std::shared_ptr<StartedGame>> games;
+	std::copy_if(games_.begin(), games_.end(), std::back_inserter(games), [](const auto &game) { return game->stage() <= StartedGame::Stage::LOADING; });
+	return games;
+}
+
+StartedGames::Result StartedGames::start(const Request &request, std::optional<std::chrono::seconds> limit, std::int64_t wait_ms, const Interest &interest) {
 	Result result;
-	const Clock::time_point began = Clock::now();
 	remote::TokenBytes bytes{};
 	if (outputs_.empty() || !remote::random_bytes(bytes)) {
 		result.problem = "Pitwall found no private folder for this user account.";
@@ -146,9 +104,8 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 		return result;
 	}
 	remove_old_outputs(outputs_, remote::list_sessions(finder_.sessions_folder()));
-	auto game = std::make_shared<StartedGame>();
-	game->value = remote::token_text(bytes);
-	game->output = output_file(game->value);
+	const std::string value = remote::token_text(bytes);
+	auto game = std::make_shared<StartedGame>(value, output_file(value), limit);
 
 	ChildProcess::Start start;
 	start.command = engine_;
@@ -169,8 +126,8 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 		start.command.insert(start.command.end(), request.arguments.begin(), request.arguments.end());
 	}
 	start.folder = finder_.project().folder;
-	start.output = game->output;
-	start.environment = { { LINK_VARIABLE, game->value } };
+	start.output = game->output();
+	start.environment = { { LINK_VARIABLE, value } };
 	if (!request.headless && !request.in_front) {
 		start.environment.push_back({ BEHIND_VARIABLE, "1" });
 	}
@@ -180,43 +137,31 @@ StartedGames::Result StartedGames::start(const Request &request, std::int64_t ti
 	if (request.held) {
 		start.environment.push_back({ HELD_VARIABLE, "1" });
 	}
-	game->process = ChildProcess::start(start, result.problem);
-	if (game->process == nullptr) {
+	if (!game->start(std::move(start), finder_, client_, result.problem)) {
 		return result;
 	}
-
-	std::optional<Session> session = wait_for_session(*game, timeout_ms, interest);
-	if (session.has_value() && session->ended == 0) {
-		GameReply refused;
-		const std::int64_t left_ms = timeout_ms - std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
-		game->game = HeldProcess::hold(session->process_id, session->process_start);
-		game->lifeline = GameLink::open(*session, client_, game->value, refused, false, left_ms, &interest);
-	}
-	if (game->lifeline != nullptr) {
-		result.session = std::move(session);
+	{
 		const std::lock_guard lock(mutex_);
-		games_.push_back(std::move(game));
+		games_.push_back(game);
 		if (!watcher_.joinable()) {
 			watcher_ = std::thread([this] { watch(); });
 		}
+	}
+	game->wait_past(StartedGame::Stage::LOADING, wait_ms, interest);
+	if (interest.has_ended() && game->stage() == StartedGame::Stage::NO_LINK) {
+		// Nobody learns the name of this game.
+		game->end_start();
+	}
+	if (game->stage() != StartedGame::Stage::FAILED) {
+		result.game = std::move(game);
 		return result;
 	}
-	const bool has_starter_ended = game->process->has_ended();
-	if (has_starter_ended || (game->game != nullptr && game->game->exit_code().has_value())) {
-		const std::optional<std::int64_t> code = game->exit_code();
-		if (!has_starter_ended) {
-			game->process->end_all();
-		}
-		result.problem = "The game ended before it opened its link" + (code.has_value() ? " (exit code " + std::to_string(*code) + ")" : std::string()) + ".";
-	} else if (session.has_value()) {
-		game->process->end_all();
-		result.problem = "The game opened its link and then no longer answered, and was ended.";
-	} else {
-		game->process->end_all();
-		result.problem = "The game did not open its link in " + std::to_string(timeout_ms / 1000) +
-				" s, and was ended. Check that the godotGubbins addon is installed in the project and imported.";
+	result.problem = game->problem();
+	result.output = read_file_end(game->output(), SHOWN_OUTPUT_BYTES).value_or(FileEnd()).text;
+	if (!game->session().has_value()) {
+		const std::lock_guard lock(mutex_);
+		std::erase(games_, game);
 	}
-	result.output = read_file_end(game->output, SHOWN_OUTPUT_BYTES).value_or(FileEnd()).text;
 	return result;
 }
 
@@ -228,8 +173,9 @@ void StartedGames::watch() {
 			games = games_;
 		}
 		for (const std::shared_ptr<StartedGame> &game : games) {
-			if (!game->process->has_ended()) {
-				cut_output(game->output, MOST_OUTPUT_BYTES, KEPT_OUTPUT_BYTES, game->output_cut);
+			if (!game->has_ended()) {
+				game->read_work();
+				cut_output(game->output(), MOST_OUTPUT_BYTES, KEPT_OUTPUT_BYTES, game->output_cut);
 			}
 		}
 	}

@@ -16,22 +16,23 @@ inline constexpr const char *INSTRUCTIONS =
 // at most 400, and all of them 7,300: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
-		R"({"name":"session","description":"Start, find and control this project's games. start runs a scene; the game ends with this server. A user's game can only be read, unless the server has --allow-hold.",)"
+		R"({"name":"session","description":"Start, find and control this project's games. A game you start ends with this server. A user's game is read-only without --allow-hold.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["status","start","stop","pause","resume","step"]},)"
 		R"("game":{"type":"string"},)"
-		R"("scene":{"type":"string","description":"start: res:// or uid:// path. Default main scene."},)"
+		R"("scene":{"type":"string","description":"start: res:// or uid://. Default main scene."},)"
 		R"("headless":{"type":"boolean","description":"start: no window, picture or sound."},)"
-		R"("in_front":{"type":"boolean","description":"start: focus and sound, for a user to watch. Default minimised, silent."},)"
+		R"("in_front":{"type":"boolean","description":"start: focus and sound. Default minimised, silent."},)"
 		R"("paused":{"type":"boolean","description":"start: hold before physics step 1."},)"
-		R"("fixed_time":{"type":"boolean","description":"start: each frame lasts one physics step. For equal runs."},)"
+		R"("fixed_time":{"type":"boolean","description":"start: one frame a physics step, for equal runs."},)"
 		R"("seed":{"type":"integer","description":"start: for randi(), randf()."},)"
-		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: for the game, after --."},)"
+		R"("limit_s":{"type":"integer","minimum":1,"description":"start: ends a game not ready by then."},)"
+		R"("args":{"type":"array","maxItems":64,"items":{"type":"string"},"description":"start: for the game."},)"
 		R"("waits":{"type":"boolean","description":"status: also open awaits, and loops that can wait."},)"
 		R"("frames":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"step: physics frames. Pause first."},)"
 		R"("cursor":{"type":"string"},)"
-		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"status: answer after this, or when a game ends or hangs. stop: time to quit, at least 5 (default), then a game of this server is ended by force."}}}})";
+		R"("wait_s":{"type":"integer","minimum":1,"maximum":50,"description":"start: the game goes on after it. status: or until a game is ready, ends or hangs. stop: time to quit, default 5, then force."}}}})";
 
 /// The same tool for a server that may only read.
 inline constexpr const char *SESSION_STATUS_TOOL =

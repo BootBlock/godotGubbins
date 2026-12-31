@@ -75,7 +75,7 @@ private:
 	};
 
 	ToolAnswer session(const remote::JsonObject &arguments, const Interest &interest);
-	ToolAnswer status(std::string_view id, bool with_waits, std::int64_t wait_s, const Interest &interest);
+	ToolAnswer status(std::string_view asked_id, bool with_waits, std::int64_t wait_s, const Interest &interest);
 	ToolAnswer start(const remote::JsonObject &arguments, const Interest &interest);
 	ToolAnswer stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest);
 	/// `pause`, `resume` or `step`.
@@ -99,13 +99,25 @@ private:
 	GameReply read_running(GameLink &link, const LogRequest &request, std::chrono::steady_clock::time_point waits_until, const Interest &interest, Found &found);
 	ToolAnswer ended_logs(const remote::Session &session, const LogRequest &request, std::string_view note);
 
+	/// The game `id`, or the only one that runs, as `GameFinder::pick`. It also knows the name that a game has before its link is open, and
+	/// says of such a game that it still starts.
+	std::optional<remote::Session> pick(std::string_view id, bool ended_too, ToolAnswer &problem) const;
+	/// The id of the game that an answer named `id` before its link was open, or `id` itself.
+	std::string known_id(std::string_view id) const;
+	/// The game `id` of this server without a link, or without `id` the only one that starts while no other game runs. Else null.
+	std::shared_ptr<StartedGame> without_link(std::string_view id) const;
+	/// What an answer says of a game without a link: that it starts, what it has done, and the end of its output.
+	std::string start_text(StartedGame &game) const;
+	std::string output_text(const StartedGame &game, std::size_t most_bytes) const;
+	/// The output of a game that has no session, without what is private.
+	std::string redacted_output(const std::string &output) const;
 	/// The game `id`, or every game of the project.
 	std::vector<Asked> games_of(std::string_view id) const;
 	/// Asks each running game for its state. All are asked before one answers, so several that hang take no longer than one.
 	void ask_states(std::vector<Asked> &games, const Interest &interest) const;
 	/// The physics frame of each game as a wait began, or nothing for a game that was seen paused: its frames go on without a step of its nodes.
 	using StepsBefore = std::map<std::string, std::optional<std::int64_t>>;
-	/// Waits `wait_s`, or until one of the games ends or its main thread does not answer. Without a game there is no wait.
+	/// Waits `wait_s`, or until one of the games ends, its main thread does not answer, or its start ends. Without a game there is no wait.
 	StepsBefore wait_while_all_run(std::string_view id, std::int64_t wait_s, const Interest &interest) const;
 	/// Waits until a game whose link closed is gone: the last of its log may come after that. Where only the program that started the game
 	/// can tell the exit code, it does so at its own end, so this waits for that too.

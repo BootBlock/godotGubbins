@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cwctype>
 #include <mutex>
+#include <ratio>
 #include <string_view>
 
 #include "modules/remote/platform/system.h"
@@ -96,16 +97,29 @@ private:
 	bool is_complete_ = false;
 };
 
-/// When the process of `handle` started, or 0 where the system does not say.
-std::uint64_t start_of(HANDLE handle) {
+/// The system counts time in steps of 100 ns.
+using SystemTime = std::chrono::duration<std::int64_t, std::ratio<1, 10'000'000>>;
+
+struct Times {
+	/// When the process started, or 0 where the system does not say.
+	std::uint64_t start = 0;
+	SystemTime processor{ 0 };
+};
+
+Times times_of(HANDLE process) {
 	FILETIME made{};
 	FILETIME ended{};
 	FILETIME kernel{};
 	FILETIME user{};
-	if (GetProcessTimes(handle, &made, &ended, &kernel, &user) == 0) {
-		return 0;
+	if (GetProcessTimes(process, &made, &ended, &kernel, &user) == 0) {
+		return {};
 	}
-	return (static_cast<std::uint64_t>(made.dwHighDateTime) << 32) | made.dwLowDateTime;
+	const auto number = [](const FILETIME &time) { return (static_cast<std::uint64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime; };
+	return { number(made), SystemTime(static_cast<std::int64_t>(number(kernel) + number(user))) };
+}
+
+std::uint64_t start_of(HANDLE process) {
+	return times_of(process).start;
 }
 
 /// A process of the tree below the started program. The handle keeps its id from any later process.
@@ -114,6 +128,9 @@ struct Held {
 	DWORD id = 0;
 	std::uint64_t start = 0;
 };
+
+/// What it takes to put a process into the job, to end it and to read its times.
+constexpr DWORD HOLD_RIGHTS = PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE;
 
 std::optional<std::int64_t> exit_code_of(HANDLE process) {
 	DWORD code = 0;
@@ -144,7 +161,29 @@ struct ChildProcess::Impl {
 	bool gather();
 	/// As `gather`, but not again within `LOOK_AT_LEAST`.
 	void look();
+	/// Puts a process into the job where Windows allows that, and holds it in any case. With `mutex` held.
+	void hold(Handle process, DWORD id, std::uint64_t start);
+	bool is_held(DWORD id) const {
+		return std::any_of(tree.begin(), tree.end(), [id](const Held &held) { return held.id == id; });
+	}
+	/// Whether the job, and with it all that is in it, ends with this program.
+	bool set_tied(bool is_tied);
 };
+
+void ChildProcess::Impl::hold(Handle process, DWORD id, std::uint64_t start) {
+	BOOL is_in_job = FALSE;
+	if (IsProcessInJob(process.get(), job.get(), &is_in_job) == 0 || is_in_job == FALSE) {
+		// Refused where its launcher holds it in another job. It is ended through its handle then.
+		AssignProcessToJobObject(job.get(), process.get());
+	}
+	tree.push_back({ std::move(process), id, start });
+}
+
+bool ChildProcess::Impl::set_tied(bool is_tied) {
+	JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+	limits.BasicLimitInformation.LimitFlags = is_tied ? JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE : 0;
+	return SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != 0;
+}
 
 bool ChildProcess::Impl::gather() {
 	looked = std::chrono::steady_clock::now();
@@ -172,21 +211,16 @@ bool ChildProcess::Impl::gather() {
 		const DWORD parent = tree[index].id;
 		const std::uint64_t parent_start = tree[index].start;
 		for (const auto &[id, parent_id] : all) {
-			if (parent_id != parent || std::any_of(tree.begin(), tree.end(), [id](const Held &held) { return held.id == id; })) {
+			if (parent_id != parent || is_held(id)) {
 				continue;
 			}
-			Handle child(OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, id));
-			BOOL is_in_job = FALSE;
+			Handle child(OpenProcess(HOLD_RIGHTS, FALSE, id));
 			// An older process with the id of this parent as its own parent's belongs to an earlier process of that id.
 			const std::uint64_t start = child.is_open() ? start_of(child.get()) : 0;
-			if (start < parent_start || start == 0 || IsProcessInJob(child.get(), job.get(), &is_in_job) == 0) {
+			if (start < parent_start || start == 0) {
 				continue;
 			}
-			if (is_in_job == FALSE) {
-				// Refused where its launcher holds it in another job. It is ended through its handle then.
-				AssignProcessToJobObject(job.get(), child.get());
-			}
-			tree.push_back({ std::move(child), id, start });
+			hold(std::move(child), id, start);
 		}
 	}
 	const bool is_new = tree.size() > known;
@@ -217,6 +251,10 @@ std::unique_ptr<ChildProcess> ChildProcess::start(const Start &start, std::strin
 	impl->job = Handle(CreateJobObjectW(nullptr, nullptr));
 	if (!input.is_open() || !output.is_open() || !impl->job.is_open()) {
 		problem = "The output file could not be made.";
+		return nullptr;
+	}
+	if (start.is_tied && !impl->set_tied(true)) {
+		problem = "Windows refused the start (" + std::to_string(GetLastError()) + ").";
 		return nullptr;
 	}
 	Attributes attributes({ input.get(), output.get() });
@@ -284,6 +322,43 @@ void ChildProcess::end_all() {
 			TerminateProcess(held.process.get(), 1);
 		}
 	} while (impl_->gather());
+}
+
+void ChildProcess::let_go() {
+	impl_->set_tied(false);
+}
+
+void ChildProcess::add(std::int64_t id, std::uint64_t start) {
+	const std::lock_guard lock(impl_->mutex);
+	const auto process_id = static_cast<DWORD>(id);
+	// The handle keeps the id from another process while the start is compared.
+	Handle process(OpenProcess(HOLD_RIGHTS, FALSE, process_id));
+	if (process.is_open() && remote::process_start(id) == start && !impl_->is_held(process_id)) {
+		const std::uint64_t made = start_of(process.get());
+		impl_->hold(std::move(process), process_id, made);
+	}
+}
+
+ProcessWork ChildProcess::work() {
+	const std::lock_guard lock(impl_->mutex);
+	impl_->look();
+	ProcessWork work;
+	JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION all{};
+	if (QueryInformationJobObject(impl_->job.get(), JobObjectBasicAndIoAccountingInformation, &all, sizeof(all), nullptr) != 0) {
+		work.processor = SystemTime(all.BasicInfo.TotalKernelTime.QuadPart + all.BasicInfo.TotalUserTime.QuadPart);
+		work.read_bytes = all.IoInfo.ReadTransferCount;
+	}
+	for (const Held &held : impl_->tree) {
+		BOOL is_in_job = FALSE;
+		if (IsProcessInJob(held.process.get(), impl_->job.get(), &is_in_job) == 0 || is_in_job != FALSE) {
+			continue;
+		}
+		work.processor += times_of(held.process.get()).processor;
+		if (IO_COUNTERS counters{}; GetProcessIoCounters(held.process.get(), &counters) != 0) {
+			work.read_bytes += counters.ReadTransferCount;
+		}
+	}
+	return work;
 }
 
 struct HeldProcess::Impl {

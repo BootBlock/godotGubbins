@@ -22,10 +22,10 @@ using remote::Session;
 
 /// How often `status` asks the main thread of a game while it waits.
 constexpr std::int64_t STATUS_LOOK_MS = 1'000;
-/// How often a game that starts is asked whether it has come to its first frame.
-constexpr std::int64_t START_LOOK_MS = 10;
 /// The games that ended that `status` names.
 constexpr std::size_t MOST_ENDED = 5;
+/// What an answer shows of the output of a game that starts.
+constexpr std::size_t STARTING_OUTPUT_BYTES = 1'000;
 
 bool is_file(const std::string &path) {
 	std::error_code error;
@@ -82,7 +82,10 @@ std::string Tools::head_of(const Session &session, const GameReply &state) const
 std::string Tools::ended_head(const Session &session) const {
 	std::string head = session.id + ": ended " + duration_text(now_s() - session.ended) + " ago";
 	if (const std::shared_ptr<StartedGame> game = started_.find(session)) {
-		if (game->was_forced.load()) {
+		if (game->stage() == StartedGame::Stage::FAILED) {
+			return head + ". " + game->problem();
+		}
+		if (game->was_forced()) {
 			head += " by force";
 		} else if (const std::optional<std::int64_t> code = game->exit_code()) {
 			head += ", exit code " + std::to_string(*code);
@@ -100,8 +103,13 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 		line += " " + count_text(state.fields().number("errors").value_or(0), "error", "errors") + ", " +
 				count_text(state.fields().number("warnings").value_or(0), "warning", "warnings") + "." + pace_note(state.fields()) + fixed_time_note(state);
 	}
-	line += " Started " + duration_text(now_s() - session.opened) + " ago" + (started_.find(session) != nullptr ? " by this server" : "") + ".";
+	const std::shared_ptr<StartedGame> own = started_.find(session);
+	line += " Started " + duration_text(now_s() - session.opened) + " ago" + (own != nullptr ? " by this server" : "") + ".";
 	line += session.project.empty() ? " Exported." : "";
+	if (own != nullptr && has_stopped(state) && state.code != code::GAME_ENDED) {
+		line += own->stage() <= StartedGame::Stage::LOADING ? "\n  It has not come to its first frame yet. " : "\n  ";
+		line += own->work_text();
+	}
 	if (!state.is_good()) {
 		return line;
 	}
@@ -113,6 +121,67 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 		}
 	}
 	return line + state.block;
+}
+
+std::string Tools::start_text(StartedGame &game) const {
+	std::string text = game.start_id() + ": ";
+	if (game.stage() == StartedGame::Stage::FAILED) {
+		return text + game.problem() + output_text(game, STARTING_OUTPUT_BYTES);
+	}
+	text += "starting for " + duration_text(game.age().count()) + ". It has not opened its Pitwall link yet. " + game.work_text();
+	text += "\n  A game that never opens the link may have no godotGubbins addon, or it is not imported.";
+	return text + output_text(game, STARTING_OUTPUT_BYTES);
+}
+
+std::string Tools::output_text(const StartedGame &game, std::size_t most_bytes) const {
+	const std::optional<FileEnd> output = read_file_end(game.output(), most_bytes);
+	if (!output.has_value()) {
+		return "\n  Its output cannot be read.";
+	}
+	if (output->text.empty()) {
+		return output->is_cut ? "\n  The end of its output has no whole line, so it is not shown." : "\n  It has written no output yet.";
+	}
+	return "\nThe end of its output:\n" + redacted_output(output->text);
+}
+
+std::string Tools::redacted_output(const std::string &output) const {
+	Session unknown;
+	unknown.project = finder_.project().folder;
+	return redactor_for(unknown).redact_each(log_file_entries(output)).text;
+}
+
+std::string Tools::known_id(std::string_view id) const {
+	if (const std::shared_ptr<StartedGame> own = started_.find_start(id)) {
+		for (const Session &session : finder_.list()) {
+			if (session.starter == own->value()) {
+				return session.id;
+			}
+		}
+	}
+	return std::string(id);
+}
+
+std::shared_ptr<StartedGame> Tools::without_link(std::string_view id) const {
+	const std::vector<std::shared_ptr<StartedGame>> starting = started_.without_link();
+	if (!id.empty()) {
+		const auto found = std::find_if(starting.begin(), starting.end(), [id](const auto &game) { return game->start_id() == id; });
+		return found == starting.end() ? nullptr : *found;
+	}
+	const auto starts = [](const auto &game) { return game->stage() == StartedGame::Stage::NO_LINK; };
+	const std::vector<Session> sessions = finder_.list();
+	const bool has_running = std::any_of(sessions.begin(), sessions.end(), [](const Session &session) { return session.ended == 0; });
+	return has_running || std::count_if(starting.begin(), starting.end(), starts) != 1 ? nullptr : *std::find_if(starting.begin(), starting.end(), starts);
+}
+
+std::optional<Session> Tools::pick(std::string_view id, bool ended_too, ToolAnswer &problem) const {
+	const std::string known = known_id(id);
+	if (const std::shared_ptr<StartedGame> game = without_link(known)) {
+		problem = game->stage() == StartedGame::Stage::FAILED
+				? refusal(code::START_FAILED, start_text(*game))
+				: refusal(code::STARTING, game->start_id() + " has not opened its Pitwall link yet. Wait for it with session status and `wait_s`.");
+		return std::nullopt;
+	}
+	return finder_.pick(known, ended_too, problem);
 }
 
 std::vector<Tools::Asked> Tools::games_of(std::string_view id) const {
@@ -148,10 +217,21 @@ Tools::StepsBefore Tools::wait_while_all_run(std::string_view id, std::int64_t w
 	const Clock::time_point until = Clock::now() + std::chrono::seconds(wait_s);
 	std::vector<Asked> games = games_of(id);
 	std::erase_if(games, [](const Asked &game) { return game.session.ended != 0; });
+	std::vector<std::shared_ptr<StartedGame>> starting = started_.starting();
+	std::erase_if(starting, [&](const auto &own) {
+		return !id.empty() && own->start_id() != id && std::none_of(games.begin(), games.end(), [&](const Asked &game) { return game.session.starter == own->value(); });
+	});
+	const auto still_loads = [&starting](const Asked &game) {
+		return game.state.code != code::GAME_ENDED && std::any_of(starting.begin(), starting.end(), [&](const auto &own) { return own->value() == game.session.starter; });
+	};
 	Clock::time_point next = Clock::now();
 	StepsBefore steps_before;
 	look_until(until, LOOK_MS, interest, [&] {
-		if (games.empty() || !std::all_of(games.begin(), games.end(), [](const Asked &game) { return remote::still_runs(game.session); })) {
+		if ((games.empty() && starting.empty()) || !std::all_of(games.begin(), games.end(), [](const Asked &game) { return remote::still_runs(game.session); })) {
+			return true;
+		}
+		// The first frame of a game, or the failure of its start, is what this call waits for.
+		if (std::any_of(starting.begin(), starting.end(), [](const auto &own) { return own->stage() > StartedGame::Stage::LOADING; })) {
 			return true;
 		}
 		if (Clock::now() < next) {
@@ -165,7 +245,7 @@ Tools::StepsBefore Tools::wait_while_all_run(std::string_view id, std::int64_t w
 			}
 		}
 		next = Clock::now() + std::chrono::milliseconds(STATUS_LOOK_MS);
-		return std::any_of(games.begin(), games.end(), [](const Asked &game) { return has_stopped(game.state); });
+		return std::any_of(games.begin(), games.end(), [&still_loads](const Asked &game) { return has_stopped(game.state) && !still_loads(game); });
 	});
 	for (const Asked &game : games) {
 		if (game.state.code == code::GAME_ENDED || !remote::still_runs(game.session)) {
@@ -175,18 +255,25 @@ Tools::StepsBefore Tools::wait_while_all_run(std::string_view id, std::int64_t w
 	return steps_before;
 }
 
-ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait_s, const Interest &interest) {
+ToolAnswer Tools::status(std::string_view asked_id, bool with_waits, std::int64_t wait_s, const Interest &interest) {
 	const Clock::time_point began = Clock::now();
 	StepsBefore steps_before;
 	if (wait_s > 0) {
-		steps_before = wait_while_all_run(id, wait_s, interest);
+		steps_before = wait_while_all_run(known_id(asked_id), wait_s, interest);
 	}
+	// It may have its own id only since the wait.
+	const std::string id = known_id(asked_id);
 	const std::int64_t waited_s = std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count();
 	const Clock::time_point answers_by = began + std::chrono::milliseconds(MOST_WAIT_MS);
+	// Read first: a game whose link opens now is then among the others.
+	std::vector<std::shared_ptr<StartedGame>> without_link = started_.without_link();
 	std::vector<Asked> games = games_of(id);
-	if (games.empty() && !id.empty()) {
+	std::erase_if(without_link, [&](const auto &own) {
+		return (!id.empty() && own->start_id() != id) || std::any_of(games.begin(), games.end(), [&](const Asked &game) { return game.session.starter == own->value(); });
+	});
+	if (games.empty() && without_link.empty() && !id.empty()) {
 		ToolAnswer problem;
-		finder_.pick(id, true, problem);
+		pick(id, true, problem);
 		return problem;
 	}
 	ask_states(games, interest);
@@ -229,13 +316,32 @@ ToolAnswer Tools::status(std::string_view id, bool with_waits, std::int64_t wait
 			running += waits_text(waits, loops);
 		}
 	}
+	std::string starting;
+	std::string failed;
+	std::size_t starting_count = 0;
+	std::size_t failed_count = 0;
+	for (const std::shared_ptr<StartedGame> &own : without_link) {
+		if (own->stage() == StartedGame::Stage::NO_LINK) {
+			++starting_count;
+			starting += "\n" + start_text(*own);
+		} else if (own->stage() == StartedGame::Stage::FAILED && ++failed_count <= MOST_ENDED) {
+			failed += "\n" + start_text(*own);
+		}
+	}
 	Reply reply;
 	reply.head = (running_count == 0 ? "No running game" : count_text(static_cast<std::int64_t>(running_count), "running game", "running games")) +
 			" with a Pitwall link in " + (finder_.project().name.empty() ? "this project" : finder_.project().name) + ".";
+	if (starting_count > 0) {
+		reply.head += " " + count_text(static_cast<std::int64_t>(starting_count), "game starts", "games start") + ".";
+	}
 	if (wait_s > 0) {
 		reply.head += " Waited " + std::to_string(waited_s) + " of " + std::to_string(wait_s) + " s.";
 	}
+	running += starting;
 	reply.body = running.empty() ? running : running.substr(1);
+	if (!failed.empty()) {
+		reply.body += (reply.body.empty() ? "" : "\n") + std::string("Did not start:") + failed;
+	}
 	if (!ended.empty()) {
 		reply.body += (reply.body.empty() ? "" : "\n") + std::string("Ended in the last day, their logs can be read:") + ended;
 	}
@@ -276,10 +382,6 @@ std::string Tools::loops_text(GameLink &link, const GameReply &waits, std::int64
 }
 
 ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
-	const Clock::time_point began = Clock::now();
-	const auto left_ms = [began] {
-		return MOST_WAIT_MS - std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
-	};
 	StartedGames::Request request;
 	request.scene = std::string(arguments.text("scene").value_or(""));
 	request.headless = arguments.flag("headless").value_or(false);
@@ -298,24 +400,23 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	if (request.scene.starts_with(PROJECT) && !is_file(finder_.project().folder + "/" + request.scene.substr(PROJECT.size()))) {
 		return refusal(remote::code::NOT_FOUND, "The project has no file " + request.scene + ". Leave `scene` out for the main scene.");
 	}
-	const StartedGames::Result result = started_.start(request, MOST_WAIT_MS, interest);
-	if (!result.session.has_value()) {
-		std::string text = result.problem;
-		if (!result.output.empty()) {
-			Session failed;
-			failed.project = finder_.project().folder;
-			text += "\nThe end of its output:\n" + redactor_for(failed).redact_each(log_file_entries(result.output)).text;
-		}
-		return refusal(code::START_FAILED, text);
+	const std::int64_t wait_ms = arguments.number("wait_s").has_value() ? *arguments.number("wait_s") * 1'000 : MOST_WAIT_MS;
+	const std::optional<std::int64_t> limit_s = arguments.number("limit_s");
+	const StartedGames::Result result = started_.start(request, limit_s.has_value() ? std::optional(std::chrono::seconds(*limit_s)) : std::nullopt, wait_ms, interest);
+	if (result.game == nullptr) {
+		return refusal(code::START_FAILED, result.problem + (result.output.empty() ? "" : "\nThe end of its output:\n" + redacted_output(result.output)));
 	}
-	const Session &session = *result.session;
+	if (result.game->stage() == StartedGame::Stage::NO_LINK) {
+		result.game->is_announced.store(true);
+		return pages_.first({ start_text(*result.game), "It goes on. Wait for it with session status and `wait_s`, or end it with session stop." }, Pages::DEFAULT_CHARACTERS);
+	}
+	if (!result.game->session().has_value()) {
+		return refusal(code::START_FAILED, result.game->problem());
+	}
+	const Session &session = *result.game->session();
 	GameReply state;
-	// The first scene may load for longer than one answer waits.
-	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state, false, left_ms(), &interest)) {
-		do {
-			state = link->ask("status", "{}", std::max<std::int64_t>(GameLink::ANSWER_MS, left_ms()), &interest);
-		} while (state.is_good() && (text_field(state, "state") == "not_answering" || state.fields().flag("awaits_first_step").value_or(false)) &&
-				left_ms() > 0 && interest.sleep(START_LOOK_MS));
+	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state)) {
+		state = link->ask("status", "{}", GameLink::ANSWER_MS, &interest);
 	}
 	if (state.code == code::GAME_ENDED) {
 		return refusal(code::GAME_ENDED, session.id + " ended soon after its start. Read its logs.");
@@ -324,12 +425,26 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 }
 
 ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest) {
+	if (const std::shared_ptr<StartedGame> game = without_link(known_id(id)); game != nullptr && game->stage() == StartedGame::Stage::NO_LINK) {
+		game->end_start();
+		if (game->stage() == StartedGame::Stage::FAILED) {
+			game->is_announced.store(false);
+			return pages_.first({ game->start_id() + ": " + game->problem() + output_text(*game, STARTING_OUTPUT_BYTES), {} }, Pages::DEFAULT_CHARACTERS);
+		}
+	}
 	ToolAnswer problem;
-	const std::optional<Session> session = finder_.pick(id, false, problem);
+	const std::optional<Session> session = pick(id, false, problem);
 	if (!session.has_value() || !may_hold(*session, problem)) {
 		return problem;
 	}
 	const std::shared_ptr<StartedGame> own = started_.find(*session);
+	if (own != nullptr) {
+		// Its link may be about to open.
+		own->end_start();
+		if (own->stage() == StartedGame::Stage::FAILED) {
+			return pages_.first({ session->id + ": " + own->problem() + " To read its logs, pass this id as `game`.", {} }, Pages::DEFAULT_CHARACTERS);
+		}
+	}
 	const Clock::time_point began = Clock::now();
 	const std::int64_t wait_ms = std::max(quit_ms_, wait_s.value_or(0) * 1'000);
 	const Clock::time_point waits_until = began + std::chrono::milliseconds(wait_ms);
@@ -338,7 +453,7 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 	};
 	GameReply asked;
 	if (own != nullptr) {
-		asked = own->ask_to_stop(wait_ms, interest);
+		asked = own->lifeline().ask_to_stop(wait_ms, interest);
 	} else if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked, false, wait_ms, &interest)) {
 		asked = link->ask("stop", "{}", patience_ms(waits_until), &interest);
 	}
@@ -357,24 +472,22 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 			return refusal(remote::code::NOT_ANSWERING, session->id + " was asked to quit and still runs after " + waited() + ". This server ends only the games that it started.");
 		}
 		how = "did not quit in " + waited() + ", and was ended by force";
-		own->was_forced.store(true);
-		end_process(session->process_id, session->process_start);
+		own->end_by_force(*session);
 	}
-	if (own != nullptr && own->was_forced.load() && how == "ended") {
+	if (own != nullptr && own->was_forced() && how == "ended") {
 		how = "was ended by force by another call";
 	}
 	std::string text = session->id + ": " + how;
 	if (own != nullptr) {
 		// The program that started the game ends just after it.
 		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
-		look_until(ends_by, QUIT_LOOK_MS, interest, [&] { return own->process->has_ended(); });
-		if (!own->process->has_ended()) {
-			own->was_starter_forced.store(true);
-			own->process->end_all();
+		look_until(ends_by, QUIT_LOOK_MS, interest, [&] { return own->has_ended(); });
+		if (!own->has_ended()) {
+			own->end_starter_by_force();
 		}
 		if (const std::optional<std::int64_t> exit_code = own->exit_code()) {
 			text += ", exit code " + std::to_string(*exit_code);
-		} else if (own->was_starter_forced.load() && !own->was_forced.load()) {
+		} else if (own->was_starter_forced() && !own->was_forced()) {
 			text += ". Its exit code is not known, because the program that started it did not end and was ended by force";
 		}
 	}

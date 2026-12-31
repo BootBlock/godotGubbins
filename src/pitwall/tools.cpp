@@ -140,7 +140,7 @@ ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, cons
 }
 
 std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &problem) {
-	std::optional<Session> session = finder_.pick(id, false, problem);
+	std::optional<Session> session = pick(id, false, problem);
 	if (!session.has_value()) {
 		return std::nullopt;
 	}
@@ -322,7 +322,7 @@ ToolAnswer Tools::compare(const JsonObject &arguments, const Interest &interest)
 	std::optional<logic::Redactor> redactor;
 	for (const std::string_view id : { arguments.text("game").value_or(""), with }) {
 		ToolAnswer problem;
-		std::optional<Session> session = finder_.pick(id, true, problem);
+		std::optional<Session> session = pick(id, true, problem);
 		if (!session.has_value()) {
 			return problem;
 		}
@@ -460,7 +460,7 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 	request.after = arguments.number("after").value_or(0);
 	request.wait_s = arguments.number("wait_s").value_or(0);
 	ToolAnswer problem;
-	std::optional<Session> session = finder_.pick(arguments.text("game").value_or(""), true, problem);
+	std::optional<Session> session = pick(arguments.text("game").value_or(""), true, problem);
 	if (!session.has_value()) {
 		return problem;
 	}
@@ -507,7 +507,7 @@ void Tools::await_end(const Session &session, const Interest &interest) const {
 	look_until(gone_by, QUIT_LOOK_MS, interest, [&] { return !remote::still_runs(session); });
 	if (const std::shared_ptr<StartedGame> own = started_.find(session)) {
 		const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(quit_ms_);
-		look_until(ends_by, QUIT_LOOK_MS, interest, [&] { return own->exit_code().has_value() || own->process->has_ended(); });
+		look_until(ends_by, QUIT_LOOK_MS, interest, [&] { return own->exit_code().has_value() || own->has_ended(); });
 	}
 }
 

@@ -7,11 +7,13 @@
 #include <utility>
 #include <vector>
 
+#include "pitwall/work_meter.h"
+
 namespace gubbins::pitwall {
 
 /// A program that this one started, with all that it starts: a script may stand between this program and the game.
 /// It inherits nothing but an empty input and its output file, so it never keeps a connection or the client's channel open.
-/// Letting go of this does not end it.
+/// Without `is_tied`, it goes on after the end of this object.
 class ChildProcess {
 public:
 	struct Start {
@@ -22,6 +24,9 @@ public:
 		std::string output;
 		/// Added to this program's own environment.
 		std::vector<std::pair<std::string, std::string>> environment;
+		/// The program ends with this one, however this one ends, until `let_go`. Without effect on Linux, where a game whose
+		/// starter does not come to its link ends itself.
+		bool is_tied = false;
 	};
 
 	/// Null with the reason in `problem`.
@@ -36,6 +41,13 @@ public:
 	std::optional<std::int64_t> exit_code();
 	/// Ends the program and all that it started, at once.
 	void end_all();
+	/// The program may live longer than this one from now on.
+	void let_go();
+	/// Counts the process `id` that started at `start` (`remote::process_start`) as one of those that the program started. A launcher
+	/// may have started it where this program did not see it.
+	void add(std::int64_t id, std::uint64_t start);
+	/// What the program and all that it started have done.
+	ProcessWork work();
 
 private:
 	struct Impl;

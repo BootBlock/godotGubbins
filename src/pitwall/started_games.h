@@ -1,8 +1,7 @@
 #pragma once
 
-#include <atomic>
+#include <chrono>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -13,41 +12,10 @@
 
 #include "modules/remote/logic/session_file.h"
 #include "pitwall/game_finder.h"
-#include "pitwall/game_link.h"
 #include "pitwall/mcp_server.h"
-#include "pitwall/platform/child_process.h"
+#include "pitwall/started_game.h"
 
 namespace gubbins::pitwall {
-
-/// A game that this program started. It ends with this program, because it watches `lifeline`.
-struct StartedGame {
-	/// The one-time value that the game writes into its session file.
-	std::string value;
-	/// The file that has all its output.
-	std::string output;
-	/// The program that started the game: the game itself, or one that stands between, as Godot's console program does.
-	std::unique_ptr<ChildProcess> process;
-	/// The game itself, where the system lets this program read its exit code.
-	std::unique_ptr<HeldProcess> game;
-	/// Open for as long as this program lives.
-	std::unique_ptr<GameLink> lifeline;
-	/// Held by the call that asks through the lifeline.
-	std::timed_mutex lifeline_mutex;
-	/// This program ended the game by force, or only the program that started it. The system's code for that says nothing
-	/// about the game.
-	std::atomic<bool> was_forced{ false };
-	std::atomic<bool> was_starter_forced{ false };
-	/// The bytes at the start of `output` that are gone. The watcher's.
-	std::uint64_t output_cut = 0;
-
-	/// Asks the game to quit, again and again for `timeout_ms` while its main thread does not answer. It goes through the
-	/// lifeline, so calls that have all other connections of the game do not stand in its way. The time includes the wait
-	/// for another call that asks the same.
-	GameReply ask_to_stop(std::int64_t timeout_ms, const Interest &interest);
-	/// What the game gave at its end, from the game itself where that is possible. The program that started it may end
-	/// much later. Nothing while the game runs, or after force.
-	std::optional<std::int64_t> exit_code() const;
-};
 
 /// The games that this program started.
 class StartedGames {
@@ -78,26 +46,31 @@ public:
 		std::vector<std::string> arguments;
 	};
 	struct Result {
-		/// The game with its open link, or nothing with the reason.
-		std::optional<remote::Session> session;
+		/// The game, which may still start. Null with the reason in `problem`.
+		std::shared_ptr<StartedGame> game;
 		std::string problem;
 		/// The end of what the game wrote before it failed.
 		std::string output;
 	};
-	/// Starts a game and waits until its link is open, it ends, `timeout_ms` is over, or nobody wants the answer. A game
-	/// whose link does not open is ended.
-	Result start(const Request &request, std::int64_t timeout_ms, const Interest &interest);
+	/// Starts a game and waits until it has come to its first frame, it ends, or `wait_ms` is over. A game that needs longer goes on.
+	/// `limit` ends a game whose start takes longer. A game without a link is also ended where nobody wants
+	/// the answer.
+	Result start(const Request &request, std::optional<std::chrono::seconds> limit, std::int64_t wait_ms, const Interest &interest);
 
 	/// The game of this session, or null for one that this program did not start.
 	std::shared_ptr<StartedGame> find(const remote::Session &session) const;
+	/// The game that an answer named `start_id` while it had no id, or null.
+	std::shared_ptr<StartedGame> find_start(std::string_view start_id) const;
+	/// The games whose link is not open yet, and those whose start failed after an answer had named them, the newest first.
+	std::vector<std::shared_ptr<StartedGame>> without_link() const;
+	/// The games that have not come to their first frame yet.
+	std::vector<std::shared_ptr<StartedGame>> starting() const;
 	/// The file with the output of a game that this program or an earlier one started, or empty.
 	std::string output_of(const remote::Session &session) const;
 
 private:
 	std::string output_file(const std::string &value) const;
-	/// Waits for the session file with `value`.
-	std::optional<remote::Session> wait_for_session(StartedGame &game, std::int64_t timeout_ms, const Interest &interest) const;
-	/// Until the end of this program: keeps the output files small.
+	/// Until the end of this program: keeps the output files small, and reads what the games do.
 	void watch();
 
 	const GameFinder &finder_;

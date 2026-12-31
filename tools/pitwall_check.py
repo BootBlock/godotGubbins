@@ -1231,6 +1231,40 @@ def check_launcher(checks: Checks, options: argparse.Namespace) -> None:
             checks.expect(good and ("exit code 0" in logs.splitlines()[0]) == (sys.platform == "win32"), "also in the logs", logs)
 
 
+def check_late(checks: Checks, options: argparse.Namespace) -> None:
+    """A game whose link opens later than the call to start it may wait."""
+    with tempfile.TemporaryDirectory(prefix="pitwall-late-") as folder:
+        script = Path(folder) / "late.py"
+        script.write_text(f"import subprocess, sys, time\nprint('late start', flush=True)\ntime.sleep({options.late_s})\nsys.exit(subprocess.run(sys.argv[1:]).returncode)\n",
+                          encoding="utf-8")
+        launcher = ("--launcher", f'"{sys.executable}" "{script}" "{options.godot}"')
+        killed = Client(options, *launcher)
+        good, text = killed.call("session", action="start", scene=SCENE, headless=True, wait_s=1)
+        checks.expect(good and text.startswith("starting-") and "late start" in text, "a server that is killed has a game that starts", text)
+        killed.process.kill()
+        killed.process.wait(HUNG_S)
+        with Client(options, *launcher) as client:
+            good, text = client.call("session", action="start", scene=SCENE, headless=True, **({} if options.late_s > 50 else {"wait_s": 1}))
+            name = text.split(":", 1)[0]
+            checks.expect(good and name.startswith("starting-") and "has not opened its Pitwall link yet" in text and "late start" in text,
+                          "a start that takes longer than its call goes on", text)
+            good, text = client.call("session", action="status", game=name, wait_s=50)
+            checks.expect(good and ": running, " in text and "first frame" not in text and re.search(r"Waited \d+ of 50 s\.", text) is not None and "Waited 50 " not in text,
+                          "a wait of `status` ends when the game is ready", text)
+            if sys.platform == "win32":
+                listed = client.call("session", action="status")[1]
+                checks.expect(listed.count(": running, ") == 1, "the game of the killed server never came", listed)
+            good, text = client.call("logs", game=name, kinds=["output"], match="tick ", wait_s=50)
+            checks.expect(good and "output: tick " in text, "the first name of the game stays good", text)
+            good, stopped = client.call("session", action="stop", game=name, wait_s=50)
+            wanted = "ended, exit code 0" if sys.platform == "win32" else ": ended"
+            checks.expect(good and wanted in stopped, "and it ends as any other", stopped)
+            deadline = time.monotonic() + HUNG_S
+            while ": running, " in client.call("session", action="status")[1] and time.monotonic() < deadline:
+                time.sleep(0.5)
+            checks.expect(time.monotonic() < deadline, "no game of the killed server is left", client.call("session", action="status")[1])
+
+
 def check_killed(checks: Checks, options: argparse.Namespace) -> None:
     client = Client(options)
     first = client.start()
@@ -1366,9 +1400,9 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
-OWN_CLIENTS = {"alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+OWN_CLIENTS = {"alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop", "window-input-on-this-desktop")
-DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "window-input", "launcher", "killed")
+DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "window-input", "launcher", "late", "killed")
 SKIPPED = {} if sys.platform == "win32" else dict.fromkeys(("alert", "window-input"), "its windows need a desktop that nobody sees, which only Windows has")
 PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
 
@@ -1380,6 +1414,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, picture and those on this desktop, which open a window)")
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
+    parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)
     parts = options.part or list(DEFAULT_PARTS)

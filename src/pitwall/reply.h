@@ -19,6 +19,8 @@ inline constexpr const char *SEVERAL_GAMES = "several_games";
 inline constexpr const char *GAME_ENDED = "game_ended";
 inline constexpr const char *CURSOR_EXPIRED = "cursor_expired";
 inline constexpr const char *START_FAILED = "start_failed";
+/// The game that a call names, or the only one, has no link yet.
+inline constexpr const char *STARTING = "starting";
 } // namespace code
 
 /// An error for the agent: the reason as a word, then one sentence with the next step.
