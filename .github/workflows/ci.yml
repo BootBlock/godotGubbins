@@ -295,9 +295,45 @@ jobs:
         # No runner has an OpenXR runtime, so the engine does not look for one.
         run: '"$GODOT_BIN" --headless --xr-mode off --path project --script res://tests/run_tests.gd -- "--$MODE"'
 
+  # The other builds have every module, so this one shows that the library still builds without two that others ask for.
+  without-guide:
+    name: Build without the guide and the advisor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Ninja
+        run: python -m pip install ninja==1.13.0
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+        with:
+          key: linux-gcc-without-guide
+          max-size: 500M
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGODOTCPP_TARGET=template_debug
+          -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DGUBBINS_MODULE_GUIDE=OFF -DGUBBINS_MODULE_ADVISOR=OFF
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Stage the addon
+        run: python tools/stage_project.py --bin build/addons/gubbins/bin
+      - name: Download Godot
+        run: python tools/fetch_godot.py --version "$GODOT_VERSION" --platform linux --out "$RUNNER_TEMP/godot" --github-env
+      - name: Import the sample project
+        run: '"$GODOT_BIN" --headless --path project --import'
+      - name: Ask for the findings
+        timeout-minutes: 3
+        run: python tools/pitwall_check.py --godot "$GODOT_BIN" --pitwall project/addons/gubbins/bin/pitwall --part not-built
+
   package:
     name: Package
-    needs: [checks, build, api, sample-project, modes]
+    needs: [checks, build, api, sample-project, modes, without-guide]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

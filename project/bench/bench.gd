@@ -2,7 +2,7 @@
 ## fixture an A/B run of the suite measures on (each condition in a process of its own), not a general benchmark.
 ##
 ## Run: godot --path project res://bench/bench.tscn -- [--duration=<seconds>] [--warm-up=<seconds>] [--report=<file>]
-##     [--redline=none|opened-closed|open|overlay|render-time] [--tab=<index>] [--capture=<png file>]
+##     [--redline=none|opened-closed|open|overlay|render-time|diagnosis] [--tab=<index>] [--capture=<png file>]
 ##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf] [--scheme=dark|light|high_contrast]
 ##     [--max-fps=<frames a second; 0, the default, uncapped>]
 ## It quits when the run ends, with exit code 0 when it timed frames and 1 when it timed none. The report is JSON: the
@@ -14,7 +14,8 @@
 ## Redline's conditions, the A/B of tools/redline_ab.py: none (never made), opened-closed (made, shown for a moment,
 ## then hidden for the whole run), open (the panel shown on the tab given), overlay (the compact overlay of the shared
 ## pins), render-time (no board: only the render-time probe a board holds while it shows the GPU time, so the A/B can
-## tell the probe's cost from the board's). --capture saves the window's last frame, for a look at the panel or overlay
+## tell the probe's cost from the board's), diagnosis (no board: only the shared diagnosis runs, as while an agent asks
+## for its findings; the report has the time that its start took). --capture saves the window's last frame, for a look at the panel or overlay
 ## as it draws. --ui-scale sizes the board's text and spacing; --font draws it in a system font in place of the
 ## theme's, and --msdf makes that font a multichannel signed distance field one (the board's shaped-text path), so a
 ## look covers each way text is drawn; --scheme chooses the suite's palette.
@@ -52,6 +53,7 @@ var _max_fps := 0
 var _elapsed_s := 0.0
 var _probes: GubbinsProbes
 var _sampler: GubbinsSampler
+var _diagnosis_start_usec := 0
 ## Each part of the frame the report gives, by its key there: the whole frame, the main thread's work, and the work's
 ## parts, so a cost shows whether it fell in the process step or the draw.
 const PARTS := {
@@ -173,6 +175,11 @@ func _make_redline() -> void:
 	if _redline == "render-time":
 		_probes.acquire_render_time(get_viewport().get_viewport_rid())
 		return
+	if _redline == "diagnosis":
+		var began := Time.get_ticks_usec()
+		GubbinsDiagnosis.get_shared().acquire()
+		_diagnosis_start_usec = Time.get_ticks_usec() - began
+		return
 	GubbinsHost.get_installed().colour_scheme = SCHEMES[_scheme]
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -234,6 +241,8 @@ func _finish() -> void:
 	_probes.release_sampler()
 	if _redline == "render-time":
 		_probes.release_render_time(get_viewport().get_viewport_rid())
+	if _redline == "diagnosis":
+		GubbinsDiagnosis.get_shared().release()
 	print("bench frame: ", _runs["frame_ms"].describe())
 	print("bench work: ", _runs["work_ms"].describe())
 	var report := {
@@ -264,6 +273,8 @@ func _redline_report() -> Dictionary:
 			"ui_scale": _ui_scale, "font": _font_name, "msdf": _msdf,
 			"scheme": _scheme}
 	report["render_time_probe"] = _render_time_probe
+	if _redline == "diagnosis":
+		report["diagnosis_start_usec"] = _diagnosis_start_usec
 	if _board != null:
 		report["active"] = _board.is_active()
 		report["rows"] = _board.get_row_count()

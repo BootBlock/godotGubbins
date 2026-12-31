@@ -3,7 +3,8 @@
 
 Each condition runs in a process of its own, interleaved round by round so a drift of the machine's load falls on every
 condition alike: none (Redline never made), opened-closed (made, shown, then hidden for the run), render-time (no
-board: only the render-time probe a board holds while it shows the GPU time), open:<tab> (the panel shown on a tab),
+board: only the render-time probe a board holds while it shows the GPU time), diagnosis (no board: the shared diagnosis
+runs, as while an agent asks for its findings; it is not in the default list), open:<tab> (the panel shown on a tab),
 overlay (the compact overlay). Each run's report gives the mean frame time and the mean main-thread work. The
 comparison is paired: in each round, a condition's work less its baseline's work in the same round, so a drift of the
 load between rounds cancels. Each condition reports the Hodges-Lehmann estimate of those differences (the median of
@@ -11,7 +12,7 @@ their Walsh averages) with its 95 % interval from the signed-rank test, which a 
 places at most rather than widening every interval (a Welch interval of unpaired means is as wide as its worst run).
 It adds rounds until every interval is narrower than +/- --target-ms or --max-runs is reached. A board that held the
 render-time probe is compared with the render-time condition, so the probe's cost is measured on its own and the board
-is judged by what it adds; every other condition is compared with none.
+is judged by what it adds; every other condition, the diagnosis with all that it holds included, is compared with none.
 
 Each board's work is also taken less its own reported time, round by round: the work its self time does not explain.
 The A/B fails when that interval lies wholly above zero for any board (opened-closed included, whose self time is
@@ -53,6 +54,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "project"
 
 # Every tab of the default layout (addons/gubbins/layouts/full.tres) is a condition of its own.
+# These have no board, so there is no self time to judge them by: their cost is reported only.
+WITHOUT_BOARD = ("render-time", "diagnosis")
 DEFAULT_CONDITIONS = "none,opened-closed,render-time,open:0,open:1,open:2,open:3,open:4,open:5,overlay"
 EXIT_CODES = {"passed": 0, "failed": 1, "inconclusive": 2}
 # The parts of the main thread's work each bench report gives, by their keys there: a cost's split between them says
@@ -162,10 +165,10 @@ def record_probe(condition: Condition, held: bool) -> None:
 
 
 def parse_condition(text: str) -> Condition:
-    """A condition from its name: none, opened-closed, overlay, or open:<tab>."""
+    """A condition from its name: none, opened-closed, overlay, render-time, diagnosis, or open:<tab>."""
     if text.startswith("open:"):
         return Condition(text, ["--redline=open", f"--tab={int(text.split(':', 1)[1])}"])
-    if text in ("none", "opened-closed", "overlay", "render-time"):
+    if text in ("none", "opened-closed", "overlay", *WITHOUT_BOARD):
         return Condition(text, [f"--redline={text}"])
     raise ValueError(f"unknown condition {text!r}")
 
@@ -217,7 +220,7 @@ def record_report(condition: Condition, result: dict, load: Load) -> None:
 def baseline_of(condition: Condition, conditions: list[Condition]) -> Condition:
     """What `condition` is compared with: the render-time probe alone when a board held that probe (so the board is
     judged by its own cost, and the probe by its own condition), else the base."""
-    if condition.render_time_probe and condition.name != "render-time":
+    if condition.render_time_probe and condition.name not in WITHOUT_BOARD:
         probe = next((held for held in conditions if held.name == "render-time"), None)
         if probe is None:
             raise SystemExit(f"{condition.name} held the render-time probe: add the render-time condition")
@@ -264,8 +267,8 @@ def summarise(conditions: list[Condition]) -> dict:
 
 
 def judged(name: str) -> bool:
-    """Whether a condition is judged: every one but the render-time probe, whose own cost is reported only."""
-    return name != "render-time"
+    """Whether a condition is judged: every one but those without a board."""
+    return name not in WITHOUT_BOARD
 
 
 def half_width(interval: dict) -> float:
@@ -292,7 +295,7 @@ def verdict(summary: dict, target_ms: float) -> tuple[str, list[str]]:
         split = "; ".join(f"{part.removesuffix('_ms')} {shown(interval)}"
                           for part, interval in entry["parts_difference_ms"].items())
         if not judged(name):
-            lines.append(f"{line}; the probe's own cost, not judged\n{'':>17}{split}")
+            lines.append(f"{line}; its whole cost, not judged\n{'':>17}{split}")
             continue
         over = entry["unexplained_ms"]["low"] > 0.0
         failed = failed or over

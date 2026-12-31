@@ -8,7 +8,8 @@ Stability: **experimental** (its API may change before 1.0).
 
 The advisor needs Diagnose and Guide. With the Project Setting `gubbins/modules/advisor/enabled` off
 (or `GUBBINS_MODULE_ADVISOR=OFF` at build time, or Diagnose or Guide off), it does nothing at all.
-On, it does nothing until a findings view is shown and a finding stands that it can advise on.
+On, it does nothing until something watches a diagnosis (a findings view that is shown, or an agent that asks for the
+findings) and a finding stands that it can advise on.
 
 It also needs numbers from [Capture](capture.md). Without Capture it cannot measure a hot path, and
 it says so. [How the advisor decides](advisor_rules.md) has its evidence and its rules.
@@ -65,7 +66,9 @@ goes before C++. If none fits, it recommends the step it is most sure of. It giv
 confidence is below `gubbins/advisor/maybe_confidence`.
 
 **From a script**, `GubbinsAdvisor.get_shared().advise(finding)` gives the advice of a finding that a view
-shows (a `GubbinsAdvice`), and `advise_figures(hot_path, figures, script)` judges figures of your own.
+shows (a `GubbinsAdvice`), `GubbinsPrompt.of_rewrite(finding)` gives its rewrite prompt, and `advise_figures(hot_path, figures, script)` judges figures of your own.
+The advisor works only while something watches a diagnosis: a findings view that is shown, Pitwall's tool
+`performance`, or a script that calls `watch(diagnosis)` and later `unwatch(diagnosis)`.
 
 **How strong the advice is:**
 

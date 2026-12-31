@@ -169,8 +169,8 @@ where there can be no advice, the view says so. With no advisor it shows none of
 ### The diagnosis
 
 A game that runs a `GubbinsDiagnosis` of its own gives it to the view
-(`diagnosis`); a view given none makes its own (the project's rule packs over the live figures) the
-first time it is shown, and keeps it. Either way the view holds it (`acquire`) only while it is
+(`diagnosis`); a view given none takes the shared one (`GubbinsDiagnosis.get_shared()`: the project's rule packs over
+the live figures) the first time it is shown. Either way the view holds it (`acquire`) only while it is
 shown, as a board holds what it shows, so a hidden view keeps no diagnosis working.
 
 ### Its controls

@@ -12,11 +12,14 @@ game of that server runs or its main thread hangs; a key or a mouse button that 
 ended; a click on a control or a body of the world that something covers, or that lands beside it, or that never
 comes because the game's windows are windows of the system; a drag that drops its item when it is cut, or whose end is
 told wrongly; a finger or a gamepad that presses something else, or nothing, while the answer says that it did; a game that is not paused as before, or whose own pause
-is lost; and text on the program's output that is no message.
+is lost; a finding whose text differs
+between the link, the button and a script; and text on the program's output that is no message.
 
 Usage: pitwall_check.py --godot <editor binary> --pitwall <program> [--project <folder>] [--part <name> ...]
 The project is staged and imported. It exits with 0 when every check passed. The parts follow each other, because each
-expects no other game of the project. Only `killed`, `compare` and `fixed` run several games at a time.
+expects no other game of the project. Only `killed`, `compare`, `fixed` and `performance` run several games at a time.
+
+The part `not-built` needs a library without the modules guide and advisor, so it runs only where --part names it.
 
 The part `cost` measures for about two minutes, so it too runs only where --part names it.
 
@@ -632,8 +635,10 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
         text = client.call("inspect", game=game, view="node", path="FindingsGame", properties=["is_held", "is_view_active"])[1]
         return re.findall(r"^\s*(?:is_held|is_view_active)\b\W*(\w+)", text, re.MULTILINE)
 
-    # Three games at once, because each waits for the rules most of its time.
+    # Four games at once, because each waits for the rules most of its time.
     alone, first, later = start("--cycles=2"), start("--cycles=0", "--view"), start("--cycles=0", "--view-hides=4")
+    slow = start("--rewrite")
+    client.call("performance", action="findings", game=slow, wait_s=0)
     checks.expect(held(alone) == ["false", "false"], "nothing is measured before the first call", held(alone))
     good, early = client.call("performance", action="findings", game=alone, wait_s=0)
     checks.expect(good and "No finding stands." in early and "The diagnosis began" in early and "main thread" in early
@@ -679,10 +684,51 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
     checks.expect(held(first) == ["true", "true"], "and leaves it to the view", held(first))
     client.call("session", action="stop", game=first)
     client.call("session", action="stop", game=later)
+
+    slow_script = client.output(slow, "BUTTON #") and client.call("performance", action="findings", game=slow)[1]
+    number = re.search(r"^#(\d+) CPU-SCRIPT-001 .* Rewrite advice: ready\.", slow_script, re.MULTILINE)
+    checks.expect(number is not None, "the list says that the rewrite advice is ready", slow_script)
+    if number is not None:
+        good, text = client.call("performance", action="rewrite", game=slow, finding=number.group(1))
+        body = text.split("\n", 1)[-1]
+        button, script = told_text(client, slow, "BUTTON", number.group(1)), told_text(client, slow, "SCRIPT", number.group(1))
+        checks.expect(good and "units.nearest" in body and body == button == script, "the link, the button and the script give the same rewrite text", (text, button, script))
+    client.call("session", action="stop", game=slow)
+
     game = start("--cycles=0", "--view-hides=3")
     client.call("performance", action="findings", game=game, wait_s=5)
     checks.expect(held(game) == ["true", "false"], "a view that hides leaves the diagnosis to the link", held(game))
     client.call("session", action="stop", game=game)
+
+
+def performance_of_new_game(client: Client, *actions: str) -> list[tuple[bool, str]]:
+    """What `performance` answers to each of the actions in a game of its own."""
+    client.start()
+    answers = [client.call("performance", action=action, **({} if action == "findings" else {"finding": "1"})) for action in actions]
+    client.stop()
+    return answers
+
+
+def check_modules_off(checks: Checks, options: argparse.Namespace) -> None:
+    """With a module off, `performance` says which one and which setting, and the rest of the link works."""
+    with tempfile.TemporaryDirectory(prefix="pitwall-modules-") as folder:
+        copy = argparse.Namespace(**vars(options))
+        copy.project = Path(folder) / "project"
+        shutil.copytree(options.project, copy.project)
+        for module in ("diagnose", "guide", "advisor"):
+            (copy.project / "override.cfg").write_text(f"[gubbins]\n\nmodules/{module}/enabled=false\n", encoding="utf-8")
+            named = f"The module `{module}` is off in this project: the Project Setting gubbins/modules/{module}/enabled is false."
+            with Client(copy) as client:
+                findings, rewrite = performance_of_new_game(client, "findings", "rewrite")
+            checks.expect(named in findings[1] and findings[0] == (module == "advisor"), f"without {module}, the list says what is off", findings)
+            checks.expect(named in rewrite[1] and not rewrite[0], f"and so does the refusal of the rewrite text without {module}", rewrite)
+
+
+def check_not_built(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    """The library was built without the modules guide and advisor."""
+    for good, text in performance_of_new_game(client, "findings", "prompt", "rewrite"):
+        checks.expect(not good and text.startswith("not_found") and "was built without the module `guide`" in text,
+                      "`performance` names the module that the library lacks", text)
 
 
 def check_held(checks: Checks, client: Client, _: argparse.Namespace) -> None:
@@ -1470,10 +1516,10 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
-OWN_CLIENTS = {"alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
-ASKED_PARTS = ("cost", "alert-on-this-desktop", "window-input-on-this-desktop")
-DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "window-input", "launcher", "late", "killed")
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
+OWN_CLIENTS = {"modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
+DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "modules-off", "alert", "window-input", "launcher", "late", "killed")
 SKIPPED = {} if sys.platform == "win32" else dict.fromkeys(("alert", "window-input"), "its windows need a desktop that nobody sees, which only Windows has")
 PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
 
@@ -1483,7 +1529,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, picture and those on this desktop, which open a window)")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture and those on this desktop, which open a window)")
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")

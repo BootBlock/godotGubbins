@@ -662,6 +662,7 @@ func _check_rewrite_prompt(checks: Checks, tree: SceneTree) -> void:
 	view.copy_rewrite_prompt(finding)
 	checks.expect(not view.get_preview().visible and not view.get_status().is_empty(),
 			"with nothing prepared, no prompt is shown and the view says so")
+	checks.expect(GubbinsPrompt.of_rewrite(finding) == null, "and a script gets none")
 
 	# The source's builder is a finding's here: a view takes whatever builder it is given, so its text marks it.
 	var template := GubbinsPromptTemplate.new()
@@ -706,6 +707,8 @@ func _check_rewrite_prompt(checks: Checks, tree: SceneTree) -> void:
 			"with the preview off, the rewrite prompt is copied at once")
 	checks.expect(copied[1][1].contains(String(guidebook.get_guidance(&"test.gpu").meaning)),
 			"the rewrite prompt takes its guidance from the view's own guidebook (%s)" % copied[1][1])
+	checks.expect_eq(GubbinsPrompt.of_rewrite(finding).get_text(), copied[1][1],
+			"a script gets the rewrite prompt that the button copies")
 	view.free()
 	source.uninstall()
 

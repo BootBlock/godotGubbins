@@ -35,6 +35,10 @@ spike neither raises nor resolves one. `finding_raised` and `finding_resolved` h
 when it was raised and resolved), and `get_findings()` lists the standing ones, costliest first.
 A standing finding's cost is kept current each evaluation; `costs_changed` is emitted after an
 evaluation that changed one, so a view re-ranks only then.
+Each finding has a number (`get_number()`) that no other finding of the run gets.
+`GubbinsDiagnosis.get_shared()` is the diagnosis that the findings view and Pitwall's tool `performance` use, unless
+the game gave them one of its own. Each holds it for itself, so it stops when the last one lets go.
+
 While Guide runs, a resolved finding whose guidance has a verify clause is watched
 (`get_verifying()`) until the clause has held for its sustain window, then verified
 (`finding_verified`; see [guide.md](guide.md)).

@@ -191,7 +191,7 @@ python tools/redline_ab.py --godot <Godot 4.8 binary> --out <folder>
 It adds rounds until each interval is narrower than `--target-ms` (0.05 ms by default) or it has run
 `--max-runs` (30). It judges each board by rounds: in each round every condition runs once, and the
 difference within a round is what counts, so a slow round does not widen every interval. `--max-fps`
-caps the frame rate, `--resume` adds rounds to an earlier `--out`, and `--void-rounds` leaves out
+caps the frame rate, the condition `diagnosis` runs the rules without a board, `--resume` adds rounds to an earlier `--out`, and `--void-rounds` leaves out
 rounds you know were disturbed. `--conditions` chooses the conditions; `--duration` and `--warm-up` set each
 run's length. The summary (`summary.json` in `--out`) lists each condition's figures. Record the
 machine's load with them: these figures depend on the machine and on what else it runs.

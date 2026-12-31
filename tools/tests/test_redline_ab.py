@@ -190,6 +190,12 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(summary["conditions"]["render-time"]["against"], "none")
         self.assertAlmostEqual(summary["conditions"]["render-time"]["work_difference_ms"]["estimate"], 0.30)
 
+    def test_the_diagnosis_is_charged_with_the_probe_it_holds(self) -> None:
+        none = self.condition("none", [1.00, 1.01, 0.99])
+        probe = self.condition("render-time", [1.30, 1.31, 1.29], probe=True)
+        diagnosis = self.condition("diagnosis", [1.31, 1.32, 1.30], probe=True)
+        self.assertIs(redline_ab.baseline_of(diagnosis, [none, probe, diagnosis]), none)
+
     def test_a_board_without_the_probe_is_measured_against_none(self) -> None:
         none = self.condition("none", [1.00, 1.01, 0.99])
         board = self.condition("overlay", [1.05, 1.06, 1.04])
