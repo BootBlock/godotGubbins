@@ -347,9 +347,14 @@ add_library(
     src/pitwall/run_comparison.h
     src/pitwall/schema_check.cpp
     src/pitwall/schema_check.h
+    src/pitwall/session_texts.cpp
+    src/pitwall/session_texts.h
+    src/pitwall/session_tool.cpp
     src/pitwall/started_games.cpp
     src/pitwall/started_games.h
     src/pitwall/tool_definitions.h
+    src/pitwall/tool_support.cpp
+    src/pitwall/tool_support.h
     src/pitwall/tools.cpp
     src/pitwall/tools.h
     src/pitwall/wait_loops.cpp
