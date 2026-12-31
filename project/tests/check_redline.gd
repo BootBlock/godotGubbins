@@ -679,8 +679,10 @@ func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
 	# and the figures alike.
 	var font: FontFile = ThemeDB.fallback_font.duplicate()
 	font.multichannel_signed_distance_field = true
+	var host_before := GubbinsHost.get_installed()
+	GubbinsHost.install(GubbinsHost.new())
 	for role: StringName in [&"font", &"heading_font", &"figure_font"]:
-		overlay.add_theme_font_override(role, font)
+		GubbinsHost.get_installed().suite_theme().set_font(role, &"GubbinsBoard", font)
 	tree.root.add_child(overlay)
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	var writes := overlay.get_text_writes()
@@ -691,6 +693,7 @@ func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(overlay.get_draw_item_count() >= 1 + 4 * 2, "an MSDF overlay draws its text in items of its own "
 			+ "(%d items)" % overlay.get_draw_item_count())
 	overlay.free()
+	GubbinsHost.install(host_before)
 	GubbinsFigures.unregister_source(&"msdf")
 
 

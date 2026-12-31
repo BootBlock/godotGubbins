@@ -9,8 +9,8 @@
 
 namespace gubbins {
 
-/// Gives one of the suite's own roots (a view, a board, a dialog) the host's `suite_theme`, always, so that nothing of the
-/// game's look reaches it. The theme is on that root alone, so the game's own UI is never restyled. Applied when the root
+/// Gives one of the suite's own roots (a view, a board, a dialog) the host's `suite_theme`, always, so that no theme of
+/// the game reaches it. An override that a game's code puts on a control inside is out of its reach. The theme is on that root alone, so the game's own UI is never restyled. Applied when the root
 /// reads its host (shown, or the host changed) or its theme changed, never in a frame. In the editor it gives no theme,
 /// so a scene saved there holds none of the suite's.
 class UiThemeSlot {

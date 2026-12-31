@@ -53,7 +53,9 @@ void GubbinsHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_motion_reduced"), &GubbinsHost::is_motion_reduced);
 	ClassDB::bind_method(D_METHOD("band_of", "figure", "value", "higher_is_worse"), &GubbinsHost::band_of);
 	ClassDB::bind_method(D_METHOD("set_palette", "palette"), &GubbinsHost::set_palette);
-	ClassDB::bind_method(D_METHOD("get_gone"), &GubbinsHost::get_gone);
+	ClassDB::bind_method(D_METHOD("get_palette"), &GubbinsHost::get_palette);
+	ClassDB::bind_method(D_METHOD("get_ui_theme"), &GubbinsHost::get_ui_theme);
+	ClassDB::bind_method(D_METHOD("get_use_project_theme"), &GubbinsHost::get_use_project_theme);
 	ClassDB::bind_method(D_METHOD("set_budgets", "budgets"), &GubbinsHost::set_budgets);
 	ClassDB::bind_method(D_METHOD("get_budgets"), &GubbinsHost::get_budgets);
 	ClassDB::bind_method(D_METHOD("notify_changed"), &GubbinsHost::notify_changed);
@@ -68,10 +70,10 @@ void GubbinsHost::_bind_methods() {
 			"set_budgets", "get_budgets");
 	// The options that are gone still take a value, to say so. Without them, the game's script would not compile.
 	const std::uint32_t gone = godot::PROPERTY_USAGE_NIL_IS_VARIANT;
-	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::NIL, "palette", godot::PROPERTY_HINT_NONE, "", gone), "set_palette", "get_gone");
-	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::NIL, "ui_theme", godot::PROPERTY_HINT_NONE, "", gone), "set_ui_theme", "get_gone");
-	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::NIL, "use_project_theme", godot::PROPERTY_HINT_NONE, "", gone),
-			"set_use_project_theme", "get_gone");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::NIL, "palette", godot::PROPERTY_HINT_NONE, "", gone), "set_palette", "get_palette");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::NIL, "ui_theme", godot::PROPERTY_HINT_NONE, "", gone), "set_ui_theme", "get_ui_theme");
+	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::BOOL, "use_project_theme", godot::PROPERTY_HINT_NONE, "", godot::PROPERTY_USAGE_NONE),
+			"set_use_project_theme", "get_use_project_theme");
 	ADD_PROPERTY(godot::PropertyInfo(godot::Variant::INT, "motion", godot::PROPERTY_HINT_ENUM, "System,Full,Reduced"),
 			"set_motion", "get_motion");
 	BIND_ENUM_CONSTANT(SCHEME_DARK);
@@ -83,9 +85,18 @@ void GubbinsHost::_bind_methods() {
 	ADD_SIGNAL(godot::MethodInfo("changed"));
 }
 
-godot::Color GubbinsHost::colour(const godot::StringName &role) const {
-	const PaletteEntry &entry = colour_of(PALETTES[colour_scheme_], utf8_of(role));
+namespace {
+
+static_assert(PALETTES.size() == GubbinsHost::SCHEME_MAX);
+
+godot::Color colour_from(const PaletteEntry &entry) {
 	return { entry.r, entry.g, entry.b, entry.a };
+}
+
+} // namespace
+
+godot::Color GubbinsHost::colour(const godot::StringName &role) const {
+	return colour_from(colour_of(PALETTES[colour_scheme_], utf8_of(role)));
 }
 
 godot::PackedStringArray GubbinsHost::get_colour_roles() {
@@ -99,7 +110,7 @@ godot::PackedStringArray GubbinsHost::get_colour_roles() {
 std::array<godot::Color, ROLE_MAX> GubbinsHost::role_colours() const {
 	std::array<godot::Color, ROLE_MAX> colours{};
 	for (std::size_t role = 0; role < ROLE_MAX; ++role) {
-		colours[role] = colour(string_of(PALETTES[colour_scheme_][role].role));
+		colours[role] = colour_from(PALETTES[colour_scheme_][role]);
 	}
 	return colours;
 }
@@ -128,8 +139,23 @@ void GubbinsHost::set_use_project_theme(const godot::Variant &) {
 	GubbinsUiTheme::warn_gone("GubbinsHost.use_project_theme");
 }
 
+godot::Variant GubbinsHost::get_palette() const {
+	GubbinsUiTheme::warn_gone("GubbinsHost.palette");
+	return {};
+}
+
+godot::Variant GubbinsHost::get_ui_theme() const {
+	GubbinsUiTheme::warn_gone("GubbinsHost.ui_theme");
+	return {};
+}
+
+bool GubbinsHost::get_use_project_theme() const {
+	GubbinsUiTheme::warn_gone("GubbinsHost.use_project_theme");
+	return false;
+}
+
 void GubbinsHost::set_colour_scheme(ColourScheme scheme) {
-	if (scheme != colour_scheme_ && scheme >= SCHEME_DARK && scheme <= SCHEME_HIGH_CONTRAST) {
+	if (scheme != colour_scheme_ && scheme >= SCHEME_DARK && scheme < SCHEME_MAX) {
 		colour_scheme_ = scheme;
 		notify_changed();
 	}

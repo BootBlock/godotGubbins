@@ -134,7 +134,7 @@ read one (its rules read a `bound_by.<cause>` figure; a test's `GubbinsScriptedM
 
 ## The findings view
 
-`GubbinsFindingsView` is a native `Control`: put it in a window, a scene or a theme of your own, as
+`GubbinsFindingsView` is a native `Control`: put it in a window or a scene of your own, as
 you do Redline's `GubbinsPanelView` (the sample project's main scene, `project/demo/demo.tscn`,
 shows the two side by side over the broken sample scene).
 

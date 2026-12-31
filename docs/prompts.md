@@ -122,8 +122,7 @@ shown before it is copied; the findings view reads it (see [The preview](#the-pr
 (`GubbinsEvidence.gather`), builds the prompt (`GubbinsPromptBuilder`) and shows it in a dialog,
 `GubbinsPromptPreview`, before anything is copied. The dialog shows:
 
-- the exact text that will be copied, read-only and scrollable, in a monospace font (a theme that
-  gives the type variation `GubbinsPromptText` a font of its own keeps it);
+- the exact text that will be copied, read-only and scrollable, in a monospace font;
 - its size in characters against the cap, and the approximate token count;
 - what was redacted, each kind with its count ("Redacted: user names 1."), or that nothing was;
 - what was cut to fit the cap, by the names the prompt's cut notice uses, and whether it was still

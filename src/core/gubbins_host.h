@@ -110,6 +110,7 @@ public:
 		SCHEME_DARK,
 		SCHEME_LIGHT,
 		SCHEME_HIGH_CONTRAST,
+		SCHEME_MAX,
 	};
 	/// Which of the suite's palettes its views, boards and dialogs have. Default: SCHEME_DARK.
 	void set_colour_scheme(ColourScheme scheme);
@@ -150,11 +151,13 @@ private:
 	/// The budget that the host or its resource names, or NAN for none.
 	double own_budget(const godot::StringName &figure, const godot::StringName &tier) const;
 
-	/// The setter and the getter of the options that are gone. They only say so.
+	/// The options that are gone. Each only says so, and reads as it did while a game had not set it.
 	void set_palette(const godot::Variant &value);
 	void set_ui_theme(const godot::Variant &value);
 	void set_use_project_theme(const godot::Variant &value);
-	godot::Variant get_gone() const { return {}; }
+	godot::Variant get_palette() const;
+	godot::Variant get_ui_theme() const;
+	bool get_use_project_theme() const;
 	/// The methods that are gone. A game's script that calls one still compiles, and is told so.
 	bool show_tooltip(const godot::String &text, const godot::Rect2 &rect) const;
 	void hide_tooltip() const;

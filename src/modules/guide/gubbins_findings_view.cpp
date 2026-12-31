@@ -229,11 +229,13 @@ void GubbinsFindingsView::_notification(int p_what) {
 		case NOTIFICATION_THEME_CHANGED:
 			// A theme that the game sets gives way to the suite's again, after the engine has finished handing it
 			// down to the children (a theme set now would be undone for them).
-			if (!theming_self_ && active_ && host_.is_valid() && !retheme_due_) {
+			if (theming_self_ || !active_ || host_.is_null()) {
+				reword_due_ = true;
+			} else if (!retheme_due_) {
 				retheme_due_ = true;
 				callable_mp(this, &GubbinsFindingsView::retheme).call_deferred();
 			}
-			[[fallthrough]];
+			break;
 		case NOTIFICATION_TRANSLATION_CHANGED:
 			// While it starts (its controls made, its host not yet read), `start` rewords it itself; while it gives
 			// itself the host's theme, the giver rewords it once, after.

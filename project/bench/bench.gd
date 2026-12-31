@@ -82,6 +82,11 @@ var _writes_seen := 0
 
 func _ready() -> void:
 	_read_arguments()
+	if not SCHEMES.has(_scheme):
+		printerr("--scheme is %s. It must be one of: %s." % [_scheme, ", ".join(SCHEMES.keys())])
+		set_process(false)
+		get_tree().quit(1)
+		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = _max_fps
 	_place_props()

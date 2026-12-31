@@ -416,7 +416,7 @@ private:
 	bool built_ = false;
 	// Set while `resize_to` resizes the board, so its own resize does not lay it out a second time.
 	bool resizing_self_ = false;
-	// The suite's theme it wears, unless the game gave it one.
+	// Gives the board the suite's theme.
 	UiThemeSlot theme_;
 	// Set while it gives itself the host's theme, so the theme change that makes does not build it a second time.
 	bool theming_self_ = false;

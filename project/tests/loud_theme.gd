@@ -4,12 +4,36 @@ extends RefCounted
 
 const COLOUR := Color(0.91, 0.02, 0.73, 0.99)
 const NUMBER := 47
+## The items that a control asks for, but that the engine's own theme does not have (from the engine's source, 4.8).
+const OPTIONAL := {
+	"Button/styles": ["normal_mirrored", "pressed_mirrored", "hover_mirrored", "hover_pressed",
+			"hover_pressed_mirrored", "disabled_mirrored"],
+	"Button/icons": ["icon"],
+	"Button/constants": ["line_spacing"],
+	"AcceptDialog/constants": ["buttons_min_width", "buttons_min_height"],
+	"Label/constants": ["paragraph_spacing", "font_shadow_offset"],
+	"LinkButton/colors": ["font_hover_pressed_color", "font_disabled_color"],
+	"BaseButton/constants": ["click_margin"],
+	"ScrollContainer/constants": ["scrollbar_h_separation", "scrollbar_v_separation"],
+	"ScrollBar/constants": ["icon_max_size"],
+	"Control/sounds": ["focus"],
+	"PopupMenu/sounds": ["item_hovered_sound", "item_activated_sound", "item_activated_disabled_sound"],
+	"TextEdit/sounds": ["focus_sound", "caret_moved_sound", "caret_move_rejected_sound", "text_changed_sound",
+			"text_change_rejected_sound"],
+	"LineEdit/sounds": ["focus_sound", "caret_moved_sound", "caret_move_rejected_sound", "text_submitted_sound",
+			"text_changed_sound", "text_change_rejected_sound"],
+	"BaseButton/sounds": ["focus_sound", "hover_sound", "pressed_sound", "pressed_disabled_sound"],
+	"ScrollBar/sounds": ["drag_started_sound", "drag_ended_sound", "value_changed_sound",
+			"value_change_rejected_sound"],
+}
+const KINDS: PackedStringArray = ["colors", "constants", "fonts", "font_sizes", "icons", "styles", "sounds"]
 const SUITE := "res://addons/gubbins/themes/ui_default.tres"
 
 var theme := Theme.new()
 var font := FontVariation.new()
 var icon := GradientTexture2D.new()
 var box := StyleBoxFlat.new()
+var sound := AudioStreamWAV.new()
 
 
 func _init() -> void:
@@ -27,6 +51,10 @@ func _init() -> void:
 			for type in source.get_theme_item_type_list(data):
 				for name in source.get_theme_item_list(data, type):
 					theme.set_theme_item(data, name, type, value_of(data))
+	for key: String in OPTIONAL:
+		var data := KINDS.find(key.get_slice("/", 1)) as Theme.DataType
+		for name: String in OPTIONAL[key]:
+			theme.set_theme_item(data, name, key.get_slice("/", 0), value_of(data))
 
 
 ## The loud value of the kind of item `data`.
@@ -40,6 +68,8 @@ func value_of(data: Theme.DataType) -> Variant:
 			return icon
 		Theme.DATA_TYPE_STYLEBOX:
 			return box
+		Theme.DATA_TYPE_SOUND:
+			return sound
 	return NUMBER
 
 
@@ -68,9 +98,6 @@ func _find_leaks(node: Node, found: Dictionary) -> void:
 		_find_leaks(child, found)
 
 
-const KINDS: PackedStringArray = ["colors", "constants", "fonts", "font_sizes", "icons", "styles"]
-
-
 func _is_loud(node: Node, data: int, name: StringName) -> bool:
 	match data:
 		Theme.DATA_TYPE_COLOR:
@@ -83,4 +110,6 @@ func _is_loud(node: Node, data: int, name: StringName) -> bool:
 			return node.get_theme_font_size(name) == NUMBER
 		Theme.DATA_TYPE_ICON:
 			return node.get_theme_icon(name) == icon
+		Theme.DATA_TYPE_SOUND:
+			return node.get_theme_sound(name) == sound
 	return node.get_theme_stylebox(name) == box

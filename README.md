@@ -35,8 +35,8 @@ that cannot be read is never shown as 0 or guessed.
 | Measure a game on a headset (not yet tried with one) | **XR** | [xr.md](docs/xr.md) |
 | Choose the light or the high-contrast look | | [theme.md](docs/theme.md) |
 
-New to this? Follow [the first steps](docs/first_steps.md), from a slow game to a proved gain. Rules, guidance, prompts, layouts, budgets
-and themes are data, so a project can add its own. [What is planned](docs/planned.md) is not built yet, and
+New to this? Follow [the first steps](docs/first_steps.md), from a slow game to a proved gain. Rules, guidance, prompts, layouts
+and budgets are data, so a project can add its own. [What is planned](docs/planned.md) is not built yet, and
 [the proofs](docs/proofs.md) say what the tests check.
 
 ## Working with a coding agent
