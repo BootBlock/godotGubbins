@@ -36,11 +36,11 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Is the node there? What is its value now? | `inspect`, `session` | [inspect](guides/inspect.md) |
 | Is a value wrong for a moment? | `watch` | [watch](guides/watch.md) |
 | In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
-| What makes it slow or fills its memory? | `performance` | [performance](guides/performance.md) |
+| What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
 | What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |
-| How do I use touch or a gamepad? | `input` | [touch](guides/touch.md) |
+| How do I touch, or use a gamepad? | `input` | [touch](guides/touch.md) |
 | What does it look like? | `inspect` | [picture](guides/picture.md) |
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
 | What are all the parameters, states, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
@@ -55,7 +55,7 @@ An answer stops at 8,000 characters. If more is there, its first line ends with 
 
 ## If something looks wrong
 
-- **My change has no effect.** Stop the game and start it again.
+- **My change has no effect.** Stop the game and start it.
 - **A property is missing.** It has its default value, or Godot does not store it, as with `global_position`. Ask for it by
   name in `properties`.
 - **The logs are empty.** Ask for `"kinds": ["output"]` to get more than errors and warnings.
