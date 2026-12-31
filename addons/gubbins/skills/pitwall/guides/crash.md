@@ -17,8 +17,8 @@ Load address: 7ff5d91a0000
 [...]
 -- END OF C++ BACKTRACE --
 GDScript backtrace (most recent call first):
-    [0] _do_planted_fault (res://samples/harbour/harbour.gd:64)
-    [1] _physics_process (res://samples/harbour/harbour.gd:34)
+    [0] _do_planted_fault (res://samples/harbour/harbour.gd:77)
+    [1] _physics_process (res://samples/harbour/harbour.gd:39)
 -- END OF GDSCRIPT BACKTRACE --
 ```
 

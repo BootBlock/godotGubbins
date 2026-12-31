@@ -7,14 +7,14 @@ This scene lights a lamp when it starts, and something is wrong:
 harbour-4f2a: running, process frame 23. Scene res://samples/harbour/harbour.tscn (Harbour). 2 errors, 0 warnings. Started 0 s ago by this server.
   No window. View: 1152 x 648 pixels, the project's size.
 > logs {}
-harbour-4f2a: running, process frame 23. 2 entries, the last number is #4.
+harbour-4f2a: running, process frame 9. 2 entries, the last number is #4.
 #3 error: Node not found: "Pier/Lamp" (relative to "/root/Harbour").
     at: get_node (scene/main/node.cpp:1993)
-    _light_the_lamp (res://samples/harbour/harbour.gd:38)
-    _ready (res://samples/harbour/harbour.gd:24)
+    _light_the_lamp (res://samples/harbour/harbour.gd:51)
+    _ready (res://samples/harbour/harbour.gd:29)
 #4 script error: Invalid assignment of property or key 'color' with value of type 'Color' on a base object of type 'null instance'.
-    _light_the_lamp (res://samples/harbour/harbour.gd:39)
-    _ready (res://samples/harbour/harbour.gd:24)
+    _light_the_lamp (res://samples/harbour/harbour.gd:52)
+    _ready (res://samples/harbour/harbour.gd:29)
 > logs {"kinds": ["output"], "match": "at the quay", "wait_s": 20}
 harbour-4f2a: running, process frame 247. 1 entry, the last number is #5.
 #5 output: Tug is at the quay.

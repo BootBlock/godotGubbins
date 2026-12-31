@@ -79,7 +79,8 @@ std::string rewrite_text(const AgentFinding &finding) {
 		case AgentFinding::Rewrite::READY:
 			return " Rewrite advice: ready.";
 		case AgentFinding::Rewrite::NOT_KNOWN:
-			return " Rewrite advice: not known. " + finding.rewrite_reason;
+			// Where no time is lost, there is no slow code to look for.
+			return finding.costs_no_time ? "" : " Rewrite advice: not known. " + finding.rewrite_reason;
 		case AgentFinding::Rewrite::NOT_WORTH_IT:
 			return " Rewrite advice: no change is worth it.";
 		case AgentFinding::Rewrite::NONE:

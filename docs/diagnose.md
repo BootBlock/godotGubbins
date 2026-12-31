@@ -142,7 +142,14 @@ tighter than `and`: `not a > b` is `not (a > b)`.
 
 ## Its cost
 
-What Diagnose costs a game is **not yet measured** for this version. Unheld it does nothing, except for the
+Measured on 31 December 2026 with a release build in Godot's release template, on a desktop that was busy with other
+work (Windows, 32 logical processors), in the bench scene with a cap of 120 frames a second. Held, the diagnosis and all that
+it holds took 0.065 ms of the main thread in a frame (95 % interval 0.044 to 0.19 ms, six pairs of runs), and 0.3 MiB of
+memory after 8 seconds. Its start took 16 to 26 ms, because it reads the files of the rules and the guidance. Pitwall
+reads these files on other threads first, and its start then took 4 to 6 ms. To measure it yourself, run
+`tools/redline_ab.py` with `--conditions none,diagnosis`.
+
+Unheld it does nothing, except for the
 one call and one check for each printed message after the first hold of a log figure. Held,
 it runs on the scene tree's process frame, and each frame it reads the clock, checks that its module
 runs and that its rules are current (two flags and a comparison of the catalogue's revision), and

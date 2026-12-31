@@ -52,6 +52,8 @@ VARIES = ((PACE, ""), (SOMETIMES, ""), (CURSOR, "next=…"), (re.compile(r"\bfra
           (re.compile(r"(?:\d+(?: to \d+)? \(((?:worst )?[^()]*)\)(?:, |$))+", re.MULTILINE), r"… (\1)"), (re.compile(r"The record took .* us a step"), "The record took … us a step"), (re.compile(r"^(\d+), \d+ \| -?[\d.]+$", re.MULTILINE), r"\1, … | …"),
           (re.compile(r"the last number is #\d+"), "the last number is #…"), (re.compile(r" It ended during this call\."), ""),
           (re.compile(r"\d+ (path or private value was|paths or private values were) rewritten"), "… rewritten"),
+          # Which figures a machine gives depends on its system and its graphics driver.
+          (re.compile(r"(These rules read a figure that has no value in this run, so they can miss a problem): .*"), r"\1: …"),
           (re.compile(r"\bread \d+ MB since the start"), "read … MB since the start"),
           (re.compile(r"exit code -?\d{2,}"), "exit code …"), (re.compile(r"Load address: [0-9a-f]+"), "Load address: …"), (re.compile(r"\b0x[0-9a-fA-F]+|\(\S*0x\S*\)"), "0x…"))
 
