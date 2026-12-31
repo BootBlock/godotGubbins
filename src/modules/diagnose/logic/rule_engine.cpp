@@ -172,11 +172,10 @@ std::optional<std::size_t> RuleEngine::find(std::string_view id) const {
 RuleNeeds RuleEngine::needs(std::size_t index, std::span<const double> metrics) const {
 	const Program &trigger = rules_[index].trigger;
 	RuleNeeds needs;
-	// A slope has no value before its window is full, and only then does the time that the trigger must hold begin.
 	for (const std::int64_t window : trigger.slope_windows_usec) {
-		needs.watch_usec = std::max(needs.watch_usec, window);
+		needs.slope_usec = std::max(needs.slope_usec, window);
 	}
-	needs.watch_usec += trigger.sustain_usec;
+	needs.sustain_usec = trigger.sustain_usec;
 	for (const Op &op : trigger.ops) {
 		if (op.code == OpCode::METRIC && op.operand < metrics.size() && std::isnan(metrics[op.operand]) &&
 				std::find(needs.unmeasured.begin(), needs.unmeasured.end(), op.operand) == needs.unmeasured.end()) {

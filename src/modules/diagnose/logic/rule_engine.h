@@ -116,10 +116,11 @@ struct SkippedRule {
 	bool is_off = false;
 };
 
-/// What keeps a loaded rule from an answer: how long it must watch before it can raise anything, and the slots that its
-/// trigger reads and that had no value at the last evaluation.
+/// What keeps a loaded rule from an answer: the longest window of its slopes (0 without one), how long its trigger must
+/// hold after that, and the slots that its trigger reads and that had no value at the last evaluation.
 struct RuleNeeds {
-	std::int64_t watch_usec = 0;
+	std::int64_t slope_usec = 0;
+	std::int64_t sustain_usec = 0;
 	std::vector<std::uint32_t> unmeasured;
 };
 

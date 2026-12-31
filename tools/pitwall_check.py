@@ -681,7 +681,9 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
     checks.expect(held(first) == ["true", "true"] and held(later) == ["false", "false"], "a view holds the diagnosis while it is open", (held(first), held(later)))
     good, text = client.call("performance", action="findings", game=first)
     checks.expect(good and "1 finding stands" in text and "or later, because the game also uses it" in text, "the link joins the diagnosis of an open view", text)
-    client.call("performance", action="findings", game=first, run_s=0)
+    good, text = client.call("performance", action="findings", game=first, run_s=0)
+    checks.expect(good and "1 finding stands" in text and "it goes on, because the game also uses it" in text and "stopped" not in text,
+                  "after the time of the link, the list says that the diagnosis goes on", text)
     checks.expect(held(first) == ["true", "true"], "and leaves it to the view", held(first))
     client.call("session", action="stop", game=first)
     client.call("session", action="stop", game=later)
@@ -696,6 +698,12 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
         # The diagnosis keeps the cost of a standing finding up to date, so only this number may differ.
         body, button, script = (re.sub(r"(Cost of the finding: )[\d.]+", r"\1…", one) for one in (body, button, script))
         checks.expect(good and "units.nearest" in body and body == button == script, "the link, the button and the script give the same rewrite text", (text, button, script))
+        client.call("performance", action="findings", game=slow, run_s=0)
+        good, refused = client.call("performance", action="rewrite", game=slow, finding=number.group(1))
+        checks.expect(not good and "Use the action `findings` again" in refused, "after its time, the refusal says how to get the advice", refused)
+        client.call("performance", action="findings", game=slow, wait_s=0)
+        good, text = client.call("performance", action="rewrite", game=slow, finding=number.group(1))
+        checks.expect(good and "units.nearest" in text, "and the advice is there again", text)
     client.call("session", action="stop", game=slow)
 
     game = start("--cycles=0", "--view-hides=3")

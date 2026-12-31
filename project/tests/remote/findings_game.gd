@@ -61,10 +61,11 @@ func _find_slow_script() -> void:
 
 
 func _on_advice(finding: GubbinsFinding) -> void:
-	if GubbinsAdvisor.get_shared().get_state(finding) != GubbinsAdvisor.STATE_READY:
+	if not _copies.visible or GubbinsAdvisor.get_shared().get_state(finding) != GubbinsAdvisor.STATE_READY:
 		return
 	print("SCRIPT #%d %s" % [finding.get_number(), JSON.stringify(GubbinsPrompt.of_rewrite(finding).get_text())])
 	_copies.copy_rewrite_prompt(finding)
+	_copies.hide() # From here on, only the link keeps the advice.
 
 
 func _set_crowd(is_there: bool) -> void:

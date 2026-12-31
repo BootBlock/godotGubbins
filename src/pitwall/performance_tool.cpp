@@ -33,8 +33,13 @@ std::string findings_note(const JsonObject &fields, std::int64_t start_us) {
 	note += ended == 0 ? "" : ", " + std::to_string(ended) + " ended";
 	note += number("dropped") == 0 ? "." : ", and " + std::to_string(number("dropped")) + " older ones are no longer kept.";
 	if (fields.flag("runs").value_or(false)) {
-		note += " The diagnosis began " + seconds_text(number("ran_ms")) + " ago and stops in " + seconds_text(number("left_ms"));
-		note += fields.flag("is_shared").value_or(false) ? ", or later, because the game also uses it." : ". `run_s` changes that.";
+		note += " The diagnosis began " + seconds_text(number("ran_ms")) + " ago";
+		if (!fields.flag("is_held_here").value_or(false)) {
+			note += ". Your time with it is over, but it goes on, because the game also uses it.";
+		} else {
+			note += " and stops in " + seconds_text(number("left_ms"));
+			note += fields.flag("is_shared").value_or(false) ? ", or later, because the game also uses it." : ". `run_s` changes that.";
+		}
 	} else {
 		note += number("ran_ms") == 0 ? std::string(" The diagnosis did not run.")
 									  : " The diagnosis ran for " + seconds_text(number("ran_ms")) + " and stopped " + seconds_text(number("stopped_ms")) + " ago.";

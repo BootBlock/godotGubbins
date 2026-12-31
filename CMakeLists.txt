@@ -98,6 +98,7 @@ add_library(
     src/modules/diagnose/logic/log_tally.cpp
     src/modules/diagnose/logic/log_tally.h
     src/modules/diagnose/logic/rule_engine.cpp
+    src/modules/diagnose/logic/judged_time.h
     src/modules/diagnose/logic/rule_engine.h
     src/modules/diagnose/logic/rule_filter.cpp
     src/modules/diagnose/logic/rule_filter.h

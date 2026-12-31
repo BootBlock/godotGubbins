@@ -127,7 +127,6 @@ void LinkedFindings::let_go() {
 		return;
 	}
 	holds_ = false;
-	ended_usec_ = now_usec();
 	if (godot::Object *tree = godot::ObjectDB::get_instance(tree_id_)) {
 		tree->disconnect(SIGNAL_PROCESS, callable_mp_static(&LinkedFindings::on_shared_frame));
 	}
@@ -193,12 +192,15 @@ AgentFindings LinkedFindings::read() {
 		return told;
 	}
 	const int64_t now = now_usec();
-	told.runs = holds_;
-	told.is_shared = diagnosis_->is_held() && (!holds_ || diagnosis_->holder_count() > 1);
-	const int64_t ran_usec = (holds_ ? now : ended_usec_) - diagnosis_->get_started_usec();
-	told.ran_s = seconds_of(ran_usec);
+	// Somebody else, such as a findings view, can keep it running after this hold ended.
+	told.runs = diagnosis_->is_held();
+	told.is_held_here = holds_;
+	told.is_shared = told.runs && (!holds_ || diagnosis_->holder_count() > 1);
+	if (diagnosis_->get_started_usec() >= 0) {
+		told.ran_s = seconds_of((told.runs ? now : diagnosis_->get_stopped_usec()) - diagnosis_->get_started_usec());
+	}
 	told.left_s = holds_ ? seconds_of(until_usec_ - now) : 0.0;
-	told.stopped_s = holds_ ? 0.0 : seconds_of(now - ended_usec_);
+	told.stopped_s = told.runs ? 0.0 : seconds_of(now - diagnosis_->get_stopped_usec());
 	told.paused_s = seconds_of(paused_usec_);
 	told.start_us = std::exchange(start_us_, 0);
 	for (const godot::Ref<GubbinsFinding> &finding : known()) {
@@ -208,10 +210,10 @@ AgentFindings LinkedFindings::read() {
 	const std::vector<GubbinsDiagnosis::RuleGap> gaps = diagnosis_->rule_gaps();
 	told.rules = static_cast<std::int64_t>(gaps.size());
 	for (const GubbinsDiagnosis::RuleGap &gap : gaps) {
-		if (!gap.unmeasured.empty() && diagnosis_->get_window_count() > 0) {
+		if (!gap.unmeasured.empty()) {
 			told.no_value.push_back({ gap.id, gap.unmeasured });
-		} else if (gap.watch_usec + GubbinsDiagnosis::INTERVAL_USEC > ran_usec) {
-			told.too_early.push_back({ gap.id, seconds_of(gap.watch_usec + GubbinsDiagnosis::INTERVAL_USEC - ran_usec) });
+		} else if (gap.left_usec > 0) {
+			told.too_early.push_back({ gap.id, seconds_of(gap.left_usec) });
 		}
 	}
 	for (const diagnose::SkippedRule &skipped : diagnosis_->skipped_rules()) {
@@ -260,8 +262,12 @@ AgentPrompt LinkedFindings::prompt(const std::string &which, AgentPromptKind kin
 	std::optional<guide::PromptParts> parts =
 			prepared.builder.is_valid() ? prepared.builder->parts_of(prepared.evidence) : std::nullopt;
 	if (!parts.has_value()) {
-		prompt.problem = kind == AgentPromptKind::TASK ? "The prompt could not be built: the project's prompt template was not found."
-													  : "No rewrite advice on this finding is ready.";
+		if (kind == AgentPromptKind::TASK) {
+			prompt.problem = "The prompt could not be built: the project's prompt template was not found.";
+		} else {
+			prompt.problem = holds_ ? "No rewrite advice on this finding is ready."
+									: "The rewrite advice ended with the time of the diagnosis. Use the action `findings` again, and then `rewrite`.";
+		}
 		return prompt;
 	}
 	prompt.write = [parts = std::make_shared<const guide::PromptParts>(std::move(*parts))] {

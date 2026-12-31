@@ -57,7 +57,6 @@ private:
 	godot::ObjectID tree_id_;
 	bool holds_ = false;
 	int64_t until_usec_ = 0;
-	int64_t ended_usec_ = 0;
 	int64_t seen_usec_ = 0;
 	int64_t paused_usec_ = 0;
 	/// What the start took, until an answer told it.

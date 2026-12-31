@@ -109,7 +109,7 @@ godot::Ref<GubbinsDiagnosis> GubbinsDiagnosis::get_shared() {
 
 godot::Ref<GubbinsDiagnosis> GubbinsDiagnosis::to_join() {
 	const auto live = std::find_if(
-			held_.begin(), held_.end(), [](const GubbinsDiagnosis *diagnosis) { return diagnosis->metrics_.is_null(); });
+			held_.begin(), held_.end(), [](const GubbinsDiagnosis *diagnosis) { return diagnosis->metrics_.is_null() && diagnosis->rules_.is_empty(); });
 	return live != held_.end() ? godot::Ref<GubbinsDiagnosis>(*live) : get_shared();
 }
 
@@ -154,6 +154,7 @@ void GubbinsDiagnosis::start() {
 	const int64_t now = now_usec();
 	window_start_usec_ = now;
 	started_usec_ = now;
+	judged_.start();
 	window_count_ = 0;
 	// Primed at the start, so the first evaluation is due a whole window later.
 	schedule_.reset();
@@ -163,6 +164,7 @@ void GubbinsDiagnosis::start() {
 
 void GubbinsDiagnosis::stop() {
 	std::erase(held_, this);
+	stopped_usec_ = now_usec();
 	if (godot::Object *tree = godot::ObjectDB::get_instance(tree_id_)) {
 		tree->disconnect(SIGNAL_PROCESS, callable_mp(this, &GubbinsDiagnosis::on_frame));
 	}
@@ -295,6 +297,7 @@ void GubbinsDiagnosis::reload() {
 		}
 	}
 	engine_ = std::move(loaded);
+	judged_.load();
 	loaded_rules_ = std::move(resources);
 	findings_ = std::move(findings);
 	verifying_ = std::move(verifying);
@@ -336,6 +339,7 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 		return;
 	}
 	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
+	judged_.add(now - window_start_usec_);
 	window_start_usec_ = now;
 	++window_count_;
 	// The state changes first, then the signals, so a listener that reloads or lets go finds it whole.
@@ -434,9 +438,12 @@ std::vector<GubbinsDiagnosis::RuleGap> GubbinsDiagnosis::rule_gaps() {
 	gaps.reserve(engine_.rule_count());
 	for (std::size_t index = 0; index < engine_.rule_count(); ++index) {
 		const diagnose::RuleNeeds needs = engine_.needs(index, values_);
-		RuleGap gap{ engine_.rule(index).id, needs.watch_usec, {} };
-		for (const std::uint32_t slot : needs.unmeasured) {
-			gap.unmeasured.push_back(feed().slot_id(slot));
+		// A rule whose finding stands has answered.
+		RuleGap gap{ engine_.rule(index).id, findings_[index].is_valid() ? 0 : judged_.left_usec(needs, INTERVAL_USEC), {} };
+		if (judged_.has_figures()) {
+			for (const std::uint32_t slot : needs.unmeasured) {
+				gap.unmeasured.push_back(feed().slot_id(slot));
+			}
 		}
 		gaps.push_back(std::move(gap));
 	}

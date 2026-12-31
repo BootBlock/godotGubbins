@@ -20,12 +20,14 @@
 #include <utility>
 #include <vector>
 
+#include "modules/diagnose/logic/judged_time.h"
 #include "modules/diagnose/logic/rule_engine.h"
 #include "scripted_metrics.h"
 
 using gubbins::diagnose::EngineVersion;
 using gubbins::diagnose::Environment;
 using gubbins::diagnose::FindingChange;
+using gubbins::diagnose::JudgedTime;
 using gubbins::diagnose::RuleEngine;
 using gubbins::diagnose::RuleEvent;
 using gubbins::diagnose::RuleNeeds;
@@ -445,12 +447,37 @@ TEST_CASE("a rule says how long it must watch and which figures of its trigger h
 	scripted.set("budget.gpu_ms", 10.0);
 	scripted.set("process.mean", 2.0);
 	const RuleNeeds slope = engine.needs(0, scripted.values());
-	CHECK(slope.watch_usec == 25 * SECOND);
+	CHECK(slope.slope_usec == 5 * SECOND);
+	CHECK(slope.sustain_usec == 20 * SECOND);
 	REQUIRE(slope.unmeasured.size() == 1);
 	CHECK(slope.unmeasured[0] == *scripted.resolve("gpu"));
 	const RuleNeeds at_once = engine.needs(1, scripted.values());
-	CHECK(at_once.watch_usec == 0);
+	CHECK(at_once.slope_usec == 0);
+	CHECK(at_once.sustain_usec == 0);
 	CHECK(at_once.unmeasured.empty());
+}
+
+TEST_CASE("only the time in which the rules judged counts, and a load of the rules empties the slopes") {
+	const RuleNeeds held{ .slope_usec = 0, .sustain_usec = 3 * SECOND, .unmeasured = {} };
+	const RuleNeeds slope{ .slope_usec = 30 * SECOND, .sustain_usec = 10 * SECOND, .unmeasured = {} };
+	const RuleNeeds at_once;
+	JudgedTime judged;
+	judged.start();
+	CHECK_FALSE(judged.has_figures());
+	CHECK(judged.left_usec(at_once, SECOND) == SECOND);
+	CHECK(judged.left_usec(held, SECOND) == 3 * SECOND);
+	CHECK(judged.left_usec(slope, SECOND) == 41 * SECOND);
+	for (int second = 0; second < 40; ++second) {
+		judged.add(SECOND);
+	}
+	CHECK(judged.has_figures());
+	CHECK(judged.left_usec(at_once, SECOND) == 0);
+	CHECK(judged.left_usec(held, SECOND) == 0);
+	CHECK(judged.left_usec(slope, SECOND) == SECOND);
+	judged.load();
+	CHECK_FALSE(judged.has_figures());
+	CHECK(judged.left_usec(held, SECOND) == 0);
+	CHECK(judged.left_usec(slope, SECOND) == 41 * SECOND);
 }
 
 TEST_CASE("a reload carries a watch of a verify clause over by id") {

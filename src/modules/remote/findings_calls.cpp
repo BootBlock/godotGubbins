@@ -133,7 +133,7 @@ public:
 			answer.long_text.add(finding_line(finding));
 		}
 		answer.fields = { { "standing", standing }, { "ended", static_cast<std::int64_t>(told_.findings.size()) - standing },
-			{ "dropped", told_.ended_dropped }, { "runs", told_.runs }, { "is_shared", told_.is_shared },
+			{ "dropped", told_.ended_dropped }, { "runs", told_.runs }, { "is_held_here", told_.is_held_here }, { "is_shared", told_.is_shared },
 			{ "ran_ms", milliseconds(told_.ran_s) }, { "left_ms", milliseconds(told_.left_s) }, { "stopped_ms", milliseconds(told_.stopped_s) },
 			{ "paused_ms", milliseconds(told_.paused_s) }, { "start_us", told_.start_us }, { "rules", told_.rules },
 			{ "early", static_cast<std::int64_t>(told_.too_early.size()) } };

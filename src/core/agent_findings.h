@@ -51,7 +51,9 @@ struct AgentFindings {
 
 	/// Whether it runs now. Else what follows is from before its end.
 	bool runs = false;
-	/// How long it has run, how long it goes on for the agent, and how long ago the agent's time ended.
+	/// Whether the agent's time with it goes on. Without that, it can still run for somebody else.
+	bool is_held_here = false;
+	/// How long it has run, how long it goes on for the agent, and how long ago it stopped.
 	double ran_s = 0.0;
 	double left_s = 0.0;
 	double stopped_s = 0.0;

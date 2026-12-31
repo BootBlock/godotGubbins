@@ -18,6 +18,7 @@
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
 #include "modules/diagnose/gubbins_scripted_metrics.h"
+#include "modules/diagnose/logic/judged_time.h"
 #include "modules/diagnose/gubbins_verify_source.h"
 #include "modules/diagnose/live_metrics.h"
 #include "modules/diagnose/logic/rule_engine.h"
@@ -59,7 +60,7 @@ public:
 	/// its findings. Made when it is first asked for.
 	static godot::Ref<GubbinsDiagnosis> get_shared();
 	/// Native: the diagnosis of the running game that a tool joins, so that it makes no second one: the first that
-	/// somebody holds and that reads the game itself, else the shared one.
+	/// somebody holds and that judges the game itself by the rules of the project, else the shared one.
 	static godot::Ref<GubbinsDiagnosis> to_join();
 	static void free_shared();
 
@@ -85,14 +86,15 @@ public:
 	/// so on a busy machine there are fewer of them than seconds.
 	int64_t get_window_count() const { return window_count_; }
 
-	/// When it was last started (`Time.get_ticks_usec`), or -1 before it ever was.
+	/// Native: when it was last started and stopped (`Time.get_ticks_usec`), or -1 before it ever was.
 	int64_t get_started_usec() const { return started_usec_; }
+	int64_t get_stopped_usec() const { return stopped_usec_; }
 
-	/// Native: what each loaded rule needs before it can answer, by its id, with the figures that had no value in the last
-	/// window.
+	/// Native: what keeps each loaded rule from an answer, by its id: how much longer it must watch, and the figures that
+	/// had no value in the last window.
 	struct RuleGap {
 		std::string id;
-		int64_t watch_usec = 0;
+		int64_t left_usec = 0;
 		std::vector<std::string> unmeasured;
 	};
 	std::vector<RuleGap> rule_gaps();
@@ -165,6 +167,8 @@ private:
 	int64_t window_start_usec_ = -1;
 	int64_t window_count_ = 0;
 	int64_t started_usec_ = -1;
+	int64_t stopped_usec_ = -1;
+	diagnose::JudgedTime judged_;
 	EndedFindings ended_;
 	/// When an evaluation is due while held: once a diagnose window, primed as it starts.
 	logic::RateClock schedule_{ INTERVAL_USEC };
