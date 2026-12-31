@@ -231,3 +231,13 @@ godot --path project res://bench/bench.tscn -- [options]
 | `--scheme=<name>` | The palette: `dark` (the default), `light` or `high_contrast`. |
 
 The bench exits with code 0 when it timed frames and 1 when it timed none.
+
+To compare two looks, take pictures of every view over one fixed set of data (Windows only):
+
+```
+python tools/look_pictures.py --godot <Godot 4.8 binary> --out <folder>
+```
+
+It draws a calm game and a game with spikes, in each palette, at 200 per cent and in a narrow width.
+No window appears on the screen. `--only <part of a name>` takes some of the runs, and `--tab <index>`
+chooses the panel's tab.
