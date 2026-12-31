@@ -89,6 +89,7 @@ func _check_view(checks: Checks, tree: SceneTree, view: Control, loud: LoudTheme
 		var findings: Array = view.get_shown_findings()
 		checks.expect_eq(findings.size(), 1, "the view lists the finding")
 		if not findings.is_empty():
+			_check_row_height(checks, view)
 			view.copy_prompt(findings[0])
 			_open_menus(view)
 	await Checks.frames(tree, 2)
@@ -102,6 +103,18 @@ func _check_view(checks: Checks, tree: SceneTree, view: Control, loud: LoudTheme
 	checks.expect_eq(loud.leaks_of(view), PackedStringArray(), "and no item of it stays in the %s" % type)
 
 
+## A row that was taller for a moment (measured with another font, or before its text got shorter) shrinks back.
+func _check_row_height(checks: Checks, view: GubbinsFindingsView) -> void:
+	var box := view.find_child("Box", true, false) as Control
+	var height := box.get_combined_minimum_size().y
+	box.custom_minimum_size.y = height + 40.0
+	box.get_combined_minimum_size()
+	box.minimum_size_changed.emit()
+	box.custom_minimum_size.y = 0.0
+	box.minimum_size_changed.emit()
+	checks.expect_eq(box.size.y, height, "a row that was taller for a moment is as high as its content again")
+
+
 ## The tooltip that the engine makes for `view`: a child of the control, with these two type variations.
 static func _add_tooltip(view: Control) -> void:
 	var panel := PopupPanel.new()
@@ -112,8 +125,11 @@ static func _add_tooltip(view: Control) -> void:
 	view.add_child(panel, false, Node.INTERNAL_MODE_FRONT)
 
 
-## Makes the menu of each text in `node`, which the engine makes at the first ask.
+## Makes the menu of each text in `node`, which the engine makes at the first ask. A menu has a text of its own, with a
+## menu that nobody opens.
 static func _open_menus(node: Node) -> void:
+	if node is PopupMenu:
+		return
 	if node is TextEdit or node is LineEdit:
 		node.get_menu()
 	for child in node.get_children(true):

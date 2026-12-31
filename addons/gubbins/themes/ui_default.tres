@@ -1952,6 +1952,58 @@ content_margin_top = 0
 content_margin_right = 0
 content_margin_bottom = 0
 
+[sub_resource type="DPITexture" id="icon_box"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect x=\"2.75\" y=\"2.75\" width=\"10.5\" height=\"10.5\" rx=\"2.5\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_box_checked"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.75\" y=\"2.75\" width=\"10.5\" height=\"10.5\" rx=\"2.5\"/><path d=\"m5.5 8.2 1.8 1.8 3.4-3.8\"/></g></svg>"
+
+[sub_resource type="DPITexture" id="icon_box_part"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.75\" y=\"2.75\" width=\"10.5\" height=\"10.5\" rx=\"2.5\"/><path d=\"M5.75 8h4.5\"/></g></svg>"
+
+[sub_resource type="DPITexture" id="icon_radio"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><circle cx=\"8\" cy=\"8\" r=\"5.25\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_radio_checked"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><circle cx=\"8\" cy=\"8\" r=\"5.25\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"8\" cy=\"8\" r=\"2.5\" fill=\"#fff\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_search"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><g fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"7\" cy=\"7\" r=\"4.25\"/><path d=\"m10.25 10.25 3 3\"/></g></svg>"
+
+[sub_resource type="DPITexture" id="icon_submenu"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"16\"><path d=\"m2.5 4.5 3.5 3.5-3.5 3.5\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_submenu_mirrored"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"16\"><path d=\"M5.5 4.5 2 8l3.5 3.5\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_split_across"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"8\"><rect x=\"8\" y=\"2.5\" width=\"32\" height=\"3\" rx=\"1.5\" fill=\"#fff\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_split_down"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"48\"><rect x=\"2.5\" y=\"8\" width=\"3\" height=\"32\" rx=\"1.5\" fill=\"#fff\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_split_touch_across"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"60\" height=\"30\"><rect x=\"10\" y=\"12\" width=\"40\" height=\"6\" rx=\"3\" fill=\"#fff\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_split_touch_down"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"30\" height=\"60\"><rect x=\"12\" y=\"10\" width=\"6\" height=\"40\" rx=\"3\" fill=\"#fff\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_hint_down"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"24\"><defs><linearGradient id=\"g\" x2=\"0\" y2=\"1\"><stop stop-color=\"#fff\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"32\" height=\"24\" fill=\"url(#g)\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_hint_across"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"32\"><defs><linearGradient id=\"g\"><stop stop-color=\"#fff\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient></defs><rect width=\"24\" height=\"32\" fill=\"url(#g)\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_space"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><circle cx=\"4\" cy=\"4\" r=\"1\" fill=\"#fff\"/></svg>"
+
+[sub_resource type="DPITexture" id="icon_tab"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><path d=\"m2 2 2 2-2 2\" fill=\"none\" stroke=\"#fff\"/></svg>"
+
+[sub_resource type="ImageTexture" id="icon_none"]
+
+[sub_resource type="StyleBoxEmpty" id="empty_split_bar"]
+
 [resource]
 default_base_scale = 1.0
 default_font = SubResource("font_body")
@@ -1964,6 +2016,7 @@ Button/colors/font_disabled_color = Color(0.62, 0.65, 0.7, 0.5)
 Button/colors/font_focus_color = Color(0.922, 0.929, 0.949, 1)
 Button/colors/font_hover_color = Color(0.922, 0.929, 0.949, 1)
 Button/colors/font_hover_pressed_color = Color(0.922, 0.929, 0.949, 1)
+Button/colors/font_outline_color = Color(0.071, 0.078, 0.102, 0.97)
 Button/colors/font_pressed_color = Color(0.922, 0.929, 0.949, 1)
 Button/colors/icon_disabled_color = Color(0.62, 0.65, 0.7, 0.5)
 Button/colors/icon_focus_color = Color(0.922, 0.929, 0.949, 1)
@@ -1971,7 +2024,10 @@ Button/colors/icon_hover_color = Color(0.922, 0.929, 0.949, 1)
 Button/colors/icon_hover_pressed_color = Color(0.922, 0.929, 0.949, 1)
 Button/colors/icon_normal_color = Color(0.922, 0.929, 0.949, 1)
 Button/colors/icon_pressed_color = Color(0.922, 0.929, 0.949, 1)
+Button/constants/align_to_largest_stylebox = 0
 Button/constants/h_separation = 8
+Button/constants/icon_max_width = 0
+Button/constants/outline_size = 0
 Button/font_sizes/font_size = 13
 Button/fonts/font = SubResource("font_body")
 Button/styles/disabled = SubResource("button_disabled")
@@ -2004,6 +2060,8 @@ CheckButton/styles/hover = SubResource("checkbutton_hover")
 CheckButton/styles/hover_pressed = SubResource("checkbutton_hover_pressed")
 CheckButton/styles/normal = SubResource("empty_CheckButton_normal")
 CheckButton/styles/pressed = SubResource("empty_CheckButton_pressed")
+FlowContainer/constants/h_separation = 4
+FlowContainer/constants/v_separation = 4
 GridContainer/constants/h_separation = 12
 GridContainer/constants/v_separation = 4
 GubbinsBadgeAccent/base_type = &"Label"
@@ -2171,8 +2229,16 @@ GubbinsUnit/base_type = &"Label"
 GubbinsUnit/colors/font_color = Color(0.62, 0.65, 0.7, 1)
 GubbinsUnit/fonts/font = SubResource("font_body")
 HBoxContainer/constants/separation = 8
+HFlowContainer/constants/h_separation = 4
+HFlowContainer/constants/v_separation = 4
 HScrollBar/constants/padding_bottom = 2
 HScrollBar/constants/padding_top = 4
+HScrollBar/icons/decrement = SubResource("icon_none")
+HScrollBar/icons/decrement_highlight = SubResource("icon_none")
+HScrollBar/icons/decrement_pressed = SubResource("icon_none")
+HScrollBar/icons/increment = SubResource("icon_none")
+HScrollBar/icons/increment_highlight = SubResource("icon_none")
+HScrollBar/icons/increment_pressed = SubResource("icon_none")
 HScrollBar/styles/grabber = SubResource("hscrollbar_grabber")
 HScrollBar/styles/grabber_highlight = SubResource("hscrollbar_grabber_highlight")
 HScrollBar/styles/grabber_pressed = SubResource("hscrollbar_grabber_pressed")
@@ -2183,9 +2249,15 @@ HSeparator/styles/separator = SubResource("line_hseparator")
 HSlider/styles/grabber_area = SubResource("hslider_area")
 HSlider/styles/grabber_area_highlight = SubResource("hslider_area_highlight")
 HSlider/styles/slider = SubResource("hslider_slider")
+HSplitContainer/colors/touch_dragger_color = Color(0.922, 0.929, 0.949, 0.3)
+HSplitContainer/colors/touch_dragger_hover_color = Color(0.922, 0.929, 0.949, 0.6)
+HSplitContainer/colors/touch_dragger_pressed_color = Color(0.922, 0.929, 0.949, 1)
 HSplitContainer/constants/autohide = 1
 HSplitContainer/constants/minimum_grab_thickness = 8
 HSplitContainer/constants/separation = 8
+HSplitContainer/icons/grabber = SubResource("icon_split_down")
+HSplitContainer/icons/touch_dragger = SubResource("icon_split_touch_down")
+HSplitContainer/styles/split_bar_background = SubResource("empty_split_bar")
 HeaderLarge/base_type = &"Label"
 HeaderLarge/colors/font_color = Color(0.922, 0.929, 0.949, 1)
 HeaderLarge/constants/line_spacing = 2
@@ -2216,18 +2288,32 @@ ItemList/styles/panel = SubResource("itemlist_panel")
 ItemList/styles/selected = SubResource("itemlist_selected")
 ItemList/styles/selected_focus = SubResource("itemlist_selected_focus")
 Label/colors/font_color = Color(0.922, 0.929, 0.949, 1)
+Label/colors/font_outline_color = Color(0.071, 0.078, 0.102, 0.97)
 Label/colors/font_shadow_color = Color(0, 0, 0, 0)
 Label/constants/line_spacing = 4
+Label/constants/outline_size = 0
+Label/constants/shadow_offset_x = 1
+Label/constants/shadow_offset_y = 1
+Label/constants/shadow_outline_size = 1
 Label/font_sizes/font_size = 13
+Label/styles/focus = SubResource("textedit_focus")
 Label/styles/normal = SubResource("empty_Label_normal")
 LineEdit/colors/caret_color = Color(0.73, 0.52, 0.98, 1)
+LineEdit/colors/clear_button_color = Color(0.62, 0.65, 0.7, 1)
+LineEdit/colors/clear_button_color_pressed = Color(0.922, 0.929, 0.949, 1)
 LineEdit/colors/font_color = Color(0.922, 0.929, 0.949, 1)
+LineEdit/colors/font_outline_color = Color(0.071, 0.078, 0.102, 0.97)
 LineEdit/colors/font_placeholder_color = Color(0.62, 0.65, 0.7, 1)
 LineEdit/colors/font_readonly_color = Color(0.922, 0.929, 0.949, 1)
 LineEdit/colors/font_selected_color = Color(0.922, 0.929, 0.949, 1)
+LineEdit/colors/font_uneditable_color = Color(0.922, 0.929, 0.949, 0.5)
 LineEdit/colors/selection_color = Color(0.73, 0.52, 0.98, 0.28)
+LineEdit/constants/caret_width = 1
+LineEdit/constants/minimum_character_width = 4
+LineEdit/constants/outline_size = 0
 LineEdit/font_sizes/font_size = 13
 LineEdit/fonts/font = SubResource("font_body")
+LineEdit/icons/clear = ExtResource("icon_close")
 LineEdit/styles/focus = SubResource("lineedit_focus")
 LineEdit/styles/normal = SubResource("lineedit_normal")
 LineEdit/styles/read_only = SubResource("lineedit_read_only")
@@ -2286,11 +2372,37 @@ PopupMenu/colors/font_accelerator_color = Color(0.62, 0.65, 0.7, 1)
 PopupMenu/colors/font_color = Color(0.922, 0.929, 0.949, 1)
 PopupMenu/colors/font_disabled_color = Color(0.62, 0.65, 0.7, 0.5)
 PopupMenu/colors/font_hover_color = Color(0.922, 0.929, 0.949, 1)
+PopupMenu/colors/font_outline_color = Color(0.071, 0.078, 0.102, 0.97)
 PopupMenu/colors/font_separator_color = Color(0.62, 0.65, 0.7, 1)
+PopupMenu/colors/font_separator_outline_color = Color(0.071, 0.078, 0.102, 0.97)
+PopupMenu/constants/gutter_compact = 1
+PopupMenu/constants/h_separation = 4
+PopupMenu/constants/icon_max_width = 0
+PopupMenu/constants/indent = 10
+PopupMenu/constants/item_end_padding = 2
+PopupMenu/constants/item_start_padding = 2
+PopupMenu/constants/outline_size = 0
+PopupMenu/constants/search_bar_separation = 4
+PopupMenu/constants/separator_outline_size = 0
 PopupMenu/constants/v_separation = 8
 PopupMenu/font_sizes/font_size = 13
 PopupMenu/fonts/font = SubResource("font_body")
+PopupMenu/icons/checked = SubResource("icon_box_checked")
+PopupMenu/icons/checked_disabled = SubResource("icon_box_checked")
+PopupMenu/icons/indeterminate = SubResource("icon_box_part")
+PopupMenu/icons/indeterminate_disabled = SubResource("icon_box_part")
+PopupMenu/icons/radio_checked = SubResource("icon_radio_checked")
+PopupMenu/icons/radio_checked_disabled = SubResource("icon_radio_checked")
+PopupMenu/icons/radio_unchecked = SubResource("icon_radio")
+PopupMenu/icons/radio_unchecked_disabled = SubResource("icon_radio")
+PopupMenu/icons/search = SubResource("icon_search")
+PopupMenu/icons/submenu = SubResource("icon_submenu")
+PopupMenu/icons/submenu_mirrored = SubResource("icon_submenu_mirrored")
+PopupMenu/icons/unchecked = SubResource("icon_box")
+PopupMenu/icons/unchecked_disabled = SubResource("icon_box")
 PopupMenu/styles/hover = SubResource("popup_menu_hover")
+PopupMenu/styles/labeled_separator_left = SubResource("line_popup_separator")
+PopupMenu/styles/labeled_separator_right = SubResource("line_popup_separator")
 PopupMenu/styles/panel = SubResource("popup_menu")
 PopupMenu/styles/separator = SubResource("line_popup_separator")
 PopupPanel/styles/panel = SubResource("popup_panel")
@@ -2305,10 +2417,27 @@ RichTextLabel/constants/line_separation = 4
 RichTextLabel/font_sizes/normal_font_size = 13
 RichTextLabel/fonts/mono_font = SubResource("font_mono")
 RichTextLabel/styles/normal = SubResource("empty_RichTextLabel_normal")
+ScrollContainer/colors/scroll_hint_horizontal_color = Color(0.071, 0.078, 0.102, 0.97)
+ScrollContainer/colors/scroll_hint_vertical_color = Color(0.071, 0.078, 0.102, 0.97)
+ScrollContainer/constants/scrollbar_margin_bottom = -1
+ScrollContainer/constants/scrollbar_margin_left = -1
+ScrollContainer/constants/scrollbar_margin_right = -1
+ScrollContainer/constants/scrollbar_margin_top = -1
+ScrollContainer/icons/scroll_hint_horizontal = SubResource("icon_hint_across")
+ScrollContainer/icons/scroll_hint_vertical = SubResource("icon_hint_down")
+ScrollContainer/styles/focus = SubResource("textedit_focus")
 ScrollContainer/styles/panel = SubResource("empty_ScrollContainer_panel")
+SplitContainer/colors/touch_dragger_color = Color(0.922, 0.929, 0.949, 0.3)
+SplitContainer/colors/touch_dragger_hover_color = Color(0.922, 0.929, 0.949, 0.6)
+SplitContainer/colors/touch_dragger_pressed_color = Color(0.922, 0.929, 0.949, 1)
 SplitContainer/constants/autohide = 1
 SplitContainer/constants/minimum_grab_thickness = 8
 SplitContainer/constants/separation = 8
+SplitContainer/icons/h_grabber = SubResource("icon_split_down")
+SplitContainer/icons/h_touch_dragger = SubResource("icon_split_touch_down")
+SplitContainer/icons/v_grabber = SubResource("icon_split_across")
+SplitContainer/icons/v_touch_dragger = SubResource("icon_split_touch_across")
+SplitContainer/styles/split_bar_background = SubResource("empty_split_bar")
 TabBar/colors/font_disabled_color = Color(0.62, 0.65, 0.7, 0.5)
 TabBar/colors/font_hovered_color = Color(0.922, 0.929, 0.949, 1)
 TabBar/colors/font_selected_color = Color(0.922, 0.929, 0.949, 1)
@@ -2335,22 +2464,34 @@ TabContainer/styles/tab_hovered = SubResource("tabcontainer_hovered")
 TabContainer/styles/tab_selected = SubResource("tabcontainer_selected")
 TabContainer/styles/tab_unselected = SubResource("empty_TabContainer_tab_unselected")
 TabContainer/styles/tabbar_background = SubResource("tabbar_background")
+TextEdit/colors/background_color = Color(0.071, 0.078, 0.102, 0)
+TextEdit/colors/caret_background_color = Color(0.071, 0.078, 0.102, 0.97)
 TextEdit/colors/caret_color = Color(0.73, 0.52, 0.98, 1)
 TextEdit/colors/current_line_color = Color(0.922, 0.929, 0.949, 0)
 TextEdit/colors/font_color = Color(0.922, 0.929, 0.949, 1)
+TextEdit/colors/font_outline_color = Color(0.071, 0.078, 0.102, 0.97)
 TextEdit/colors/font_placeholder_color = Color(0.62, 0.65, 0.7, 1)
 TextEdit/colors/font_readonly_color = Color(0.922, 0.929, 0.949, 1)
 TextEdit/colors/font_selected_color = Color(0.922, 0.929, 0.949, 1)
+TextEdit/colors/search_result_border_color = Color(0.73, 0.52, 0.98, 0.6)
+TextEdit/colors/search_result_color = Color(0.73, 0.52, 0.98, 0.3)
 TextEdit/colors/selection_color = Color(0.73, 0.52, 0.98, 0.28)
 TextEdit/colors/word_highlighted_color = Color(0.73, 0.52, 0.98, 0.15)
+TextEdit/constants/caret_width = 1
 TextEdit/constants/line_spacing = 4
+TextEdit/constants/outline_size = 0
+TextEdit/constants/wrap_offset = 10
 TextEdit/font_sizes/font_size = 13
 TextEdit/fonts/font = SubResource("font_body")
+TextEdit/icons/space = SubResource("icon_space")
+TextEdit/icons/tab = SubResource("icon_tab")
 TextEdit/styles/focus = SubResource("textedit_focus")
 TextEdit/styles/normal = SubResource("textedit_normal")
 TextEdit/styles/read_only = SubResource("textedit_read_only")
+TooltipLabel/base_type = &"Label"
 TooltipLabel/colors/font_color = Color(0.922, 0.929, 0.949, 1)
 TooltipLabel/font_sizes/font_size = 12
+TooltipPanel/base_type = &"PopupPanel"
 TooltipPanel/styles/panel = SubResource("tooltip")
 Tree/colors/font_color = Color(0.922, 0.929, 0.949, 1)
 Tree/colors/font_hovered_color = Color(0.922, 0.929, 0.949, 1)
@@ -2374,8 +2515,16 @@ Tree/styles/title_button_hover = SubResource("tree_title_hover")
 Tree/styles/title_button_normal = SubResource("tree_title")
 Tree/styles/title_button_pressed = SubResource("tree_title_pressed")
 VBoxContainer/constants/separation = 8
+VFlowContainer/constants/h_separation = 4
+VFlowContainer/constants/v_separation = 4
 VScrollBar/constants/padding_left = 4
 VScrollBar/constants/padding_right = 2
+VScrollBar/icons/decrement = SubResource("icon_none")
+VScrollBar/icons/decrement_highlight = SubResource("icon_none")
+VScrollBar/icons/decrement_pressed = SubResource("icon_none")
+VScrollBar/icons/increment = SubResource("icon_none")
+VScrollBar/icons/increment_highlight = SubResource("icon_none")
+VScrollBar/icons/increment_pressed = SubResource("icon_none")
 VScrollBar/styles/grabber = SubResource("vscrollbar_grabber")
 VScrollBar/styles/grabber_highlight = SubResource("vscrollbar_grabber_highlight")
 VScrollBar/styles/grabber_pressed = SubResource("vscrollbar_grabber_pressed")
@@ -2386,15 +2535,22 @@ VSeparator/styles/separator = SubResource("line_vseparator")
 VSlider/styles/grabber_area = SubResource("vslider_area")
 VSlider/styles/grabber_area_highlight = SubResource("vslider_area_highlight")
 VSlider/styles/slider = SubResource("vslider_slider")
+VSplitContainer/colors/touch_dragger_color = Color(0.922, 0.929, 0.949, 0.3)
+VSplitContainer/colors/touch_dragger_hover_color = Color(0.922, 0.929, 0.949, 0.6)
+VSplitContainer/colors/touch_dragger_pressed_color = Color(0.922, 0.929, 0.949, 1)
 VSplitContainer/constants/autohide = 1
 VSplitContainer/constants/minimum_grab_thickness = 8
 VSplitContainer/constants/separation = 8
+VSplitContainer/icons/grabber = SubResource("icon_split_across")
+VSplitContainer/icons/touch_dragger = SubResource("icon_split_touch_across")
+VSplitContainer/styles/split_bar_background = SubResource("empty_split_bar")
 Window/colors/title_color = Color(0.922, 0.929, 0.949, 1)
 Window/colors/title_outline_modulate = Color(0, 0, 0, 0)
 Window/constants/close_h_offset = 30
 Window/constants/close_v_offset = 30
 Window/constants/resize_margin = 4
 Window/constants/title_height = 36
+Window/constants/title_outline_size = 0
 Window/font_sizes/title_font_size = 13
 Window/fonts/title_font = SubResource("font_strong")
 Window/icons/close = ExtResource("icon_close")
@@ -2408,6 +2564,7 @@ metadata/gubbins_roles = {
 "Button/colors/font_focus_color": { "role": &"text" },
 "Button/colors/font_hover_color": { "role": &"text" },
 "Button/colors/font_hover_pressed_color": { "role": &"text" },
+"Button/colors/font_outline_color": { "role": &"background" },
 "Button/colors/font_pressed_color": { "role": &"text" },
 "Button/colors/icon_disabled_color": { "role": &"text_muted", "alpha": 0.5 },
 "Button/colors/icon_focus_color": { "role": &"text" },
@@ -2543,6 +2700,10 @@ metadata/gubbins_roles = {
 "HSlider/styles/grabber_area:bg_color": { "role": &"accent" },
 "HSlider/styles/grabber_area_highlight:bg_color": { "role": &"accent" },
 "HSlider/styles/slider:bg_color": { "role": &"text", "alpha": 0.12, "high_contrast": { "alpha": 0.45 } },
+"HSplitContainer/colors/touch_dragger_color": { "role": &"text", "alpha": 0.3 },
+"HSplitContainer/colors/touch_dragger_hover_color": { "role": &"text", "alpha": 0.6 },
+"HSplitContainer/colors/touch_dragger_pressed_color": { "role": &"text" },
+"HSplitContainer/icons/grabber": { "role": &"text_muted" },
 "HeaderLarge/colors/font_color": { "role": &"text" },
 "HeaderMedium/colors/font_color": { "role": &"text" },
 "HeaderSmall/colors/font_color": { "role": &"text_muted" },
@@ -2560,11 +2721,16 @@ metadata/gubbins_roles = {
 "ItemList/styles/selected_focus:bg_color": { "role": &"background", "lift": 0.1, "alpha": 1.0, "light": { "role": &"background", "mix": &"text", "amount": 0.07 }, "high_contrast": { "role": &"text", "alpha": 0.2 } },
 "ItemList/styles/selected_focus:border_color": { "role": &"accent" },
 "Label/colors/font_color": { "role": &"text" },
+"Label/colors/font_outline_color": { "role": &"background" },
 "LineEdit/colors/caret_color": { "role": &"accent" },
+"LineEdit/colors/clear_button_color": { "role": &"text_muted" },
+"LineEdit/colors/clear_button_color_pressed": { "role": &"text" },
 "LineEdit/colors/font_color": { "role": &"text" },
+"LineEdit/colors/font_outline_color": { "role": &"background" },
 "LineEdit/colors/font_placeholder_color": { "role": &"text_muted" },
 "LineEdit/colors/font_readonly_color": { "role": &"text" },
 "LineEdit/colors/font_selected_color": { "role": &"text" },
+"LineEdit/colors/font_uneditable_color": { "role": &"text", "alpha": 0.5 },
 "LineEdit/colors/selection_color": { "role": &"accent", "alpha": 0.28 },
 "LineEdit/styles/focus:border_color": { "role": &"accent", "alpha": 0.8, "high_contrast": { "alpha": 1.0 } },
 "LineEdit/styles/normal:bg_color": { "role": &"background", "lift": 0.04, "alpha": 1.0, "light": { "role": &"background", "lift": 1.0 }, "high_contrast": { "alpha": 0.0 } },
@@ -2631,7 +2797,22 @@ metadata/gubbins_roles = {
 "PopupMenu/colors/font_color": { "role": &"text" },
 "PopupMenu/colors/font_disabled_color": { "role": &"text_muted", "alpha": 0.5 },
 "PopupMenu/colors/font_hover_color": { "role": &"text" },
+"PopupMenu/colors/font_outline_color": { "role": &"background" },
 "PopupMenu/colors/font_separator_color": { "role": &"text_muted" },
+"PopupMenu/colors/font_separator_outline_color": { "role": &"background" },
+"PopupMenu/icons/checked": { "role": &"text" },
+"PopupMenu/icons/checked_disabled": { "role": &"text_muted", "alpha": 0.5 },
+"PopupMenu/icons/indeterminate": { "role": &"text" },
+"PopupMenu/icons/indeterminate_disabled": { "role": &"text_muted", "alpha": 0.5 },
+"PopupMenu/icons/radio_checked": { "role": &"text" },
+"PopupMenu/icons/radio_checked_disabled": { "role": &"text_muted", "alpha": 0.5 },
+"PopupMenu/icons/radio_unchecked": { "role": &"text" },
+"PopupMenu/icons/radio_unchecked_disabled": { "role": &"text_muted", "alpha": 0.5 },
+"PopupMenu/icons/search": { "role": &"text_muted" },
+"PopupMenu/icons/submenu": { "role": &"text_muted" },
+"PopupMenu/icons/submenu_mirrored": { "role": &"text_muted" },
+"PopupMenu/icons/unchecked": { "role": &"text" },
+"PopupMenu/icons/unchecked_disabled": { "role": &"text_muted", "alpha": 0.5 },
 "PopupMenu/styles/hover:bg_color": { "role": &"background", "lift": 0.07, "alpha": 1.0, "light": { "role": &"background", "mix": &"text", "amount": 0.04 }, "high_contrast": { "role": &"text", "alpha": 0.12 } },
 "PopupMenu/styles/panel:bg_color": { "role": &"background", "lift": 0.08, "alpha": 1.0, "light": { "role": &"background", "lift": 1.0 }, "high_contrast": { "alpha": 1.0 } },
 "PopupMenu/styles/panel:border_color": { "role": &"text", "alpha": 0.08, "high_contrast": { "alpha": 0.45 } },
@@ -2646,6 +2827,13 @@ metadata/gubbins_roles = {
 "RichTextLabel/colors/default_color": { "role": &"text" },
 "RichTextLabel/colors/font_selected_color": { "role": &"text" },
 "RichTextLabel/colors/selection_color": { "role": &"accent", "alpha": 0.28 },
+"ScrollContainer/colors/scroll_hint_horizontal_color": { "role": &"background" },
+"ScrollContainer/colors/scroll_hint_vertical_color": { "role": &"background" },
+"SplitContainer/colors/touch_dragger_color": { "role": &"text", "alpha": 0.3 },
+"SplitContainer/colors/touch_dragger_hover_color": { "role": &"text", "alpha": 0.6 },
+"SplitContainer/colors/touch_dragger_pressed_color": { "role": &"text" },
+"SplitContainer/icons/h_grabber": { "role": &"text_muted" },
+"SplitContainer/icons/v_grabber": { "role": &"text_muted" },
 "TabBar/colors/font_disabled_color": { "role": &"text_muted", "alpha": 0.5 },
 "TabBar/colors/font_hovered_color": { "role": &"text" },
 "TabBar/colors/font_selected_color": { "role": &"text" },
@@ -2664,12 +2852,17 @@ metadata/gubbins_roles = {
 "TabContainer/styles/tab_selected:border_color": { "role": &"accent" },
 "TabContainer/styles/tabbar_background:bg_color": { "role": &"background", "alpha": 0.0 },
 "TabContainer/styles/tabbar_background:border_color": { "role": &"text", "alpha": 0.06, "light": { "alpha": 0.08 }, "high_contrast": { "alpha": 0.35 } },
+"TextEdit/colors/background_color": { "role": &"background", "alpha": 0.0 },
+"TextEdit/colors/caret_background_color": { "role": &"background" },
 "TextEdit/colors/caret_color": { "role": &"accent" },
 "TextEdit/colors/current_line_color": { "role": &"text", "alpha": 0.0 },
 "TextEdit/colors/font_color": { "role": &"text" },
+"TextEdit/colors/font_outline_color": { "role": &"background" },
 "TextEdit/colors/font_placeholder_color": { "role": &"text_muted" },
 "TextEdit/colors/font_readonly_color": { "role": &"text" },
 "TextEdit/colors/font_selected_color": { "role": &"text" },
+"TextEdit/colors/search_result_border_color": { "role": &"accent", "alpha": 0.6 },
+"TextEdit/colors/search_result_color": { "role": &"accent", "alpha": 0.3 },
 "TextEdit/colors/selection_color": { "role": &"accent", "alpha": 0.28 },
 "TextEdit/colors/word_highlighted_color": { "role": &"accent", "alpha": 0.15 },
 "TextEdit/styles/focus:border_color": { "role": &"accent", "alpha": 0.8, "high_contrast": { "alpha": 1.0 } },
@@ -2709,6 +2902,10 @@ metadata/gubbins_roles = {
 "VSlider/styles/grabber_area:bg_color": { "role": &"accent" },
 "VSlider/styles/grabber_area_highlight:bg_color": { "role": &"accent" },
 "VSlider/styles/slider:bg_color": { "role": &"text", "alpha": 0.12, "high_contrast": { "alpha": 0.45 } },
+"VSplitContainer/colors/touch_dragger_color": { "role": &"text", "alpha": 0.3 },
+"VSplitContainer/colors/touch_dragger_hover_color": { "role": &"text", "alpha": 0.6 },
+"VSplitContainer/colors/touch_dragger_pressed_color": { "role": &"text" },
+"VSplitContainer/icons/grabber": { "role": &"text_muted" },
 "Window/colors/title_color": { "role": &"text" },
 "Window/icons/close": { "role": &"text_muted" },
 "Window/icons/close_pressed": { "role": &"text" },

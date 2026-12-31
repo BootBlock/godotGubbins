@@ -645,6 +645,8 @@ void GubbinsFindingsView::colour_list(const BulletList &list) {
 
 void GubbinsFindingsView::fit_slot(Row &row) {
 	const float height = row.box->get_combined_minimum_size().y;
+	// The engine makes a control grow to its smallest size, but never shrink back to it.
+	row.box->set_offset(godot::SIDE_BOTTOM, height);
 	row.slot->set_custom_minimum_size(godot::Vector2(0.0f, height * static_cast<float>(row.reveal)));
 	// Clipped only while it opens, so the focus ring drawn outside a row at rest is never cut.
 	row.slot->set_clip_contents(row.reveal < 1.0);

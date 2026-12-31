@@ -12,6 +12,8 @@ const INTERNAL: PackedStringArray = ["GubbinsChildEngine", "GubbinsRandomSeed", 
 		"GubbinsRewritePromptBuilder", "GubbinsStaticRead", "GubbinsVerifySource", "GubbinsXRFrameWrapper"]
 ## Fewer pages than this means that the folder is not the repository.
 const FEWEST_PAGES := 20
+## The classes that are gone, which a page names to say so.
+const GONE: PackedStringArray = ["GubbinsPalette"]
 
 
 ## The names of the theme's styles, which look like classes.
@@ -46,6 +48,9 @@ func _check_page(checks: Checks, page: String, text: String, named: Dictionary) 
 		var type := found.get_string(1)
 		# A style that is no class, or a pattern for several, such as GubbinsButton*.
 		if not ClassDB.class_exists(type) and (_styles.has(type) or text.substr(found.get_end(1), 1) == "*"):
+			continue
+		if GONE.has(type):
+			checks.expect(not ClassDB.class_exists(type), "%s: the class %s is gone, as the page says" % [page, type])
 			continue
 		named[type] = true
 		if not _has_class(checks, page, type):
