@@ -60,6 +60,7 @@ add_library(
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
+    src/core/logic/pace.h
     src/core/logic/part_figures.h
     src/core/logic/probe_counts.h
     src/core/logic/quad_layers.h
@@ -550,6 +551,8 @@ gubbins_module(
         src/core/figures/figure_catalogue.cpp
         src/core/figures/figure_catalogue.h
         src/core/figures/figure_family.h
+        src/core/figures/figure_band.cpp
+        src/core/figures/figure_band.h
         src/core/figures/figure_hold.cpp
         src/core/figures/figure_hold.h
         src/core/figures/figure_text.cpp
@@ -619,6 +622,8 @@ gubbins_module(
     redline
     DEPENDS core
     SOURCES
+        src/modules/redline/board_graph.cpp
+        src/modules/redline/board_graph.h
         src/modules/redline/gubbins_board.cpp
         src/modules/redline/gubbins_board.h
         src/modules/redline/gubbins_layout.cpp

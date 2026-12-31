@@ -330,6 +330,11 @@ double GubbinsHost::frame_cap_ms() const {
 	return engine_caps().shortest_ms();
 }
 
+bool GubbinsHost::waits_in_draw() const {
+	const logic::FrameCaps caps = engine_caps();
+	return caps.shortest_ms() > 0.0 && logic::frame_holder(caps) != logic::FrameHolder::FPS_CAP;
+}
+
 godot::String GubbinsHost::frame_cap_name() const {
 	godot::String result;
 	if (GDVIRTUAL_CALL(_frame_cap_name, result)) {

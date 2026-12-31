@@ -101,6 +101,10 @@ public:
 	/// the main screen.
 	double frame_cap_ms() const;
 
+	/// Whether the wait for the engine's cap is inside the draw: the vertical sync or a headset holds the frame, and not
+	/// `Engine.max_fps`, which waits between two frames.
+	bool waits_in_draw() const;
+
 	/// What holds the frame to `frame_cap_ms`, in the player's language, as "Bound by" names it ("Held by VSync at 144
 	/// FPS"). Default: "VSync" where the vertical sync's interval is the longer, else "the frame cap", each through
 	/// `translate`.

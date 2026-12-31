@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/logic/pace.h"
+
 namespace gubbins::logic {
 
 void BoundBy::set_host_parts(std::span<const FramePart> parts) {
@@ -70,7 +72,7 @@ BoundCause BoundBy::judge(const BoundByLimits &limits) {
 		return BoundCause::NONE;
 	}
 	const double frame = frame_ms();
-	if (limits.cap_ms > 0.0 && frame <= limits.cap_ms * (1.0 + CAP_TOLERANCE)) {
+	if (within_cap(frame, limits.cap_ms)) {
 		return BoundCause::CAPPED;
 	}
 	if (frame > limits.target_frame_ms) {
