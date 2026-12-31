@@ -62,9 +62,6 @@ public:
 	/// The share of the frame the GPU's time must reach for the GPU to be the limit: where the bound unit's time equals
 	/// the frame's (the convention of Unreal's `stat unit` and PIX), less the jitter of a mean of frames.
 	static constexpr double GPU_SHARE = 0.85;
-	/// How far over the cap's interval a mean frame may be and still be held by the cap: a held frame's mean reads a
-	/// little over the interval, from the frames that missed it.
-	static constexpr double CAP_TOLERANCE = 0.05;
 	/// The share of the frame under which the main thread's work leaves it waiting on something outside the game.
 	static constexpr double WORK_SHARE = 0.6;
 	/// The share of a part a host row spent inside it must reach to be that part's cost.

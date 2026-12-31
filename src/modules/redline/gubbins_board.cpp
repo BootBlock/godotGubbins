@@ -4,7 +4,6 @@
 #include <bit>
 #include <cmath>
 #include <limits>
-#include <span>
 #include <utility>
 
 #include <godot_cpp/classes/font.hpp>
@@ -22,6 +21,7 @@
 #include <godot_cpp/variant/transform2d.hpp>
 
 #include "core/changed_signal.h"
+#include "core/figures/figure_band.h"
 #include "core/gubbins_modules.h"
 #include "core/logic/bands.h"
 #include "core/motion.h"
@@ -59,28 +59,6 @@ constexpr float OPEN_SLIDE = 12.0f;
 constexpr float MARKER_ALPHA = 0.35f;
 /// The OpenType tag of tabular figures (`tnum`).
 constexpr std::int64_t TABULAR_FIGURES = 1953396077;
-
-/// The largest stacked sum of `frame`'s series over the samples they hold.
-float stacked_peak(const draw::GraphFrame &frame) {
-	if (frame.series_count == 0) {
-		return 0.0f;
-	}
-	std::size_t held = frame.series[0]->count();
-	for (std::size_t series = 1; series < frame.series_count; ++series) {
-		held = std::min(held, frame.series[series]->count());
-	}
-	float peak = 0.0f;
-	for (std::size_t index = 0; index < held; ++index) {
-		float sum = 0.0f;
-		for (std::size_t series = 0; series < frame.series_count; ++series) {
-			const logic::FixedRing &ring = *frame.series[series];
-			const float value = ring.at(ring.count() - held + index);
-			sum += std::isnan(value) ? 0.0f : value;
-		}
-		peak = std::max(peak, sum);
-	}
-	return peak;
-}
 
 } // namespace
 
@@ -191,6 +169,7 @@ void GubbinsBoard::update_activity(bool leaving) {
 		for (RateGroup &group : groups_) {
 			group.clock.reset();
 		}
+		pace_clock_.reset();
 		for (const std::uint32_t index : graph_rows_) {
 			rows_[index].graph.restart();
 		}
@@ -457,17 +436,14 @@ void GubbinsBoard::build() {
 			if (row.figure->kind != FigureKind::HEADING) {
 				if (!row.figure->budget.is_empty()) {
 					row.budget = host_->budget(row.figure->budget, tier);
+					row.judges_frame = row.figure->budget == godot::StringName("frame_ms");
 				}
 				row.feed = hold_.need(*row.figure, *host_.ptr());
 			}
 			if (row.figure->kind == FigureKind::GRAPH) {
 				++graphs;
-				row.scale.set_floor(std::isfinite(row.budget) && row.budget > 0.0 ? static_cast<float>(row.budget) :
-																					  1.0f);
 				// Its scale is drawn by its guides' labels, so its own row shows no value.
-				for (draw::TextCell &guide : row.guide_labels) {
-					guide.create(rows_text_);
-				}
+				row.graph.create(rows_text_, row.budget);
 			} else if (row.figure->kind == FigureKind::TABLE) {
 				row.table.create(rows_text_, static_cast<std::size_t>(row.figure->table_lines),
 						static_cast<std::size_t>(row.figure->table_columns));
@@ -494,7 +470,7 @@ void GubbinsBoard::build() {
 	graph_rows_.clear();
 	for (std::size_t index = 0; index < rows_.size(); ++index) {
 		if (rows_[index].kind() == FigureKind::GRAPH) {
-			rows_[index].graph.create(parent, DRAW_GRAPHS, graphs_, layer++);
+			rows_[index].graph.attach(parent, DRAW_GRAPHS, graphs_, layer++);
 			graph_rows_.push_back(static_cast<std::uint32_t>(index));
 		}
 	}
@@ -611,11 +587,8 @@ int64_t GubbinsBoard::get_draw_item_count() const {
 	auto count = static_cast<int64_t>(2 + (row_marks_.exists() ? 1 : 0) + rows_text_.item_count() +
 			own_text_.item_count());
 	for (const Row &row : rows_) {
-		count += (row.label.owns_item() ? 1 : 0) + (row.value.owns_item() ? 1 : 0) + (row.graph.exists() ? 1 : 0) +
+		count += (row.label.owns_item() ? 1 : 0) + (row.value.owns_item() ? 1 : 0) + row.graph.item_count() +
 				row.table.own_items();
-		for (const draw::TextCell &guide : row.guide_labels) {
-			count += guide.owns_item() ? 1 : 0;
-		}
 	}
 	return count + own_draw_item_count();
 }
@@ -625,8 +598,8 @@ godot::PackedInt32Array GubbinsBoard::get_graph_scrolls() const {
 	for (const std::uint32_t index : graph_rows_) {
 		const Row &row = rows_[index];
 		if (row.in_view) {
-			scrolls.push_back(row.graph.lag());
-			scrolls.push_back(row.graph.scroll());
+			scrolls.push_back(row.graph.strip().lag());
+			scrolls.push_back(row.graph.strip().scroll());
 		}
 	}
 	return scrolls;
@@ -733,8 +706,12 @@ void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
 		rebuild();
 	}
 	const FigureContext reading = hold_.context();
+	if (pace_clock_.due(now_usec)) {
+		pace_ = read_pace(reading, *host_.ptr());
+	}
 	for (RateGroup &group : groups_) {
 		if (group.clock.due(now_usec)) {
+			pace_.mean_frame_ms = mean_frame_ms(reading);
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
 				source->poll(now_usec);
 			}
@@ -804,8 +781,9 @@ void GubbinsBoard::refresh_text(Row &row) {
 	// Coloured by the value the feed bands its text by against the row's budget ("Bound by": the judged window's mean
 	// frame against the frame's budget), muted while it has none.
 	const double banded = row.feed->text_band_value(*row.figure);
-	const godot::Color &shown = banded == banded ? band_colour(logic::band_of(banded, row.budget, warning_share_, true)) :
-												   colours_[ROLE_TEXT_MUTED];
+	const bool waits = row.judges_frame && pace_.may_be_wait(banded);
+	const logic::Band band = waits ? logic::Band::NONE : logic::band_of(banded, row.budget, warning_share_, true);
+	const godot::Color &shown = banded == banded ? band_colour(band) : colours_[ROLE_TEXT_MUTED];
 	if (row.value.show_text(row.feed->text(*row.figure), shown, figure_style_)) {
 		++text_writes_;
 	}
@@ -842,7 +820,7 @@ void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {
 		return;
 	}
 	const double value = read_figure(figure, reading);
-	const godot::Color &shown = band_colour(logic::band_of(value, row.budget, warning_share_, figure.higher_is_worse));
+	const godot::Color &shown = band_colour(figure_band(figure, value, row.budget, warning_share_, pace_, reading));
 	if (row.value.show_value(value, figure.unit, figure.precision, shown, colours_[ROLE_TEXT_MUTED], figure_style_,
 				row.rect.size.x)) {
 		++text_writes_;
@@ -854,54 +832,24 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	if (sampler == nullptr) {
 		return;
 	}
-	const Figure &figure = *row.figure;
-	draw::GraphFrame frame;
-	frame.stacked = figure.style == GraphStyle::STACKED;
-	for (std::uint32_t part = 0; part < GubbinsSampler::PART_MAX && frame.series_count < frame.series.size(); ++part) {
-		if ((figure.series & (1u << part)) != 0) {
-			frame.series[frame.series_count++] = &sampler->history(static_cast<GubbinsSampler::Part>(part));
-		}
-	}
-	float peak = 0.0f;
-	if (frame.stacked) {
-		peak = stacked_peak(frame);
-	} else {
-		for (std::size_t series = 0; series < frame.series_count; ++series) {
-			peak = std::max(peak, frame.series[series]->peak());
-		}
-	}
-	// A new top eases there from the top drawn now, even part way through easing to the last.
-	if (row.scale.update(peak) != row.guides_top) {
+	if (row.graph.draw(*row.figure, *sampler, hitches_, !host_->is_motion_reduced())) {
+		// A new top eases there from the top drawn now, even part way through easing to the last.
 		ease_top(row);
 	}
-	mark_hitches(row, *sampler, frame.series_count > 0 ? frame.series[0]->count() : 0);
-	frame.marks = mark_ago_;
-	frame.newest = sampler->frame_number();
-	frame.smooth = !GubbinsHost::get_installed()->is_motion_reduced();
-	row.graph.draw(frame);
 }
 
-void GubbinsBoard::update_guides(Row &row) {
-	std::array<float, logic::GraphScale::MAX_GRID_LINES> nice{};
-	const std::size_t steps = row.scale.grid_lines(nice.data(), nice.size());
-	// A graph of times takes its grid from the frame rates a player knows (8.3, 16.7, 33.3 ms); any other its axis's
-	// own steps.
-	const std::span<const float> preferred = row.figure->unit == logic::ValueUnit::MILLISECONDS ?
-			std::span<const float>(draw::FRAME_TIME_GUIDES) :
-			std::span<const float>();
-	const float budget = std::isfinite(row.budget) ? static_cast<float>(row.budget) : 0.0f;
-	row.guides_top = row.scale.top();
-	row.guides = draw::choose_guides(row.guides_top, budget, graph_height_, scale_style_.line_height(), preferred,
-			std::span<const float>(nice.data(), steps));
-	row.graph.set_guides(row.guides);
+BoardGraph::Wear GubbinsBoard::graph_wear() const {
+	godot::Color budget = colours_[ROLE_BUDGET_LINE];
+	budget.a = 1.0f;
+	return { scale_style_, colours_[ROLE_TEXT_MUTED], budget, scaled(DOT_ROOM) };
 }
 
 void GubbinsBoard::ease_top(Row &row) {
-	const float target = row.scale.top();
+	const float target = row.graph.target_top();
 	// The guides of the new top at once; their labels follow the eased top to their lines.
-	update_guides(row);
+	row.graph.choose_guides(row.figure->unit, graph_wear());
 	// A graph drawn for the first time takes its top at once: there is nothing on screen to ease from.
-	const godot::Ref<godot::Tween> tween = row.shown_top > 0.0f ?
+	const godot::Ref<godot::Tween> tween = row.graph.shown_top() > 0.0f ?
 			motion::start(*this, row.top_motion, motion::Kind::GRAPH_SCALE, motion::Channel::MOVE) :
 			godot::Ref<godot::Tween>();
 	if (tween.is_null()) {
@@ -910,14 +858,12 @@ void GubbinsBoard::ease_top(Row &row) {
 		return;
 	}
 	const auto index = static_cast<int64_t>(&row - rows_.data());
-	tween->tween_method(callable_mp(this, &GubbinsBoard::step_top).bind(index), row.shown_top, target,
+	tween->tween_method(callable_mp(this, &GubbinsBoard::step_top).bind(index), row.graph.shown_top(), target,
 			motion::seconds(motion::Kind::GRAPH_SCALE, motion::Channel::MOVE));
 }
 
 void GubbinsBoard::show_top(Row &row, float top) {
-	row.shown_top = top;
-	row.graph.set_top(top);
-	place_guides(row);
+	text_writes_ += row.graph.show_top(top, graph_wear());
 }
 
 void GubbinsBoard::step_top(double top, int64_t index) {
@@ -933,65 +879,6 @@ void GubbinsBoard::step_top(double top, int64_t index) {
 	rows_text_.flush();
 }
 
-void GubbinsBoard::place_guides(Row &row) {
-	const godot::Rect2 area = graph_rect(row);
-	const float line = scale_style_.line_height();
-	const float right = std::max(0.0f, area.size.x - scaled(DOT_ROOM));
-	const godot::Color &muted = colours_[ROLE_TEXT_MUTED];
-	// The budget's label in the budget line's colour, so the two read as one; the grid's quiet.
-	godot::Color budget = colours_[ROLE_BUDGET_LINE];
-	budget.a = 1.0f;
-	// The budget's line first, so where two labels would meet it keeps its label and the grid line loses its own.
-	constexpr std::size_t LINES = draw::GraphGuides::MAX_GRID + 1;
-	std::array<float, LINES> values{};
-	std::array<float, LINES> line_y{};
-	std::array<float, LINES> label_y{};
-	std::array<bool, LINES> shown{};
-	for (std::size_t order = 0; order < LINES; ++order) {
-		const float value = order == 0 ? row.guides.budget
-									   : (order - 1 < row.guides.count ? row.guides.grid[order - 1] : 0.0f);
-		const float at = row.shown_top > 0.0f ? area.size.y - value / row.shown_top * area.size.y : 0.0f;
-		values[order] = value;
-		line_y[order] = at;
-		shown[order] = row.in_view && value > 0.0f && at >= 0.0f && at <= area.size.y;
-	}
-	draw::place_guide_labels(line_y, label_y, shown, line);
-	for (std::size_t order = 0; order < LINES; ++order) {
-		// The labels are kept grid first, the budget's last.
-		draw::TextCell &label = row.guide_labels[order == 0 ? draw::GraphGuides::MAX_GRID : order - 1];
-		label.set_visible(shown[order]);
-		if (!shown[order]) {
-			continue;
-		}
-		if (label.show_value(values[order], logic::ValueUnit::NONE, draw::guide_precision(values[order]),
-					order == 0 ? budget : muted, muted, scale_style_, right)) {
-			++text_writes_;
-		}
-		label.move_to(godot::Vector2(area.position.x, area.position.y + label_y[order]));
-	}
-}
-
-void GubbinsBoard::mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held) {
-	mark_ago_.clear();
-	row.marks.clear();
-	row.marks_newest = sampler.frame_number();
-	// The recorder counts frames by the shared sampler: a board reading another (a test's) marks nothing.
-	if (hitches_ == nullptr || hitches_->sampler() != &sampler) {
-		return;
-	}
-	// Sized once for the most the recorder keeps, so a hitch recorded later allocates nothing here.
-	mark_ago_.reserve(hitches_->most());
-	row.marks.reserve(hitches_->most());
-	const auto samples = std::min<std::size_t>(held, static_cast<std::size_t>(draw::GraphMaterial::SAMPLES));
-	for (const std::int64_t frame : hitches_->frames()) {
-		const std::int64_t ago = row.marks_newest - frame;
-		if (ago >= 0 && static_cast<std::size_t>(ago) < samples) {
-			mark_ago_.push_back(static_cast<std::uint32_t>(ago));
-			row.marks.push_back(frame);
-		}
-	}
-}
-
 void GubbinsBoard::scroll_graphs() {
 	const GubbinsSampler *sampler = hold_.sampler();
 	if (sampler == nullptr) {
@@ -1005,37 +892,8 @@ void GubbinsBoard::scroll_graphs() {
 	}
 }
 
-std::int64_t GubbinsBoard::mark_at(const Row &row, const godot::Vector2 &position) const {
-	constexpr float REACH_PX = 3.0f;
-	constexpr auto SAMPLES = static_cast<float>(draw::GraphMaterial::SAMPLES);
-	const godot::Rect2 area = graph_rect(row);
-	const float width = area.size.x;
-	const float local_x = position.x - area.position.x;
-	if (row.marks.empty() || width <= 0.0f || local_x < 0.0f || local_x >= width || position.y < area.position.y ||
-			position.y >= area.get_end().y) {
-		return -1;
-	}
-	// The sample under the point, as the shader lays them out: `lag` held back, scrolled `scroll` into them.
-	const std::int32_t lag = row.graph.lag();
-	const std::int32_t shown = std::max<std::int32_t>(1, draw::GraphMaterial::SAMPLES - lag);
-	const std::int32_t first =
-			draw::first_sample_of_column(std::floor(local_x), width, shown, std::clamp(row.graph.scroll(), 0, lag));
-	const float ago = SAMPLES - 1.0f - static_cast<float>(first);
-	const float reach = std::max(1.0f, std::ceil(scaled(REACH_PX) * static_cast<float>(shown) / width));
-	std::int64_t nearest = -1;
-	float nearest_by = reach + 1.0f;
-	for (const std::int64_t frame : row.marks) {
-		const float by = std::abs(static_cast<float>(row.marks_newest - frame) - ago);
-		if (by <= reach && by < nearest_by) {
-			nearest = frame;
-			nearest_by = by;
-		}
-	}
-	return nearest;
-}
-
 godot::String GubbinsBoard::mark_tooltip(const Row &row, const godot::Vector2 &position) const {
-	const std::int64_t frame = mark_at(row, position);
+	const std::int64_t frame = row.graph.mark_at(position, ui_scale_);
 	return frame >= 0 && hitches_ != nullptr ? hitches_->tooltip(frame) : godot::String();
 }
 
@@ -1043,12 +901,12 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 	row.in_view = in_view;
 	row.label.set_visible(in_view);
 	row.value.set_visible(in_view);
-	row.graph.set_visible(in_view);
 	row.table.set_visible(in_view);
+	if (row.kind() == FigureKind::GRAPH) {
+		// A graph not drawn yet places its labels at its first top.
+		text_writes_ += row.graph.place(graph_rect(row), in_view, graph_wear());
+	}
 	if (!in_view) {
-		if (row.kind() == FigureKind::GRAPH) {
-			place_guides(row);
-		}
 		return;
 	}
 	const bool heading = row.kind() == FigureKind::HEADING;
@@ -1056,13 +914,6 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 	row.label.move_to(row.rect.position + godot::Vector2(swatch, heading ? 0.0f : text_inset(label_style_)));
 	row.value.move_to(row.rect.position + godot::Vector2(0.0f, text_inset(figure_style_)));
 	row.table.place(row.rect, { row_pitch_, text_inset(label_style_), text_inset(figure_style_) });
-	if (row.kind() == FigureKind::GRAPH) {
-		const godot::Rect2 area = graph_rect(row);
-		row.graph.move_to(area.position);
-		row.graph.set_size(area.size);
-		// Its guides' labels follow the graph; a graph not drawn yet places them at its first top.
-		place_guides(row);
-	}
 	refresh(row);
 }
 

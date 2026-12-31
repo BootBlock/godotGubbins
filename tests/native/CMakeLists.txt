@@ -51,6 +51,8 @@ add_executable(
     test_measured_frame.cpp
     test_memory_reading.cpp
     test_module_registry.cpp
+    test_pace.cpp
+    test_palettes.cpp
     test_part_figures.cpp
     test_pass_run.cpp
     test_pass_table.cpp

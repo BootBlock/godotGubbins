@@ -19,7 +19,6 @@
 
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
-#include "core/draw/graph_guides.h"
 #include "core/draw/graph_strip.h"
 #include "core/draw/text_cell.h"
 #include "core/figures/figure_catalogue.h"
@@ -28,12 +27,14 @@
 #include "core/gubbins_probes.h"
 #include "core/hitch_marks.h"
 #include "core/logic/bands.h"
-#include "core/logic/graph_scale.h"
+#include "core/logic/bound_by.h"
+#include "core/logic/pace.h"
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "core/logic/self_time.h"
 #include "core/palettes.h"
 #include "core/ui_theme_slot.h"
+#include "modules/redline/board_graph.h"
 #include "modules/redline/gubbins_pins.h"
 #include "modules/redline/table_cells.h"
 
@@ -143,30 +144,21 @@ protected:
 		FigureFeed *feed = nullptr;
 		draw::TextCell label;
 		draw::TextCell value;
-		draw::GraphStrip graph;
+		BoardGraph graph;
 		TableCells table;
-		logic::GraphScale scale;
-		/// A graph's guides (its grid and budget lines) for its axis's top, and their labels: the grid lines', then the
-		/// budget line's.
-		draw::GraphGuides guides;
-		std::array<draw::TextCell, draw::GraphGuides::MAX_GRID + 1> guide_labels;
-		/// A graph's axis top as drawn, which eases to `scale.top()` when that changes; the top its guides were chosen
-		/// for (the one it eases to); and the tween that eases it.
-		float shown_top = 0.0f;
-		float guides_top = 0.0f;
+		/// The tween that eases a graph's axis to its new top.
 		godot::Ref<godot::Tween> top_motion;
 		/// For a value that is one part of a graph of several series in its section (a part of a stacked frame): the
 		/// series' index, whose colour its swatch shows as the graph's legend; -1 for none.
 		std::int32_t swatch = -1;
 		/// The figure's budget at the tier in force, read when the board is built or its host changes.
 		double budget = 0.0;
+		/// Whether that budget is the whole frame's, which a cap's wait is no cost against.
+		bool judges_frame = false;
 		/// Where it sits in its parent item, laid out by the board's subclass.
 		godot::Rect2 rect;
 		/// Whether it is in view: a row out of view reads and records nothing.
 		bool in_view = true;
-		/// A graph's marked hitches as last drawn: each one's frame, and the sampler's newest frame then.
-		std::vector<std::int64_t> marks;
-		std::int64_t marks_newest = 0;
 
 		FigureKind kind() const { return figure.has_value() ? figure->kind : FigureKind::VALUE; }
 	};
@@ -290,10 +282,11 @@ protected:
 	/// The tooltip of the hitch marked on `row`'s graph at `position` (in the rows' parent's coordinates), within a few
 	/// pixels; empty where none is marked there.
 	godot::String mark_tooltip(const Row &row, const godot::Vector2 &position) const;
-	/// The frame of the hitch marked on `row`'s graph at `position`, or -1.
-	std::int64_t mark_at(const Row &row, const godot::Vector2 &position) const;
 
 private:
+	/// The time between two reads of the pace: the span that one "Bound by" verdict covers.
+	static constexpr std::int64_t PACE_INTERVAL_USEC = logic::BoundBy::WINDOW_USEC;
+
 	/// A rate the board reads at, and the rows and sources read at it.
 	/// Rows that share a refresh interval. Each due starts a pass over the rows in view, spread over the frames to the
 	/// next due from where the last pass stopped, so no frame refreshes them all and none is left behind.
@@ -327,31 +320,26 @@ private:
 	void refresh_value(Row &row, const FigureContext &context);
 	/// Shows a text row's text (a family's verdict, such as "Bound by"), right-aligned in its row.
 	void refresh_text(Row &row);
+	/// How the graphs' labels are worn now.
+	BoardGraph::Wear graph_wear() const;
 	/// The colour a value in `band` is drawn in: `text`, unless it is past its budget's warning share (`warning`) or its
 	/// budget (`bad`). A value within its budget is no news, so it takes no colour of its own.
 	const godot::Color &band_colour(logic::Band band) const;
 	void refresh_graph(Row &row);
 	/// Shows a table row's table, as its family's feed keeps it.
 	void refresh_table(Row &row);
-	/// Chooses `row`'s guides for its axis's top and sends them to its graph.
-	void update_guides(Row &row);
 	/// Eases `row`'s graph to its axis's new top, or sets it at once where it has none yet or motion is off.
 	void ease_top(Row &row);
 	/// Draws `row`'s graph at the axis top `top` and moves its guides' labels to their lines.
 	void show_top(Row &row, float top);
 	/// A step of a graph's top easing: `top`, for the row at `index`.
 	void step_top(double top, int64_t index);
-	/// Writes and places `row`'s guide labels for its axis top as drawn: each just above its line at the graph's right
-	/// edge (below it where the line is at the top), and hidden while its line is outside the graph.
-	void place_guides(Row &row);
 	/// Fades in and slides the board in from its edge as it starts working, unless it was shown or hidden a moment
 	/// ago, or opens in a window of its own (which the system animates).
 	void play_open();
 	/// The open's steps: the content's alpha, and its offset from its place.
 	void step_open_fade(double alpha);
 	void step_open_slide(double offset);
-	/// Writes the hitches the recorder keeps that `row`'s graph holds into its marks and `mark_ago_`.
-	void mark_hitches(Row &row, const GubbinsSampler &sampler, std::size_t held);
 	/// Holds the hitch recorder while the board works, or lets it go.
 	void hold_hitches(bool held);
 	/// Sends the text written since the last flush.
@@ -377,9 +365,10 @@ private:
 	FigureHold hold_;
 	/// The hitch recorder, while the board works and the project lets it hold one (else null).
 	HitchMarks *hitches_ = nullptr;
-	/// The marks of the graph being drawn, by how far before its newest sample each lies.
-	std::vector<std::uint32_t> mark_ago_;
 	std::int64_t catalogue_revision_ = -1;
+	/// The pace the values are judged at. Its cap is read again at a slow rate, because that asks the system.
+	logic::Pace pace_;
+	logic::RateClock pace_clock_{ PACE_INTERVAL_USEC };
 	/// The rows that are graphs, which scroll each frame.
 	std::vector<std::uint32_t> graph_rows_;
 
