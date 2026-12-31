@@ -1,12 +1,13 @@
-# Make a theme for the suite's controls
+# How the theme of the suite is made
 
-This page is for a look of your own. [The theme](theme.md) says what the default theme is, and when it is used.
+This page is for a person who changes the look of the suite in this repository. A game cannot replace the
+theme. [The theme](theme.md) says what the look is, and how a game chooses a palette.
 
 | Question | Section |
 |---|---|
 | How do colours come from the palette? | [Painting a theme from palette roles](#painting-a-theme-from-palette-roles) |
-| Which styles can I change? | [Type variations](#type-variations) |
-| Which palettes ship? | [The shipped palettes](#the-shipped-palettes) |
+| Which styles are there? | [Type variations](#type-variations) |
+| Which items must the theme have? | [Every item of every type](#every-item-of-every-type) |
 
 ## Painting a theme from palette roles
 
@@ -14,7 +15,7 @@ This page is for a look of your own. [The theme](theme.md) says what the default
 one addition: its `gubbins_roles` metadata says which palette role each of its colours takes.
 `GubbinsUiTheme.paint(theme, host)` copies a theme and sets each bound colour from the host, so
 the file holds the shape (style boxes, fonts, sizes, constants) and the palette holds the colours.
-Unpainted, the file shows the default palette.
+Unpainted, the file shows the dark palette. The palettes are in `src/core/palettes.h`.
 
 Each key names a colour or an icon as the theme's own properties name it, and each value is a
 recipe:
@@ -45,22 +46,13 @@ names `role` replaces the colour whole; a variant that names only `alpha` change
 		"light": { "role": &"background", "lift": 1.0 }, "high_contrast": { "alpha": 0.0 } } }
 ```
 
-A game can paint a theme of its own the same way, with roles of its own palette, and give the
-result to the host:
-
-```gdscript
-var host := GubbinsHost.get_installed()
-host.ui_theme = GubbinsUiTheme.paint(preload("res://ui/my_debug_theme.tres"), host)
-```
-
 `GubbinsUiTheme.faults(theme)` lists any binding that names a colour or an icon the theme does not
 have, or a recipe it cannot read for any kind of palette. `GubbinsUiTheme.roles(theme)` lists the
 roles a theme uses, its variants' too.
 
 ## Type variations
 
-The suite's controls take these type variations, which the shipped theme styles. A theme without
-them leaves the control to its base type, so a game's theme need not know them.
+The suite's controls take these type variations, which the theme styles.
 
 | Variation | Base | For |
 | --- | --- | --- |
@@ -85,17 +77,13 @@ them leaves the control to its base type, so a game's theme need not know them.
 | `GubbinsPromptText` | `TextEdit` | the prompt preview's text, in JetBrains Mono |
 
 A view eases a row's hover and selection and a ghost button's hover with these layers, so their own
-theme states stay plain. A theme the game gives may leave them out: the view then shows no hover.
-Where the theme the view wears colours a type, its colour stands; where it does not, the view
-colours the text by its palette role.
+theme states stay plain.
 
 Each of the suite's own roots draws its background with the `panel` style box of its own type,
 `GubbinsFindingsView`, `GubbinsPanelView` or `GubbinsOverlay`, and keeps its content inside that
-box's content margins (a board takes the left margin for all four sides). A theme without the box
-gives a flat background in the palette's `background` and a small fixed space.
+box's content margins (a board takes the left margin for all four sides).
 
-The boards read these items of the type `GubbinsBoard`, and take a value of their own where the
-theme has none. `GubbinsPanelView` and `GubbinsOverlay` take the board's items unless they set
+The boards read these items of the type `GubbinsBoard` from the theme itself. `GubbinsPanelView` and `GubbinsOverlay` take the board's items unless they set
 their own.
 
 | Item | Kind | Shipped value |
@@ -105,8 +93,12 @@ their own.
 | `row_pitch`, `graph_height`, `section_gap` | constant | 24, 48 and 24 px (the overlay 20, 36 and 16 px) |
 | `GubbinsPanelView/fonts/tab_font`, `GubbinsPanelView/constants/tab_height` | font, constant | Inter at weight 550; 32 px |
 
-## The shipped palettes
+## Every item of every type
 
-| Default | Light | High contrast |
-| --- | --- | --- |
-| ![Default](images/theme-findings.png) | ![Light](images/theme-findings-light.png) | ![High contrast](images/theme-findings-high-contrast.png) |
+Godot looks for each item of a control in the theme of the view first. If the theme does not have the
+item, Godot asks the themes of the game around the view, then the theme of the project, then its own
+default theme, which the settings of the project change. So `ui_default.tres` has every item of every type
+that a control of the suite uses, those of its menus, scroll bars and tooltips too.
+
+`project/tests/check_own_theme.gd` proves this. It puts a loud theme round each view, and reads each item
+of each control. When you add a control of a new type, the check names the items that the theme does not have.

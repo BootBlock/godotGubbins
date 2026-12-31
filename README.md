@@ -33,7 +33,7 @@ that cannot be read is never shown as 0 or guessed.
 | Know whether a script needs C++, threads or a shader | **Advisor** | [advisor.md](docs/advisor.md) |
 | Let a coding agent start, read and play my game | **Pitwall** | [pitwall.md](docs/pitwall.md) |
 | Measure a game on a headset (not yet tried with one) | **XR** | [xr.md](docs/xr.md) |
-| Change the look of the panel and the views | | [theme.md](docs/theme.md) |
+| Choose the light or the high-contrast look | | [theme.md](docs/theme.md) |
 
 New to this? Follow [the first steps](docs/first_steps.md), from a slow game to a proved gain. Rules, guidance, prompts, layouts, budgets
 and themes are data, so a project can add its own. [What is planned](docs/planned.md) is not built yet, and

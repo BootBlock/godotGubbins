@@ -5,9 +5,6 @@ const Checks := preload("res://tests/checks.gd")
 
 
 class GameHost extends GubbinsHost:
-	func _colour(role: StringName) -> Color:
-		return Color.RED if role == &"bad" else Color.WHITE
-
 	func _budget(figure: StringName, tier: StringName) -> float:
 		return 16.6 if figure == &"frame_ms" and tier == &"high" else NAN
 
@@ -38,7 +35,6 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_check_palette(checks)
 	checks.expect_eq(default_host.tier_name(), &"default", "the default tier")
 	checks.expect_eq(default_host.translate(&"plain text"), "plain text", "an untranslated key reads as itself")
-	checks.expect(not default_host.show_tooltip("text", Rect2()), "the default host leaves tooltips to Godot")
 	await _check_memory_pressure(checks, tree)
 	var max_fps := Engine.max_fps
 	Engine.max_fps = 50
@@ -46,7 +42,6 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	Engine.max_fps = max_fps
 
 	var game := GameHost.new()
-	checks.expect_eq(game.colour(&"bad"), Color.RED, "a script host's colour is used")
 	checks.expect_near(game.budget(&"frame_ms", game.tier_name()), 16.6, 0.0001, "a script host's budget is used")
 	checks.expect_eq(game.translate(&"kept"), "kept", "a method it does not override keeps the default")
 
@@ -81,22 +76,19 @@ static func _memory_budgets(physical_free: float) -> GubbinsBudget:
 	return budgets
 
 
-## A host's palette: its roles override the default, the rest keep it, and an edit tells the host's listeners.
+## The host's palette: each of the three has every role, and a change tells the host's listeners once.
 func _check_palette(checks: Checks) -> void:
 	var host := GubbinsHost.new()
 	var heard := [0]
 	host.changed.connect(func() -> void: heard[0] += 1)
-	var palette := GubbinsPalette.new()
-	palette.colours = {&"good": Color.CYAN}
-	host.palette = palette
-	checks.expect_eq(heard[0], 1, "setting a palette tells the host's listeners")
-	checks.expect_eq(host.colour(&"good"), Color.CYAN, "a palette's role overrides the default")
-	checks.expect_eq(host.colour(&"bad"), GubbinsPalette.default_colour(&"bad"), "a role it leaves keeps the default")
-	palette.colours = {&"good": Color.WHITE}
-	checks.expect_eq(heard[0], 2, "an edit of the palette tells the host's listeners")
-	checks.expect_eq(host.colour(&"good"), Color.WHITE, "the edit shows")
-	host.palette = null
-	palette.colours = {}
-	checks.expect_eq(heard[0], 3, "a palette let go no longer tells the host (only its removal did)")
-	for role in GubbinsPalette.get_default_roles():
-		checks.expect(host.colour(role) != Color(1, 0, 1), "the default palette colours %s" % role)
+	var texts := {}
+	for scheme: GubbinsHost.ColourScheme in [GubbinsHost.SCHEME_LIGHT, GubbinsHost.SCHEME_HIGH_CONTRAST,
+			GubbinsHost.SCHEME_DARK]:
+		heard[0] = 0
+		host.colour_scheme = scheme
+		host.colour_scheme = scheme
+		checks.expect_eq(heard[0], 1, "another palette tells the host's listeners, and the same one does not")
+		texts[host.colour(&"text")] = true
+		for role in GubbinsHost.get_colour_roles():
+			checks.expect(host.colour(role) != Color(1, 0, 1), "palette %d colours %s" % [scheme, role])
+	checks.expect_eq(texts.size(), 3, "each palette has a text colour of its own")

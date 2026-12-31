@@ -179,8 +179,7 @@ The view is buttons, labels and scroll containers, so it is
 clickable, scrollable, reachable by keyboard and themed ([theme](theme.md)). The colours it sets
 itself are the host's palette roles (`text`, `text_muted`, `accent`, `background`, and `good`,
 `warning` and `bad` for states and severities; `show_background` off leaves the background to the
-window); its tooltips go through the host's `show_tooltip` (Godot's own where the host shows none);
-every text passes the host's `translate`.
+window); every text passes the host's `translate`.
 
 ### Its updates
 

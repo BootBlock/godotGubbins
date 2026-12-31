@@ -3,7 +3,7 @@
 ##
 ## Run: godot --path project res://bench/bench.tscn -- [--duration=<seconds>] [--warm-up=<seconds>] [--report=<file>]
 ##     [--redline=none|opened-closed|open|overlay|render-time] [--tab=<index>] [--capture=<png file>]
-##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf] [--palette=<GubbinsPalette path>]
+##     [--ui-scale=<scale>] [--font=<system font name>] [--msdf] [--scheme=dark|light|high_contrast]
 ##     [--max-fps=<frames a second; 0, the default, uncapped>]
 ## It quits when the run ends, with exit code 0 when it timed frames and 1 when it timed none. The report is JSON: the
 ## settings, the figures of the frame, its work and the work's parts (physics, process, draw), the machine's memory as
@@ -17,11 +17,13 @@
 ## tell the probe's cost from the board's). --capture saves the window's last frame, for a look at the panel or overlay
 ## as it draws. --ui-scale sizes the board's text and spacing; --font draws it in a system font in place of the
 ## theme's, and --msdf makes that font a multichannel signed distance field one (the board's shaped-text path), so a
-## look covers each way text is drawn; --palette gives the host one of the shipped palettes (or any other).
+## look covers each way text is drawn; --scheme chooses the suite's palette.
 extends Node3D
 
 const DEFAULT_DURATION_S := 20.0
 const DEFAULT_WARM_UP_S := 2.0
+const SCHEMES := {"dark": GubbinsHost.SCHEME_DARK, "light": GubbinsHost.SCHEME_LIGHT,
+		"high_contrast": GubbinsHost.SCHEME_HIGH_CONTRAST}
 const DEFAULT_REPORT := "user://gubbins/bench/last.json"
 ## The layout of the scene: a grid of props, every one placed from the one seed.
 const SEED := 20261213
@@ -68,7 +70,7 @@ var _capture_path := ""
 var _ui_scale := 1.0
 var _font_name := ""
 var _msdf := false
-var _palette_path := ""
+var _scheme := "dark"
 var _render_time_probe := false
 var _board: GubbinsBoard
 var _writes_at_start := 0
@@ -153,8 +155,8 @@ func _read_arguments() -> void:
 				_font_name = parts[1]
 			"--msdf":
 				_msdf = true
-			"--palette":
-				_palette_path = parts[1]
+			"--scheme":
+				_scheme = parts[1]
 			"--max-fps":
 				_max_fps = maxi(int(parts[1]), 0)
 
@@ -166,8 +168,7 @@ func _make_redline() -> void:
 	if _redline == "render-time":
 		_probes.acquire_render_time(get_viewport().get_viewport_rid())
 		return
-	if not _palette_path.is_empty():
-		GubbinsHost.get_installed().palette = load(_palette_path)
+	GubbinsHost.get_installed().colour_scheme = SCHEMES[_scheme]
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	if _redline == "overlay":
@@ -185,7 +186,7 @@ func _make_redline() -> void:
 		if not _font_name.is_empty():
 			font.font_names = PackedStringArray([_font_name])
 		font.multichannel_signed_distance_field = _msdf
-		_board.add_theme_font_override(&"font", font)
+		GubbinsHost.get_installed().suite_theme().set_font(&"font", &"GubbinsBoard", font)
 	layer.add_child(_board)
 	if _redline == "opened-closed":
 		for frame in 3:
@@ -256,7 +257,7 @@ func _finish() -> void:
 func _redline_report() -> Dictionary:
 	var report := {"condition": _redline, "tab": _tab,
 			"ui_scale": _ui_scale, "font": _font_name, "msdf": _msdf,
-			"palette": _palette_path}
+			"scheme": _scheme}
 	report["render_time_probe"] = _render_time_probe
 	if _board != null:
 		report["active"] = _board.is_active()

@@ -108,10 +108,9 @@ A row's value takes the colour `warning` from `warning_share` of its budget (85 
 GubbinsHost.get_installed().budgets = load("res://my_budgets.tres")
 ```
 
-Colours come from a `GubbinsPalette`. The library ships three: `addons/gubbins/themes/default.tres`,
-`high_contrast.tres` and `light.tres`. Set one as the host's `palette`. A game with its own colours,
-tooltips, translations or graphics tiers installs a host of its own (a `GubbinsHost` subclass) with
-`GubbinsHost.install(host)`. The panel and the overlay redraw when the host's palette or budgets
+The colours are those of the suite. Choose the dark, the light or the high-contrast palette with the host's
+`colour_scheme` ([the palettes](theme.md#the-palettes)). A game with its own budgets, translations or graphics tiers installs a host of its own (a `GubbinsHost` subclass) with
+`GubbinsHost.install(host)`. The panel and the overlay redraw when the host's `colour_scheme` or budgets
 change, or when it calls `notify_changed()` (for a change of its own, such as a new graphics tier).
 
 ## Your own figures
@@ -213,6 +212,6 @@ godot --path project res://bench/bench.tscn -- [options]
 | `--capture=<png file>` | Saves the last frame, to look at the panel or overlay as it draws. |
 | `--ui-scale=<scale>` | Sizes the board's text and spacing. |
 | `--font=<system font name>`, `--msdf` | Draws the board in a system font, and as a multichannel signed distance field font. |
-| `--palette=<path>` | Gives the host a `GubbinsPalette`, such as a shipped one. |
+| `--scheme=<name>` | The palette: `dark` (the default), `light` or `high_contrast`. |
 
 The bench exits with code 0 when it timed frames and 1 when it timed none.

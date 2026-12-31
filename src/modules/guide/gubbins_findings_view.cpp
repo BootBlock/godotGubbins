@@ -661,8 +661,8 @@ void GubbinsFindingsView::fit_list() {
 }
 
 void GubbinsFindingsView::place_content() {
-	// From the theme itself, as the control would also ask the overrides on it.
-	const godot::Ref<godot::Theme> theme = host_->suite_theme();
+	// From the theme itself, as the control would also ask the overrides on it. It is built before it reads its host.
+	const godot::Ref<godot::Theme> theme = (host_.is_valid() ? host_ : GubbinsHost::get_installed())->suite_theme();
 	frame_ = theme.is_valid() && theme->has_stylebox("panel", TYPE_NAME) ? theme->get_stylebox("panel", TYPE_NAME) :
 																		   godot::Ref<godot::StyleBox>();
 	for (const godot::Side side : { godot::SIDE_LEFT, godot::SIDE_TOP, godot::SIDE_RIGHT, godot::SIDE_BOTTOM }) {

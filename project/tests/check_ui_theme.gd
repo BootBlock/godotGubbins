@@ -1,15 +1,11 @@
-## The suite's default UI theme and the order that picks the theme its controls wear. The regressions each check
-## catches: a shipped theme whose role bindings name a colour it does not have or a role the palette does not know; a
-## colour left as the magenta of a missing role in any shipped palette; a painted theme that does not follow the
-## palette (the light palette's text shown in the dark one's colour); painting that changes the shipped file's own
-## theme; a shipped file whose unpainted colours drift from the default palette; a painted theme kept after the host's
-## colours changed, or painted again when nothing changed; and an override order other than the host's
-## `_suite_theme`, then its `ui_theme`, then the game's own theme when it opts in, then the shipped one. On the views:
-## a view that does not wear the host's theme, that replaces a theme the game set on it, that restyles the game's own
-## control around it, that keeps an old theme after the host changed, that does not take the host's again when the
-## game clears its own, or that takes a copy of the shipped theme (saved in a scene, or duplicated) for the game's;
-## and a preview that hides a theme the game set on its view, that loses the host's when the game set none, or that
-## does not follow a host changed while it is open. On the look: a `lift` that darkens a raised surface on either a
+## The suite's theme and its palettes. The regressions each check catches: a theme whose role bindings name a colour it
+## does not have or a role that no palette has; a colour left as the magenta of a missing role in any palette; a painted
+## theme that does not follow the palette (the light palette's text shown in the dark one's colour); painting that
+## changes the shipped file's own theme; a shipped file whose unpainted colours drift from the dark palette; and a
+## painted theme kept after the palette changed, or painted again when nothing changed. On the views: a view that does
+## not wear the host's theme, that restyles the game's own control around it, that keeps an old theme after the host
+## changed, or whose copy (saved in a scene, or duplicated) does; and an open preview that does not follow a changed
+## host (`check_own_theme.gd` checks that no look of the game reaches a view). On the look: a `lift` that darkens a raised surface on either a
 ## light or a dark palette; a variant that does not apply to its kind of palette, or a bad variant `faults` misses; a
 ## high-contrast palette whose rows are told apart by tone rather than an edge; a badge whose text falls below 4.5:1
 ## on its own fill in any shipped palette; a type scale or font that drifts from the brief (a figure without tabular
@@ -18,16 +14,10 @@
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
-const PALETTES := ["res://addons/gubbins/themes/high_contrast.tres", "res://addons/gubbins/themes/light.tres"]
+const SCHEMES := {"dark": GubbinsHost.SCHEME_DARK, "light": GubbinsHost.SCHEME_LIGHT,
+		"high contrast": GubbinsHost.SCHEME_HIGH_CONTRAST}
 const MAGENTA := Color(1, 0, 1, 1)
 const SHIPPED := "res://addons/gubbins/themes/ui_default.tres"
-
-
-class ThemedHost extends GubbinsHost:
-	var given: Theme
-
-	func _suite_theme() -> Theme:
-		return given
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
@@ -40,7 +30,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	_check_recipes(checks)
 	_check_look(checks, template)
 	_check_type(checks, template)
-	_check_order(checks)
+	_check_painted_once(checks)
 	await _check_views(checks, tree)
 
 
@@ -48,9 +38,9 @@ func _check_bindings(checks: Checks, template: Theme) -> void:
 	checks.expect_eq(GubbinsUiTheme.faults(template), PackedStringArray(), "every binding of the shipped theme paints")
 	var roles := GubbinsUiTheme.roles(template)
 	checks.expect(roles.size() >= 5, "the shipped theme binds its colours to the palette's roles")
-	var known := GubbinsPalette.get_default_roles()
+	var known := GubbinsHost.get_colour_roles()
 	for role in roles:
-		checks.expect(known.has(role), "the shipped theme's role %s is one of the default palette's" % role)
+		checks.expect(known.has(role), "the shipped theme's role %s is one of the palettes'" % role)
 	var broken := Theme.new()
 	broken.set_color(&"font_color", &"Label", Color.WHITE)
 	broken.set_meta(&"gubbins_roles", {
@@ -85,47 +75,34 @@ static func _colours_of(theme: Theme) -> Dictionary:
 func _check_palettes(checks: Checks, template: Theme) -> void:
 	var before := _colours_of(template)
 	var default_host := GubbinsHost.new()
-	var painted := default_host.get_default_ui_theme()
+	var painted := default_host.suite_theme()
 	checks.expect(painted != null and painted != template, "the default host paints a copy of the shipped theme")
 	var drift := PackedStringArray()
 	for key: String in before:
 		if not _colours_of(painted)[key].is_equal_approx(before[key]):
 			drift.append(key)
-	checks.expect_eq(drift, PackedStringArray(), "the shipped theme's own colours are the default palette's")
-	for path: String in PALETTES:
-		var host := GubbinsHost.new()
-		host.palette = load(path)
-		var colours := _colours_of(host.get_default_ui_theme())
+	checks.expect_eq(drift, PackedStringArray(), "the shipped theme's own colours are the dark palette's")
+	for name: String in SCHEMES:
+		var host := _host_of(SCHEMES[name])
+		var colours := _colours_of(host.suite_theme())
 		var magenta := PackedStringArray()
 		for key: String in colours:
 			if colours[key] == MAGENTA:
 				magenta.append(key)
-		checks.expect_eq(magenta, PackedStringArray(), "no colour of the theme painted for %s is a missing role's" %
-				path.get_file())
+		checks.expect_eq(magenta, PackedStringArray(), "no colour of the theme painted in %s is a missing role's" % name)
 		checks.expect(colours["Label/colors/font_color"].is_equal_approx(host.colour(&"text")),
-				"the theme painted for %s takes its text colour" % path.get_file())
+				"the theme painted in %s takes its text colour" % name)
 	checks.expect_eq(_colours_of(template), before, "painting leaves the shipped theme as it was")
 
 
-func _check_order(checks: Checks) -> void:
+func _check_painted_once(checks: Checks) -> void:
 	var host := GubbinsHost.new()
-	var shipped := host.suite_theme()
-	checks.expect(shipped != null and shipped == host.get_default_ui_theme(),
-			"a host that gives no theme gives the shipped one")
-	checks.expect(host.get_default_ui_theme() == shipped, "the shipped theme is painted once, then kept")
-	host.palette = load(PALETTES[1])
-	var repainted := host.suite_theme()
-	checks.expect(repainted != shipped and repainted.get_color(&"font_color", &"Label").is_equal_approx(
-			host.colour(&"text")), "a new palette paints the shipped theme again in its colours")
-	host.use_project_theme = true
-	checks.expect(host.suite_theme() == null, "a host that opts in leaves the suite to the game's own theme")
-	var own := Theme.new()
-	host.ui_theme = own
-	checks.expect(host.suite_theme() == own, "a host's own theme comes before the game's and the shipped one")
-	var scripted := ThemedHost.new()
-	scripted.ui_theme = Theme.new()
-	scripted.given = Theme.new()
-	checks.expect(scripted.suite_theme() == scripted.given, "a script host's _suite_theme comes before all")
+	var dark := host.suite_theme()
+	checks.expect(host.suite_theme() == dark, "the theme is painted once, then kept")
+	host.colour_scheme = GubbinsHost.SCHEME_LIGHT
+	var light := host.suite_theme()
+	checks.expect(light != dark and light.get_color(&"font_color", &"Label").is_equal_approx(host.colour(&"text")),
+			"another palette paints the theme again in its colours")
 
 
 func _check_views(checks: Checks, tree: SceneTree) -> void:
@@ -157,30 +134,9 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 			var content := view.get_child(0, true) as Control
 			checks.expect(content.position == Vector2(frame.get_margin(SIDE_LEFT), frame.get_margin(SIDE_TOP)),
 					"a findings view keeps its content inside its theme frame's margins (%s)" % content.position)
-	host.palette = load(PALETTES[1])
+	host.colour_scheme = GubbinsHost.SCHEME_LIGHT
 	for view in views:
 		checks.expect(view.theme == host.suite_theme(), "a %s takes the theme of a changed host" % view.get_class())
-	host.use_project_theme = true
-	for view in views:
-		checks.expect(view.theme == null, "a %s left to the game's theme wears none of its own" % view.get_class())
-	host.use_project_theme = false
-	var chosen := Theme.new()
-	for view in views:
-		view.theme = chosen
-	host.palette = load(PALETTES[0])
-	for view in views:
-		checks.expect(view.theme == chosen, "a theme the game set on a %s is kept" % view.get_class())
-	for view in views:
-		view.theme = null
-	await tree.process_frame
-	for view in views:
-		checks.expect(view.theme == host.suite_theme(),
-				"a shown %s takes the host's theme again when the game clears its own" % view.get_class())
-		if view.get_child_count(true) > 0:
-			var child := view.get_child(0, true) as Control
-			checks.expect(child.get_theme_font_size(&"font_size", &"Label") ==
-					host.suite_theme().get_font_size(&"font_size", &"Label"),
-					"and the controls inside a %s take it too" % view.get_class())
 	# A copy of the shipped theme (a scene saved with it, a duplicated view) is still the suite's, not the game's.
 	var copies: Array[Control] = []
 	for view in views:
@@ -191,7 +147,7 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 	for copy in copies:
 		game.add_child(copy)
 	await Checks.frames(tree, 2)
-	host.palette = load(PALETTES[1])
+	host.colour_scheme = GubbinsHost.SCHEME_DARK
 	for copy in copies:
 		checks.expect(copy.theme == host.suite_theme(),
 				"a %s that wears a copy of the shipped theme follows the host" % copy.get_class())
@@ -202,7 +158,7 @@ func _check_views(checks: Checks, tree: SceneTree) -> void:
 	await tree.process_frame
 
 
-## The preview of `view`, opened by its Copy while the view wears a theme of the game's and while it does not.
+## The preview of `view`, opened by its Copy, while the host changes.
 func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: GubbinsHost) -> void:
 	var metrics := GubbinsScriptedMetrics.new()
 	metrics.values = {"gpu": 15.0}
@@ -219,45 +175,18 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 	checks.expect_eq(findings.size(), 1, "the view lists the finding whose prompt is previewed")
 	if findings.is_empty():
 		return
-	var game_size := 37
-	var game_theme := Theme.new()
-	game_theme.set_font_size(&"font_size", &"Button", game_size)
-	view.theme = game_theme
 	view.copy_prompt(findings[0])
 	var preview := view.get_preview()
-	checks.expect(preview.visible and preview.theme == null and
-			preview.get_ok_button().get_theme_font_size(&"font_size") == game_size,
-			"a theme the game set on a findings view reaches its preview")
-	view.theme = null
-	await view.get_tree().process_frame
-	checks.expect(preview.theme == host.suite_theme(), "an open preview takes the host's theme when the game's goes")
-	var game_label := Theme.new()
-	game_label.set_font_size(&"font_size", &"Label", game_size)
-	preview.theme = game_label
-	preview.theme = null
-	await view.get_tree().process_frame
-	var size_label := preview.find_child("Size", true, false) as Label
-	checks.expect(preview.theme == host.suite_theme() and size_label.get_theme_font_size(&"font_size") ==
-			host.suite_theme().get_font_size(&"font_size", &"Label"),
-			"an open preview and its controls take the host's theme again when the game clears its own")
-	host.palette = load(PALETTES[0])
+	checks.expect(preview.visible and preview.theme == host.suite_theme(), "an open preview wears the host's theme")
+	host.colour_scheme = GubbinsHost.SCHEME_HIGH_CONTRAST
 	checks.expect(preview.theme == host.suite_theme(), "an open preview follows a changed host")
-	view.theme = Theme.new()
-	checks.expect(preview.theme == null, "an open preview leaves its theme to one the game then sets on its view")
-	var own := Theme.new()
-	preview.theme = own
-	view.theme = null
-	preview.hide()
-	view.copy_prompt(findings[0])
-	checks.expect(preview.theme == own, "a theme the game set on the preview itself is kept")
 	preview.hide()
 
 
-## A host painting from the palette at `path` (empty: the default palette).
-static func _host_of(path: String) -> GubbinsHost:
+## A host with the palette `scheme`.
+static func _host_of(scheme: GubbinsHost.ColourScheme) -> GubbinsHost:
 	var host := GubbinsHost.new()
-	if not path.is_empty():
-		host.palette = load(path)
+	host.colour_scheme = scheme
 	return host
 
 
@@ -291,24 +220,24 @@ func _check_recipes(checks: Checks) -> void:
 				"high_contrast": {"role": &"text", "alpha": 0.75}},
 	})
 	checks.expect_eq(GubbinsUiTheme.faults(theme), PackedStringArray(), "a theme with lift and variants paints")
-	for path: String in ["", PALETTES[1]]:
-		var host := _host_of(path)
+	for scheme: GubbinsHost.ColourScheme in [GubbinsHost.SCHEME_DARK, GubbinsHost.SCHEME_LIGHT]:
+		var host := _host_of(scheme)
 		var painted := GubbinsUiTheme.paint(theme, host)
 		var base: Color = painted.get_stylebox(&"panel", &"base").bg_color
 		var raised: Color = painted.get_stylebox(&"panel", &"raised").bg_color
 		checks.expect(_luminance(raised) > _luminance(base),
 				"lift makes a raised surface lighter than its base on the %s palette (%s over %s)" %
 				["light" if GubbinsUiTheme.is_light(host) else "dark", raised, base])
-	var expected := {"": [0.5, false], PALETTES[1]: [0.25, false], PALETTES[0]: [0.75, true]}
-	for path: String in expected:
-		var host := _host_of(path)
+	var expected := {"dark": [0.5, false], "light": [0.25, false], "high contrast": [0.75, true]}
+	for name: String in expected:
+		var host := _host_of(SCHEMES[name])
 		var varied: Color = GubbinsUiTheme.paint(theme, host).get_stylebox(&"panel", &"varied").bg_color
-		checks.expect(is_equal_approx(varied.a, expected[path][0]) and
-				(varied.is_equal_approx(Color(host.colour(&"text"), 0.75)) == expected[path][1]),
-				"the variant for its kind of palette applies (%s: %s)" % [path.get_file(), varied])
-	checks.expect(GubbinsUiTheme.is_high_contrast(_host_of(PALETTES[0])) and
-			not GubbinsUiTheme.is_high_contrast(_host_of("")) and not GubbinsUiTheme.is_high_contrast(
-			_host_of(PALETTES[1])), "only the high-contrast palette is taken for one")
+		checks.expect(is_equal_approx(varied.a, expected[name][0]) and
+				(varied.is_equal_approx(Color(host.colour(&"text"), 0.75)) == expected[name][1]),
+				"the variant for its kind of palette applies (%s: %s)" % [name, varied])
+	checks.expect(GubbinsUiTheme.is_high_contrast(_host_of(GubbinsHost.SCHEME_HIGH_CONTRAST)) and
+			not GubbinsUiTheme.is_high_contrast(_host_of(GubbinsHost.SCHEME_DARK)) and not GubbinsUiTheme.is_high_contrast(
+			_host_of(GubbinsHost.SCHEME_LIGHT)), "only the high-contrast palette is taken for one")
 	var broken := Theme.new()
 	broken.set_stylebox(&"panel", &"base", StyleBoxFlat.new())
 	for recipe: Dictionary in [{"role": &"background", "mix": &"text", "amount": 0.5, "lift": 0.5},
@@ -320,10 +249,9 @@ func _check_recipes(checks: Checks) -> void:
 
 ## The shipped theme's surfaces, edges and badges in each shipped palette.
 func _check_look(checks: Checks, template: Theme) -> void:
-	for path: String in ["", PALETTES[1], PALETTES[0]]:
-		var host := _host_of(path)
+	for name: String in SCHEMES:
+		var host := _host_of(SCHEMES[name])
 		var painted := GubbinsUiTheme.paint(template, host)
-		var name := path.get_file() if not path.is_empty() else "default palette"
 		var frame: StyleBoxFlat = painted.get_stylebox(&"panel", &"GubbinsFindingsView")
 		var row: StyleBoxFlat = painted.get_stylebox(&"panel", &"GubbinsRow")
 		var surface := _over(frame.bg_color, Color.BLACK if not GubbinsUiTheme.is_light(host) else Color.WHITE)

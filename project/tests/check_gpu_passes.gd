@@ -28,18 +28,6 @@ const FRAMES_TO_FINISH := 10
 const NOTE_FRAMES := 120
 
 
-## A host that shows the panels' tooltips itself, and keeps the one it shows.
-class TooltipHost extends GubbinsHost:
-	var shown := ""
-
-	func _show_tooltip(text: String, _rect: Rect2) -> bool:
-		shown = text
-		return true
-
-	func _hide_tooltip() -> void:
-		shown = ""
-
-
 func run(checks: Checks, tree: SceneTree) -> void:
 	for type: String in METHODS:
 		checks.expect(ClassDB.class_exists(type), "%s is registered" % type)
@@ -231,12 +219,9 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 		await _check_table_tooltip(checks, tree, layout)
 
 
-## The host's tooltip over a line of the table follows what the line shows while the pointer rests: the note that the
-## narrow panel cuts is told whole, and the wide panel, which cuts nothing, shows the table's own tooltip instead.
+## The tooltip over a line of the table follows what the line shows: the note that the narrow panel cuts is told whole,
+## and the wide panel, which cuts nothing, gives the table's own tooltip instead.
 func _check_table_tooltip(checks: Checks, tree: SceneTree, layout: GubbinsLayout) -> void:
-	var host_before := GubbinsHost.get_installed()
-	var host := TooltipHost.new()
-	GubbinsHost.install(host)
 	var panel := GubbinsPanelView.new()
 	panel.layout = layout
 	panel.size = Vector2(440, 640)
@@ -263,18 +248,10 @@ func _check_table_tooltip(checks: Checks, tree: SceneTree, layout: GubbinsLayout
 		await tree.process_frame
 	checks.expect(not note.is_empty(), "the narrow table cuts its note, and its tooltip tells it whole")
 	checks.expect(not own.is_empty() and own != note, "the table has a tooltip of its own")
-	var motion := InputEventMouseMotion.new()
-	motion.position = panel.global_position + at
-	motion.global_position = motion.position
-	# The engine looks for the control under the pointer only while the pointer is in the viewport.
-	view.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
-	view.push_input(motion, true)
-	checks.expect_eq(host.shown, note, "the host shows the whole note under the pointer")
 	panel.size = Vector2(2000, 640)
 	await Checks.frames(tree, 4)
-	checks.expect_eq(host.shown, own, "and the table's own tooltip once the note fits, with the pointer at rest")
+	checks.expect_eq(panel.get_tooltip(at), own, "and the table's own tooltip once the note fits")
 	view.free()
-	GubbinsHost.install(host_before)
 
 
 ## A capture that asks for the GPU's passes records its frames where there are none to read.

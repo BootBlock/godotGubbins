@@ -1,10 +1,9 @@
-# The default UI theme
+# The theme of Redline and Pitwall
 
-The suite's controls (the findings view, the prompt preview, and the text of the Redline panel and
-overlay) wear a theme of their own when the game gives them none. It is dark by default, with
-tabular figures, surfaces told apart by tone, quiet edges and status badges. It is painted from
-the palette in force, so it follows the default, light and high-contrast palettes, a game's own
-palette and a host that overrides `_colour`, from one file. [Make a theme](theme_making.md) is for a look of your own.
+Every view of the suite (the findings view, the prompt preview, and the Redline panel and overlay)
+has one theme, which is the suite's own. No theme, font, font size or colour of your game reaches a
+view, and the theme of the suite reaches no control of your game. You choose one of three palettes:
+dark (the default), light or high contrast.
 
 ![The findings view in the default theme](images/theme-findings.png)
 
@@ -15,7 +14,8 @@ palette and a host that overrides `_colour`, from one file. [Make a theme](theme
 | What moves, and how do I stop that? | [Motion](#motion) |
 | What do the panel and the overlay take from it? | [The Redline panel and overlay](#the-redline-panel-and-overlay) |
 | Which icons are there? | [Icons](#icons) |
-| How do I give the controls another theme? | [Which theme the suite's controls wear](#which-theme-the-suites-controls-wear) |
+| How do I choose light or high contrast? | [The palettes](#the-palettes) |
+| My game set another theme. What now? | [Options that are gone](#options-that-are-gone) |
 
 ## Design
 
@@ -112,8 +112,7 @@ GubbinsHost.get_installed().motion = GubbinsHost.MOTION_REDUCED
 The boards draw their text and graphs natively, with the fonts, sizes and spacing of the type
 `GubbinsBoard` (`GubbinsPanelView` and `GubbinsOverlay` change some of them). Labels use `font`,
 section headings use `heading_font` at 12 px in `text_muted`, and figures use `figure_font`. A
-theme without `figure_font` gives the figures `font` with tabular digits on, so a column of
-figures does not jitter. The panel's tab bar takes its hover fill and the inset of each title
+column of figures does not jitter, because `figure_font` has tabular digits. The panel's tab bar takes its hover fill and the inset of each title
 from `TabBar/styles/tab_hovered`. It takes its separators from `HSeparator/styles/separator`.
 
 A value is in the `text` colour. It is in `warning` past the warning share of its budget, and in
@@ -138,43 +137,41 @@ tints them: muted at rest, `text` on hover. The theme lists them under the type 
 (`copy`, `close`). The close icon of an embedded window's title bar is the same `close` icon,
 tinted by the theme (`Window/icons/close`).
 
-## Which theme the suite's controls wear
+## The palettes
 
-Each of the suite's own controls (`GubbinsFindingsView`, `GubbinsPromptPreview`, and the boards
-`GubbinsPanelView` and `GubbinsOverlay`) asks the installed host for its theme with
-`GubbinsHost.suite_theme()`, which answers, first match wins:
-
-1. what a script host's `_suite_theme()` returns, when it overrides it;
-2. the host's `ui_theme`, when it has one;
-3. nothing (null) when the host's `use_project_theme` is on: the control is left to the game's own
-   theme, as any other control is (the themes of the nodes above it, then the project's);
-4. the shipped theme (`get_default_ui_theme()`), painted from the host's colours.
-
-The theme goes on the suite's control alone, so nothing of the game's own UI is restyled. A theme
-the game set on one of the suite's controls itself is the game's choice and is never replaced. One
-set on a findings view reaches its prompt preview too.
-
-A control asks when it is shown, when its own theme changes (a theme the game clears gives way
-to the host's again) and when the host emits `changed` (a game calls `notify_changed` when its
-colours change; setting `palette`, `ui_theme` or `use_project_theme` emits it). An open prompt
-preview follows the host too. In the editor the suite gives its controls no theme, so a scene
-saved there holds none of it; a copy of the shipped theme (from an older scene, or a duplicated
-control) is still known as the suite's. A game that builds a theme of its own from a copy of the
-shipped one removes its `gubbins_shipped` metadata, so that the suite takes it as the game's. Nothing is done in a frame: a hidden control does nothing, and the shipped theme is
-painted once a host change and shared by every control.
+| Dark | Light | High contrast |
+| --- | --- | --- |
+| ![Dark](images/theme-findings.png) | ![Light](images/theme-findings-light.png) | ![High contrast](images/theme-findings-high-contrast.png) |
 
 ```gdscript
-# Keep the suite in the game's own theme:
-GubbinsHost.get_installed().use_project_theme = true
-
-# Or give it a theme of the game's choosing:
-GubbinsHost.get_installed().ui_theme = preload("res://ui/debug_theme.tres")
-
-# Or the shipped theme in the light palette:
-GubbinsHost.get_installed().palette = preload("res://addons/gubbins/themes/light.tres")
+GubbinsHost.get_installed().colour_scheme = GubbinsHost.SCHEME_LIGHT
 ```
 
-The theme is chosen through the host, beside its palette, rather than through a Project Setting,
-so that the one object that already says how the suite looks says all of it, and a game can
-change it at run time (a player's light or dark choice) with the same `changed` signal.
+The values are `SCHEME_DARK`, `SCHEME_LIGHT` and `SCHEME_HIGH_CONTRAST`. You can change the palette while
+the game runs. Each view that is shown changes at once.
 
+A view asks the host for the theme (`GubbinsHost.suite_theme()`) when it is shown and when the host
+emits `changed`. The theme is painted once for a palette, and all views share it. Nothing is done in a
+frame. In the editor a view has no theme, so a scene that you save there holds none.
+
+If your game sets a theme on a view, the view replaces it and gives one warning. A tooltip and a menu of
+a view have the theme of the suite too.
+
+## Options that are gone
+
+Earlier builds let a game replace the look. These options do nothing now. A script that uses one still
+compiles, and gives one warning for each option.
+
+| Gone | Use instead |
+| --- | --- |
+| `GubbinsHost.palette` | `GubbinsHost.colour_scheme` |
+| `GubbinsHost.ui_theme`, `use_project_theme`, `get_default_ui_theme()` | nothing |
+| `_colour`, `_suite_theme`, `_show_tooltip` and `_hide_tooltip` in a script that extends `GubbinsHost` | nothing |
+| `GubbinsHost.show_tooltip()`, `hide_tooltip()` | nothing |
+
+Two things do not compile or load now. Remove them from your project:
+
+- The class `GubbinsPalette`.
+- A `preload` of `default.tres`, `light.tres` or `high_contrast.tres` in `addons/gubbins/themes/`.
+
+[How the theme is made](theme_making.md) is for a person who changes the theme in this repository.
