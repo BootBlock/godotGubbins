@@ -825,6 +825,24 @@ def expect_input(checks: Checks, client: Client, what: str, wanted: dict[str, ob
     return text
 
 
+def cut_drag(checks: Checks, client: Client, what: str, slot: str, item: str, free: str, entries: list[dict[str, object]]) -> None:
+    """Pauses the game in a drag, as soon as its item is over the slot `free`, and expects it back in `slot`."""
+    before = counts(client, "drops", "drag_ends", "drag_begins")
+    dragged = client.begin("input", do=entries)
+    deadline = time.monotonic() + 8
+    # Both in one call: the name is from the drag before until this one begins.
+    while (now := counts(client, "asked", "drag_begins"))["asked"] != f'"{free}"' or now["drag_begins"] == before["drag_begins"]:
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.02)
+    client.call("session", action="pause")
+    text = client.end(dragged)[1]
+    client.call("session", action="step", frames=2)
+    after = counts(client, item, "asked", "drops", "drag_ends", "is_anything_down")
+    checks.expect("sent, CUT after " in text and after == {item: f'"{slot}"', "asked": f'"{free}"', "drops": before["drops"], "drag_ends": str(int(before["drag_ends"]) + 1), "is_anything_down": "false"},
+                  what + " gives its item back, once, and drops it nowhere", (before, now, after, text))
+
+
 def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     game, started = start_input_game(client)
     checks.expect("\n  No window. View: 1152 x 648 pixels, the project's size." in started, "a game without a window has the view of the project", started)
@@ -988,20 +1006,7 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
             ("a click with a movement that is cut", "Bag", "potion_at", "Belt", [{"click": "Bag", "steps": 300}, {"move": [160, 80], "steps": 60, "with": True}]),
             ("a finger's drag that is cut", "Bag", "potion_at", "Belt", [{"click": "Bag", "to": "Belt", "steps": 240, "button": "touch"}]),
             ("a cut drag in a SubViewport", "Pocket", "coin_at", "Purse", [{"click": "Screen/View/Pocket", "steps": 300}, {"move": [146, 0], "steps": 60, "with": True}])):
-        before = counts(client, "drops", "drag_ends", "drag_begins")
-        dragged = client.begin("input", do=entries)
-        deadline = time.monotonic() + 8
-        # Both in one call: the name is from the drag before until this one begins.
-        while (now := counts(client, "asked", "drag_begins"))["asked"] != f'"{free}"' or now["drag_begins"] == before["drag_begins"]:
-            if time.monotonic() > deadline:
-                break
-            time.sleep(0.02)
-        client.call("session", action="pause")
-        text = client.end(dragged)[1]
-        client.call("session", action="step", frames=2)
-        after = counts(client, item, "asked", "drops", "drag_ends", "is_anything_down")
-        checks.expect("sent, CUT after " in text and after == {item: f'"{slot}"', "asked": f'"{free}"', "drops": before["drops"], "drag_ends": str(int(before["drag_ends"]) + 1), "is_anything_down": "false"},
-                      what + " gives its item back, once, and drops it nowhere", (before, now, after, text))
+        cut_drag(checks, client, what, slot, item, free, entries)
     before = counts(client, "clicks", "touches", "lifts")
     deadline = time.monotonic() + 8
     touched = client.begin("input", do=[{"click": "Start", "button": "touch", "steps": 600}])
@@ -1058,6 +1063,18 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     client.stop()
     start_input_game(client, "--own-windows", "--exclusive")
     sent("a finger does not pass a window that takes all input", {"touches": 0}, {"click": "Open"}, {"wait": 5}, {"click": "Start", "button": "touch"}, said=("touch Start: NOT SENT, another window of the game is open, which takes all input: the window \"\", /root/InputGame/Dialog. Close that window first.",))
+    client.stop()
+    start_input_game(client)
+    crate = {"click": "Crate"}
+    sent("an item of a control around a SubViewport is told to be taken", {"gem_at": '"Belt"'}, {**crate, "to": "Belt"}, said=("on Panel, /root/InputGame/Belt. What was dragged was taken.",))
+    client.stop()
+    start_input_game(client)
+    # The main view keeps the end of its own last drag, which was taken.
+    sent("a drag in the main view is taken", {"potion_at": '"Belt"'}, {"click": "Bag", "to": "Belt"}, said=("What was dragged was taken.",))
+    sent("a drag in a SubViewport that nobody takes is told", {"coin_at": '"Pocket"'}, {"click": "Screen/View/Pocket", "to": [900, 500]}, said=("What was dragged was NOT taken.",))
+    sent("a drag back frees the slot", {"potion_at": '"Bag"'}, {"click": "Belt", "to": "Bag"})
+    sent("an item of a control around a SubViewport is told not to be taken", {"gem_at": '"Crate"'}, {**crate, "to": [900, 500]}, said=("What was dragged was NOT taken.",))
+    cut_drag(checks, client, "a cut drag from a control around a SubViewport", "Crate", "gem_at", "Belt", [{**crate, "to": "Belt", "steps": 240}])
     client.stop()
     start_input_game(client, "--slow")
     sent("a slow game sees a press in _process once", {"jumps": 1, "jumps_in_process": 1, "held_in_process": 1, "releases": 1, "clicks": 1}, {"press": "jump"}, {"click": "Start"})

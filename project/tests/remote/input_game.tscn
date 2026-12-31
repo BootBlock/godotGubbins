@@ -163,6 +163,27 @@ offset_right = 190.0
 offset_bottom = 40.0
 text = "Deep"
 
+[node name="Crate" type="Panel" parent="."]
+offset_left = 460.0
+offset_top = 190.0
+offset_right = 560.0
+offset_bottom = 240.0
+script = ExtResource("2")
+item = "gem"
+
+[node name="Front" type="SubViewportContainer" parent="Crate"]
+offset_right = 100.0
+offset_bottom = 50.0
+mouse_filter = 1
+stretch = true
+
+[node name="View" type="SubViewport" parent="Crate/Front"]
+size = Vector2i(100, 50)
+
+[node name="Lid" type="Panel" parent="Crate/Front/View"]
+offset_right = 100.0
+offset_bottom = 50.0
+
 [node name="Bag" type="Panel" parent="."]
 offset_left = 600.0
 offset_top = 80.0

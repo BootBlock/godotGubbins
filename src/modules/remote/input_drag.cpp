@@ -2,11 +2,14 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/core/object.hpp>
+#include <godot_cpp/variant/string.hpp>
 
 #include "modules/remote/input_click.h"
 #include "modules/remote/input_command.h"
@@ -15,6 +18,55 @@
 #include "modules/remote/world_target.h"
 
 namespace gubbins::remote {
+
+namespace {
+
+/// Finds out how a drag ended. Only the view that it began in knows that, and each other one still tells of its own last
+/// drag. It began in the view of the control that was pressed, or in one around it: a control that holds a
+/// SubViewportContainer gives its item first.
+class DragOwner {
+public:
+	/// Before the button goes up in `view`.
+	explicit DragOwner(godot::Viewport &view) :
+			view_(view.get_instance_id()), window_(view.get_window()->get_instance_id()), words_(view.gui_get_drag_description()), mark_(words_ + godot::String::chr(ZERO_WIDTH_SPACE)) {
+		// The engine clears the words of the view that a drag began in, and tells only those of the window.
+		view.get_window()->gui_set_drag_description(mark_);
+	}
+
+	/// After it went up. Empty where nobody can tell.
+	std::optional<bool> was_taken() const {
+		auto *window = godot::Object::cast_to<godot::Window>(godot::ObjectDB::get_instance(window_));
+		const auto *view = godot::Object::cast_to<godot::Viewport>(godot::ObjectDB::get_instance(view_));
+		if (window == nullptr) {
+			return std::nullopt;
+		}
+		if (window->gui_get_drag_description() != mark_) {
+			return window->gui_is_drag_successful();
+		}
+		window->gui_set_drag_description(words_);
+		if (view == nullptr || !view->is_inside_tree()) {
+			return std::nullopt;
+		}
+		const bool is_taken = view->gui_is_drag_successful();
+		// With a view between the two, either may be the one.
+		for (const godot::Viewport *outer = view->get_parent()->get_viewport(); view != window && outer != window; outer = outer->get_parent()->get_viewport()) {
+			if (outer->gui_is_drag_successful() != is_taken) {
+				return std::nullopt;
+			}
+		}
+		return is_taken;
+	}
+
+private:
+	static constexpr std::int64_t ZERO_WIDTH_SPACE = 0x200B;
+
+	const godot::ObjectID view_;
+	const godot::ObjectID window_;
+	const godot::String words_;
+	const godot::String mark_;
+};
+
+} // namespace
 
 bool InputDrag::begin(InputSender &sender, const InputCommand &command, std::string &note) {
 	const godot::Window *root = main_window();
@@ -89,17 +141,15 @@ std::string InputDrag::end(InputSender &sender, const InputCommand &command) {
 	} else {
 		note += !end_.is_in_world ? ", on no control" : last.problem.empty() ? ", on " + last.note : ". But " + last.problem;
 	}
-	// One view of a window knows of a drag in another, but not whether something was taken.
-	const godot::Viewport *view = can_drag ? sender.drag_view() : nullptr;
-	const bool has_item = view != nullptr && view->gui_is_dragging();
-	sender.press(command.button, false);
-	view = has_item ? sender.drag_view() : nullptr;
-	if (view != nullptr) {
-		note += view->gui_is_drag_successful() ? ". What was dragged was taken" : ". What was dragged was NOT taken";
-	} else if (can_drag && !has_item) {
-		note += ". No control gave anything to drag";
+	godot::Viewport *view = can_drag ? sender.drag_view() : nullptr;
+	if (view == nullptr || !view->gui_is_dragging()) {
+		sender.press(command.button, false);
+		return note + (view == nullptr ? "" : ". No control gave anything to drag");
 	}
-	return note;
+	const DragOwner owner(*view);
+	sender.press(command.button, false);
+	const std::optional<bool> was_taken = owner.was_taken();
+	return note + (!was_taken.has_value() ? ". Nobody knows whether what was dragged was taken" : *was_taken ? ". What was dragged was taken" : ". What was dragged was NOT taken");
 }
 
 } // namespace gubbins::remote

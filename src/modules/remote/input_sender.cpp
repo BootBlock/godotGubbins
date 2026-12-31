@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_action.hpp>
@@ -15,6 +16,7 @@
 #include <godot_cpp/classes/input_event_screen_drag.hpp>
 #include <godot_cpp/classes/input_event_screen_touch.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/sub_viewport.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/core/object.hpp>
@@ -61,6 +63,18 @@ void hide_tooltips(const godot::Window &root) {
 			panel->hide();
 		}
 	}
+}
+
+/// The view that a drag from a control in `view` most likely began in: that of a script around it which gives an item, or `view`.
+godot::Viewport *giver_of(godot::Viewport *view) {
+	for (const godot::Viewport *inner = view; godot::Object::cast_to<godot::SubViewport>(inner) != nullptr; inner = inner->get_parent()->get_viewport()) {
+		for (const auto *control = godot::Object::cast_to<godot::Control>(inner->get_parent()); control != nullptr; control = control->get_parent_control()) {
+			if (control->get_script().get_type() != godot::Variant::NIL && control->has_method("_get_drag_data")) {
+				return control->get_viewport();
+			}
+		}
+	}
+	return view;
 }
 
 } // namespace
@@ -257,7 +271,7 @@ void InputSender::press(int button, bool is_down) {
 
 void InputSender::cancel(int button) {
 	// Before the release, which would drop it.
-	if (godot::Viewport *view = can_drag(button) ? drag_view() : nullptr; view != nullptr && view->gui_is_dragging()) {
+	if (godot::Viewport *view = can_drag(button) ? giver_of(drag_view()) : nullptr; view != nullptr && view->gui_is_dragging()) {
 		view->gui_cancel_drag();
 	}
 	if (!is_finger(button)) {

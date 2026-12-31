@@ -36,6 +36,7 @@ var saves := 0
 var rings := 0
 var potion_at := ""
 var coin_at := ""
+var gem_at := ""
 var asked: String:
 	get:
 		return InputSlot.asked
@@ -128,13 +129,16 @@ func _wait_for_frame() -> void:
 func _process(_delta: float) -> void:
 	potion_at = ""
 	coin_at = ""
+	gem_at = ""
 	drops = 0
-	for slot: InputSlot in [$Bag, $Belt, $Screen/View/Pocket, $Screen/View/Purse]:
+	for slot: InputSlot in [$Bag, $Belt, $Screen/View/Pocket, $Screen/View/Purse, $Crate]:
 		drops += slot.drops
 		if slot.item == "potion":
 			potion_at = slot.name
 		elif slot.item == "coin":
 			coin_at = slot.name
+		elif slot.item == "gem":
+			gem_at = slot.name
 	embeds = get_window().gui_embed_subwindows
 	peeked += int(peeked > 0)
 	if peeked > PEEK_FRAMES:
