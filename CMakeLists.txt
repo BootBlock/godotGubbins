@@ -494,7 +494,7 @@ gubbins_module(
         src/core/baseline_list.h
         src/core/changed_signal.h
         src/core/core_module.cpp
-        src/core/default_palette.h
+        src/core/palettes.h
         src/core/display_settings.cpp
         src/core/display_settings.h
         src/core/draw/canvas_item.h
@@ -535,7 +535,6 @@ gubbins_module(
         src/core/gubbins_modules.h
         src/core/motion.cpp
         src/core/motion.h
-        src/core/gubbins_palette.h
         src/core/gubbins_probes.cpp
         src/core/gubbins_probes.h
         src/core/gubbins_redactor.cpp
