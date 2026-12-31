@@ -28,10 +28,12 @@ using gubbins::diagnose::Environment;
 using gubbins::diagnose::FindingChange;
 using gubbins::diagnose::RuleEngine;
 using gubbins::diagnose::RuleEvent;
+using gubbins::diagnose::RuleNeeds;
 using gubbins::diagnose::RuleOverride;
 using gubbins::diagnose::RuleOverrides;
 using gubbins::diagnose::RuleSpec;
 using gubbins::diagnose::Severity;
+using gubbins::diagnose::SkippedRule;
 using gubbins::diagnose::Sustain;
 using gubbins::test::ScriptedMetrics;
 
