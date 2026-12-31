@@ -155,7 +155,7 @@ AgentFinding LinkedFindings::described(const godot::Ref<GubbinsFinding> &finding
 	told.severity = diagnose::severity_name(static_cast<diagnose::Severity>(finding->get_severity()));
 	told.cost_ms = finding->get_cost_ms();
 	if (const godot::Ref<GubbinsRule> rule = finding->get_rule(); rule.is_valid()) {
-		told.rule_version = utf8_of(godot::String(godot::Variant(rule->get_version())));
+		told.rule_version = utf8_of(godot::String::num_int64(rule->get_version()));
 		told.title = utf8_of(GubbinsHost::get_installed()->translate(rule->get_title()));
 		told.costs_no_time = rule->costs_no_frame_time();
 	}

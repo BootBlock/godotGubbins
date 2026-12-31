@@ -38,8 +38,7 @@ Pitwall runs on Windows and Linux, on x86-64 processors.
 3. If your client has skills, copy the folder `addons/gubbins/skills/pitwall` into its skills folder. For Claude Code, that is
    `.claude/skills/pitwall` in the project. Without skills, the tool `guide` gives the same pages.
 
-The program is not signed, so Windows or a virus scanner may warn you. Check a release package with its
-`.sha256` file.
+The program is not signed, so Windows may warn you. Check a release package with its `.sha256` file.
 
 | Argument of the server | Use |
 |---|---|
@@ -52,8 +51,6 @@ The program is not signed, so Windows or a virus scanner may warn you. Check a r
 | `--version` | Prints the version and ends |
 
 ## `session`
-
-Finds, starts and controls games.
 
 | Parameter | Meaning |
 |---|---|
@@ -73,27 +70,22 @@ Finds, starts and controls games.
 
 - A game that needs longer than `wait_s` to start goes on. Until its link is open, its id is a name such as `starting-4f2a`.
 - If the server is killed on Linux, a game that still starts ends 20 seconds after it opens its link, and stays without one.
-- With `paused`, `_ready` ran, and no `_process` of a node that a pause stops.
 - `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the game makes its first node. Still random: a `RandomNumberGenerator`
   without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process` without `fixed_time`.
 - `stop` asks the game to quit. If a game of this server still runs after `wait_s` seconds, the server ends it by force. Give
   more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
   "always" keep running, and the answer names the first ten. So does a `create_timer` that the game did not tell to stop.
-- After `step`, the game is paused again. It also moves a game that paused itself.
-  A `pause` during a step ends it.
+- `step` also moves a game that paused itself, and pauses it again. A `pause` ends it.
 - `status` with `wait_s` answers after these real seconds, or when a game is ready, ends, or its main thread does not answer. With `game`, only that
   game counts. It does not wait when no game runs.
-- `status` also lists the last five games that ended in a day.
-- Answers tell what another agent did to the game in the last minute.
 - `status` gives the frames of the last full second that the engine counted. There is no count in the first second. It also gives the
   time of a frame of a second or more, and the age of the last log line from 5 seconds, or if no frame comes.
-- `status` names each open window of the game beside its main one, with the text of an `AcceptDialog`. It names no menus or tooltips, and no window
-  that a `SubViewport` holds. On Windows it also names a message window of the system, as from `OS.alert`.
+- `status` names each open window beside the main one, with the text of an `AcceptDialog`, but no menus, tooltips or windows in
+  a `SubViewport`. On Windows it also names a message window of the system, as from `OS.alert`.
 - `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
   the `SceneTree`, but not on one from `add_user_signal`, and none in C#. If the engine does not show these, the answer is "not known".
-- `waits` cannot say which function waits: Godot 4.8 does not tell it. An exported game was not tried. The search of 10,000 nodes takes about
-  1 ms of each of 20 frames.
+- `waits` cannot say which function waits. An exported game was not tried. 10,000 nodes take about 1 ms of each of 20 frames.
 - Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
   scripts, and how many there are. Such a loop has the `await`, or calls a function that has it. With a `?`, only that function's name
   fits. None is proved to wait.
@@ -109,8 +101,6 @@ Finds, starts and controls games.
 
 ## `logs`
 
-Reads the messages of a game, even while it hangs or after it has ended.
-
 | Parameter | Meaning |
 |---|---|
 | `kinds` | Any of `error`, `warning`, `output`. Default: errors and warnings |
@@ -119,13 +109,11 @@ Reads the messages of a game, even while it hangs or after it has ended.
 | `wait_s` | Wait up to 50 seconds until an entry fits. Pass `after` too, or an old entry answers at once |
 | `game` | The id of a game, also of one that ended |
 
-A running game keeps its last 2,000 messages, 1 MiB at most. One message is cut after 16 KiB, with a note of its full length. For a game that
+A running game keeps its last 2,000 messages, 1 MiB at most. One message is cut after 16 KiB. For a game that
 ended, the entries come from its log file: at most the last 1 MiB, for one day. Their numbers are those of the file, so `after`
 has no effect. If the user started the game and the project writes no log file, nothing is left to read.
 
 ## `inspect`
-
-Reads nodes, or takes a picture. It changes nothing.
 
 | Parameter | Meaning |
 |---|---|
@@ -187,12 +175,12 @@ Lets the rules of Redline judge the running game, and gives their findings and p
 | `run_s` | `findings`: how long the diagnosis goes on from now, 0 to 3,600 seconds. Default: 120 or longer. 0 stops it |
 | `game` | The id of a game |
 
-Nothing is measured before the first call. An open findings view uses the same diagnosis, and neither ends the other. The last
-20 ended findings stay. A game without the module `guide` or `advisor` says so.
+Nothing is measured before the first call. An open findings view shares it, and neither ends the other. The last
+20 ended findings stay.
 
 ## `input`
 
-Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused. The user's own mouse and keyboard take no part.
+Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused. 
 
 | Parameter | Meaning |
 |---|---|
@@ -209,8 +197,6 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
 - **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
   server is ended by force, the input runs to its end in the game. After 40 seconds the call ends the input.
 - **The answer:** what each entry reached, what covers a part of it, and the new log.
-- **The game's own pause:** if the game pauses itself during the input, that pause stays after `resume`.
-- **The game ends or hangs:** the answer has what the game told last. In a crash, the last entry may be missing.
 - **Not proved:** a captured mouse in a window.
 
 ## `guide`
@@ -261,8 +247,8 @@ An error begins with one of these words. Its text says what to do next, and its 
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
   game. The filter knows names such as `password` and `api_key`, and common forms of keys, but no list is complete.
   After such a name, the rest of the message is hidden too, with a mark.
-  In the log file of a game that ended, everything up to the next error of the engine is hidden. A value that contains a whole
-  error of the engine could end that part too early. Read a log yourself before you share it. Pictures are not checked.
+  In the log file of a game that ended, everything up to the next error of the engine is hidden, but a value that contains such an
+  error can end that part too early. Read a log yourself before you share it. Pictures are not checked.
 - Records of ended games are files for your user only: numbers, and names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.
 
