@@ -12,6 +12,7 @@
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
@@ -164,6 +165,7 @@ public:
 		if (next_property_ < properties_.size()) {
 			last_frame_ = static_cast<std::int64_t>(godot::Engine::get_singleton()->get_process_frames());
 			first_frame_ = next_property_ == 0 ? last_frame_ : first_frame_;
+			may_change_ = may_change_ || !node->is_inside_tree() || node->can_process() || !node->get_tree()->is_paused();
 			read(*node, properties_[next_property_++]);
 			// The caller compares those that it named, so they are of one moment.
 			while (!asked_.empty() && next_property_ < properties_.size()) {
@@ -187,7 +189,7 @@ public:
 		add_part(answer.long_text, asked_.empty() ? "Variables of the script" : "Properties", variables_);
 		add_part(answer.long_text, "Properties that differ from the default of the class", changed_);
 		add_part(answer.long_text, "Signals", connections_);
-		if (last_frame_ > first_frame_) {
+		if (may_change_ && last_frame_ > first_frame_) {
 			answer.long_text.add("\n\nRead in " + std::to_string(last_frame_ - first_frame_ + 1) +
 					" frames, so these values are not of one moment. Name them in `properties` to read them at once, or pause the game first.");
 		}
@@ -334,6 +336,8 @@ private:
 	/// The frames that the first and the last property were read in.
 	std::int64_t first_frame_ = 0;
 	std::int64_t last_frame_ = 0;
+	/// Whether the node could run between two frames of the reading: a pause of the game holds it, where its process mode lets it.
+	bool may_change_ = false;
 	std::size_t next_signal_ = 0;
 	logic::TextEntries header_;
 	logic::TextEntries variables_;

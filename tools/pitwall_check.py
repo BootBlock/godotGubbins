@@ -980,6 +980,8 @@ def check_input(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect(not good and text.startswith("bad_value") and "not paused" in text, "an input needs a pause", text)
 
     client.call("session", action="pause")
+    good, text = client.call("inspect", view="node", path="/root/InputGame")
+    checks.expect(good and "Read in" not in text, "a node that the pause holds is read as of one moment", text[-400:])
     good, text = client.call("input", do=[{"click": "Entry"}, {"text": "Ada é"}])
     entry = client.call("inspect", view="node", path="Entry", properties=["text"])[1]
     checks.expect(good and 'text = "Ada é"' in entry and "into LineEdit, /root/InputGame/Entry" in text and "Ada" not in text, "a text goes into the field with the focus", (text, entry))
