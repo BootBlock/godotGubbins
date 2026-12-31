@@ -105,6 +105,10 @@ public:
 			refusal_ = no_findings_here();
 			return Progress::DONE;
 		}
+		const bool starts = run_s_.value_or(0) > 0 || (!run_s_.has_value() && at_least_s_ > 0.0);
+		if (starts && !source->prepare_start()) {
+			return Progress::NEXT_FRAME;
+		}
 		if (run_s_.has_value()) {
 			source->run_for(static_cast<double>(*run_s_));
 		} else if (at_least_s_ > 0.0) {

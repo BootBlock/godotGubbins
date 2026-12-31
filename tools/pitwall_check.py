@@ -643,7 +643,8 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
     good, early = client.call("performance", action="findings", game=alone, wait_s=0)
     checks.expect(good and "No finding stands." in early and "The diagnosis began" in early and "main thread" in early
                   and "These rules need more time: " in early, "an empty list says what it cannot know yet", early)
-    good, text = client.call("performance", action="findings", game=alone, wait_s=4)
+    client.output(alone, "raised #")
+    good, text = client.call("performance", action="findings", game=alone)
     number = re.search(r"^#(\d+) CPU-NODES-001 \(warning\)", text, re.MULTILINE)
     checks.expect(good and number is not None and "1 finding stands" in text, "a finding is listed", text)
     checks.expect("need a figure" not in text and "GPU-" in text, "and the rules that cannot answer without a window", text)
@@ -692,6 +693,8 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
         good, text = client.call("performance", action="rewrite", game=slow, finding=number.group(1))
         body = text.split("\n", 1)[-1]
         button, script = told_text(client, slow, "BUTTON", number.group(1)), told_text(client, slow, "SCRIPT", number.group(1))
+        # The diagnosis keeps the cost of a standing finding up to date, so only this number may differ.
+        body, button, script = (re.sub(r"(Cost of the finding: )[\d.]+", r"\1…", one) for one in (body, button, script))
         checks.expect(good and "units.nearest" in body and body == button == script, "the link, the button and the script give the same rewrite text", (text, button, script))
     client.call("session", action="stop", game=slow)
 

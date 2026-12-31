@@ -9,6 +9,7 @@
 #include <godot_cpp/core/object_id.hpp>
 
 #include "core/agent_findings.h"
+#include "core/resource_packs.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/guide/finding_prompts.h"
 #include "modules/guide/gubbins_rewrite_source.h"
@@ -29,6 +30,7 @@ public:
 	static void start_shared();
 	static void free_shared();
 
+	bool prepare_start() override;
 	void run_for(double seconds) override;
 	void run_at_least(double seconds) override;
 	AgentFindings read() override;
@@ -50,6 +52,8 @@ private:
 	/// What advises on the findings while it holds the diagnosis, or null.
 	godot::Ref<GubbinsRewriteSource> rewrites_;
 	std::optional<FindingPrompts> prompts_;
+	/// The files of the rules and the guidance, while a start waits for them.
+	std::optional<PacksAhead> ahead_;
 	godot::ObjectID tree_id_;
 	bool holds_ = false;
 	int64_t until_usec_ = 0;

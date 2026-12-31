@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "core/resource_packs.h"
 #include "modules/advisor/gubbins_advice.h"
 #include "modules/advisor/gubbins_calibration.h"
 #include "modules/advisor/gubbins_rewrite_rule.h"
@@ -53,6 +54,8 @@ public:
 	/// The advice on `reading`, by the budgets of `host`. A figure no rule and no vocabulary knows is reported.
 	godot::Ref<GubbinsAdvice> judge(const HotPathReading &reading, const GubbinsHost &host);
 
+	/// Begins to read the packs on other threads, for a judgement that comes later.
+	void load_ahead();
 	/// Reads the packs, or its own rules, and the calibration again at the next judgement.
 	void reload() { loaded_ = false; }
 	/// The rules it judges by in place of the packs (none: the packs).
@@ -74,6 +77,8 @@ private:
 	advisor::RewriteRules rules_;
 	std::vector<advisor::CalibrationEntry> calibration_;
 	godot::PackedStringArray problems_;
+	/// The files of the packs, until they are judged by.
+	PacksAhead ahead_;
 	bool loaded_ = false;
 };
 

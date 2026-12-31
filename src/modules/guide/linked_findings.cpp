@@ -13,6 +13,8 @@
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/logic/rule_engine.h"
+#include "modules/diagnose/rule_packs.h"
+#include "modules/guide/guide_settings.h"
 
 namespace gubbins {
 
@@ -66,6 +68,18 @@ void LinkedFindings::on_shared_frame() {
 	}
 }
 
+bool LinkedFindings::prepare_start() {
+	if (holds_) {
+		return true;
+	}
+	if (!ahead_.has_value()) {
+		ahead_.emplace();
+		ahead_->add(configured_packs());
+		ahead_->add(configured_packs(CORE_GUIDANCE_PACK, GUIDANCE_PACKS_SETTING));
+	}
+	return ahead_->is_ready();
+}
+
 void LinkedFindings::run_for(double seconds) {
 	if (seconds <= 0.0) {
 		let_go();
@@ -92,6 +106,7 @@ void LinkedFindings::hold() {
 	diagnosis_ = GubbinsDiagnosis::to_join();
 	const bool ran = diagnosis_->is_held();
 	holds_ = diagnosis_->acquire();
+	ahead_.reset();
 	if (!holds_) {
 		return;
 	}

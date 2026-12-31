@@ -30,6 +30,27 @@ struct PackContents {
 PackContents collect_pack(const godot::PackedStringArray &packs, const godot::String &shipped_pack,
 		const godot::StringName &class_name);
 
+/// Loads the files of packs on the engine's worker threads, and keeps them until `clear`, so that a `collect_pack` of them
+/// finds each in the engine's cache and the main thread reads no file. The main thread's.
+class PacksAhead {
+public:
+	PacksAhead() = default;
+	~PacksAhead() { clear(); }
+	PacksAhead(const PacksAhead &) = delete;
+	PacksAhead &operator=(const PacksAhead &) = delete;
+
+	/// Begins to load the files of `packs` too. A file that is loaded already costs one look at the cache.
+	void add(const godot::PackedStringArray &packs);
+	/// Whether every file is read. One with a fault counts as read: `collect_pack` reports it.
+	bool is_ready();
+	/// Lets go of the files. It waits for those that are not read yet.
+	void clear();
+
+private:
+	std::vector<godot::String> waiting_;
+	std::vector<godot::Ref<godot::Resource>> loaded_;
+};
+
 /// The packs a project loads of one kind: `shipped_pack`, then the folders of the Project Setting `setting`, in order.
 godot::PackedStringArray configured_packs(const godot::String &shipped_pack, const godot::String &setting);
 

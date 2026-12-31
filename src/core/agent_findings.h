@@ -107,6 +107,9 @@ class AgentFindingsSource {
 public:
 	virtual ~AgentFindingsSource() = default;
 
+	/// Reads what a start of the diagnosis needs, on other threads. False while that goes on: ask again in a later frame.
+	/// Without it, the start reads those files on the main thread.
+	virtual bool prepare_start() = 0;
 	/// Lets the diagnosis run for `seconds` from now, and starts it where it does not run. 0 lets go of it.
 	virtual void run_for(double seconds) = 0;
 	/// The same, where it would end earlier than that.

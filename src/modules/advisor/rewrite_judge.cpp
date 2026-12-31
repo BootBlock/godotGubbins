@@ -11,7 +11,6 @@
 #include <godot_cpp/variant/string_name.hpp>
 
 #include "core/gubbins_host.h"
-#include "core/resource_packs.h"
 #include "core/text.h"
 #include "modules/advisor/advisor_settings.h"
 #include "modules/advisor/logic/hot_path_metrics.h"
@@ -56,6 +55,12 @@ godot::PackedStringArray RewriteJudge::problems() {
 	return problems_;
 }
 
+void RewriteJudge::load_ahead() {
+	if (!loaded_ && own_rules_.is_empty()) {
+		ahead_.add(configured_packs(CORE_REWRITE_PACK, ADVISOR_PACKS_SETTING));
+	}
+}
+
 void RewriteJudge::ensure_loaded() {
 	if (loaded_) {
 		return;
@@ -73,6 +78,7 @@ void RewriteJudge::ensure_loaded() {
 		for (const PackProblem &problem : contents.problems) {
 			faults.push_back(diagnose::LoadProblem{ utf8_of(problem.path), "pack", 0, problem.reason });
 		}
+		ahead_.clear();
 	} else {
 		for (int64_t index = 0; index < own_rules_.size(); ++index) {
 			const godot::Ref<GubbinsRewriteRule> rule = own_rules_[index];

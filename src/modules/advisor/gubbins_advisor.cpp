@@ -227,6 +227,7 @@ void GubbinsAdvisor::watch(const godot::Ref<GubbinsDiagnosis> &diagnosis) {
 		}
 	}
 	watches_.push_back(Watch{ diagnosis, 1 });
+	judge_.load_ahead();
 	listen(diagnosis, true);
 
 	// A case kept from an earlier watch stands on while its finding does; what no longer stands anywhere goes.
