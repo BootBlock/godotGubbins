@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <utility>
@@ -148,6 +149,9 @@ public:
 	static void free_installed();
 
 private:
+	/// The palette that `colour_scheme` chooses.
+	const PaletteTable &chosen_palette() const { return PALETTES[static_cast<std::size_t>(colour_scheme_)]; }
+
 	/// The budget that the host or its resource names, or NAN for none.
 	double own_budget(const godot::StringName &figure, const godot::StringName &tier) const;
 

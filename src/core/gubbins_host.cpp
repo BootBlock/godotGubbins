@@ -96,7 +96,7 @@ godot::Color colour_from(const PaletteEntry &entry) {
 } // namespace
 
 godot::Color GubbinsHost::colour(const godot::StringName &role) const {
-	return colour_from(colour_of(PALETTES[colour_scheme_], utf8_of(role)));
+	return colour_from(colour_of(chosen_palette(), utf8_of(role)));
 }
 
 godot::PackedStringArray GubbinsHost::get_colour_roles() {
@@ -110,7 +110,7 @@ godot::PackedStringArray GubbinsHost::get_colour_roles() {
 std::array<godot::Color, ROLE_MAX> GubbinsHost::role_colours() const {
 	std::array<godot::Color, ROLE_MAX> colours{};
 	for (std::size_t role = 0; role < ROLE_MAX; ++role) {
-		colours[role] = colour_from(PALETTES[colour_scheme_][role]);
+		colours[role] = colour_from(chosen_palette()[role]);
 	}
 	return colours;
 }
