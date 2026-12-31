@@ -325,8 +325,12 @@ void GubbinsUiTheme::warn_gone(const godot::String &option) {
 	static godot::PackedStringArray said;
 	if (!said.has(option)) {
 		said.push_back(option);
-		WARN_PRINT(option + " does nothing now: Redline and Pitwall have only their own theme. Remove it. For another of their "
-							"palettes, set GubbinsHost.colour_scheme to SCHEME_DARK, SCHEME_LIGHT or SCHEME_HIGH_CONTRAST.");
+		const godot::String warning = godot::String("{option} does nothing now: Redline and Pitwall have only their own "
+													"theme. Remove it. For another of their palettes, set "
+													"GubbinsHost.colour_scheme to SCHEME_DARK, SCHEME_LIGHT or "
+													"SCHEME_HIGH_CONTRAST.")
+											  .replace("{option}", option);
+		WARN_PRINT(warning);
 	}
 }
 
