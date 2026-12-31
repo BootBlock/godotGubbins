@@ -22,8 +22,7 @@
 
 namespace gubbins {
 
-/// The seam between the suite and the game it runs in: how the game translates and shows tooltips, its
-/// budgets, its graphics tier, its memory pressure and its frame cap. A game keeps its own rules by overriding the
+/// The seam between the suite and the game it runs in: how the game translates, its budgets, its graphics tier, its memory pressure and its frame cap. A game keeps its own rules by overriding the
 /// virtual methods in a script that extends `GubbinsHost` and installing it with `GubbinsHost.install`; every method it
 /// does not override keeps the default described on the public method.
 ///
@@ -36,8 +35,6 @@ class GubbinsHost : public godot::RefCounted {
 protected:
 	static void _bind_methods();
 
-	GDVIRTUAL2RC(bool, _show_tooltip, godot::String, godot::Rect2)
-	GDVIRTUAL0C(_hide_tooltip)
 	GDVIRTUAL1RC(godot::String, _translate, godot::StringName)
 	GDVIRTUAL2RC(double, _budget, godot::StringName, godot::StringName)
 	GDVIRTUAL0RC(godot::StringName, _tier_name)
@@ -63,13 +60,6 @@ public:
 	/// It is made at the first ask and kept until the host changes (`notify_changed`); null when it is not installed. No
 	/// theme, font or colour of the game reaches a control of the suite, and this one reaches no control of the game.
 	godot::Ref<godot::Theme> suite_theme() const;
-
-	/// Shows `text` as a tooltip beside `rect` (in the viewport's coordinates) and returns true, or returns false to let
-	/// the suite use Godot's own tooltip. Default: false.
-	bool show_tooltip(const godot::String &text, const godot::Rect2 &rect) const;
-
-	/// Hides a tooltip `show_tooltip` showed. Default: nothing.
-	void hide_tooltip() const;
 
 	/// The text of `key` in the player's language. Default: the engine's translation (`TranslationServer`).
 	godot::String translate(const godot::StringName &key) const;
@@ -165,6 +155,10 @@ private:
 	void set_ui_theme(const godot::Variant &value);
 	void set_use_project_theme(const godot::Variant &value);
 	godot::Variant get_gone() const { return {}; }
+	/// The methods that are gone. A game's script that calls one still compiles, and is told so.
+	bool show_tooltip(const godot::String &text, const godot::Rect2 &rect) const;
+	void hide_tooltip() const;
+	godot::Ref<godot::Theme> get_default_ui_theme() const;
 
 	static godot::Ref<GubbinsHost> installed_;
 

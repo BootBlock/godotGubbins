@@ -11,6 +11,8 @@
 #include <godot_cpp/classes/font_variation.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/theme.hpp>
+#include <godot_cpp/classes/theme_db.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/window.hpp>
@@ -33,7 +35,8 @@ namespace {
 constexpr const char *WIDEST_VALUE = "8,888,888 fps";
 
 // The board's spacing and sizes, in its units before its scale, where the theme does not set them.
-/// The font sizes of a section's heading and of a graph's guide labels.
+/// The font sizes of a label, of a section's heading and of a graph's guide labels.
+constexpr std::int32_t LABEL_SIZE = 13;
 constexpr std::int32_t HEADING_SIZE = 12;
 constexpr std::int32_t SCALE_SIZE = 11;
 /// The space under a section's heading, and under a graph, to the next row's text.

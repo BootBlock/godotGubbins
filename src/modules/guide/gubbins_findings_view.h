@@ -24,7 +24,6 @@
 
 #include "core/palettes.h"
 #include "core/gubbins_host.h"
-#include "core/host_tooltip.h"
 #include "core/ui_theme_slot.h"
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/gubbins_finding.h"
@@ -56,8 +55,7 @@ class GubbinsPromptPreview;
 ///
 /// It is built of standard controls (buttons, labels, scroll containers), so it is clickable, scrollable, reachable
 /// by keyboard and styled by the theme the host picks (`GubbinsHost.suite_theme`); the colours it sets are the host's
-/// palette roles, its tooltips go through the host's `show_tooltip` (Godot's own where the host shows none), and every
-/// text passes the host's `translate`.
+/// palette roles, and every text passes the host's `translate`.
 ///
 /// **The diagnosis.** A game that runs a diagnosis of its own gives it (`diagnosis`); without one, the view makes its
 /// own (the project's rule packs, live figures) the first time it is shown and keeps it. Either way the view holds it
@@ -306,7 +304,6 @@ private:
 	void on_rewrite_pressed(int64_t row);
 	void on_advice_changed(const godot::Ref<GubbinsFinding> &finding);
 	void on_hover(int64_t row, int64_t part);
-	void on_unhover();
 	void on_row_entered(int64_t row);
 	void on_row_exited(int64_t row);
 	void on_action_hovered(int64_t row, int64_t part, bool hovered);
@@ -350,7 +347,6 @@ private:
 	godot::Ref<GubbinsFinding> previewed_;
 	/// What it emits once the prompt shown is copied.
 	const char *previewed_signal_ = nullptr;
-	HostTooltip tooltip_;
 	UiThemeSlot theme_;
 
 	/// Changes whenever the texts must be written again (the host, its language or the theme changed).

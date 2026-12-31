@@ -17,7 +17,6 @@
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
 
-#include "core/palettes.h"
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
 #include "core/draw/graph_guides.h"
@@ -33,6 +32,7 @@
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "core/logic/self_time.h"
+#include "core/palettes.h"
 #include "core/ui_theme_slot.h"
 #include "modules/redline/gubbins_pins.h"
 #include "modules/redline/table_cells.h"

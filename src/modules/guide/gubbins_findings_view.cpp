@@ -332,7 +332,6 @@ void GubbinsFindingsView::stop() {
 	}
 	holding_ = false;
 	listen_to_changed(host_, callable_mp(this, &GubbinsFindingsView::on_host_changed), false);
-	tooltip_.hide();
 	finish_motion_all();
 }
 
@@ -522,7 +521,6 @@ GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
 	row.select->connect("pressed", callable_mp(this, &GubbinsFindingsView::on_select_pressed).bind(index));
 	row.select->connect("mouse_entered",
 			callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, static_cast<int64_t>(HOVER_SELECT)));
-	row.select->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_unhover));
 	row.box->add_child(row.select);
 
 	godot::MarginContainer *pad = memnew(godot::MarginContainer);
@@ -591,7 +589,6 @@ godot::Button *GubbinsFindingsView::add_action(godot::Control &parent, EasedLaye
 	button->connect("mouse_entered", callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, which));
 	button->connect("mouse_entered",
 			callable_mp(this, &GubbinsFindingsView::on_action_hovered).bind(index, which, true));
-	button->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_unhover));
 	button->connect("mouse_exited",
 			callable_mp(this, &GubbinsFindingsView::on_action_hovered).bind(index, which, false));
 	hover.build(*button, GubbinsUiTheme::TYPE_GHOST_HIGHLIGHT, "Hover", true);
@@ -1368,8 +1365,7 @@ void GubbinsFindingsView::on_hover(int64_t row, int64_t part) {
 		text = host_->translate("Build a prompt for a coding agent from this finding's evidence, to see before it is "
 								"copied.");
 	}
-	// Where the host shows none, Godot's own tooltip shows the same text.
-	control->set_tooltip_text(tooltip_.show(host_, text, control->get_global_rect()) ? godot::String() : text);
+	control->set_tooltip_text(text);
 }
 
 godot::String GubbinsFindingsView::cost_help(const GubbinsFinding &finding) const {
@@ -1383,10 +1379,6 @@ godot::String GubbinsFindingsView::cost_help(const GubbinsFinding &finding) cons
 	return state_of(finding) == STATE_STANDING ?
 			host_->translate("Cost: the time of each frame that this problem takes over its limit.") :
 			host_->translate("Cost: the last one that was measured before the problem was resolved.");
-}
-
-void GubbinsFindingsView::on_unhover() {
-	tooltip_.hide();
 }
 
 void GubbinsFindingsView::on_row_entered(int64_t row) {

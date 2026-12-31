@@ -554,7 +554,6 @@ gubbins_module(
         src/core/hitch_marks.h
         src/core/gpu_pass_track.cpp
         src/core/gpu_pass_track.h
-        src/core/host_tooltip.h
         src/core/load_resource.h
         src/core/main_loop_hooks.cpp
         src/core/main_loop_hooks.h

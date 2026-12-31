@@ -12,7 +12,6 @@
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
 #include "core/draw/text_cell.h"
-#include "core/host_tooltip.h"
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "modules/redline/gubbins_board.h"
@@ -37,7 +36,7 @@ namespace gubbins {
 ///
 /// Click a tab title to show it; scroll the body with the wheel; right-click a row to pin it to the overlay or unpin
 /// it (a pinned row shows a dot after its label). A row's tooltip says what the figure is, and a hitch's marker on a
-/// graph names the hitch's largest part and its costliest scope, through the host's tooltip or Godot's own.
+/// graph names the hitch's largest part and its costliest scope.
 class GubbinsPanelView : public GubbinsBoard {
 	GDCLASS(GubbinsPanelView, GubbinsBoard)
 
@@ -170,24 +169,14 @@ private:
 	FooterCell footer_cursor_ = FOOTER_WORST;
 
 	/// The tooltip `position` (in the panel's coordinates) shows: a marked hitch's, else its row's figure's (and whether
-	/// it is pinned); and the row and hitch it is for (-1 for none).
-	godot::String tooltip_at(const godot::Vector2 &position, int64_t &row, int64_t &mark) const;
-
-	/// Shows the tooltip of what is at `position`, unless it is the one shown.
-	void hover(const godot::Vector2 &position);
+	/// it is pinned).
+	godot::String tooltip_at(const godot::Vector2 &position) const;
 
 	float scroll_ = 0.0f;
 	float content_height_ = 0.0f;
 	float body_height_ = 0.0f;
-	int64_t hovered_row_ = -1;
-	/// The frame of the hitch whose marker the pointer is over, or -1.
-	int64_t hovered_mark_ = -1;
-	/// Where the pointer last was, and the tooltip shown there.
-	godot::Vector2 hovered_at_;
-	godot::String hovered_text_;
 	/// The tab title the pointer is over, or -1.
 	int32_t hovered_tab_ = -1;
-	HostTooltip tooltip_;
 
 	/// The motion of a tab change: the indicator's slide (from `indicator_from_` to its tab's place, `progress` of the
 	/// way), the new rows' fade and rise, and the frame's height (`frame_bottom_` drawn now, easing to

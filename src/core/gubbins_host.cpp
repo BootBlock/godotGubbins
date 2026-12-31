@@ -25,8 +25,6 @@ godot::Ref<GubbinsHost> GubbinsHost::installed_;
 void GubbinsHost::_bind_methods() {
 	using godot::ClassDB;
 	using godot::D_METHOD;
-	GDVIRTUAL_BIND(_show_tooltip, "text", "rect");
-	GDVIRTUAL_BIND(_hide_tooltip);
 	GDVIRTUAL_BIND(_translate, "key");
 	GDVIRTUAL_BIND(_budget, "figure", "tier");
 	GDVIRTUAL_BIND(_tier_name);
@@ -44,6 +42,7 @@ void GubbinsHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("frame_cap_ms"), &GubbinsHost::frame_cap_ms);
 	ClassDB::bind_method(D_METHOD("frame_cap_name"), &GubbinsHost::frame_cap_name);
 	ClassDB::bind_method(D_METHOD("suite_theme"), &GubbinsHost::suite_theme);
+	ClassDB::bind_method(D_METHOD("get_default_ui_theme"), &GubbinsHost::get_default_ui_theme);
 	ClassDB::bind_static_method("GubbinsHost", D_METHOD("get_colour_roles"), &GubbinsHost::get_colour_roles);
 	ClassDB::bind_method(D_METHOD("set_colour_scheme", "scheme"), &GubbinsHost::set_colour_scheme);
 	ClassDB::bind_method(D_METHOD("get_colour_scheme"), &GubbinsHost::get_colour_scheme);
@@ -152,13 +151,18 @@ bool GubbinsHost::is_motion_reduced() const {
 	return server != nullptr && server->accessibility_should_reduce_animation() == 1;
 }
 
-bool GubbinsHost::show_tooltip(const godot::String &text, const godot::Rect2 &rect) const {
-	bool shown = false;
-	return GDVIRTUAL_CALL(_show_tooltip, text, rect, shown) && shown;
+bool GubbinsHost::show_tooltip(const godot::String &, const godot::Rect2 &) const {
+	GubbinsUiTheme::warn_gone("GubbinsHost.show_tooltip");
+	return false;
 }
 
 void GubbinsHost::hide_tooltip() const {
-	GDVIRTUAL_CALL(_hide_tooltip);
+	GubbinsUiTheme::warn_gone("GubbinsHost.hide_tooltip");
+}
+
+godot::Ref<godot::Theme> GubbinsHost::get_default_ui_theme() const {
+	GubbinsUiTheme::warn_gone("GubbinsHost.get_default_ui_theme");
+	return suite_theme();
 }
 
 godot::String GubbinsHost::translate(const godot::StringName &key) const {
@@ -309,7 +313,7 @@ godot::String GubbinsHost::frame_cap_name() const {
 void GubbinsHost::install(const godot::Ref<GubbinsHost> &host) {
 	installed_ = host;
 	if (host.is_valid()) {
-		for (const char *hook : { "_colour", "_suite_theme" }) {
+		for (const char *hook : { "_colour", "_suite_theme", "_show_tooltip", "_hide_tooltip" }) {
 			if (host->has_method(hook)) {
 				GubbinsUiTheme::warn_gone(godot::String("GubbinsHost.") + hook);
 			}

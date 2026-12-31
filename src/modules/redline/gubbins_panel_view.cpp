@@ -92,10 +92,6 @@ GubbinsPanelView::GubbinsPanelView() {
 
 void GubbinsPanelView::_notification(int p_what) {
 	if (p_what == NOTIFICATION_MOUSE_EXIT) {
-		tooltip_.hide();
-		hovered_row_ = -1;
-		hovered_mark_ = -1;
-		hovered_text_ = godot::String();
 		hover_tab(-1);
 	}
 }
@@ -147,7 +143,6 @@ void GubbinsPanelView::on_active_changed(bool active) {
 	if (active) {
 		footer_clock_.reset();
 	} else {
-		tooltip_.hide();
 		hovered_tab_ = -1;
 	}
 }
@@ -503,11 +498,6 @@ void GubbinsPanelView::place_footer() {
 }
 
 void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
-	// A table puts its rows in a new order under a pointer that rests.
-	if (hovered_row_ >= 0 && hovered_row_ < static_cast<int64_t>(rows().size()) &&
-			rows()[static_cast<std::size_t>(hovered_row_)].kind() == FigureKind::TABLE) {
-		hover(hovered_at_);
-	}
 	if (footer_clock_.due(now_usec)) {
 		footer_spread_.start(FOOTER_CELLS, now_usec, footer_clock_.interval());
 	}
@@ -607,33 +597,10 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 		return;
 	}
 	hover_tab(tab_at(motion->get_position()));
-	hover(motion->get_position());
 }
 
-void GubbinsPanelView::hover(const godot::Vector2 &position) {
-	hovered_at_ = position;
-	int64_t row = -1;
-	int64_t mark = -1;
-	const godot::String text = tooltip_at(position, row, mark);
-	if (row == hovered_row_ && mark == hovered_mark_ && text == hovered_text_) {
-		return;
-	}
-	tooltip_.hide();
-	hovered_row_ = row;
-	hovered_mark_ = mark;
-	hovered_text_ = text;
-	if (row < 0 || text.is_empty()) {
-		return;
-	}
-	godot::Rect2 rect = rows()[static_cast<std::size_t>(row)].rect;
-	rect.position += get_global_position() + godot::Vector2(0.0f, body_top());
-	// Where the host shows none, `_get_tooltip` gives Godot's own the same text.
-	tooltip_.show(host(), text, rect);
-}
-
-godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64_t &row, int64_t &mark) const {
-	row = row_at(position);
-	mark = -1;
+godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position) const {
+	const int64_t row = row_at(position);
 	if (row < 0) {
 		return godot::String();
 	}
@@ -641,16 +608,12 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64
 	const godot::Vector2 in_body = position - godot::Vector2(0.0f, body_top());
 	if (hovered.kind() == FigureKind::TABLE) {
 		// A text the table cuts short is told whole.
-		mark = hovered.table.line_at(in_body.y);
-		const godot::String whole = hovered.table.cut_text(mark);
+		const godot::String whole = hovered.table.cut_text(hovered.table.line_at(in_body.y));
 		return whole.is_empty() ? hovered.figure->tooltip : whole;
 	}
-	mark = mark_at(hovered, in_body);
-	if (mark >= 0) {
-		const godot::String marked = mark_tooltip(hovered, in_body);
-		if (!marked.is_empty()) {
-			return marked;
-		}
+	const godot::String marked = mark_tooltip(hovered, in_body);
+	if (!marked.is_empty()) {
+		return marked;
 	}
 	if (!hovered.figure.has_value()) {
 		return godot::String();
@@ -663,12 +626,7 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position, int64
 }
 
 godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position) const {
-	if (tooltip_.is_host_shown()) {
-		return godot::String();
-	}
-	int64_t row = -1;
-	int64_t mark = -1;
-	return tooltip_at(p_at_position, row, mark);
+	return tooltip_at(p_at_position);
 }
 
 int64_t GubbinsPanelView::own_draw_item_count() const {
