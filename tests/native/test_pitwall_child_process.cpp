@@ -134,6 +134,32 @@ TEST_CASE("a program that is not there is refused with the reason") {
 #endif
 }
 
+#ifdef _WIN32
+// Windows refuses a Store program that is put into a job at its start, and lets what it starts leave the job.
+TEST_CASE("a game behind the PowerShell of the Microsoft Store starts, and ends with all") {
+	const Folder folder;
+	const std::string shell = gubbins::environment_value("LOCALAPPDATA") + "/Microsoft/WindowsApps/pwsh.exe";
+	std::error_code error;
+	// The name is a link that only the start of a program can follow.
+	if (!std::filesystem::exists(std::filesystem::symlink_status(path_of(shell), error))) {
+		MESSAGE("not checked: this computer has no PowerShell of the Microsoft Store");
+		return;
+	}
+	ChildProcess::Start start = start_of(folder, "sleep");
+	const std::string own = start.command.front();
+	start.command = { shell, "-NoProfile", "-Command", "& '" + own + "' " + CHILD_ARGUMENT + " sleep; exit $LASTEXITCODE" };
+	std::string problem;
+	const auto child = ChildProcess::start(start, problem);
+	REQUIRE_MESSAGE(child != nullptr, problem);
+	REQUIRE(comes_true([&] { return output_of(folder).find('\n') != std::string::npos; }));
+	const std::int64_t id = std::stoll(output_of(folder).substr(3));
+	CHECK_FALSE(child->has_ended());
+	child->end_all();
+	CHECK(comes_true([&] { return child->has_ended(); }));
+	CHECK(comes_true([&] { return !process_start(id).has_value(); }));
+}
+#endif
+
 TEST_CASE("a game behind a launcher that is gone still runs, and ends with all") {
 	const Folder folder;
 	std::string problem;

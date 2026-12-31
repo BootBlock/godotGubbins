@@ -1,11 +1,15 @@
 #include "pitwall/platform/child_process.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cwctype>
+#include <mutex>
 #include <string_view>
 
 #include "modules/remote/platform/system.h"
 #include "core/platform/windows_text.h"
+
+#include <tlhelp32.h>
 
 namespace gubbins::pitwall {
 
@@ -62,17 +66,16 @@ bool is_batch(std::wstring program) {
 	return program.ends_with(L".bat") || program.ends_with(L".cmd");
 }
 
-/// The attributes of a start: the only handles that the program inherits, and the job that holds it and all that it starts.
+/// The attributes of a start: the only handles that the program inherits.
 class Attributes {
 public:
-	Attributes(std::vector<HANDLE> inherited, HANDLE job) : inherited_(std::move(inherited)), job_(job) {
+	explicit Attributes(std::vector<HANDLE> inherited) : inherited_(std::move(inherited)) {
 		SIZE_T size = 0;
-		InitializeProcThreadAttributeList(nullptr, COUNT, 0, &size);
+		InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
 		memory_.resize(size);
-		is_ready_ = InitializeProcThreadAttributeList(list(), COUNT, 0, &size) != 0;
+		is_ready_ = InitializeProcThreadAttributeList(list(), 1, 0, &size) != 0;
 		is_complete_ = is_ready_ &&
-				UpdateProcThreadAttribute(list(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited_.data(), inherited_.size() * sizeof(HANDLE), nullptr, nullptr) != 0 &&
-				UpdateProcThreadAttribute(list(), 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job_, sizeof(job_), nullptr, nullptr) != 0;
+				UpdateProcThreadAttribute(list(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited_.data(), inherited_.size() * sizeof(HANDLE), nullptr, nullptr) != 0;
 	}
 	~Attributes() {
 		if (is_ready_) {
@@ -86,18 +89,35 @@ public:
 	LPPROC_THREAD_ATTRIBUTE_LIST list() { return reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(memory_.data()); }
 
 private:
-	static constexpr DWORD COUNT = 2;
-	/// The list keeps pointers to these.
+	/// The list keeps a pointer to these.
 	std::vector<HANDLE> inherited_;
-	HANDLE job_;
 	std::vector<unsigned char> memory_;
 	bool is_ready_ = false;
 	bool is_complete_ = false;
 };
 
-std::optional<std::int64_t> exit_code_of(const Handle &process) {
+/// When the process of `handle` started, or 0 where the system does not say.
+std::uint64_t start_of(HANDLE handle) {
+	FILETIME made{};
+	FILETIME ended{};
+	FILETIME kernel{};
+	FILETIME user{};
+	if (GetProcessTimes(handle, &made, &ended, &kernel, &user) == 0) {
+		return 0;
+	}
+	return (static_cast<std::uint64_t>(made.dwHighDateTime) << 32) | made.dwLowDateTime;
+}
+
+/// A process of the tree below the started program. The handle keeps its id from any later process.
+struct Held {
+	Handle process;
+	DWORD id = 0;
+	std::uint64_t start = 0;
+};
+
+std::optional<std::int64_t> exit_code_of(HANDLE process) {
 	DWORD code = 0;
-	if (WaitForSingleObject(process.get(), 0) != WAIT_OBJECT_0 || GetExitCodeProcess(process.get(), &code) == 0) {
+	if (WaitForSingleObject(process, 0) != WAIT_OBJECT_0 || GetExitCodeProcess(process, &code) == 0) {
 		return std::nullopt;
 	}
 	return static_cast<std::int64_t>(code);
@@ -105,10 +125,80 @@ std::optional<std::int64_t> exit_code_of(const Handle &process) {
 
 } // namespace
 
+/// The started program and all below it. A program of the Microsoft Store starts its own outside the job, so the tree
+/// is followed as well: what left the job is put into it where Windows allows that, and is held in any case.
 struct ChildProcess::Impl {
-	Handle process;
+	/// The time between two looks at the tree. Each look lists every process of the system.
+	static constexpr std::chrono::milliseconds LOOK_AT_LEAST{ 250 };
+
 	Handle job;
+	std::mutex mutex;
+	/// The started program, then each process found outside the job.
+	std::vector<Held> tree;
+	std::chrono::steady_clock::time_point looked{};
+
+	/// The started program. Its handle never changes, but the list may move it.
+	HANDLE program = nullptr;
+
+	/// Holds each process outside the job that one of `tree` started. Whether there was a new one. With `mutex` held.
+	bool gather();
+	/// As `gather`, but not again within `LOOK_AT_LEAST`.
+	void look();
 };
+
+bool ChildProcess::Impl::gather() {
+	looked = std::chrono::steady_clock::now();
+	const std::size_t known = tree.size();
+	// They have ended before the list is taken, so all that they ever started is in it, and they are let go below. The
+	// program itself stays, because its exit code is read.
+	std::vector<DWORD> done;
+	for (const Held &held : tree) {
+		if (held.process.get() != program && WaitForSingleObject(held.process.get(), 0) == WAIT_OBJECT_0) {
+			done.push_back(held.id);
+		}
+	}
+	const Handle list(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+	if (!list.is_open()) {
+		return false;
+	}
+	std::vector<std::pair<DWORD, DWORD>> all;
+	PROCESSENTRY32W entry{};
+	entry.dwSize = sizeof(entry);
+	for (BOOL more = Process32FirstW(list.get(), &entry); more != 0; more = Process32NextW(list.get(), &entry)) {
+		all.emplace_back(entry.th32ProcessID, entry.th32ParentProcessID);
+	}
+	// The list grows while it is walked, so a child of a new one is found in the same look.
+	for (std::size_t index = 0; index < tree.size(); ++index) {
+		const DWORD parent = tree[index].id;
+		const std::uint64_t parent_start = tree[index].start;
+		for (const auto &[id, parent_id] : all) {
+			if (parent_id != parent || std::any_of(tree.begin(), tree.end(), [id](const Held &held) { return held.id == id; })) {
+				continue;
+			}
+			Handle child(OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, id));
+			BOOL is_in_job = FALSE;
+			// An older process with the id of this parent as its own parent's belongs to an earlier process of that id.
+			const std::uint64_t start = child.is_open() ? start_of(child.get()) : 0;
+			if (start < parent_start || start == 0 || IsProcessInJob(child.get(), job.get(), &is_in_job) == 0) {
+				continue;
+			}
+			if (is_in_job == FALSE) {
+				// Refused where its launcher holds it in another job. It is ended through its handle then.
+				AssignProcessToJobObject(job.get(), child.get());
+			}
+			tree.push_back({ std::move(child), id, start });
+		}
+	}
+	const bool is_new = tree.size() > known;
+	std::erase_if(tree, [&done](const Held &held) { return std::find(done.begin(), done.end(), held.id) != done.end(); });
+	return is_new;
+}
+
+void ChildProcess::Impl::look() {
+	if (std::chrono::steady_clock::now() - looked >= LOOK_AT_LEAST) {
+		gather();
+	}
+}
 
 ChildProcess::ChildProcess(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 ChildProcess::~ChildProcess() = default;
@@ -129,7 +219,7 @@ std::unique_ptr<ChildProcess> ChildProcess::start(const Start &start, std::strin
 		problem = "The output file could not be made.";
 		return nullptr;
 	}
-	Attributes attributes({ input.get(), output.get() }, impl->job.get());
+	Attributes attributes({ input.get(), output.get() });
 	if (!attributes.is_complete()) {
 		problem = "Windows refused the start (" + std::to_string(GetLastError()) + ").";
 		return nullptr;
@@ -147,20 +237,33 @@ std::unique_ptr<ChildProcess> ChildProcess::start(const Start &start, std::strin
 	info.StartupInfo.hStdError = output.get();
 	info.lpAttributeList = attributes.list();
 	PROCESS_INFORMATION started{};
-	if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+	if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
 				environment.data(), wide_of(start.folder).c_str(), &info.StartupInfo, &started) == 0) {
 		const DWORD error = GetLastError();
 		problem = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? "The program to start was not found."
 																				 : "Windows refused the start (" + std::to_string(error) + ").";
 		return nullptr;
 	}
-	CloseHandle(started.hThread);
-	impl->process = Handle(started.hProcess);
+	const Handle thread(started.hThread);
+	Handle process(started.hProcess);
+	// Halted until it is in the job. Windows refuses a program of the Microsoft Store that is put into a job at its start.
+	if (AssignProcessToJobObject(impl->job.get(), started.hProcess) == 0 || ResumeThread(started.hThread) == static_cast<DWORD>(-1)) {
+		problem = "Windows refused the start (" + std::to_string(GetLastError()) + ").";
+		TerminateProcess(started.hProcess, 1);
+		return nullptr;
+	}
+	const std::uint64_t made = start_of(process.get());
+	impl->program = process.get();
+	impl->tree.push_back({ std::move(process), started.dwProcessId, made });
 	return std::unique_ptr<ChildProcess>(new ChildProcess(std::move(impl)));
 }
 
 bool ChildProcess::has_ended() {
-	if (WaitForSingleObject(impl_->process.get(), 0) != WAIT_OBJECT_0) {
+	const std::lock_guard lock(impl_->mutex);
+	impl_->look();
+	const bool is_tree_gone = std::all_of(impl_->tree.begin(), impl_->tree.end(),
+			[](const Held &held) { return WaitForSingleObject(held.process.get(), 0) == WAIT_OBJECT_0; });
+	if (!is_tree_gone) {
 		return false;
 	}
 	JOBOBJECT_BASIC_ACCOUNTING_INFORMATION count{};
@@ -168,13 +271,19 @@ bool ChildProcess::has_ended() {
 }
 
 std::optional<std::int64_t> ChildProcess::exit_code() {
-	return exit_code_of(impl_->process);
+	return exit_code_of(impl_->program);
 }
 
 void ChildProcess::end_all() {
-	TerminateJobObject(impl_->job.get(), 1);
-	// A program of the Microsoft Store may have left the job.
-	TerminateProcess(impl_->process.get(), 1);
+	const std::lock_guard lock(impl_->mutex);
+	// Again while there was a new one: a process may start another one until it is ended itself.
+	do {
+		impl_->gather();
+		TerminateJobObject(impl_->job.get(), 1);
+		for (const Held &held : impl_->tree) {
+			TerminateProcess(held.process.get(), 1);
+		}
+	} while (impl_->gather());
 }
 
 struct HeldProcess::Impl {
@@ -195,7 +304,7 @@ std::unique_ptr<HeldProcess> HeldProcess::hold(std::int64_t id, std::uint64_t st
 }
 
 std::optional<std::int64_t> HeldProcess::exit_code() const {
-	return exit_code_of(impl_->process);
+	return exit_code_of(impl_->process.get());
 }
 
 void end_process(std::int64_t id, std::uint64_t start) {
