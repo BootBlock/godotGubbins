@@ -13,6 +13,7 @@
 // shares it; and a reload that forgets a watch.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -430,6 +431,24 @@ TEST_CASE("a faulty verify clause is reported once under its guidance's id, and 
 	REQUIRE(engine.problems().size() == 1);
 	CHECK(engine.problems()[0].message() == "guide.test: verify, column 1: unknown metric 'gpus'");
 	CHECK(engine.rule(0).verify.ops.empty());
+}
+
+TEST_CASE("a rule says how long it must watch and which figures of its trigger have no value") {
+	ScriptedMetrics scripted = metrics();
+	const std::vector<RuleSpec> specs{ spec("SLOPE", "slope(gpu, 5s) > 0.5 or gpu > budget.gpu_ms for 20s"),
+		spec("AT-ONCE", "process.mean > 1") };
+	RuleEngine engine;
+	engine.load(specs, {}, desktop(), scripted, SECOND);
+	scripted.set("gpu", std::nan(""));
+	scripted.set("budget.gpu_ms", 10.0);
+	scripted.set("process.mean", 2.0);
+	const RuleNeeds slope = engine.needs(0, scripted.values());
+	CHECK(slope.watch_usec == 25 * SECOND);
+	REQUIRE(slope.unmeasured.size() == 1);
+	CHECK(slope.unmeasured[0] == *scripted.resolve("gpu"));
+	const RuleNeeds at_once = engine.needs(1, scripted.values());
+	CHECK(at_once.watch_usec == 0);
+	CHECK(at_once.unmeasured.empty());
 }
 
 TEST_CASE("a reload carries a watch of a verify clause over by id") {

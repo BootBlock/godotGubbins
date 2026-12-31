@@ -49,6 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
+FINDINGS_SCENE = "res://tests/remote/findings_game.tscn"
 COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
 INPUT_WORLD_SCENE = "res://tests/remote/input_world.tscn"
@@ -237,7 +238,7 @@ def ends(process_id: int) -> bool:
 
 def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     tools = [tool["name"] for tool in client.ask("tools/list")["result"]["tools"]]
-    checks.expect(tools == ["session", "inspect", "logs", "watch", "input", "guide"], "the program offers its tools", tools)
+    checks.expect(tools == ["session", "inspect", "logs", "watch", "performance", "input", "guide"], "the program offers its tools", tools)
     game = client.start("--level=2", "two words")
     checks.expect(game.startswith("pitwall-game-"), "the game has the name of its scene", game)
     good, status = client.call("session", action="status")
@@ -615,6 +616,73 @@ def check_compare(checks: Checks, client: Client, _: argparse.Namespace) -> None
     good, text = compare(old, silent)
     checks.expect(not good and "120" in text and "not of the same time" in text, "other physics steps a second are refused", text)
     end(old, pressed, silent)
+
+
+def told_text(client: Client, game: str, name: str, number: str) -> str:
+    """The text of finding `number` that the game itself printed: of its button or of its script."""
+    line = next(line for line in client.output(game, f"{name} #{number} ").splitlines() if f"{name} #{number} " in line)
+    return json.loads(line.split(f"{name} #{number} ", 1)[1])
+
+
+def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+    def start(*arguments: str) -> str:
+        return client.call("session", action="start", scene=FINDINGS_SCENE, headless=True, args=list(arguments))[1].split(":", 1)[0]
+
+    def held(game: str) -> list[str]:
+        text = client.call("inspect", game=game, view="node", path="FindingsGame", properties=["is_held", "is_view_active"])[1]
+        return re.findall(r"^\s*(?:is_held|is_view_active)\b\W*(\w+)", text, re.MULTILINE)
+
+    # Three games at once, because each waits for the rules most of its time.
+    alone, first, later = start("--cycles=2"), start("--cycles=0", "--view"), start("--cycles=0", "--view-hides=4")
+    checks.expect(held(alone) == ["false", "false"], "nothing is measured before the first call", held(alone))
+    good, early = client.call("performance", action="findings", game=alone, wait_s=0)
+    checks.expect(good and "No finding stands." in early and "The diagnosis began" in early and "main thread" in early
+                  and "These rules need more time: " in early, "an empty list says what it cannot know yet", early)
+    good, text = client.call("performance", action="findings", game=alone, wait_s=4)
+    number = re.search(r"^#(\d+) CPU-NODES-001 \(warning\)", text, re.MULTILINE)
+    checks.expect(good and number is not None and "1 finding stands" in text, "a finding is listed", text)
+    checks.expect("need a figure" not in text and "GPU-" in text, "and the rules that cannot answer without a window", text)
+    good, text = client.call("performance", action="prompt", game=alone, finding="CPU-NODES-001")
+    checks.expect(good and "which stands. Rule CPU-NODES-001, version " in text, "a rule names its standing finding", text[:300])
+    client.output(alone, "cycles done")
+    good, text = client.call("performance", action="findings", game=alone)
+    ended = re.findall(r"^#(\d+) CPU-NODES-001 .*, ended \d+ s ago", text, re.MULTILINE)
+    checks.expect(good and "No finding stands, 2 ended." in text and len(ended) == 2, "ended findings of one rule stay apart", text)
+    good, refused = client.call("performance", action="prompt", game=alone, finding="CPU-NODES-001")
+    checks.expect(not good and refused.startswith("bad_value") and all(f"#{one}" in refused for one in ended), "a rule with several needs a number", refused)
+    for one in ended:
+        good, text = client.call("performance", action="prompt", game=alone, finding=one)
+        body = text.split("\n", 1)[-1]
+        button, script = told_text(client, alone, "BUTTON", one), told_text(client, alone, "SCRIPT", one)
+        checks.expect(good and body == button == script, "the link, the button and the script give the same text", (body, button, script))
+        good, page = client.call("performance", action="prompt", game=alone, finding=one, max_chars=3000)
+        pages = [page.split("\n", 1)[1]]
+        while found := re.search(r"next=(\S+)", page.split("\n", 1)[0]):
+            page = client.call("performance", action="prompt", cursor=found.group(1), max_chars=3000)[1]
+            pages.append(page.split("\n", 1)[1])
+        checks.expect(len(pages) > 1 and "\n".join(pages).rstrip() == button.rstrip(), "its pages join to that text", pages)
+    good, refused = client.call("performance", action="rewrite", game=alone, finding=ended[0])
+    checks.expect(not good and refused.startswith("not_found"), "without advice there is no rewrite text", refused)
+    good, refused = client.call("performance", action="prompt", game=alone, finding="NO-SUCH-RULE")
+    checks.expect(not good and refused.startswith("not_found"), "a wrong name is refused", refused)
+    good, text = client.call("performance", action="findings", game=alone, run_s=0)
+    checks.expect(good and "The diagnosis ran for" in text and held(alone) == ["false", "false"], "run_s 0 stops it", text)
+    good, text = client.call("performance", action="findings", game=alone, run_s=1, wait_s=3)
+    checks.expect(good and "The diagnosis ran for" in text and held(alone) == ["false", "false"], "and its time ends by itself", text)
+    client.call("session", action="stop", game=alone)
+
+    # The view that hid held the diagnosis before the link did, or not. Neither end may stop the other.
+    checks.expect(held(first) == ["true", "true"] and held(later) == ["false", "false"], "a view holds the diagnosis while it is open", (held(first), held(later)))
+    good, text = client.call("performance", action="findings", game=first)
+    checks.expect(good and "1 finding stands" in text and "or later, because the game also uses it" in text, "the link joins the diagnosis of an open view", text)
+    client.call("performance", action="findings", game=first, run_s=0)
+    checks.expect(held(first) == ["true", "true"], "and leaves it to the view", held(first))
+    client.call("session", action="stop", game=first)
+    client.call("session", action="stop", game=later)
+    game = start("--cycles=0", "--view-hides=3")
+    client.call("performance", action="findings", game=game, wait_s=5)
+    checks.expect(held(game) == ["true", "false"], "a view that hides leaves the diagnosis to the link", held(game))
+    client.call("session", action="stop", game=game)
 
 
 def check_held(checks: Checks, client: Client, _: argparse.Namespace) -> None:
@@ -1402,7 +1470,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
 OWN_CLIENTS = {"alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "alert-on-this-desktop", "window-input-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "alert", "window-input", "launcher", "late", "killed")

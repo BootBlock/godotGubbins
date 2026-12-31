@@ -21,7 +21,8 @@ using gubbins::remote::read_json;
 namespace {
 
 // With less, readers who have only the definitions miss how to drag, touch and use a gamepad.
-constexpr std::size_t MOST_ALL = 7'300;
+// `performance` needs about 1,300 more, and part of its limit is kept for its live figures and watches.
+constexpr std::size_t MOST_ALL = 8'900;
 constexpr std::size_t MOST_ONE = 1'600;
 constexpr std::size_t MOST_DESCRIPTION = 400;
 constexpr std::size_t MOST_INSTRUCTIONS = 600;
@@ -58,7 +59,7 @@ TEST_CASE("the tools cost a conversation no more than their budget") {
 		const JsonDocument reply = read_json(size_checked_reply(read_only, !read_only));
 		REQUIRE(reply != nullptr);
 		yyjson_val *tools = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(reply.get()), "result"), "tools");
-		REQUIRE(yyjson_arr_size(tools) == (read_only ? 5U : 6U));
+		REQUIRE(yyjson_arr_size(tools) == (read_only ? 6U : 7U));
 		std::size_t all = 0;
 		std::size_t index = 0;
 		std::size_t count = 0;
@@ -96,5 +97,9 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK_FALSE(fault(false, "input", R"({"do":[{"tap":"jump"}]})").empty());
 	CHECK(fault(true, "watch", R"({"action":"compare","game":"a-1","with":"b-2","tolerance":0})").empty());
 	CHECK_FALSE(fault(true, "watch", R"({"action":"compare","with":"b-2","tolerance":-1})").empty());
+	CHECK(fault(true, "performance", R"({"action":"findings","wait_s":0,"run_s":0})").empty());
+	CHECK(fault(true, "performance", R"({"action":"prompt","finding":"CPU-NODES-001","max_chars":40000})").empty());
+	CHECK_FALSE(fault(true, "performance", R"({"action":"findings","run_s":3601})").empty());
+	CHECK_FALSE(fault(true, "performance", R"({"finding":"3"})").empty());
 	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
 }

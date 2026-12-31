@@ -13,7 +13,7 @@ inline constexpr const char *INSTRUCTIONS =
 
 // The definitions of the tools as the client gets them. Each call's arguments are checked by the same text
 // (`schema_fault`), so it is the one place that says what a tool takes. A tool has at most 1,600 characters, its description
-// at most 400, and all of them 7,300: an agent pays for each in every conversation.
+// at most 400, and all of them 8,900: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
 		R"({"name":"session","description":"Start, find and control this project's games. A game you start ends with this server. A user's game is read-only without --allow-hold.",)"

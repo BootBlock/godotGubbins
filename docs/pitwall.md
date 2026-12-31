@@ -14,6 +14,7 @@ and its guides first.
 | How do I read errors and output? | [logs](#logs) |
 | How do I read nodes, or take a picture? | [inspect](#inspect) |
 | How do I record numbers over time? | [watch](#watch) |
+| How do I find what makes the game slow? | [performance](#performance) |
 | How do I press, click, drag or type? | [input](#input) |
 | How does an agent read these pages? | [guide](#guide) |
 | What does an error word mean? | [Errors](#errors) |
@@ -174,6 +175,21 @@ A game has one record at a time. It keeps the last one until the next `start`. I
 - **Cost:** a game without a record does no work for it. In a headless game on a desktop,
   1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time in your game.
 
+## `performance`
+
+Lets the rules of Redline judge the running game, and gives their findings and prompts. It changes nothing.
+
+| Parameter | Meaning |
+|---|---|
+| `action` | `findings`, `prompt` or `rewrite`. Required |
+| `finding` | `prompt`, `rewrite`: the id of a rule, or the number of a finding |
+| `wait_s` | `findings`: measure up to 50 seconds before the answer. Default 10 where it starts the diagnosis, else 0 |
+| `run_s` | `findings`: how long the diagnosis goes on from now, 0 to 3,600 seconds. Default: 120 or longer. 0 stops it |
+| `game` | The id of a game |
+
+Nothing is measured before the first call. An open findings view uses the same diagnosis, and neither ends the other. The last
+20 ended findings stay. A game without the module `guide` or `advisor` says so.
+
 ## `input`
 
 Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused. The user's own mouse and keyboard take no part.
@@ -203,7 +219,7 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
 | `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors

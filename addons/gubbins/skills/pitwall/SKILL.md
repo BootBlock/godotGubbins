@@ -1,6 +1,6 @@
 ---
 name: pitwall
-description: Look into a running Godot game through the pitwall MCP server. Use it to start a scene, read its errors with stack traces, find a node and read its live values, pause and step time, record values over time, press keys, click, drag, touch or use a gamepad, take a picture, or find out why a game hangs or crashed. Not for reading or editing the project's files.
+description: Look into a running Godot game through the pitwall MCP server. Use it to start a scene, read its errors with stack traces, find a node and read its live values, pause and step time, record values over time, press keys, click, drag, touch or use a gamepad, take a picture, or find out why a game hangs, crashed or is slow. Not for reading or editing the project's files.
 ---
 
 # Pitwall: look into a running Godot game
@@ -36,6 +36,7 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Is the node there? What is its value now? | `inspect`, `session` | [inspect](guides/inspect.md) |
 | Is a value wrong for a moment? | `watch` | [watch](guides/watch.md) |
 | In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
+| What makes the game slow or fills its memory? What does the tool advise? | `performance` | [performance](guides/performance.md) |
 | What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |
