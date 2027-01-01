@@ -771,8 +771,9 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 											  measured_text(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
 		const int64_t space = is_word ? -1 : text.rfind(" ");
 		row.cost->set_text(space < 0 ? text : text.substr(0, space));
-		// The number is the time over the budget, and not the whole time that the work takes.
-		row.unit->set_text(space < 0 ? godot::String() : host.translate_filled("{unit} over budget", { { "unit", text.substr(space + 1) } }));
+		// Most costs are the time over a budget, and not the whole time that the work takes, so the unit says it.
+		const godot::String unit = space < 0 ? godot::String() : text.substr(space + 1);
+		row.unit->set_text(rule.is_valid() && rule->costs_over_budget() ? host.translate_filled("{unit} over budget", { { "unit", unit } }) : unit);
 		row.unit->set_visible(space >= 0);
 	}
 	if (!same_finding || row.shown_state != state) {

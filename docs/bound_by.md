@@ -64,8 +64,8 @@ Core i9-13900K).
 
 ## In the panel
 
-The figure `bound_by` is a text row, the first figure of the shipped Overview,
-under its Timing heading. It holds the sampler and the main view's render-time probe only while it
+The figure `bound_by` is a text row of the shipped Overview, under its graph of the
+parts of the frame. It holds the sampler and the main view's render-time probe only while it
 is shown, and a span the panel was hidden for never counts. **For a script**, `GubbinsBoundBy`
 judges figures you feed it (a benchmark, a fly-through, a test of your host) with the same rules and
 text.

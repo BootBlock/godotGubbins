@@ -119,6 +119,7 @@ void GubbinsPanelView::_notification(int p_what) {
 void GubbinsPanelView::set_layout(const godot::Ref<GubbinsLayout> &layout) {
 	layout_ = layout;
 	current_tab_ = 0;
+	cursor_ = ON_TABS;
 	show_tab();
 }
 
@@ -169,6 +170,7 @@ void GubbinsPanelView::on_active_changed(bool active) {
 }
 
 void GubbinsPanelView::on_layout_changed() {
+	cursor_ = ON_TABS;
 	show_tab();
 }
 
@@ -207,6 +209,10 @@ void GubbinsPanelView::read_own_theme() {
 }
 
 void GubbinsPanelView::on_built() {
+	// The rows can be others now, so the place of the keyboard can be no stop any more.
+	if (!is_cursor_valid()) {
+		cursor_ = ON_TABS;
+	}
 	// The tab titles, shaped again only when their text or style changed.
 	const int32_t tabs = get_tab_count();
 	tab_titles_.resize(static_cast<std::size_t>(tabs));
@@ -608,6 +614,8 @@ void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
 	if (footer_clock_.due(now_usec)) {
 		footer_spread_.start(FOOTER_CELLS, now_usec, footer_clock_.interval());
 		write_link();
+		// What the tooltip of the keyboard tells can change with the frames and the pins.
+		place_tip();
 	}
 	for (std::size_t count = footer_spread_.take(now_usec, frame_usec); count > 0; --count) {
 		write_footer(footer_cursor_);
@@ -708,6 +716,11 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 	const godot::Ref<godot::InputEventMouseMotion> motion = p_event;
 	if (motion.is_null()) {
 		if (take_key(p_event)) {
+			// A click gives a focus that the engine does not show. From the first key on, its ring and its tooltip do.
+			if (has_focus() && !has_focus(true)) {
+				grab_focus();
+				show_cursor();
+			}
 			accept_event();
 		}
 		return;
@@ -780,6 +793,7 @@ bool GubbinsPanelView::take_key(const godot::Ref<godot::InputEvent> &event) {
 	}
 	if (pressed("ui_page_down") || pressed("ui_page_up")) {
 		scroll_to(scroll_ + (pressed("ui_page_down") ? body_height_ : -body_height_));
+		bring_cursor_into_view();
 		return true;
 	}
 	if (pressed("ui_cancel")) {
@@ -790,13 +804,42 @@ bool GubbinsPanelView::take_key(const godot::Ref<godot::InputEvent> &event) {
 		return false;
 	}
 	if (cursor_ < static_cast<int64_t>(rows().size())) {
-		toggle_pin(rows()[static_cast<std::size_t>(cursor_)]);
+		const Row &row = rows()[static_cast<std::size_t>(cursor_)];
+		if (row.in_view) {
+			toggle_pin(row);
+		} else {
+			// The wheel moved the row away. It shows first, so nobody pins a row that they do not see.
+			scroll_to_row(row);
+		}
 	} else if (AgentLink::held_count() > 0) {
 		end_watches();
 		cursor_ = is_footer_stop() ? cursor_ : ON_TABS;
 	}
 	show_cursor();
 	return true;
+}
+
+void GubbinsPanelView::scroll_to_row(const Row &row) {
+	const float top = row.rect.position.y;
+	const float below = row.rect.get_end().y - body_height_;
+	scroll_to(scroll_ + (top < 0.0f ? top : std::max(0.0f, std::min(below, top))));
+}
+
+bool GubbinsPanelView::is_cursor_valid() const {
+	const auto count = static_cast<int64_t>(rows().size());
+	return cursor_ == ON_TABS || (cursor_ < count ? is_stop(rows()[static_cast<std::size_t>(cursor_)]) : cursor_ == count && is_footer_stop());
+}
+
+void GubbinsPanelView::bring_cursor_into_view() {
+	const std::vector<Row> &shown = rows();
+	if (cursor_ < 0 || cursor_ >= static_cast<int64_t>(shown.size()) || shown[static_cast<std::size_t>(cursor_)].in_view) {
+		return;
+	}
+	const auto first = std::find_if(shown.begin(), shown.end(), [](const Row &row) { return row.in_view && is_stop(row); });
+	if (first != shown.end()) {
+		cursor_ = first - shown.begin();
+		show_cursor();
+	}
 }
 
 bool GubbinsPanelView::move_cursor(int64_t step) {
@@ -811,15 +854,33 @@ bool GubbinsPanelView::move_cursor(int64_t step) {
 	}
 	cursor_ = next;
 	if (next >= 0 && next < count) {
-		const godot::Rect2 &rect = rows()[static_cast<std::size_t>(next)].rect;
-		const float below = rect.get_end().y - body_height_;
-		scroll_to(scroll_ + (rect.position.y < 0.0f ? rect.position.y : std::max(0.0f, std::min(below, rect.position.y))));
+		scroll_to_row(rows()[static_cast<std::size_t>(next)]);
 	}
 	show_cursor();
 	return true;
 }
 
 void GubbinsPanelView::show_cursor() {
+	place_tip();
+	const auto count = static_cast<int64_t>(rows().size());
+	if (!is_active() || !has_focus() || cursor_ > count) {
+		return;
+	}
+	if (cursor_ == ON_TABS) {
+		const godot::Ref<GubbinsLayoutTab> tab = get_tab_count() > 0 ? godot::Ref<GubbinsLayoutTab>(shown_layout_->get_tabs()[current_tab_]) : godot::Ref<GubbinsLayoutTab>();
+		set_accessibility_name(tab.is_valid() ? host()->translate(tab->get_title_key()) : godot::String());
+		set_accessibility_description(godot::String());
+	} else if (cursor_ == count) {
+		set_accessibility_name(AgentLink::held_count() > 0 ? link_text_whole_ : footer_text_whole_);
+		set_accessibility_description(footer_about());
+	} else if (const Row &row = rows()[static_cast<std::size_t>(cursor_)]; is_stop(row)) {
+		const godot::String value = told_value(row);
+		set_accessibility_name(row.figure->label);
+		set_accessibility_description(value.is_empty() ? row_tooltip(row) : value + godot::String("\n\n") + row_tooltip(row));
+	}
+}
+
+void GubbinsPanelView::place_tip() {
 	const auto count = static_cast<int64_t>(rows().size());
 	if (!is_active() || !has_focus(true) || cursor_ > count) {
 		tip_.hide();
@@ -832,10 +893,7 @@ void GubbinsPanelView::show_cursor() {
 		return;
 	}
 	if (cursor_ == count) {
-		const godot::String about = footer_about();
-		set_accessibility_name(AgentLink::held_count() > 0 ? link_text_whole_ : footer_text_whole_);
-		set_accessibility_description(about);
-		tip_.show(footer_rect(), about, ring, get_ui_scale());
+		tip_.show(footer_rect(), footer_about(), ring, get_ui_scale());
 		return;
 	}
 	const Row &row = rows()[static_cast<std::size_t>(cursor_)];
@@ -843,12 +901,9 @@ void GubbinsPanelView::show_cursor() {
 		tip_.hide();
 		return;
 	}
-	const godot::String text = row_tooltip(row);
-	set_accessibility_name(row.figure->label);
-	set_accessibility_description(text);
 	godot::Rect2 target = row.rect;
 	target.position.y += body_top();
-	tip_.show(target, text, ring, get_ui_scale());
+	tip_.show(target, row_tooltip(row), ring, get_ui_scale());
 }
 
 godot::String GubbinsPanelView::row_tooltip(const Row &hovered) const {
@@ -865,7 +920,13 @@ godot::String GubbinsPanelView::row_tooltip(const Row &hovered) const {
 	if (const godot::String cut = hovered.kind() == FigureKind::TABLE ? hovered.table.cut_texts() : godot::String(); !cut.is_empty()) {
 		about += cut + godot::String("\n\n");
 	}
+	if (const godot::String cut = hovered.summary != nullptr ? hovered.summary->cut_texts() : godot::String(); !cut.is_empty()) {
+		about += cut + godot::String("\n\n");
+	}
 	about += hovered.figure->tooltip;
+	if (hovered.summary != nullptr && hovered.summary->has_wait()) {
+		about += godot::String("\n\n") + host()->translate("The draw time includes the wait for the screen.");
+	}
 	if (const godot::String marks = hovered.kind() == FigureKind::GRAPH ? marks_text() : godot::String(); !marks.is_empty()) {
 		about += godot::String("\n\n") + marks;
 	}

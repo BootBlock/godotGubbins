@@ -118,6 +118,8 @@ private:
 	void end_watches();
 	/// Scrolls the body to `scroll`, as far as the content goes.
 	void scroll_to(float scroll);
+	/// Scrolls as little as shows the whole of `row`.
+	void scroll_to_row(const Row &row);
 	/// The place of the line of the watches in the footer.
 	godot::Rect2 watches_rect() const;
 	/// The place of the footer's lines.
@@ -131,8 +133,14 @@ private:
 	bool take_key(const godot::Ref<godot::InputEvent> &event);
 	/// Moves the keyboard by one stop in the direction `step` (1 or -1). False at the end, so the focus can leave.
 	bool move_cursor(int64_t step);
-	/// Draws the ring and the tooltip where the keyboard is, or none without the focus.
+	/// Draws the ring and the tooltip where the keyboard is, and tells a screen reader what is there.
 	void show_cursor();
+	/// The ring and the tooltip alone, or none without a focus that shows.
+	void place_tip();
+	/// Whether the rows, as they are now, have a stop where the keyboard is.
+	bool is_cursor_valid() const;
+	/// Moves the keyboard to the first stop in view, where a scroll left it on a row that is out of view.
+	void bring_cursor_into_view();
 	/// The tab title under `position`, or -1.
 	int32_t tab_at(const godot::Vector2 &position) const;
 	float body_top() const;

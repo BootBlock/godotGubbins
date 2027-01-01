@@ -9,6 +9,7 @@
 
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 
 #include "core/draw/text_cut.h"
 #include "core/gubbins_host.h"
@@ -41,10 +42,13 @@ constexpr float BELOW = 16.0f;
 /// How strong the track of the bar is, as the alpha of the text's colour.
 constexpr float TRACK_ALPHA = 0.1f;
 constexpr float BUDGET_SWATCH_ALPHA = 0.4f;
+/// How strong a part is that holds a wait.
+constexpr float WAIT_ALPHA = 0.4f;
 
 /// The parts that are scripts, by their place in the summary.
 constexpr std::size_t PHYSICS = 0;
 constexpr std::size_t PROCESS = 1;
+constexpr std::size_t DRAW = 2;
 
 /// From here on a time has three digits before its point.
 constexpr double WIDE_TIME_MS = 99.995;
@@ -164,6 +168,7 @@ std::int64_t FrameSummary::place(const godot::Rect2 &area, bool in_view, const W
 	}
 	badge_.set_visible(in_view);
 	if (!in_view) {
+		hide_bars();
 		return 0;
 	}
 	const Lines lines = lines_of(wear);
@@ -175,6 +180,18 @@ std::int64_t FrameSummary::place(const godot::Rect2 &area, bool in_view, const W
 	const godot::Vector2 budget_at = area_.position + godot::Vector2(legend_[PARTS].x, lines.values);
 	written += show_left(legend_[PARTS].value, mean_.budget, mean_.figure, wear.colours[ROLE_TEXT], muted, wear.figure, budget_at) ? 1 : 0;
 	return written + show_state(wear);
+}
+
+void FrameSummary::hide_bars() {
+	const auto hide = [this](std::size_t bar) { bars_->set(bar, godot::Rect2(), godot::Color()); };
+	hide(track_);
+	hide(budget_mark_);
+	for (const std::size_t fill : fills_) {
+		hide(fill);
+	}
+	for (const Entry &entry : legend_) {
+		hide(entry.swatch);
+	}
 }
 
 std::int64_t FrameSummary::place_legend(const Wear &wear) {
@@ -213,8 +230,8 @@ std::int64_t FrameSummary::place_legend(const Wear &wear) {
 		entry.x = snapped(x);
 		x += widths[index] + gap;
 		const godot::Vector2 at = area_.position + godot::Vector2(entry.x, lines.names);
-		const godot::String name = draw::cut_to_width(entry.name, wear.caption, widths[index] - indent, draw::Cut::END);
-		written += entry.label.show_text(name, wear.colours[ROLE_TEXT_MUTED], wear.caption) ? 1 : 0;
+		entry.shown_name = draw::cut_to_width(entry.name, wear.caption, widths[index] - indent, draw::Cut::END);
+		written += entry.label.show_text(entry.shown_name, wear.colours[ROLE_TEXT_MUTED], wear.caption) ? 1 : 0;
 		entry.label.move_to(at + godot::Vector2(indent, 0.0f));
 		const float down = std::round((wear.caption.line_height() - swatch) * 0.5f);
 		// The budget is the track, so its swatch is the track's.
@@ -252,7 +269,7 @@ std::int64_t FrameSummary::refresh(const FigureContext &reading, const Judge &ju
 	};
 	const logic::FrameState state = logic::frame_state(times, judge.pace, mean_.budget, judge.warning_share);
 	place_time(wear);
-	place_bar(wear);
+	place_bar(wear, judge.pace);
 	const bool wide = mean >= WIDE_TIME_MS;
 	if (state != state_shown_ || wide != is_time_wide_) {
 		state_shown_ = state;
@@ -269,11 +286,12 @@ void FrameSummary::place_time(const Wear &wear) {
 												 lines.time + std::round(ascent_of(wear.display) - ascent_of(wear.unit))));
 }
 
-void FrameSummary::place_bar(const Wear &wear) {
+void FrameSummary::place_bar(const Wear &wear, const logic::Pace &pace) {
 	double work = 0.0;
 	for (const double part : part_ms_) {
 		work += std::isfinite(part) ? part : 0.0;
 	}
+	has_wait_ = pace.may_hide_wait(work);
 	const double whole = std::max(std::isfinite(mean_.budget) ? mean_.budget : 0.0, work);
 	const float height = std::round(BAR_HEIGHT * wear.scale);
 	const godot::Vector2 at = area_.position + godot::Vector2(0.0f, lines_of(wear).bar);
@@ -286,12 +304,14 @@ void FrameSummary::place_bar(const Wear &wear) {
 	for (std::size_t part = 0; part < PARTS; ++part) {
 		const float to = from + (std::isfinite(part_ms_[part]) ? static_cast<float>(part_ms_[part]) * per_ms : 0.0f);
 		const float start = part > 0 ? from + gap : from;
-		bars_->set(fills_[part], godot::Rect2(at + godot::Vector2(start, 0.0f), godot::Vector2(std::max(0.0f, to - start), height)),
-				wear.colours[static_cast<std::size_t>(ROLE_GRAPH_LINE) + part]);
+		// A draw that holds the wait for the screen is no work for certain, so its part is faint.
+		godot::Color fill = wear.colours[static_cast<std::size_t>(ROLE_GRAPH_LINE) + part];
+		fill.a *= part == DRAW && has_wait_ ? WAIT_ALPHA : 1.0f;
+		bars_->set(fills_[part], godot::Rect2(at + godot::Vector2(start, 0.0f), godot::Vector2(std::max(0.0f, to - start), height)), fill);
 		from = to;
 	}
 	// Only a bar that the work overruns has its budget inside it; the end of every other bar is the budget.
-	const bool overrun = std::isfinite(mean_.budget) && work > mean_.budget;
+	const bool overrun = !has_wait_ && std::isfinite(mean_.budget) && work > mean_.budget;
 	const float reach = overrun ? std::round(MARK_REACH * wear.scale) : 0.0f;
 	const float mark = overrun ? std::round(MARK_WIDTH * wear.scale) : 0.0f;
 	bars_->set(budget_mark_, godot::Rect2(at + godot::Vector2(static_cast<float>(mean_.budget > 0.0 ? mean_.budget : 0.0) * per_ms - mark, -reach),
@@ -312,11 +332,13 @@ std::int64_t FrameSummary::show_state(const Wear &wear) {
 	// The room for the widest time of as many digits, so a new figure seldom moves the state.
 	const float taken = wear.display.value_width(is_time_wide_ ? "888.88" : "88.88") + UNIT_GAP * wear.scale + wear.unit.value_width("ms") + STATE_GAP * wear.scale;
 	const float room = std::max(0.0f, area_.size.x - taken);
-	std::int64_t written = state_.show_text(draw::cut_to_width(states_[state], wear.badge, room - edges.x, draw::Cut::END), badge.text, wear.badge) ? 1 : 0;
+	const godot::String words = draw::cut_to_width(states_[state], wear.badge, room - edges.x, draw::Cut::END);
+	std::int64_t written = state_.show_text(words, badge.text, wear.badge) ? 1 : 0;
 	const godot::Vector2 size = (godot::Vector2(state_.width(), wear.badge.line_height()) + edges).ceil();
 	const float detail_line = wear.caption.line_height();
 	const float below = BADGE_BELOW * wear.scale;
 	const bool told = !details_[state].is_empty() && draw::cut_to_width(details_[state], wear.caption, room, draw::Cut::END) == details_[state];
+	is_state_cut_ = words != states_[state] || (!told && !details_[state].is_empty());
 	const float block = size.y + (told ? below + detail_line : 0.0f);
 	const float top = lines.time + std::round(std::max(0.0f, wear.display.line_height() - block) * 0.5f);
 	const godot::Vector2 at = area_.position + godot::Vector2(snapped(area_.size.x - size.x), top);
@@ -328,6 +350,24 @@ std::int64_t FrameSummary::show_state(const Wear &wear) {
 	written += state_detail_.show_text(told ? details_[state] : godot::String(), wear.colours[ROLE_TEXT_MUTED], wear.caption) ? 1 : 0;
 	state_detail_.move_to(area_.position + godot::Vector2(snapped(area_.size.x - state_detail_.width()), top + size.y + below));
 	return written;
+}
+
+godot::String FrameSummary::state_text() const {
+	const auto state = static_cast<std::size_t>(state_shown_);
+	return details_[state].is_empty() ? states_[state] : states_[state] + godot::String(". ") + details_[state];
+}
+
+godot::String FrameSummary::cut_texts() const {
+	godot::PackedStringArray texts;
+	if (is_state_cut_) {
+		texts.push_back(state_text());
+	}
+	for (const Entry &entry : legend_) {
+		if (entry.shown_name != entry.name) {
+			texts.push_back(entry.name);
+		}
+	}
+	return godot::String("\n").join(texts);
 }
 
 std::int64_t FrameSummary::item_count() const {

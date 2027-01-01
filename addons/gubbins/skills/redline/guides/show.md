@@ -47,7 +47,7 @@ func _run() -> void:
 
 ```console
 $ godot --headless --path . --script res://check_layer.gd
-rows: 17, active: true
+rows: 12, active: true
 ```
 
 The panel has the figures and graphs in tabs. The findings view lists the problems, what to do about each, and has **Copy prompt for an agent**.

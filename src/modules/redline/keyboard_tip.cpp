@@ -44,8 +44,12 @@ void KeyboardTip::make_nodes() {
 }
 
 void KeyboardTip::show(const godot::Rect2 &target, const godot::String &text, const godot::Color &ring, float scale) {
-	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	server->canvas_item_clear(ring_.rid());
+	const Shown next{ target, text, ring, scale, owner_->get_global_transform(), owner_->get_viewport_rect().size };
+	if (shown_ == next) {
+		return;
+	}
+	shown_ = next;
+	godot::RenderingServer::get_singleton()->canvas_item_clear(ring_.rid());
 	const float width = std::max(1.0f, RING_WIDTH * scale);
 	if (ring_box_.is_null()) {
 		ring_box_.instantiate();
@@ -68,9 +72,9 @@ void KeyboardTip::show(const godot::Rect2 &target, const godot::String &text, co
 	label_->set_custom_minimum_size(godot::Vector2(TIP_WIDTH * scale, 0.0f));
 	panel_->show();
 	panel_->reset_size();
-	const godot::Transform2D place = owner_->get_global_transform();
+	const godot::Transform2D &place = next.place;
 	const godot::Vector2 size = panel_->get_size();
-	const godot::Vector2 screen = owner_->get_viewport_rect().size;
+	const godot::Vector2 &screen = next.screen;
 	const float gap = TIP_GAP * scale;
 	const godot::Vector2 under = place.xform(target.position + godot::Vector2(0.0f, target.size.y + gap));
 	const godot::Vector2 over = place.xform(target.position) - godot::Vector2(0.0f, size.y + gap);
@@ -80,6 +84,10 @@ void KeyboardTip::show(const godot::Rect2 &target, const godot::String &text, co
 }
 
 void KeyboardTip::hide() {
+	if (!shown_.has_value()) {
+		return;
+	}
+	shown_.reset();
 	godot::RenderingServer::get_singleton()->canvas_item_clear(ring_.rid());
 	if (panel_ != nullptr) {
 		panel_->hide();

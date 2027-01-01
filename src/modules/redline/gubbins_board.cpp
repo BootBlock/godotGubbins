@@ -952,7 +952,7 @@ bool GubbinsBoard::show_row_value(Row &row, double value, const godot::Color &sh
 		row.meter.show(places.meter, value, row.budget, band == logic::Band::BAD, { track, fill, colours_[ROLE_TEXT], ui_scale_ });
 		const bool unjudged = band == logic::Band::NONE && std::isfinite(value);
 		const LimitNote note = unjudged && figure.is_frame_time() ? LimitNote::AT_CAP :
-				unjudged && value > row.budget					  ? LimitNote::WITH_WAIT :
+				unjudged										  ? LimitNote::WITH_WAIT :
 																	LimitNote::BUDGET;
 		if (note != row.limit_note) {
 			row.limit_note = note;
@@ -1149,6 +1149,22 @@ void GubbinsBoard::show_marks_limit(Row &row) {
 	row.limit.move_to(places.label + godot::Vector2(from, 0.0f));
 	// A graph with a name too long to stand beside it keeps the line. The tooltip tells the limit too.
 	row.limit.set_visible(row.label.width() + dress_.part_gap <= from);
+}
+
+godot::String GubbinsBoard::told_value(const Row &row) const {
+	if (row.summary != nullptr) {
+		return row.summary->state_text();
+	}
+	switch (row.kind()) {
+		case FigureKind::VALUE: {
+			const double value = read_figure(*row.figure, hold_.context());
+			return std::isnan(value) ? host_->translate("not measured") : value_text(value, row.figure->unit, row.figure->precision);
+		}
+		case FigureKind::TEXT:
+			return row.feed != nullptr ? row.feed->text(*row.figure) : godot::String();
+		default:
+			return godot::String();
+	}
 }
 
 godot::String GubbinsBoard::marks_text() const {

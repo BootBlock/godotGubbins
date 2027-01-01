@@ -159,7 +159,7 @@ protected:
 	enum class LimitNote : std::uint8_t {
 		BUDGET, ///< The budget.
 		AT_CAP, ///< The frame waits for a cap, which is no cost of the game.
-		WITH_WAIT, ///< The time is over the budget, but nobody can tell how much of it is the wait for a cap.
+		WITH_WAIT, ///< Nobody can tell how much of the time is the wait for a cap.
 	};
 
 	/// One figure the board shows.
@@ -305,6 +305,8 @@ protected:
 	void show_marks_limit(Row &row);
 	/// From which frame time on a frame gets a mark on a graph now, as a tooltip tells it. Empty while none can.
 	godot::String marks_text() const;
+	/// What the row shows now, in words for a screen reader: its figure, its text, or the state of the frame.
+	godot::String told_value(const Row &row) const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
 	float space_above(const Row &row, bool first) const;
 	/// The height `row` takes: a row's pitch, and as many as a table has lines; a heading's line and the space under it;

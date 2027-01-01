@@ -62,6 +62,12 @@ public:
 	std::int64_t place(const godot::Rect2 &area, bool in_view, const Wear &wear);
 	/// Reads its figures and shows them. How many texts it wrote.
 	std::int64_t refresh(const FigureContext &reading, const Judge &judge, const Wear &wear);
+	/// The state that it shows, in words, with what it means.
+	godot::String state_text() const;
+	/// Each text that it cuts or leaves out at its width, whole, one on a line. Empty where it shows all.
+	godot::String cut_texts() const;
+	/// Whether the draw time that it shows can hold the wait for the screen.
+	bool has_wait() const { return has_wait_; }
 	/// The canvas items it draws with.
 	std::int64_t item_count() const;
 
@@ -75,6 +81,8 @@ private:
 	/// A name of the legend and the figure under it.
 	struct Entry {
 		godot::String name;
+		/// As much of the name as its column has room for.
+		godot::String shown_name;
 		draw::TextCell label;
 		draw::TextCell value;
 		std::size_t swatch = 0;
@@ -87,7 +95,8 @@ private:
 	/// Writes the names of the legend and finds their places. How many texts it wrote.
 	std::int64_t place_legend(const Wear &wear);
 	void place_time(const Wear &wear);
-	void place_bar(const Wear &wear);
+	void place_bar(const Wear &wear, const logic::Pace &pace);
+	void hide_bars();
 
 	Judged mean_;
 	Judged slowest_;
@@ -117,6 +126,8 @@ private:
 	logic::FrameState state_shown_ = logic::FrameState::MEASURING;
 	/// Whether the time shown has three digits before its point, which leave less room for the state.
 	bool is_time_wide_ = false;
+	bool is_state_cut_ = false;
+	bool has_wait_ = false;
 	godot::String caption_text_;
 	godot::Rect2 area_;
 	bool in_view_ = false;

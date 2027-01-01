@@ -2,7 +2,7 @@
 ## tab taller than the panel with nothing that says so, or a bar that no pointer can drag; a bar over a tab that fits; rows
 ## that the keyboard skips, does not scroll to or cannot pin; a tab that no key opens; a cut text whose full form only a
 ## pointer gets; a focus that the panel never lets go; and a panel that holds the focus and writes or draws while nothing
-## that it shows changes.
+## that it shows changes; a key after a click that moves a place nobody sees; and Enter on a row that is out of view.
 extends RefCounted
 
 const Checks := preload("res://tests/checks.gd")
@@ -42,7 +42,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		return
 	var source := LongRows.new()
 	GubbinsFigures.register_source(KEY, source)
-	for step: Callable in [_check_scroll_bar, _check_keyboard, _check_rest]:
+	for step: Callable in [_check_scroll_bar, _check_keyboard, _check_keyboard_after_click, _check_keyboard_out_of_view, _check_rest]:
 		if checks.is_mine():
 			await step.call(checks, tree)
 	GubbinsFigures.unregister_source(KEY)
@@ -143,6 +143,52 @@ func _check_keyboard(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(panel.current_tab, 0, "the left arrow opens the one before it")
 	_press(panel, &"ui_cancel")
 	checks.expect(not panel.has_focus(), "Escape lets the focus go")
+	panel.free()
+
+
+## A click gives a focus that the engine does not show. The first key must show it.
+func _check_keyboard_after_click(checks: Checks, tree: SceneTree) -> void:
+	var panel := _show_panel(tree)
+	await Checks.frames(tree, 2)
+	var middle := panel.size * 0.5
+	_mouse(panel, middle, true)
+	_mouse(panel, middle, false)
+	checks.expect(panel.has_focus() and not panel.has_focus(true), "a click gives the panel a focus that does not show")
+	_press(panel, &"ui_down")
+	checks.expect(panel.has_focus(true), "the first key after a click shows the focus")
+	checks.expect_eq(panel.accessibility_name, LONG_LABEL % 0, "and that key goes to the first row")
+	checks.expect(panel.accessibility_description.begins_with("0"), "a screen reader gets the value of the row first (%s)" %
+			panel.accessibility_description.get_slice("\n", 0))
+	panel.free()
+
+
+## Enter acts only on a row that shows, and a layout with fewer rows leaves the keyboard on no row that is gone.
+func _check_keyboard_out_of_view(checks: Checks, tree: SceneTree) -> void:
+	var panel := _show_panel(tree)
+	await Checks.frames(tree, 2)
+	panel.grab_focus()
+	_press(panel, &"ui_down")
+	_press(panel, &"ui_page_down")
+	checks.expect_eq(panel.accessibility_name, _first_shown(panel), "a page takes the keyboard to its first row")
+	for notch in TALL_ROWS:
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+		wheel.pressed = true
+		wheel.position = panel.size * 0.5
+		wheel.global_position = wheel.position
+		panel.get_viewport().push_input(wheel)
+	var away := panel.accessibility_name
+	_press(panel, &"ui_accept")
+	checks.expect(panel.pins.ids.is_empty(), "Enter pins no row that is out of view")
+	checks.expect(_shows(panel, away), "it shows that row first")
+	_press(panel, &"ui_accept")
+	checks.expect_eq(panel.pins.ids.size(), 1, "and pins it then")
+	var short := GubbinsLayout.new()
+	short.tabs = [panel.layout.tabs[1]]
+	panel.layout = short
+	await Checks.frames(tree, 2)
+	_press(panel, &"ui_down")
+	checks.expect_eq(panel.accessibility_name, LONG_LABEL % 0, "a new layout starts the keyboard at its first row")
 	panel.free()
 
 
