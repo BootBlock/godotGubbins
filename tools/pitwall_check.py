@@ -97,8 +97,10 @@ COLOUR_TICKS = 20
 VIEW = (1200, 800)
 # Rounding alone moves a value by one.
 MOST_COLOUR_FAULT = 1
-# The work of the shader with a known load. A fast graphics card needs some tenths of a millisecond for it.
+# The work of the shader with a known load. A fast graphics card needs some tenths of a millisecond for it. In the Compatibility
+# renderer the time of the card hides about half a millisecond, so there the work is many times that.
 LOAD_LOOPS = 400
+LOAD_LOOPS_COMPATIBILITY = 20000
 # In percent: above it, other programs make the times of a known load too uneven to judge.
 MOST_OTHER_LOAD = 10
 
@@ -984,7 +986,8 @@ def check_known_load(checks: Checks, client: Client, case: str) -> None:
     game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
     text = client.call("figures", action="figures", game=game, names=["gpu", "draw_calls"], last_s=1)[1]
     checks.expect("\nNot measured: `gpu`, because the window of the game is minimised." in text, f"{case}: a minimised game has no old time of the graphics card, and says why", text)
-    _texts, costs, others = zip(*(measure_loops(client, game, case, loops) for loops in (LOAD_LOOPS, 2 * LOAD_LOOPS)))
+    least = LOAD_LOOPS_COMPATIBILITY if "gl_compatibility" in case else LOAD_LOOPS
+    _texts, costs, others = zip(*(measure_loops(client, game, case, loops) for loops in (least, 2 * least)))
     check_others_known(checks, case, list(others))
     if None in others or max(others) > MOST_OTHER_LOAD:
         print(f"{case}: NOT JUDGED: whether twice the work costs twice the time. That needs a quiet graphics card, and other programs used: {others} %")
