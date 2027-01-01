@@ -42,13 +42,13 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | What happened just now? | `figures` | [moment](guides/moment.md) |
 | What does a value or an effect cost? | `experiment` | [experiment](guides/experiment.md) |
 | New code, no restart? | `experiment` | [reload](guides/reload.md) |
-| What happens after a key or a click? | `input` | [input](guides/input.md) |
+| What does a key or a click do? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the world? | `input` | [world](guides/world.md) |
 | Touch, or a gamepad? | `input` | [touch](guides/touch.md) |
 | What does it look like? | `inspect` | [picture](guides/picture.md) |
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
-| All parameters, states, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
+| All parameters, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
 
 If you cannot open these files, call `guide` with the name in the last column as its `topic`. Of the long reference, `topic`
 alone lists the sections, and `section` gives one.

@@ -239,10 +239,10 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `not_found` | No such node, property, scene or log, or no record |
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
 | `no_picture` | The game has no window, or no picture came |
-| `cursor_expired` | The page is older than 60 seconds |
+| `cursor_expired` | The page is over 60 seconds old |
 | `too_much_text` | The limit `chars_in_5_min` of the watches is reached |
-| `too_long` | The request or the answer is too large |
-| `version_differs` | The server and the addon need the same version |
+| `too_long` | Request or answer too large |
+| `version_differs` | Server and addon need the same version |
 
 ## Sizes
 
