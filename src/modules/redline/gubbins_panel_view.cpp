@@ -40,6 +40,8 @@ constexpr float BODY_GAP = 12.0f;
 constexpr float FOOTER_ABOVE = 8.0f;
 /// The space from the footer's separator to its line.
 constexpr float FOOTER_BELOW = 8.0f;
+/// How far the ring of the keyboard stays from the footer's text at each side.
+constexpr float FOOTER_RING_ROOM = 6.0f;
 /// How far the new tab's rows rise as they fade in.
 constexpr float CONTENT_RISE = 4.0f;
 constexpr float SCROLL_LINES = 3.0f;
@@ -901,7 +903,8 @@ void GubbinsPanelView::place_tip() {
 		return;
 	}
 	if (cursor_ == count) {
-		tip_.show(footer_rect(), footer_about(), ring, get_ui_scale());
+		const float room = scaled(FOOTER_RING_ROOM);
+		tip_.show(footer_rect().grow_individual(room, 0.0f, room, 0.0f), footer_about(), ring, get_ui_scale());
 		return;
 	}
 	const Row &row = rows()[static_cast<std::size_t>(cursor_)];
