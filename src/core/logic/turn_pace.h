@@ -1,8 +1,10 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace gubbins::logic {
 
@@ -24,9 +26,15 @@ public:
 		sum_usec_ += times_[(frames_ - 1) % times_.size()] - times_[frames_ % times_.size()];
 		++turns_;
 	}
-	/// The mean time of a frame in seconds, or 0 before the first turn is over.
-	double frame_s() const {
-		return turns_ == 0 ? 0.0 : static_cast<double>(sum_usec_) / 1'000'000.0 / static_cast<double>(turns_ * TAIL_FRAMES);
+	/// The mean time of a frame in seconds, or nothing before a turn with enough frames is over.
+	std::optional<double> frame_s() const {
+		return turns_ == 0 ? std::nullopt : std::optional(static_cast<double>(sum_usec_) / 1'000'000.0 / static_cast<double>(turns_ * TAIL_FRAMES));
+	}
+	/// How many seconds `frames` take at this pace, or nothing where the pace is not known. The engine's own count of frames is
+	/// no stand-in: in the first second of a game it is 1 or 0.
+	std::optional<std::int64_t> needed_s(std::size_t frames) const {
+		const std::optional<double> pace = frame_s();
+		return pace.has_value() ? std::optional(static_cast<std::int64_t>(std::ceil(static_cast<double>(frames) * *pace))) : std::nullopt;
 	}
 
 private:

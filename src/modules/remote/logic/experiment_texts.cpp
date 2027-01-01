@@ -25,9 +25,9 @@ std::string state_text(const ExperimentTold &told) {
 		case ExperimentState::NONE:
 			return "No experiment ran in this game.";
 		case ExperimentState::KEEPS:
-			return "The game has the changed values. It gets its own back in " + std::to_string(told.left_s) + " s.";
+			return "The game has the changed values. It gets its own back in " + left_text(told.left) + ".";
 		case ExperimentState::MEASURES:
-			return "The measurement runs, for about " + std::to_string(told.left_s) + " s more. The game has its own values and the changed ones in turns.";
+			return "The measurement runs, for " + about_left_text(told.left) + " more. The game has its own values and the changed ones in turns.";
 		case ExperimentState::ENDED:
 			break;
 	}
@@ -52,6 +52,13 @@ std::string others_text(const std::optional<CardLoad> &others) {
 	return others->mean <= BUSY_CARD ? told : told + " The card was busy, so its times here are less exact. Measure again when it is quiet.";
 }
 
+/// Seen with a heavy shader on an Intel UHD Graphics 770. The main thread only waited for the card there, so the two had to be equal.
+constexpr const char *INTEL_TEXT = "On an Intel graphics card, one of these two times can be false. The extra time of the main thread was twice that of the graphics card there, and the cause is not known. Take neither as sure.";
+
+bool has_card_time(const std::vector<ExperimentTold::Row> &rows) {
+	return std::ranges::any_of(rows, [](const ExperimentTold::Row &row) { return !row.costs.empty() && row.costs[static_cast<std::size_t>(TurnFigure::GRAPHICS_CARD)].cost.has_value(); });
+}
+
 /// How much more the card may have worked than the costs say, by the longest time without a change.
 std::string hidden_text(const std::vector<ExperimentTold::Row> &rows) {
 	double most_ms = 0.0;
@@ -66,9 +73,17 @@ std::string hidden_text(const std::vector<ExperimentTold::Row> &rows) {
 
 } // namespace
 
-std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures) {
+std::string left_text(TimeLeft left) {
+	return (left.is_most ? "at most " : "") + std::to_string(left.s) + " s";
+}
+
+std::string about_left_text(TimeLeft left) {
+	return (left.is_most ? "" : "about ") + left_text(left);
+}
+
+std::string experiment_line(std::size_t changes, TimeLeft left, bool measures) {
 	return std::to_string(changes) + (changes == 1 ? " value is" : " values are") + " changed by an experiment" + (measures ? ", in turns with the game's own" : "") + ", " +
-			std::to_string(left_s) + " s left.";
+			left_text(left) + " left.";
 }
 
 std::string count_line(const std::string &row, std::size_t values) {
@@ -197,6 +212,9 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 		text.add("\nMeasured in turns with the game's own values, without vertical sync and frame cap" + (told.card.empty() ? std::string(".") : ", on " + told.card + "."));
 		text.add(told.stood_still ? "\nThe game was paused, so the scene stood still." : "\nThe game was not paused, so the scene could move.");
 		if (!told.card.empty()) {
+			if (told.card.find("Intel") != std::string::npos && has_card_time(told.rows)) {
+				text.add(std::string("\n") + INTEL_TEXT);
+			}
 			if (told.waits_hide_work) {
 				text.add("\n" + hidden_text(told.rows));
 			}

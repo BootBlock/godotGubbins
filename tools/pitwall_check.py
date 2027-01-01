@@ -999,6 +999,7 @@ def check_cover(checks: Checks, client: Client, case: str, arguments: list[str],
     begun = client.call("experiment", action="try", game=game, wait_s=0, changes=[{"path": "/root/CoverGame", "property": "back", "value": "#ffe000"}])[1]
     if keep is not None:
         (keep / f"cover-{case.replace(' ', '_')}.png").write_bytes(client.picture(game=game)[2])
+    checks.expect("The measurement runs, for at most " in begun, f"{case}: before the pace of the frames is known, only the limit is told", begun)
     text = client.call("experiment", action="status", game=game, wait_s=50)[1]
     time.sleep(0.5)
     print(f"cover: {case}: {text}")

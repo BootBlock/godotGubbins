@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <godot_cpp/classes/font.hpp>
@@ -29,9 +30,9 @@ public:
 	StillCover &operator=(const StillCover &) = delete;
 
 	/// Takes the pictures, for which the graphics card stops the game once.
-	void show(std::int64_t left_s);
+	void show(std::optional<std::int64_t> left_s);
 	/// Writes the seconds that are left, where they are others.
-	void tell(std::int64_t left_s);
+	void tell(std::optional<std::int64_t> left_s);
 	void hide();
 
 private:
@@ -49,7 +50,7 @@ private:
 
 	std::vector<Sheet> sheets_;
 	godot::Ref<godot::Font> font_;
-	std::int64_t left_s_ = 0;
+	std::optional<std::int64_t> left_s_;
 };
 
 } // namespace gubbins::remote

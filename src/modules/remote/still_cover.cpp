@@ -26,7 +26,7 @@ const godot::Color TEXT(1.0F, 1.0F, 1.0F, 1.0F);
 
 } // namespace
 
-void StillCover::show(std::int64_t left_s) {
+void StillCover::show(std::optional<std::int64_t> left_s) {
 	hide();
 	left_s_ = left_s;
 	for (godot::Window *window : system_windows()) {
@@ -62,7 +62,8 @@ void StillCover::add(godot::Window &window) {
 }
 
 void StillCover::write(const Sheet &sheet) const {
-	const godot::String text = GubbinsHost::get_installed()->translate_filled("Pitwall measures this game. {seconds} s left.", { { "seconds", left_s_ } });
+	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+	const godot::String text = left_s_.has_value() ? host->translate_filled("Pitwall measures this game. {seconds} s left.", { { "seconds", *left_s_ } }) : host->translate("Pitwall measures this game.");
 	const godot::Vector2 size = font_->get_string_size(text, godot::HORIZONTAL_ALIGNMENT_LEFT, -1.0F, FONT_SIZE);
 	const godot::Vector2 corner((sheet.size.x - size.x) / 2.0F, MARGIN * 2.0F);
 	const godot::Vector2 margin(MARGIN, MARGIN);
@@ -72,7 +73,7 @@ void StillCover::write(const Sheet &sheet) const {
 	font_->draw_string(sheet.line.rid(), corner + godot::Vector2(0.0F, font_->get_ascent(FONT_SIZE)), text, godot::HORIZONTAL_ALIGNMENT_LEFT, -1.0F, FONT_SIZE, TEXT);
 }
 
-void StillCover::tell(std::int64_t left_s) {
+void StillCover::tell(std::optional<std::int64_t> left_s) {
 	if (left_s == left_s_) {
 		return;
 	}

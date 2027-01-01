@@ -91,8 +91,30 @@ TEST_CASE("a renderer whose time of the card holds waits says how much work they
 }
 
 TEST_CASE("the line for every answer counts the changes") {
-	CHECK(experiment_line(1, 12, false) == "1 value is changed by an experiment, 12 s left.");
-	CHECK(experiment_line(3, 7, true) == "3 values are changed by an experiment, in turns with the game's own, 7 s left.");
+	CHECK(experiment_line(1, { 12 }, false) == "1 value is changed by an experiment, 12 s left.");
+	CHECK(experiment_line(3, { 7 }, true) == "3 values are changed by an experiment, in turns with the game's own, 7 s left.");
+}
+
+TEST_CASE("a measurement whose pace is not known says only when it ends at the latest") {
+	CHECK(experiment_line(1, { 300, true }, true) == "1 value is changed by an experiment, in turns with the game's own, at most 300 s left.");
+	ExperimentTold told;
+	told.state = ExperimentState::MEASURES;
+	told.left = { 300, true };
+	CHECK(has(experiment_text(told).text, "The measurement runs, for at most 300 s more."));
+	told.left = { 7 };
+	CHECK(has(experiment_text(told).text, "The measurement runs, for about 7 s more."));
+}
+
+TEST_CASE("the times of an Intel card are not told as sure") {
+	ExperimentTold told;
+	told.state = ExperimentState::ENDED;
+	told.card = "Intel(R) UHD Graphics 770";
+	told.rows = { { "the change", { TurnCost{}, TurnCost{} } } };
+	CHECK_FALSE(has(experiment_text(told).text, "can be false")); // the card has no time
+	told.rows = { { "the change", { TurnCost{ Interval{ 8.6, 8.5, 8.7 }, true, 0.2 }, TurnCost{} } } };
+	CHECK(has(experiment_text(told).text, "one of these two times can be false."));
+	told.card = "NVIDIA GeForce RTX 4090";
+	CHECK_FALSE(has(experiment_text(told).text, "can be false"));
 }
 
 TEST_CASE("an effect costs what turning it off saves") {
