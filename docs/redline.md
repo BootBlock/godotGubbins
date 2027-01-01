@@ -49,7 +49,8 @@ wheel scrolls a tab that is taller than the panel. Hover a row for what it measu
 row to pin it to the overlay, or to unpin it.
 
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. While a
-coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so.
+coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
+keeps [watches](pitwall.md#figures) in the game, that line says how many, its tooltip says which, and a click on it ends them.
 
 The tabs come from a `GubbinsLayout` resource (`layout`). The library ships two:
 
@@ -144,6 +145,20 @@ the last 1,200 frames. A `GubbinsRunStats` keeps every frame of a run that you c
 `PART_FRAME`, `PART_PHYSICS`, `PART_PROCESS`, `PART_DRAW` and `PART_WORK`, which is physics, process and draw
 together, without the wait. A headless game draws nothing, so its `PART_DRAW` is 0, and its process part ends as
 the engine's turn ends.
+
+A `GubbinsFigureReader` reads any figure that the panel can show, such as a count, the GPU's time or a cost scope:
+
+```gdscript
+var reader := GubbinsFigureReader.new()
+var unknown := reader.set_ids(["frame.mean", "gpu", "scope.ai_update"])
+reader.acquire()
+await get_tree().create_timer(2.0).timeout
+print(reader.get_value("scope.ai_update"), " ms, ", reader.get_summary("frame.mean", 2.0))
+reader.release()
+```
+
+`set_ids` gives back the ids that name no figure. A value is that of the last quarter of a second, and `NAN` where it is
+not measured: compare it with `is_nan`. The reader measures only between `acquire` and `release`.
 
 ## Switching it off
 

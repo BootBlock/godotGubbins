@@ -547,6 +547,8 @@ gubbins_module(
         src/core/figures/figure_text.cpp
         src/core/figures/figure_text.h
         src/core/figures/figure_table.h
+        src/core/figures/gubbins_figure_reader.cpp
+        src/core/figures/gubbins_figure_reader.h
         src/core/figures/live_figures.cpp
         src/core/figures/live_figures.h
         src/core/figures/windowed_figures.cpp

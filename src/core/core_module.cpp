@@ -5,6 +5,7 @@
 #include "core/gubbins_census.h"
 #include "core/gubbins_child_engine.h"
 #include "core/gubbins_figures.h"
+#include "core/figures/gubbins_figure_reader.h"
 #include "core/gubbins_host.h"
 #include "core/gubbins_info.h"
 #include "core/gubbins_machine_memory.h"
@@ -31,6 +32,7 @@ void register_core_classes() {
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsSampler);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsCensus);
 	GDREGISTER_CLASS(gubbins::GubbinsProbes);
+	GDREGISTER_CLASS(gubbins::GubbinsFigureReader);
 	GDREGISTER_CLASS(gubbins::GubbinsBudget);
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsUiTheme);
 	GDREGISTER_CLASS(gubbins::GubbinsHost);
