@@ -12,7 +12,9 @@
 #include "core/figures/live_figures.h"
 #include "core/logic/sustain.h"
 #include "core/logic/trigger_evaluator.h"
+#include "modules/remote/budget_watch.h"
 #include "modules/remote/logic/mark_run.h"
+#include "modules/remote/logic/watch_episode.h"
 #include "modules/remote/logic/watch_events.h"
 #include "modules/remote/long_frame_reader.h"
 #include "modules/remote/logic/watch_plan.h"
@@ -93,6 +95,8 @@ public:
 	bool has_end_news() const { return is_end_new_; }
 	/// Whether its time was over and no answer told it yet. Once true.
 	bool take_end_news() { return std::exchange(is_end_new_, false); }
+	/// What the run says of the budgets, for a watch on them.
+	std::optional<BudgetsTold> budgets() const { return budgets_ != nullptr ? budgets_->told() : last_budgets_; }
 	std::vector<WatchTold::Gone> gone(std::int64_t now_usec) const;
 	/// The last `WatchEvent::change` that an answer told.
 	std::int64_t told() const { return told_; }
@@ -137,10 +141,10 @@ private:
 	std::int64_t starts_usec_ = 0;
 	std::int64_t until_usec_ = 0;
 	std::int64_t judged_usec_ = 0;
-	/// The event that is open, or 0.
-	std::int64_t open_ = 0;
-	/// When the condition became true while the watch was on hold, or 0.
-	std::int64_t held_since_usec_ = 0;
+	WatchEpisode episode_;
+	/// For a watch on the budgets, and what it said as it ended.
+	std::unique_ptr<BudgetWatch> budgets_;
+	std::optional<BudgetsTold> last_budgets_;
 	/// The events without their record, the oldest first, and when each gets it.
 	struct Expected {
 		std::int64_t number = 0;

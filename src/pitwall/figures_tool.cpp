@@ -59,7 +59,7 @@ std::string note_of(std::string_view action, const JsonObject &arguments, const 
 					" when something feels wrong. Tell the user so, and that their game gets the key too. Then use the action `events` with `wait_s`, and `number` for what came before the press.";
 		}
 		return " The watch " + name + " runs for " + std::to_string(number("run_s")) + " s" +
-				(on != "figure" ? "." : fields.flag("reads_each_frame").value_or(false) ? ". It judges each frame." : ". It judges 4 times a second, over the mean of that time.") +
+				(on == "budget" ? ". It tells what is over its budget for 2 s." : on != "figure" ? "." : fields.flag("reads_each_frame").value_or(false) ? ". It judges each frame." : ". It judges 4 times a second, over the mean of that time.") +
 				" Use the action `events` with `wait_s` for what it sees.";
 	}
 	if (action == "unwatch") {

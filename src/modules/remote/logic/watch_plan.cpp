@@ -10,7 +10,7 @@ namespace gubbins::remote {
 
 namespace {
 
-constexpr std::array<std::string_view, static_cast<std::size_t>(WatchOn::COUNT)> ON_NAMES{ "figure", "log", "finding", "long_frame", "person" };
+constexpr std::array<std::string_view, static_cast<std::size_t>(WatchOn::COUNT)> ON_NAMES{ "figure", "log", "finding", "long_frame", "person", "budget" };
 constexpr std::string_view VALUE_PREFIX = "value.";
 constexpr std::size_t MOST_NAME = 40;
 constexpr std::size_t MOST_WHEN = 500;
@@ -165,8 +165,8 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 		problem = "`match` has at most " + std::to_string(MOST_MATCH) + " characters.";
 		return false;
 	}
-	if (!plan.match.empty() && (plan.on == WatchOn::FIGURE || plan.on == WatchOn::PERSON)) {
-		problem = plan.on == WatchOn::FIGURE ? "A watch on figures takes `when`, and no `match`." : "A watch on the person takes `key`, and no `match`.";
+	if (!plan.match.empty() && (plan.on == WatchOn::FIGURE || plan.on == WatchOn::PERSON || plan.on == WatchOn::BUDGET)) {
+		problem = plan.on == WatchOn::FIGURE ? "A watch on figures takes `when`, and no `match`." : plan.on == WatchOn::PERSON ? "A watch on the person takes `key`, and no `match`." : "A watch on the budgets takes `names`, and no `match`.";
 		return false;
 	}
 	plan.key = arguments.text("key").value_or("");
@@ -198,7 +198,7 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 		problem = number_problem("run_s", 1, WatchPlan::MOST_RUN_S);
 		return false;
 	}
-	plan.after_s = arguments.number("after_s").value_or(0);
+	plan.after_s = arguments.number("after_s").value_or(plan.on == WatchOn::BUDGET ? std::min(WatchPlan::BUDGET_AFTER_S, plan.run_s - 1) : 0);
 	if (plan.after_s < 0 || plan.after_s >= plan.run_s) {
 		problem = "`after_s` is at least 0, and less than `run_s`.";
 		return false;
@@ -225,10 +225,14 @@ std::optional<WatchPlan> watch_plan(const JsonObject &arguments, std::string &pr
 	}
 	const auto on = std::find(ON_NAMES.begin(), ON_NAMES.end(), arguments.text("on").value_or(ON_NAMES.front()));
 	if (on == ON_NAMES.end()) {
-		problem = "`on` is figure, log, finding, long_frame or person.";
+		problem = "`on` is figure, log, finding, long_frame, person or budget.";
 		return std::nullopt;
 	}
 	plan.on = static_cast<WatchOn>(on - ON_NAMES.begin());
+	if (plan.on == WatchOn::BUDGET && !arguments.objects("values").empty()) {
+		problem = "A watch on the budgets takes no `values`, because only figures have a budget.";
+		return std::nullopt;
+	}
 	if (!read_values(arguments, plan, problem) || !read_condition(arguments, plan, problem) || !read_filters(arguments, plan, problem)) {
 		return std::nullopt;
 	}

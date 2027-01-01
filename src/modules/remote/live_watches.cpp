@@ -111,6 +111,11 @@ void LiveWatches::share_memory(Board &board) {
 }
 
 std::string LiveWatches::begin(const std::string &client, WatchPlan plan) {
+	if (plan.on == WatchOn::BUDGET) {
+		if (std::string problem = BudgetWatch::choose(plan); !problem.empty()) {
+			return problem;
+		}
+	}
 	Board &board = board_of(client);
 	const auto old = std::find_if(board.watches.begin(), board.watches.end(), [&](const auto &watch) { return watch->runs() && watch->plan().name == plan.name; });
 	const std::size_t replaced = old == board.watches.end() ? 0 : 1;
@@ -255,6 +260,7 @@ WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std
 	told.cost_us = watch.cost_us();
 	told.tally = board.events.tally(watch.id());
 	told.gone = watch.gone(now);
+	told.budgets = watch.budgets();
 	return told;
 }
 

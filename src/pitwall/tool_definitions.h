@@ -116,7 +116,7 @@ inline constexpr const char *FIGURES_TOOL =
 		R"("names":{"type":"array","items":{"type":"string"},"description":"To read or record. None: the groups. gpu*: find names."},)"
 		R"("last_s":{"type":"integer","minimum":1,"maximum":10,"default":2},)"
 		R"("name":{"type":"string"},)"
-		R"("on":{"enum":["figure","log","finding","long_frame","person"],"default":"figure"},)"
+		R"("on":{"enum":["figure","log","finding","long_frame","person","budget"],"default":"figure"},)"
 		R"("when":{"type":"string","description":"frame.mean > 20 and value.hp < 9 for 2s"},)"
 		R"("values":{"type":"array","items":{"type":"object","required":["name","path","property"],"properties":{"name":{"type":"string"},"path":{"type":"string"},"property":{"type":"string"}}}},)"
 		R"("match":{"type":"string"},)"

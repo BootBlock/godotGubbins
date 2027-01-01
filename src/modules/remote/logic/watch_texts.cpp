@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "modules/remote/logic/budget_texts.h"
 #include "modules/remote/logic/node_text.h"
 
 namespace gubbins::remote {
@@ -44,15 +45,15 @@ std::string told_event(const WatchEvent &event, const WatchTold &watch, std::int
 	std::string text = seconds_text(now_usec - event.began_usec) + " ago";
 	if (event.text.empty()) {
 		if (event.ended_usec != WatchEvent::STILL_OPEN) {
-			text += ", true for " + seconds_text(event.ended_usec - event.began_usec);
+			text += (event.broken.has_value() ? ", over its budget for " : ", true for ") + seconds_text(event.ended_usec - event.began_usec) + (event.is_lost ? ", then no longer measured" : "");
 		} else {
-			text += watch.end == WatchEnd::RUNS ? ", still true" : ", still true at the end of the watch";
+			text += std::string(", still ") + (event.broken.has_value() ? "over its budget" : "true") + (watch.end == WatchEnd::RUNS ? "" : " at the end of the watch");
 		}
 	} else if (event.count > 1) {
 		text += ", " + std::to_string(event.count) + " times, the last " + seconds_text(now_usec - event.ended_usec) + " ago";
 	}
 	if (watch.on == WatchOn::FIGURE || !std::isnan(event.worst)) {
-		text += ", worst " + worst_text(watch, event.worst);
+		text += ", worst " + worst_text(watch, event);
 	}
 	if (!event.text.empty()) {
 		text += ": " + marked_string(event.text, event.is_cut);
@@ -115,6 +116,14 @@ std::string worst_text(const WatchTold &watch, double value) {
 	return column.name + " " + number_text(value, column.unit, column.precision);
 }
 
+std::string worst_text(const WatchTold &watch, const WatchEvent &event) {
+	if (!event.broken.has_value()) {
+		return worst_text(watch, event.worst);
+	}
+	const WatchColumn &column = watch.columns[event.broken->column];
+	return column.name + " " + number_text(event.worst, column.unit, column.precision) + " (budget " + number_text(event.broken->budget, column.unit, column.precision) + ")";
+}
+
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec) {
 	return watch.name + " (" + (watch.on == WatchOn::FIGURE ? watch.when : std::string(watch_on_name(watch.on)) + (watch.key.empty() ? "" : ", " + watch.key)) + "): " +
 			count_of(watch.tally.events, "event", "events") + ", " + end_text(watch) +
@@ -129,6 +138,9 @@ logic::TextEntries board_text(const BoardTold &board) {
 	logic::TextEntries text;
 	for (const WatchTold &watch : board.watches) {
 		text.add("\n" + watch_line(watch, board.now_usec) + losses(watch, board.now_usec));
+		if (watch.budgets.has_value()) {
+			text.add("\n  " + budgets_text(*watch.budgets, watch.columns));
+		}
 		struct Named {
 			const char *name;
 			std::int64_t number;

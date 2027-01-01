@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "modules/remote/logic/watch_plan.h"
 
@@ -100,4 +101,16 @@ TEST_CASE("a watch on the person records long frames unless the agent wants none
 	CHECK_FALSE(plan_of(R"({"name":"odd","on":"person","match":"x"})", problem).has_value());
 	CHECK_FALSE(plan_of(R"({"name":"odd","on":"person","after_s":5})", problem).has_value());
 	CHECK_FALSE(plan_of(R"({"name":"odd","on":"log","key":"F9"})", problem).has_value());
+}
+
+TEST_CASE("a watch on the budgets takes only names, and lets a game start first") {
+	std::string problem;
+	const std::optional<WatchPlan> plan = plan_of(R"({"name":"b","on":"budget","names":["gpu"]})", problem);
+	REQUIRE_MESSAGE(plan.has_value(), problem);
+	CHECK(plan->after_s == WatchPlan::BUDGET_AFTER_S);
+	CHECK(plan->columns == std::vector<std::string>{ "gpu" });
+	CHECK(plan_of(R"({"name":"b","on":"budget","run_s":3})", problem)->after_s == 2);
+	CHECK_FALSE(plan_of(R"({"name":"b","on":"budget","when":"fps < 30"})", problem).has_value());
+	CHECK_FALSE(plan_of(R"({"name":"b","on":"budget","match":"x"})", problem).has_value());
+	CHECK_FALSE(plan_of(R"({"name":"b","on":"budget","values":[{"name":"a","path":"/root","property":"x"}]})", problem).has_value());
 }

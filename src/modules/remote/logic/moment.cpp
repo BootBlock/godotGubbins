@@ -78,7 +78,7 @@ void Moment::add_unsure(std::string what, std::int64_t count, std::int64_t first
 }
 
 void Moment::add_event(const WatchEvent &event, const WatchTold &watch, const MomentTold &told) {
-	const bool is_condition = watch.on == WatchOn::FIGURE;
+	const bool is_condition = watch.on == WatchOn::FIGURE || event.broken.has_value();
 	const bool is_open = event.ended_usec == WatchEvent::STILL_OPEN;
 	// A condition that is still true ends with its watch.
 	const bool goes_on = is_open && watch.ended_usec == 0;
@@ -87,7 +87,7 @@ void Moment::add_event(const WatchEvent &event, const WatchTold &watch, const Mo
 		return;
 	}
 	const std::string name = "event #" + std::to_string(event.number) + " of " + watch.name;
-	const std::string worst = is_condition || !std::isnan(event.worst) ? ", worst " + worst_text(watch, event.worst) : std::string();
+	const std::string worst = is_condition || !std::isnan(event.worst) ? ", worst " + worst_text(watch, event) : std::string();
 	const std::string text = watch.on == WatchOn::LOG && has_message(event) ? std::string() : event.text;
 	const bool has_begin = event.began_usec >= told.from_usec;
 	const bool has_end = !goes_on && ended <= told.to_usec;
@@ -102,7 +102,7 @@ void Moment::add_event(const WatchEvent &event, const WatchTold &watch, const Mo
 		return;
 	}
 	if (is_condition) {
-		add(ended, name + (is_open ? " was still true as the watch ended" : " ended"));
+		add(ended, name + (is_open ? " was still true as the watch ended" : event.is_lost ? " ended, because its figure was no longer measured" : " ended"));
 	} else {
 		add(ended, name + " came again, " + std::to_string(event.count) + " times in all", has_begin ? std::string() : text, event.is_cut);
 	}

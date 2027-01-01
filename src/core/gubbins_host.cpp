@@ -32,6 +32,7 @@ void GubbinsHost::_bind_methods() {
 	GDVIRTUAL_BIND(_memory_pressure);
 	GDVIRTUAL_BIND(_frame_cap_ms);
 	GDVIRTUAL_BIND(_frame_cap_name);
+	GDVIRTUAL_BIND(_measures_play);
 
 	ClassDB::bind_method(D_METHOD("colour", "role"), &GubbinsHost::colour);
 	ClassDB::bind_method(D_METHOD("show_tooltip", "text", "rect"), &GubbinsHost::show_tooltip);
@@ -41,6 +42,7 @@ void GubbinsHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("tier_name"), &GubbinsHost::tier_name);
 	ClassDB::bind_method(D_METHOD("memory_pressure"), &GubbinsHost::memory_pressure);
 	ClassDB::bind_method(D_METHOD("frame_cap_ms"), &GubbinsHost::frame_cap_ms);
+	ClassDB::bind_method(D_METHOD("measures_play"), &GubbinsHost::measures_play);
 	ClassDB::bind_method(D_METHOD("frame_cap_name"), &GubbinsHost::frame_cap_name);
 	ClassDB::bind_method(D_METHOD("suite_theme"), &GubbinsHost::suite_theme);
 	ClassDB::bind_method(D_METHOD("get_default_ui_theme"), &GubbinsHost::get_default_ui_theme);
@@ -322,6 +324,12 @@ logic::FrameCaps engine_caps() {
 }
 
 } // namespace
+
+bool GubbinsHost::measures_play() const {
+	bool result = true;
+	GDVIRTUAL_CALL(_measures_play, result);
+	return result;
+}
 
 double GubbinsHost::frame_cap_ms() const {
 	double result = 0.0;

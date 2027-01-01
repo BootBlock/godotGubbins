@@ -19,6 +19,7 @@ enum class WatchOn : std::uint8_t {
 	FINDING,
 	LONG_FRAME,
 	PERSON, ///< The person at the game presses a key.
+	BUDGET, ///< A figure is over the budget that the project has for it.
 	COUNT,
 };
 /// The word that an agent gives for it.
@@ -35,6 +36,8 @@ enum class WatchSeverity : std::uint8_t {
 struct WatchPlan {
 	static constexpr std::size_t MOST_COLUMNS = 16;
 	static constexpr std::size_t MOST_NODE_VALUES = 4;
+	/// A game that starts is slow, and that is no broken budget.
+	static constexpr std::int64_t BUDGET_AFTER_S = 5;
 	static constexpr std::int64_t DEFAULT_RUN_S = 120;
 	static constexpr std::int64_t MOST_RUN_S = 3'600;
 
@@ -53,6 +56,8 @@ struct WatchPlan {
 	trigger::Program program;
 	/// The ids of the figures and the names of the node values that it reads and records.
 	std::vector<std::string> columns;
+	/// The last columns that a watch on the budgets reads and does not judge.
+	std::size_t helpers = 0;
 	std::vector<NodeNumber> values;
 	/// The column whose worst value an event tells, and whether the condition is true for low values. Nothing where the
 	/// condition does not say that.

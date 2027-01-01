@@ -106,6 +106,9 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		watch->slots_.push_back(slot);
 		watch->columns_.push_back({ name, figure.unit, figure.precision });
 	}
+	if (asked.on == WatchOn::BUDGET) {
+		watch->budgets_ = std::make_unique<BudgetWatch>(asked);
+	}
 	if (!asked.columns.empty()) {
 		watch->row_.assign(asked.columns.size(), NO_VALUE);
 		watch->ring_.emplace(asked.columns.size());
@@ -202,6 +205,10 @@ void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 	if (frame.now_usec >= starts_usec_) {
 		if (reads && plan_.on == WatchOn::FIGURE) {
 			judge(frame, events);
+		} else if (frame.is_row && budgets_ != nullptr) {
+			for (const std::int64_t number : budgets_->judge(row_, frame.now_usec, id_, events)) {
+				expect_record(number, frame.now_usec);
+			}
 		} else if (frame.is_row && plan_.on == WatchOn::FINDING) {
 			look_at_findings(frame.now_usec, events);
 		} else if (frame.is_row && plan_.on == WatchOn::LONG_FRAME) {
@@ -218,21 +225,11 @@ void LiveWatch::judge(const Frame &frame, WatchEvents &events) {
 	const trigger::FindingChange change = sustain_.update(holds, std::exchange(judged_usec_, frame.now_usec), frame.now_usec, plan_.program.sustain_usec);
 	const double worst = row_[plan_.worst_column];
 	if (change == trigger::FindingChange::RAISED) {
-		open_ = events.begin(id_, frame.now_usec, worst);
-		held_since_usec_ = open_ == 0 ? frame.now_usec : 0;
-		expect_record(open_, frame.now_usec);
+		expect_record(episode_.begin(events, id_, frame.now_usec, worst), frame.now_usec);
 	} else if (change == trigger::FindingChange::RESOLVED) {
-		events.end(open_, frame.now_usec);
-		open_ = 0;
-		held_since_usec_ = 0;
-	} else if (held_since_usec_ != 0) {
-		open_ = events.begin_held(id_, frame.now_usec, held_since_usec_, worst);
-		if (open_ != 0) {
-			held_since_usec_ = 0;
-			expect_record(open_, frame.now_usec);
-		}
-	} else if (open_ != 0) {
-		events.go_on(open_, worst);
+		episode_.end(events, frame.now_usec);
+	} else {
+		expect_record(episode_.go_on(events, id_, frame.now_usec, worst), frame.now_usec);
 	}
 }
 
@@ -300,6 +297,10 @@ void LiveWatch::finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events)
 		keep_records(expects_.back().usec, events);
 	}
 	ring_.reset();
+	if (budgets_ != nullptr) {
+		last_budgets_ = budgets_->told();
+		budgets_.reset();
+	}
 	slots_.assign(slots_.size(), std::nullopt);
 	end_ = end;
 	is_end_new_ = end == WatchEnd::TIME_OVER || end == WatchEnd::HEADSET;

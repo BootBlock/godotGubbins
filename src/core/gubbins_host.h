@@ -42,6 +42,7 @@ protected:
 	GDVIRTUAL0RC(godot::Dictionary, _memory_pressure)
 	GDVIRTUAL0RC(double, _frame_cap_ms)
 	GDVIRTUAL0RC(godot::String, _frame_cap_name)
+	GDVIRTUAL0RC(bool, _measures_play)
 
 public:
 	/// The path of the shipped budgets the default host reads.
@@ -109,6 +110,10 @@ public:
 	/// FPS"). Default: "VSync" where the vertical sync's interval is the longer, else "the frame cap", each through
 	/// `translate`.
 	godot::String frame_cap_name() const;
+
+	/// Whether the budgets count now. Default: true. A game says no while what it shows is no play: a loading screen, a film of
+	/// fixed steps or a benchmark of its own.
+	bool measures_play() const;
 
 	/// The band of `value` for `figure` at the tier in force (`tier_name`), against `budget`, with the warning share of
 	/// the host's `budgets`; BAND_NONE when the figure has no budget.

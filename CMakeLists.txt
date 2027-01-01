@@ -297,6 +297,7 @@ add_library(
     src/modules/remote/logic/budget_run.h
     src/modules/remote/logic/budget_texts.cpp
     src/modules/remote/logic/budget_texts.h
+    src/modules/remote/logic/watch_episode.h
     src/modules/remote/logic/mark_key.cpp
     src/modules/remote/logic/mark_key.h
     src/modules/remote/logic/mark_run.h
@@ -980,6 +981,8 @@ gubbins_module(
         src/modules/remote/node_value.h
         src/modules/remote/node_access.cpp
         src/modules/remote/node_access.h
+        src/modules/remote/budget_watch.cpp
+        src/modules/remote/budget_watch.h
         src/modules/remote/live_watch.cpp
         src/modules/remote/live_watch.h
         src/modules/remote/live_watches.cpp

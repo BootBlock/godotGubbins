@@ -10,6 +10,7 @@
 #include "core/logic/redactor.h"
 #include "core/logic/value_format.h"
 #include "core/logic/value_summary.h"
+#include "modules/remote/logic/budget_run.h"
 #include "modules/remote/logic/watch_events.h"
 #include "modules/remote/logic/watch_limits.h"
 #include "modules/remote/logic/watch_plan.h"
@@ -62,6 +63,8 @@ struct WatchTold {
 		double seconds = 0.0;
 	};
 	std::vector<Gone> gone;
+	/// For a watch on the budgets.
+	std::optional<BudgetsTold> budgets;
 };
 
 /// What the main thread tells of the watches of an agent.
@@ -84,6 +87,8 @@ std::string watch_line(const WatchTold &watch, std::int64_t now_usec);
 std::string line_for_person(const WatchTold &watch, std::int64_t now_usec);
 /// `value` as the worst one of an event of `watch`: "fps 12 fps", "48.0 ms".
 std::string worst_text(const WatchTold &watch, double value);
+/// The worst value of `event`, with the budget that it broke.
+std::string worst_text(const WatchTold &watch, const WatchEvent &event);
 /// The summary of each watch, then the new events.
 logic::TextEntries board_text(const BoardTold &board);
 /// The rows of `record`, each with its time from `zero_usec`. `zero` names that time: "its begin".
