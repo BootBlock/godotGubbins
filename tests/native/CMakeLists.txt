@@ -24,6 +24,7 @@ add_executable(
     test_capture_export.cpp
     test_capture_record.cpp
     test_change_journal.cpp
+    test_experiment_texts.cpp
     test_child_engine.cpp
     test_clock_format.cpp
     test_counter_reading.cpp

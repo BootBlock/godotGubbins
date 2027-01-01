@@ -96,7 +96,8 @@ game. Such a frame stays in a capture and on a graph. It is left out of the samp
 "Bound by" and of a benchmark's run. The live figures and the table of the GPU passes leave it out. A
 GPU pass run leaves it out too, warm-up included. Such a run, and a benchmark's, waits until the
 headset is in use again, and ends with what it has after a minute without a break.
-The hitch recorder judges no hitch by it, and no headset figure counts it. Diagnose neither raises nor resolves a finding.
+The hitch recorder judges no hitch by it, and no headset figure counts it. Diagnose neither raises nor resolves a finding,
+and a rule whose trigger must hold for some seconds counts them afresh when the headset is in use again.
 
 ## The session and the foveation
 

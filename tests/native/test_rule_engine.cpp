@@ -457,6 +457,23 @@ TEST_CASE("a rule says how long it must watch and which figures of its trigger h
 	CHECK(at_once.unmeasured.empty());
 }
 
+TEST_CASE("time that is no measure of the game counts for no sustain window, and ends no finding") {
+	ScriptedMetrics scripted = metrics();
+	const RuleSpec slow = spec("SLOW-001", "gpu > 10 for 3s");
+	RuleEngine engine;
+	engine.load(std::span(&slow, 1), {}, desktop(), scripted, SECOND);
+	scripted.set("gpu", 20.0);
+	CHECK(at_second(engine, scripted, 1).empty());
+	CHECK(at_second(engine, scripted, 2).empty());
+	// Ten seconds of something else. With the run of before, the next window would raise it.
+	engine.restart_sustains();
+	CHECK(at_second(engine, scripted, 13).empty());
+	CHECK(at_second(engine, scripted, 14).empty());
+	CHECK(at_second(engine, scripted, 15).size() == 1);
+	engine.restart_sustains();
+	CHECK(engine.ranked().size() == 1);
+}
+
 TEST_CASE("only the time in which the rules judged counts, and a load of the rules empties the slopes") {
 	const RuleNeeds held{ .slope_usec = 0, .sustain_usec = 3 * SECOND, .unmeasured = {} };
 	const RuleNeeds slope{ .slope_usec = 30 * SECOND, .sustain_usec = 10 * SECOND, .unmeasured = {} };
@@ -474,6 +491,13 @@ TEST_CASE("only the time in which the rules judged counts, and a load of the rul
 	CHECK(judged.left_usec(at_once, SECOND) == 0);
 	CHECK(judged.left_usec(held, SECOND) == 0);
 	CHECK(judged.left_usec(slope, SECOND) == SECOND);
+	judged.add(SECOND);
+	judged.restart_sustains();
+	CHECK(judged.left_usec(held, SECOND) == 3 * SECOND);
+	CHECK(judged.left_usec(slope, SECOND) == 10 * SECOND);
+	for (int second = 0; second < 3; ++second) {
+		judged.add(SECOND);
+	}
 	judged.load();
 	CHECK_FALSE(judged.has_figures());
 	CHECK(judged.left_usec(held, SECOND) == 0);

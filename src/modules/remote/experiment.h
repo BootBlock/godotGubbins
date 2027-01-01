@@ -12,10 +12,19 @@
 #include <godot_cpp/core/object_id.hpp>
 #include <godot_cpp/variant/rid.hpp>
 
+#include "core/agent_link.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/change_journal.h"
 #include "core/logic/turn_meter.h"
 #include "modules/remote/change_places.h"
+#include "modules/remote/experiment_guard.h"
+#include "modules/remote/frame_drawer.h"
+#include "modules/remote/logic/experiment_texts.h"
+#include "modules/remote/still_cover.h"
+
+namespace godot {
+class SceneTree;
+} // namespace godot
 
 namespace gubbins::remote {
 
@@ -23,13 +32,9 @@ namespace gubbins::remote {
 /// the game's own where it is asked to, and puts all back. It ends by its time, by the agent, by the person, and with
 /// the agent's last connection. While there is none it holds nothing and no frame calls it. All of it is the main
 /// thread's, and its time is the real clock's.
-class Experiment {
+class Experiment : public AgentLink::Holder {
 public:
 	static constexpr std::int64_t MOST_KEPT_S = 300;
-
-	/// The figures of a measurement, in the order of `Result::costs`.
-	enum class Figure : std::uint8_t { GRAPHICS_CARD, MAIN_THREAD, COUNT };
-	static constexpr auto FIGURES = static_cast<std::size_t>(Figure::COUNT);
 
 	/// Changes that the game gets together, as one state of the measurement.
 	struct Candidate {
@@ -48,16 +53,6 @@ public:
 		bool renews = false;
 		std::int64_t keep_s = 30;
 	};
-	enum class State : std::uint8_t { NONE, KEEPS, MEASURES, ENDED };
-	struct Result {
-		std::vector<std::string> names;
-		/// By candidate, by figure. Empty without a measurement that came to its end.
-		std::vector<std::vector<logic::TurnCost>> costs;
-		/// Why it ended early, or empty.
-		std::string problem;
-		/// What did not go back to the value that the game had, a line each.
-		std::vector<std::string> not_back;
-	};
 
 	static Experiment &shared();
 
@@ -68,33 +63,44 @@ public:
 	/// Ends it where `client` began it, whose last connection closed.
 	void forget(const std::string &client);
 
-	State state() const { return state_; }
 	/// Whether the game has values that are not its own, or gets them in turns.
-	bool is_running() const { return state_ == State::KEEPS || state_ == State::MEASURES; }
-	const std::string &client() const { return plan_.client; }
-	/// How many seconds are left: of its time, or as many as the measurement is expected to need at the pace of now.
-	std::int64_t left_s() const;
-	/// Of the last one that ended.
-	const Result &result() const { return result_; }
+	bool is_running() const { return told_.state == ExperimentState::KEEPS || told_.state == ExperimentState::MEASURES; }
+	/// The one that runs, or else the last one, as `client` reads it.
+	ExperimentTold told(const std::string &client) const;
+	/// A line of the one that runs, or empty.
+	std::string line() const;
+
+	// What the panel shows.
+	std::vector<std::string> held_lines() override;
+	std::size_t held_count() const override { return is_running() ? 1 : 0; }
+	void end_all() override { end("The person at the game ended it."); }
 
 private:
 	using Journal = logic::ChangeJournal<godot::Variant>;
 
+	/// How many seconds are left: of its time, or as many as the measurement is expected to need at the pace of now.
+	std::int64_t left_s() const;
 	static void on_shared_frame();
 	static void on_shared_draw();
 	void on_frame();
 	void measure();
 	/// Gives the state `state` of the meter to the game. Answers false where the game wrote a value of the state before it.
 	bool show(std::size_t state);
+	/// Gives the candidate `index`. Answers false where the game did not take a value, and then it is over.
+	bool give(std::size_t index);
 	/// Takes the given candidate back. Answers the place that the game wrote itself, or empty.
 	std::string take_back(bool tells);
+	/// Takes the changes of `journal` back. With `tells`, the result names each that did not get the game's value.
+	std::string take_back(Journal &journal, bool tells);
 	void watch_frames(bool is_on);
-	void hold_figures(bool is_held);
+	/// What only a measurement needs: its figures, frames at full speed, and the cover over what flickers.
+	void begin_measuring(godot::SceneTree &tree);
+	void end_measuring();
 	static std::uint64_t compilations();
 
 	Plan plan_;
-	State state_ = State::NONE;
-	Result result_;
+	/// What it tells, but for the time that is left.
+	ExperimentTold told_;
 	/// One for each candidate.
 	std::vector<Journal> journals_;
 	std::optional<std::size_t> given_;
@@ -103,6 +109,10 @@ private:
 	/// What the measurement holds: the sampler, and the time of the graphics card for the main view.
 	godot::Ref<GubbinsSampler> sampler_;
 	godot::RID viewport_;
+	Journal pace_;
+	FrameDrawer drawer_;
+	StillCover cover_;
+	GubbinsExperimentGuard::Pair guards_;
 	godot::ObjectID tree_id_;
 };
 

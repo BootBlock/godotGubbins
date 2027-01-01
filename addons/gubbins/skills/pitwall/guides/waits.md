@@ -29,3 +29,12 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 - **None of these:** the list is not complete, see its last line. [Read the nodes](inspect.md) that should move.
 
 The waits are read while the game runs, a few in each frame, so a wait of one frame may be missing.
+
+## What `waits` finds
+
+- `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
+  the `SceneTree`, but not on one from `add_user_signal`, and none in C#. If the engine does not show these, the answer is "not known".
+- `waits` cannot say which function waits. An exported game was not tried. 10,000 nodes take about 1 ms of each of 20 frames.
+- Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
+  scripts, and how many there are. Such a loop has the `await`, or calls a function that has it. With a `?`, only that function's name
+  fits. None is proved to wait.

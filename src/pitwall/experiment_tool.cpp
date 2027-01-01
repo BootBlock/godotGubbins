@@ -1,0 +1,59 @@
+// The tool `experiment`: changes of the running game that go back. The game does all of it and keeps the time. This program
+// keeps one connection open for it, because the game puts everything back as the agent's last one closes.
+
+#include "pitwall/tools.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "pitwall/tool_support.h"
+
+namespace gubbins::pitwall {
+
+using remote::JsonObject;
+
+ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &interest) {
+	ToolAnswer problem;
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	if (!game.has_value() || !keep_link(game->session, problem)) {
+		return problem;
+	}
+	const std::string_view action = arguments.text("action").value_or("status");
+	const bool begins = action == "try";
+	const auto asked = [&](std::initializer_list<const char *> names) {
+		remote::JsonDraft draft;
+		yyjson_mut_val *object = remote::start_object(draft);
+		for (const char *name : names) {
+			arguments.copy(name, draft, object);
+		}
+		remote::add_text(draft, object, "client", client_);
+		return remote::written(draft);
+	};
+	GameReply done;
+	if (action != "status") {
+		done = game->link->ask(begins ? "experiment_begin" : "experiment_end", asked({ "changes", "measure", "hold", "keep_s", "allow_connected" }), GameLink::ANSWER_MS, &interest);
+		if (!done.is_good()) {
+			return refusal_of(done);
+		}
+	}
+	// A measurement is worth waiting for. Values that stay for a while are there for the next call.
+	const std::int64_t wait_s = arguments.number("wait_s").value_or(begins && arguments.flag("measure").value_or(true) ? MOST_WAIT_MS / 1'000 : 0);
+	if (action == "status" || (begins && wait_s > 0)) {
+		const std::string begun = std::move(done.block);
+		done = game->link->ask("experiment_status", "{\"wait_s\":" + std::to_string(wait_s) + ",\"client\":\"" + client_ + "\"}", GameLink::ANSWER_MS + wait_s * 1'000, &interest);
+		if (!done.is_good()) {
+			return refusal_of(done);
+		}
+		// What the start warned of is in no later answer.
+		if (const std::size_t warning = begun.find("\n`back` of"); warning != std::string::npos) {
+			done.block += begun.substr(warning);
+		}
+	}
+	const std::int64_t left_s = done.fields().number("left_s").value_or(0);
+	const bool goes_on = begins && wait_s > 0 && done.fields().flag("is_running").value_or(false);
+	return pages_.first({ head_of(game->session, game->link->ask("status")) + (goes_on ? " It is not over yet. Use the action `status` with `wait_s` " + std::to_string(std::min<std::int64_t>(left_s + 5, MOST_WAIT_MS / 1'000)) + "." : "") + redacted_note(done.redacted),
+								std::move(done.block) },
+			Pages::DEFAULT_CHARACTERS);
+}
+
+} // namespace gubbins::pitwall

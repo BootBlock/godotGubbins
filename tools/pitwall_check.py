@@ -54,6 +54,7 @@ SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
 FINDINGS_SCENE = "res://tests/remote/findings_game.tscn"
 FIGURES_SCENE = "res://tests/remote/figures_game.tscn"
+CHANGE_SCENE = "res://tests/remote/change_game.tscn"
 COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
 INPUT_WORLD_SCENE = "res://tests/remote/input_world.tscn"
@@ -764,6 +765,105 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(not good and "chars_in_5_min" in spent, "the text of 5 minutes has a limit", spent)
     for one in (game, flood, slow, goes, panel):
         client.call("session", action="stop", game=one)
+
+
+def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
+    with Client(options) as reader:
+        tools = [tool["name"] for tool in reader.ask("tools/list")["result"]["tools"]]
+        checks.expect("experiment" not in tools, "without the permission there is no tool that changes a game", tools)
+
+    with Client(options, "--allow-change") as client:
+        def start(*arguments: str) -> str:
+            return client.call("session", action="start", scene=CHANGE_SCENE, headless=True, args=list(arguments))[1].split(":", 1)[0]
+
+        def keep(game: str, by: Client = client, **more: object) -> tuple[bool, str]:
+            return by.call("experiment", action="try", game=game, measure=False, changes=[{"path": "/root/ChangeGame", **more}])
+
+        def value(game: str, name: str) -> str:
+            found = re.search(rf"^  {name} = (.*)$", client.call("inspect", game=game, view="node", path="/root/ChangeGame", properties=[name])[1], re.MULTILINE)
+            return found.group(1) if found else "none"
+
+        game, panel, closes = start(), start("--panel"), start("--ask-close")
+
+        # Keep, and put back.
+        good, text = client.call("experiment", action="try", game=game, measure=False, changes=[
+            {"path": "/root/ChangeGame", "property": "speed", "value": 7}, {"path": "/root/ChangeGame", "property": "place:y", "value": 9.5},
+            {"path": "/root/ChangeGame", "property": "tint", "value": "#ff0000"}])
+        checks.expect(good and "3 values are changed by an experiment" in text and "speed: 5.0 -> 7.0" in text, "values are given, and the answer shows both", text)
+        seen = [value(game, name) for name in ("speed", "place", "tint")]
+        checks.expect(seen == ["7.0", "(1.0, 9.5, 3.0)", "(1.0, 0.0, 0.0, 1.0)"], "the game has them", seen)
+        good, text = client.call("figures", action="figures", game=game, names=["fps"])
+        checks.expect("3 values are changed by an experiment" in text, "another tool says so too", text)
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect(good and "each value is back" in text and "You ended it." in text, "undo ends it", text)
+        seen = [value(game, name) for name in ("speed", "place", "tint")]
+        checks.expect(seen == ["5.0", "(1.0, 2.0, 3.0)", "(1.0, 1.0, 1.0, 1.0)"], "and the game has its own values again", seen)
+        checks.expect("changed by" not in client.call("session", action="status", game=game)[1], "then no answer speaks of it")
+
+        # Refusals, which change nothing.
+        for name, more, word in (("a text for a number", {"property": "speed", "value": "fast"}, "does not fit"), ("an unknown property", {"property": "sped", "value": 1}, "no property sped"),
+                                 ("a private name", {"property": "api_key", "value": "x"}, "is private"), ("half a whole number", {"property": "most", "value": 2.5}, "no fraction")):
+            good, text = keep(game, **more)
+            checks.expect(not good and word in text and "hunter2" not in text, f"{name} is refused", text)
+        good, text = keep(game, property="most", value=99)
+        checks.expect("did not take the new value" in text, "a value that a setter refuses is told", text)
+        good, text = client.call("experiment", action="try", game=game, measure=False, changes=[{"global": "no_such_wind", "value": 1, "back": 0}])
+        checks.expect(not good and "no global shader parameter" in text, "an unknown global parameter is refused", text)
+
+        # A value that the game writes itself.
+        good, text = keep(game, property="fog", value=0.75)
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect("fog has a value that the game wrote" in text and value(game, "fog") == "0.25", "the game's own later value stays", text)
+        good, text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "fog", "value": 0.75}])
+        checks.expect("Not measured: the game writes" in text, "and is not measured", text)
+        good, text = client.call("experiment", action="try", game=game, measure=False, hold=True, changes=[{"path": "/root/ChangeGame", "property": "fog", "value": 0.75}])
+        time.sleep(0.5)
+        checks.expect(value(game, "fog_before") == "0.75", "with hold, each frame has the changed value", value(game, "fog_before"))
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect(value(game, "fog") == "0.25", "then the game has the value that it wrote last", text)
+
+        # A measurement without a window.
+        good, text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "speed", "value": 7}])
+        checks.expect(good and "Cost of the change:" in text and "Graphics card: not measured" in text and re.search(r"Main thread: (no clear difference, )?[+-]\d", text) is not None,
+                      "a measurement gives a cost, and none for a card that drew nothing", text)
+        checks.expect(value(game, "speed") == "5.0", "and the value is back after it", value(game, "speed"))
+
+        # One at a time, and it ends with its agent.
+        with Client(options, "--allow-change") as other:
+            keep(game, other, property="speed", value=8)
+            good, text = keep(game, property="speed", value=9)
+            checks.expect(not good and "another agent" in text, "two agents cannot change a game at the same time", text)
+            good, text = client.call("experiment", action="undo", game=game)
+            checks.expect(not good and text.startswith("busy"), "and one cannot end that of another", text)
+        deadline = time.monotonic() + HUNG_S
+        while value(game, "speed") != "5.0" and time.monotonic() < deadline:
+            time.sleep(0.2)
+        checks.expect(value(game, "speed") == "5.0", "the values are back after the agent is gone", value(game, "speed"))
+
+        # Its time.
+        client.call("experiment", action="try", game=game, measure=False, keep_s=1, changes=[{"path": "/root/ChangeGame", "property": "speed", "value": 7}])
+        good, text = client.call("experiment", action="status", game=game, wait_s=20)
+        checks.expect("each value is back" in text and value(game, "speed") == "5.0", "the values are back after the time", text)
+
+        # The person at the game.
+        keep(panel, property="speed", value=7)
+        time.sleep(1.5)
+        seen = client.call("inspect", game=panel, view="node", path="/root/ChangeGame", properties=["end_line"])[1]
+        line = re.search(r"end_line.*?\((-?[\d.]+), (-?[\d.]+)\)", seen)
+        client.call("session", action="pause", game=panel)
+        client.call("input", game=panel, do=[{"click": [float(part) for part in line.groups()] if line else [1, 1]}])
+        good, text = client.call("experiment", action="status", game=panel)
+        checks.expect("The person at the game ended it" in text and value(panel, "speed") == "5.0", "a click on the panel's line ends it", seen + text)
+
+        # A game that ends never keeps a value.
+        keep(closes, property="speed", value=7)
+        good, text = client.call("logs", game=closes, kinds=["output"], match="closes with", wait_s=30)
+        checks.expect("closes with speed 5.0" in text, "as the window closes, the game has its own value before its nodes know", text)
+        keep(game, property="speed", value=7)
+        client.call("session", action="stop", game=game, wait_s=50)
+        good, text = client.call("logs", game=game, kinds=["output"], match="leaves with")
+        checks.expect("leaves with speed 5.0" in text, "as the game quits, too", text)
+        client.call("session", action="stop", game=panel, wait_s=50)
 
 
 def lines_told(client: Client, game: str) -> int:
@@ -1686,9 +1786,9 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
-OWN_CLIENTS = {"modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+OWN_CLIENTS = {"experiment": check_experiment, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
-DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "modules-off", "alert", "window-input", "launcher", "late", "killed")
+DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "experiment", "modules-off", "alert", "window-input", "launcher", "late", "killed")
 SKIPPED = {} if sys.platform == "win32" else dict.fromkeys(("alert", "window-input"), "its windows need a desktop that nobody sees, which only Windows has")
 PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
 

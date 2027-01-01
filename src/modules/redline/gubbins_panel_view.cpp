@@ -214,13 +214,15 @@ void GubbinsPanelView::on_built() {
 }
 
 void GubbinsPanelView::write_link() {
-	const AgentLink::Holder *holder = AgentLink::holder();
-	const std::int64_t watches = holder == nullptr ? 0 : static_cast<std::int64_t>(holder->held_count());
-	if (!AgentLink::is_open() || watches == shown_watches_) {
+	const auto watches = static_cast<std::int64_t>(AgentLink::held_count());
+	const bool is_changing = AgentLink::is_changing();
+	if (!AgentLink::is_open() || (watches == shown_watches_ && is_changing == shows_change_)) {
 		return;
 	}
 	shown_watches_ = watches;
+	shows_change_ = is_changing;
 	const godot::String text = watches == 0 ? host()->translate("Pitwall: open to an agent")
+			: is_changing					? host()->translate("An agent changes this game. Click to end.")
 											: host()->translate_filled("Agents watch this game: {count}. Click to end.", { { "count", godot::String::num_int64(watches) } });
 	if (footer_link_.show_text(text, colour(watches == 0 ? ROLE_TEXT_MUTED : ROLE_TEXT), label_style())) {
 		count_text_write();
@@ -229,9 +231,8 @@ void GubbinsPanelView::write_link() {
 }
 
 bool GubbinsPanelView::is_on_watches(const godot::Vector2 &position) const {
-	const AgentLink::Holder *holder = AgentLink::holder();
 	const float line = frame_bottom_ - padding() - footer_height() + rule() + scaled(FOOTER_BELOW) + row_pitch();
-	return holder != nullptr && position.y >= line && position.y < line + row_pitch() && holder->held_count() > 0;
+	return position.y >= line && position.y < line + row_pitch() && AgentLink::held_count() > 0;
 }
 
 const godot::Color &GubbinsPanelView::title_colour(int32_t tab) const {
@@ -582,7 +583,7 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 			case godot::MOUSE_BUTTON_LEFT: {
 				const int32_t tab = tab_at(at);
 				if (is_on_watches(at)) {
-					AgentLink::holder()->end_all();
+					AgentLink::end_all();
 					write_link();
 					accept_event();
 				} else if (tab >= 0) {
@@ -627,7 +628,7 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position) const {
 	if (is_on_watches(position)) {
 		godot::String lines;
-		for (const std::string &line : AgentLink::holder()->held_lines()) {
+		for (const std::string &line : AgentLink::held_lines()) {
 			lines += (lines.is_empty() ? "" : "\n") + string_of(line);
 		}
 		return lines;

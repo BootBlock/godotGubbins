@@ -173,6 +173,10 @@ public:
 	std::span<const RuleEvent> evaluate(std::span<const double> metrics, std::int64_t window_start_usec,
 			std::int64_t now_usec);
 
+	/// Begins every sustain window again, and keeps what stands and what is watched: what the game did since the last
+	/// evaluation is no measure of it. A slope keeps its values, which are all from before, each with its time.
+	void restart_sustains();
+
 	/// The rules whose findings stand, costliest first (an unmeasured cost last; a tie in the rules' order).
 	std::span<const std::size_t> ranked() const { return ranked_; }
 

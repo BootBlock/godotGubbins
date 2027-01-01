@@ -1,0 +1,62 @@
+// Pins what an agent reads of an experiment. The regressions each catches: a figure without a value told as 0, a difference that
+// is not clear told as a cost or as no cost at all, a value that did not go back and is not named, and an end that hides its reason.
+#include <doctest/doctest.h>
+
+#include <string>
+
+#include "modules/remote/logic/experiment_texts.h"
+
+using namespace gubbins::remote;
+using gubbins::logic::Interval;
+using gubbins::logic::TurnCost;
+
+namespace {
+
+bool has(const std::string &text, const char *part) {
+	CAPTURE(text);
+	return text.find(part) != std::string::npos;
+}
+
+} // namespace
+
+TEST_CASE("a clear cost has its range, and its share only for the graphics card") {
+	const TurnCost cost{ Interval{ 1.25, 1.1, 1.4 }, true, 5.0 };
+	CHECK(cost_text(cost, TurnFigure::GRAPHICS_CARD) == "Graphics card: +1.250 ms a frame (95 % sure: +1.100 ms to +1.400 ms), 25 % more than the 5.000 ms without the change.");
+	CHECK(cost_text(cost, TurnFigure::MAIN_THREAD) == "Main thread: +1.250 ms a frame (95 % sure: +1.100 ms to +1.400 ms).");
+	CHECK(has(cost_text({ Interval{ -2.5, -2.6, -2.4 }, true, 5.0 }, TurnFigure::GRAPHICS_CARD), "50 % less than"));
+}
+
+TEST_CASE("a difference that is not clear says how large a cost it does not exclude") {
+	const std::string text = cost_text({ Interval{ -0.0001, -0.05, 0.04 }, false, 5.0 }, TurnFigure::GRAPHICS_CARD);
+	CHECK(has(text, "no clear difference, +0.000 ms a frame"));
+	CHECK(has(text, "A cost up to 0.040 ms is not excluded."));
+	CHECK(has(cost_text({ Interval{ -0.3, -0.5, -0.1 }, false, 5.0 }, TurnFigure::MAIN_THREAD), "up to 0.000 ms"));
+}
+
+TEST_CASE("a figure without a value is not measured, never 0") {
+	const std::string text = cost_text({}, TurnFigure::GRAPHICS_CARD);
+	CHECK(has(text, "not measured"));
+	CHECK_FALSE(has(text, "0.000"));
+}
+
+TEST_CASE("the end names why it came, and each value that is not back") {
+	ExperimentTold told;
+	CHECK(experiment_text(told).text == "No experiment ran in this game.");
+	told.state = ExperimentState::ENDED;
+	told.changes = { "Sun:energy: 1.0 -> 2.0" };
+	told.rows = { { "the change", {} } };
+	told.problem = "The game ends.";
+	std::string text = experiment_text(told).text;
+	CHECK(has(text, "each value is back."));
+	CHECK(has(text, "\nThe game ends.\n"));
+	CHECK_FALSE(has(text, "Cost of"));
+	told.not_back = { "Sun:energy is gone." };
+	text = experiment_text(told).text;
+	CHECK(has(text, "Not each value is back:\n  Sun:energy is gone."));
+	CHECK_FALSE(has(text, "each value is back.\n"));
+}
+
+TEST_CASE("the line for every answer counts the changes") {
+	CHECK(experiment_line(1, 12, false) == "1 value is changed by an experiment, 12 s left.");
+	CHECK(experiment_line(3, 7, true) == "3 values are changed by an experiment, in turns with the game's own, 7 s left.");
+}

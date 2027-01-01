@@ -73,6 +73,9 @@ std::string Tools::head_of(const Session &session, const GameReply &state) const
 		head += ", no frame for at least " + duration_text(*silent_ms / 1000) + ", because the main thread does not answer";
 	}
 	head += ".";
+	if (const std::string experiment = text_field(state, "experiment"); !experiment.empty()) {
+		head += " " + experiment;
+	}
 	if (!state.other_action.empty()) {
 		head += " Another agent used `" + state.other_action + "` " + duration_text(state.other_action_ms / 1000) + " ago.";
 	}

@@ -1,0 +1,56 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "core/logic/redactor.h"
+#include "core/logic/turn_meter.h"
+
+namespace gubbins::remote {
+
+/// What an experiment measures in each frame, in the order of its costs.
+enum class TurnFigure : std::uint8_t { GRAPHICS_CARD, MAIN_THREAD, COUNT };
+inline constexpr auto TURN_FIGURES = static_cast<std::size_t>(TurnFigure::COUNT);
+
+enum class ExperimentState : std::uint8_t {
+	NONE,
+	KEEPS, ///< The game has the changed values until the time is over.
+	MEASURES, ///< It has them in turns with its own.
+	ENDED, ///< It has its own again.
+};
+
+/// What the main thread tells of the last experiment, as plain values.
+struct ExperimentTold {
+	struct Row {
+		std::string name;
+		/// By figure. Empty without a measurement that came to its end.
+		std::vector<logic::TurnCost> costs;
+	};
+
+	ExperimentState state = ExperimentState::NONE;
+	/// Another agent began it.
+	bool is_foreign = false;
+	bool measures = false;
+	std::int64_t left_s = 0;
+	/// A line for each change, with its strings of the game marked.
+	std::vector<std::string> changes;
+	std::vector<Row> rows;
+	/// Why it ended early, or empty.
+	std::string problem;
+	/// What did not go back to the value that the game had, a line each.
+	std::vector<std::string> not_back;
+	/// The graphics card that drew the game, or empty where it draws nothing.
+	std::string card;
+};
+
+/// One line of it for the first line of every answer, and for the person at the game.
+std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures);
+/// The cost of a change in one figure.
+std::string cost_text(const logic::TurnCost &cost, TurnFigure figure);
+/// All of it.
+logic::TextEntries experiment_text(const ExperimentTold &told);
+
+} // namespace gubbins::remote

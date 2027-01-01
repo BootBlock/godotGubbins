@@ -267,6 +267,8 @@ add_library(
     gubbins_remote_logic STATIC
     src/modules/remote/logic/desk.cpp
     src/modules/remote/logic/desk.h
+    src/modules/remote/logic/experiment_texts.cpp
+    src/modules/remote/logic/experiment_texts.h
     src/modules/remote/logic/folder_files.cpp
     src/modules/remote/logic/folder_files.h
     src/modules/remote/logic/input_plan.cpp
@@ -336,7 +338,8 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
-    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md figures=${GUBBINS_SKILL}/guides/figures.md input=${GUBBINS_SKILL}/guides/input.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md figures=${GUBBINS_SKILL}/guides/figures.md
+    experiment=${GUBBINS_SKILL}/guides/experiment.md input=${GUBBINS_SKILL}/guides/input.md
     drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
     picture=${GUBBINS_SKILL}/guides/picture.md
@@ -356,6 +359,7 @@ add_library(
     src/pitwall/log_file.h
     src/pitwall/mcp_server.cpp
     src/pitwall/mcp_server.h
+    src/pitwall/experiment_tool.cpp
     src/pitwall/figures_tool.cpp
     src/pitwall/performance_tool.cpp
     src/pitwall/platform/child_process.h
@@ -862,6 +866,16 @@ gubbins_module(
         src/modules/remote/control_map.h
         src/modules/remote/experiment.cpp
         src/modules/remote/experiment.h
+        src/modules/remote/experiment_calls.cpp
+        src/modules/remote/experiment_calls.h
+        src/modules/remote/experiment_guard.cpp
+        src/modules/remote/experiment_guard.h
+        src/modules/remote/frame_drawer.cpp
+        src/modules/remote/frame_drawer.h
+        src/modules/remote/frame_pace.cpp
+        src/modules/remote/frame_pace.h
+        src/modules/remote/still_cover.cpp
+        src/modules/remote/still_cover.h
         src/modules/remote/input_aim.cpp
         src/modules/remote/input_aim.h
         src/modules/remote/input_click.cpp

@@ -22,6 +22,8 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/experiment.h"
+#include "modules/remote/experiment_calls.h"
 #include "modules/remote/figures_calls.h"
 #include "modules/remote/findings_calls.h"
 #include "modules/remote/fixed_time.h"
@@ -51,6 +53,7 @@ constexpr const char *ALONE = "1";
 
 void forget_client(const godot::String &client) {
 	LiveWatches::shared().forget(utf8_of(client));
+	Experiment::shared().forget(utf8_of(client));
 }
 
 /// Ends the game as its own quit does.
@@ -225,6 +228,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	add_input_calls(options.calls);
 	add_findings_calls(options.calls);
 	add_figures_calls(options.calls);
+	add_experiment_calls(options.calls);
 	options.calls.push_back(waits_call());
 	options.calls.push_back(scripts_call());
 	options.calls.push_back(picture_call());
@@ -243,7 +247,8 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	}
 	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
 	log.tell(&LiveWatches::shared().log());
-	AgentLink::set_holder(&LiveWatches::shared());
+	AgentLink::add_holder(&Experiment::shared());
+	AgentLink::add_holder(&LiveWatches::shared());
 	keep_records(runs, session_.id);
 	desk_ = std::make_unique<Desk>(std::move(options));
 	return true;
@@ -253,7 +258,9 @@ RemoteLink::~RemoteLink() {
 	if (desk_ != nullptr) {
 		desk_.reset();
 		clear_watch();
-		AgentLink::set_holder(nullptr);
+		AgentLink::remove_holder(&LiveWatches::shared());
+		AgentLink::remove_holder(&Experiment::shared());
+		Experiment::shared().end("The link of the game closed.");
 		LiveWatches::shared().clear();
 		FixedTime::end();
 		TimeControl::clear();

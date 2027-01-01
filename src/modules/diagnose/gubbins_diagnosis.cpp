@@ -13,6 +13,7 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 
+#include "core/agent_link.h"
 #include "core/changed_signal.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/gubbins_modules.h"
@@ -38,6 +39,11 @@ int64_t now_usec() {
 /// Whether two costs are the same, an unmeasured one (NAN) the same as another.
 bool same_cost(double first, double second) {
 	return first == second || (std::isnan(first) && std::isnan(second));
+}
+
+/// Whether what the game does now is no measure of it: nobody wears the headset, or an agent changes the game.
+bool is_no_measure() {
+	return logic::headset_unused() || AgentLink::is_changing();
 }
 
 } // namespace
@@ -180,7 +186,7 @@ void GubbinsDiagnosis::on_host_changed() {
 void GubbinsDiagnosis::on_frame() {
 	const int64_t now = now_usec();
 	ensure_loaded();
-	if (!logic::headset_unused()) {
+	if (!is_no_measure()) {
 		// No sample taken now is a measure of the game either.
 		feed().tick(now);
 	}
@@ -332,9 +338,11 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	}
 	MetricFeed &metrics = feed();
 	metrics.read(values_, now);
-	if (logic::headset_unused()) {
-		// What the game does while nobody wears the headset raises nothing and resolves nothing. The read above ends the
-		// metrics' window too, so none of it reaches the first evaluation after.
+	if (is_no_measure()) {
+		// It raises nothing and resolves nothing. The read above ends the metrics' window too, and the sustain windows begin
+		// again, so none of it reaches the first evaluation after.
+		engine_.restart_sustains();
+		judged_.restart_sustains();
 		window_start_usec_ = now;
 		return;
 	}

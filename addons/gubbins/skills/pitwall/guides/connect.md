@@ -14,6 +14,12 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 The answer begins with the game's id. Without `game`, `status` lists every game of the project, and up to
 five that ended in the last day.
 
+## What `status` tells
+
+- The frames are those of the last full second that the engine counted. There is no count in the first second.
+- It names each open window beside the main one, with the text of an `AcceptDialog`, but no menus, tooltips or windows in a
+  `SubViewport`. On Windows it also names a message window of the system, as from `OS.alert`.
+
 ## Start your own game
 
 - `scene` is a path in the project. Without it, the project's main scene starts.
@@ -22,8 +28,10 @@ five that ended in the last day.
 - Without `headless`, the window starts minimised and silent, and does not take the focus. If a script brings it to the
   front, use `headless`. Set `in_front` only when the user asks to watch.
 - `args` are for the game, which reads them with `OS.get_cmdline_user_args()`. The engine does not see them.
-- `paused` holds the game before its first physics step. `seed` fixes `randf` and its like. Use both to
-  [compare two runs](watch.md).
+- `paused` holds the game before its first physics step. Use it with `seed` to
+  [compare two runs](compare.md).
+- `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the game makes its first node. Still random: a `RandomNumberGenerator`
+  without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process` without `fixed_time`.
 - `fixed_time` takes the game out of real time: see below.
 - `start` waits up to 50 seconds for the first frame. A larger game goes on after the answer: see below.
 

@@ -1,12 +1,12 @@
 ---
 name: pitwall
-description: Look into a running Godot game through the pitwall MCP server. Use it to start a scene, read its errors with stack traces, find a node and read its live values, pause and step time, record values over time, press keys, click, drag, touch or use a gamepad, take a picture, or find out why a game hangs, crashed or is slow. Not for reading or editing the project's files.
+description: Look into a running Godot game through the pitwall MCP server. Use it to start a scene, read its errors with stack traces, find a node and read its live values, pause and step time, record values over time, press keys, click, drag, touch or use a gamepad, take a picture, try another value and measure its cost, or find out why a game hangs, crashed or is slow. Not for reading or editing the project's files.
 ---
 
 # Pitwall: look into a running Godot game
 
-Use Pitwall when only the running game can tell you: an error with its stack trace, the current value of a property, a
-missing node, or what happens after a click. Read and change the project with your own tools.
+Use Pitwall when only the running game can tell you: an error with its stack trace, a value, a missing node, or what
+happens after a click. Read and change the project with your own tools.
 
 You have no tool named `session`? Then the server is not set up. Show the user
 [how to set it up](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md#set-it-up).
@@ -16,11 +16,11 @@ You have no tool named `session`? Then the server is not set up. Show the user
 1. See the running games: `session` with `{"action": "status"}`.
 2. Start the scene you care about: `session` with `{"action": "start", "scene": "res://…", "headless": true}`. Leave out
    `headless` when you need a picture. The game ends when your client closes.
-3. Read the faults: `logs` with `{}` gives errors and warnings, with the script's file and line. If the fault needs
-   time to appear, let some pass with `{"after": <last number>, "wait_s": 10}`.
+3. Read the faults: `logs` with `{}` gives errors and warnings, with the script's file and line. For a later fault,
+   let time pass with `{"after": <last number>, "wait_s": 10}`.
 4. Look at the nodes: `inspect` with `{"view": "tree"}`, then `{"view": "node", "path": "…"}` for one of them.
 5. Change the files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game does not load
-   your change.
+   your change. Only `experiment` changes a value in it.
 
 Pass a game's id as `game` only when several games run, or for the logs or the record of one that ended.
 
@@ -38,6 +38,7 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
 | What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
 | What does it measure now? Tell me when | `figures` | [figures](guides/figures.md) |
+| What does a value cost? | `experiment` | [experiment](guides/experiment.md) |
 | What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |
@@ -51,16 +52,15 @@ alone lists the sections, and `section` gives one.
 
 ## Long answers
 
-An answer stops at 8,000 characters. Where its first line ends with `next=` and a word, pass that as `cursor` within
-60 seconds for more. Ask for less with `match`, `find`, `path`, `depth` or `properties`.
+An answer stops at 8,000 characters. If its first line ends with `next=` and a word, pass that as `cursor` within
+60 seconds. Ask for less with `match`, `find`, `path`, `depth` or `properties`.
 
 ## If something looks wrong
 
-- **My change has no effect.** Restart the game.
 - **A property is missing.** It has its default value, or Godot does not store it, as with `global_position`. Ask for it by
   name in `properties`.
 - **The logs are empty.** Ask for `"kinds": ["output"]`.
-- **A paused game still changes.** Some nodes keep running during a pause. The answer to `pause` names them.
+- **A paused game still changes.** Some nodes run on. The answer to `pause` names them.
 
 ## Rules
 
@@ -70,6 +70,6 @@ An answer stops at 8,000 characters. Where its first line ends with `next=` and 
 
 ## Tell us
 
-A guide or answer that misled you, a missing feature, a step that could be easier: file it as an
+A guide or answer that misled you, or a missing feature: file it as an
 [issue](https://github.com/BootBlock/godotGubbins/issues). Search first. Issues are public, so ask the user before you file one,
 and name no private project, path or person.

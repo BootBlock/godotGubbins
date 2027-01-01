@@ -5,15 +5,22 @@
 #include <cmath>
 #include <limits>
 
+#include <godot_cpp/classes/display_server.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/performance.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/classes/xr_interface.hpp>
+#include <godot_cpp/classes/xr_server.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/gubbins_probes.h"
 #include "core/running_tree.h"
+#include "core/text.h"
+#include "modules/remote/frame_pace.h"
+#include "modules/remote/value_text.h"
 
 namespace gubbins::remote {
 
@@ -44,42 +51,60 @@ std::string Experiment::begin(Plan plan) {
 	if (tree == nullptr || tree->get_root() == nullptr) {
 		return "This game has no scene tree.";
 	}
+	if (const godot::Ref<godot::XRInterface> headset = godot::XRServer::get_singleton()->get_primary_interface(); plan.measures && headset.is_valid() && headset->is_initialized()) {
+		return "A headset shows this game, and a picture that changes in turns would flicker before the eyes of its user. Give `measure` false.";
+	}
 	plan_ = std::move(plan);
-	result_ = {};
+	told_ = {};
+	told_.measures = plan_.measures;
 	journals_.clear();
 	journals_.resize(plan_.candidates.size());
 	std::vector<std::size_t> settle_frames;
 	for (std::size_t index = 0; index < plan_.candidates.size(); ++index) {
 		Candidate &candidate = plan_.candidates[index];
-		result_.names.push_back(candidate.name);
+		told_.rows.push_back({ candidate.name, {} });
 		settle_frames.push_back(candidate.settle_frames);
 		for (auto &[place, value] : candidate.changes) {
+			told_.changes.push_back(place->name() + ": " + value_text(place->read().value_or(godot::Variant())) + " -> " + value_text(value));
 			journals_[index].add(std::move(place), std::move(value));
 		}
 	}
 	tree_id_ = godot::ObjectID(tree->get_instance_id());
-	if (plan_.measures) {
-		meter_.emplace(logic::TurnMeter::Plan{ std::move(settle_frames), FIGURES, static_cast<std::uint32_t>(now_usec()) });
-		viewport_ = tree->get_root()->get_viewport_rid();
-		hold_figures(true);
-		state_ = State::MEASURES;
-		ends_usec_ = now_usec() + MOST_KEPT_S * USEC_A_SECOND;
-	} else {
-		state_ = State::KEEPS;
-		ends_usec_ = now_usec() + std::clamp<std::int64_t>(plan_.keep_s, 1, MOST_KEPT_S) * USEC_A_SECOND;
-		journals_.front().give();
-		given_ = 0;
-	}
+	AgentLink::set_changing(true);
+	guards_.add(*tree->get_root());
 	watch_frames(true);
+	if (plan_.measures) {
+		told_.state = ExperimentState::MEASURES;
+		ends_usec_ = now_usec() + MOST_KEPT_S * USEC_A_SECOND;
+		meter_.emplace(logic::TurnMeter::Plan{ std::move(settle_frames), TURN_FIGURES, static_cast<std::uint32_t>(now_usec()) });
+		begin_measuring(*tree);
+	} else {
+		told_.state = ExperimentState::KEEPS;
+		ends_usec_ = now_usec() + std::clamp<std::int64_t>(plan_.keep_s, 1, MOST_KEPT_S) * USEC_A_SECOND;
+		give(0);
+	}
 	return {};
 }
 
-std::string Experiment::take_back(bool tells) {
-	std::string written;
-	if (!given_.has_value()) {
-		return written;
+bool Experiment::give(std::size_t index) {
+	Journal &journal = journals_[index];
+	journal.give();
+	given_ = index;
+	for (const Journal::Change &change : journal.changes()) {
+		if (!change.own.has_value()) {
+			end(change.place->name() + " is gone, so it cannot be changed.");
+			return false;
+		}
+		if (change.given == change.own) {
+			end("The game did not take the new value of " + change.place->name() + ", or it had that value already.");
+			return false;
+		}
 	}
-	Journal &journal = journals_[*std::exchange(given_, std::nullopt)];
+	return true;
+}
+
+std::string Experiment::take_back(Journal &journal, bool tells) {
+	std::string written;
 	for (const Journal::Taken &taken : journal.take_back()) {
 		const std::string name = journal.changes()[taken.change].place->name();
 		if (taken.end == logic::ChangeEnd::KEPT) {
@@ -88,31 +113,53 @@ std::string Experiment::take_back(bool tells) {
 		if (!tells || taken.end == logic::ChangeEnd::BACK) {
 			continue;
 		}
-		result_.not_back.push_back(name +
+		told_.not_back.push_back(name +
 				(taken.end == logic::ChangeEnd::KEPT		 ? " has a value that the game wrote in the meantime, and keeps it."
 								: taken.end == logic::ChangeEnd::GONE ? " is gone."
-																	 : " was set to the value you gave, not checked."));
+																	 : " was set to the value you gave in `back`, not checked."));
 	}
 	return written;
+}
+
+std::string Experiment::take_back(bool tells) {
+	return given_.has_value() ? take_back(journals_[*std::exchange(given_, std::nullopt)], tells) : std::string();
 }
 
 void Experiment::end(std::string reason) {
 	if (!is_running()) {
 		return;
 	}
+	// A setter of the game that this calls may end it again.
+	const bool measured = std::exchange(told_.state, ExperimentState::ENDED) == ExperimentState::MEASURES;
 	take_back(true);
 	watch_frames(false);
-	if (state_ == State::MEASURES) {
-		hold_figures(false);
+	guards_.remove();
+	if (measured) {
+		end_measuring();
 	}
-	if (meter_.has_value() && meter_->is_done()) {
-		result_.costs = meter_->costs();
-	}
-	result_.problem = std::move(reason);
-	meter_.reset();
+	AgentLink::set_changing(false);
+	told_.problem = std::move(reason);
 	journals_.clear();
 	plan_.candidates.clear();
-	state_ = State::ENDED;
+}
+
+ExperimentTold Experiment::told(const std::string &client) const {
+	ExperimentTold told = told_;
+	told.is_foreign = told.state != ExperimentState::NONE && plan_.client != client;
+	told.left_s = left_s();
+	return told;
+}
+
+std::string Experiment::line() const {
+	return is_running() ? experiment_line(told_.changes.size(), left_s(), told_.measures) : std::string();
+}
+
+std::vector<std::string> Experiment::held_lines() {
+	std::vector<std::string> lines;
+	if (is_running()) {
+		lines.push_back(line());
+	}
+	return lines;
 }
 
 void Experiment::forget(const std::string &client) {
@@ -129,7 +176,10 @@ std::int64_t Experiment::left_s() const {
 	if (!meter_.has_value() || sampler_.is_null()) {
 		return of_time;
 	}
-	const double frames_s = static_cast<double>(meter_->left_frames()) * sampler_->get_mean(GubbinsSampler::PART_FRAME) / MSEC_A_SECOND;
+	// The sampler has no frame yet as the measurement begins. The engine's own count is there from the first second on.
+	const double mean_ms = sampler_->get_mean(GubbinsSampler::PART_FRAME);
+	const double frame_s = mean_ms > 0.0 ? mean_ms / MSEC_A_SECOND : 1.0 / std::max(godot::Engine::get_singleton()->get_frames_per_second(), 1.0);
+	const double frames_s = static_cast<double>(meter_->left_frames()) * frame_s;
 	return std::min(of_time, static_cast<std::int64_t>(std::ceil(frames_s)));
 }
 
@@ -142,33 +192,39 @@ bool Experiment::show(std::size_t state) {
 		end("Not measured: the game writes " + written + " itself. `hold` writes the value again before each draw.");
 		return false;
 	}
-	if (wanted.has_value()) {
-		journals_[*wanted].give();
-		given_ = wanted;
-	}
-	return true;
+	return !wanted.has_value() || give(*wanted);
 }
 
 void Experiment::measure() {
+	if (!told_.card.empty()) {
+		// A minimised window draws nothing by itself.
+		drawer_.draw_if_nobody_did();
+	}
 	const double card_ms = godot::RenderingServer::get_singleton()->viewport_get_measured_render_time_gpu(viewport_);
 	// The renderer gives 0 as long as it has no time of the card, and always without a window.
-	const std::array<double, FIGURES> figures{ card_ms > 0.0 ? card_ms : std::numeric_limits<double>::quiet_NaN(), sampler_->get_last(GubbinsSampler::PART_WORK) };
-	meter_->on_frame(figures, compilations());
+	const std::array<double, TURN_FIGURES> figures{ card_ms > 0.0 ? card_ms : std::numeric_limits<double>::quiet_NaN(), sampler_->get_last(GubbinsSampler::PART_WORK) };
+	const bool is_turn_over = meter_->on_frame(figures, compilations());
 	if (!meter_->problem().empty()) {
 		end(meter_->problem());
 		return;
 	}
-	if (show(meter_->state()) && meter_->is_done()) {
-		end({});
+	if (!is_turn_over || !show(meter_->state())) {
+		return;
 	}
+	if (meter_->is_done()) {
+		end({});
+		return;
+	}
+	// Only between turns, so that no turn has more of it than another.
+	cover_.tell(left_s());
 }
 
 void Experiment::on_frame() {
 	if (now_usec() >= ends_usec_) {
-		end(state_ == State::MEASURES ? "The measurement took longer than " + std::to_string(MOST_KEPT_S) + " s. Measure fewer changes." : std::string());
+		end(told_.state == ExperimentState::MEASURES ? "The measurement took longer than " + std::to_string(MOST_KEPT_S) + " s. Measure fewer changes." : std::string());
 		return;
 	}
-	if (state_ == State::MEASURES) {
+	if (told_.state == ExperimentState::MEASURES) {
 		measure();
 	}
 }
@@ -204,16 +260,36 @@ void Experiment::watch_frames(bool is_on) {
 	}
 }
 
-void Experiment::hold_figures(bool is_held) {
+void Experiment::begin_measuring(godot::SceneTree &tree) {
+	viewport_ = tree.get_root()->get_viewport_rid();
 	const godot::Ref<GubbinsProbes> probes = GubbinsProbes::get_shared();
-	if (is_held) {
-		sampler_ = probes->acquire_sampler();
-		probes->acquire_render_time(viewport_);
+	sampler_ = probes->acquire_sampler();
+	probes->acquire_render_time(viewport_);
+	if (godot::DisplayServer::get_singleton()->get_name() == godot::String("headless")) {
 		return;
 	}
+	told_.card = utf8_of(godot::RenderingServer::get_singleton()->get_video_adapter_name());
+	cover_.show(left_s());
+	add_free_pace(pace_);
+	pace_.give();
+	drawer_.begin();
+}
+
+void Experiment::end_measuring() {
+	cover_.hide();
+	take_back(pace_, true);
+	pace_ = {};
+	const godot::Ref<GubbinsProbes> probes = GubbinsProbes::get_shared();
 	probes->release_render_time(viewport_);
 	sampler_.unref();
 	probes->release_sampler();
+	if (meter_->is_done()) {
+		std::vector<std::vector<logic::TurnCost>> costs = meter_->costs();
+		for (std::size_t index = 0; index < costs.size(); ++index) {
+			told_.rows[index].costs = std::move(costs[index]);
+		}
+	}
+	meter_.reset();
 }
 
 std::uint64_t Experiment::compilations() {

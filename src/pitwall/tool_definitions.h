@@ -15,7 +15,8 @@ inline constexpr const char *INSTRUCTIONS =
 
 // The definitions of the tools as the client gets them. Each call's arguments are checked by the same text
 // (`schema_fault`), so it is the one place that says what a tool takes. A tool has at most 1,600 characters, its description
-// at most 400, and all of them 9,950: an agent pays for each in every conversation.
+// at most 400, and all of them 9,950, or 11,500 with the
+// one that changes a game: an agent pays for each in every conversation.
 
 inline constexpr const char *SESSION_TOOL =
 		R"({"name":"session","description":"Start, find and control this project's games. A game you start ends with this server. A user's game is read-only without --allow-hold.",)"
@@ -146,16 +147,30 @@ inline constexpr const char *INPUT_TOOL =
 		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it, or of a drag (default 10)."},)"
 		R"("with":{"type":"boolean","description":"Begin with the entry before."}}}}}}})";
 
+/// Only where the user allowed changes of a running game.
+inline constexpr const char *EXPERIMENT_TOOL =
+		R"({"name":"experiment","description":"Change values of the running game for a while, without a restart, and measure what they cost. try measures them in turns with the game's own values, or keeps them for a look. All values go back at the end; what they caused does not. Guide topic experiment.",)"
+		R"("annotations":{"openWorldHint":false},)"
+		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
+		R"("action":{"enum":["try","status","undo"]},)"
+		R"("game":{"type":"string"},)"
+		R"("changes":{"type":"array","minItems":1,"maxItems":16,"description":"try: given together. path and property, as in inspect, or global.","items":{"type":"object","additionalProperties":false,"required":["value"],"properties":{"path":{"type":"string"},"property":{"type":"string","description":"position:x is one part, material_override:shader_parameter/speed one of a shader."},"global":{"type":"string","description":"A global shader parameter. Needs back."},"value":{"description":"Number, true, text, [x,y,z], \"#rrggbb\" or a res:// path."},"back":{"description":"global: its value at the end."}}}},)"
+		R"("measure":{"type":"boolean","default":true,"description":"false: only keep the values."},)"
+		R"("keep_s":{"type":"integer","minimum":1,"maximum":300,"default":30},)"
+		R"("hold":{"type":"boolean","description":"try: for a value that the game writes in each frame."},)"
+		R"("allow_connected":{"type":"boolean","description":"try: also in a network game. Ask the user first."},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"Wait for the end."}}}})";
+
 /// The topics are those of `GUIDES`. It has no cursor: each answer is a short guide, or a part of a long one.
 inline constexpr const char *GUIDE_TOOL =
 		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers what. Errors name the part that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","figures","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","figures","experiment","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, const remote::Rights &rights) {
-	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(rights.picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
+	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(rights.picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (rights.change ? std::string(EXPERIMENT_TOOL) + "," : "") + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
 }
 
 } // namespace gubbins::pitwall

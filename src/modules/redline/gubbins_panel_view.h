@@ -167,6 +167,7 @@ private:
 	draw::TextCell footer_link_;
 	/// How many measurements of agents that line tells, or -1 before its first text.
 	std::int64_t shown_watches_ = -1;
+	bool shows_change_ = false;
 	draw::TextCell footer_mean_;
 	draw::TextCell footer_worst_;
 	logic::RateClock footer_clock_{ 1'000'000 };

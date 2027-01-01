@@ -25,14 +25,16 @@ namespace {
 // `figures` needs 1,581: a live figure and a watch on an event are in no other tool, and its guide has the rest. What is left is room for a
 // word or two.
 constexpr std::size_t MOST_ALL = 9'950;
+/// With the tool that changes a game, which a server has only where the user allowed it.
+constexpr std::size_t MOST_WITH_CHANGES = 11'500;
 constexpr std::size_t MOST_ONE = 1'600;
 constexpr std::size_t MOST_DESCRIPTION = 400;
 constexpr std::size_t MOST_INSTRUCTIONS = 600;
 
-std::string size_checked_reply(bool read_only, bool allows_picture) {
+std::string size_checked_reply(bool read_only, const gubbins::remote::Rights &rights) {
 	McpServer::Options options;
 	std::string reply;
-	options.tools = tool_definitions(read_only, { allows_picture, false });
+	options.tools = tool_definitions(read_only, rights);
 	options.write = [&reply](const std::string &line) { reply = line; };
 	McpServer server(std::move(options));
 	server.take(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})");
@@ -40,8 +42,8 @@ std::string size_checked_reply(bool read_only, bool allows_picture) {
 }
 
 /// What the definition of `tool` says is wrong with `arguments`, or empty.
-std::string fault(bool read_only, const std::string &tool, const std::string &arguments, bool allows_picture = false) {
-	const JsonDocument tools = read_json(tool_definitions(read_only, { allows_picture, false }));
+std::string fault(bool read_only, const std::string &tool, const std::string &arguments, const gubbins::remote::Rights &rights = {}) {
+	const JsonDocument tools = read_json(tool_definitions(read_only, rights));
 	const JsonDocument given = read_json(arguments);
 	std::size_t index = 0;
 	std::size_t count = 0;
@@ -57,11 +59,17 @@ std::string fault(bool read_only, const std::string &tool, const std::string &ar
 } // namespace
 
 TEST_CASE("the tools cost a conversation no more than their budget") {
-	for (const bool read_only : { false, true }) {
-		const JsonDocument reply = read_json(size_checked_reply(read_only, !read_only));
+	struct Server {
+		bool read_only;
+		gubbins::remote::Rights rights;
+		std::size_t tools;
+		std::size_t most;
+	};
+	for (const Server &one : { Server{ false, { true, false }, 8, MOST_ALL }, Server{ true, { true, false }, 7, MOST_ALL }, Server{ false, { true, true }, 9, MOST_WITH_CHANGES } }) {
+		const JsonDocument reply = read_json(size_checked_reply(one.read_only, one.rights));
 		REQUIRE(reply != nullptr);
 		yyjson_val *tools = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(reply.get()), "result"), "tools");
-		REQUIRE(yyjson_arr_size(tools) == (read_only ? 7U : 8U));
+		REQUIRE(yyjson_arr_size(tools) == one.tools);
 		std::size_t all = 0;
 		std::size_t index = 0;
 		std::size_t count = 0;
@@ -74,7 +82,7 @@ TEST_CASE("the tools cost a conversation no more than their budget") {
 			CHECK_FALSE(JsonObject(tool).text("description").value_or("").empty());
 			all += size;
 		}
-		CHECK(all <= MOST_ALL);
+		CHECK(all <= one.most);
 	}
 	CHECK(std::string(INSTRUCTIONS).size() <= MOST_INSTRUCTIONS);
 }
@@ -89,7 +97,7 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(true, "session", R"({"action":"status","wait_s":50})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"status","wait_s":51})").empty());
 	CHECK(fault(false, "session", R"({"action":"stop","wait_s":1})").empty());
-	CHECK(fault(false, "inspect", R"({"view":"screenshot","max_side":2048})", true).empty());
+	CHECK(fault(false, "inspect", R"({"view":"screenshot","max_side":2048})", { true, false }).empty());
 	CHECK_FALSE(fault(false, "inspect", R"({"view":"screenshot"})").empty());
 	CHECK(fault(false, "inspect", R"({"view":"tree"})").empty());
 	CHECK_FALSE(fault(true, "session", R"({"action":"start"})").empty());
@@ -104,6 +112,11 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(true, "performance", R"({"action":"verdict","finding":"3"})").empty());
 	CHECK_FALSE(fault(true, "performance", R"({"action":"findings","run_s":3601})").empty());
 	CHECK_FALSE(fault(true, "performance", R"({"finding":"3"})").empty());
+	const gubbins::remote::Rights changes{ false, true };
+	CHECK(fault(false, "experiment", R"({"action":"try","changes":[{"path":"Player","property":"speed","value":3.5},{"global":"wind","value":[0,1],"back":[1,0]}],"measure":false,"keep_s":300})", changes).empty());
+	CHECK_FALSE(fault(false, "experiment", R"({"action":"try","changes":[{"path":"Player","property":"speed"}]})", changes).empty());
+	CHECK_FALSE(fault(false, "experiment", R"({"action":"try","changes":[],"keep_s":301})", changes).empty());
+	CHECK(fault(false, "experiment", R"({"action":"undo"})") == "no such tool");
 	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
 	CHECK(fault(true, "figures", R"({"action":"figures","names":["fps","gpu*"],"last_s":10})").empty());
 	CHECK(fault(true, "figures", R"({"action":"watch","name":"low","when":"value.hp < 9 for 2s","values":[{"name":"hp","path":"Player","property":"health"}],"run_s":60,"after_s":2})").empty());

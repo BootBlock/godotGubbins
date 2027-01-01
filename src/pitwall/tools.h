@@ -106,6 +106,8 @@ private:
 
 	/// Reads figures, and keeps watches in the game.
 	ToolAnswer figures(const remote::JsonObject &arguments, const Interest &interest);
+	/// Changes values of the game for a while.
+	ToolAnswer experiment(const remote::JsonObject &arguments, const Interest &interest);
 	/// Makes a page within the limits of this agent, and counts it. A refusal where nothing is left of them.
 	ToolAnswer within_limits(const std::function<ToolAnswer(std::size_t most_characters)> &page);
 	/// Keeps a connection to the game open: what this agent holds there ends with its last one.

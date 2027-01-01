@@ -4,6 +4,7 @@
 #include <godot_cpp/core/class_db.hpp>
 
 #include "core/module_definition.h"
+#include "modules/remote/experiment_guard.h"
 #include "modules/remote/gubbins_remote.h"
 #include "modules/remote/live_watches.h"
 #include "modules/remote/random_seed.h"
@@ -16,6 +17,7 @@ constexpr std::array<std::string_view, 1> REMOTE_NEEDS{ "core" };
 void register_remote_classes() {
 	GDREGISTER_ABSTRACT_CLASS(gubbins::GubbinsRemote);
 	GDREGISTER_INTERNAL_CLASS(gubbins::GubbinsRandomSeed);
+	GDREGISTER_INTERNAL_CLASS(gubbins::GubbinsExperimentGuard);
 	gubbins::remote::LiveWatches::declare_settings();
 }
 

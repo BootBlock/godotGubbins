@@ -51,6 +51,7 @@ row to pin it to the overlay, or to unpin it.
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
 keeps [watches](pitwall.md#figures) in the game, that line says how many, its tooltip says which, and a click on it ends them.
+While an agent [changes values](pitwall.md#experiment) of the game, the line says so, and a click gives the game its own values back.
 
 The tabs come from a `GubbinsLayout` resource (`layout`). The library ships two:
 
