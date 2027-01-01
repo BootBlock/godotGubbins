@@ -709,9 +709,9 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     line = re.search(r"watch_line.*?\((-?[\d.]+), (-?[\d.]+)\)", seen)
     checks.expect("hp (value.hp < 200)" in seen and line is not None, "the panel tells which watches run", seen)
     client.call("session", action="pause", game=panel)
-    client.call("input", game=panel, do=[{"click": [float(part) for part in line.groups()] if line else [1, 1]}])
+    clicked = client.call("input", game=panel, do=[{"click": [float(part) for part in line.groups()] if line else [1, 1]}])[1]
     good, text = client.call("figures", action="events", game=panel, wait_s=5)
-    checks.expect(good and "ended by the person at the game" in text, "a click on the panel's line ends them", text)
+    checks.expect(good and "ended by the person at the game" in text, "a click on the panel's line ends them", clicked + "\n" + text)
 
     # 1,000 messages a frame.
     good, text = client.call("figures", action="watch", game=flood, name="red", on="log", match="red", severity="info")

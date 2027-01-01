@@ -10,7 +10,8 @@ extends Node
 const SLOW_EACH_S := 2.0
 const SLOW_MS := 80
 const AWAY_S := 3.0
-const PANEL_SIZE := Vector2(360.0, 900.0)
+## Lower than the view of a headless game, because a click outside the view is refused.
+const PANEL_SIZE := Vector2(360.0, 640.0)
 const PLAYER := preload("res://tests/remote/figures_player.gd")
 
 ## What the panel tells of the watches where the mouse rests on their line, or empty where it has no such line.
