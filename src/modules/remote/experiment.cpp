@@ -374,6 +374,7 @@ void Experiment::begin_measuring(godot::SceneTree &tree) {
 		return;
 	}
 	told_.card = utf8_of(godot::RenderingServer::get_singleton()->get_video_adapter_name());
+	told_.waits_hide_work = godot::RenderingServer::get_singleton()->get_current_rendering_method() == "gl_compatibility";
 	cover_.show(left_s());
 	add_free_pace(pace_);
 	pace_.give();

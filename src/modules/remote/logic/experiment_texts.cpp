@@ -38,11 +38,27 @@ std::string percent_text(double percent) {
 	return std::to_string(std::lround(percent)) + " %";
 }
 
+/// In percent of the card: above it, the work of other programs makes the times of a small change uneven.
+constexpr double BUSY_CARD = 10.0;
+
 std::string others_text(const std::optional<CardLoad> &others) {
 	if (!others.has_value()) {
-		return "How much other programs used the graphics card then: not known. `counter.gpu_load_others` had no value, which it has only on Windows.";
+		return "How much other programs used the graphics card then: not known. `counter.gpu_load_others` had no value. It has one only on Windows, and not with two cards of one model.";
 	}
-	return "Other programs, with the desktop, used the graphics card then, and in the second before: " + percent_text(others->mean) + " on average, and up to " + percent_text(others->most) + " in one second.";
+	const std::string told = "Other programs, with Windows itself, used the graphics card then, and in the second before: " + percent_text(others->mean) + " on average, and up to " + percent_text(others->most) + " in one second.";
+	return others->mean <= BUSY_CARD ? told : told + " The card was busy, so its times here are less exact. Measure again when it is quiet.";
+}
+
+/// How much more the card may have worked than the costs say, by the longest time without a change.
+std::string hidden_text(const std::vector<ExperimentTold::Row> &rows) {
+	double most_ms = 0.0;
+	for (const ExperimentTold::Row &row : rows) {
+		if (!row.costs.empty()) {
+			most_ms = std::max(most_ms, row.costs[static_cast<std::size_t>(TurnFigure::GRAPHICS_CARD)].original);
+		}
+	}
+	return "In the Compatibility renderer, the time of the graphics card also holds waits for the processor, and they can hide work. The real cost can be higher, by up to " +
+			ms_text(most_ms, false) + ".";
 }
 
 } // namespace
@@ -165,6 +181,9 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 		text.add("\nMeasured in turns with the game's own values, without vertical sync and frame cap" + (told.card.empty() ? std::string(".") : ", on " + told.card + "."));
 		text.add(told.stood_still ? "\nThe game was paused, so the scene stood still." : "\nThe game was not paused, so the scene could move.");
 		if (!told.card.empty()) {
+			if (told.waits_hide_work) {
+				text.add("\n" + hidden_text(told.rows));
+			}
 			text.add("\n" + others_text(told.others));
 		}
 	}

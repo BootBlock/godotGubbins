@@ -40,7 +40,8 @@ shipped full layout shows every counter under the heading `heading.counters` at 
 Memory tab; a board reads them only while that tab is shown.
 
 The adapter is the one the engine renders with, and never a guess. On Windows it is the one adapter
-of DXGI's with the engine's adapter's name (`RenderingServer.get_video_adapter_name()`); on Linux the
+of DXGI's that can render and has the engine's adapter's name (`RenderingServer.get_video_adapter_name()`).
+A virtual display has the name of a card too, but renders nothing, so it is left out. On Linux the
 graphics device (`/sys/class/drm/card<n>/device`) is the one card of the engine's adapter's vendor
 (`get_video_adapter_vendor()`). Where none matches, or more than one does (two cards of one model on
 Windows; an integrated and a discrete GPU of one vendor on Linux, or a software renderer, whose
@@ -98,7 +99,7 @@ A reason's text never names a path, a device or the adapter.
 | `REASON_INTERFACE_MISSING` | The library lacks a function or an interface the read needs. |
 | `REASON_COUNTER_MISSING` | The system has no such performance counter. |
 | `REASON_CALL_FAILED` | A call of the platform failed; its status is kept. |
-| `REASON_NO_ADAPTER_MATCH` | No adapter of DXGI's, or more than one, has the engine's adapter's name (never a guess). |
+| `REASON_NO_ADAPTER_MATCH` | No adapter of DXGI's that can render, or more than one, has the engine's adapter's name (never a guess). |
 | `REASON_NO_RENDERING_ADAPTER` | The engine renders with no adapter (it runs headless). |
 | `REASON_DRIVER_GIVES_NONE` | The driver gives no such figure (a Linux driver other than amdgpu has no `gpu_busy_percent`; a driver whose `fdinfo` gives no video memory; on Windows, a driver with no GPU engine counters, or an adapter with no dedicated video memory). |
 | `REASON_NO_DRM_DEVICE` | No graphics device of the kernel's, or more than one, is of the engine's adapter's vendor, or that vendor is no card's (a software renderer); never a guess. |

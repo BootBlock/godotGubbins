@@ -65,6 +65,19 @@ TEST_CASE("a measurement on a graphics card says what other programs used of it,
 	CHECK(has(experiment_text(told).text, ", on A card.\nHow much other programs used the graphics card then: not known."));
 	told.others = CardLoad{ 3.4, 41.6 };
 	CHECK(has(experiment_text(told).text, "3 % on average, and up to 42 % in one second."));
+	CHECK_FALSE(has(experiment_text(told).text, "The card was busy"));
+	told.others = CardLoad{ 41.6, 97.0 };
+	CHECK(has(experiment_text(told).text, "up to 97 % in one second. The card was busy, so its times here are less exact."));
+}
+
+TEST_CASE("a renderer whose time of the card holds waits says how much work they can hide") {
+	ExperimentTold told;
+	told.state = ExperimentState::ENDED;
+	told.card = "A card";
+	told.rows = { { "the change", { TurnCost{ Interval{ 0.817, 0.617, 2.644 }, true, 0.478 }, TurnCost{} } } };
+	CHECK_FALSE(has(experiment_text(told).text, "hide work"));
+	told.waits_hide_work = true;
+	CHECK(has(experiment_text(told).text, "The real cost can be higher, by up to 0.478 ms."));
 }
 
 TEST_CASE("the line for every answer counts the changes") {

@@ -20,6 +20,11 @@ FrameState state_of(const FrameTimes &times, double cap_ms = 0.0, double budget_
 	return frame_state(times, { .mean_frame_ms = times.mean_ms, .cap_ms = cap_ms }, budget_ms, SHARE);
 }
 
+/// The same for a game that waits for the screen in its draw.
+FrameState synchronised(const FrameTimes &times) {
+	return frame_state(times, { .mean_frame_ms = times.mean_ms, .cap_ms = BUDGET, .waits_in_draw = true }, BUDGET, SHARE);
+}
+
 } // namespace
 
 TEST_CASE("a mean frame past its budget is over it, however little") {
@@ -29,14 +34,22 @@ TEST_CASE("a mean frame past its budget is over it, however little") {
 	CHECK(state_of({ 22.0, 25.0, 20.0 }, 16.67) == FrameState::OVER);
 }
 
-TEST_CASE("a game that its cap holds is never over budget") {
+TEST_CASE("the wait for a cap is never over budget") {
 	CHECK(state_of({ 17.18, 17.4, 5.0 }, 16.67) == FrameState::HELD);
 	CHECK(state_of({ 33.4, 34.0, 5.0 }, 33.33) == FrameState::HELD);
 	CHECK(state_of({ 33.4, 34.0, 5.0 }, 33.33, NONE) == FrameState::HELD);
 	// The work of a held frame can hold the wait for the screen, so it says nothing of the room.
-	CHECK(state_of({ 16.7, 16.9, 16.5 }, 16.67) == FrameState::HELD);
+	CHECK(synchronised({ 16.7, 16.9, 16.5, 3.0 }) == FrameState::HELD);
 	// A frame that misses a fast cap is still on time where the budget allows it.
 	CHECK(state_of({ 7.0, 12.0, 5.0 }, 6.94) == FrameState::HELD);
+}
+
+TEST_CASE("a cap hides no work that fills the budget") {
+	// A cap of 30 FPS over a budget for 60.
+	CHECK(state_of({ 33.4, 34.0, 31.0 }, 33.33) == FrameState::OVER);
+	CHECK(state_of({ 16.7, 16.9, 16.5 }, 16.67) == FrameState::TIGHT);
+	CHECK(synchronised({ 16.7, 16.9, 16.5, 15.0 }) == FrameState::TIGHT);
+	CHECK(state_of({ 33.4, 34.0, 31.0 }, 33.33, NONE) == FrameState::HELD);
 }
 
 TEST_CASE("slow frames among good ones are uneven, held or not") {

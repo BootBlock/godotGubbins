@@ -4,6 +4,7 @@
 ## --second-window: shows another window too, which has the colour as well.
 ## --hdr: draws its windows with HDR 2D.
 ## --load: has a shader over the whole window whose work is `loops`, and no longer reads its windows, which would take time.
+## --busy: keeps the graphics card busy with that shader all the time, also while its window is minimised.
 extends Control
 
 const OWN_COLOUR := Color8(32, 64, 160)
@@ -13,6 +14,8 @@ const ROWS: Array[float] = [0.35, 0.6, 0.98]
 const MOST_KEPT := 8
 ## Rounding alone moves a value by one, and the cover rounds a second time.
 const MOST_FAULT := 2
+const BUSY_LOOPS := 20000
+const BUSY_SIZE := Vector2i(1920, 1080)
 const LOAD := "shader_type canvas_item;
 uniform int loops = 0;
 void fragment() {
@@ -63,14 +66,33 @@ func _ready() -> void:
 	for sheet: ColorRect in _sheets:
 		sheet.color = OWN_COLOUR
 	if arguments.has("--load"):
-		var shader := Shader.new()
-		shader.code = LOAD
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		material.set_shader_parameter(&"loops", 0)
-		_sheets[0].material = material
+		_sheets[0].material = _load(0)
+	elif arguments.has("--busy"):
+		_keep_busy()
 	else:
 		RenderingServer.frame_post_draw.connect(_read_windows)
+
+
+func _load(loops: int) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = LOAD
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter(&"loops", loops)
+	return material
+
+
+func _keep_busy() -> void:
+	var view := SubViewport.new()
+	view.size = BUSY_SIZE
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var sheet := ColorRect.new()
+	sheet.size = BUSY_SIZE
+	sheet.material = _load(BUSY_LOOPS)
+	view.add_child(sheet)
+	add_child(view)
+	# The engine draws nothing for a minimised window.
+	get_tree().process_frame.connect(func() -> void: RenderingServer.force_draw(false))
 
 
 func _read_windows() -> void:

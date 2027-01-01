@@ -59,6 +59,9 @@ struct ExperimentTold {
 	std::vector<std::string> not_back;
 	/// The graphics card that drew the game, or empty where it draws nothing.
 	std::string card;
+	/// Whether the time of the card also holds waits for the processor, as in the Compatibility renderer. OpenGL times from
+	/// the first command to the end of the last, so work that fits into those waits does not show.
+	bool waits_hide_work = false;
 	/// Empty where no counter gave a value during the measurement.
 	std::optional<CardLoad> others;
 };

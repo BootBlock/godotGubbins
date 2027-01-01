@@ -16,6 +16,8 @@ for the main thread, with the range in which the true cost lies.
 - **No clear difference** does not mean that the change costs nothing. The answer says how large a cost it cannot exclude.
 - `not measured` is not 0. Without a window there is no time of the graphics card, so start the game without `headless`. A game that
   reads its own picture in each frame has none either, because Godot then no longer renews that time.
+- In the Compatibility renderer, the time of the graphics card also holds waits for the processor. They hide small costs, and the
+  answer says how large such a cost can be. To see it, use Forward+ or Mobile, or make the work larger.
 - The user sees a still picture with the time that is left, because the game would flicker. The game goes on behind it, and still
   takes input.
 - Vertical sync and the frame cap are off during the measurement.
@@ -25,7 +27,8 @@ for the main thread, with the range in which the true cost lies.
   that do. If the renderer compiles a shader in a turn, the turn is repeated. The range is the 95 % interval.
 - After 300 seconds a measurement ends without a result. While a headset shows the game, only `"measure": false` is possible.
 - If another session measures on the same computer, wait for it. The answer says how much other programs used
-  the graphics card in the meantime. Measure again if that is much. Only Windows can say it.
+  the graphics card in the meantime, and whether the card was too busy for exact times. Then measure again on a quiet card. Only
+  Windows can say it.
 
 ## Keep a change for a look
 

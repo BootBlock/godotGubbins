@@ -14,10 +14,10 @@ enum class FrameState : std::uint8_t {
 	MEASURING, ///< No frame is timed yet.
 	NO_BUDGET, ///< The frames are timed, and nothing says how long one may take.
 	ON_TIME, ///< The frames are on time, and leave room.
-	HELD, ///< A cap holds the game's pace, and no frame is far behind it.
-	TIGHT, ///< The mean frame is on time, and leaves little room.
+	HELD, ///< A cap holds the game's pace, no frame is far behind it, and the work leaves room.
+	TIGHT, ///< The mean frame is on time, and it or the work leaves little room.
 	UNEVEN, ///< The mean frame is on time, and the slowest frames are not.
-	OVER, ///< The mean frame is past its budget.
+	OVER, ///< The mean frame is past its budget, or the work alone where a cap holds the frame.
 };
 
 /// The times that the state is judged by, in milliseconds. NAN before the first frame.
@@ -25,27 +25,35 @@ struct FrameTimes {
 	double mean_ms = 0.0;
 	/// The mean of the slowest 1 % of the frames.
 	double slowest_ms = 0.0;
-	/// The mean work of the main thread.
+	/// The mean work of the main thread, and the part of it in the physics and the process step.
 	double work_ms = 0.0;
+	double scripts_ms = 0.0;
 };
 
 /// The state of the frame against `budget_ms` (NAN for none). The one rule for every view and every answer.
 ///
-/// A game that a cap holds has no state that is worse than `UNEVEN`: the wait for the cap is no cost of the game, also where
-/// the cap is slower than the budget. Its slowest frames may then take as long as the cap does.
+/// A game that a cap holds is judged by its work, because the wait for the cap is no cost of the game, also where the cap is
+/// slower than the budget. Its slowest frames may then take as long as the cap does.
 constexpr FrameState frame_state(const FrameTimes &times, const Pace &pace, double budget_ms, double warning_share) {
 	if (!(times.mean_ms > 0.0)) {
 		return FrameState::MEASURING;
 	}
 	const bool has_budget = budget_ms > 0.0;
+	const double warning_ms = budget_ms * warning_share;
 	if (pace.held()) {
+		const double work_ms = pace.certain_work_ms(times.work_ms, times.scripts_ms);
+		if (has_budget && work_ms > budget_ms) {
+			return FrameState::OVER;
+		}
 		const bool is_late = !within_cap(times.slowest_ms, pace.cap_ms) && !(has_budget && times.slowest_ms <= budget_ms);
-		return is_late ? FrameState::UNEVEN : FrameState::HELD;
+		if (is_late) {
+			return FrameState::UNEVEN;
+		}
+		return has_budget && work_ms > warning_ms ? FrameState::TIGHT : FrameState::HELD;
 	}
 	if (!has_budget) {
 		return FrameState::NO_BUDGET;
 	}
-	const double warning_ms = budget_ms * warning_share;
 	if (times.mean_ms > budget_ms) {
 		return FrameState::OVER;
 	}

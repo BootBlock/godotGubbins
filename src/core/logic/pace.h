@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/logic/bands.h"
+
 namespace gubbins::logic {
 
 /// How far over the cap's interval a frame may be and still be held by the cap: a held frame's mean reads a little
@@ -25,6 +27,17 @@ struct Pace {
 	constexpr bool held() const { return within_cap(mean_frame_ms, cap_ms); }
 	/// Whether a time of `value_ms` can be all wait: the pace is held, and the time is no longer than the cap.
 	constexpr bool may_be_wait(double value_ms) const { return held() && within_cap(value_ms, cap_ms); }
+	/// Whether the main thread's work of `work_ms` can hold the wait, which is in the draw.
+	constexpr bool may_hide_wait(double work_ms) const { return waits_in_draw && may_be_wait(work_ms); }
+	/// What of the work is a cost for certain. Only the draw can hold a wait, so the scripts (physics and process) always are.
+	constexpr double certain_work_ms(double work_ms, double scripts_ms) const { return may_hide_wait(work_ms) ? scripts_ms : work_ms; }
 };
+
+/// How the work of a frame stands against `budget_ms`. NONE where the work can hold the wait and its certain part is small:
+/// how long the draw worked is then not known, so it is no praise.
+constexpr Band band_of_work(double work_ms, double scripts_ms, double budget_ms, double warning_share, const Pace &pace) {
+	const Band band = band_of(pace.certain_work_ms(work_ms, scripts_ms), budget_ms, warning_share, true);
+	return band == Band::GOOD && pace.may_hide_wait(work_ms) ? Band::NONE : band;
+}
 
 } // namespace gubbins::logic

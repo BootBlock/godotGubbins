@@ -16,6 +16,7 @@
 #include "core/load_resource.h"
 #include "core/logic/frame_budget.h"
 #include "core/logic/frame_cap.h"
+#include "core/logic/pace.h"
 #include "core/text.h"
 
 namespace gubbins {
@@ -332,7 +333,11 @@ double GubbinsHost::frame_cap_ms() const {
 
 bool GubbinsHost::waits_in_draw() const {
 	const logic::FrameCaps caps = engine_caps();
-	return caps.shortest_ms() > 0.0 && logic::frame_holder(caps) != logic::FrameHolder::FPS_CAP;
+	if (caps.shortest_ms() <= 0.0 || logic::frame_holder(caps) == logic::FrameHolder::FPS_CAP) {
+		return false;
+	}
+	// A host can name a cap of its own, such as a limiter between two frames. Then the screen is not what the game waits for.
+	return logic::within_cap(frame_cap_ms(), caps.shortest_ms());
 }
 
 godot::String GubbinsHost::frame_cap_name() const {
