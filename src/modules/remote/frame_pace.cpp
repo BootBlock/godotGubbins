@@ -42,6 +42,11 @@ void add_free_pace(logic::ChangeJournal<Variant> &journal) {
 	const godot::PackedInt32Array windows = DisplayServer::get_singleton()->get_window_list();
 	for (std::int64_t index = 0; index < windows.size(); ++index) {
 		const std::int32_t window = windows[index];
+		if (window == DisplayServer::INVALID_WINDOW_ID) {
+			// On Windows the list has a helper window with this number. The Compatibility renderer does not know it, and the
+			// engine ends the game when somebody asks for its vertical sync.
+			continue;
+		}
 		const auto read = [window]() -> std::optional<Variant> {
 			DisplayServer *display = DisplayServer::get_singleton();
 			if (!display->get_window_list().has(window)) {
