@@ -223,7 +223,7 @@ Gives a page of the skill, or this one.
 
 ## Errors
 
-An error begins with one of these words. Its text says what to do next, and its last line names a guide that helps.
+An error begins with one of these words. Its text says what to do next, and its last line names a guide.
 
 | Word | Meaning |
 |---|---|
@@ -239,7 +239,7 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
 | `no_picture` | The game has no window, or no picture came |
 | `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |
-| `too_much_text` | The limit `chars_in_5_min` of the watches is reached |
+| `too_much_text` | The watches reached `chars_in_5_min` |
 | `too_long` | The request or the answer is too large. Ask for less |
 | `version_differs` | The server and the addon differ. Install the same version of both |
 
