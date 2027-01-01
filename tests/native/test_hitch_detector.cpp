@@ -103,3 +103,17 @@ TEST_CASE("a restart warms up afresh") {
 	CHECK(detector.judged_frame_ms() == 0.0);
 	CHECK_FALSE(feed(detector, 100.0, 1));
 }
+
+TEST_CASE("a limit makes a frame a hitch that the median lets pass, after the warm-up only") {
+	HitchDetector detector{ HitchThresholds{} };
+	detector.set_limit_ms(20.0);
+	CHECK_FALSE(feed(detector, 20.0, HitchDetector::WINDOW_FRAMES));
+	CHECK(detector.judge(frame_of(20.0))); // the limit itself, at the pace of the median
+	CHECK_FALSE(detector.judge(frame_of(19.9)));
+	CHECK(detector.judge(frame_of(60.0)));
+	// A limit above a hitch takes none away, and no limit changes nothing.
+	detector.set_limit_ms(200.0);
+	CHECK(detector.judge(frame_of(60.0)));
+	detector.set_limit_ms(0.0);
+	CHECK_FALSE(detector.judge(frame_of(20.0)));
+}

@@ -139,6 +139,7 @@ struct Game {
 		options.starter = std::move(starter);
 		options.ask_end = [this] { ++ends; };
 		options.force_end = [this] { ++forced; };
+		options.on_client_gone = [this](const std::string &client) { ++(client == "tuner" ? tuner_gone : others_gone); };
 		options.starter_first_ms = options.starter_back_ms = options.end_ms = starter_ms;
 		desk = std::make_unique<Desk>(std::move(options));
 	}
@@ -156,6 +157,9 @@ struct Game {
 	std::atomic<int> done{ 0 };
 	std::atomic<int> ends{ 0 };
 	std::atomic<int> forced{ 0 };
+	/// The name "tuner" left.
+	std::atomic<int> tuner_gone{ 0 };
+	std::atomic<int> others_gone{ 0 };
 	std::unique_ptr<Desk> desk;
 };
 
@@ -373,6 +377,27 @@ TEST_CASE("a desk ends at once, with a request that waits and a client that is t
 	game.desk.reset();
 	CHECK(client.ends());
 	CHECK(game.done == 0);
+}
+
+TEST_CASE("a client is gone with its last connection, and not before") {
+	Game game;
+	Client reader(game.address);
+	REQUIRE(reader.greet("reader"));
+	auto first = std::make_unique<Client>(game.address);
+	auto second = std::make_unique<Client>(game.address);
+	REQUIRE(first->greet("tuner"));
+	REQUIRE(second->greet("tuner"));
+	first.reset();
+	// One that gave no token has no name to lose.
+	{
+		Client stranger(game.address);
+		CHECK(has(stranger.ask(R"({"id":1,"call":"hello","token":"aaaa","client":"tuner"})"), "not_allowed"));
+	}
+	REQUIRE(has(reader.ask(R"({"id":2,"call":"echo"})"), R"("ok":true)"));
+	CHECK(game.tuner_gone == 0);
+	second.reset();
+	REQUIRE(comes_true([&] { return game.tuner_gone == 1; }));
+	CHECK(game.others_gone == 0);
 }
 
 TEST_CASE("work that waits for a frame does one step in each") {

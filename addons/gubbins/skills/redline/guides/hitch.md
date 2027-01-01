@@ -14,4 +14,6 @@ It judges no frame before it has seen 120. If the counter `compiles_draw` change
 If the largest part is `wait`, the time is not in `_process`, `_physics_process` or the draw. Look at what runs on an input, such as
 `_unhandled_input`, and at loads that hold the main thread.
 
+To be told of long frames without a script in the game, set a watch on `long_frame` with the tool `figures` of the skill `pitwall`.
+
 To find a stutter in a scene that you can start yourself, [record it](record.md).
