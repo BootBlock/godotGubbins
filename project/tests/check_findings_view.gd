@@ -49,6 +49,8 @@ const ROW_WIDTH := 480.0
 ## Room for the facts and both actions on one line.
 const WIDE_WIDTH := 720.0
 const NARROW_WIDTH := 300.0
+## The title of a row never has less than this, so its words do not stand one on a line.
+const TITLE_LEAST_WIDTH := 130.0
 
 ## The scripted diagnosis's own clock, ahead of the real one so its windows never run backwards.
 var _now := 0
@@ -264,9 +266,9 @@ static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Cont
 		"Select", "Hover", "Selected":
 			return view.get_node(box + part) as Control
 		"Cost", "Unit":
-			return view.get_node(box + "Pad/Body/Line/Figure/" + part) as Control
+			return view.get_node(box + "Pad/Body/Head/Figure/" + part) as Control
 		"Severity", "Title":
-			return view.get_node(box + "Pad/Body/Line/" + part) as Control
+			return view.get_node(box + "Pad/Body/Head/Line/" + part) as Control
 		"Copy", "Rewrite":
 			return view.get_node(box + "Pad/Body/Footer/" + part) as Control
 	return view.get_node(box + "Pad/Body/Footer/About/" + part) as Control
@@ -558,6 +560,7 @@ func _check_row_lines(checks: Checks, tree: SceneTree, view: GubbinsFindingsView
 		view.size.x = width
 		await Checks.frames(tree, 3)
 		checks.expect_eq(title.get_visible_line_count(), title.get_line_count(), "each line of the title shows, %d wide" % width)
+		checks.expect(title.size.x >= TITLE_LEAST_WIDTH, "the cost leaves the title its width (%.0f px), %d wide" % [title.size.x, width])
 		checks.expect_eq(meta.get_line_count(), 1, "the facts stay on one line, %d wide" % width)
 		checks.expect_eq(is_equal_approx(copy.global_position.y, rewrite.global_position.y), width == WIDE_WIDTH,
 				"the two actions share a line where there is room, %d wide" % width)

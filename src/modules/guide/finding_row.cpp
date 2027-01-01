@@ -18,9 +18,18 @@ namespace {
 /// The selected row's accent bar: its width, and how far in from the row's top and bottom it ends.
 constexpr float BAR_WIDTH = 2.0f;
 constexpr float BAR_INSET = 8.0f;
-/// The least width of what helps to choose a finding, beside its actions.
-constexpr float ABOUT_LEAST_WIDTH = 220.0f;
+/// The least width of a line's text beside what stands at its right edge: the cost, or the actions.
+constexpr float TEXT_LEAST_WIDTH = 220.0f;
 constexpr int32_t META_LINES = 2;
+
+/// A line that breaks in a narrow view, each of its parts at the right edge.
+godot::HFlowContainer *new_flow(const char *name) {
+	godot::HFlowContainer *flow = memnew(godot::HFlowContainer);
+	flow->set_name(name);
+	flow->set_alignment(godot::FlowContainer::ALIGNMENT_END);
+	flow->set_mouse_filter(godot::Control::MOUSE_FILTER_IGNORE);
+	return flow;
+}
 
 } // namespace
 
@@ -75,9 +84,14 @@ void FindingRow::build(godot::Control &list, int64_t index, const godot::Ref<god
 	body->set_mouse_filter(godot::Control::MOUSE_FILTER_IGNORE);
 	pad->add_child(body);
 
-	// Line 1: the severity, the whole title and the cost at the right edge.
+	// Line 1: the severity, the whole title and the cost at the right edge. In a view too narrow for both, the cost goes to
+	// a line of its own, so the title keeps its width.
+	godot::HFlowContainer *head = new_flow("Head");
+	body->add_child(head);
 	godot::HBoxContainer *line = new_line("Line");
-	body->add_child(line);
+	line->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
+	line->set_custom_minimum_size(godot::Vector2(TEXT_LEAST_WIDTH, 0.0f));
+	head->add_child(line);
 	severity = new_badge("Severity", godot::Control::SIZE_SHRINK_BEGIN);
 	line->add_child(severity);
 	title = new_text("Title");
@@ -86,7 +100,7 @@ void FindingRow::build(godot::Control &list, int64_t index, const godot::Ref<god
 	godot::HBoxContainer *figure = new_line("Figure");
 	figure->set_theme_type_variation(GubbinsUiTheme::TYPE_FIGURE);
 	figure->set_v_size_flags(godot::Control::SIZE_SHRINK_BEGIN);
-	line->add_child(figure);
+	head->add_child(figure);
 	cost = new_label("Cost");
 	cost->set_theme_type_variation(GubbinsUiTheme::TYPE_COST);
 	figure->add_child(cost);
@@ -96,15 +110,12 @@ void FindingRow::build(godot::Control &list, int64_t index, const godot::Ref<god
 
 	// Line 2: what helps to choose a finding, and the actions at the right edge. In a view too narrow for both, the
 	// actions go to lines of their own, so they never widen the row.
-	godot::HFlowContainer *footer = memnew(godot::HFlowContainer);
-	footer->set_name("Footer");
-	footer->set_alignment(godot::FlowContainer::ALIGNMENT_END);
-	footer->set_mouse_filter(godot::Control::MOUSE_FILTER_IGNORE);
+	godot::HFlowContainer *footer = new_flow("Footer");
 	body->add_child(footer);
 	godot::HBoxContainer *about = new_line("About");
 	about->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
 	about->set_v_size_flags(godot::Control::SIZE_SHRINK_CENTER);
-	about->set_custom_minimum_size(godot::Vector2(ABOUT_LEAST_WIDTH, 0.0f));
+	about->set_custom_minimum_size(godot::Vector2(TEXT_LEAST_WIDTH, 0.0f));
 	footer->add_child(about);
 	state = new_badge("State", godot::Control::SIZE_SHRINK_BEGIN);
 	about->add_child(state);
