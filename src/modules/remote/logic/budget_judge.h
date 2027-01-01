@@ -1,0 +1,109 @@
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+
+#include "core/logic/sustain.h"
+
+namespace gubbins::remote {
+
+/// Judges one figure against one budget over a run. A break begins once the figure is over its budget for `SUSTAIN_USEC`,
+/// and ends once it is within it for as long. Only time in which the figure was measured counts, for all of it.
+class BudgetJudge {
+public:
+	static constexpr std::int64_t SUSTAIN_USEC = 2'000'000;
+	/// A row counts for no longer, so one long load is no break. Who wants to know of it watches the long frames.
+	static constexpr std::int64_t MOST_ROW_USEC = 500'000;
+	/// The share of the time that a figure may be over its budget in short spells and still be held: one row of 0.25 s in
+	/// 25 s, which the work of other programs on the computer takes too.
+	static constexpr double NOISE_SHARE = 0.01;
+
+	/// What one row says of the figure.
+	enum class Row : std::uint8_t {
+		NOT_MEASURED,
+		WITHIN,
+		OVER,
+	};
+	enum class Change : std::uint8_t {
+		NONE,
+		BROKEN, ///< A break began.
+		MENDED, ///< It is over.
+		LOST, ///< The figure is no longer measured, so nobody knows whether the break goes on.
+	};
+	/// What the whole run says.
+	enum class Verdict : std::uint8_t {
+		NOT_MEASURED,
+		HELD,
+		IN_SPELLS, ///< Over its budget again and again, and never long enough for a break.
+		BROKEN, ///< At least once.
+	};
+
+	explicit BudgetJudge(bool higher_is_worse = true) : higher_is_worse_(higher_is_worse) {}
+
+	/// The row at `now_usec`, which covers the time since the last one. `value` counts only where the row is over.
+	Change update(Row row, double value, std::int64_t now_usec) {
+		if (row == Row::NOT_MEASURED) {
+			const bool was_open = is_open();
+			sustain_.clear();
+			spell_usec_ = 0;
+			last_usec_ = NO_ROW;
+			return was_open ? Change::LOST : Change::NONE;
+		}
+		const std::int64_t covered = last_usec_ == NO_ROW ? 0 : std::min(now_usec - last_usec_, MOST_ROW_USEC);
+		last_usec_ = now_usec;
+		const std::int64_t since = measured_usec_;
+		measured_usec_ += covered;
+		if (row == Row::OVER) {
+			over_usec_ += covered;
+			spell_usec_ += covered;
+			longest_usec_ = std::max(longest_usec_, spell_usec_);
+			worst_ = !(higher_is_worse_ ? value <= worst_ : value >= worst_) ? value : worst_;
+		} else {
+			spell_usec_ = 0;
+		}
+		switch (sustain_.update(row == Row::OVER, since, measured_usec_, SUSTAIN_USEC)) {
+			case trigger::FindingChange::RAISED:
+				has_broken_ = true;
+				return Change::BROKEN;
+			case trigger::FindingChange::RESOLVED:
+				return Change::MENDED;
+			default:
+				return Change::NONE;
+		}
+	}
+
+	bool is_open() const { return sustain_.raised(); }
+	/// A budget is held only where a break had the time to show.
+	Verdict verdict() const {
+		if (has_broken_) {
+			return Verdict::BROKEN;
+		}
+		if (measured_usec_ < SUSTAIN_USEC) {
+			return Verdict::NOT_MEASURED;
+		}
+		return over_share() > NOISE_SHARE ? Verdict::IN_SPELLS : Verdict::HELD;
+	}
+	std::int64_t measured_usec() const { return measured_usec_; }
+	/// Of the measured time.
+	double over_share() const { return measured_usec_ == 0 ? 0.0 : static_cast<double>(over_usec_) / static_cast<double>(measured_usec_); }
+	std::int64_t longest_usec() const { return longest_usec_; }
+	/// The worst value of a row that was over the budget, or NAN.
+	double worst() const { return worst_; }
+
+private:
+	static constexpr std::int64_t NO_ROW = -1;
+
+	/// Its clock is the measured time.
+	trigger::Sustain sustain_;
+	bool higher_is_worse_ = true;
+	bool has_broken_ = false;
+	std::int64_t last_usec_ = NO_ROW;
+	std::int64_t measured_usec_ = 0;
+	std::int64_t over_usec_ = 0;
+	std::int64_t spell_usec_ = 0;
+	std::int64_t longest_usec_ = 0;
+	double worst_ = std::numeric_limits<double>::quiet_NaN();
+};
+
+} // namespace gubbins::remote

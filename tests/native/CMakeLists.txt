@@ -121,6 +121,7 @@ add_executable(
     test_turn_pace.cpp
     test_value_summary.cpp
     test_log_matches.cpp
+    test_budget_judge.cpp
     test_mark_key.cpp
     test_mark_run.cpp
     test_moment.cpp

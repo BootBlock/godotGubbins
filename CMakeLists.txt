@@ -291,6 +291,7 @@ add_library(
     src/modules/remote/logic/pad.h
     src/modules/remote/logic/log_matches.cpp
     src/modules/remote/logic/log_matches.h
+    src/modules/remote/logic/budget_judge.h
     src/modules/remote/logic/mark_key.cpp
     src/modules/remote/logic/mark_key.h
     src/modules/remote/logic/mark_run.h
