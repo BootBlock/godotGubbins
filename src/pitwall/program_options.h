@@ -27,7 +27,7 @@ struct ProgramOptions {
 	std::vector<std::string> engine;
 	bool read_only = false;
 	/// No right to change anything where it may only read.
-	remote::Rights rights;
+	remote::Rights rights{};
 	bool allows_hold = false;
 	bool shows_version = false;
 };

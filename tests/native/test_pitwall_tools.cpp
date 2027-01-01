@@ -179,7 +179,7 @@ struct FakeGame {
 									 answer.block = std::string("\x89PNG\0marigold", 13);
 									 return answer;
 								 },
-				nullptr, false, true });
+				nullptr, false, &Rights::picture });
 		options.redactor = gubbins::logic::Redactor({ {}, {}, { "marigold" }, {} });
 		options.ask_main = [] {};
 		options.begin_ms = 10 * HUNG_MS;

@@ -40,7 +40,7 @@ public:
 		/// How long a game may take to quit. Only a test gives another time.
 		std::int64_t quit_ms = 5'000;
 		/// What the person allowed beyond reading.
-		remote::Rights rights;
+		remote::Rights rights{};
 		/// The person allowed a hold on, and the end of, a game that this program did not start.
 		bool allows_hold = false;
 		/// The definitions have no `start`, so no answer advises one.
