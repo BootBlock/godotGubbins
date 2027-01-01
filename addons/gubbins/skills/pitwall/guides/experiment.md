@@ -23,8 +23,8 @@ for the main thread, with the range in which the true cost lies.
 - Vertical sync and the frame cap are off during the measurement.
 - For a steady result, hold the game first with `session` and `pause`. Its scripts then do not run, so read only the time of the
   graphics card.
-- Each time, the change is compared with the game's own values before and after it. A turn has 10 frames that do not count and 20
-  that do. If the renderer compiles a shader in a turn, the turn is repeated. The range is the 95 % interval.
+- A turn has 10 frames that do not count and 20 that do. If the renderer compiles a shader in a turn, the turn is repeated. The range
+  is the 95 % interval.
 - After 300 seconds a measurement ends without a result. While a headset shows the game, only `"measure": false` is possible.
 - If another session measures on the same computer, wait for it. The answer says how much other programs used
   the graphics card in the meantime, and whether the card was too busy for exact times. Then measure again on a quiet card. Only
