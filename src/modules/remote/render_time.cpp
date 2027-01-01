@@ -25,9 +25,7 @@ std::string why_no_render_time(std::span<const std::string> ids) {
 	if (names.empty()) {
 		return {};
 	}
-	return "\nNot measured: " + names + ". " +
-			(HeadlessView::size().has_value() ? "The game has no window, so it draws nothing. Start it without `headless` and with `in_front`."
-											  : "The engine measures no render time while the window of the game is minimised. Start the game with `in_front`.");
+	return "\nNot measured: " + names + ", because the " + (HeadlessView::size().has_value() ? "game has no window" : "window of the game is minimised") + ". Start it with `in_front`.";
 }
 
 } // namespace gubbins::remote

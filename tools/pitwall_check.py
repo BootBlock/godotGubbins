@@ -664,7 +664,7 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(good and "\ndraw_calls" in text and "\nfps" not in text, "a part of a name finds figures", text)
     good, text = client.call("figures", action="figures", game=game, names=["fps", "frame.mean", "gpu", "nodes", "work.p99"], last_s=3)
     checks.expect(good and re.search(r"^fps: now \S+ fps, middle .* frames in 3\.\d s", text, re.MULTILINE) is not None, "a frame figure has every frame", text)
-    checks.expect("gpu: now not measured." in text and "\nNot measured: `gpu`. The game has no window" in text, "a figure without a value says so, and why", text)
+    checks.expect("gpu: now not measured." in text and "\nNot measured: `gpu`, because the game has no window" in text, "a figure without a value says so, and why", text)
     checks.expect(re.search(r"^(nodes|work\.p99): .*\d+ values in ", text, re.MULTILINE) is not None and "worst 1 %" not in "".join(
         line for line in text.splitlines() if " values in " in line), "another figure has few values, and no share of them", text)
     good, text = client.call("figures", action="figures", game=game, names=["no_such_figure"])
@@ -680,7 +680,7 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     client.call("figures", action="watch", game=game, name="flips", when="value.flip > 0", values=player("flip", "flip"))
     client.call("figures", action="watch", game=game, name="errors", on="log", match="login")
     good, text = client.call("figures", action="watch", game=game, name="short", when="fps < 1 and gpu > 5", run_s=2)
-    checks.expect(good and "Not measured: `gpu`." in text, "a watch on a figure without a value says so", text)
+    checks.expect(good and "Not measured: `gpu`," in text, "a watch on a figure without a value says so", text)
     time.sleep(6.0)
     good, text = client.call("figures", action="events", game=game, number=int(found.group(1)) if found else 1)
     checks.expect(good and re.search(r"^0\.\d\d \| |^-0\.\d\d \| ", text, re.MULTILINE) is not None and "| value.hp | frame.mean" in text, "an event has its record", text)
@@ -959,7 +959,7 @@ def check_known_load(checks: Checks, client: Client, case: str) -> None:
     """Twice the work of a shader costs twice the time, where no other program disturbs the graphics card."""
     game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
     text = client.call("figures", action="figures", game=game, names=["gpu", "draw_calls"], last_s=1)[1]
-    checks.expect("\nNot measured: `gpu`. The engine measures no render time while the window of the game is minimised." in text, f"{case}: a minimised game has no old time of the graphics card, and says why", text)
+    checks.expect("\nNot measured: `gpu`, because the window of the game is minimised." in text, f"{case}: a minimised game has no old time of the graphics card, and says why", text)
     costs, others = [], []
     for loops in (LOAD_LOOPS, 2 * LOAD_LOOPS):
         text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/CoverGame/Back", "property": "material:shader_parameter/loops", "value": loops}])[1]
