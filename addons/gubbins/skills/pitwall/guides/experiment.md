@@ -34,9 +34,17 @@ With `"measure": false`, the values stay for `keep_s` seconds: 30 if you do not 
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
 [...]
 > experiment {"action": "try", "changes": [{"path": "Boats/Ferry", "property": "scale", "value": [2, 2]}], "measure": false}
-[...]
+harbour-4f2a: running, process frame 19. 1 value is changed by an experiment, 30 s left.
+The game has the changed values. It gets its own back in 30 s.
+Changes:
+  /root/Harbour/Boats/Ferry:scale: (1.0, 1.0) -> (2.0, 2.0)
 > experiment {"action": "undo"}
-[...]
+harbour-4f2a: running, process frame 35.
+The experiment is over, and each value is back.
+You ended it.
+Changes:
+  /root/Harbour/Boats/Ferry:scale: (1.0, 1.0) -> (2.0, 2.0)
+Only values went back. What the game did because of them (a sound, a hit, a save) stays.
 > session {"action": "stop"}
 [...]
 ```
