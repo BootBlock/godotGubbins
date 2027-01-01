@@ -11,6 +11,7 @@ harbour-4f2a: running, process frame 304.
 frame.mean: now 6.90 ms, middle 6.90 ms, worst 8.87 ms (290 frames in 2.0 s).
 nodes: now 9, middle 9, worst 9 (8 values in 2.0 s).
 gpu: now not measured.
+Not measured: `gpu`. The game has no window, so it draws nothing. Start it without `headless` and with `in_front`.
 > figures {"action": "watch", "name": "dark", "when": "value.lamp < 0.9", "values": [{"name": "lamp", "path": "Pier/Lantern", "property": "brightness"}], "names": ["frame.mean"]}
 harbour-4f2a: running, process frame 313. The watch dark runs for 120 s. It judges each frame. Use the action `events` with `wait_s` for what it sees.
 > figures {"action": "events", "wait_s": 20}
@@ -33,8 +34,9 @@ New events:
 - The parts of the frame and `fps` come from **every frame**. Every other figure has 4 values a second, each the mean or the count of
   that time. The answer says which, and how many values there were.
 - `worst 1 %` comes only from 300 values or more. A few values cannot tell it. For one long frame, use a watch on `long_frame`.
-- `not measured` is not 0. A game without a window, or with a minimised one, has no graphics time. `experiment` can still
-  measure what a change costs the graphics card, because it draws the frames of a minimised game itself.
+- `not measured` is not 0. A game without a window, or with a minimised one, has no time of the graphics card, and the
+  answer says why. `experiment` can still measure what a change costs the graphics card, because it draws the frames of a
+  minimised game itself. Builds without the tool `experiment` gave an old or wrong `gpu` and `render_cpu` for a minimised game.
 
 ## Set a watch
 

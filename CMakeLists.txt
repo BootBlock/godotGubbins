@@ -876,6 +876,8 @@ gubbins_module(
         src/modules/remote/frame_pace.h
         src/modules/remote/other_load.cpp
         src/modules/remote/other_load.h
+        src/modules/remote/render_time.cpp
+        src/modules/remote/render_time.h
         src/modules/remote/still_cover.cpp
         src/modules/remote/still_cover.h
         src/modules/remote/input_aim.cpp

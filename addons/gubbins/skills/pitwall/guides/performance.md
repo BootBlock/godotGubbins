@@ -12,6 +12,7 @@ harbour-4f2a: running, process frame 1434. 2 findings stand. The diagnosis began
 #2 PHYS-JITTER-001 (warning) "Moving bodies jitter: physics is not interpolated": takes no time of a frame, raised 7 s ago.
 These rules need more time: MEM-LEAK-001 (16 s), MEM-GROWTH-001 (81 s).
 These rules read a figure that has no value in this run, so they can miss a problem: GPU-SHADOW-001 (gpu), GPU-FILL-001 (gpu), GPU-GI-001 (gpu), MEM-VIDEO-001 (counter.video_memory_used, counter.video_memory_budget).
+Not measured: `gpu`. The game has no window, so it draws nothing. Start it without `headless` and with `in_front`.
 ```
 
 The first call starts the diagnosis, waits 10 seconds and lists what the rules found, the costliest first. The diagnosis then goes
@@ -84,6 +85,7 @@ harbour-4f2a: running, process frame 1207. 1 finding stands. The diagnosis began
 #1 PHYS-JITTER-001 (warning) "Moving bodies jitter: physics is not interpolated": takes no time of a frame, raised 7 s ago.
 These rules need more time: MEM-LEAK-001 (16 s), MEM-GROWTH-001 (81 s).
 These rules read a figure that has no value in this run, so they can miss a problem: GPU-SHADOW-001 (gpu), GPU-FILL-001 (gpu), GPU-GI-001 (gpu), MEM-VIDEO-001 (counter.video_memory_used, counter.video_memory_budget).
+Not measured: `gpu`. The game has no window, so it draws nothing. Start it without `headless` and with `in_front`.
 > session {"action": "stop"}
 harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
 ```

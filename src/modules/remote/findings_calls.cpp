@@ -4,9 +4,11 @@
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "core/agent_findings.h"
 #include "core/gubbins_info.h"
@@ -14,6 +16,7 @@
 #include "core/text.h"
 #include "modules/remote/fixed_time.h"
 #include "modules/remote/logic/node_text.h"
+#include "modules/remote/render_time.h"
 
 namespace gubbins::remote {
 
@@ -116,6 +119,11 @@ public:
 			source->run_at_least(at_least_s_);
 		}
 		told_ = source->read();
+		std::set<std::string> missing;
+		for (const AgentFindings::NoValue &rule : told_.no_value) {
+			missing.insert(rule.figures.begin(), rule.figures.end());
+		}
+		no_render_time_ = why_no_render_time(std::vector<std::string>(missing.begin(), missing.end()));
 		if (!told_.has_advisor) {
 			no_advisor_ = missing_module(ADVISOR);
 		}
@@ -160,6 +168,7 @@ private:
 				line += (&rule == &told_.no_value.front() ? "" : ", ") + rule.rule + " (" + joined(rule.figures) + ")";
 			}
 			text.add(line + ".");
+			text.add(no_render_time_);
 		}
 		if (!told_.not_here.empty()) {
 			text.add("\nThese rules do not apply to this renderer, platform or engine version: " + joined(told_.not_here) + ".");
@@ -181,6 +190,7 @@ private:
 	Answer refusal_;
 	AgentFindings told_;
 	std::string no_advisor_;
+	std::string no_render_time_;
 };
 
 class PromptWork : public Work {
