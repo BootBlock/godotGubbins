@@ -71,5 +71,5 @@ An answer stops at 8,000 characters. If its first line ends with `next=` and a w
 ## Tell us
 
 A guide or answer that misled you, or a missing feature: file it as an
-[issue](https://github.com/BootBlock/godotGubbins/issues). Search first. Issues are public, so ask the user before you file one,
+[issue](https://github.com/BootBlock/godotGubbins/issues). Search first. Issues are public, so first ask the user,
 and name no private project, path or person.
