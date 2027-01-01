@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "modules/remote/logic/rights.h"
+
 namespace gubbins::pitwall {
 
 /// What the client's agent is told of the program. At most 600 characters.
@@ -152,8 +154,8 @@ inline constexpr const char *GUIDE_TOOL =
 		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","figures","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
 
 /// The definitions as a JSON array.
-inline std::string tool_definitions(bool read_only, bool allows_picture) {
-	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(allows_picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
+inline std::string tool_definitions(bool read_only, const remote::Rights &rights) {
+	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(rights.picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
 }
 
 } // namespace gubbins::pitwall

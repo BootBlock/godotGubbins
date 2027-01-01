@@ -15,6 +15,7 @@
 #include "modules/remote/logic/json.h"
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/recorded_run.h"
+#include "modules/remote/logic/rights.h"
 #include "modules/remote/logic/session_file.h"
 #include "modules/remote/logic/watch_events.h"
 #include "modules/remote/logic/watch_limits.h"
@@ -38,8 +39,8 @@ public:
 		std::vector<std::string> engine;
 		/// How long a game may take to quit. Only a test gives another time.
 		std::int64_t quit_ms = 5'000;
-		/// The person allowed pictures of the game.
-		bool allows_picture = false;
+		/// What the person allowed beyond reading.
+		remote::Rights rights;
 		/// The person allowed a hold on, and the end of, a game that this program did not start.
 		bool allows_hold = false;
 		/// The definitions have no `start`, so no answer advises one.
@@ -168,7 +169,7 @@ private:
 	std::int64_t answer_characters_ = remote::WatchLimits::range(remote::WatchLimit::ANSWER_CHARACTERS).usual;
 	std::int64_t span_characters_ = remote::WatchLimits::range(remote::WatchLimit::SPAN_CHARACTERS).usual;
 	std::int64_t quit_ms_;
-	bool allows_picture_;
+	remote::Rights rights_;
 	bool allows_hold_;
 	/// The names of the person and the machine. The folders are each game's own.
 	logic::RedactionInputs names_;

@@ -280,7 +280,7 @@ Call picture_call() {
 	call.work = [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
 		return std::make_unique<PictureWork>(static_cast<std::int32_t>(std::clamp(arguments.number("max_side").value_or(DEFAULT_SIDE), LEAST_SIDE, MOST_SIDE)));
 	};
-	call.is_picture = true;
+	call.needs = &Rights::picture;
 	return call;
 }
 

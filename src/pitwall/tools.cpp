@@ -115,7 +115,7 @@ Tools::Tools(Options options) :
 		started_(finder_, options.folder, client_, std::move(options.engine)),
 		scripts_(finder_.project().folder),
 		quit_ms_(options.quit_ms),
-		allows_picture_(options.allows_picture),
+		rights_(options.rights),
 		allows_hold_(options.allows_hold),
 		names_(machine_redaction_inputs()) {}
 
@@ -147,7 +147,7 @@ std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &prob
 		return std::nullopt;
 	}
 	GameReply refused;
-	std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, refused, allows_picture_);
+	std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, refused, rights_);
 	if (link == nullptr) {
 		problem = refusal_of(refused);
 		return std::nullopt;
@@ -471,7 +471,7 @@ ToolAnswer Tools::logs(const JsonObject &arguments, const Interest &interest) {
 	if (session->ended == 0) {
 		GameReply state;
 		Found found;
-		if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, state, false, request.wait_s * 1'000, &interest)) {
+		if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, state, {}, request.wait_s * 1'000, &interest)) {
 			state = read_running(*link, request, waits_until, interest, found);
 			// The whole report of a crash is in the log file, once the game is gone.
 			const Clock::time_point gone_by = std::max(waits_until, Clock::now() + std::chrono::milliseconds(quit_ms_));

@@ -29,8 +29,13 @@ TEST_CASE("the other arguments are read, and a wrong one is named") {
 	CHECK(options->project == "/game");
 	CHECK(options->read_only);
 	CHECK_FALSE(read_options({}, "", problem)->read_only);
-	CHECK_FALSE(options->allows_picture);
-	CHECK(read_options({ "--allow-picture" }, "", problem)->allows_picture);
+	CHECK_FALSE(options->rights.picture);
+	CHECK_FALSE(options->rights.change);
+	CHECK(read_options({ "--allow-picture" }, "", problem)->rights.picture);
+	CHECK(read_options({ "--allow-change" }, "", problem)->rights.change);
+	// A server that may only read changes nothing, in whatever order the person wrote the two.
+	CHECK_FALSE(read_options({ "--allow-change", "--read-only" }, "", problem)->rights.change);
+	CHECK_FALSE(read_options({ "--read-only", "--allow-change" }, "", problem)->rights.change);
 	CHECK_FALSE(options->allows_hold);
 	CHECK(read_options({ "--allow-hold" }, "", problem)->allows_hold);
 	CHECK(read_options({}, "", problem)->project == ".");

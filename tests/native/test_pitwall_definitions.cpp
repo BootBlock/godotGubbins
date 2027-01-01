@@ -32,7 +32,7 @@ constexpr std::size_t MOST_INSTRUCTIONS = 600;
 std::string size_checked_reply(bool read_only, bool allows_picture) {
 	McpServer::Options options;
 	std::string reply;
-	options.tools = tool_definitions(read_only, allows_picture);
+	options.tools = tool_definitions(read_only, { allows_picture, false });
 	options.write = [&reply](const std::string &line) { reply = line; };
 	McpServer server(std::move(options));
 	server.take(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})");
@@ -41,7 +41,7 @@ std::string size_checked_reply(bool read_only, bool allows_picture) {
 
 /// What the definition of `tool` says is wrong with `arguments`, or empty.
 std::string fault(bool read_only, const std::string &tool, const std::string &arguments, bool allows_picture = false) {
-	const JsonDocument tools = read_json(tool_definitions(read_only, allows_picture));
+	const JsonDocument tools = read_json(tool_definitions(read_only, { allows_picture, false }));
 	const JsonDocument given = read_json(arguments);
 	std::size_t index = 0;
 	std::size_t count = 0;

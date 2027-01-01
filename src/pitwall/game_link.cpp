@@ -34,7 +34,7 @@ GameReply failure(const char *code, std::string text) {
 } // namespace
 
 std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem,
-		bool allows_picture, std::int64_t patience_ms, const Interest *interest) {
+		remote::Rights rights, std::int64_t patience_ms, const Interest *interest) {
 	const Clock::time_point began = Clock::now();
 	const auto left = [began](std::int64_t most_ms) {
 		return most_ms - std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count();
@@ -43,7 +43,7 @@ std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::st
 	for (;;) {
 		if (std::unique_ptr<LocalClient> socket = LocalClient::connect(session.address, std::clamp<std::int64_t>(left(connect_ms), 0, INTEREST_LOOK_MS))) {
 			std::unique_ptr<GameLink> link(new GameLink(std::move(socket), session.id));
-			GameReply greeting = link->greet(session.token, client, starter, allows_picture, std::max<std::int64_t>(ANSWER_MS, left(patience_ms)), interest);
+			GameReply greeting = link->greet(session.token, client, starter, rights, std::max<std::int64_t>(ANSWER_MS, left(patience_ms)), interest);
 			if (greeting.is_good()) {
 				return link;
 			}
@@ -65,7 +65,7 @@ std::unique_ptr<GameLink> GameLink::open(const remote::Session &session, std::st
 	}
 }
 
-GameReply GameLink::greet(std::string_view token, std::string_view client, std::string_view starter, bool allows_picture, std::int64_t timeout_ms, const Interest *interest) {
+GameReply GameLink::greet(std::string_view token, std::string_view client, std::string_view starter, remote::Rights rights, std::int64_t timeout_ms, const Interest *interest) {
 	JsonDraft draft;
 	yyjson_mut_val *hello = remote::start_object(draft);
 	yyjson_mut_obj_add_int(draft.get(), hello, "id", last_);
@@ -73,7 +73,8 @@ GameReply GameLink::greet(std::string_view token, std::string_view client, std::
 	remote::add_text(draft, hello, "token", token);
 	remote::add_text(draft, hello, "client", client);
 	remote::add_text(draft, hello, "starter", starter);
-	yyjson_mut_obj_add_bool(draft.get(), hello, "allow_picture", allows_picture);
+	yyjson_mut_obj_add_bool(draft.get(), hello, "allow_picture", rights.picture);
+	yyjson_mut_obj_add_bool(draft.get(), hello, "allow_change", rights.change);
 	send_json(remote::written(draft));
 	return receive(timeout_ms, interest);
 }

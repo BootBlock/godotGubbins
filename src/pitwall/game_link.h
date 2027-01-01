@@ -7,6 +7,7 @@
 
 #include "modules/remote/logic/json.h"
 #include "modules/remote/logic/message.h"
+#include "modules/remote/logic/rights.h"
 #include "modules/remote/logic/session_file.h"
 #include "modules/remote/platform/local_socket.h"
 #include "pitwall/mcp_server.h"
@@ -40,11 +41,11 @@ public:
 	static constexpr std::int64_t ANSWER_MS = 5'000;
 
 	/// Connects to the game of `session` and gives its token. `client` names this program, and `starter` is the one-time
-	/// value of a game that this program started, whose link keeps the game alive. `allows_picture` says that the person
-	/// allowed pictures. A caller that may wait gives `patience_ms`: for so long a game may be too busy to take the
+	/// value of a game that this program started, whose link keeps the game alive. `rights` says what the person
+	/// allowed. A caller that may wait gives `patience_ms`: for so long a game may be too busy to take the
 	/// connection or to greet, unless `interest` ends before. Null with the reason in `problem`.
 	static std::unique_ptr<GameLink> open(const remote::Session &session, std::string_view client, std::string_view starter, GameReply &problem,
-			bool allows_picture = false, std::int64_t patience_ms = 0, const Interest *interest = nullptr);
+			remote::Rights rights = {}, std::int64_t patience_ms = 0, const Interest *interest = nullptr);
 
 	/// Sends the request `call`, whose answer `receive` gives. `arguments` is a JSON object.
 	void send(std::string_view call, std::string_view arguments = "{}");
@@ -57,7 +58,7 @@ public:
 
 private:
 	GameLink(std::unique_ptr<remote::LocalClient> socket, std::string game) : socket_(std::move(socket)), game_(std::move(game)) {}
-	GameReply greet(std::string_view token, std::string_view client, std::string_view starter, bool allows_picture, std::int64_t timeout_ms, const Interest *interest);
+	GameReply greet(std::string_view token, std::string_view client, std::string_view starter, remote::Rights rights, std::int64_t timeout_ms, const Interest *interest);
 	void send_json(const std::string &json);
 
 	std::unique_ptr<remote::LocalClient> socket_;

@@ -291,6 +291,7 @@ add_library(
     src/modules/remote/logic/picture.h
     src/modules/remote/logic/recorded_run.cpp
     src/modules/remote/logic/recorded_run.h
+    src/modules/remote/logic/rights.h
     src/modules/remote/logic/script_hash.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h

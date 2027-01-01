@@ -462,7 +462,7 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 	GameReply asked;
 	if (own != nullptr) {
 		asked = own->lifeline().ask_to_stop(wait_ms, interest);
-	} else if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked, false, wait_ms, &interest)) {
+	} else if (const std::unique_ptr<GameLink> link = GameLink::open(*session, client_, {}, asked, {}, wait_ms, &interest)) {
 		asked = link->ask("stop", "{}", patience_ms(waits_until), &interest);
 	}
 	// A game that ends may close the link before its answer is out.
