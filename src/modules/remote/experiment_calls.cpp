@@ -195,7 +195,7 @@ public:
 	}
 	Answer answer() override {
 		if (ran_ && told_.is_foreign) {
-			return Answer::refusal(code::BUSY, "Another agent began this experiment, and only that agent or the person can end it. It ends by itself in " + std::to_string(told_.left_s) + " s.");
+			return Answer::refusal(code::BUSY, "Another agent began this experiment, and only that agent or the person can end it. It ends by itself in " + left_text(told_.left) + ".");
 		}
 		return told_answer(told_);
 	}

@@ -109,10 +109,10 @@ private:
 		Experiment &experiment_;
 	};
 
-	/// How many seconds the frames that the measurement still needs take at the pace of now.
-	std::int64_t needed_for_frames_s() const;
-	/// How many seconds are left: of its time, or as many as the measurement is expected to need at the pace of now.
-	std::int64_t left_s() const;
+	/// What is left: of its time, or what the measurement is expected to need at the pace of now.
+	TimeLeft left() const;
+	/// The seconds on the cover, or nothing as long as only the limit is known.
+	std::optional<std::int64_t> cover_left_s() const;
 	static void on_shared_frame();
 	static void on_shared_draw();
 	void on_frame();

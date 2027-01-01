@@ -29,6 +29,17 @@ struct CardLoad {
 	double most = 0.0;
 };
 
+/// How long an experiment still runs.
+struct TimeLeft {
+	enum class Kind : std::uint8_t {
+		EXACT,
+		EXPECTED, ///< At the pace of the frames until now.
+		MOST, ///< It is over then at the latest: the pace is not known yet, or the measurement needs more than its time.
+	};
+	std::int64_t s = 0;
+	Kind kind = Kind::EXACT;
+};
+
 /// What the main thread tells of the last experiment, as plain values.
 struct ExperimentTold {
 	struct Row {
@@ -49,7 +60,7 @@ struct ExperimentTold {
 	std::vector<std::string> left_out;
 	/// Whether the game was paused in the whole measurement.
 	bool stood_still = false;
-	std::int64_t left_s = 0;
+	TimeLeft left;
 	/// A line for each change, with its strings of the game marked.
 	std::vector<std::string> changes;
 	/// What the agent must know of them besides their values, a line each.
@@ -71,7 +82,9 @@ struct ExperimentTold {
 };
 
 /// One line of it for the first line of every answer, and for the person at the game.
-std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures);
+std::string experiment_line(std::size_t changes, TimeLeft left, bool measures);
+/// "12 s", "about 12 s" or "at most 12 s".
+std::string left_text(TimeLeft left);
 /// The line of what `row` changes, where its values are too many to name.
 std::string count_line(const std::string &row, std::size_t values);
 /// The cost of a change in one figure.

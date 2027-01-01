@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <limits>
 
+#include "core/logic/hardware_class.h"
+
 namespace gubbins::remote {
 
 namespace {
@@ -25,9 +27,9 @@ std::string state_text(const ExperimentTold &told) {
 		case ExperimentState::NONE:
 			return "No experiment ran in this game.";
 		case ExperimentState::KEEPS:
-			return "The game has the changed values. It gets its own back in " + std::to_string(told.left_s) + " s.";
+			return "The game has the changed values. It gets its own back in " + left_text(told.left) + ".";
 		case ExperimentState::MEASURES:
-			return "The measurement runs, for about " + std::to_string(told.left_s) + " s more. The game has its own values and the changed ones in turns.";
+			return "The measurement runs, for " + left_text(told.left) + " more. The game has its own values and the changed ones in turns.";
 		case ExperimentState::ENDED:
 			break;
 	}
@@ -52,6 +54,8 @@ std::string others_text(const std::optional<CardLoad> &others) {
 	return others->mean <= BUSY_CARD ? told : told + " The card was busy, so its times here are less exact. Measure again when it is quiet.";
 }
 
+constexpr const char *INTEL_TEXT = "On an Intel card, one of the two times can be false. In a test on an Intel UHD Graphics 770, the extra time of the main thread was twice that of the graphics card, and the cause is not known.";
+
 /// How much more the card may have worked than the costs say, by the longest time without a change.
 std::string hidden_text(const std::vector<ExperimentTold::Row> &rows) {
 	double most_ms = 0.0;
@@ -66,9 +70,22 @@ std::string hidden_text(const std::vector<ExperimentTold::Row> &rows) {
 
 } // namespace
 
-std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures) {
+std::string left_text(TimeLeft left) {
+	const std::string seconds = std::to_string(left.s) + " s";
+	switch (left.kind) {
+		case TimeLeft::Kind::EXPECTED:
+			return "about " + seconds;
+		case TimeLeft::Kind::MOST:
+			return "at most " + seconds;
+		case TimeLeft::Kind::EXACT:
+			break;
+	}
+	return seconds;
+}
+
+std::string experiment_line(std::size_t changes, TimeLeft left, bool measures) {
 	return std::to_string(changes) + (changes == 1 ? " value is" : " values are") + " changed by an experiment" + (measures ? ", in turns with the game's own" : "") + ", " +
-			std::to_string(left_s) + " s left.";
+			left_text(left) + " left.";
 }
 
 std::string count_line(const std::string &row, std::size_t values) {
@@ -197,6 +214,9 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 		text.add("\nMeasured in turns with the game's own values, without vertical sync and frame cap" + (told.card.empty() ? std::string(".") : ", on " + told.card + "."));
 		text.add(told.stood_still ? "\nThe game was paused, so the scene stood still." : "\nThe game was not paused, so the scene could move.");
 		if (!told.card.empty()) {
+			if (logic::hardware_vendor(told.card) == "Intel") {
+				text.add(std::string("\n") + INTEL_TEXT);
+			}
 			if (told.waits_hide_work) {
 				text.add("\n" + hidden_text(told.rows));
 			}

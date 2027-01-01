@@ -2,11 +2,9 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <limits>
 
 #include <godot_cpp/classes/display_server.hpp>
-#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/performance.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
@@ -69,8 +67,8 @@ Experiment &Experiment::shared() {
 
 std::string Experiment::begin(Plan plan) {
 	if (is_running()) {
-		return "An experiment of " + (plan.client == plan_.client ? std::string("yours") : "another agent") + " runs, for about " + std::to_string(left_s()) +
-				" s more. Two at once would spoil each other.";
+		return "An experiment of " + (plan.client == plan_.client ? std::string("yours") : "another agent") + " runs, for " + left_text(left()) +
+				" more. Two at once would spoil each other.";
 	}
 	godot::SceneTree *tree = running_tree();
 	if (tree == nullptr || tree->get_root() == nullptr) {
@@ -128,7 +126,7 @@ std::string Experiment::begin(Plan plan) {
 		ends_usec_ = now_usec() + plan_.time.keep_s * USEC_A_SECOND;
 		hold_end([this] { give(0); });
 		if (is_running()) {
-			notice_.show(std::move(noticed), left_s());
+			notice_.show(std::move(noticed), left().s);
 		}
 	}
 	return {};
@@ -241,12 +239,12 @@ void Experiment::end(std::string reason) {
 ExperimentTold Experiment::told(const std::string &client) const {
 	ExperimentTold told = told_;
 	told.is_foreign = told.state != ExperimentState::NONE && plan_.client != client;
-	told.left_s = left_s();
+	told.left = left();
 	return told;
 }
 
 std::string Experiment::line() const {
-	return is_running() ? experiment_line(told_.changes.size(), left_s(), told_.measures) : std::string();
+	return is_running() ? experiment_line(told_.changes.size(), left(), told_.measures) : std::string();
 }
 
 std::vector<std::string> Experiment::held_lines() {
@@ -263,22 +261,21 @@ void Experiment::forget(const std::string &client) {
 	}
 }
 
-std::int64_t Experiment::left_s() const {
+TimeLeft Experiment::left() const {
 	if (!is_running()) {
-		return 0;
+		return {};
 	}
 	const std::int64_t of_time = std::max<std::int64_t>(0, (ends_usec_ - now_usec() + USEC_A_SECOND - 1) / USEC_A_SECOND);
 	if (!meter_.has_value() || sampler_.is_null()) {
-		return of_time;
+		return { of_time };
 	}
-	return std::min(of_time, needed_for_frames_s());
+	const std::optional<std::int64_t> needed_s = turn_pace_.needed_s(meter_->left_frames());
+	return needed_s.has_value() && *needed_s <= of_time ? TimeLeft{ *needed_s, TimeLeft::Kind::EXPECTED } : TimeLeft{ of_time, TimeLeft::Kind::MOST };
 }
 
-std::int64_t Experiment::needed_for_frames_s() const {
-	// Before the first turn is over, only the engine's own count is there.
-	const double of_turns = turn_pace_.frame_s();
-	const double frame_s = of_turns > 0.0 ? of_turns : 1.0 / std::max(godot::Engine::get_singleton()->get_frames_per_second(), 1.0);
-	return static_cast<std::int64_t>(std::ceil(static_cast<double>(meter_->left_frames()) * frame_s));
+std::optional<std::int64_t> Experiment::cover_left_s() const {
+	const TimeLeft now = left();
+	return now.kind == TimeLeft::Kind::MOST ? std::nullopt : std::optional(now.s);
 }
 
 bool Experiment::show(std::size_t state) {
@@ -343,12 +340,12 @@ void Experiment::measure() {
 		return;
 	}
 	// Each state was drawn once by now, so the pace is known.
-	if (const std::int64_t needed_s = needed_for_frames_s(); was_preparing && !meter_->is_preparing() && needed_s * USEC_A_SECOND > ends_usec_ - now_usec()) {
-		end("This would take about " + std::to_string(needed_s) + " s more at the pace of this game, and at most " + std::to_string(plan_.time.most_s) + " s are possible. Measure fewer changes.");
+	if (const std::optional<std::int64_t> needed_s = turn_pace_.needed_s(meter_->left_frames()); needed_s.has_value() && was_preparing && !meter_->is_preparing() && *needed_s * USEC_A_SECOND > ends_usec_ - now_usec()) {
+		end("This would take about " + std::to_string(*needed_s) + " s more at the pace of this game, and at most " + std::to_string(plan_.time.most_s) + " s are possible. Measure fewer changes.");
 		return;
 	}
 	// Only between turns, so that no turn has more of it than another.
-	cover_.tell(left_s());
+	cover_.tell(cover_left_s());
 }
 
 void Experiment::on_frame() {
@@ -359,7 +356,7 @@ void Experiment::on_frame() {
 	if (told_.state == ExperimentState::MEASURES) {
 		hold_end([this] { measure(); });
 	} else {
-		notice_.tell(left_s());
+		notice_.tell(left().s);
 	}
 }
 
@@ -422,7 +419,7 @@ void Experiment::begin_measuring(godot::SceneTree &tree) {
 	}
 	told_.card = utf8_of(godot::RenderingServer::get_singleton()->get_video_adapter_name());
 	told_.waits_hide_work = godot::RenderingServer::get_singleton()->get_current_rendering_method() == "gl_compatibility";
-	cover_.show(left_s());
+	cover_.show(cover_left_s());
 	add_free_pace(pace_);
 	pace_.give();
 	drawer_.begin();

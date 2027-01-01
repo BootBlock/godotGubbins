@@ -10,7 +10,7 @@ namespace gubbins::remote {
 
 Answer told_answer(const ExperimentTold &told) {
 	Answer answer;
-	answer.fields = { { "is_running", told.state == ExperimentState::KEEPS || told.state == ExperimentState::MEASURES }, { "left_s", told.left_s } };
+	answer.fields = { { "is_running", told.state == ExperimentState::KEEPS || told.state == ExperimentState::MEASURES }, { "left_s", told.left.s } };
 	answer.long_text = experiment_text(told);
 	return answer;
 }
