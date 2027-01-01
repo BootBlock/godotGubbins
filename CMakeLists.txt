@@ -855,6 +855,8 @@ gubbins_module(
         src/modules/remote/headless_view.h
         src/modules/remote/input_call.cpp
         src/modules/remote/input_call.h
+        src/modules/remote/change_places.cpp
+        src/modules/remote/change_places.h
         src/modules/remote/control_map.cpp
         src/modules/remote/control_map.h
         src/modules/remote/input_aim.cpp
