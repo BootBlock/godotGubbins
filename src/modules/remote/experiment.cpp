@@ -246,6 +246,9 @@ void Experiment::measure() {
 	// The renderer gives 0 as long as it has no time of the card, and always without a window.
 	const std::array<double, TURN_FIGURES> figures{ card_ms > 0.0 ? card_ms : std::numeric_limits<double>::quiet_NaN(), sampler_->get_last(GubbinsSampler::PART_WORK) };
 	others_.sample();
+	if (!others_.is_ready()) {
+		return;
+	}
 	const bool is_turn_over = meter_->on_frame(figures, compilations());
 	if (!meter_->problem().empty()) {
 		end(meter_->problem());

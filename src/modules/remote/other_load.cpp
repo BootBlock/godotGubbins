@@ -12,6 +12,14 @@ namespace gubbins::remote {
 
 namespace {
 
+#ifdef _WIN32
+constexpr bool IS_COUNTED = true;
+#else
+constexpr bool IS_COUNTED = false;
+#endif
+/// The first value comes after one to two seconds, later on a busy computer.
+constexpr std::int64_t MOST_WAIT_USEC = 4'000'000;
+
 std::int64_t now_usec() {
 	return static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 }
@@ -22,9 +30,11 @@ void OtherLoad::begin() {
 	sum_ = 0.0;
 	time_usec_ = 0.0;
 	most_ = 0.0;
-	last_usec_ = now_usec();
+	begun_usec_ = now_usec();
+	last_usec_ = begun_usec_;
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	figure_ = resolve_figure("counter.gpu_load_others", *host.ptr());
+	// No other system says which program uses the graphics card.
+	figure_ = IS_COUNTED ? resolve_figure("counter.gpu_load_others", *host.ptr()) : std::nullopt;
 	if (figure_.has_value()) {
 		hold_.begin();
 		hold_.need(*figure_, *host.ptr());
@@ -50,6 +60,10 @@ void OtherLoad::sample() {
 	sum_ += percent * passed_usec;
 	time_usec_ += passed_usec;
 	most_ = std::max(most_, percent);
+}
+
+bool OtherLoad::is_ready() const {
+	return !figure_.has_value() || time_usec_ > 0.0 || now_usec() - begun_usec_ > MOST_WAIT_USEC;
 }
 
 std::optional<CardLoad> OtherLoad::end() {

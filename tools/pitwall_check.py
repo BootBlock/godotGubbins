@@ -963,7 +963,7 @@ def check_known_load(checks: Checks, client: Client, case: str) -> None:
         print(f"{case}: {loops}: {text}")
         found = re.search(r"Graphics card: \+([\d.]+) ms", text)
         costs.append(float(found[1]) if found else 0.0)
-        used = re.search(r"graphics card then: (\d+) % on average", text)
+        used = re.search(r"graphics card then, and in the second before: (\d+) % on average", text)
         others.append(int(used[1]) if used else None)
     if None in others or max(others) > MOST_OTHER_LOAD:
         print(f"{case}: NOT JUDGED: whether twice the work costs twice the time, because other programs used the graphics card: {others} %")

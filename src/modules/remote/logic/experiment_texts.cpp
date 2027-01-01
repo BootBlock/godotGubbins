@@ -39,9 +39,9 @@ std::string percent_text(double percent) {
 
 std::string others_text(const std::optional<CardLoad> &others) {
 	if (!others.has_value()) {
-		return "How much other programs used the graphics card then: not known. `counter.gpu_load_others` had no value, which needs Windows and about 2 seconds.";
+		return "How much other programs used the graphics card then: not known. `counter.gpu_load_others` had no value, which it has only on Windows.";
 	}
-	return "Other programs, with the desktop, used the graphics card then: " + percent_text(others->mean) + " on average, and up to " + percent_text(others->most) + " in one second.";
+	return "Other programs, with the desktop, used the graphics card then, and in the second before: " + percent_text(others->mean) + " on average, and up to " + percent_text(others->most) + " in one second.";
 }
 
 } // namespace

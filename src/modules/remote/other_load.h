@@ -16,6 +16,9 @@ public:
 	void begin();
 	/// Once in each frame. A value counts for the time since the last frame.
 	void sample();
+	/// Whether the first value is there, or none will come: a measurement that begins then has a value from the second
+	/// before it on, however short it is.
+	bool is_ready() const;
 	/// Lets go of the counter. Answers the load of the time that had one, or nothing where there was none.
 	std::optional<CardLoad> end();
 
@@ -27,6 +30,7 @@ private:
 	double sum_ = 0.0;
 	double time_usec_ = 0.0;
 	double most_ = 0.0;
+	std::int64_t begun_usec_ = 0;
 	std::int64_t last_usec_ = 0;
 };
 

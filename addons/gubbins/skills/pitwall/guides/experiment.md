@@ -10,7 +10,7 @@ Your tools have no `experiment`? Then the user has not allowed changes. Ask them
 `{"action": "try", "changes": [{"path": "World/Sun", "property": "shadow_enabled", "value": false}]}`
 
 The game gets your value and its own in turns, seven times each. So heat, another program and a scene that moves reach both sides alike.
-This takes about 7 seconds at 60 frames a second. The answer gives the cost in milliseconds a frame, for the graphics card and
+This takes about 9 seconds at 60 frames a second, and the first 2 are only for the load of other programs. The answer gives the cost in milliseconds a frame, for the graphics card and
 for the main thread, with the range in which the true cost lies.
 
 - **No clear difference** does not mean that the change costs nothing. The answer says how large a cost it cannot exclude.
@@ -25,7 +25,7 @@ for the main thread, with the range in which the true cost lies.
   that do. If the renderer compiles a shader in a turn, the turn is repeated. The range is the 95 % interval.
 - After 300 seconds a measurement ends without a result. While a headset shows the game, only `"measure": false` is possible.
 - If another session measures on the same computer, wait for it. The answer says how much other programs used
-  the graphics card in the meantime. Measure again if that is much. A measurement of less than 2 seconds cannot say it.
+  the graphics card in the meantime. Measure again if that is much. Only Windows can say it.
 
 ## Keep a change for a look
 
