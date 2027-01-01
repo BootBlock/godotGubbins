@@ -37,6 +37,9 @@ class LongRows extends GubbinsSource:
 
 
 func run(checks: Checks, tree: SceneTree) -> void:
+	# Without Redline a panel has no rows to reach. check_redline proves that state.
+	if not GubbinsModules.is_enabled("redline"):
+		return
 	var source := LongRows.new()
 	GubbinsFigures.register_source(KEY, source)
 	for step: Callable in [_check_scroll_bar, _check_keyboard, _check_rest]:
