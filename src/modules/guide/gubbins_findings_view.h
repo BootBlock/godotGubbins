@@ -29,6 +29,7 @@
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/guide/eased_layer.h"
 #include "modules/guide/finding_prompts.h"
+#include "modules/guide/finding_row.h"
 #include "modules/guide/gubbins_guidance.h"
 #include "modules/guide/gubbins_guidebook.h"
 #include "modules/guide/gubbins_prompt_builder.h"
@@ -130,46 +131,9 @@ public:
 	godot::String get_status() const;
 
 private:
-	/// A finding's place in the list: standing, then resolved, then verified.
-	enum State : std::uint8_t { STATE_STANDING, STATE_RESOLVED, STATE_VERIFIED, STATE_NONE };
-	/// The part of a row a tooltip is for.
-	enum HoverPart : std::uint8_t { HOVER_SELECT, HOVER_COPY, HOVER_REWRITE };
-
-	/// One row of the pool and what it shows now, so a row is written only when that changes.
-	struct Row {
-		/// The row's place in the list, whose height a new finding's row eases open.
-		godot::Control *slot = nullptr;
-		/// The row itself: its rest surface, the layers it eases in over it, and its lines.
-		godot::PanelContainer *box = nullptr;
-		EasedLayer hover;
-		EasedLayer selected;
-		/// The whole row, as one button: it selects the finding, and takes the keyboard's focus.
-		godot::Button *select = nullptr;
-		godot::Label *severity = nullptr;
-		godot::Label *title = nullptr;
-		/// The cost's figure and its unit, apart so the figure aligns and the unit stays quiet.
-		godot::Label *cost = nullptr;
-		godot::Label *unit = nullptr;
-		godot::Label *state = nullptr;
-		/// The finding's metadata: its rule, area, moments, evidence and verdict, on one line.
-		godot::Label *meta = nullptr;
-		godot::Button *copy = nullptr;
-		/// Shown only while the finding's rewrite advice is ready.
-		godot::Button *rewrite = nullptr;
-		EasedLayer copy_hover;
-		EasedLayer rewrite_hover;
-		godot::Ref<godot::Tween> severity_motion;
-		godot::Ref<godot::Tween> state_motion;
-		godot::Ref<godot::Tween> reveal_fade;
-		godot::Ref<godot::Tween> reveal_height;
-		/// How much of the row's height its slot shows: 1 at rest, from 0 while a new finding's row opens.
-		double reveal = 1.0;
-		godot::Ref<GubbinsFinding> shown;
-		State shown_state = STATE_NONE;
-		int64_t shown_cost = 0;
-		uint64_t shown_wording = 0;
-		uint64_t shown_advice = 0;
-	};
+	using State = FindingState;
+	using HoverPart = FindingPart;
+	using Row = FindingRow;
 
 	/// A list of the guidance: one line an item, its mark (a bullet or a number) hanging in a column of its own.
 	struct BulletList {
@@ -228,9 +192,6 @@ private:
 	/// Makes the labels of the rewrite advice in `parent`.
 	void build_advice(godot::VBoxContainer &parent);
 	Row &add_row();
-	/// Makes an action of the row at `index` in `parent`: a quiet button that calls `pressed`, whose hover is `hover`.
-	godot::Button *add_action(godot::Control &parent, EasedLayer &hover, const godot::String &name, HoverPart part,
-			const godot::Callable &pressed, int64_t index);
 	/// Writes `items` into `list`, each after its bullet or (when `numbered`) its number; "None given." for none.
 	void write_list(BulletList &list, const godot::PackedStringArray &items, bool numbered);
 	/// Colours the marks and texts that `list` has so far, as `write_list` colours a new one.

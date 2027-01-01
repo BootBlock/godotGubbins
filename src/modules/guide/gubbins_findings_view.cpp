@@ -26,6 +26,7 @@
 #include "modules/diagnose/logic/rule_engine.h"
 #include "modules/guide/clause_text.h"
 #include "modules/guide/clipboard.h"
+#include "modules/guide/finding_controls.h"
 #include "modules/guide/gubbins_evidence.h"
 #include "modules/guide/gubbins_prompt_preview.h"
 #include "modules/guide/guidance_text.h"
@@ -61,9 +62,6 @@ constexpr float PANE_MIN_HEIGHT = 96.0f;
 constexpr float LIST_MAX_SHARE = 0.5f;
 /// The column a list item's mark hangs in, so each item's text lines up with the one above it.
 constexpr float HANGING_INDENT = 16.0f;
-/// The selected row's accent bar: its width, and how far in from the row's top and bottom it ends.
-constexpr float BAR_WIDTH = 2.0f;
-constexpr float BAR_INSET = 8.0f;
 /// Selections closer together than this (a key held down) change at once.
 constexpr uint64_t REPEAT_MSEC = 150;
 /// The precision a cost is shown with.
@@ -78,49 +76,6 @@ constexpr std::array<const char *, 5> SECTION_HEADINGS{ "What it means", "Likely
 enum AdviceList : std::uint8_t { ADVICE_STEPS, ADVICE_WHY_NOT, ADVICE_SOURCES };
 constexpr std::array<const char *, 3> ADVICE_HEADINGS{ "Do this first", "Why not the other rewrites",
 	"What the advice rests on" };
-
-godot::Label *new_label(const godot::String &name) {
-	godot::Label *label = memnew(godot::Label);
-	label->set_name(name);
-	return label;
-}
-
-godot::Label *new_text(const godot::String &name) {
-	godot::Label *label = new_label(name);
-	label->set_autowrap_mode(godot::TextServer::AUTOWRAP_WORD_SMART);
-	label->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
-	return label;
-}
-
-godot::ScrollContainer *new_pane(const godot::String &name) {
-	godot::ScrollContainer *pane = memnew(godot::ScrollContainer);
-	pane->set_name(name);
-	pane->set_horizontal_scroll_mode(godot::ScrollContainer::SCROLL_MODE_DISABLED);
-	return pane;
-}
-
-godot::VBoxContainer *new_column(const godot::String &name) {
-	godot::VBoxContainer *column = memnew(godot::VBoxContainer);
-	column->set_name(name);
-	column->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
-	return column;
-}
-
-/// A line of a row: its parts side by side, letting the pointer through to the row's button below.
-godot::HBoxContainer *new_line(const godot::String &name) {
-	godot::HBoxContainer *line = memnew(godot::HBoxContainer);
-	line->set_name(name);
-	line->set_mouse_filter(godot::Control::MOUSE_FILTER_IGNORE);
-	return line;
-}
-
-/// A badge: a short word on a tinted fill, centred on its line.
-godot::Label *new_badge(const godot::String &name, godot::BitField<godot::Control::SizeFlags> vertical) {
-	godot::Label *badge = new_label(name);
-	badge->set_v_size_flags(vertical);
-	badge->set_vertical_alignment(godot::VERTICAL_ALIGNMENT_CENTER);
-	return badge;
-}
 
 /// `part` of a metadata line, its spaces made non-breaking so the line never breaks inside it.
 godot::String whole(const godot::String &part) {
@@ -478,119 +433,21 @@ void GubbinsFindingsView::build_advice(godot::VBoxContainer &parent) {
 }
 
 GubbinsFindingsView::Row &GubbinsFindingsView::add_row() {
-	const int64_t index = static_cast<int64_t>(rows_.size());
+	const auto index = static_cast<int64_t>(rows_.size());
 	Row &row = rows_.emplace_back();
-	// The slot holds the row at its top, at the row's full width and height; the slot's own height is the share of it
-	// the list shows (all of it, but while a new finding's row eases open).
-	row.slot = memnew(godot::Control);
-	row.slot->set_name(godot::String("Row") + godot::String::num_int64(index));
-	row.slot->set_mouse_filter(MOUSE_FILTER_IGNORE);
-	list_->add_child(row.slot);
-	row.box = memnew(godot::PanelContainer);
-	row.box->set_name("Box");
-	row.box->set_theme_type_variation(GubbinsUiTheme::TYPE_ROW);
-	row.box->set_anchors_and_offsets_preset(PRESET_TOP_WIDE);
-	// The row is hovered while the pointer is over any part of it (its buttons let the pointer through).
-	row.box->set_mouse_filter(MOUSE_FILTER_PASS);
-	row.box->connect("mouse_entered", callable_mp(this, &GubbinsFindingsView::on_row_entered).bind(index));
-	row.box->connect("mouse_exited", callable_mp(this, &GubbinsFindingsView::on_row_exited).bind(index));
-	row.box->connect("minimum_size_changed", callable_mp(this, &GubbinsFindingsView::on_row_resized).bind(index));
-	row.slot->add_child(row.box);
-
-	row.hover.build(*row.box, GubbinsUiTheme::TYPE_ROW_HOVER, "Hover", false);
-	godot::Panel *selected = row.selected.build(*row.box, GubbinsUiTheme::TYPE_ROW_SELECTED, "Selected", false);
-	godot::Panel *bar = memnew(godot::Panel);
-	bar->set_name("Bar");
-	bar->set_theme_type_variation(GubbinsUiTheme::TYPE_ROW_BAR);
-	bar->set_mouse_filter(MOUSE_FILTER_IGNORE);
-	bar->set_anchor(godot::SIDE_BOTTOM, 1.0f);
-	bar->set_offset(godot::SIDE_TOP, BAR_INSET);
-	bar->set_offset(godot::SIDE_RIGHT, BAR_WIDTH);
-	bar->set_offset(godot::SIDE_BOTTOM, -BAR_INSET);
-	selected->add_child(bar);
-
-	row.select = memnew(godot::Button);
-	row.select->set_name("Select");
-	row.select->set_toggle_mode(true);
-	row.select->set_button_group(select_group_);
-	row.select->set_flat(true);
-	row.select->set_mouse_filter(MOUSE_FILTER_PASS);
-	row.select->connect("pressed", callable_mp(this, &GubbinsFindingsView::on_select_pressed).bind(index));
-	row.select->connect("mouse_entered",
-			callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, static_cast<int64_t>(HOVER_SELECT)));
-	row.box->add_child(row.select);
-
-	godot::MarginContainer *pad = memnew(godot::MarginContainer);
-	pad->set_name("Pad");
-	pad->set_theme_type_variation(GubbinsUiTheme::TYPE_ROW_CONTENT);
-	pad->set_mouse_filter(MOUSE_FILTER_IGNORE);
-	row.box->add_child(pad);
-	godot::VBoxContainer *body = new_column("Body");
-	body->set_theme_type_variation(GubbinsUiTheme::TYPE_LIST);
-	body->set_mouse_filter(MOUSE_FILTER_IGNORE);
-	pad->add_child(body);
-
-	// Line 1: the severity, the whole title and the cost at the right edge.
-	godot::HBoxContainer *line = new_line("Line");
-	body->add_child(line);
-	row.severity = new_badge("Severity", SIZE_SHRINK_BEGIN);
-	line->add_child(row.severity);
-	row.title = new_text("Title");
-	row.title->set_theme_type_variation(GubbinsUiTheme::TYPE_TITLE);
-	line->add_child(row.title);
-	godot::HBoxContainer *figure = new_line("Figure");
-	figure->set_theme_type_variation(GubbinsUiTheme::TYPE_FIGURE);
-	figure->set_v_size_flags(SIZE_SHRINK_BEGIN);
-	line->add_child(figure);
-	row.cost = new_label("Cost");
-	row.cost->set_theme_type_variation(GubbinsUiTheme::TYPE_NUMBER);
-	figure->add_child(row.cost);
-	row.unit = new_label("Unit");
-	row.unit->set_theme_type_variation(GubbinsUiTheme::TYPE_UNIT);
-	figure->add_child(row.unit);
-
-	// Line 2: the state, and what helps to choose a finding, whole, on as many lines as it takes.
-	godot::HBoxContainer *footer = new_line("Footer");
-	body->add_child(footer);
-	row.state = new_badge("State", SIZE_SHRINK_BEGIN);
-	footer->add_child(row.state);
-	row.meta = new_text("Meta");
-	row.meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
-	row.meta->set_v_size_flags(SIZE_SHRINK_CENTER);
-	footer->add_child(row.meta);
-	// Line 3: the actions at the right edge, the second only while rewrite advice is ready. In a view too narrow for
-	// both, the second goes to a line of its own, so it never widens the row.
-	godot::HFlowContainer *actions = memnew(godot::HFlowContainer);
-	actions->set_name("Actions");
-	actions->set_alignment(godot::FlowContainer::ALIGNMENT_END);
-	actions->set_mouse_filter(MOUSE_FILTER_IGNORE);
-	body->add_child(actions);
-	row.copy = add_action(*actions, row.copy_hover, "Copy", HOVER_COPY,
-			callable_mp(this, &GubbinsFindingsView::on_copy_pressed), index);
-	row.rewrite = add_action(*actions, row.rewrite_hover, "Rewrite", HOVER_REWRITE,
-			callable_mp(this, &GubbinsFindingsView::on_rewrite_pressed), index);
-	row.rewrite->hide();
+	row.build(*list_, index, select_group_,
+			{
+					.entered = callable_mp(this, &GubbinsFindingsView::on_row_entered),
+					.exited = callable_mp(this, &GubbinsFindingsView::on_row_exited),
+					.resized = callable_mp(this, &GubbinsFindingsView::on_row_resized),
+					.selected = callable_mp(this, &GubbinsFindingsView::on_select_pressed),
+					.copied = callable_mp(this, &GubbinsFindingsView::on_copy_pressed),
+					.rewritten = callable_mp(this, &GubbinsFindingsView::on_rewrite_pressed),
+					.hovered = callable_mp(this, &GubbinsFindingsView::on_hover),
+					.action_hovered = callable_mp(this, &GubbinsFindingsView::on_action_hovered),
+			});
 	fit_slot(row);
 	return row;
-}
-
-godot::Button *GubbinsFindingsView::add_action(godot::Control &parent, EasedLayer &hover, const godot::String &name,
-		HoverPart part, const godot::Callable &pressed, int64_t index) {
-	const auto which = static_cast<int64_t>(part);
-	godot::Button *button = memnew(godot::Button);
-	button->set_name(name);
-	button->set_theme_type_variation(GubbinsUiTheme::TYPE_GHOST_BUTTON);
-	button->set_mouse_filter(MOUSE_FILTER_PASS);
-	button->set_v_size_flags(SIZE_SHRINK_CENTER);
-	button->connect("pressed", pressed.bind(index));
-	button->connect("mouse_entered", callable_mp(this, &GubbinsFindingsView::on_hover).bind(index, which));
-	button->connect("mouse_entered",
-			callable_mp(this, &GubbinsFindingsView::on_action_hovered).bind(index, which, true));
-	button->connect("mouse_exited",
-			callable_mp(this, &GubbinsFindingsView::on_action_hovered).bind(index, which, false));
-	hover.build(*button, GubbinsUiTheme::TYPE_GHOST_HIGHLIGHT, "Hover", true);
-	parent.add_child(button);
-	return button;
 }
 
 void GubbinsFindingsView::write_list(BulletList &list, const godot::PackedStringArray &items, bool numbered) {
@@ -892,7 +749,7 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		row.title->set_text(title);
 		row.select->set_accessibility_name(title);
 		colour_text(*row.title, GubbinsUiTheme::TYPE_TITLE, ROLE_TEXT);
-		colour_text(*row.cost, GubbinsUiTheme::TYPE_NUMBER, ROLE_TEXT);
+		colour_text(*row.cost, GubbinsUiTheme::TYPE_COST, ROLE_TEXT);
 		colour_text(*row.unit, GubbinsUiTheme::TYPE_UNIT, ROLE_TEXT_MUTED);
 		colour_text(*row.meta, GubbinsUiTheme::TYPE_META, ROLE_TEXT_MUTED);
 		row.copy->set_text(host.translate("Copy prompt for an agent"));
@@ -921,6 +778,8 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		// A state is quiet until it is good news: only a verified fix takes a colour.
 		static constexpr std::array<PaletteRole, 3> STATE_ROLES{ ROLE_TEXT_MUTED, ROLE_TEXT_MUTED, ROLE_GOOD };
 		row.state->set_text(host.translate(STATE_NAMES[state]));
+		// Every finding stands until it is told otherwise, so only the other states are news.
+		row.state->set_visible(state != STATE_STANDING);
 		const godot::StringName state_type = GubbinsUiTheme::badge_type(STATE_ROLES[state]);
 		// The same finding's new state eases in; a row that now shows another finding changes at once.
 		restyle_badge(*row.state, state_type, colours_[STATE_ROLES[state]], themed(state_type), row.state_motion,

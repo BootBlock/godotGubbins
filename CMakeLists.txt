@@ -684,6 +684,10 @@ gubbins_module(
         src/modules/guide/clause_text.cpp
         src/modules/guide/clause_text.h
         src/modules/guide/finding_prompts.cpp
+        src/modules/guide/finding_row.cpp
+        src/modules/guide/finding_row.h
+        src/modules/guide/finding_controls.cpp
+        src/modules/guide/finding_controls.h
         src/modules/guide/finding_prompts.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h

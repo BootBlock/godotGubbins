@@ -2143,6 +2143,10 @@ GubbinsCopy/base_type = &"Label"
 GubbinsCopy/colors/font_color = Color(0.93, 0.943, 0.957, 1)
 GubbinsCopy/constants/line_spacing = 4
 GubbinsCopy/constants/paragraph_spacing = 8
+GubbinsCost/base_type = &"Label"
+GubbinsCost/colors/font_color = Color(0.93, 0.943, 0.957, 1)
+GubbinsCost/font_sizes/font_size = 16
+GubbinsCost/fonts/font = SubResource("font_figure")
 GubbinsFigure/base_type = &"HBoxContainer"
 GubbinsFigure/constants/separation = 3
 GubbinsFindingsSplit/base_type = &"VSplitContainer"
@@ -2708,6 +2712,7 @@ metadata/gubbins_roles = {
 "GubbinsCopy/colors/font_color": { "role": &"text" },
 "GubbinsFindingsView/styles/panel:bg_color": { "role": &"background", "alpha": 0.97, "light": { "alpha": 0.98 }, "high_contrast": { "alpha": 1.0 } },
 "GubbinsFindingsView/styles/panel:border_color": { "role": &"text", "alpha": 0.08, "high_contrast": { "alpha": 0.45 } },
+"GubbinsCost/colors/font_color": { "role": &"text" },
 "GubbinsGhostButton/colors/font_color": { "role": &"text_muted" },
 "GubbinsGhostButton/colors/font_disabled_color": { "role": &"text_muted", "alpha": 0.5 },
 "GubbinsGhostButton/colors/font_focus_color": { "role": &"text" },
