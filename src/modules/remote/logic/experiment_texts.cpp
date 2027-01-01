@@ -48,6 +48,18 @@ std::string others_text(const std::optional<CardLoad> &others) {
 	return others->mean <= BUSY_CARD ? told : told + " The card was busy, so its times here are less exact. Measure again when it is quiet.";
 }
 
+/// How much more the card may have worked than the costs say, by the longest time without a change.
+std::string hidden_text(const std::vector<ExperimentTold::Row> &rows) {
+	double most_ms = 0.0;
+	for (const ExperimentTold::Row &row : rows) {
+		if (!row.costs.empty()) {
+			most_ms = std::max(most_ms, row.costs[static_cast<std::size_t>(TurnFigure::GRAPHICS_CARD)].original);
+		}
+	}
+	return "In the Compatibility renderer, the time of the graphics card also holds waits for the processor, and they can hide work. The real cost can be higher, by up to " +
+			ms_text(most_ms, false) + ".";
+}
+
 } // namespace
 
 std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures) {
@@ -107,6 +119,9 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 	if (has_costs) {
 		text.add("\nMeasured in turns with the game's own values, without vertical sync and frame cap" + (told.card.empty() ? std::string(".") : ", on " + told.card + "."));
 		if (!told.card.empty()) {
+			if (told.waits_hide_work) {
+				text.add("\n" + hidden_text(told.rows));
+			}
 			text.add("\n" + others_text(told.others));
 		}
 	}

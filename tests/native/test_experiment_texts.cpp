@@ -70,6 +70,16 @@ TEST_CASE("a measurement on a graphics card says what other programs used of it,
 	CHECK(has(experiment_text(told).text, "up to 97 % in one second. The card was busy, so its times here are less exact."));
 }
 
+TEST_CASE("a renderer whose time of the card holds waits says how much work they can hide") {
+	ExperimentTold told;
+	told.state = ExperimentState::ENDED;
+	told.card = "A card";
+	told.rows = { { "the change", { TurnCost{ Interval{ 0.817, 0.617, 2.644 }, true, 0.478 }, TurnCost{} } } };
+	CHECK_FALSE(has(experiment_text(told).text, "hide work"));
+	told.waits_hide_work = true;
+	CHECK(has(experiment_text(told).text, "The real cost can be higher, by up to 0.478 ms."));
+}
+
 TEST_CASE("the line for every answer counts the changes") {
 	CHECK(experiment_line(1, 12, false) == "1 value is changed by an experiment, 12 s left.");
 	CHECK(experiment_line(3, 7, true) == "3 values are changed by an experiment, in turns with the game's own, 7 s left.");
