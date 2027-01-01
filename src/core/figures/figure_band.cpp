@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "core/gubbins_host.h"
+#include "core/logic/frame_state.h"
 
 namespace gubbins {
 
