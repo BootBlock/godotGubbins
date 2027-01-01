@@ -50,6 +50,7 @@ The program is not signed, so Windows may warn you. Check a release package with
 | `--launcher <command>` | A command that starts Godot, in place of `--godot`. The arguments for Godot follow it |
 | `--allow-picture` | The agent may take pictures of the game. A picture can show private things |
 | `--allow-change` | The agent may change values of a running game for a while. They go back, but what the game did because of them does not. Not with `--read-only` |
+| `--change-minutes` | The longest time of one change, 1 to 1440 minutes. Default: 30. The agent can only ask for less |
 | `--allow-hold` | The agent may pause, step, stop and play a game that it did not start |
 | `--read-only` | The agent may only read games. `session` has only `status`, and there is no `input` |
 | `--version` | Prints the version and ends |
@@ -177,17 +178,16 @@ Reads live figures of the game, and keeps watches in it. The guide `figures` has
 
 ## `experiment`
 
-Measures what a value, code or a visual effect costs. Only with `--allow-change`. See its guide.
+Measures what a value, code or an effect costs. Only with `--allow-change`. See its guide.
 
 | Parameter | Meaning |
 |---|---|
 | `action` | `try`, `reload`, `effects`, `status` or `undo`. Required |
-| `files`, `accept` | `reload`: see its guide |
 | `effects`, `rows` | `effects`: which ones, and up to 16 parts of your own |
 | `changes` | `try`: 1 to 16 changes, each with `value`, `path` and `property`, or `global` with `back` |
-| `measure` | `try`, `reload`: measure (default), or with false only keep them for `keep_s` |
-| `keep_s` | `try`, `reload`: 1 to 300 seconds. Default 30 |
-| `hold`, `allow_connected` | See its guide |
+| `measure` | `try`, `reload`: measure (default), or false: only keep for `keep_s` |
+| `keep_s` | `try`, `reload`: seconds. Default and most: `--change-minutes` |
+| `files`, `accept`, `hold`, `allow_connected` | See its guide |
 | `wait_s` | `try`, `status`: wait up to 50 seconds for the end. Default: 50 for a measurement, else 0 |
 | `game` | The id of a game |
 
@@ -199,7 +199,7 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
 |---|---|
 | `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move`, `pad`, `text` and `wait`. Required. See the guide `input` |
 | `steps` | 1 to 600 physics steps to stay down. Default 1, for a drag 10. A call: at most 1,800 in all |
-| `wait` | Runs 1 to 600 physics steps without a new input, part of the 1,800 |
+| `wait` | 1 to 600 steps without a new input |
 | `with` | Begin together with the entry before it |
 | `button` | With `click`: `left` (default), `right`, `middle`, or a finger, `touch` or `touch2` |
 | `to` | With `click`: the end of a drag, a node or a point |
@@ -208,7 +208,7 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
 - **When:** each input goes down and up at the start of a physics step, before any node runs. `is_action_just_pressed` is true in one
   physics step and in one `_process`. The call runs at least two more steps, so the game sees the release.
 - **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
-  server is ended by force, the input runs to its end in the game. After 40 seconds the call ends the input.
+  server is killed, the input runs to its end. After 40 seconds the call ends it.
 - **The answer:** what each entry reached, what covers a part of it, and the new log.
 - **Not proved:** a captured mouse in a window.
 
@@ -258,10 +258,10 @@ An error begins with one of these words. Its text says what to do next, and its 
 - A release library of the addon has no link, so an exported release opens none.
 - The link is a local pipe or socket that only your user can open, and each game has a key of its own. Nothing goes over
   the network.
-- Without `--allow-change` no agent changes a value of a game. With it, every change ends after 300 seconds at the latest, and when the
-  agent's connection closes. Redline's panel shows it, and a click there ends it.
+- Without `--allow-change` no agent changes a game. With it, a change ends after `--change-minutes`, and when
+  the agent's connection closes. Redline's panel shows it, and a click there ends it.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
-  game. No list is complete, and pictures are not checked, so read a log yourself before you share it.
+  game. No list is complete, and pictures are not checked, so read a log before you share it.
   [The guide on privacy](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/guides/privacy.md) has the details.
 - Records of ended games are files for your user only: numbers, and names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.

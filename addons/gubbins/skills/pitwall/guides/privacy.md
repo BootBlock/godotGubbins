@@ -44,6 +44,7 @@ The user gives permissions in the server's command. You cannot give them to your
 | none | Read every game of this project that has a link. Start games, and pause, step, stop and play those |
 | `--allow-picture` | Pictures of the game |
 | `--allow-change` | Change values of a running game for a while, with the tool `experiment` |
+| `--change-minutes <n>` | Set the longest time of one change: 1 to 1440 minutes, 30 without it. You can only ask for less |
 | `--allow-hold` | Pause, step, stop and play a game that the user started |
 | `--read-only` | Reading only |
 

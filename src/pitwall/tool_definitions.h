@@ -147,9 +147,9 @@ inline constexpr const char *INPUT_TOOL =
 		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it, or of a drag (default 10)."},)"
 		R"("with":{"type":"boolean","description":"Begin with the entry before."}}}}}}})";
 
-/// Only where the user allowed changes of a running game.
-inline constexpr const char *EXPERIMENT_TOOL =
-		R"({"name":"experiment","description":"Change the running game for a while. try: your values, with their cost or for a look. reload: changed scripts and shaders. effects: cost of each visual effect. All goes back, but not what it caused. Guide topic experiment.",)"
+/// Only where the user allowed changes of a running game, each for at most `most_s` seconds.
+inline std::string experiment_tool(std::int64_t most_s) {
+	return std::string(R"({"name":"experiment","description":"Change the running game for a while. try: your values, with their cost or for a look. reload: changed scripts and shaders. effects: cost of each visual effect. All goes back, but not what it caused. Guide topic experiment.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["try","reload","effects","status","undo"]},)"
@@ -160,10 +160,12 @@ inline constexpr const char *EXPERIMENT_TOOL =
 		R"("files":{"type":"array","items":{"type":"string"},"description":"res:// paths"},)"
 		R"("accept":{"type":"array","items":{"type":"string"}},)"
 		R"("measure":{"type":"boolean","default":true,"description":"false: keep."},)"
-		R"("keep_s":{"type":"integer","minimum":1,"maximum":300},)"
+		R"("keep_s":{"type":"integer","minimum":1,"maximum":)") +
+		std::to_string(most_s) + R"(},)"
 		R"("hold":{"type":"boolean","description":"If the game writes it each frame."},)"
 		R"("allow_connected":{"type":"boolean","description":"Ask the user first."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50}}}})";
+}
 
 /// The topics are those of `GUIDES`. It has no cursor: each answer is a short guide, or a part of a long one.
 inline constexpr const char *GUIDE_TOOL =
@@ -174,7 +176,7 @@ inline constexpr const char *GUIDE_TOOL =
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, const remote::Rights &rights) {
-	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(rights.picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (rights.change ? std::string(EXPERIMENT_TOOL) + "," : "") + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
+	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(rights.picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (rights.change ? experiment_tool(rights.change_s) + "," : "") + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
 }
 
 } // namespace gubbins::pitwall

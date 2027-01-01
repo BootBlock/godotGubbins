@@ -31,6 +31,7 @@ ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &intere
 			arguments.copy(name, draft, object);
 		}
 		remote::add_text(draft, object, "client", client_);
+		yyjson_mut_obj_add_int(draft.get(), object, "most_s", rights_.change_s);
 		if (is_still) {
 			yyjson_mut_obj_add_bool(draft.get(), object, "still", true);
 		}

@@ -117,12 +117,12 @@ std::string Experiment::begin(Plan plan) {
 	watch_frames(true);
 	if (plan_.measures) {
 		told_.state = ExperimentState::MEASURES;
-		ends_usec_ = now_usec() + MOST_KEPT_S * USEC_A_SECOND;
+		ends_usec_ = now_usec() + plan_.time.most_s * USEC_A_SECOND;
 		meter_ = std::move(meter);
 		begin_measuring(*tree);
 	} else {
 		told_.state = ExperimentState::KEEPS;
-		ends_usec_ = now_usec() + std::clamp<std::int64_t>(plan_.keep_s, 1, MOST_KEPT_S) * USEC_A_SECOND;
+		ends_usec_ = now_usec() + plan_.time.keep_s * USEC_A_SECOND;
 		hold_end([this] { give(0); });
 	}
 	return {};
@@ -330,7 +330,7 @@ void Experiment::measure() {
 	}
 	// Each state was drawn once by now, so the pace is known.
 	if (const std::int64_t needed_s = needed_for_frames_s(); was_preparing && !meter_->is_preparing() && needed_s * USEC_A_SECOND > ends_usec_ - now_usec()) {
-		end("This would take about " + std::to_string(needed_s) + " s more at the pace of this game, and at most " + std::to_string(MOST_KEPT_S) + " s are possible. Measure fewer changes.");
+		end("This would take about " + std::to_string(needed_s) + " s more at the pace of this game, and at most " + std::to_string(plan_.time.most_s) + " s are possible. Measure fewer changes.");
 		return;
 	}
 	// Only between turns, so that no turn has more of it than another.
@@ -339,7 +339,7 @@ void Experiment::measure() {
 
 void Experiment::on_frame() {
 	if (now_usec() >= ends_usec_) {
-		end(told_.state == ExperimentState::MEASURES ? "The measurement took longer than " + std::to_string(MOST_KEPT_S) + " s. Measure fewer changes." : std::string());
+		end(told_.state == ExperimentState::MEASURES ? "The measurement took longer than " + std::to_string(plan_.time.most_s) + " s. Measure fewer changes." : std::string());
 		return;
 	}
 	if (told_.state == ExperimentState::MEASURES) {

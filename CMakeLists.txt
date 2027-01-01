@@ -303,6 +303,8 @@ add_library(
     src/modules/remote/logic/recorded_run.cpp
     src/modules/remote/logic/recorded_run.h
     src/modules/remote/logic/rights.h
+    src/modules/remote/logic/change_time.cpp
+    src/modules/remote/logic/change_time.h
     src/modules/remote/logic/reload_texts.cpp
     src/modules/remote/logic/reload_texts.h
     src/modules/remote/logic/script_hash.h

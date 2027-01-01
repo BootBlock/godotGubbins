@@ -35,7 +35,6 @@ namespace gubbins::remote {
 namespace {
 
 constexpr std::size_t MOST_FILES = 16;
-constexpr std::int64_t DEFAULT_KEEP_S = 30;
 constexpr std::int64_t NODES_A_STEP = 64;
 constexpr std::size_t SCRIPTS_A_STEP = 8;
 const char *const SCRIPT_CLASS = "GDScript";
@@ -378,9 +377,8 @@ std::unique_ptr<Work> reload_work(const JsonObject &arguments, Answer &refusal) 
 	Experiment::Plan plan;
 	plan.client = std::string(arguments.text("client").value_or(""));
 	plan.measures = arguments.flag("measure").value_or(true);
-	plan.keep_s = arguments.number("keep_s").value_or(DEFAULT_KEEP_S);
-	if (plan.keep_s < 1 || plan.keep_s > Experiment::MOST_KEPT_S) {
-		return refuse("`keep_s` is from 1 to " + std::to_string(Experiment::MOST_KEPT_S) + ".");
+	if (std::string problem = read_change_time(arguments, plan.time); !problem.empty()) {
+		return refuse(std::move(problem));
 	}
 	return std::make_unique<ReloadWork>(std::move(asked), std::move(plan));
 }

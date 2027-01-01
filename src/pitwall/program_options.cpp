@@ -1,6 +1,8 @@
 #include "pitwall/program_options.h"
 
+#include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <system_error>
 #include <utility>
@@ -8,6 +10,21 @@
 #include "modules/remote/logic/path_text.h"
 
 namespace gubbins::pitwall {
+
+namespace {
+
+constexpr std::int64_t MINUTE_S = 60;
+constexpr std::int64_t MOST_MINUTES = remote::ChangeTime::HIGHEST_MOST_S / MINUTE_S;
+
+/// The minutes that `text` gives for a change, or nothing where it is no whole number in the range.
+std::optional<std::int64_t> change_minutes(const std::string &text) {
+	std::int64_t minutes = 0;
+	const char *const end = text.data() + text.size();
+	const std::from_chars_result read = std::from_chars(text.data(), end, minutes);
+	return read.ec == std::errc() && read.ptr == end && minutes >= 1 && minutes <= MOST_MINUTES ? std::optional(minutes) : std::nullopt;
+}
+
+} // namespace
 
 std::optional<ProgramOptions> read_options(const std::vector<std::string> &arguments, const std::string &godot, std::string &problem) {
 	ProgramOptions options;
@@ -27,7 +44,7 @@ std::optional<ProgramOptions> read_options(const std::vector<std::string> &argum
 			options.allows_hold = true;
 		} else if (name == "--version") {
 			options.shows_version = true;
-		} else if (name == "--project" || name == "--godot" || name == "--launcher") {
+		} else if (name == "--project" || name == "--godot" || name == "--launcher" || name == "--change-minutes") {
 			if (++index == arguments.size() || arguments[index].empty()) {
 				problem = name + " needs a value.";
 				return std::nullopt;
@@ -36,6 +53,13 @@ std::optional<ProgramOptions> read_options(const std::vector<std::string> &argum
 				options.project = arguments[index];
 			} else if (name == "--godot") {
 				options.engine = { arguments[index] };
+			} else if (name == "--change-minutes") {
+				const std::optional<std::int64_t> minutes = change_minutes(arguments[index]);
+				if (!minutes.has_value()) {
+					problem = name + " is a whole number from 1 to " + std::to_string(MOST_MINUTES) + ". A change always ends.";
+					return std::nullopt;
+				}
+				options.rights.change_s = *minutes * MINUTE_S;
 			} else {
 				launcher = arguments[index];
 			}

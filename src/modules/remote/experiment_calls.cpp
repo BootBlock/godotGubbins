@@ -32,7 +32,6 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t MOST_CHANGES = 16;
 constexpr std::int64_t MOST_WAIT_S = 50;
-constexpr std::int64_t DEFAULT_KEEP_S = 30;
 
 /// A change as the agent asks for it: of a property of a node, or of a global shader parameter.
 struct Asked {
@@ -236,9 +235,8 @@ std::unique_ptr<Work> begin_work(const JsonObject &arguments, Answer &refusal) {
 	plan.client = client_of(arguments);
 	plan.measures = arguments.flag("measure").value_or(true);
 	plan.renews = arguments.flag("hold").value_or(false);
-	plan.keep_s = arguments.number("keep_s").value_or(DEFAULT_KEEP_S);
-	if (plan.keep_s < 1 || plan.keep_s > Experiment::MOST_KEPT_S) {
-		return refuse("`keep_s` is from 1 to " + std::to_string(Experiment::MOST_KEPT_S) + ".");
+	if (std::string problem = read_change_time(arguments, plan.time); !problem.empty()) {
+		return refuse(std::move(problem));
 	}
 	return std::make_unique<BeginWork>(std::move(asked), std::move(plan), arguments.flag("allow_connected").value_or(false));
 }

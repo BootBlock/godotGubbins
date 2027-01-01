@@ -3,7 +3,7 @@
 The tool `experiment` gives the running game other values for a while, without a restart. It can also measure what they cost. Then
 the game gets its own values back. No file changes: put what you keep into the project yourself.
 
-Your tools have no `experiment`? Then the user has not allowed changes. Ask them to add `--allow-change` to the server's command.
+Your tools have no `experiment`? Ask the user to add `--allow-change` to the server's command.
 
 New code: guide `reload`.
 
@@ -25,13 +25,13 @@ for the main thread, with the range in which the true cost lies (95 % sure).
 - For a steady result, hold the game first with `session` and `pause`. Its scripts then do not run, so read only the time of the
   graphics card.
 - A turn has 10 frames that do not count and 20 that do. If the renderer compiles a shader in a turn, the turn is repeated.
-- After 300 seconds a measurement ends without a result. While a headset shows the game, only `"measure": false` is possible.
+- After the time that the user allows, it ends without a result. While a headset shows the game, only `"measure": false` is possible.
 - Other programs on the graphics card spoil its times. On Windows, the answer says how much they used it, and when to measure again.
 
 ## Keep a change for a look
 
-With `"measure": false`, the values stay for `keep_s` seconds: 30 if you do not say it, and at most 300. Take a picture, or read
-`figures`, in that time. `{"action": "undo"}` gives the game its own values at once.
+With `"measure": false`, the values stay for `keep_s` seconds. Without it, they stay as long as the user allows,
+30 minutes by default. Take a picture, or read `figures`, in that time. `{"action": "undo"}` gives the game its own values at once.
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}

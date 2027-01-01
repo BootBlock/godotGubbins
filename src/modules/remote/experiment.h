@@ -21,6 +21,7 @@
 #include "modules/remote/change_places.h"
 #include "modules/remote/experiment_guard.h"
 #include "modules/remote/frame_drawer.h"
+#include "modules/remote/logic/change_time.h"
 #include "modules/remote/logic/experiment_texts.h"
 #include "modules/remote/other_load.h"
 #include "modules/remote/still_cover.h"
@@ -37,8 +38,6 @@ namespace gubbins::remote {
 /// thread's, and its time is the real clock's.
 class Experiment : public AgentLink::Holder {
 public:
-	static constexpr std::int64_t MOST_KEPT_S = 300;
-
 	/// Changes that the game gets together, as one state of the measurement.
 	struct Candidate {
 		std::string name;
@@ -68,7 +67,8 @@ public:
 		bool holds_still = false;
 		/// Writes the values again before each draw, for a game that writes them itself in every frame.
 		bool renews = false;
-		std::int64_t keep_s = 30;
+		/// How long the values stay, and the longest time of a measurement.
+		ChangeTime time{};
 	};
 
 	static Experiment &shared();

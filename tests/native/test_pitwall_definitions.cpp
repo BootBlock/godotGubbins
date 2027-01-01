@@ -113,9 +113,10 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK_FALSE(fault(true, "performance", R"({"action":"findings","run_s":3601})").empty());
 	CHECK_FALSE(fault(true, "performance", R"({"finding":"3"})").empty());
 	const gubbins::remote::Rights changes{ false, true };
-	CHECK(fault(false, "experiment", R"({"action":"try","changes":[{"path":"Player","property":"speed","value":3.5},{"global":"wind","value":[0,1],"back":[1,0]}],"measure":false,"keep_s":300})", changes).empty());
+	CHECK(fault(false, "experiment", R"({"action":"try","changes":[{"path":"Player","property":"speed","value":3.5},{"global":"wind","value":[0,1],"back":[1,0]}],"measure":false,"keep_s":1800})", changes).empty());
+	CHECK_FALSE(fault(false, "experiment", R"({"action":"reload","files":["res://boat.gd"],"keep_s":61})", { false, true, 60 }).empty());
 	CHECK_FALSE(fault(false, "experiment", R"({"action":"try","changes":[{"path":"Player","property":"speed"}]})", changes).empty());
-	CHECK_FALSE(fault(false, "experiment", R"({"action":"try","changes":[],"keep_s":301})", changes).empty());
+	CHECK_FALSE(fault(false, "experiment", R"({"action":"try","changes":[],"keep_s":1801})", changes).empty());
 	CHECK(fault(false, "experiment", R"({"action":"effects","effects":["ssao","compositor:Water"],"rows":[{"name":"Grass","path":"Grass","property":"visible","off":false}]})", changes).empty());
 	CHECK_FALSE(fault(false, "experiment", R"({"action":"effects","effects":"ssao"})", changes).empty());
 	CHECK(fault(false, "experiment", R"({"action":"reload","files":["res://boat.gd"],"accept":["awaits"],"measure":false})", changes).empty());
