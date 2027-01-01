@@ -34,14 +34,28 @@ const SECOND := 1_000_000
 const WINDOWS := 12
 ## The frames a view is given to show its last change.
 const SETTLE_FRAMES := 40
+const VERDICT_FRAMES := 150
+## What both states are judged against.
+const BUDGETS := {
+	"budget.process_ms": 4.0,
+	"budget.frame_ms": 16.67,
+	"budget.draw_calls": 2000,
+	"budget.draw_ms": 4.0,
+	"budget.gpu_ms": 12.0,
+	"budget.physics_ms": 4.0,
+	"budget.nodes_processing": 1000,
+	"budget.primitives": 2_000_000,
+	"budget.machine_physical_free_bytes": 1_073_741_824.0,
+	"budget.machine_commit_free_bytes": 2_147_483_648.0,
+}
 ## What the findings of the state `spikes` come from. Each id is one of the core rules'.
 const COSTLY := {
-	"process.mean": 9.4, "process.p99": 21.0, "budget.process_ms": 4.0, "budget.frame_ms": 16.67, "frame.worst": 61.0,
-	"draw_calls": 3400, "objects_drawn": 4100, "draw.mean": 6.2, "budget.draw_calls": 2000, "budget.draw_ms": 4.0,
-	"gpu": 16.0, "budget.gpu_ms": 12.0, "shadow_primitives": 300_000, "visible_primitives": 100_000,
+	"process.mean": 9.4, "process.p99": 21.0, "frame.worst": 61.0,
+	"draw_calls": 3400, "objects_drawn": 4100, "draw.mean": 6.2, 
+	"gpu": 16.0, "shadow_primitives": 300_000, "visible_primitives": 100_000,
 	"shadow_lights": 6, "shadow_draw_calls": 900, "render_pixels": 1920 * 1080, "log.per_second": 30.0, "log.per_frame": 0.5,
-	"physics.mean": 5.1, "budget.physics_ms": 4.0, "physics_3d_active": 410, "physics_3d_pairs": 2900,
-	"physics_3d_islands": 12, "nodes_processing": 1500, "budget.nodes_processing": 1000,
+	"physics.mean": 5.1, "physics_3d_active": 410, "physics_3d_pairs": 2900,
+	"physics_3d_islands": 12, "nodes_processing": 1500, 
 }
 
 
@@ -67,6 +81,51 @@ class GameRows extends GubbinsSource:
 
 	func _sample(_now_usec: int) -> PackedFloat64Array:
 		return values
+
+
+## Gives the shared sampler, which every board reads, the frames of a state in place of this process's own.
+class ScriptedFrames:
+	var _spikes: bool
+	var _sampler: GubbinsSampler
+	var _own_connections: Array[Dictionary]
+	var _random := RandomNumberGenerator.new()
+	var _now := Time.get_ticks_usec()
+	var _frame := 0
+
+	func _init(spikes: bool) -> void:
+		_spikes = spikes
+		_random.seed = SEED
+		_sampler = GubbinsProbes.get_shared().acquire_sampler()
+		_own_connections = _sampler.get_incoming_connections()
+		for connection: Dictionary in _own_connections:
+			var from: Signal = connection.signal
+			from.disconnect(connection.callable)
+		_sampler.clear()
+
+	func mark_next() -> void:
+		var wave := sin(_frame * 0.021)
+		var physics := _random.randi_range(280, 420)
+		var process := _random.randi_range(1_300, 1_700) + int(150.0 * wave)
+		var draw := _random.randi_range(900, 1_200)
+		if _spikes:
+			physics = _random.randi_range(1_500, 2_600)
+			process = _random.randi_range(7_600, 9_800) + int(1_300.0 * wave)
+			draw = _random.randi_range(4_700, 6_400)
+			if _frame >= HITCH_FIRST and (_frame - HITCH_FIRST) % HITCH_EVERY == 0:
+				process += _random.randi_range(24_000, 42_000)
+		_sampler.mark(GubbinsSampler.MARK_PROCESS, _now + physics)
+		_sampler.mark(GubbinsSampler.MARK_PRE_DRAW, _now + physics + process)
+		_sampler.mark(GubbinsSampler.MARK_POST_DRAW, _now + physics + process + draw)
+		_now += maxi(physics + process + draw, FRAME_USEC + _random.randi_range(-60, 60))
+		_sampler.mark(GubbinsSampler.MARK_PHYSICS, _now)
+		_frame += 1
+
+	## Gives the sampler its own frames back.
+	func end() -> void:
+		for connection: Dictionary in _own_connections:
+			var from: Signal = connection.signal
+			from.connect(connection.callable)
+		GubbinsProbes.get_shared().release_sampler()
 
 
 var _options := {"out": "", "state": "calm", "scheme": "dark", "scale": "1", "tab": "0", "narrow": ""}
@@ -124,7 +183,9 @@ func _draw_views() -> void:
 	for frame in 2:
 		await process_frame
 
-	_script_frames(spikes)
+	var frames := ScriptedFrames.new(spikes)
+	for frame in FRAMES:
+		frames.mark_next()
 	for window in range(1, WINDOWS + 1):
 		view.diagnosis.evaluate(window * SECOND)
 	var findings: Array = view.get_shown_findings()
@@ -133,7 +194,9 @@ func _draw_views() -> void:
 		return
 	if spikes:
 		view.select_finding(findings[0])
-	for frame in SETTLE_FRAMES:
+	# The verdict on what bounds the frame needs a second of frames while the panel is open.
+	for frame in VERDICT_FRAMES:
+		frames.mark_next()
 		await process_frame
 	await _save_window("views", root)
 	if spikes:
@@ -142,6 +205,7 @@ func _draw_views() -> void:
 			await process_frame
 		await _save_window("prompt", view.get_preview())
 	GubbinsFigures.unregister_source(&"game")
+	frames.end()
 	quit()
 
 
@@ -151,7 +215,7 @@ func _layout() -> GubbinsLayout:
 	var first: GubbinsLayoutTab = layout.tabs[0]
 	var items := first.items
 	for id: StringName in GameRows.ROWS:
-		items.append("game." + id)
+		items.append("game/" + id)
 	first.items = items
 	return layout
 
@@ -160,7 +224,13 @@ func _layout() -> GubbinsLayout:
 func _diagnosis(values: Dictionary) -> GubbinsDiagnosis:
 	var diagnosis := GubbinsDiagnosis.new()
 	var metrics := GubbinsScriptedMetrics.new()
-	metrics.values = values
+	# A rule loads only where each figure that it names exists, and a value of NAN is one that nobody measured.
+	var known := {}
+	for id: String in GubbinsFigureReader.get_known_ids():
+		known[id] = NAN
+	known.merge(BUDGETS, true)
+	known.merge(values, true)
+	metrics.values = known
 	metrics.verdict = "Game logic: 9.4 of 20.7 ms" if not values.is_empty() else "Held by the frame cap at 60 FPS"
 	diagnosis.metrics = metrics
 	var rules: Array[GubbinsRule] = []
@@ -171,36 +241,6 @@ func _diagnosis(values: Dictionary) -> GubbinsDiagnosis:
 		rules.append(rule)
 	diagnosis.rules = rules
 	return diagnosis
-
-
-## Gives the shared sampler, which every board reads, the frames of the state in place of this process's own.
-func _script_frames(spikes: bool) -> void:
-	var probes := GubbinsProbes.get_shared()
-	var sampler := probes.acquire_sampler()
-	for connection: Dictionary in sampler.get_incoming_connections():
-		var from: Signal = connection.signal
-		from.disconnect(connection.callable)
-	sampler.clear()
-	var random := RandomNumberGenerator.new()
-	random.seed = SEED
-	var now := Time.get_ticks_usec()
-	for frame in FRAMES:
-		var wave := sin(frame * 0.021)
-		var physics := random.randi_range(280, 420)
-		var process := random.randi_range(1_300, 1_700) + int(150.0 * wave)
-		var draw := random.randi_range(900, 1_200)
-		if spikes:
-			physics = random.randi_range(1_500, 2_600)
-			process = random.randi_range(7_600, 9_800) + int(1_300.0 * wave)
-			draw = random.randi_range(4_700, 6_400)
-			if frame >= HITCH_FIRST and (frame - HITCH_FIRST) % HITCH_EVERY == 0:
-				process += random.randi_range(24_000, 42_000)
-		sampler.mark(GubbinsSampler.MARK_PROCESS, now + physics)
-		sampler.mark(GubbinsSampler.MARK_PRE_DRAW, now + physics + process)
-		sampler.mark(GubbinsSampler.MARK_POST_DRAW, now + physics + process + draw)
-		var work := physics + process + draw
-		now += maxi(work, FRAME_USEC + random.randi_range(-60, 60))
-		sampler.mark(GubbinsSampler.MARK_PHYSICS, now)
 
 
 func _save_window(view: String, window: Window) -> void:
