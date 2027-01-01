@@ -26,7 +26,7 @@ namespace gubbins::remote {
 namespace {
 
 // In pixels of the screen at a scale of 1.
-constexpr float MOST_WIDTH = 420.0F;
+constexpr float MOST_WIDTH = 480.0F;
 constexpr float FROM_TOP = 12.0F;
 constexpr float BETWEEN_CARDS = 6.0F;
 constexpr float PAD_X = 14.0F;
