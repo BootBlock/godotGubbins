@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <variant>
@@ -65,7 +66,7 @@ bool is_connected(const godot::Ref<godot::MultiplayerAPI> &api) {
 class FilesAhead {
 public:
 	void ask_for(const std::string &path) {
-		if (!path.starts_with("res://") && !path.starts_with("uid://")) {
+		if (!names_resource(path)) {
 			return;
 		}
 		godot::ResourceLoader *loader = godot::ResourceLoader::get_singleton();
@@ -130,6 +131,7 @@ private:
 	std::string begin() {
 		std::string problem;
 		Experiment::Candidate candidate;
+		std::set<std::string> names;
 		candidate.name = asked_.size() == 1 ? "the change" : "the changes together";
 		const godot::SceneTree *tree = running_tree();
 		bool is_shared = tree != nullptr && is_connected(tree->get_multiplayer());
@@ -144,6 +146,9 @@ private:
 			godot::Variant wanted = fitted_value(one.value, place->read().value_or(godot::Variant()), problem);
 			if (!problem.empty()) {
 				return place->name() + ": " + problem;
+			}
+			if (!names.insert(place->name()).second) {
+				return "Two of the changes name " + place->name() + ".";
 			}
 			candidate.changes.emplace_back(std::move(place), std::move(wanted));
 		}

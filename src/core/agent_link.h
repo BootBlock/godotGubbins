@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,11 +42,17 @@ public:
 
 	/// Whether the game has values that an agent gave it for a while, so what it does now is no measure of it.
 	static bool is_changing() { return is_changing_; }
-	static void set_changing(bool is_changing) { is_changing_ = is_changing; }
+	static void set_changing(bool is_changing) {
+		is_changing_ = is_changing;
+		++change_steps_;
+	}
+	/// Goes up as such a time begins and as it ends, for one that looks only now and then and must not miss a short one.
+	static std::int64_t change_steps() { return change_steps_; }
 
 private:
 	static inline bool is_open_ = false;
 	static inline bool is_changing_ = false;
+	static inline std::int64_t change_steps_ = 0;
 	static inline std::vector<Holder *> holders_;
 };
 

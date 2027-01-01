@@ -160,6 +160,7 @@ void GubbinsDiagnosis::start() {
 	const int64_t now = now_usec();
 	window_start_usec_ = now;
 	started_usec_ = now;
+	seen_change_steps_ = AgentLink::change_steps();
 	judged_.start();
 	window_count_ = 0;
 	// Primed at the start, so the first evaluation is due a whole window later.
@@ -338,7 +339,9 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	}
 	MetricFeed &metrics = feed();
 	metrics.read(values_, now);
-	if (is_no_measure()) {
+	// Also where an agent changed the game only for a part of the window.
+	const bool was_changed = std::exchange(seen_change_steps_, AgentLink::change_steps()) != AgentLink::change_steps();
+	if (is_no_measure() || was_changed) {
 		// It raises nothing and resolves nothing. The read above ends the metrics' window too, and the sustain windows begin
 		// again, so none of it reaches the first evaluation after.
 		engine_.restart_sustains();

@@ -4,6 +4,7 @@
 #include "pitwall/tools.h"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 #include "pitwall/tool_support.h"
@@ -29,15 +30,20 @@ ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &intere
 		remote::add_text(draft, object, "client", client_);
 		return remote::written(draft);
 	};
+	// A large resource can take the game seconds to load. What that takes is no longer there for the wait after it, so that the
+	// whole call stays below the longest wait.
+	const Clock::time_point began = Clock::now();
 	GameReply done;
 	if (action != "status") {
-		done = game->link->ask(begins ? "experiment_begin" : "experiment_end", asked({ "changes", "measure", "hold", "keep_s", "allow_connected" }), GameLink::ANSWER_MS, &interest);
+		done = game->link->ask(begins ? "experiment_begin" : "experiment_end", asked({ "changes", "measure", "hold", "keep_s", "allow_connected" }), begins ? MOST_WAIT_MS : GameLink::ANSWER_MS, &interest);
 		if (!done.is_good()) {
 			return refusal_of(done);
 		}
 	}
 	// A measurement is worth waiting for. Values that stay for a while are there for the next call.
-	const std::int64_t wait_s = arguments.number("wait_s").value_or(begins && arguments.flag("measure").value_or(true) ? MOST_WAIT_MS / 1'000 : 0);
+	const std::int64_t asked_s = arguments.number("wait_s").value_or(begins && arguments.flag("measure").value_or(true) ? MOST_WAIT_MS / 1'000 : 0);
+	const std::int64_t room_s = MOST_WAIT_MS / 1'000 - std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count();
+	const std::int64_t wait_s = std::clamp(asked_s, std::int64_t{ 0 }, std::max<std::int64_t>(room_s, 0));
 	if (action == "status" || (begins && wait_s > 0)) {
 		const std::string begun = std::move(done.block);
 		done = game->link->ask("experiment_status", "{\"wait_s\":" + std::to_string(wait_s) + ",\"client\":\"" + client_ + "\"}", GameLink::ANSWER_MS + wait_s * 1'000, &interest);

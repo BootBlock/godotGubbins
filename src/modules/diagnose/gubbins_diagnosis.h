@@ -165,6 +165,8 @@ private:
 	logic::ProbeCount holders_;
 	godot::ObjectID tree_id_;
 	int64_t window_start_usec_ = -1;
+	/// `AgentLink::change_steps` at the last evaluation.
+	int64_t seen_change_steps_ = 0;
 	int64_t window_count_ = 0;
 	int64_t started_usec_ = -1;
 	int64_t stopped_usec_ = -1;

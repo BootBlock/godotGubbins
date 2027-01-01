@@ -5,7 +5,8 @@
 namespace gubbins::remote {
 
 /// Draws the frames that the engine leaves out: those of a minimised window, and those of a game that draws only what
-/// changed. For one that needs a picture or a time of each frame. Call it once in each frame, in its process step.
+/// changed. For one that needs a picture or a time of each frame. Call it once in each frame, in its
+/// process step or at the end of its turn.
 class FrameDrawer {
 public:
 	/// From now on.

@@ -16,6 +16,7 @@
 #include "core/gubbins_sampler.h"
 #include "core/logic/change_journal.h"
 #include "core/logic/turn_meter.h"
+#include "core/main_loop_hooks.h"
 #include "modules/remote/change_places.h"
 #include "modules/remote/experiment_guard.h"
 #include "modules/remote/frame_drawer.h"
@@ -78,6 +79,17 @@ public:
 private:
 	using Journal = logic::ChangeJournal<godot::Variant>;
 
+	/// Draws the frame of a turn in which the engine drew none, as in a minimised window. Where the engine's own draw would
+	/// be, so that the frame's other parts keep their times.
+	class TurnEnd : public TurnListener {
+	public:
+		explicit TurnEnd(Experiment &experiment) : experiment_(experiment) {}
+		void turn_ended() override;
+
+	private:
+		Experiment &experiment_;
+	};
+
 	/// How many seconds are left: of its time, or as many as the measurement is expected to need at the pace of now.
 	std::int64_t left_s() const;
 	static void on_shared_frame();
@@ -88,10 +100,14 @@ private:
 	bool show(std::size_t state);
 	/// Gives the candidate `index`. Answers false where the game did not take a value, and then it is over.
 	bool give(std::size_t index);
-	/// Takes the given candidate back. Answers the place that the game wrote itself, or empty.
-	std::string take_back(bool tells);
-	/// Takes the changes of `journal` back. With `tells`, the result names each that did not get the game's value.
-	std::string take_back(Journal &journal, bool tells);
+	/// Takes the given candidate back, if there is one, and keeps what became of it in `ends_`.
+	void take_back();
+	/// Adds a line to the result for each change of `journal` that is not simply back.
+	void tell_ends(const Journal &journal, const std::vector<logic::ChangeEnd> &ends);
+	/// Runs `work`, in which a setter of the game or its handler of a draw can end the experiment. That end waits until
+	/// `work` is through, because `work` still uses what an end takes away.
+	template <typename Work>
+	void hold_end(Work &&work);
 	void watch_frames(bool is_on);
 	/// What only a measurement needs: its figures, frames at full speed, and the cover over what flickers.
 	void begin_measuring(godot::SceneTree &tree);
@@ -103,7 +119,12 @@ private:
 	ExperimentTold told_;
 	/// One for each candidate.
 	std::vector<Journal> journals_;
+	/// By candidate: what became of each change as it was last taken back.
+	std::vector<std::vector<logic::ChangeEnd>> ends_;
 	std::optional<std::size_t> given_;
+	/// How many works run that an end waits for, and its reason if one waits.
+	std::int32_t holds_ = 0;
+	std::optional<std::string> held_end_;
 	std::optional<logic::TurnMeter> meter_;
 	std::int64_t ends_usec_ = 0;
 	/// What the measurement holds: the sampler, and the time of the graphics card for the main view.
@@ -111,6 +132,7 @@ private:
 	godot::RID viewport_;
 	Journal pace_;
 	FrameDrawer drawer_;
+	TurnEnd turn_end_{ *this };
 	StillCover cover_;
 	GubbinsExperimentGuard::Pair guards_;
 	godot::ObjectID tree_id_;

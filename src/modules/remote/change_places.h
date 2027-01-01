@@ -16,12 +16,15 @@ namespace gubbins::remote {
 /// A value as an agent gives it, before it is known what the place takes.
 using AskedValue = std::variant<std::monostate, bool, std::int64_t, double, std::string, std::vector<double>>;
 
+/// Whether a place without a value takes `text` as the path of a resource.
+bool names_resource(const std::string &text);
+
 /// The value `name` of `arguments`. Nothing for an absent one, and for one that no place takes.
 AskedValue asked_value(const JsonObject &arguments, const char *name);
 
 /// `asked` as a value of the type of `like`, the value that the place has now: a number, a truth value, a text, the
 /// numbers of a vector or a colour, a colour as "#rrggbb", or the path of a resource, which it loads. A place without a
-/// value takes `asked` as it is. Null with the reason in `problem` where it does not fit.
+/// value takes `asked` as it is, but for the path of a resource. Null with the reason in `problem` where it does not fit.
 godot::Variant fitted_value(const AskedValue &asked, const godot::Variant &like, std::string &problem);
 
 using VariantPlace = logic::ChangePlace<godot::Variant>;

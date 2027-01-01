@@ -1,5 +1,6 @@
 #include "modules/remote/change_places.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -8,8 +9,10 @@
 
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
+#include <godot_cpp/core/math.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/quaternion.hpp>
@@ -28,31 +31,45 @@ namespace gubbins::remote {
 
 namespace {
 
+/// Whether `left` and `right` are one value, apart from the last digits that a sum of the engine rounds (a global position
+/// that it makes from a local one).
+bool is_near(const godot::Variant &left, const godot::Variant &right) {
+	const Reading one = take_apart(left);
+	const Reading other = take_apart(right);
+	if (one.kind == ValueKind::NONE || one.kind != other.kind) {
+		return left == right;
+	}
+	return std::equal(one.parts.begin(), one.parts.end(), other.parts.begin(), [](double a, double b) { return godot::Math::is_equal_approx(a, b); });
+}
+
+/// A property by the object that has it: the node, or a resource that the node holds. The object stays the same one where
+/// the game gives the node another resource or takes the node out of the tree, because a shared resource lives on with
+/// the changed value.
 class PropertyPlace : public VariantPlace {
 public:
-	PropertyPlace(NodeValue value, std::string name) : value_(std::move(value)), name_(std::move(name)) {}
+	/// `owner` has the names of `value` from `depth` on. The names before lead from the node to it.
+	PropertyPlace(NodeValue value, godot::Object *owner, std::size_t depth, std::string name) :
+			value_(std::move(value)), owner_(owner->get_instance_id()), held_(godot::Object::cast_to<godot::RefCounted>(owner)), depth_(depth), name_(std::move(name)) {}
 
 	std::string name() const override { return name_; }
 
 	std::optional<godot::Variant> read() const override {
-		const godot::Node *node = value_.known();
-		if (node == nullptr) {
+		godot::Object *owner = godot::ObjectDB::get_instance(owner_);
+		if (owner == nullptr) {
 			return std::nullopt;
 		}
-		bool is_there = false;
-		godot::Variant value = value_.read(node, is_there);
-		return is_there ? std::optional(std::move(value)) : std::nullopt;
+		return walked(owner, depth_, value_.names.size());
 	}
 
 	void write(const godot::Variant &value) override {
-		const godot::Node *node = value_.known();
-		if (node == nullptr) {
+		godot::Object *owner = godot::ObjectDB::get_instance(owner_);
+		if (owner == nullptr) {
 			return;
 		}
-		// What holds each name, from the node down. A vector is a copy, so it goes back into what holds it.
-		std::vector<godot::Variant> holders{ godot::Variant(node) };
-		holders.reserve(value_.names.size());
-		for (std::size_t index = 0; index + 1 < value_.names.size(); ++index) {
+		// What holds each name, from the owner down. Each after it is a copy, so it goes back into what holds it.
+		std::vector<godot::Variant> holders{ godot::Variant(owner) };
+		holders.reserve(value_.names.size() - depth_);
+		for (std::size_t index = depth_; index + 1 < value_.names.size(); ++index) {
 			bool is_there = false;
 			holders.push_back(holders.back().get_named(value_.names[index], is_there));
 			if (!is_there) {
@@ -62,16 +79,45 @@ public:
 		godot::Variant part = value;
 		for (std::size_t index = holders.size(); index-- > 0;) {
 			bool is_taken = false;
-			holders[index].set_named(value_.names[index], part, is_taken);
-			if (!is_taken || holders[index].get_type() == godot::Variant::OBJECT) {
+			holders[index].set_named(value_.names[depth_ + index], part, is_taken);
+			if (!is_taken) {
 				return;
 			}
 			part = holders[index];
 		}
 	}
 
+	bool is_in_use() const override {
+		const godot::Node *node = value_.known();
+		if (node == nullptr) {
+			return false;
+		}
+		const std::optional<godot::Variant> found = walked(node, 0, depth_);
+		const godot::Object *now = found.has_value() ? found->get_validated_object() : nullptr;
+		return now != nullptr && godot::ObjectID(now->get_instance_id()) == owner_;
+	}
+
+	bool has(const godot::Variant &value) const override {
+		const std::optional<godot::Variant> now = read();
+		return now.has_value() && is_near(*now, value);
+	}
+
 private:
+	/// What the names from `from` to before `to` lead to, or nothing where one is not there.
+	std::optional<godot::Variant> walked(const godot::Object *start, std::size_t from, std::size_t to) const {
+		godot::Variant value(start);
+		bool is_there = true;
+		for (std::size_t index = from; is_there && index < to; ++index) {
+			value = value.get_named(value_.names[index], is_there);
+		}
+		return is_there ? std::optional(std::move(value)) : std::nullopt;
+	}
+
 	NodeValue value_;
+	godot::ObjectID owner_;
+	/// Keeps a resource until its value is back.
+	godot::Ref<godot::RefCounted> held_;
+	std::size_t depth_;
 	std::string name_;
 };
 
@@ -181,7 +227,7 @@ godot::Variant fitted_number(double number, bool is_whole, const godot::Variant 
 
 godot::Variant fitted_resource(const std::string &path, const godot::Variant &like, std::string &problem) {
 	const auto *now = godot::Object::cast_to<godot::Resource>(like.get_validated_object());
-	if (now == nullptr) {
+	if (now == nullptr && like.get_type() != godot::Variant::NIL) {
 		problem = "The value is an object of the game and no resource, so no path fits.";
 		return {};
 	}
@@ -191,7 +237,7 @@ godot::Variant fitted_resource(const std::string &path, const godot::Variant &li
 		problem = "There is no resource at " + path + ".";
 		return {};
 	}
-	if (!loaded->is_class(now->get_class())) {
+	if (now != nullptr && !loaded->is_class(now->get_class())) {
 		problem = path + " is " + utf8_of(loaded->get_class()) + ", and the value is now " + utf8_of(now->get_class()) + ".";
 		return {};
 	}
@@ -202,6 +248,8 @@ godot::Variant fitted_text(const std::string &text, const godot::Variant &like, 
 	const godot::String given = string_of(text);
 	switch (like.get_type()) {
 		case godot::Variant::NIL:
+			// A texture or a material that nobody has set yet. A text would take its place without an error.
+			return names_resource(text) ? fitted_resource(text, like, problem) : godot::Variant(given);
 		case godot::Variant::STRING:
 			return given;
 		case godot::Variant::STRING_NAME:
@@ -223,6 +271,10 @@ godot::Variant fitted_text(const std::string &text, const godot::Variant &like, 
 }
 
 } // namespace
+
+bool names_resource(const std::string &text) {
+	return text.starts_with("res://") || text.starts_with("uid://");
+}
 
 AskedValue asked_value(const JsonObject &arguments, const char *name) {
 	if (const std::optional<bool> flag = arguments.flag(name)) {
@@ -282,7 +334,14 @@ std::unique_ptr<VariantPlace> property_place(const std::string &path, const std:
 	value.found_at = path_text(*node);
 	// Each holder on the way, because a hidden field can lie behind a node that the property names.
 	godot::Variant holder(node);
-	for (const godot::StringName &name : value.names) {
+	godot::Object *owner = nullptr;
+	std::size_t depth = 0;
+	for (std::size_t index = 0; index < value.names.size(); ++index) {
+		const godot::StringName &name = value.names[index];
+		if (godot::Object *object = holder.get_validated_object()) {
+			owner = object;
+			depth = index;
+		}
 		if (is_hidden_entry(holder, utf8_of(godot::String(name)))) {
 			problem = "This field hides what the person typed, so an agent cannot change it.";
 			return nullptr;
@@ -294,8 +353,12 @@ std::unique_ptr<VariantPlace> property_place(const std::string &path, const std:
 			return nullptr;
 		}
 	}
+	if (owner == nullptr) {
+		problem = "Name a property of " + value.found_at + ".";
+		return nullptr;
+	}
 	std::string name = value.found_at + ":" + property;
-	return std::make_unique<PropertyPlace>(std::move(value), std::move(name));
+	return std::make_unique<PropertyPlace>(std::move(value), owner, depth, std::move(name));
 }
 
 GlobalParameter global_parameter(const std::string &name, const AskedValue &back, std::string &problem) {

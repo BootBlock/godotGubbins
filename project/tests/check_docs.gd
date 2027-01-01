@@ -8,7 +8,7 @@ const FOLDERS: PackedStringArray = ["docs", "addons/gubbins/skills"]
 const PREFIX := "Gubbins"
 const THEME := "res://addons/gubbins/themes/ui_default.tres"
 ## What the suite makes for itself, so no page names it.
-const INTERNAL: PackedStringArray = ["GubbinsChildEngine", "GubbinsRandomSeed", "GubbinsRemote", "GubbinsRewriteEvidence",
+const INTERNAL: PackedStringArray = ["GubbinsChildEngine", "GubbinsExperimentGuard", "GubbinsRandomSeed", "GubbinsRemote", "GubbinsRewriteEvidence",
 		"GubbinsRewritePromptBuilder", "GubbinsStaticRead", "GubbinsVerifySource", "GubbinsXRFrameWrapper"]
 ## Fewer pages than this means that the folder is not the repository.
 const FEWEST_PAGES := 20

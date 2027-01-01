@@ -43,7 +43,7 @@ With `"measure": false`, the values stay for `keep_s` seconds: 30 if you do not 
 | Another resource | `"value": "res://fog/thin.tres"`, of the same class as now |
 
 - A vector is `[x, y, z]`. A colour is `"#rrggbb"`, or numbers from 0 to 1.
-- Up to 16 `changes` go in together and are measured as one.
+- Up to 16 `changes` go in together and are measured as one. No two of them may touch the same value.
 - A resource that several nodes share changes for all of them.
 - **Global parameters:** Godot lets nobody read one in a running game. So give `back`, the value for the end. Nobody can check it.
 
@@ -55,7 +55,7 @@ your value is written again before each frame is drawn. At the end, the game get
 ## What goes back, and what does not
 
 All values go back when the time is over, after `undo`, when you or the server end, when the user clicks the line in Redline's panel, and as the
-game quits. If the game wrote a value of its own in between, it keeps that one, and the answer says so.
+game quits. If the game wrote a value of its own in between, it keeps that one. The answer names each value that did not simply go back.
 
 Only values go back. An enemy that died, a sound that played and a file that the game saved stay as they are. So use a saved game that is
 made for tests, and never the user's own.

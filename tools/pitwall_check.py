@@ -54,6 +54,7 @@ SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
 FINDINGS_SCENE = "res://tests/remote/findings_game.tscn"
 FIGURES_SCENE = "res://tests/remote/figures_game.tscn"
+CHANGE_TEXTURE = "res://tests/remote/change_texture.tres"
 CHANGE_SCENE = "res://tests/remote/change_game.tscn"
 COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
@@ -809,6 +810,29 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect("did not take the new value" in text, "a value that a setter refuses is told", text)
         good, text = client.call("experiment", action="try", game=game, measure=False, changes=[{"global": "no_such_wind", "value": 1, "back": 0}])
         checks.expect(not good and "no global shader parameter" in text, "an unknown global parameter is refused", text)
+
+        for name, changes, word in (("one value twice", [{"property": "speed", "value": 7}, {"property": "speed", "value": 8}], "Two of the changes name"),
+                                    ("a value and its part", [{"property": "place", "value": [4, 5, 6]}, {"property": "place:x", "value": 9}], "also alters")):
+            text = client.call("experiment", action="try", game=game, measure=False, hold=True, changes=[{"path": "/root/ChangeGame", **change} for change in changes])[1]
+            checks.expect(word in text and [value(game, "speed"), value(game, "place")] == ["5.0", "(1.0, 2.0, 3.0)"], f"{name} is refused, and the game has its own value", text)
+
+        # Values whose setters reach further: a limit that cuts another value, one that ends the experiment, and a texture that nobody has set.
+        both = [{"path": "/root/ChangeGame", "property": "health_limit", "value": 50}, {"path": "/root/ChangeGame", "property": "health", "value": 30}]
+        client.call("experiment", action="try", game=game, measure=False, changes=both)
+        text = client.call("experiment", action="undo", game=game)[1]
+        checks.expect("each value is back" in text and [value(game, name) for name in ("health_limit", "health")] == ["100", "90"], "a value that a limit cut is whole again", text)
+        for more in ({"measure": False}, {"measure": False, "hold": True}, {}):
+            text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "speed", "value": 7}, {"path": "/root/ChangeGame", "property": "closes_by", "value": 1}], **more)[1]
+            checks.expect("The game ends." in text and [value(game, name) for name in ("speed", "closes_by")] == ["5.0", "0"], f"a setter that closes the game ends the experiment, and all is back ({more})", text)
+        good, text = keep(game, property="picture", value=CHANGE_TEXTURE)
+        checks.expect(value(game, "has_picture") == "true", "a texture that nobody set gets one by its path", text)
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect("each value is back" in text, "and is empty again", text)
+        good, text = keep(game, property="shared:size:y", value=9)
+        checks.expect(good, "a property of a resource is given", text)
+        time.sleep(0.3)
+        text = client.call("experiment", action="undo", game=game)[1]
+        checks.expect("out of use" in text and value(game, "first_height") == "1.0", "a resource that the game put away still gets its own value", text)
 
         # A value that the game writes itself.
         good, text = keep(game, property="fog", value=0.75)

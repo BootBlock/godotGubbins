@@ -35,6 +35,25 @@ std::int64_t now_usec() {
 	return static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 }
 
+/// How an end that is not `BACK` goes on after the name of the place.
+const char *end_text(logic::ChangeEnd end) {
+	switch (end) {
+		case logic::ChangeEnd::BACK:
+			break;
+		case logic::ChangeEnd::KEPT:
+			return " has a value that the game wrote in the meantime, and keeps it.";
+		case logic::ChangeEnd::REFUSED:
+			return " did not take its own value again, because the game's setter made another one of it.";
+		case logic::ChangeEnd::UNUSED:
+			return " is back, but the game had put it out of use before that.";
+		case logic::ChangeEnd::UNCHECKED:
+			return " was set to the value you gave in `back`, not checked.";
+		case logic::ChangeEnd::GONE:
+			return " is gone.";
+	}
+	return " is back.";
+}
+
 } // namespace
 
 Experiment &Experiment::shared() {
@@ -59,6 +78,7 @@ std::string Experiment::begin(Plan plan) {
 	told_.measures = plan_.measures;
 	journals_.clear();
 	journals_.resize(plan_.candidates.size());
+	ends_.assign(plan_.candidates.size(), {});
 	std::vector<std::size_t> settle_frames;
 	for (std::size_t index = 0; index < plan_.candidates.size(); ++index) {
 		Candidate &candidate = plan_.candidates[index];
@@ -81,17 +101,26 @@ std::string Experiment::begin(Plan plan) {
 	} else {
 		told_.state = ExperimentState::KEEPS;
 		ends_usec_ = now_usec() + std::clamp<std::int64_t>(plan_.keep_s, 1, MOST_KEPT_S) * USEC_A_SECOND;
-		give(0);
+		hold_end([this] { give(0); });
 	}
 	return {};
 }
 
+template <typename Work>
+void Experiment::hold_end(Work &&work) {
+	++holds_;
+	work();
+	if (--holds_ == 0 && held_end_.has_value()) {
+		end(*std::exchange(held_end_, std::nullopt));
+	}
+}
+
 bool Experiment::give(std::size_t index) {
 	Journal &journal = journals_[index];
-	journal.give();
 	given_ = index;
+	const std::optional<std::size_t> altered = journal.give();
 	for (const Journal::Change &change : journal.changes()) {
-		if (!change.own.has_value()) {
+		if (!change.own.has_value() || !change.given.has_value()) {
 			end(change.place->name() + " is gone, so it cannot be changed.");
 			return false;
 		}
@@ -100,38 +129,44 @@ bool Experiment::give(std::size_t index) {
 			return false;
 		}
 	}
+	if (altered.has_value()) {
+		end("Another one of these changes also alters " + journal.changes()[*altered].place->name() + ". Try them one after the other.");
+		return false;
+	}
 	return true;
 }
 
-std::string Experiment::take_back(Journal &journal, bool tells) {
-	std::string written;
-	for (const Journal::Taken &taken : journal.take_back()) {
-		const std::string name = journal.changes()[taken.change].place->name();
-		if (taken.end == logic::ChangeEnd::KEPT) {
-			written = name;
-		}
-		if (!tells || taken.end == logic::ChangeEnd::BACK) {
-			continue;
-		}
-		told_.not_back.push_back(name +
-				(taken.end == logic::ChangeEnd::KEPT		 ? " has a value that the game wrote in the meantime, and keeps it."
-								: taken.end == logic::ChangeEnd::GONE ? " is gone."
-																	 : " was set to the value you gave in `back`, not checked."));
+void Experiment::take_back() {
+	if (given_.has_value()) {
+		const std::size_t index = *std::exchange(given_, std::nullopt);
+		ends_[index] = journals_[index].take_back();
 	}
-	return written;
 }
 
-std::string Experiment::take_back(bool tells) {
-	return given_.has_value() ? take_back(journals_[*std::exchange(given_, std::nullopt)], tells) : std::string();
+void Experiment::tell_ends(const Journal &journal, const std::vector<logic::ChangeEnd> &ends) {
+	for (std::size_t index = 0; index < ends.size(); ++index) {
+		if (ends[index] != logic::ChangeEnd::BACK) {
+			told_.not_back.push_back(journal.changes()[index].place->name() + end_text(ends[index]));
+		}
+	}
 }
 
 void Experiment::end(std::string reason) {
 	if (!is_running()) {
 		return;
 	}
+	if (holds_ > 0) {
+		if (!held_end_.has_value()) {
+			held_end_ = std::move(reason);
+		}
+		return;
+	}
 	// A setter of the game that this calls may end it again.
 	const bool measured = std::exchange(told_.state, ExperimentState::ENDED) == ExperimentState::MEASURES;
-	take_back(true);
+	take_back();
+	for (std::size_t index = 0; index < journals_.size(); ++index) {
+		tell_ends(journals_[index], ends_[index]);
+	}
 	watch_frames(false);
 	guards_.remove();
 	if (measured) {
@@ -188,18 +223,25 @@ bool Experiment::show(std::size_t state) {
 	if (wanted == given_) {
 		return true;
 	}
-	if (const std::string written = take_back(false); !written.empty() && !plan_.renews) {
-		end("Not measured: the game writes " + written + " itself. `hold` writes the value again before each draw.");
-		return false;
+	if (given_.has_value()) {
+		const std::size_t before = *given_;
+		take_back();
+		for (std::size_t index = 0; index < ends_[before].size(); ++index) {
+			const std::string name = journals_[before].changes()[index].place->name();
+			if (ends_[before][index] == logic::ChangeEnd::KEPT && !plan_.renews) {
+				end("Not measured: the game writes " + name + " itself. `hold` writes the value again before each draw.");
+				return false;
+			}
+			if (ends_[before][index] == logic::ChangeEnd::UNUSED) {
+				end("Not measured: the game put " + name + " out of use.");
+				return false;
+			}
+		}
 	}
 	return !wanted.has_value() || give(*wanted);
 }
 
 void Experiment::measure() {
-	if (!told_.card.empty()) {
-		// A minimised window draws nothing by itself.
-		drawer_.draw_if_nobody_did();
-	}
 	const double card_ms = godot::RenderingServer::get_singleton()->viewport_get_measured_render_time_gpu(viewport_);
 	// The renderer gives 0 as long as it has no time of the card, and always without a window.
 	const std::array<double, TURN_FIGURES> figures{ card_ms > 0.0 ? card_ms : std::numeric_limits<double>::quiet_NaN(), sampler_->get_last(GubbinsSampler::PART_WORK) };
@@ -225,8 +267,12 @@ void Experiment::on_frame() {
 		return;
 	}
 	if (told_.state == ExperimentState::MEASURES) {
-		measure();
+		hold_end([this] { measure(); });
 	}
+}
+
+void Experiment::TurnEnd::turn_ended() {
+	experiment_.hold_end([this] { experiment_.drawer_.draw_if_nobody_did(); });
 }
 
 void Experiment::on_shared_frame() {
@@ -236,7 +282,7 @@ void Experiment::on_shared_frame() {
 void Experiment::on_shared_draw() {
 	Experiment &experiment = shared();
 	if (experiment.given_.has_value()) {
-		experiment.journals_[*experiment.given_].renew();
+		experiment.hold_end([&experiment] { experiment.journals_[*experiment.given_].renew(); });
 	}
 }
 
@@ -273,11 +319,15 @@ void Experiment::begin_measuring(godot::SceneTree &tree) {
 	add_free_pace(pace_);
 	pace_.give();
 	drawer_.begin();
+	MainLoopHooks::add_turn_listener(&turn_end_);
 }
 
 void Experiment::end_measuring() {
+	if (!told_.card.empty()) {
+		MainLoopHooks::remove_turn_listener(&turn_end_);
+	}
 	cover_.hide();
-	take_back(pace_, true);
+	tell_ends(pace_, pace_.take_back());
 	pace_ = {};
 	const godot::Ref<GubbinsProbes> probes = GubbinsProbes::get_shared();
 	probes->release_render_time(viewport_);

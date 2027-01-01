@@ -31,7 +31,6 @@ const godot::Color TEXT(1.0F, 1.0F, 1.0F, 1.0F);
 void StillCover::show(std::int64_t left_s) {
 	hide();
 	left_s_ = left_s;
-	font_ = godot::ThemeDB::get_singleton()->get_fallback_font();
 	for (godot::Window *window : system_windows()) {
 		add(*window);
 	}
@@ -61,6 +60,10 @@ void StillCover::add(godot::Window &window) {
 	sheet.picture.create(sheet.canvas);
 	server->canvas_item_add_texture_rect(sheet.picture.rid(), godot::Rect2(godot::Vector2(), sheet.size), sheet.texture->get_rid());
 	sheet.line.create(sheet.picture.rid());
+	if (font_.is_null()) {
+		// Only with a sheet, because `hide` gives it back with the sheets.
+		font_ = godot::ThemeDB::get_singleton()->get_fallback_font();
+	}
 	write(sheet);
 	sheets_.push_back(std::move(sheet));
 }
