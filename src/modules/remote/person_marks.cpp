@@ -160,6 +160,11 @@ std::string cameras_text(const godot::Window &window) {
 	return text.empty() ? "no camera in the main window" : text;
 }
 
+/// What each card of a watch begins with.
+godot::String card_title(const GubbinsHost &host) {
+	return host.translate("An agent is watching this game.");
+}
+
 std::string scene_text() {
 	const godot::SceneTree *tree = running_tree();
 	const godot::Node *scene = tree == nullptr ? nullptr : tree->get_current_scene();
@@ -240,7 +245,7 @@ void PersonMarks::confirm(const Press &press) {
 	const auto held = std::find_if(held_.begin(), held_.end(), [&press](const auto &one) { return one->key == press.key; });
 	if (held != held_.end()) {
 		const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-		(*held)->card.show({ host->translate("An agent is watching this game."), { host->translate_filled("Noted at {time}.", { { "time", string_of(press.time) } }) }, {} });
+		(*held)->card.show({ card_title(**host), { host->translate_filled("Noted at {time}.", { { "time", string_of(press.time) } }) }, {} });
 		(*held)->confirms_until_usec = press.at_usec + CONFIRMS_USEC;
 	}
 }
@@ -261,7 +266,7 @@ void PersonMarks::update(std::int64_t now_usec) {
 void PersonMarks::Held::ask() {
 	confirms_until_usec = 0;
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	card.show({ host->translate("An agent is watching this game."),
+	card.show({ card_title(**host),
 			{ key.is_pad ? host->translate_filled("Press {button} on the gamepad when something feels wrong.", { { "button", string_of(std::string_view(key.name).substr(PAD_PREFIX.size())) } }) :
 						   host->translate_filled("Press {key} when something feels wrong.", { { "key", string_of(key.name) } }) },
 			{} });

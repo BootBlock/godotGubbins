@@ -30,6 +30,9 @@ window is minimised, nothing changes, or another thread draws.
 
 The part `experiment-drawn` needs a graphics card too, and runs only where --part names it. It measures a change of a
 drawn game on each renderer, and looks at each frame that the game shows meanwhile.
+
+The part `person-drawn` needs a graphics card as well, and runs only where --part names it. It looks at the cards that ask
+the person for a key.
 """
 
 from __future__ import annotations
@@ -73,6 +76,8 @@ LONG_SILENCE_S = 5
 MOST_SILENT_FRAMES = 31
 # Presses that are further apart than a second are two events.
 MARK_APART_S = 1.2
+# The card of a watch says for 2 s that it noted a press.
+CONFIRMED_S = 2.5
 # Lets a watch hear the key of the person in a game without a window.
 TEST_PERSON = "GUBBINS_PITWALL_TEST_PERSON"
 # The waits of silent_game.gd that the engine shows, in the order in which they began. Two are for one signal.
@@ -1102,6 +1107,49 @@ def check_notice(checks: Checks, client: Client, game: str, case: str, keep: Pat
         checks.expect(rest is None, f"{case}: after {end}, the game shows only its own picture", rest)
 
 
+def check_person_drawn(checks: Checks, options: argparse.Namespace) -> None:
+    """The cards of the watches on a key, in a game with a picture.
+
+    The regressions it catches: a game that does not show that it is watched, a press that shows nothing, a card that
+    stays as the watch ends, and two cards that cover each other."""
+    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile")):
+        if options.case and case not in options.case:
+            continue
+        with Client(options, "--allow-picture", "--launcher", drawn_launcher(options, method)) as client:
+            game = client.call("session", action="start", scene=COVER_SCENE, args=list(arguments))[1].split(":", 1)[0]
+            check_person_cards(checks, client, game, case, options.keep)
+            client.call("session", action="stop", game=game)
+
+
+def check_person_cards(checks: Checks, client: Client, game: str, case: str, keep: Path | None) -> None:
+    def card(name: str) -> tuple[tuple[float, float, float, float] | None, bytes]:
+        file = client.picture(game=game)[2]
+        if keep is not None:
+            (keep / f"person-{case}-{name}.png".replace(" ", "_")).write_bytes(file)
+        return other_part(file, (32, 64, 160)), file
+
+    def watch(name: str, **more: object) -> None:
+        good, text = client.call("figures", action="watch", game=game, name=name, on="person", **more)
+        checks.expect(good, f"{case}: the watch {name} begins", text)
+
+    watch("odd")
+    one, asks = card("one")
+    checks.expect(one is not None and abs(one[0] + one[2] - 1) < 0.02 and 0 <= one[1] and one[3] < 0.3, f"{case}: a card stands at the top, in the middle", one)
+    good, text = client.call("input", game=game, do=[{"key": "F9"}])
+    noted, answer = card("noted")
+    checks.expect(good and noted is not None and answer != asks, f"{case}: after the press the card says so", text)
+    time.sleep(CONFIRMED_S)
+    checks.expect(card("again")[1] == asks, f"{case}: and then it asks again")
+    watch("other", key="Ctrl+Shift+F11")
+    two = card("two")[0]
+    checks.expect(one is not None and two is not None and two[1] == one[1] and two[3] - two[1] > 2 * (one[3] - one[1]) * 0.9, f"{case}: a second card stands below the first", two)
+    client.call("figures", action="unwatch", game=game, name="odd")
+    left = card("left")[0]
+    checks.expect(one is not None and left is not None and abs(left[1] - one[1]) < 0.01 and left[3] < two[3], f"{case}: the card that is left moves up", left)
+    client.call("figures", action="unwatch", game=game)
+    checks.expect(card("none")[0] is None, f"{case}: without a watch the game shows only its own picture")
+
+
 def check_cover(checks: Checks, client: Client, case: str, arguments: list[str], keep: Path | None) -> None:
     game = client.call("session", action="start", scene=COVER_SCENE, args=arguments)[1].split(":", 1)[0]
 
@@ -2089,11 +2137,11 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "moment": check_moment, "person": check_person, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
-OWN_CLIENTS = {"experiment": check_experiment, "experiment-drawn": check_experiment_drawn, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+OWN_CLIENTS = {"experiment": check_experiment, "experiment-drawn": check_experiment_drawn, "person-drawn": check_person_drawn, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "experiment", "modules-off", "alert", "window-input", "launcher", "late", "killed")
 SKIPPED = {} if sys.platform == "win32" else dict.fromkeys(("alert", "window-input"), "its windows need a desktop that nobody sees, which only Windows has")
-PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture", "experiment-drawn")
+PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture", "experiment-drawn", "person-drawn")
 
 
 def main(argv: list[str]) -> int:
@@ -2101,7 +2149,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture, experiment-drawn and those on this desktop, which open a window)")
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture, experiment-drawn, person-drawn and those on this desktop, which open a window)")
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load mobile" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
