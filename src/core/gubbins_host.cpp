@@ -16,6 +16,7 @@
 #include "core/load_resource.h"
 #include "core/logic/frame_budget.h"
 #include "core/logic/frame_cap.h"
+#include "core/logic/pace.h"
 #include "core/text.h"
 
 namespace gubbins {
