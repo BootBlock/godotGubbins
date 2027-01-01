@@ -63,10 +63,13 @@ struct WatchPlan {
 	WatchSeverity least = WatchSeverity::LEAST;
 	/// The shortest long frame, or 0 for what the project calls a hitch.
 	double over_ms = 0.0;
+	/// The agent asked for the long frames around each event.
+	bool has_long_frames = false;
 	std::int64_t run_s = DEFAULT_RUN_S;
 	/// Nothing counts before this time of the watch.
 	std::int64_t after_s = 0;
 
+	bool records_long_frames() const { return has_long_frames || on == WatchOn::LONG_FRAME; }
 	/// Whether it reads its values in each frame, and not four times a second with the figures. A slope needs equal times
 	/// between its values.
 	bool reads_each_frame() const { return !values.empty() && program.slope_windows_usec.empty(); }

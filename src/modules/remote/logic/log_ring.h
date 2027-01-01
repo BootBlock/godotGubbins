@@ -23,6 +23,9 @@ using logic::log_kind_name;
 /// Whether `line` begins the report that the engine writes of a crash.
 bool starts_crash(std::string_view line);
 
+/// The first `most` bytes of `text`, or fewer where that would cut a character.
+std::string_view start_of(std::string_view text, std::size_t most);
+
 /// A message of the game, or the same one several times in a row.
 struct LogEntry {
 	/// The numbers of the first and the last time. Each message of a game has a number, from 1.
@@ -38,6 +41,9 @@ struct LogEntry {
 	std::size_t whole_stack = 0;
 	/// How many private values the ring took out of a long one.
 	std::int64_t redacted = 0;
+	/// When the first and the last time came.
+	std::chrono::steady_clock::time_point came_first;
+	std::chrono::steady_clock::time_point came_last;
 
 	std::int64_t count() const { return last - first + 1; }
 	bool is_same(const LogEntry &other) const {
@@ -74,6 +80,17 @@ struct LogPage {
 	std::int64_t redacted = 0;
 };
 
+/// The messages of a span of time.
+struct LogSpan {
+	/// In the order in which they came last.
+	std::vector<LogEntry> entries;
+	/// How many more entries there are, which matter less or are older.
+	std::int64_t left_out = 0;
+	/// How many messages of the span are gone, because the ring was full. It counts whole seconds, so those that came less
+	/// than a second outside of the span can be in it.
+	std::int64_t lost = 0;
+};
+
 /// The last messages of a game, from any thread, so that they can be read while its main thread stands still.
 class LogRing {
 public:
@@ -81,6 +98,8 @@ public:
 	static constexpr std::size_t MOST_BYTES = std::size_t{ 1 } << 20;
 	/// The most of one text or one stack. The rest is cut, and the reader is told.
 	static constexpr std::size_t MOST_TEXT = std::size_t{ 16 } << 10;
+	/// The seconds for which it knows how many messages went. Past that, each of two joins the next one.
+	static constexpr std::size_t MOST_GONE_SECONDS = 1'024;
 
 	/// Takes what is private out of a text, and leaves its last bytes out, as many as the second value says.
 	using Clean = std::function<logic::Redaction(std::string_view, std::size_t)>;
@@ -93,6 +112,10 @@ public:
 
 	/// The entries after the number `after`, the oldest first, up to about `most_bytes` of text but at least one.
 	LogPage read(std::int64_t after, std::size_t most_bytes, const LogFilter &filter) const;
+
+	/// The entries that came from `from` to `to`, at most `most` of them: errors first, then warnings, then output, and of each
+	/// kind the newest. One that came before and after that time, and never between the two as far as the ring knows, is among them.
+	LogSpan between(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to, std::size_t most) const;
 
 	/// How many errors of any kind, and how many warnings, came, and the number of the last message.
 	struct Counts {
@@ -116,6 +139,9 @@ public:
 	void main_goes_on();
 
 private:
+	void note_gone(const LogEntry &entry);
+	/// How many messages went of those that came from `from` to `to`.
+	std::int64_t gone_between(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to) const;
 	/// Cuts a text that is too long. Gives how many private values went, and in `whole` how long it was.
 	std::int64_t cut(std::string &text, std::size_t &whole) const;
 
@@ -125,6 +151,12 @@ private:
 	std::size_t bytes_ = 0;
 	std::int64_t last_number_ = 0;
 	std::chrono::steady_clock::time_point last_came_;
+	/// The number of the last message that the ring let go of in each second, the oldest first. Empty while it has all.
+	struct Gone {
+		std::chrono::seconds second{ 0 };
+		std::int64_t last = 0;
+	};
+	std::vector<Gone> gone_;
 	Counts counts_;
 	bool main_ends_with_script_error_ = false;
 	bool main_crashed_ = false;

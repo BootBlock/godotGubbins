@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <limits>
 #include <utility>
 
@@ -121,7 +122,7 @@ std::string LiveWatches::begin(const std::string &client, WatchPlan plan) {
 				" are taken. Use fewer figures, end a watch, or set a higher `memory_kib`.";
 	}
 	std::string problem;
-	std::unique_ptr<LiveWatch> watch = LiveWatch::make(last_watch_ + 1, std::move(plan), figures_, problem);
+	std::unique_ptr<LiveWatch> watch = LiveWatch::make(last_watch_ + 1, std::move(plan), figures_, long_frames_, problem);
 	if (watch == nullptr) {
 		figures_.apply();
 		return problem;
@@ -221,6 +222,10 @@ WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std
 	told.worst_column = watch.plan().worst_column;
 	told.reads_each_frame = watch.plan().reads_each_frame();
 	told.end = watch.end();
+	told.began_usec = watch.began_usec();
+	told.ended_usec = watch.ended_usec();
+	told.records_long_frames = watch.plan().records_long_frames();
+	told.long_frames_since_usec = watch.long_frames_since_usec();
 	told.left_s = watch.left_s(now);
 	told.cost_us = watch.cost_us();
 	told.tally = board.events.tally(watch.id());
@@ -275,6 +280,66 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 		}
 	}
 	return told;
+}
+
+MomentTold LiveWatches::moment_of(const Board &board, const LiveWatch &watch, std::int64_t from, std::int64_t to) const {
+	MomentTold told;
+	told.now = Clock::now();
+	told.now_usec = now_usec();
+	told.from_usec = from;
+	told.to_usec = std::min(to, told.now_usec);
+	told.watch = described(watch, board, told.now_usec);
+	for (const std::unique_ptr<LiveWatch> &one : board.watches) {
+		told.watches.push_back(described(*one, board, told.now_usec));
+	}
+	// A condition that is still open can have ended with its watch before the span. `Moment` knows that.
+	std::copy_if(board.events.kept().begin(), board.events.kept().end(), std::back_inserter(told.events), [&told](const WatchEvent &event) {
+		return event.began_usec <= told.to_usec && (event.ended_usec == WatchEvent::STILL_OPEN || event.ended_usec >= told.from_usec);
+	});
+	if (told.watch.records_long_frames) {
+		told.long_frames = long_frames_.frames().between(from, told.to_usec, watch.plan().over_ms, Moment::MOST_LONG_FRAMES, long_frames_.open());
+	}
+	return told;
+}
+
+std::optional<MomentTold> LiveWatches::before(const std::string &client, const std::string &name, std::string &problem) {
+	const Board &board = board_of(client);
+	const LiveWatch *found = nullptr;
+	std::string names;
+	for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+		if (watch->runs() && is_named(*watch, name)) {
+			names += (names.empty() ? "" : ", ") + watch->plan().name;
+			found = found == nullptr ? watch.get() : found;
+		}
+	}
+	if (found == nullptr) {
+		problem = (name.empty() ? std::string("No watch of yours runs") : "No watch " + name + " of yours runs") +
+				", so nothing was recorded. Begin one first, such as {\"action\": \"watch\", \"name\": \"look\", \"on\": \"log\", \"names\": [\"frame.mean\"], \"long_frames\": true, \"run_s\": 600}.";
+		return std::nullopt;
+	}
+	if (names != found->plan().name) {
+		problem = "Several watches of yours run: " + names + ". Give the `name` of one.";
+		return std::nullopt;
+	}
+	long_frames_.look();
+	const std::int64_t now = now_usec();
+	MomentTold told = moment_of(board, *found, now - WatchRing::BEFORE_USEC, now);
+	told.record = found->record(told.from_usec);
+	return told;
+}
+
+std::optional<MomentTold> LiveWatches::around(const std::string &client, std::int64_t number) {
+	const Board &board = board_of(client);
+	const WatchEvent *event = board.events.find(number);
+	if (event == nullptr) {
+		return std::nullopt;
+	}
+	const auto watch = std::find_if(board.watches.begin(), board.watches.end(), [event](const auto &one) { return one->id() == event->watch; });
+	if (watch == board.watches.end()) {
+		return std::nullopt;
+	}
+	long_frames_.look();
+	return moment_of(board, **watch, event->began_usec - WatchRing::BEFORE_USEC, event->began_usec + WatchRing::AFTER_USEC);
 }
 
 std::vector<std::string> LiveWatches::lines() {
@@ -344,6 +409,7 @@ void LiveWatches::clear() {
 	for (const Reading &reading : std::exchange(readings_, {})) {
 		let_go(reading.slots);
 	}
+	long_frames_.clear();
 	update_hold();
 }
 
@@ -423,6 +489,9 @@ void LiveWatches::on_frame() {
 	frame.is_row = figures_.holding() ? figures_.on_frame(frame.now_usec) : rows_.due(frame.now_usec);
 	frame.figures = figures_.values();
 	hand_out_log(frame.now_usec);
+	if (frame.is_row) {
+		long_frames_.look();
+	}
 	bool is_one_over = false;
 	// What all of them need is a part of the cost of each.
 	const auto passed_nsec = [&began] {

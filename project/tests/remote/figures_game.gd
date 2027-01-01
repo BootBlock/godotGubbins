@@ -4,6 +4,7 @@
 ## --slow: each 2 s, a frame takes 80 ms longer, in the cost scope `slow_work`.
 ## --player-goes: the player leaves for 3 s, again and again, and another one comes back.
 ## --panel: shows Redline's panel.
+## --moment: again and again, an error, a long frame and a fall of `power`, then a line with the time of each.
 ## --secret: each second, prints an error with a private value.
 extends Node
 
@@ -12,6 +13,8 @@ const SLOW_MS := 80
 ## What the lines of one frame take at most, so that the game answers on every disk.
 const MOST_FLOOD_USEC := 50_000
 const AWAY_S := 3.0
+## Between two things of a moment.
+const MOMENT_STEP_S := 0.6
 ## Lower than the view of a headless game, because a click outside the view is refused.
 const PANEL_SIZE := Vector2(360.0, 640.0)
 const PLAYER := preload("res://tests/remote/figures_player.gd")
@@ -28,6 +31,9 @@ var watch_line: Vector2:
 			if _panel.get_tooltip(at).contains(" us a frame"):
 				return at
 		return Vector2(-1.0, -1.0)
+
+## Falls from 10 to 0 in each moment.
+var power := 10
 
 var _panel: GubbinsPanelView = null
 var _lines := 0
@@ -51,6 +57,8 @@ func _ready() -> void:
 			_panel.size = PANEL_SIZE
 		elif argument == "--secret":
 			_tell_secrets()
+		elif argument == "--moment":
+			_make_moments()
 
 
 func _process(delta: float) -> void:
@@ -63,9 +71,33 @@ func _process(delta: float) -> void:
 		lines_told += 1
 	if _age_s >= _next_slow_s:
 		_next_slow_s = _age_s + SLOW_EACH_S
-		GubbinsScope.begin(&"slow_work")
-		OS.delay_msec(SLOW_MS)
-		GubbinsScope.end()
+		_work_slowly()
+
+
+func _work_slowly() -> void:
+	GubbinsScope.begin(&"slow_work")
+	OS.delay_msec(SLOW_MS)
+	GubbinsScope.end()
+
+
+func _make_moments() -> void:
+	var number := 0
+	while true:
+		number += 1
+		var times: Array[int] = [Time.get_ticks_usec()]
+		push_error("Moment %d broke" % number)
+		await get_tree().create_timer(MOMENT_STEP_S).timeout
+		times.push_back(Time.get_ticks_usec())
+		_work_slowly()
+		await get_tree().create_timer(MOMENT_STEP_S).timeout
+		times.push_back(Time.get_ticks_usec())
+		power = 0
+		await get_tree().create_timer(MOMENT_STEP_S).timeout
+		power = 10
+		times.push_back(Time.get_ticks_usec())
+		var ago: Array = times.map(func(time: int) -> String: return "%.3f" % ((times.back() - time) / 1e6))
+		print("Moment %d: error, long frame and fall came %s s before this line." % [number, ", ".join(ago.slice(0, 3))])
+		await get_tree().create_timer(MOMENT_STEP_S).timeout
 
 
 func _tell_secrets() -> void:

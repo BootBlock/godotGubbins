@@ -47,8 +47,12 @@ public:
 		bool is_long_here = false;
 		/// Empty where no scope ran.
 		godot::String scope;
+		/// When the frame began, in microseconds since the start of the engine (`Time.get_ticks_usec`).
+		std::int64_t began_usec = 0;
 	};
 	virtual Note note(std::int64_t frame) const = 0;
+	/// Whether enough frames came to tell which one is long against them. Before that, only a limit of `add_limit` counts.
+	virtual bool is_warmed_up() const = 0;
 	/// A frame of `limit_ms` or longer is a hitch too, until each `add_limit` had its `drop_limit`. The lowest one counts,
 	/// and 0 changes nothing. Call them only while the recorder is held.
 	virtual void add_limit(double limit_ms) = 0;

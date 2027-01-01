@@ -56,11 +56,10 @@ New events:
   game's script, so a getter with side effects has them in each frame.
 - If the node is gone, the value is not measured and the condition is not true. The answer says since when. The watch finds a new
   node at the same path.
-- `names` records more figures around each event.
+- `names` records more figures around each event, and `long_frames` the long frames too.
 - `run_s` ends the watch: after 120 seconds if you do not say it, and at most 3,600. `after_s` lets the start of a scene pass.
-- Each watch tells its own cost. On a fast desktop processor, 8 watches on a figure took 7 microseconds a frame together, and 16
-  watches with 4 values of nodes each took 40. That was on a busy machine, without a window. A quiet machine and a drawn game were
-  not measured.
+- Each watch tells its own cost. On a fast but busy desktop processor, without a window, 8 watches on a figure took
+  7 microseconds a frame together, and 16 with 4 values of nodes each took 40.
 - All times are those of a real clock, also while the game is paused, slowed or has fixed time.
 - A watch with the same name replaces the old one.
 
@@ -68,7 +67,8 @@ New events:
 
 `events` gives a line for each watch, with the first, the worst and the last event, and then the events that are new to you. An equal message that comes
 again is new, with its new count. `wait_s` waits for the next one, and then 2 seconds more for those that follow it. With `number` you get one event with its record: the figures
-from 30 seconds before it to 5 seconds after it. The record has 4 rows a second, so a peak between two rows shows only as the worst value.
+from 30 seconds before it to 5 seconds after it. The record has 4 rows a second, so a peak between two rows shows only as the worst value. See the
+guide `moment` for what came then.
 
 The events stay after the end of a watch, until the game or this server ends, for the last 16 ended watches. Your watches are your own: another agent on the same game does
 not see them, and has its own limits. All agents on one game together have at most 16 watches and 8,192 KiB.

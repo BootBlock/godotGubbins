@@ -183,6 +183,7 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 		problem = "`over_ms` is above 0, and only for a watch on long_frame.";
 		return false;
 	}
+	plan.has_long_frames = arguments.flag("long_frames").value_or(false);
 	plan.run_s = arguments.number("run_s").value_or(WatchPlan::DEFAULT_RUN_S);
 	if (plan.run_s < 1 || plan.run_s > WatchPlan::MOST_RUN_S) {
 		problem = number_problem("run_s", 1, WatchPlan::MOST_RUN_S);

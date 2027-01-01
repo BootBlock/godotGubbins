@@ -14,17 +14,6 @@ WatchSeverity severity_of(LogKind kind) {
 	return kind == LogKind::OUTPUT ? WatchSeverity::LEAST : kind == LogKind::WARNING ? WatchSeverity::WARNING : WatchSeverity::MOST;
 }
 
-/// The start of `text`, which ends with a whole character.
-std::string_view start_of(std::string_view text, std::size_t most) {
-	if (text.size() <= most) {
-		return text;
-	}
-	while (most > 0 && (static_cast<unsigned char>(text[most]) & 0xC0U) == 0x80U) {
-		--most;
-	}
-	return text.substr(0, most);
-}
-
 } // namespace
 
 void LogMatches::add(std::uint32_t watch, std::string match, WatchSeverity least) {

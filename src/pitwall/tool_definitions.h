@@ -102,31 +102,32 @@ inline constexpr const char *PERFORMANCE_TOOL =
 		R"("game":{"type":"string"},)"
 		R"("finding":{"type":"string","description":"All but findings: a rule's id or a finding's number."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"findings: measure so long first. Default 10 where it begins, else 0."},)"
-		R"("run_s":{"type":"integer","minimum":0,"maximum":3600,"description":"findings: how long it goes on from now, default 120. 0 stops it."},)"
+		R"("run_s":{"type":"integer","minimum":0,"maximum":3600,"description":"findings: seconds from now, default 120. 0 stops it."},)"
 		R"("cursor":{"type":"string"},)"
 		R"("max_chars":{"type":"integer","minimum":500,"maximum":40000}}}})";
 
 /// Live figures and watches. Its own tool, because `performance` has no room left for these arguments.
 inline constexpr const char *FIGURES_TOOL =
-		R"({"name":"figures","description":"Read live figures of a game (frame, GPU, memory, counts), or set a watch that tells when something happens: a condition on figures or node values, a log line, a finding, a long frame. Answers are short, within limits that you can change. Guide topic figures.",)"
+		R"({"name":"figures","description":"Read live figures of a game (frame, GPU, memory, counts), or set a watch that tells when something happens: a condition on figures or node values, a log line, a finding, a long frame. before: what just happened. Answers stay within your limits. Guide topic figures.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
-		R"("action":{"enum":["figures","watch","events","unwatch","limits"]},)"
+		R"("action":{"enum":["figures","watch","events","before","unwatch","limits"]},)"
 		R"("game":{"type":"string"},)"
-		R"("names":{"type":"array","items":{"type":"string"},"description":"figures: read these. None: the groups. gpu*: find names. watch: record these too."},)"
+		R"("names":{"type":"array","items":{"type":"string"},"description":"figures: read these. None: the groups. gpu*: find names. watch: record too."},)"
 		R"("last_s":{"type":"integer","minimum":1,"maximum":10,"default":2},)"
-		R"("name":{"type":"string","description":"Of a watch."},)"
+		R"("name":{"type":"string"},)"
 		R"("on":{"enum":["figure","log","finding","long_frame"],"default":"figure"},)"
 		R"("when":{"type":"string","description":"frame.mean > 20 and value.hp < 9 for 2s"},)"
 		R"("values":{"type":"array","items":{"type":"object","required":["name","path","property"],"properties":{"name":{"type":"string"},"path":{"type":"string"},"property":{"type":"string"}}}},)"
 		R"("match":{"type":"string"},)"
 		R"("severity":{"enum":["info","warning","error"]},)"
 		R"("over_ms":{"type":"number"},)"
+		R"("long_frames":{"type":"boolean"},)"
 		R"("after_s":{"type":"integer"},)"
 		R"("run_s":{"type":"integer","default":120},)"
 		R"("number":{"type":"integer","description":"events: one with its record."},)"
-		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"events: wait for a new one."},)"
-		R"("set":{"type":"object","description":"limits: new values by name."},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"events: for a new one."},)"
+		R"("set":{"type":"object","description":"limits: new values."},)"
 		R"("cursor":{"type":"string"}}}})";
 
 /// Not for a server that may only read.
@@ -172,7 +173,7 @@ inline constexpr const char *GUIDE_TOOL =
 		R"({"name":"guide","description":"How to do a task, with examples. Topic start says which tool answers what. Errors name the part.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","experiment","reload","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"One heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","moment","experiment","reload","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"One heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, const remote::Rights &rights) {

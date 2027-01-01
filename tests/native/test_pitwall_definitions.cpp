@@ -22,7 +22,7 @@ namespace {
 
 // With less, readers who have only the definitions miss how to drag, touch and use a gamepad.
 // `performance` needs 1,028 of these: what the rules found is in no other tool.
-// `figures` needs 1,581: a live figure and a watch on an event are in no other tool, and its guide has the rest. What is left is room for a
+// `figures` needs all 1,600: a live figure and a watch on an event are in no other tool, and its guide has the rest. What is left is room for a
 // word or two.
 constexpr std::size_t MOST_ALL = 9'950;
 /// With the tool that changes a game, which a server has only where the user allowed it.
@@ -108,6 +108,8 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(true, "watch", R"({"action":"compare","game":"a-1","with":"b-2","tolerance":0})").empty());
 	CHECK_FALSE(fault(true, "watch", R"({"action":"compare","with":"b-2","tolerance":-1})").empty());
 	CHECK(fault(true, "performance", R"({"action":"findings","wait_s":0,"run_s":0})").empty());
+	CHECK(fault(true, "figures", R"({"action":"before","game":"a-1","name":"look"})").empty());
+	CHECK(fault(true, "figures", R"({"action":"watch","name":"look","on":"log","long_frames":true})").empty());
 	CHECK(fault(true, "performance", R"({"action":"prompt","finding":"CPU-NODES-001","max_chars":40000})").empty());
 	CHECK(fault(true, "performance", R"({"action":"verdict","finding":"3"})").empty());
 	CHECK_FALSE(fault(true, "performance", R"({"action":"findings","run_s":3601})").empty());

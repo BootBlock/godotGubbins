@@ -249,7 +249,8 @@ HitchMarks::Note GubbinsHitchRecorder::note_of(std::int64_t frame) const {
 	const capture::CapturedFrame &peak = hitch->record->frames()[summary.peak];
 	return { peak.parts.frame_ms, capture::hitch_part_name(capture::largest_part(peak.parts)),
 		summary.median_frame_ms > 0.0 && capture::is_hitch(peak.parts.frame_ms, summary.median_frame_ms, log_->settings().thresholds),
-		summary.top_scope_count > 0 && recorder != nullptr ? godot::String(recorder->name_of(summary.top_scopes[0].id)) : godot::String() };
+		summary.top_scope_count > 0 && recorder != nullptr ? godot::String(recorder->name_of(summary.top_scopes[0].id)) : godot::String(),
+		peak.marks.start_usec };
 }
 
 void GubbinsHitchRecorder::add_limit(double limit_ms) {

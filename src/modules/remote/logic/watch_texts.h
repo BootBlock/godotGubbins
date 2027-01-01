@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/logic/redactor.h"
@@ -42,6 +43,12 @@ struct WatchTold {
 	WatchEnd end = WatchEnd::RUNS;
 	/// No answer told yet that its time is over.
 	bool is_end_new = false;
+	std::int64_t began_usec = 0;
+	/// When it ended, or 0 while it runs.
+	std::int64_t ended_usec = 0;
+	/// It asked for long frames, and since when it knows of them, or 0 where it does not yet.
+	bool records_long_frames = false;
+	std::int64_t long_frames_since_usec = 0;
 	double left_s = 0.0;
 	/// What it takes of the main thread in a frame.
 	double cost_us = 0.0;
@@ -71,8 +78,12 @@ struct BoardTold {
 std::string number_text(double value, logic::ValueUnit unit, int precision);
 /// The line of a watch, without its events: `low_fps (fps < 30 for 1s): 3 events, 84 s left, 1.2 us a frame`.
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec);
+/// `value` as the worst one of an event of `watch`: "fps 12 fps", "48.0 ms".
+std::string worst_text(const WatchTold &watch, double value);
 /// The summary of each watch, then the new events.
 logic::TextEntries board_text(const BoardTold &board);
+/// The rows of `record`, each with its time from `zero_usec`. `zero` names that time: "its begin".
+void add_rows(logic::TextEntries &text, const WatchRecord &record, const std::vector<WatchColumn> &columns, std::int64_t zero_usec, std::string_view zero);
 /// One event with its record.
 logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event);
 /// Each limit with its range and who set it.

@@ -36,6 +36,9 @@ const char *call_of(std::string_view action) {
 	if (action == "events") {
 		return "watch_events";
 	}
+	if (action == "before") {
+		return "watch_before";
+	}
 	return action == "limits" ? "watch_limits" : "figures";
 }
 
@@ -64,6 +67,9 @@ std::string note_of(std::string_view action, const JsonObject &arguments, const 
 		}
 		return " " + count_text(number("running"), "watch runs", "watches run") + ", " + count_text(number("fresh"), "new event", "new events") +
 				". For the record around one, give its `number`.";
+	}
+	if (action == "before") {
+		return " The last 30 s of your watch.";
 	}
 	if (action == "limits") {
 		return " The limits of your watches. Change them with `set`.";
@@ -120,7 +126,7 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 	const std::string action(arguments.text("action").value_or(""));
 	remote::JsonDraft draft;
 	yyjson_mut_val *asked = remote::start_object(draft);
-	for (const char *name : { "names", "last_s", "name", "on", "when", "values", "match", "severity", "over_ms", "after_s", "run_s", "number", "wait_s", "set" }) {
+	for (const char *name : { "names", "last_s", "name", "on", "when", "values", "match", "severity", "over_ms", "long_frames", "after_s", "run_s", "number", "wait_s", "set" }) {
 		arguments.copy(name, draft, asked);
 	}
 	remote::add_text(draft, asked, "client", client_);
