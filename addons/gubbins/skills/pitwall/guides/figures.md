@@ -84,7 +84,7 @@ not see them, and has its own limits. All agents on one game together have at mo
 | `answer_events`: new events in one answer | 10 | 1 to 100 |
 | `events_a_minute`: new events that a watch keeps in a minute | 30 | 1 to 600 |
 | `watches` at once | 8 | 1 to 16 |
-| `memory_kib`: for rows, events and records | 1,024 | 64 to 8,192 |
+| `memory_kib`: for rows, events, records | 1,024 | 64 to 8,192 |
 | `picture_kib`: for at most 4 pictures of marked moments | 8,192 | 256 to 8,192 |
 
 - If an answer says **on hold**, the condition switches too often. Use a longer `for`, a stricter condition or `match`.
