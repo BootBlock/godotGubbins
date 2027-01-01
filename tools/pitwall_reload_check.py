@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check the action `reload` of Pitwall's tool `experiment`, on project/tests/remote/reload_game.tscn.
+"""Check the action `reload` of Pitwall's tool `experiment`, on project/tests/remote/reload_game.tscn
+and reload_waiter.tscn.
 
 Parts, one or more with --part:
 - live (default): a game without a window. New code of scripts that run, the undo, and each refusal.
@@ -25,6 +26,7 @@ from pathlib import Path
 from pitwall_check import ROOT, Checks, Client
 
 SCENE = "res://tests/remote/reload_game.tscn"
+WAITER_SCENE = "res://tests/remote/reload_waiter.tscn"
 NODE = "/root/ReloadGame"
 FOLDER = "res://tests/remote/reload/"
 BOAT, FERRY, WAITER, WATER, WAVES = (FOLDER + name for name in ("boat.gd", "ferry.gd", "waiter.gd", "water.gdshader", "waves.gdshaderinc"))
@@ -112,10 +114,6 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
             good, text = reload(client, game, FERRY)
             checks.expect(not good and "extends something else" in text, "another base is refused", text)
 
-        with files.changed((WAITER, "print(\"done\")", "print(\"over\")")):
-            good, text = reload(client, game, WAITER)
-            checks.expect(not good and all(one in text for one in ("- awaits: ", "waiter.gd: wait_long", "- threads: ", "- lambdas: ", "waiter.gd: on_done")), "awaits, threads and lambdas are refused together", text)
-
         with files.changed((WATER, "raised(strength)", "raised(strength) * 0.5"), (WAVES, "value * 2.0", "value * 3.0")):
             good, text = reload(client, game, WATER, WAVES)
             checks.expect(good and "nobody compiled the shaders" in text, "shaders load in a game without a window, and the answer says what nobody checked", text)
@@ -124,6 +122,13 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
         for name, path, word in (("a compute shader", "res://x.glsl", "pipeline"), ("C#", "res://x.cs", "C#"), ("a resource", "res://x.tres", "use `try`"), ("a file that is not loaded", "res://tests/remote/effects_work.gd", "is not loaded")):
             good, text = reload(client, game, path)
             checks.expect(not good and word in text, f"{name} is refused", text)
+        client.call("session", action="stop", game=game)
+
+        # A loaded script that starts threads is a risk for each reload, so it has a game of its own.
+        game = client.call("session", action="start", scene=WAITER_SCENE, headless=True)[1].split(":", 1)[0]
+        with files.changed((WAITER, "print(\"done\")", "print(\"over\")")):
+            good, text = reload(client, game, WAITER)
+            checks.expect(not good and all(one in text for one in ("- awaits: ", "waiter.gd: wait_long", "- threads: ", "- lambdas: ", "waiter.gd: on_done")), "awaits, threads and lambdas are refused together", text)
         client.call("session", action="stop", game=game)
 
 

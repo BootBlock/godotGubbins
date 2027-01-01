@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/remote/reload/waiter.gd" id="1"]
+
+[node name="ReloadWaiter" type="Node"]
+metadata/waiter = ExtResource("1")

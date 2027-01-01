@@ -55,7 +55,7 @@ public:
 	void on_error(const LogError &error) override {
 		const logic::LogKind kind = log_kind_of(error.type);
 		// A script that runs as it loads, for a static variable, can have an error too. It has a stack.
-		if (kind != logic::LogKind::SHADER_ERROR && (kind != logic::LogKind::SCRIPT_ERROR || !error.traces.is_empty())) {
+		if (kind != logic::LogKind::SHADER_ERROR && (kind != logic::LogKind::SCRIPT_ERROR || running_trace(error.traces).is_valid())) {
 			return;
 		}
 		const std::lock_guard lock(mutex_);
@@ -87,13 +87,7 @@ bool load_code(const godot::Ref<godot::Resource> &resource, const godot::String 
 
 /// Whether a function of a script is under way on this thread. Godot frees it with the old code.
 bool is_script_under_way() {
-	const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> traces = godot::Engine::get_singleton()->capture_script_backtraces(false);
-	for (std::int64_t index = 0; index < traces.size(); ++index) {
-		if (const godot::Ref<godot::ScriptBacktrace> trace = traces[index]; trace.is_valid() && trace->get_frame_count() > 0) {
-			return true;
-		}
-	}
-	return false;
+	return running_trace(godot::Engine::get_singleton()->capture_script_backtraces(false)).is_valid();
 }
 
 class CodePlace : public VariantPlace {
