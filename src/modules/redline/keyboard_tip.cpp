@@ -1,19 +1,20 @@
 #include "modules/redline/keyboard_tip.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <godot_cpp/classes/label.hpp>
 #include <godot_cpp/classes/panel_container.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/core/memory.hpp>
-#include <godot_cpp/variant/packed_color_array.hpp>
-#include <godot_cpp/variant/packed_vector2_array.hpp>
 
 namespace gubbins {
 
 namespace {
 
 constexpr float RING_WIDTH = 2.0f;
+/// The corners of a card, which the ring follows.
+constexpr float RING_CORNER = 8.0f;
 constexpr float TIP_WIDTH = 320.0f;
 constexpr float TIP_GAP = 6.0f;
 /// Over the rows, whose items have an index of 0 or lower.
@@ -46,17 +47,14 @@ void KeyboardTip::show(const godot::Rect2 &target, const godot::String &text, co
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_clear(ring_.rid());
 	const float width = std::max(1.0f, RING_WIDTH * scale);
-	const godot::Rect2 edge = target.grow(-width * 0.5f);
-	const godot::Vector2 right(edge.size.x, 0.0f);
-	const godot::Vector2 down(0.0f, edge.size.y);
-	godot::PackedVector2Array points;
-	// The last side starts again at the first corner and passes it, so that corner is closed.
-	for (const godot::Vector2 &point : { edge.position, edge.position + right, edge.get_end(), edge.position + down, edge.position, edge.position + right * 0.5f }) {
-		points.push_back(point);
+	if (ring_box_.is_null()) {
+		ring_box_.instantiate();
+		ring_box_->set_draw_center(false);
 	}
-	godot::PackedColorArray colours;
-	colours.push_back(ring);
-	server->canvas_item_add_polyline(ring_.rid(), points, colours, width);
+	ring_box_->set_border_color(ring);
+	ring_box_->set_border_width_all(static_cast<std::int32_t>(std::round(width)));
+	ring_box_->set_corner_radius_all(static_cast<std::int32_t>(std::round(RING_CORNER * scale)));
+	ring_box_->draw(ring_.rid(), target);
 	if (text.is_empty()) {
 		if (panel_ != nullptr) {
 			panel_->hide();
@@ -74,7 +72,7 @@ void KeyboardTip::show(const godot::Rect2 &target, const godot::String &text, co
 	const godot::Vector2 size = panel_->get_size();
 	const godot::Vector2 screen = owner_->get_viewport_rect().size;
 	const float gap = TIP_GAP * scale;
-	const godot::Vector2 under = place.xform(target.position + down + godot::Vector2(0.0f, gap));
+	const godot::Vector2 under = place.xform(target.position + godot::Vector2(0.0f, target.size.y + gap));
 	const godot::Vector2 over = place.xform(target.position) - godot::Vector2(0.0f, size.y + gap);
 	godot::Vector2 at = under.y + size.y <= screen.y || over.y < 0.0f ? under : over;
 	at.x = std::clamp(at.x, 0.0f, std::max(0.0f, screen.x - size.x));

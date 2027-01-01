@@ -430,7 +430,7 @@ float GubbinsBoard::row_height(const Row &row) const {
 	if (row.kind() == FigureKind::SUMMARY) {
 		return FrameSummary::height(summary_wear());
 	}
-	return dress_.height(row.kind(), row.figure.has_value() ? row.figure->table_lines : 0);
+	return dress_.height(row.kind(), row.kind() == FigureKind::TABLE ? row.table.slots() : 0);
 }
 
 void GubbinsBoard::build() {
@@ -902,7 +902,9 @@ void GubbinsBoard::refresh_table(Row &row) {
 	}
 	const TableCells::Colours shown{ colours_[ROLE_TEXT_MUTED], colours_[ROLE_TEXT], colours_[ROLE_TEXT],
 		colours_[ROLE_TEXT_MUTED], colours_[ROLE_TEXT_MUTED] };
+	const std::int32_t slots = row.table.slots();
 	text_writes_ += row.table.show(*table, { label_style_, figure_style_ }, shown);
+	relayout_ = relayout_ || row.table.slots() != slots;
 }
 
 void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {

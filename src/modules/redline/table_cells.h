@@ -43,6 +43,8 @@ public:
 	/// The width of a column of values in the style `values`, and the least a name is given, in the board's units before its scale.
 	static constexpr float NAME_WIDTH = 150.0f;
 	static float column_width(const draw::TextStyle &values);
+	/// The heights of a line that a table takes before it has content: its headings, a row and a note.
+	static constexpr std::int32_t FIRST_SLOTS = 3;
 
 	/// Makes the cells of a table of `lines` lines (its headings' and its note's among them) and `columns` columns of
 	/// values, which write into `batch`.
@@ -59,6 +61,8 @@ public:
 	std::int64_t line_at(float y) const;
 	/// The whole text of the line `line_at` answered, where the table shows it cut short; else empty.
 	godot::String cut_text(std::int64_t line) const;
+	/// The heights of a line that its content takes. It only grows while the width holds, so the rows under it stay calm.
+	std::int32_t slots() const { return slots_; }
 	/// The whole text of each line that the table shows cut short, a line each.
 	godot::String cut_texts() const;
 
@@ -85,7 +89,22 @@ private:
 	std::vector<draw::TextCell> headings_;
 	godot::Rect2 rect_;
 	Rhythm rhythm_;
+	/// The height of a line that the line with this index starts at.
+	std::size_t slot_of(std::size_t line) const;
+	/// Moves each line to its place.
+	void arrange();
+	/// Shows the note under the rows, over as many lines as it needs and as are free. How many texts it wrote.
+	std::int64_t show_note(const godot::String &note, const godot::Color &colour, const draw::TextStyle &style);
+
 	std::size_t rows_ = 0;
+	/// How many heights of a line a row takes: 2 where its values stand under its name.
+	std::size_t step_ = 1;
+	std::int32_t slots_ = FIRST_SLOTS;
+	/// The note as it was given, and as its lines fit the width and the room.
+	godot::String note_;
+	std::vector<godot::String> note_lines_;
+	float note_fitted_to_ = -1.0f;
+	std::size_t note_room_ = 0;
 	bool visible_ = true;
 };
 

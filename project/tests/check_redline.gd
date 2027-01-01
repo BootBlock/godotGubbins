@@ -331,7 +331,7 @@ func _check_presets(checks: Checks) -> void:
 				checks.expect(GubbinsFigures.has(id) or not GubbinsFigures.get_missing_module(id).is_empty(),
 						"%s names %s, a figure that exists (or one of a module that does not run)" % [path, id])
 	var pins: GubbinsPins = load(DEFAULT_PINS)
-	checks.expect(pins != null and pins.ids.size() == 8, "the shipped pins are eight figures")
+	checks.expect(pins != null and pins.ids.size() == 6, "the shipped pins are the summary of the frame and five figures")
 	for id in pins.ids if pins != null else PackedStringArray():
 		checks.expect(GubbinsFigures.has(id), "the shipped pins name %s, a figure that exists" % id)
 

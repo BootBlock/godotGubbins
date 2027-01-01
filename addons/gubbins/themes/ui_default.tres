@@ -2486,6 +2486,8 @@ PopupMenu/styles/panel = SubResource("popup_menu")
 PopupMenu/styles/separator = SubResource("line_popup_separator")
 PopupPanel/styles/panel = SubResource("popup_panel")
 ProgressBar/colors/font_color = Color(0.93, 0.943, 0.957, 1)
+ProgressBar/colors/font_outline_color = Color(0.055, 0.075, 0.097, 0.97)
+ProgressBar/constants/outline_size = 0
 ProgressBar/font_sizes/font_size = 11
 ProgressBar/styles/background = SubResource("progress_bg")
 ProgressBar/styles/fill = SubResource("progress_fill")
@@ -2916,6 +2918,7 @@ metadata/gubbins_roles = {
 "PopupPanel/styles/panel:border_color": { "role": &"text", "alpha": 0.08, "high_contrast": { "alpha": 0.45 } },
 "PopupPanel/styles/panel:shadow_color": { "role": &"background", "alpha": 0.35, "light": { "role": &"text", "alpha": 0.12 }, "high_contrast": { "alpha": 0.0 } },
 "ProgressBar/colors/font_color": { "role": &"text" },
+"ProgressBar/colors/font_outline_color": { "role": &"background" },
 "ProgressBar/styles/background:bg_color": { "role": &"text", "alpha": 0.08, "high_contrast": { "alpha": 0.35 } },
 "ProgressBar/styles/fill:bg_color": { "role": &"text_muted" },
 "RichTextLabel/colors/default_color": { "role": &"text" },

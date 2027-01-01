@@ -1,6 +1,8 @@
 #pragma once
 
 #include <godot_cpp/classes/control.hpp>
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/style_box_flat.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/string.hpp>
@@ -32,6 +34,7 @@ private:
 	godot::PanelContainer *panel_ = nullptr;
 	godot::Label *label_ = nullptr;
 	draw::CanvasItem ring_;
+	godot::Ref<godot::StyleBoxFlat> ring_box_;
 };
 
 } // namespace gubbins

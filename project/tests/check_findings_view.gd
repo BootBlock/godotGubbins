@@ -46,6 +46,8 @@ const NBSP := "\u00a0"
 const PAST_MOTION := 0.4
 ## A view's width with room for both actions of a row on one line, and one without.
 const ROW_WIDTH := 480.0
+## Room for the facts and both actions on one line.
+const WIDE_WIDTH := 720.0
 const NARROW_WIDTH := 300.0
 
 ## The scripted diagnosis's own clock, ahead of the real one so its windows never run backwards.
@@ -544,22 +546,25 @@ static func _advice_list(view: GubbinsFindingsView, list: int) -> String:
 	return lines
 
 
-## The first row of `view`, both of its actions shown: its whole title shows, its facts stay on one line, the actions share a line below
-## them, and in a view too narrow for both each has its own.
+## The first row of `view`, both of its actions shown: its whole title shows, its facts stay on one line, the actions
+## share that line where there is room, and go under it where there is none.
 func _check_row_lines(checks: Checks, tree: SceneTree, view: GubbinsFindingsView) -> void:
 	var size_before := view.size
 	var meta := _row_part(view, 0, "Meta") as Label
 	var copy := _row_part(view, 0, "Copy")
 	var rewrite := _row_part(view, 0, "Rewrite")
 	var title := _row_part(view, 0, "Title") as Label
-	for width: float in [ROW_WIDTH, NARROW_WIDTH]:
+	for width: float in [WIDE_WIDTH, ROW_WIDTH, NARROW_WIDTH]:
 		view.size.x = width
 		await Checks.frames(tree, 3)
 		checks.expect_eq(title.get_visible_line_count(), title.get_line_count(), "each line of the title shows, %d wide" % width)
 		checks.expect_eq(meta.get_line_count(), 1, "the facts stay on one line, %d wide" % width)
-		checks.expect(copy.global_position.y >= meta.get_global_rect().end.y, "the actions are below it")
-		checks.expect_eq(is_equal_approx(copy.global_position.y, rewrite.global_position.y), width == ROW_WIDTH,
+		checks.expect_eq(is_equal_approx(copy.global_position.y, rewrite.global_position.y), width == WIDE_WIDTH,
 				"the two actions share a line where there is room, %d wide" % width)
+		for action: Control in [copy, rewrite]:
+			checks.expect(view.get_global_rect().encloses(action.get_global_rect()), "%s is inside the view, %d wide" % [action.name, width])
+			checks.expect(not action.get_global_rect().intersects(meta.get_global_rect()), "%s is clear of the facts, %d wide" % [action.name, width])
+		checks.expect(not copy.get_global_rect().intersects(rewrite.get_global_rect()), "the actions are clear of each other, %d wide" % width)
 	view.size = size_before
 	await Checks.frames(tree, 3)
 

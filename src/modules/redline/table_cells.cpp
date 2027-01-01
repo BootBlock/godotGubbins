@@ -12,6 +12,10 @@ namespace {
 
 /// The widest value a column is made for, with the space before it.
 constexpr std::string_view WIDEST_COLUMN = "999.99 ms ";
+/// The least room of a name beside the values, as wide as this many digits.
+constexpr std::string_view LEAST_NAME = "00000000000000";
+/// The width of a text that nothing fitted yet.
+constexpr float NOT_FITTED = -1.0f;
 
 } // namespace
 
@@ -39,16 +43,28 @@ void TableCells::create(draw::GlyphBatch &batch, std::size_t lines, std::size_t 
 		heading.create(batch);
 	}
 	rows_ = 0;
+	slots_ = FIRST_SLOTS;
 }
 
 void TableCells::place(const godot::Rect2 &rect, const Rhythm &rhythm) {
 	rect_ = rect;
 	rhythm_ = rhythm;
+	arrange();
+}
+
+std::size_t TableCells::slot_of(std::size_t line) const {
+	// Each line of the note takes one, under the rows.
+	const std::size_t note = rows_ + 1;
+	return line < note ? line * step_ : note * step_ + (line - note);
+}
+
+void TableCells::arrange() {
 	for (std::size_t index = 0; index < lines_.size(); ++index) {
-		const godot::Vector2 at = rect.position + godot::Vector2(0.0f, rhythm.pitch * static_cast<float>(index));
-		lines_[index].name.move_to(at + godot::Vector2(0.0f, rhythm.text_inset));
+		const godot::Vector2 at = rect_.position + godot::Vector2(0.0f, rhythm_.pitch * static_cast<float>(slot_of(index)));
+		const godot::Vector2 values = at + godot::Vector2(0.0f, rhythm_.pitch * static_cast<float>(step_ - 1) + rhythm_.value_inset);
+		lines_[index].name.move_to(at + godot::Vector2(0.0f, rhythm_.text_inset));
 		for (draw::TextCell &value : lines_[index].values) {
-			value.move_to(at + godot::Vector2(0.0f, rhythm.value_inset));
+			value.move_to(values);
 		}
 	}
 }
@@ -88,8 +104,19 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 	std::int64_t written = 0;
 	const std::size_t columns = std::min(headings_.size(), table.columns.size());
 	const float column = column_width(styles.values);
-	const float names = std::max(0.0f, rect_.size.x - column * static_cast<float>(columns));
-	const auto right_of = [&](std::size_t index) { return names + column * static_cast<float>(index + 1); };
+	const float beside = std::max(0.0f, rect_.size.x - column * static_cast<float>(columns));
+	const auto right_of = [&](std::size_t index) { return beside + column * static_cast<float>(index + 1); };
+	// Where the values leave a name too little room, they stand under it.
+	const std::size_t step = beside < styles.text.value_width(LEAST_NAME) ? 2 : 1;
+	const float names = step > 1 ? rect_.size.x : beside;
+	// The last line is always the note's, so a full table still has room for it.
+	const std::size_t rows = std::min(table.rows.size(), lines_.size() > 2 ? lines_.size() - 2 : 0);
+	if (step != step_ || rows != rows_) {
+		slots_ = step == step_ ? slots_ : 0;
+		step_ = step;
+		rows_ = rows;
+		arrange();
+	}
 
 	use(lines_[0], true, true);
 	written += show_text(lines_[0], table.name_heading, colours.heading, styles.text, names, draw::Cut::END) ? 1 : 0;
@@ -97,11 +124,10 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 		draw::TextCell &heading = headings_[index];
 		written += heading.show_text(table.columns[index].heading, colours.heading, styles.text) ? 1 : 0;
 		heading.move_to(rect_.position +
-				godot::Vector2(std::max(0.0f, right_of(index) - heading.width()), rhythm_.text_inset));
+				godot::Vector2(std::max(0.0f, right_of(index) - heading.width()),
+						rhythm_.pitch * static_cast<float>(step_ - 1) + rhythm_.text_inset));
 	}
 
-	// The last line is always the note's, so a full table still has room for it.
-	rows_ = std::min(table.rows.size(), lines_.size() > 2 ? lines_.size() - 2 : 0);
 	for (std::size_t index = 0; index < rows_; ++index) {
 		const FigureTable::Row &row = table.rows[index];
 		Line &line = lines_[index + 1];
@@ -115,13 +141,39 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 					0;
 		}
 	}
-	const std::size_t note = rows_ + 1;
-	for (std::size_t index = note; index < lines_.size(); ++index) {
-		use(lines_[index], index == note && !table.note.is_empty(), false);
+	written += show_note(table.note, colours.note, styles.text);
+	return written;
+}
+
+std::int64_t TableCells::show_note(const godot::String &note, const godot::Color &colour, const draw::TextStyle &style) {
+	const std::size_t first = rows_ + 1;
+	if (first >= lines_.size()) {
+		return 0;
 	}
-	if (note < lines_.size() && !table.note.is_empty()) {
-		written += show_text(lines_[note], table.note, colours.note, styles.text, rect_.size.x, draw::Cut::END) ? 1 : 0;
+	const std::size_t room = lines_.size() - first;
+	if (note_ != note || note_fitted_to_ != rect_.size.x || note_room_ != room) {
+		note_ = note;
+		note_fitted_to_ = rect_.size.x;
+		note_room_ = room;
+		note_lines_ = note.is_empty() ? std::vector<godot::String>() : draw::wrap_to_width(note, style, rect_.size.x, room);
 	}
+	std::int64_t written = 0;
+	for (std::size_t index = first; index < lines_.size(); ++index) {
+		const std::size_t part = index - first;
+		const bool used = part < note_lines_.size();
+		use(lines_[index], used, false);
+		if (!used) {
+			continue;
+		}
+		Line &line = lines_[index];
+		line.fitted = note_lines_[part];
+		// Only the last of its lines can be cut, and it tells the whole note.
+		line.whole = part + 1 == note_lines_.size() && !note.ends_with(line.fitted) ? note : line.fitted;
+		// The next row in this line is fitted again.
+		line.fitted_to = NOT_FITTED;
+		written += line.name.show_text(line.fitted, colour, style) ? 1 : 0;
+	}
+	slots_ = std::max(slots_, static_cast<std::int32_t>(slot_of(first + note_lines_.size())));
 	return written;
 }
 
@@ -129,7 +181,9 @@ std::int64_t TableCells::line_at(float y) const {
 	if (rhythm_.pitch <= 0.0f || y < rect_.position.y) {
 		return -1;
 	}
-	const auto line = static_cast<std::size_t>(std::floor((y - rect_.position.y) / rhythm_.pitch));
+	const auto slot = static_cast<std::size_t>(std::floor((y - rect_.position.y) / rhythm_.pitch));
+	const std::size_t note = (rows_ + 1) * step_;
+	const std::size_t line = slot < note ? slot / step_ : rows_ + 1 + (slot - note);
 	return line >= 1 && line < lines_.size() && lines_[line].used ? static_cast<std::int64_t>(line) : -1;
 }
 
