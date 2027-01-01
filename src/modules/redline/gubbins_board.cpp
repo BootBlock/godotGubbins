@@ -1094,16 +1094,6 @@ float GubbinsBoard::line_card_width(const Row &row) const {
 	}
 }
 
-namespace {
-
-godot::String value_text(double value, logic::ValueUnit unit, int precision) {
-	std::array<char, 32> text{};
-	const std::size_t length = logic::format(logic::quantise(value, unit, precision), unit, precision, text.data(), text.size());
-	return godot::String::utf8(text.data(), static_cast<int64_t>(length));
-}
-
-} // namespace
-
 godot::String GubbinsBoard::limit_text(const Row &row) const {
 	return host_->translate_filled("max {budget}", { { "budget", value_text(row.budget, row.figure->unit, row.figure->precision) } });
 }
