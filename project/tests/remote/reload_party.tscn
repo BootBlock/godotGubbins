@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/remote/reload_party.gd" id="1"]
+[ext_resource type="Script" path="res://tests/remote/reload/guest.gd" id="2"]
+
+[node name="ReloadParty" type="Node"]
+script = ExtResource("1")
+
+[node name="Guest" type="Node" parent="."]
+script = ExtResource("2")

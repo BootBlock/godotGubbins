@@ -25,6 +25,10 @@ var health_limit := 100:
 var health := 90:
 	set(value):
 		health = mini(value, health_limit)
+## Its setter never lets it fall, so no undo can give the first value back.
+var wear := 1.0:
+	set(value):
+		wear = maxf(value, wear)
 ## Its setter closes the game while an experiment still writes, as far as the nodes can tell.
 var closes_by := 0:
 	set(value):

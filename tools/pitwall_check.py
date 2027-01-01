@@ -128,6 +128,20 @@ class Checks:
             print(f"FAIL: {what}. Seen: {seen}")
 
 
+def card_arguments(options: argparse.Namespace) -> list[str]:
+    """The arguments with which the engine draws on the card of `--gpu-index`."""
+    return [] if options.gpu_index is None else ["--gpu-index", str(options.gpu_index)]
+
+
+def add_card_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--gpu-index", type=int, help="the graphics card of the parts that draw, as the engine counts them (default: the engine chooses)")
+
+
+def drawn_launcher(options: argparse.Namespace, method: str, thread: str = "safe") -> str:
+    """How Pitwall starts a game that draws with the renderer `method`."""
+    return " ".join((f'"{options.godot}"', "--xr-mode off --rendering-method", method, "--render-thread", thread, *card_arguments(options)))
+
+
 class Client:
     """The pitwall program, as an agent's client starts it. It ends with the `with` block."""
 
@@ -868,6 +882,11 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
                       "a measurement gives a cost, and none for a card that drew nothing", text)
         checks.expect(value(game, "speed") == "5.0", "and the value is back after it", value(game, "speed"))
 
+        # Else the second turn takes the changed value for the game's own, and the answer says that all went back.
+        good, text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "wear", "value": 2}])
+        checks.expect("Not measured: the game did not take its own value of" in text and "did not take its own value again" in text and "each value is back" not in text,
+                      "a measurement ends where the game does not take its own value again", text)
+
         # One at a time, and it ends with its agent.
         with Client(options, "--allow-change") as other:
             keep(game, other, property="speed", value=8)
@@ -924,15 +943,14 @@ def check_experiment_drawn(checks: Checks, options: argparse.Namespace) -> None:
                 continue
             stretch = '[display]\n\nwindow/stretch/mode="canvas_items"\nwindow/size/window_width_override=1400\nwindow/size/window_height_override=900\n'
             (copy.project / "override.cfg").write_text(stretch if "stretched" in arguments else "", encoding="utf-8")
-            launcher = f'"{options.godot}" --xr-mode off --rendering-method {method}'
-            with Client(copy, "--allow-change", "--allow-picture", "--launcher", launcher) as client:
+            with Client(copy, "--allow-change", "--allow-picture", "--launcher", drawn_launcher(options, method)) as client:
                 check_cover(checks, client, case, [one for one in arguments if one.startswith("--")], options.keep)
         (copy.project / "override.cfg").write_text("", encoding="utf-8")
         for kind, method in itertools.product(("load", "busy"), ("forward_plus", "mobile", "gl_compatibility")):
             case = f"{kind} {method}"
             if options.case and case not in options.case:
                 continue
-            with Client(copy, "--allow-change", "--launcher", f'"{options.godot}" --xr-mode off --rendering-method {method}') as client:
+            with Client(copy, "--allow-change", "--launcher", drawn_launcher(options, method)) as client:
                 (check_known_load if kind == "load" else check_busy_card)(checks, client, case)
 
 
@@ -1900,8 +1918,7 @@ def check_picture(checks: Checks, options: argparse.Namespace) -> None:
             case = " ".join((method, thread, *arguments))
             if options.case and case not in options.case:
                 continue
-            launcher = f'"{options.godot}" --xr-mode off --rendering-method {method} --render-thread {thread}'
-            with Client(copy, "--allow-picture", "--launcher", launcher) as client:
+            with Client(copy, "--allow-picture", "--launcher", drawn_launcher(options, method, thread)) as client:
                 check_pictures_of(checks, client, case, options.keep)
 
 
@@ -1973,6 +1990,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load mobile" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
+    add_card_option(parser)
     options = parser.parse_args(argv)
     parts = options.part or list(DEFAULT_PARTS)
     options.project = options.project.resolve()

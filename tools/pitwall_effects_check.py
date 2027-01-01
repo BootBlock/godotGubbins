@@ -26,7 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pitwall_check import ROOT, Checks, Client
+from pitwall_check import ROOT, Checks, Client, add_card_option, card_arguments, drawn_launcher
 
 SCENE = "res://tests/remote/effects_game.tscn"
 NODE = "/root/EffectsGame"
@@ -110,7 +110,7 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
 
 def run_game(options: argparse.Namespace, argument: str, line: str) -> list[dict]:
     """Runs the game by itself with `argument`, and gives what it printed in the lines that begin with `line`."""
-    command = [options.godot, "--path", str(options.project), "--xr-mode", "off", "--rendering-method", "forward_plus", SCENE, "--", argument]
+    command = [options.godot, "--path", str(options.project), "--xr-mode", "off", "--rendering-method", "forward_plus", *card_arguments(options), SCENE, "--", argument]
     done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", timeout=LIMIT_S)
     lines = done.stdout.splitlines()
     print("\n".join(one for one in lines if one.startswith("card: ") or "ERROR" in one) + done.stderr[:2000])
@@ -154,7 +154,7 @@ def check_left_out(checks: Checks, options: argparse.Namespace) -> None:
 
 
 def check_table(checks: Checks, options: argparse.Namespace) -> None:
-    launcher = f'"{options.godot}" --xr-mode off --rendering-method forward_plus'
+    launcher = drawn_launcher(options, "forward_plus")
     with Client(options, "--allow-change", "--launcher", launcher) as client:
         game = client.call("session", action="start", scene=SCENE)[1].split(":", 1)[0]
         text = effects(client, game, wait_s=50)[1]
@@ -190,6 +190,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--part", action="append", choices=PARTS)
+    add_card_option(parser)
     parser.add_argument("--frames", type=Path, help="a file for the times of each frame of the part settle")
     options = parser.parse_args(argv)
     options.project = options.project.resolve()

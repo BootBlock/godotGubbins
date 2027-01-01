@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check the action `reload` of Pitwall's tool `experiment`, on project/tests/remote/reload_game.tscn
-and reload_waiter.tscn.
+"""Check the action `reload` of Pitwall's tool `experiment`, on project/tests/remote/reload_game.tscn,
+reload_waiter.tscn and reload_party.tscn.
 
 Parts, one or more with --part:
 - live (default): a game without a window. New code of scripts that run, the undo, and each refusal.
@@ -10,7 +10,7 @@ Parts, one or more with --part:
 It changes files below project/tests/remote/reload and always puts them back.
 
 The regressions it catches: an object that loses its values or runs old code, a script that extends a changed one and is
-left with the old places of its variables, broken code that reaches the game, and an undo that leaves the new code.
+left with the old places of its variables, broken code that reaches the game, a change that other computers get unasked, and an undo that leaves the new code.
 
 Usage: pitwall_reload_check.py --godot <editor binary> --pitwall <program> [--part <part> ...]
 """
@@ -23,13 +23,14 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-from pitwall_check import ROOT, Checks, Client
+from pitwall_check import ROOT, Checks, Client, add_card_option, drawn_launcher
 
 SCENE = "res://tests/remote/reload_game.tscn"
 WAITER_SCENE = "res://tests/remote/reload_waiter.tscn"
+PARTY_SCENE = "res://tests/remote/reload_party.tscn"
 NODE = "/root/ReloadGame"
 FOLDER = "res://tests/remote/reload/"
-BOAT, FERRY, WAITER, WATER, WAVES = (FOLDER + name for name in ("boat.gd", "ferry.gd", "waiter.gd", "water.gdshader", "waves.gdshaderinc"))
+BOAT, FERRY, WAITER, VISITOR, WATER, WAVES = (FOLDER + name for name in ("boat.gd", "ferry.gd", "waiter.gd", "visitor.gd", "water.gdshader", "waves.gdshaderinc"))
 
 
 class Files:
@@ -132,26 +133,43 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
             checks.expect(not good and all(one in text for one in ("- awaits: ", "waiter.gd: wait_long", "- threads: ", "- lambdas: ", "waiter.gd: on_done")), "awaits, threads and lambdas are refused together", text)
         client.call("session", action="stop", game=game)
 
+        # Only a part of this tree is connected, and its script extends the changed one.
+        game = client.call("session", action="start", scene=PARTY_SCENE, headless=True)[1].split(":", 1)[0]
+        with files.changed((VISITOR, "hello old", "hello new"), (BOAT, "boat old", "boat new")):
+            good, text = reload(client, game, VISITOR)
+            checks.expect(not good and "connected to other computers" in text, "code of a part of the tree with a connection of its own is refused", text)
+            good, text = reload(client, game, BOAT)
+            checks.expect(good, "code that only the rest of the game uses is not", text)
+            undo(client, game)
+            good, text = reload(client, game, VISITOR, allow_connected=True)
+            checks.expect(good and "guest.gd" in text, "with the consent of the user it loads", text)
+        client.call("session", action="stop", game=game)
+
 
 def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
+    # With a thread of its own, the renderer compiles after the call that changed the code.
+    for thread in ("safe", "separate"):
+        check_drawn_by(checks, options, thread)
+
+
+def check_drawn_by(checks: Checks, options: argparse.Namespace, thread: str) -> None:
     files = Files(options.project)
-    launcher = f'"{options.godot}" --xr-mode off --rendering-method forward_plus'
-    with Client(options, "--allow-change", "--launcher", launcher) as client:
+    with Client(options, "--allow-change", "--launcher", drawn_launcher(options, "forward_plus", thread)) as client:
         game = client.call("session", action="start", scene=SCENE)[1].split(":", 1)[0]
         for path, old, new, word in ((WATER, "raised(strength)", "raised(nothing)", "nothing"), (WAVES, "value * 2.0", "value * none", "none")):
             with files.changed((path, old, new)):
                 good, text = reload(client, game, path)
-                checks.expect(not good and "does not load" in text and word in text, f"an error in {path.rsplit('/', 1)[-1]} is told, and the old one stays", text)
+                checks.expect(not good and "does not load" in text and word in text, f"an error in {path.rsplit('/', 1)[-1]} is told, and the old one stays (render thread {thread})", text)
         # Each file alone does not fit the other one.
         with files.changed((WATER, "raised(", "lifted("), (WAVES, "raised(", "lifted(")):
             good, text = reload(client, game, WATER, WAVES)
-            checks.expect(good, "a shader and its include change together", text)
+            checks.expect(good, f"a shader and its include change together (render thread {thread})", text)
             text = undo(client, game)
-            checks.expect("each value is back" in text, "and go back together", text)
+            checks.expect("each value is back" in text, f"and go back together (render thread {thread})", text)
         with files.changed((WATER, "ALBEDO = vec3(raised(strength));", "float sum = 0.0;\n\tfor (int i = 0; i < 4000; i++) {\n\t\tsum += sin(float(i) + UV.x);\n\t}\n\tALBEDO = vec3(raised(strength) + sum * 0.001);")):
             text = reload(client, game, WATER, measure=True, wait_s=50)[1]
             print(text)
-            checks.expect("Graphics card: +" in text and " more than the " in text, "a heavy shader has a clear cost for the graphics card", text)
+            checks.expect("Graphics card: +" in text and " more than the " in text, f"a heavy shader has a clear cost for the graphics card (render thread {thread})", text)
         client.call("session", action="stop", game=game)
 
 
@@ -164,6 +182,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--part", action="append", choices=PARTS)
+    add_card_option(parser)
     options = parser.parse_args(argv)
     options.project = options.project.resolve()
     checks = Checks()
