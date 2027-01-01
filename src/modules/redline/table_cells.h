@@ -100,6 +100,8 @@ private:
 	/// How many heights of a line a row takes: 2 where its values stand under its name.
 	std::size_t step_ = 1;
 	std::int32_t slots_ = FIRST_SLOTS;
+	/// The width that `slots_` counts for.
+	float shown_width_ = -1.0f;
 	/// The note as it was given, and as its lines fit the width and the room.
 	godot::String note_;
 	std::vector<godot::String> note_lines_;

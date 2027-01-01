@@ -127,7 +127,8 @@ In the panel each figure has a card, with its label above it. Two cards share a 
 line when its label needs it, when no card follows it, or when the panel is narrow. Such a card has its label
 and its figure on one line where they fit and the figure has no bar. Sections are 16 px apart. A text that is too long
 ends with an ellipsis, and its tooltip gives it whole, so no text makes the panel wider. In the overlay each
-figure has one line.
+figure has one line. A table is as high as its content. Its note goes over as many lines as it needs, and in a
+narrow panel the values stand under the name.
 
 A value is in the `text` colour. It is in `warning` past the warning share of its budget, and in
 `bad` past its budget. A small bar beside a figure shows its share of its budget, and the

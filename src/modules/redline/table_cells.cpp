@@ -111,8 +111,11 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 	const float names = step > 1 ? rect_.size.x : beside;
 	// The last line is always the note's, so a full table still has room for it.
 	const std::size_t rows = std::min(table.rows.size(), lines_.size() > 2 ? lines_.size() - 2 : 0);
+	if (shown_width_ != rect_.size.x) {
+		shown_width_ = rect_.size.x;
+		slots_ = 0;
+	}
 	if (step != step_ || rows != rows_) {
-		slots_ = step == step_ ? slots_ : 0;
 		step_ = step;
 		rows_ = rows;
 		arrange();
