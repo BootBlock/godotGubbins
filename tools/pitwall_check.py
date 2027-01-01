@@ -77,8 +77,9 @@ MODERN = "2026-07-28"
 HUNG_S = 90.0
 # How a refusal begins where the main thread did not begin the call in 2 s.
 NOT_BEGUN = "not_answering: The game's main thread has not answered for "
-# With the lifeline, these calls have every connection that a game takes.
-MOST_WAITING = 7
+# With the lifeline of the agent that started it, the waiting calls of two agents have every connection that a game takes.
+# One agent alone cannot: it needs two calls more, and Pitwall takes 8 from it at a time.
+OWN_WAITING, OTHER_WAITING = 4, 3
 STEP_FRAMES = 7
 # The four parts of the drawn game's window. The first one changes at each COLOUR_TICKS physics frames.
 FIRST_COLOURS = ((255, 0, 0), (255, 255, 0))
@@ -240,7 +241,7 @@ def ends(process_id: int) -> bool:
     return False
 
 
-def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
+def check_play(checks: Checks, client: Client, options: argparse.Namespace) -> None:
     tools = [tool["name"] for tool in client.ask("tools/list")["result"]["tools"]]
     checks.expect(tools == ["session", "inspect", "logs", "watch", "performance", "figures", "input", "guide"], "the program offers its tools", tools)
     game = client.start("--level=2", "two words")
@@ -277,14 +278,16 @@ def check_play(checks: Checks, client: Client, _: argparse.Namespace) -> None:
     checks.expect(not good and refused.startswith("bad_value"), "a step needs a pause", refused)
 
     process_id = client.process_id(game)
-    waiting = [client.begin("logs", match="never printed", wait_s=50) for _ in range(MOST_WAITING)]
-    checks.expect(client.is_full(game), "the calls that wait have every connection")
-    status_waits = client.begin("session", action="status", game=game, wait_s=50)
-    good, stopped = client.stop()
-    checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets a busy game quit", stopped)
-    good, status = client.end(status_waits)
-    checks.expect(good and re.search(rf"{game}: ended \d+ s ago, exit code 0\.", status) is not None, "a wait of `status` ends with the game, and has its exit code", status)
-    ended = [client.end(number)[1] for number in waiting]
+    with Client(options) as other:
+        waiting = [(agent, agent.begin("logs", game=game, match="never printed", wait_s=50))
+                   for agent, count in ((client, OWN_WAITING), (other, OTHER_WAITING)) for _ in range(count)]
+        checks.expect(client.is_full(game), "the calls that wait have every connection")
+        status_waits = client.begin("session", action="status", game=game, wait_s=50)
+        good, stopped = client.stop()
+        checks.expect(good and "ended, exit code 0" in stopped and not runs(process_id), "stop lets a busy game quit", stopped)
+        good, status = client.end(status_waits)
+        checks.expect(good and re.search(rf"{game}: ended \d+ s ago, exit code 0\.", status) is not None, "a wait of `status` ends with the game, and has its exit code", status)
+        ended = [agent.end(number)[1] for agent, number in waiting]
     checks.expect(all("It ended during this call." in text for text in ended), "and the calls that waited end", ended)
     good, logs = client.call("logs", game=game)
     checks.expect(good and f"{game}: ended" in logs and "script error" in logs and "_plant_script_error" in logs,
