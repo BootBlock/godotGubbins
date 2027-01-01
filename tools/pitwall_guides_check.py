@@ -107,7 +107,7 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
 
 def check_examples(checks: pitwall_check.Checks, options: argparse.Namespace) -> None:
     marks = {"", *options.mark, *(["windows"] if sys.platform == "win32" else [])}
-    rights = ["--allow-picture"] if "drawn" in marks else []
+    rights = ["--allow-change", *(["--allow-picture"] if "drawn" in marks else [])]
     with pitwall_check.Client(options, *rights) as client:
         games: dict[str, str] = {}
         running: list[str] = []

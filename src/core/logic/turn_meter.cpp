@@ -12,7 +12,7 @@ TurnMeter::TurnMeter(Plan plan) :
 		plan_(std::move(plan)),
 		states_(plan_.settle_frames.size() + 1),
 		rounds_(rounds_for(plan_.settle_frames.size() * plan_.figures)),
-		sums_(plan_.figures, 0.0) {
+		sums_(plan_.figures) {
 	const std::size_t changes = plan_.settle_frames.size();
 	turns_.resize(states_);
 	std::iota(turns_.begin(), turns_.end(), std::size_t{ 0 });
@@ -31,7 +31,8 @@ TurnMeter::TurnMeter(Plan plan) :
 			turns_.push_back(0);
 		}
 	}
-	means_.assign(turns_.size() * plan_.figures, std::numeric_limits<double>::quiet_NaN());
+	constexpr double NOT_MEASURED = std::numeric_limits<double>::quiet_NaN();
+	halves_.assign(turns_.size() * plan_.figures, { NOT_MEASURED, NOT_MEASURED });
 }
 
 std::size_t TurnMeter::settle_of(std::size_t state) const {
@@ -59,7 +60,7 @@ std::size_t TurnMeter::left_frames() const {
 void TurnMeter::begin_turn() {
 	frame_ = 0;
 	still_ = 0;
-	std::fill(sums_.begin(), sums_.end(), 0.0);
+	std::fill(sums_.begin(), sums_.end(), std::array<double, 2>{});
 }
 
 void TurnMeter::end_turn() {
@@ -101,14 +102,16 @@ bool TurnMeter::on_frame(std::span<const double> figures, std::uint64_t compilat
 	if (frame_ <= settle) {
 		return false;
 	}
+	const std::size_t half = frame_ - settle <= HALF_FRAMES ? 0 : 1;
 	for (std::size_t figure = 0; figure < plan_.figures; ++figure) {
-		sums_[figure] += figures[figure];
+		sums_[figure][half] += figures[figure];
 	}
 	if (frame_ < settle + COUNTED_FRAMES) {
 		return false;
 	}
 	for (std::size_t figure = 0; figure < plan_.figures; ++figure) {
-		mean(turn_, figure) = sums_[figure] / static_cast<double>(COUNTED_FRAMES);
+		const std::array<double, 2> &sums = sums_[figure];
+		halves_[turn_ * plan_.figures + figure] = { sums[0] / static_cast<double>(HALF_FRAMES), sums[1] / static_cast<double>(HALF_FRAMES) };
 	}
 	end_turn();
 	return true;
@@ -121,7 +124,7 @@ std::vector<double> TurnMeter::differences(std::size_t change, std::size_t figur
 		if (turns_[turn] != change + 1 || turn + 1 >= turn_) {
 			continue;
 		}
-		const double difference = mean(turn, figure) - (mean(turn - 1, figure) + mean(turn + 1, figure)) / 2.0;
+		const double difference = mean(turn, figure) - (halves(turn - 1, figure)[1] + halves(turn + 1, figure)[0]) / 2.0;
 		if (std::isnan(difference)) {
 			return {};
 		}

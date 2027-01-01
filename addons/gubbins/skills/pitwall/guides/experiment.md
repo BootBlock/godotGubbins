@@ -30,6 +30,17 @@ for the main thread, with the range in which the true cost lies.
 With `"measure": false`, the values stay for `keep_s` seconds: 30 if you do not say it, and at most 300. Take a picture, or read
 `figures`, in that time. `{"action": "undo"}` gives the game its own values at once.
 
+```console
+> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
+[...]
+> experiment {"action": "try", "changes": [{"path": "Boats/Ferry", "property": "scale", "value": [2, 2]}], "measure": false}
+[...]
+> experiment {"action": "undo"}
+[...]
+> session {"action": "stop"}
+[...]
+```
+
 ## Name a value
 
 | What | How |

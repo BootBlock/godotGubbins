@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -26,12 +27,17 @@ struct TurnCost {
 /// program and a scene that moves then reach both sides alike. Before the first round it shows each state once until the
 /// renderer compiles nothing more for it. A turn in which it compiles counts for nothing and is repeated.
 ///
+/// An original between two changes counts half for each: its first half for the change before it, the second for the one
+/// after. Were all of it in both, two rounds would share its noise, and the tests, which take the rounds as independent,
+/// would call chance a cost too often. Both halves lie equally far from their change, so an even drift still cancels out.
+///
 /// It says which state the game must have (`state`), and takes the figures of each frame (`on_frame`). State 0 is the
 /// original, and state n is the change n - 1.
 class TurnMeter {
 public:
 	/// The frames of a turn that count.
 	static constexpr std::size_t COUNTED_FRAMES = 20;
+	static constexpr std::size_t HALF_FRAMES = COUNTED_FRAMES / 2;
 	/// So many frames without a compilation end the preparation of a state.
 	static constexpr std::size_t STILL_FRAMES = 10;
 	/// The most frames that one state is prepared, and the most times that one turn is repeated.
@@ -72,10 +78,11 @@ private:
 	bool prepare(bool has_compiled);
 	void begin_turn();
 	void end_turn();
+	/// The means of `figure` in the two halves of the turn `turn`, or NAN.
+	const std::array<double, 2> &halves(std::size_t turn, std::size_t figure) const { return halves_[turn * plan_.figures + figure]; }
 	/// The mean of `figure` in the turn `turn`, or NAN.
-	double &mean(std::size_t turn, std::size_t figure) { return means_[turn * plan_.figures + figure]; }
-	double mean(std::size_t turn, std::size_t figure) const { return means_[turn * plan_.figures + figure]; }
-	/// For each round, how far the change lies above the originals on both sides of it. Empty where one is missing.
+	double mean(std::size_t turn, std::size_t figure) const { return (halves(turn, figure)[0] + halves(turn, figure)[1]) / 2.0; }
+	/// For each round, how far the change lies above the halves of the originals next to it. Empty where one is missing.
 	std::vector<double> differences(std::size_t change, std::size_t figure) const;
 	double original(std::size_t figure) const;
 
@@ -84,8 +91,10 @@ private:
 	std::size_t rounds_;
 	/// The state of each turn: first each once as the preparation, then the rounds.
 	std::vector<std::size_t> turns_;
-	std::vector<double> means_;
-	std::vector<double> sums_;
+	/// By turn and figure.
+	std::vector<std::array<double, 2>> halves_;
+	/// By figure: the sums of the two halves of the turn that runs.
+	std::vector<std::array<double, 2>> sums_;
 	std::size_t turn_ = 0;
 	std::size_t frame_ = 0;
 	std::size_t still_ = 0;

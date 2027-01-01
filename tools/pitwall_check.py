@@ -27,6 +27,9 @@ The part `picture` needs a graphics card, so it runs only where --part names it.
 without the focus, from a copy of the project, and takes a picture of four known colours on each renderer. The
 regressions it catches: a picture that is empty, old, upside down or in wrong colours, or that never comes, because the
 window is minimised, nothing changes, or another thread draws.
+
+The part `experiment-drawn` needs a graphics card too, and runs only where --part names it. It measures a change of a
+drawn game on each renderer, and looks at each frame that the game shows meanwhile.
 """
 
 from __future__ import annotations
@@ -55,6 +58,7 @@ WATCH_SCENE = "res://tests/remote/watch_game.tscn"
 FINDINGS_SCENE = "res://tests/remote/findings_game.tscn"
 FIGURES_SCENE = "res://tests/remote/figures_game.tscn"
 CHANGE_TEXTURE = "res://tests/remote/change_texture.tres"
+COVER_SCENE = "res://tests/remote/cover_game.tscn"
 CHANGE_SCENE = "res://tests/remote/change_game.tscn"
 COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
@@ -92,6 +96,8 @@ COLOUR_TICKS = 20
 VIEW = (1200, 800)
 # Rounding alone moves a value by one.
 MOST_COLOUR_FAULT = 1
+# The work of the shader with a known load. A fast graphics card needs some tenths of a millisecond for it.
+LOAD_LOOPS = 400
 
 
 class Checks:
@@ -888,6 +894,68 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
         good, text = client.call("logs", game=game, kinds=["output"], match="leaves with")
         checks.expect("leaves with speed 5.0" in text, "as the game quits, too", text)
         client.call("session", action="stop", game=panel, wait_s=50)
+
+
+def check_experiment_drawn(checks: Checks, options: argparse.Namespace) -> None:
+    """What only a game with a picture shows: the cover keeps the picture still, and the cost is that of the shader's work.
+
+    The regressions it catches: a frame of the changed game that comes through the cover, as the measurement begins, in its
+    turns or as it ends; a picture with other colours or in another size than the game's own; a window without a cover; and
+    a time of the graphics card that is not that of the change, such as in a minimised window that draws nothing."""
+    cases = (("forward_plus", ()), ("forward_plus", ("--hdr", "--second-window")), ("mobile", ("--hdr",)), ("gl_compatibility", ("--second-window",)), ("forward_plus", ("stretched",)))
+    with tempfile.TemporaryDirectory(prefix="pitwall-cover-") as folder:
+        copy = argparse.Namespace(**vars(options))
+        copy.project = Path(folder) / "project"
+        shutil.copytree(options.project, copy.project)
+        for method, arguments in cases:
+            case = " ".join((method, *arguments))
+            if options.case and case not in options.case:
+                continue
+            stretch = '[display]\n\nwindow/stretch/mode="canvas_items"\nwindow/size/window_width_override=1400\nwindow/size/window_height_override=900\n'
+            (copy.project / "override.cfg").write_text(stretch if "stretched" in arguments else "", encoding="utf-8")
+            launcher = f'"{options.godot}" --xr-mode off --rendering-method {method}'
+            with Client(copy, "--allow-change", "--allow-picture", "--launcher", launcher) as client:
+                check_cover(checks, client, case, [one for one in arguments if one.startswith("--")], options.keep)
+        if not options.case or "load" in options.case:
+            (copy.project / "override.cfg").write_text("", encoding="utf-8")
+            with Client(copy, "--allow-change", "--launcher", f'"{options.godot}" --xr-mode off') as client:
+                check_known_load(checks, client)
+
+
+def check_cover(checks: Checks, client: Client, case: str, arguments: list[str], keep: Path | None) -> None:
+    game = client.call("session", action="start", scene=COVER_SCENE, args=arguments)[1].split(":", 1)[0]
+
+    def seen(name: str) -> str:
+        found = re.search(rf"^  {name} = (.*)$", client.call("inspect", game=game, view="node", path="/root/CoverGame", properties=[name])[1], re.MULTILINE)
+        return found.group(1) if found else "none"
+
+    time.sleep(0.5)
+    before = int(seen("frames_read"))
+    begun = client.call("experiment", action="try", game=game, wait_s=0, changes=[{"path": "/root/CoverGame", "property": "back", "value": "#ffe000"}])[1]
+    if keep is not None:
+        (keep / f"cover-{case.replace(' ', '_')}.png").write_bytes(client.picture(game=game)[2])
+    text = client.call("experiment", action="status", game=game, wait_s=50)[1]
+    time.sleep(0.5)
+    print(f"cover: {case}: {text}")
+    checks.expect("Cost of the change" in text and "Graphics card: not measured" not in text, f"{case}: a drawn game gives a time of the graphics card", begun + text)
+    changes, read, flickers = int(seen("changes").replace(",", "")), int(seen("frames_read").replace(",", "")) - before, seen("flickers")
+    # Each of the seven rounds changes the colour and changes it back, and the preparation does so once more.
+    checks.expect(changes == 16 and read > 200, f"{case}: the game changed its colour behind the cover, and read what it showed", (changes, read))
+    checks.expect(flickers == "[]", f"{case}: no frame shows anything else than the game's own colour, from before the start until after the end", flickers)
+    client.call("session", action="stop", game=game, wait_s=50)
+
+
+def check_known_load(checks: Checks, client: Client) -> None:
+    """Twice the work of a shader costs twice the time."""
+    game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
+    costs = []
+    for loops in (LOAD_LOOPS, 2 * LOAD_LOOPS):
+        text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/CoverGame/Back", "property": "material:shader_parameter/loops", "value": loops}])[1]
+        print(f"load: {loops}: {text}")
+        found = re.search(r"Graphics card: \+([\d.]+) ms", text)
+        costs.append(float(found[1]) if found else 0.0)
+    checks.expect(costs[0] > 0.05 and 1.7 < costs[1] / costs[0] < 2.3, "twice the work of a shader costs the graphics card twice the time", costs)
+    client.call("session", action="stop", game=game, wait_s=50)
 
 
 def lines_told(client: Client, game: str) -> int:
@@ -1810,11 +1878,11 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
-OWN_CLIENTS = {"experiment": check_experiment, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+OWN_CLIENTS = {"experiment": check_experiment, "experiment-drawn": check_experiment_drawn, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "experiment", "modules-off", "alert", "window-input", "launcher", "late", "killed")
 SKIPPED = {} if sys.platform == "win32" else dict.fromkeys(("alert", "window-input"), "its windows need a desktop that nobody sees, which only Windows has")
-PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
+PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture", "experiment-drawn")
 
 
 def main(argv: list[str]) -> int:
@@ -1822,8 +1890,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture and those on this desktop, which open a window)")
-    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture, experiment-drawn and those on this desktop, which open a window)")
+    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)

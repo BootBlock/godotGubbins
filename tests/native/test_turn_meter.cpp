@@ -107,23 +107,48 @@ TEST_CASE("a figure that was not measured has no cost") {
 	CHECK(costs[0][1].cost.has_value());
 }
 
-TEST_CASE("changes without an effect are told as costs no more often than one measurement in twenty") {
-	// The noise of a machine: each frame follows the one before it in part, and a few are far out.
-	constexpr int MEASUREMENTS = 3'000;
-	// 5 % of them, and 3.5 standard deviations of that count above it.
-	constexpr int MOST_WRONG = 192;
+namespace {
+
+/// How often a measurement of `changes` changes goes wrong in the noise of a machine, out of `MEASUREMENTS`: it calls a
+/// change clear that costs nothing, or it gives the first change a range without its cost `cost`. Each frame of the noise
+/// follows the one before it in part, and a few are far out.
+struct Wrong {
+	int clear = 0;
+	int ranges = 0;
+};
+constexpr int MEASUREMENTS = 3'000;
+/// 5 % of them, and 3.5 standard deviations of that count above it.
+constexpr int MOST_WRONG = 192;
+
+Wrong wrong_of(std::size_t changes, double cost, double follows) {
 	std::mt19937 random(20270101);
 	std::normal_distribution<double> noise(0.0, 0.1);
-	int wrong = 0;
+	Wrong wrong;
 	for (int measurement = 0; measurement < MEASUREMENTS; ++measurement) {
-		TurnMeter meter({ { 10, 10, 10, 10 }, 1, static_cast<std::uint32_t>(measurement + 1) });
+		TurnMeter meter({ std::vector<std::size_t>(changes, 10), 1, static_cast<std::uint32_t>(measurement + 1) });
 		double carried = 0.0;
-		play(meter, [&](std::size_t, std::size_t) {
-			carried = 0.8 * carried + noise(random);
-			return 8.0 + carried + (random() % 200 == 0 ? 6.0 : 0.0);
+		play(meter, [&](std::size_t state, std::size_t) {
+			carried = follows * carried + noise(random);
+			return 8.0 + carried + (random() % 200 == 0 ? 6.0 : 0.0) + (state == 1 ? cost : 0.0);
 		});
 		const auto costs = meter.costs();
-		wrong += std::any_of(costs.begin(), costs.end(), [](const auto &cost) { return cost[0].is_clear; }) ? 1 : 0;
+		wrong.clear += std::any_of(costs.begin() + (cost == 0.0 ? 0 : 1), costs.end(), [](const auto &found) { return found[0].is_clear; }) ? 1 : 0;
+		const Interval range = costs[0][0].cost.value();
+		wrong.ranges += range.low > cost || range.high < cost ? 1 : 0;
 	}
-	CHECK(wrong <= MOST_WRONG);
+	return wrong;
+}
+
+} // namespace
+
+TEST_CASE("changes without an effect are told as costs no more often than one measurement in twenty") {
+	CHECK(wrong_of(4, 0.0, 0.8).clear <= MOST_WRONG);
+	// A single change, whose rounds lie side by side: with a whole original in both of them it was 7.5 %.
+	CHECK(wrong_of(1, 0.0, 0.0).clear <= MOST_WRONG);
+	CHECK(wrong_of(1, 0.0, 0.5).clear <= MOST_WRONG);
+}
+
+TEST_CASE("the range of a cost has the true cost in it at least nineteen times in twenty") {
+	CHECK(wrong_of(1, 0.7, 0.0).ranges <= MOST_WRONG);
+	CHECK(wrong_of(3, 0.7, 0.5).ranges <= MOST_WRONG);
 }
