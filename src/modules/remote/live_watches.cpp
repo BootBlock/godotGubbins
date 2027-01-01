@@ -32,6 +32,11 @@ std::string kib_text(std::size_t bytes) {
 	return std::to_string((bytes + KIB - 1) / KIB) + " KiB";
 }
 
+/// Whether `name` asks for the watch. No name asks for each.
+bool is_named(const LiveWatch &watch, const std::string &name) {
+	return name.empty() || watch.plan().name == name;
+}
+
 /// Starts with the highest values that the project allows.
 WatchLimits limits_of_project() {
 	WatchLimits limits;
@@ -161,7 +166,7 @@ std::size_t LiveWatches::end(const std::string &client, const std::string &name)
 	std::size_t ended = 0;
 	if (board != boards_.end()) {
 		for (const std::unique_ptr<LiveWatch> &watch : board->second.watches) {
-			if (watch->runs() && (name.empty() || watch->plan().name == name)) {
+			if (watch->runs() && is_named(*watch, name)) {
 				finish(board->second, *watch, WatchEnd::BY_AGENT, now_usec());
 				++ended;
 			}
@@ -190,9 +195,16 @@ std::string LiveWatches::set_limits(const std::string &client, const std::vector
 	return {};
 }
 
-bool LiveWatches::has_news(const std::string &client) const {
+bool LiveWatches::has_news(const std::string &client, const std::string &name) const {
+	const auto found = boards_.find(client);
+	return found != boards_.end() && std::any_of(found->second.watches.begin(), found->second.watches.end(), [&](const auto &watch) {
+		return is_named(*watch, name) && (watch->has_end_news() || found->second.events.tally(watch->id()).last > watch->told());
+	});
+}
+
+bool LiveWatches::has_running(const std::string &client, const std::string &name) const {
 	const auto board = boards_.find(client);
-	return board != boards_.end() && board->second.events.last_number() > board->second.told;
+	return board != boards_.end() && std::any_of(board->second.watches.begin(), board->second.watches.end(), [&name](const auto &watch) { return watch->runs() && is_named(*watch, name); });
 }
 
 WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std::int64_t now) const {
@@ -220,7 +232,7 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 	told.bytes = board.events.bytes() + board.ring_bytes();
 	std::vector<std::int64_t> wanted{ number };
 	for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
-		if (!name.empty() && watch->plan().name != name) {
+		if (!is_named(*watch, name)) {
 			continue;
 		}
 		told.watches.push_back(described(*watch, board, told.now_usec));
@@ -228,13 +240,13 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 		const WatchTally &tally = told.watches.back().tally;
 		wanted.insert(wanted.end(), { tally.first, tally.worst, tally.last });
 	}
-	const auto is_asked = [&told](const WatchEvent &event) {
-		return std::any_of(told.watches.begin(), told.watches.end(), [&event](const WatchTold &watch) { return watch.id == event.watch; });
+	const auto is_fresh = [&](const WatchEvent &event) {
+		return std::any_of(board.watches.begin(), board.watches.end(), [&](const auto &watch) { return watch->id() == event.watch && is_named(*watch, name) && event.number > watch->told(); });
 	};
 	if (number == 0) {
 		const auto most = static_cast<std::size_t>(board.limits[WatchLimit::ANSWER_EVENTS]);
-		for (auto event = board.events.kept().rbegin(); event != board.events.kept().rend() && event->number > board.told; ++event) {
-			if (!is_asked(*event)) {
+		for (auto event = board.events.kept().rbegin(); event != board.events.kept().rend(); ++event) {
+			if (!is_fresh(*event)) {
 				continue;
 			}
 			if (told.fresh.size() < most) {
@@ -244,8 +256,10 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 			}
 		}
 		wanted.insert(wanted.end(), told.fresh.begin(), told.fresh.end());
-		if (name.empty()) {
-			board.told = board.events.last_number();
+		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+			if (is_named(*watch, name)) {
+				watch->set_told(board.events.tally(watch->id()).last);
+			}
 		}
 	}
 	std::sort(wanted.begin(), wanted.end());

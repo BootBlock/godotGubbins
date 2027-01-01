@@ -63,9 +63,13 @@ public:
 	void note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst);
 	/// Keeps the records that are still to come as they are, and frees its room.
 	void finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events);
+	bool has_end_news() const { return is_end_new_; }
 	/// Whether its time was over and no answer told it yet. Once true.
 	bool take_end_news() { return std::exchange(is_end_new_, false); }
 	std::vector<WatchTold::Gone> gone(std::int64_t now_usec) const;
+	/// The last of its events that an answer told.
+	std::int64_t told() const { return told_; }
+	void set_told(std::int64_t number) { told_ = number; }
 
 private:
 	/// A node's number, and since when there is no node.
@@ -110,6 +114,7 @@ private:
 
 	WatchEnd end_ = WatchEnd::RUNS;
 	bool is_end_new_ = false;
+	std::int64_t told_ = 0;
 	std::int64_t cost_nsec_ = 0;
 	std::int64_t cost_frames_ = 0;
 };

@@ -220,11 +220,11 @@ public:
 	Progress step() override {
 		const LiveWatches &watches = LiveWatches::shared();
 		const Clock::time_point now = Clock::now();
-		if (!has_news_ && watches.has_news(client_)) {
+		if (!has_news_ && watches.has_news(client_, name_)) {
 			has_news_ = true;
 			until_ = std::min(until_, now + GATHERS);
 		}
-		if (number_ == 0 && now < until_ && watches.held_count() > 0) {
+		if (number_ == 0 && now < until_ && (has_news_ || watches.has_running(client_, name_))) {
 			return Progress::NEXT_FRAME;
 		}
 		told_ = LiveWatches::shared().told(client_, name_, number_);

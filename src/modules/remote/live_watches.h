@@ -45,8 +45,10 @@ public:
 	std::string set_limits(const std::string &client, const std::vector<std::pair<WatchLimit, std::int64_t>> &wanted);
 	WatchLimits limits_of(const std::string &client) { return board_of(client).limits; }
 
-	/// Whether `client` has an event that no answer told.
-	bool has_news(const std::string &client) const;
+	/// Whether the watches of `client`, or only those with `name`, have an event or an end by time that no answer told.
+	bool has_news(const std::string &client, const std::string &name) const;
+	/// Whether a watch of `client` runs, or one with `name`.
+	bool has_running(const std::string &client, const std::string &name) const;
 	/// What the watches of `client` tell now: each, or only `name`, with the new events or only the event `number`. What it
 	/// tells is no longer new.
 	BoardTold told(const std::string &client, const std::string &name, std::int64_t number);
@@ -82,8 +84,6 @@ private:
 		WatchEvents events;
 		/// The oldest first, those that ended too.
 		std::vector<std::unique_ptr<LiveWatch>> watches;
-		/// The last event that an answer told.
-		std::int64_t told = 0;
 
 		std::size_t running() const;
 		/// What the rings of its watches take.

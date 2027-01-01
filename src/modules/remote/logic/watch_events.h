@@ -90,7 +90,6 @@ public:
 	const std::deque<WatchEvent> &kept() const { return events_; }
 	/// The event `number`, or null where it is not kept.
 	const WatchEvent *find(std::int64_t number) const;
-	std::int64_t last_number() const { return last_number_; }
 	std::size_t bytes() const { return bytes_; }
 
 private:
