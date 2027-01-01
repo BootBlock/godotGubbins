@@ -64,12 +64,19 @@ private:
 
 	void add(std::int64_t at_usec, std::string what, std::string text = {}, bool is_cut = false);
 	void add_event(const WatchEvent &event, const WatchTold &watch, const MomentTold &told);
+	/// What came before the span and after it, `count` times in all. Nobody kept the times between.
+	void add_unsure(std::string what, std::int64_t count, std::int64_t first_usec, std::int64_t last_usec, std::string text, bool is_cut);
 	void add_gaps(const MomentTold &told);
-	bool has_message(const std::string &text) const;
+	/// Whether the message that made `event` is in the list.
+	bool has_message(const WatchEvent &event) const;
 
 	std::int64_t zero_usec_;
 	std::string zero_;
 	std::vector<Line> lines_;
+	/// The first lines, which are messages.
+	std::size_t messages_ = 0;
+	/// What came perhaps in the span, or only before and after it.
+	std::vector<Line> unsure_;
 	/// What the list does not have, each a sentence on its own line.
 	std::string gaps_;
 };

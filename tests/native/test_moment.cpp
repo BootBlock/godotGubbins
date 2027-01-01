@@ -187,6 +187,13 @@ TEST_CASE("a moment says what it does not know") {
 	Moment early(100 * SECOND, "now");
 	early.add_told(told);
 	CHECK(in_order(early.text().text, { "Long frames are not known for this time", "low_hp did not keep 412 of its events" }));
+	// One sentence says that none is known, so no other says until when they are.
+	CHECK_FALSE(in_order(early.text().text, { "known only until" }));
+
+	told.watches[0].began_usec = 101 * SECOND;
+	Moment before_it(100 * SECOND, "now");
+	before_it.add_told(told);
+	CHECK_FALSE(in_order(before_it.text().text, { "did not keep" }));
 }
 
 TEST_CASE("the time before now takes the messages of the ring, and tells of those that went") {
@@ -229,6 +236,48 @@ TEST_CASE("a message that still repeats after a span is in it") {
 	CHECK(in_order(moment.text().text, { "\n0.00 script error #5, 1200 times from 0.00 to 20.00: ", "each frame" }));
 }
 
+TEST_CASE("what came before and after a span is not put at a time in it") {
+	const Clock::time_point now = Clock::now();
+	LogSpan span;
+	span.entries.push_back(message(LogKind::OUTPUT, "tick"));
+	span.entries[0].first = 5;
+	span.entries[0].last = 9;
+	span.entries[0].came_first = now - std::chrono::seconds(60);
+	span.entries[0].came_last = now;
+	MomentTold told = told_at(100 * SECOND);
+	told.now = now;
+	told.to_usec = 85 * SECOND;
+	told.watches[0].on = WatchOn::LOG;
+	told.events[0].text = "Save failed";
+	told.events[0].worst = std::numeric_limits<double>::quiet_NaN();
+	told.events[0].began_usec = 40 * SECOND;
+	told.events[0].ended_usec = 99 * SECOND;
+	told.events[0].count = 3;
+	const auto list = [&] {
+		Moment moment(80 * SECOND, "its begin");
+		moment.add_messages(span, told);
+		moment.add_told(told);
+		return moment.text().text;
+	};
+	CHECK(in_order(list(), { "No message, long frame or event is known", "Perhaps also in this time", "output #5, 5 times from -40.00 to 20.00: ", "tick", "event #3 of low_hp, 3 times from -40.00 to 19.00: ", "Save failed" }));
+	// Of two, both times are known.
+	span.entries[0].last = 6;
+	told.events[0].count = 2;
+	CHECK_FALSE(in_order(list(), { "Perhaps" }));
+}
+
+TEST_CASE("the frame that is still recorded takes part in the choice of the longest") {
+	LongFrames frames;
+	for (int index = 0; index < 3; ++index) {
+		frames.add({ 0, index * SECOND, 50.0 + index, true, "part" });
+	}
+	const LongFrameSpan span = frames.between(0, 9 * SECOND, 0.0, 2, LongFrame{ 0, 5 * SECOND, 20.0, true, "open" });
+	REQUIRE(span.frames.size() == 2);
+	CHECK(span.frames[1].text == "part");
+	CHECK(span.left_out == 2);
+	CHECK(frames.between(0, 9 * SECOND, 0.0, 2, LongFrame{ 0, 5 * SECOND, 90.0, true, "open" }).frames[1].text == "open");
+}
+
 TEST_CASE("a condition that was true all the time is in the list, and one that ended with its watch long ago is not") {
 	MomentTold told = told_at(100 * SECOND);
 	told.events[0].began_usec = 40 * SECOND;
@@ -266,6 +315,18 @@ TEST_CASE("an event of the log has its text only where its message is not in the
 	both.add_told(told);
 	CHECK(in_order(both.text().text, { "Save failed", "-5.00 event #3 of low_hp\n" }));
 	CHECK_FALSE(in_order(both.text().text, { "Save failed", "Save failed" }));
+
+	// A longer message is another one, unless the event was cut.
+	span.entries[0].text = "Save failed: the disk is full";
+	Moment other(100 * SECOND, "now");
+	other.add_messages(span, told);
+	other.add_told(told);
+	CHECK(in_order(other.text().text, { "the disk is full", "-5.00 event #3 of low_hp: ", "Save failed" }));
+	told.events[0].is_cut = true;
+	Moment cut(100 * SECOND, "now");
+	cut.add_messages(span, told);
+	cut.add_told(told);
+	CHECK(in_order(cut.text().text, { "-5.00 event #3 of low_hp\n" }));
 }
 
 TEST_CASE("a watch gets only the frames that are long for it") {

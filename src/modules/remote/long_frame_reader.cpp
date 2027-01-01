@@ -69,7 +69,8 @@ void LongFrameReader::look() {
 
 std::optional<LongFrame> LongFrameReader::open() const {
 	const HitchMarks *hitches = holders_ == 0 ? nullptr : hitch_marks();
-	return hitches == nullptr || hitches->open_frame() < 0 ? std::nullopt : read(*hitches, hitches->open_frame());
+	// `release` can have kept it before another watch began.
+	return hitches == nullptr || hitches->open_frame() <= seen_ ? std::nullopt : read(*hitches, hitches->open_frame());
 }
 
 bool LongFrameReader::is_ready(double over_ms) const {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <limits>
 #include <utility>
 
@@ -221,6 +222,7 @@ WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std
 	told.worst_column = watch.plan().worst_column;
 	told.reads_each_frame = watch.plan().reads_each_frame();
 	told.end = watch.end();
+	told.began_usec = watch.began_usec();
 	told.ended_usec = watch.ended_usec();
 	told.records_long_frames = watch.plan().records_long_frames();
 	told.long_frames_since_usec = watch.long_frames_since_usec();
@@ -290,14 +292,12 @@ MomentTold LiveWatches::moment_of(const Board &board, const LiveWatch &watch, st
 	for (const std::unique_ptr<LiveWatch> &one : board.watches) {
 		told.watches.push_back(described(*one, board, told.now_usec));
 	}
-	// `Moment` takes those of the span, because it knows when a condition ended with its watch.
-	told.events.assign(board.events.kept().begin(), board.events.kept().end());
+	// A condition that is still open can have ended with its watch before the span. `Moment` knows that.
+	std::copy_if(board.events.kept().begin(), board.events.kept().end(), std::back_inserter(told.events), [&told](const WatchEvent &event) {
+		return event.began_usec <= told.to_usec && (event.ended_usec == WatchEvent::STILL_OPEN || event.ended_usec >= told.from_usec);
+	});
 	if (told.watch.records_long_frames) {
-		const double over_ms = watch.plan().over_ms;
-		told.long_frames = long_frames_.frames().between(from, told.to_usec, over_ms, Moment::MOST_LONG_FRAMES);
-		if (std::optional<LongFrame> open = long_frames_.open(); open.has_value() && open->counts(over_ms) && open->at_usec >= from && open->at_usec <= told.to_usec) {
-			told.long_frames.frames.push_back(std::move(*open));
-		}
+		told.long_frames = long_frames_.frames().between(from, told.to_usec, watch.plan().over_ms, Moment::MOST_LONG_FRAMES, long_frames_.open());
 	}
 	return told;
 }

@@ -110,6 +110,7 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		watch->higher_is_worse_ = figures.figure(*watch->slots_[asked.worst_column]).higher_is_worse;
 	}
 	const std::int64_t now = static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+	watch->began_usec_ = now;
 	watch->starts_usec_ = now + usec_of(asked.after_s);
 	watch->until_usec_ = now + usec_of(asked.run_s);
 	watch->judged_usec_ = watch->starts_usec_;

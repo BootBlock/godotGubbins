@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,8 +47,8 @@ public:
 	const std::deque<LongFrame> &kept() const { return frames_; }
 	std::int64_t last_number() const { return last_number_; }
 	/// Those that began from `from_usec` to `to_usec` and count for a watch with `over_ms`, at most `most` of them: the
-	/// longest.
-	LongFrameSpan between(std::int64_t from_usec, std::int64_t to_usec, double over_ms, std::size_t most) const;
+	/// longest. `open` is the one that is still recorded, where there is one.
+	LongFrameSpan between(std::int64_t from_usec, std::int64_t to_usec, double over_ms, std::size_t most, std::optional<LongFrame> open = {}) const;
 	void clear();
 
 private:

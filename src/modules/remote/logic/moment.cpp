@@ -46,23 +46,35 @@ void Moment::add_gaps(const MomentTold &told) {
 	if (!told.watch.records_long_frames) {
 		gaps_ += "\nLong frames were not recorded. Begin the watch with `long_frames` true.";
 	} else if (since == 0 || since > told.to_usec) {
-		gaps_ += "\nLong frames are not known for this time. After the watch begins, the recorder needs about 120 frames.";
+		gaps_ += "\nLong frames are not known for this time. After the watch begins, the recorder can need about 120 frames.";
 	} else if (since > told.from_usec) {
 		gaps_ += "\nLong frames are known only from " + seconds_from(zero_usec_, since) + ", after the watch " + told.watch.name + " began.";
 	}
-	if (told.watch.records_long_frames && told.watch.ended_usec != 0 && told.watch.ended_usec < told.to_usec) {
+	const bool is_known = told.watch.records_long_frames && since != 0 && since <= told.to_usec;
+	if (is_known && told.watch.ended_usec != 0 && told.watch.ended_usec < told.to_usec) {
 		gaps_ += "\nLong frames are known only until " + seconds_from(zero_usec_, told.watch.ended_usec) + ", when the watch " + told.watch.name + " ended.";
 	}
 	for (const WatchTold &watch : told.watches) {
-		const bool ran = watch.ended_usec == 0 || watch.ended_usec >= told.from_usec;
+		const bool ran = watch.began_usec <= told.to_usec && (watch.ended_usec == 0 || watch.ended_usec >= told.from_usec);
 		if (const std::int64_t missing = watch.tally.held_back + watch.tally.dropped; ran && missing > 0) {
 			gaps_ += "\nThe watch " + watch.name + " did not keep " + std::to_string(missing) + " of its events, so some can be missing here. Use `events` for the reason.";
 		}
 	}
 }
 
-bool Moment::has_message(const std::string &text) const {
-	return std::any_of(lines_.begin(), lines_.end(), [&text](const Line &line) { return !line.text.empty() && (line.text.starts_with(text) || text.starts_with(line.text)); });
+bool Moment::has_message(const WatchEvent &event) const {
+	const auto last = lines_.begin() + static_cast<std::ptrdiff_t>(messages_);
+	return std::any_of(lines_.begin(), last, [&event](const Line &line) {
+		// A text that was cut can end earlier here than there.
+		return line.text == event.text || (line.is_cut && event.text.starts_with(line.text)) || (event.is_cut && line.text.starts_with(event.text));
+	});
+}
+
+void Moment::add_unsure(std::string what, std::int64_t count, std::int64_t first_usec, std::int64_t last_usec, std::string text, bool is_cut) {
+	// Of two, each time is known, and none is in the span.
+	if (count > 2) {
+		unsure_.push_back({ first_usec, std::move(what) + ", " + std::to_string(count) + " times from " + seconds_from(zero_usec_, first_usec) + " to " + seconds_from(zero_usec_, last_usec), std::move(text), is_cut });
+	}
 }
 
 void Moment::add_event(const WatchEvent &event, const WatchTold &watch, const MomentTold &told) {
@@ -76,7 +88,7 @@ void Moment::add_event(const WatchEvent &event, const WatchTold &watch, const Mo
 	}
 	const std::string name = "event #" + std::to_string(event.number) + " of " + watch.name;
 	const std::string worst = is_condition || !std::isnan(event.worst) ? ", worst " + worst_text(watch, event.worst) : std::string();
-	const std::string text = watch.on == WatchOn::LOG && has_message(event.text) ? std::string() : event.text;
+	const std::string text = watch.on == WatchOn::LOG && has_message(event) ? std::string() : event.text;
 	const bool has_begin = event.began_usec >= told.from_usec;
 	const bool has_end = !goes_on && ended <= told.to_usec;
 	if (has_begin) {
@@ -84,7 +96,7 @@ void Moment::add_event(const WatchEvent &event, const WatchTold &watch, const Mo
 	} else if (is_condition) {
 		add(told.from_usec, name + " is true since " + seconds_from(zero_usec_, event.began_usec) + worst);
 	} else if (!has_end) {
-		add(told.from_usec, name + " came again and again, " + std::to_string(event.count) + " times from " + seconds_from(zero_usec_, event.began_usec) + " to " + seconds_from(zero_usec_, ended), text, event.is_cut);
+		add_unsure(name, event.count, event.began_usec, ended, text, event.is_cut);
 	}
 	if (!has_end || ended == event.began_usec) {
 		return;
@@ -101,14 +113,20 @@ void Moment::add_messages(const LogSpan &span, const MomentTold &told) {
 	for (const LogEntry &entry : span.entries) {
 		const std::int64_t first = on_watch_clock(entry.came_first);
 		const std::int64_t last = on_watch_clock(entry.came_last);
+		const std::string_view start = start_of(entry.text, READ_CHARACTERS);
+		const bool is_cut = start.size() < entry.text.size() || entry.whole_text > 0;
 		const bool goes_on = last > told.to_usec;
+		if (goes_on && first < told.from_usec) {
+			add_unsure(std::string(log_kind_name(entry.kind)) + " #" + std::to_string(entry.first), entry.count(), first, last, std::string(start), is_cut);
+			continue;
+		}
 		std::string what = std::string(log_kind_name(entry.kind)) + " #" + std::to_string(goes_on ? entry.first : entry.last);
 		if (entry.count() > 1) {
 			what += ", " + std::to_string(entry.count()) + " times " + (goes_on ? "from " : "since ") + seconds_from(zero_usec_, first) + (goes_on ? " to " + seconds_from(zero_usec_, last) : std::string());
 		}
-		const std::string_view start = start_of(entry.text, READ_CHARACTERS);
-		add(goes_on ? std::max(first, told.from_usec) : last, std::move(what), std::string(start), start.size() < entry.text.size() || entry.whole_text > 0);
+		add(goes_on ? first : last, std::move(what), std::string(start), is_cut);
 	}
+	messages_ = lines_.size();
 	if (span.left_out > 0) {
 		gaps_ += "\n" + std::to_string(span.left_out) + " more messages are not shown: errors come first, then warnings, then the newest output. `logs` has them.";
 	}
@@ -129,6 +147,9 @@ logic::TextEntries Moment::text() const {
 	text.add(lines.empty() ? "\nNo message, long frame or event is known from this time." : "\nWhat happened. Time from " + zero_ + " in s:");
 	for (const Line &line : lines) {
 		text.add("\n" + seconds_from(zero_usec_, line.at_usec) + " " + line.what + (line.text.empty() ? std::string() : ": " + marked_string(line.text, line.is_cut)));
+	}
+	for (const Line &line : unsure_) {
+		text.add("\nPerhaps also in this time, because only the first and the last time are kept: " + line.what + ": " + marked_string(line.text, line.is_cut));
 	}
 	text.add(gaps_);
 	return text;

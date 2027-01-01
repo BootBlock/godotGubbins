@@ -15,13 +15,18 @@ void LongFrames::add(LongFrame frame) {
 	}
 }
 
-LongFrameSpan LongFrames::between(std::int64_t from_usec, std::int64_t to_usec, double over_ms, std::size_t most) const {
+LongFrameSpan LongFrames::between(std::int64_t from_usec, std::int64_t to_usec, double over_ms, std::size_t most, std::optional<LongFrame> open) const {
 	LongFrameSpan span;
 	span.has_lost = has_let_go_ && let_go_usec_ >= from_usec;
-	for (const LongFrame &frame : frames_) {
+	const auto take = [&](const LongFrame &frame) {
 		if (frame.at_usec >= from_usec && frame.at_usec <= to_usec && frame.counts(over_ms)) {
 			span.frames.push_back(frame);
 		}
+	};
+	std::for_each(frames_.begin(), frames_.end(), take);
+	if (open.has_value()) {
+		open->number = last_number_ + 1;
+		take(*open);
 	}
 	if (span.frames.size() > most) {
 		span.left_out = static_cast<std::int64_t>(span.frames.size() - most);

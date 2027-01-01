@@ -28,8 +28,8 @@ public:
 private:
 	LongFrames frames_;
 	std::int64_t holders_ = 0;
-	/// The last frame of the recorder that it looked at.
-	std::int64_t seen_ = 0;
+	/// The last frame of the recorder that it looked at, or -1.
+	std::int64_t seen_ = -1;
 };
 
 } // namespace gubbins::remote

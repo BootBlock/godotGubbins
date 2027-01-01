@@ -113,8 +113,8 @@ public:
 	/// The entries after the number `after`, the oldest first, up to about `most_bytes` of text but at least one.
 	LogPage read(std::int64_t after, std::size_t most_bytes, const LogFilter &filter) const;
 
-	/// The entries that came at least once from `from` to `to`, at most `most` of them: errors first, then warnings, then output, and
-	/// of each kind the newest.
+	/// The entries that came from `from` to `to`, at most `most` of them: errors first, then warnings, then output, and of each
+	/// kind the newest. One that came before and after that time, and never between the two as far as the ring knows, is among them.
 	LogSpan between(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to, std::size_t most) const;
 
 	/// How many errors of any kind, and how many warnings, came, and the number of the last message.
