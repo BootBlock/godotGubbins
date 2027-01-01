@@ -40,6 +40,7 @@ import contextlib
 import functools
 import itertools
 import json
+import os
 import queue
 import re
 import shutil
@@ -70,6 +71,8 @@ SILENT_S = 4
 # From when `status` tells how old the last log line of a healthy game is.
 LONG_SILENCE_S = 5
 MOST_SILENT_FRAMES = 31
+# Lets a watch hear the key of the person in a game without a window.
+TEST_PERSON = "GUBBINS_PITWALL_TEST_PERSON"
 # The waits of silent_game.gd that the engine shows, in the order in which they began. Two are for one signal.
 WAITS = ["/root/SilentGame: door_opened (2 waits)", "/root/SilentGame/Running: timeout, N s left", "/root/SilentGame/Stopped: timeout, the timer is stopped",
          "/root/SilentGame/Held: timeout, N s left, the timer is paused", "a tween: finished", "SceneTree: node_configuration_warning_changed"]
@@ -707,6 +710,60 @@ def check_moment_of(checks: Checks, client: Client) -> None:
     good, text = client.call("figures", action="events", game=game, number=int(event.group(1)) if event else 1)
     checks.expect(good and "| value.power" in text and "Time from its begin in s:" in text and re.search(r"^0\.00 event #\d+ of fall began", text, re.MULTILINE) is not None,
                   "the record of an event has the list too", text)
+    client.call("session", action="stop", game=game)
+
+
+def check_person(checks: Checks, client: Client, options: argparse.Namespace) -> None:
+    """A watch on the key that the person presses, in a game that takes each input itself."""
+    def start(one: Client) -> str:
+        return one.call("session", action="start", scene=FIGURES_SCENE, headless=True, args=["--person"])[1].split(":", 1)[0]
+
+    game = start(client)
+    good, text = client.call("figures", action="watch", game=game, name="odd", on="person")
+    checks.expect(not good and "has no window" in text, "without a window nobody can press a key", text)
+    client.call("session", action="stop", game=game)
+    os.environ[TEST_PERSON] = "1"
+    try:
+        other = Client(options)
+    finally:
+        del os.environ[TEST_PERSON]
+    with other:
+        check_person_of(checks, other, start(other))
+
+
+def check_person_of(checks: Checks, client: Client, game: str) -> None:
+    def press(*keys: str) -> None:
+        good, text = client.call("input", game=game, do=[{"key": key} for key in keys])
+        checks.expect(good, f"the game gets {' and '.join(keys)}", text)
+
+    def events() -> str:
+        return client.call("figures", action="events", game=game)[1]
+
+    good, text = client.call("figures", action="watch", game=game, name="odd", on="person", key="Ctrl+F9")
+    checks.expect(not good and "Ctrl+F9 belongs to the action jump" in text and "F11" in text, "a key of an action is refused, with the free ones", text)
+    good, text = client.call("figures", action="watch", game=game, name="odd", on="person", key="F99x")
+    checks.expect(not good and "F99x is no key" in text, "a key that does not exist is refused", text)
+    good, text = client.call("figures", action="watch", game=game, name="odd", on="person", names=["nodes"])
+    checks.expect(good and "press F11 when something feels wrong" in text, "without `key` it takes the first free one", text)
+    good, text = client.call("figures", action="watch", game=game, name="chord", on="person", key="Ctrl+Shift+F11")
+    checks.expect(good and "press Ctrl+Shift+F11" in text, "another watch takes a key with others held", text)
+    client.call("session", action="pause", game=game)
+    press("Ctrl+F11")
+    text = events()
+    checks.expect("odd (person, F11): 0 events" in text and "chord (person, Ctrl+Shift+F11): 0 events" in text, "a press with other held keys marks nothing", text)
+    press("F11", "F11")
+    text = events()
+    found = re.search(r"#(\d+) odd: .*2 times.*pressed F11 at [0-9:]{8}, scene res://\S+, (?:no )?camera", text)
+    checks.expect(found is not None and "chord (person, Ctrl+Shift+F11): 0 events" in text, "two quick presses are one event of the watch with that key", text)
+    press("Ctrl+Shift+F11")
+    text = events()
+    checks.expect("chord (person, Ctrl+Shift+F11): 1 event" in text and "odd (person, F11): 2 events" in text, "the key with others held marks for its own watch", text)
+    good, text = client.call("figures", action="events", game=game, number=int(found.group(1)) if found else 1)
+    checks.expect(good and re.search(r"^0\.00 event #\d+ of odd.*pressed F11", text, re.MULTILINE) is not None, "the event has the list of what came around it", text)
+    client.call("figures", action="unwatch", game=game)
+    press("F11")
+    text = events()
+    checks.expect("odd (person, F11): 2 events, ended by you" in text, "after the end of the watch the key marks nothing", text)
     client.call("session", action="stop", game=game)
 
 
@@ -2023,7 +2080,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "moment": check_moment, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "moment": check_moment, "person": check_person, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
 OWN_CLIENTS = {"experiment": check_experiment, "experiment-drawn": check_experiment_drawn, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "experiment", "modules-off", "alert", "window-input", "launcher", "late", "killed")

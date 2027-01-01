@@ -5,6 +5,7 @@
 ## --player-goes: the player leaves for 3 s, again and again, and another one comes back.
 ## --panel: shows Redline's panel.
 ## --moment: again and again, an error, a long frame and a fall of `power`, then a line with the time of each.
+## --person: has the action `jump` on F9, and takes each input before any other node.
 ## --secret: each second, prints an error with a private value.
 extends Node
 
@@ -41,6 +42,7 @@ var _lines := 0
 var lines_told := 0
 var _next_slow_s := INF
 var _age_s := 0.0
+var _takes_input := false
 
 
 func _ready() -> void:
@@ -59,6 +61,8 @@ func _ready() -> void:
 			_tell_secrets()
 		elif argument == "--moment":
 			_make_moments()
+		elif argument == "--person":
+			_take_input()
 
 
 func _process(delta: float) -> void:
@@ -72,6 +76,19 @@ func _process(delta: float) -> void:
 	if _age_s >= _next_slow_s:
 		_next_slow_s = _age_s + SLOW_EACH_S
 		_work_slowly()
+
+
+func _input(_event: InputEvent) -> void:
+	if _takes_input:
+		get_viewport().set_input_as_handled()
+
+
+func _take_input() -> void:
+	_takes_input = true
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_F9
+	InputMap.add_action(&"jump")
+	InputMap.action_add_event(&"jump", key)
 
 
 func _work_slowly() -> void:

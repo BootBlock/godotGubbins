@@ -164,15 +164,15 @@ Lets the rules of Redline judge the running game, and gives their findings, prom
 
 ## `figures`
 
-Reads live figures of the game, and keeps watches in it. The guide `figures` has the condition language and the limits.
+Reads live figures, and keeps watches. The guide `figures` has the condition language and the limits.
 
 | Parameter | Meaning |
 |---|---|
 | `action` | `figures`, `watch`, `events`, `before` (the last 30 seconds), `unwatch` or `limits`. Required |
-| `names`, `last_s` | `figures`: what to read, and for how long. `watch`: more figures for its record |
+| `names`, `last_s` | `figures`: what to read, and for how long. `watch`: more to record |
 | `name`, `on`, `run_s`, `after_s` | `watch`: its name, what it looks at, and its time |
 | `when`, `values`, `match`, `severity`, `over_ms` | `watch`: what an event is. Each of `values` has a `name`, a `path` and a `property` |
-| `long_frames` | `watch`: record the long frames too |
+| `long_frames`, `key` | `watch`: record the long frames too. The key for `person` |
 | `number`, `wait_s` | `events`: one event with its record, or wait for the next |
 | `set` | `limits`: new values by name |
 | `game` | The id of a game |

@@ -45,6 +45,26 @@ What happened. Time from now in s:
 - The game keeps only the first and the last time of equal messages. What came before and after this time stands below the list.
 - A condition that was true before the 30 seconds has a line at their start, with the time since when.
 
+## Let the user mark a moment
+
+The user sees what no figure shows: a camera that jerks, a wrong light. Let them press a key as they see it.
+
+```text
+figures {"action": "watch", "name": "odd", "on": "person", "names": ["frame.mean"], "run_s": 1800}
+```
+
+- The game shows a small card at the top for the whole time of the watch: press F9 when something feels wrong. **Tell the user the key**
+  that the answer names. After a press, the card says that it is noted.
+- Each press is an event with the time, the scene, and the camera with its place. `events` with `wait_s` waits for it. Then `events` with its
+  `number` gives what came before. A second press within 1 second belongs to the same event.
+- Without `key`, the watch takes the first free key of F9, F11, Pause and ScrollLock. `key` can be another one, such as `Ctrl+Shift+F9`, or a
+  button of a gamepad, such as `pad Back`. The watch refuses a key that an action of the input map has.
+- **The game gets the key too.** A key that a script reads itself, without an action, is not known here. Name such keys in the Project
+  Setting `gubbins/remote/keys_in_use`. `gubbins/remote/mark_key` is the key to try first.
+- It records the long frames, unless `long_frames` is false.
+- It needs a window, and is not available in a headset. While another window of the game holds all input, the key does not come.
+- A key that you send with `input` counts too.
+
 ## Around an event
 
 `events` with `number` gives the same list for one event, from 30 seconds before its begin to 5 seconds after it. Times then count from its

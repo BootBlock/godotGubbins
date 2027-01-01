@@ -36,7 +36,7 @@ New events:
 - `worst 1 %` comes only from 300 values or more. Few values cannot tell it. For one long frame, use a watch on `long_frame`.
 - `not measured` is not 0. A game without a window, or with a minimised one, has no time of the graphics card, and the
   answer says why. `experiment` can still measure what a change costs the graphics card, because it draws the frames of a
-  minimised game itself. Builds without the tool `experiment` gave it an old or wrong `gpu` and `render_cpu`.
+  minimised game itself.
 
 ## Set a watch
 
@@ -48,6 +48,7 @@ New events:
 | `log` | a message. Equal ones are one event with a count | `match` in the message or its stack, `severity` (`error` if you do not say it) |
 | `finding` | a new finding of Redline's rules. The watch starts the diagnosis | `match`, `severity` |
 | `long_frame` | a frame far longer than the others, or at least `over_ms` long | `match` in its largest part and its top scope, `over_ms` |
+| `person` | the user presses a key. See the guide `moment` | `key` |
 
 - **`when`** compares figures: `frame.mean > 20 and draw_calls > 3000 for 2s`. It has `and`, `or`, `not`, `+ - * /`, `min`, `max`,
   `slope(x, 5s)` (the change a second) and `changed(x)`. With `for 2s` it must be true for 2 seconds, and false for 2 seconds to end.
