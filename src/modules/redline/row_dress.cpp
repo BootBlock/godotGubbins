@@ -7,7 +7,7 @@ namespace gubbins {
 
 namespace {
 
-/// The most of a card's width that the bar beside its figure takes.
+/// The most of a card's width that the bar of its figure takes.
 constexpr float METER_SHARE = 0.34f;
 
 /// From the top of a row `pitch` tall to the top of a line of text centred in it.
@@ -74,7 +74,7 @@ RowDress::Places RowDress::places(FigureKind kind, const godot::Rect2 &rect, Car
 	places.table = inner;
 	const float meter = std::min(meter_width, inner.size.x * METER_SHARE);
 	places.meter = godot::Rect2(inner.get_end().x - meter,
-			places.value.y + std::floor((card_value_line - meter_height) * 0.5f), meter, meter_height);
+			places.label.y + std::floor((card_label_line - meter_height) * 0.5f), meter, meter_height);
 	return places;
 }
 

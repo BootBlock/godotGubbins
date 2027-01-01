@@ -641,6 +641,8 @@ gubbins_module(
         src/modules/redline/bar_layer.h
         src/modules/redline/board_graph.cpp
         src/modules/redline/board_graph.h
+        src/modules/redline/body_scroll_bar.cpp
+        src/modules/redline/body_scroll_bar.h
         src/modules/redline/budget_meter.cpp
         src/modules/redline/budget_meter.h
         src/modules/redline/frame_summary.cpp
@@ -656,6 +658,8 @@ gubbins_module(
         src/modules/redline/gubbins_pins.cpp
         src/modules/redline/gubbins_pins.h
         src/modules/redline/redline_module.cpp
+        src/modules/redline/keyboard_tip.cpp
+        src/modules/redline/keyboard_tip.h
         src/modules/redline/row_dress.cpp
         src/modules/redline/row_dress.h
         src/modules/redline/table_cells.cpp

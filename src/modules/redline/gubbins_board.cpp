@@ -56,7 +56,7 @@ constexpr float CARD_GAP = 8.0f;
 constexpr float CARD_INSET_X = 12.0f;
 constexpr float CARD_INSET_Y = 8.0f;
 /// The bar beside a figure that has a budget, and its track as the alpha of the text's colour.
-constexpr float METER_WIDTH = 72.0f;
+constexpr float METER_WIDTH = 60.0f;
 constexpr float METER_HEIGHT = 4.0f;
 constexpr float TRACK_ALPHA = 0.1f;
 /// The widest label of a graph's scale, and the space between it and the plot.
@@ -505,6 +505,7 @@ void GubbinsBoard::build() {
 				row.value.create(rows_text_);
 				if (dress_.cards && row.figure->kind == FigureKind::VALUE && row.figure->higher_is_worse && row.budget > 0.0) {
 					row.meter.create(bars_);
+					row.limit.create(rows_text_);
 				}
 			}
 		}
@@ -942,6 +943,8 @@ bool GubbinsBoard::show_row_value(Row &row, double value, const godot::Color &sh
 		const bool calm = band == logic::Band::GOOD || band == logic::Band::NONE;
 		row.meter.show(places.meter, value, row.budget, band == logic::Band::BAD,
 				{ track, calm ? colours_[ROLE_ACCENT] : shown, colours_[ROLE_TEXT], ui_scale_ });
+		// A value too long to stand beside its budget keeps the line. The tooltip tells the budget too.
+		row.limit.set_visible(row.value.width() + dress_.part_gap + row.limit.width() <= places.value_width);
 	}
 	return wrote;
 }
@@ -1034,12 +1037,19 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 	if (!in_view) {
 		if (row.meter.exists()) {
 			row.meter.hide();
+			row.limit.set_visible(false);
 		}
 		return;
 	}
 	const float swatch = row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f;
 	if (dress_.cards) {
-		show_label(row, places.label_width - swatch - scaled(PIN_GAP + PIN_RADIUS * 2.0f));
+		const float meter = row.meter.exists() ? places.meter.size.x + dress_.part_gap : 0.0f;
+		show_label(row, places.label_width - meter - swatch - scaled(PIN_GAP + PIN_RADIUS * 2.0f));
+	}
+	if (row.meter.exists()) {
+		text_writes_ += row.limit.show_text(limit_text(row), colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
+		const float down = std::round((dress_.card_value_line - caption_style_.line_height()) * 0.5f);
+		row.limit.move_to(places.value + godot::Vector2(std::floor(places.value_width - row.limit.width()), down));
 	}
 	row.label.move_to(places.label + godot::Vector2(swatch, 0.0f));
 	row.value.move_to(places.value);
@@ -1068,7 +1078,8 @@ const godot::String &GubbinsBoard::FittedText::fit(const godot::String &text, co
 
 float GubbinsBoard::card_width(const Row &row) const {
 	const float marks = scaled(PIN_GAP + PIN_RADIUS * 2.0f) + (row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f);
-	return std::ceil(row.whole_label_width + marks) + dress_.card_inset.x * 2.0f;
+	const float meter = row.meter.exists() ? dress_.meter_width + dress_.part_gap : 0.0f;
+	return std::ceil(row.whole_label_width + marks + meter) + dress_.card_inset.x * 2.0f;
 }
 
 float GubbinsBoard::line_card_width(const Row &row) const {
@@ -1081,6 +1092,14 @@ float GubbinsBoard::line_card_width(const Row &row) const {
 		default:
 			return 0.0f;
 	}
+}
+
+godot::String GubbinsBoard::limit_text(const Row &row) const {
+	const logic::ValueUnit unit = row.figure->unit;
+	const int precision = row.figure->precision;
+	std::array<char, 32> text{};
+	const std::size_t length = logic::format(logic::quantise(row.budget, unit, precision), unit, precision, text.data(), text.size());
+	return host_->translate_filled("max {budget}", { { "budget", godot::String::utf8(text.data(), static_cast<int64_t>(length)) } });
 }
 
 float GubbinsBoard::value_room(const Row &row) const {

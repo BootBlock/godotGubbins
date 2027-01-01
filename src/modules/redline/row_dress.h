@@ -23,7 +23,8 @@ struct RowDress {
 		godot::Vector2 value;
 		float value_width = 0.0f;
 		godot::Rect2 graph;
-		/// The bar beside a figure that has a budget, in a stacked card; else empty.
+		/// The bar of a figure that has a budget, beside its label in a stacked card; else empty. The budget itself stands
+		/// under it, at the right end of the value's line.
 		godot::Rect2 meter;
 		/// Whether the value ends at the right edge of its room; else it starts at the left one.
 		bool value_at_right = true;

@@ -174,8 +174,9 @@ protected:
 		FittedText text;
 		/// The widest text that a text row has told since the rows were built, so its card does not change its form back and forth.
 		float widest_text = 0.0f;
-		/// The bar beside a figure with a budget.
+		/// The bar of a figure with a budget, and the budget under it.
 		BudgetMeter meter;
+		draw::TextCell limit;
 		/// How its card holds it, chosen by the board's subclass as it lays out.
 		CardForm form = CardForm::STACKED;
 		/// The tween that eases a graph's axis to its new top.
@@ -284,6 +285,8 @@ protected:
 	float row_pitch() const { return row_pitch_; }
 	/// From the top of a row to the top of its text, so a line of `style` sits centred in the row.
 	float text_inset(const draw::TextStyle &style) const;
+	/// The budget of `row` as a card and a tooltip tell it. Only for a row with one.
+	godot::String limit_text(const Row &row) const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
 	float space_above(const Row &row, bool first) const;
 	/// The height `row` takes: a row's pitch, and as many as a table has lines; a heading's line and the space under it;
