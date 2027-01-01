@@ -6,10 +6,12 @@
 #include <optional>
 #include <utility>
 
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/quaternion.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
@@ -79,6 +81,7 @@ public:
 
 	std::string name() const override { return "global shader parameter " + name_; }
 	std::optional<godot::Variant> read() const override { return last_; }
+	bool is_readable() const override { return false; }
 	void write(const godot::Variant &value) override {
 		last_ = value;
 		godot::RenderingServer::get_singleton()->global_shader_parameter_set(parameter_, value);
@@ -295,8 +298,25 @@ std::unique_ptr<VariantPlace> property_place(const std::string &path, const std:
 	return std::make_unique<PropertyPlace>(std::move(value), std::move(name));
 }
 
-std::unique_ptr<VariantPlace> global_parameter_place(const std::string &name, godot::Variant back) {
-	return std::make_unique<GlobalParameterPlace>(name, std::move(back));
+GlobalParameter global_parameter(const std::string &name, const AskedValue &back, std::string &problem) {
+	GlobalParameter parameter;
+	const godot::Variant entry = godot::ProjectSettings::get_singleton()->get_setting("shader_globals/" + string_of(name));
+	if (entry.get_type() != godot::Variant::DICTIONARY) {
+		problem = "The project's settings have no global shader parameter " + name + ".";
+		return parameter;
+	}
+	parameter.start = static_cast<godot::Dictionary>(entry).get("value", godot::Variant());
+	if (std::holds_alternative<std::monostate>(back)) {
+		problem = "Godot lets no running game read a global shader parameter. Give `back`, the value that it gets at the undo.";
+		return parameter;
+	}
+	const godot::Variant fitted = fitted_value(back, parameter.start, problem);
+	if (!problem.empty()) {
+		return parameter;
+	}
+	parameter.differs_from_start = fitted != parameter.start;
+	parameter.place = std::make_unique<GlobalParameterPlace>(name, fitted);
+	return parameter;
 }
 
 } // namespace gubbins::remote

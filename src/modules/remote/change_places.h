@@ -30,8 +30,16 @@ using VariantPlace = logic::ChangePlace<godot::Variant>;
 /// with the reason in `problem` where there is none, or where a field hides what the person typed.
 std::unique_ptr<VariantPlace> property_place(const std::string &path, const std::string &property, std::string &problem);
 
-/// The global shader parameter `name`. The engine lets no running game read one, so `back` is what the game gets again,
-/// and nobody sees whether the game writes it too.
-std::unique_ptr<VariantPlace> global_parameter_place(const std::string &name, godot::Variant back);
+/// A global shader parameter of the project.
+struct GlobalParameter {
+	std::unique_ptr<VariantPlace> place;
+	/// What the project's settings give it as the game starts.
+	godot::Variant start;
+	/// Whether the undo gives it another value than that one.
+	bool differs_from_start = false;
+};
+/// The global shader parameter `name`. The engine lets no running game read one, so `back` is what it gets at the undo.
+/// Without a place and with the reason in `problem` where the project has none, or where `back` is missing or does not fit.
+GlobalParameter global_parameter(const std::string &name, const AskedValue &back, std::string &problem);
 
 } // namespace gubbins::remote

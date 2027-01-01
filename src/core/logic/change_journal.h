@@ -21,6 +21,8 @@ public:
 	virtual std::optional<Value> read() const = 0;
 	/// Only for a place that is there.
 	virtual void write(const Value &value) = 0;
+	/// Whether `read` asks the game. Else it tells what was written last, and nobody sees what the game wrote.
+	virtual bool is_readable() const { return true; }
 
 protected:
 	ChangePlace() = default;
@@ -32,6 +34,7 @@ protected:
 enum class ChangeEnd : std::uint8_t {
 	BACK, ///< The place has the value of the game again.
 	KEPT, ///< The game wrote a value of its own after the change. That one stays.
+	UNCHECKED, ///< The place has the value that the undo was given for it, because the game does not tell its own.
 	GONE, ///< The place is gone, so there is nothing to put back.
 };
 
@@ -101,7 +104,7 @@ private:
 			return ChangeEnd::KEPT;
 		}
 		change.place->write(*change.own);
-		return ChangeEnd::BACK;
+		return change.place->is_readable() ? ChangeEnd::BACK : ChangeEnd::UNCHECKED;
 	}
 
 	std::vector<Change> changes_;
