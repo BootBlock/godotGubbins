@@ -293,6 +293,7 @@ add_library(
     src/modules/remote/logic/log_matches.h
     src/modules/remote/logic/mark_key.cpp
     src/modules/remote/logic/mark_key.h
+    src/modules/remote/logic/mark_run.h
     src/modules/remote/logic/moment.cpp
     src/modules/remote/logic/moment.h
     src/modules/remote/logic/log_ring.cpp
@@ -916,6 +917,7 @@ gubbins_module(
         src/modules/remote/game_start.h
         src/modules/remote/headless_view.cpp
         src/modules/remote/headless_view.h
+        src/modules/remote/headset.h
         src/modules/remote/input_call.cpp
         src/modules/remote/input_call.h
         src/modules/remote/change_places.cpp

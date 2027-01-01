@@ -71,6 +71,8 @@ SILENT_S = 4
 # From when `status` tells how old the last log line of a healthy game is.
 LONG_SILENCE_S = 5
 MOST_SILENT_FRAMES = 31
+# Presses that are further apart than a second are two events.
+MARK_APART_S = 1.2
 # Lets a watch hear the key of the person in a game without a window.
 TEST_PERSON = "GUBBINS_PITWALL_TEST_PERSON"
 # The waits of silent_game.gd that the engine shows, in the order in which they began. Two are for one signal.
@@ -740,30 +742,36 @@ def check_person_of(checks: Checks, client: Client, game: str) -> None:
         return client.call("figures", action="events", game=game)[1]
 
     good, text = client.call("figures", action="watch", game=game, name="odd", on="person", key="Ctrl+F9")
-    checks.expect(not good and "Ctrl+F9 belongs to the action jump" in text and "F11" in text, "a key of an action is refused, with the free ones", text)
+    checks.expect(not good and "Ctrl+F9 also reaches the action jump" in text and "F11" in text, "a key of an action is refused, with the free ones", text)
+    good, text = client.call("figures", action="watch", game=game, name="odd", on="person", key="Shift+F11")
+    checks.expect(not good and "Shift+F11 also reaches the action run" in text, "a key whose held key is one of an action is refused", text)
     good, text = client.call("figures", action="watch", game=game, name="odd", on="person", key="F99x")
     checks.expect(not good and "F99x is no key" in text, "a key that does not exist is refused", text)
     good, text = client.call("figures", action="watch", game=game, name="odd", on="person", names=["nodes"])
     checks.expect(good and "press F11 when something feels wrong" in text, "without `key` it takes the first free one", text)
-    good, text = client.call("figures", action="watch", game=game, name="chord", on="person", key="Ctrl+Shift+F11")
-    checks.expect(good and "press Ctrl+Shift+F11" in text, "another watch takes a key with others held", text)
+    good, text = client.call("figures", action="watch", game=game, name="chord", on="person", key="Ctrl+Alt+F11")
+    checks.expect(good and "press Ctrl+Alt+F11" in text, "another watch takes a key with others held", text)
     client.call("session", action="pause", game=game)
     press("Ctrl+F11")
     text = events()
-    checks.expect("odd (person, F11): 0 events" in text and "chord (person, Ctrl+Shift+F11): 0 events" in text, "a press with other held keys marks nothing", text)
+    checks.expect("odd (person, F11): 0 events" in text and "chord (person, Ctrl+Alt+F11): 0 events" in text, "a press with other held keys marks nothing", text)
     press("F11", "F11")
     text = events()
-    found = re.search(r"#(\d+) odd: .*2 times.*pressed F11 at [0-9:]{8}, scene res://\S+, (?:no )?camera", text)
-    checks.expect(found is not None and "chord (person, Ctrl+Shift+F11): 0 events" in text, "two quick presses are one event of the watch with that key", text)
-    press("Ctrl+Shift+F11")
+    found = re.search(r"#(\d+) odd: .*2 times.*pressed F11 at [0-9:]{8}, scene res://\S+, camera \S+/Eye at ", text)
+    checks.expect(found is not None and "chord (person, Ctrl+Alt+F11): 0 events" in text, "two quick presses are one event of the watch with that key", text)
+    press("Ctrl+Alt+F11")
     text = events()
-    checks.expect("chord (person, Ctrl+Shift+F11): 1 event" in text and "odd (person, F11): 2 events" in text, "the key with others held marks for its own watch", text)
+    checks.expect("chord (person, Ctrl+Alt+F11): 1 event" in text and "odd (person, F11): 2 events" in text, "the key with others held marks for its own watch", text)
+    time.sleep(MARK_APART_S)
+    press("F11")
+    text = events()
+    checks.expect("odd (person, F11): 3 events" in text and len(re.findall(r"^#\d+ odd: ", text, re.MULTILINE)) == 1, "a later press is an event of its own", text)
     good, text = client.call("figures", action="events", game=game, number=int(found.group(1)) if found else 1)
     checks.expect(good and re.search(r"^0\.00 event #\d+ of odd.*pressed F11", text, re.MULTILINE) is not None, "the event has the list of what came around it", text)
     client.call("figures", action="unwatch", game=game)
     press("F11")
     text = events()
-    checks.expect("odd (person, F11): 2 events, ended by you" in text, "after the end of the watch the key marks nothing", text)
+    checks.expect("odd (person, F11): 3 events, ended by you" in text, "after the end of the watch the key marks nothing", text)
     client.call("session", action="stop", game=game)
 
 

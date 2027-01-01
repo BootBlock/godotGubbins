@@ -122,6 +122,7 @@ add_executable(
     test_value_summary.cpp
     test_log_matches.cpp
     test_mark_key.cpp
+    test_mark_run.cpp
     test_moment.cpp
     test_watch_events.cpp
     test_watch_plan.cpp

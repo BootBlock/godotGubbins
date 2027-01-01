@@ -25,7 +25,7 @@ public:
 		godot::String note;
 	};
 
-	NoticeCard() = default;
+	NoticeCard();
 	~NoticeCard() { hide(); }
 	NoticeCard(const NoticeCard &) = delete;
 	NoticeCard &operator=(const NoticeCard &) = delete;

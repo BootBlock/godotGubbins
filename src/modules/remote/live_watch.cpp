@@ -17,8 +17,6 @@ namespace {
 
 constexpr double NO_VALUE = std::numeric_limits<double>::quiet_NaN();
 constexpr int NODE_PLACES = 3;
-/// A press within this time of the last one belongs to the same event.
-constexpr std::int64_t SAME_MARK_USEC = 1'000'000;
 
 std::int64_t usec_of(std::int64_t seconds) {
 	return seconds * 1'000'000;
@@ -248,13 +246,12 @@ std::int64_t LiveWatch::note(WatchEvents &events, std::int64_t now_usec, std::st
 }
 
 bool LiveWatch::mark(WatchEvents &events, const PersonMarks::Press &press) {
-	const bool is_soon = last_mark_ != 0 && press.at_usec - last_mark_usec_ < SAME_MARK_USEC;
-	last_mark_usec_ = press.at_usec;
-	if (is_soon && events.repeat(last_mark_, press.at_usec)) {
+	if (const std::int64_t same = mark_run_.press(press.at_usec); same != 0 && events.repeat(same, press.at_usec)) {
 		return true;
 	}
-	last_mark_ = note(events, press.at_usec, press.text, false, 1, NO_VALUE);
-	return last_mark_ != 0;
+	const std::int64_t number = note(events, press.at_usec, press.text, false, 1, NO_VALUE);
+	mark_run_.begin(number);
+	return number != 0;
 }
 
 void LiveWatch::look_at_findings(std::int64_t now_usec, WatchEvents &events) {

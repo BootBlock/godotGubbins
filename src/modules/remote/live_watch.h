@@ -12,6 +12,7 @@
 #include "core/figures/live_figures.h"
 #include "core/logic/sustain.h"
 #include "core/logic/trigger_evaluator.h"
+#include "modules/remote/logic/mark_run.h"
 #include "modules/remote/logic/watch_events.h"
 #include "modules/remote/long_frame_reader.h"
 #include "modules/remote/logic/watch_plan.h"
@@ -147,9 +148,7 @@ private:
 	bool holds_long_frames_ = false;
 	std::optional<MarkKey> key_;
 	bool holds_key_ = false;
-	/// The event of the last press, or 0, and when that came.
-	std::int64_t last_mark_ = 0;
-	std::int64_t last_mark_usec_ = 0;
+	MarkRun mark_run_;
 	bool holds_findings_ = false;
 
 	WatchEnd end_ = WatchEnd::RUNS;

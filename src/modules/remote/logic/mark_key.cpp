@@ -15,8 +15,9 @@ const BoundInput *owner_of(const MarkKey &key, std::span<const BoundInput> bound
 } // namespace
 
 bool BoundInput::hears(const MarkKey &key) const {
-	return is_pad == key.is_pad && (held & ~key.held) == 0 &&
-			std::any_of(codes.begin(), codes.end(), [this, &key](std::int64_t code) { return code == key.code && (is_pad || code != 0); });
+	return is_pad == key.is_pad && (held & ~key.held) == 0 && std::any_of(codes.begin(), codes.end(), [this, &key](std::int64_t code) {
+		return is_pad ? code == key.code : code != 0 && (code == key.code || std::ranges::find(key.held_codes, code) != key.held_codes.end());
+	});
 }
 
 MarkChoice choose_mark_key(const std::optional<MarkKey> &given, const std::optional<MarkKey> &of_project, std::span<const MarkKey> usual, std::span<const BoundInput> bound) {
@@ -29,7 +30,7 @@ MarkChoice choose_mark_key(const std::optional<MarkKey> &given, const std::optio
 		for (const MarkKey &key : usual) {
 			free += owner_of(key, bound) == nullptr ? (free.empty() ? "" : ", ") + key.name : "";
 		}
-		return { std::nullopt, given->name + " belongs to " + owner->owner + ". " + (free.empty() ? "Give another `key`." : "Free keys are " + free + ".") };
+		return { std::nullopt, given->name + " also reaches " + owner->owner + ". " + (free.empty() ? "Give another `key`." : "Free keys are " + free + ".") };
 	}
 	std::string taken;
 	const auto is_free = [&](const MarkKey &key) {

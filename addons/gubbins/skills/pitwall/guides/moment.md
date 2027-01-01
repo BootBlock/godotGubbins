@@ -58,11 +58,12 @@ figures {"action": "watch", "name": "odd", "on": "person", "names": ["frame.mean
 - Each press is an event with the time, the scene, and the camera with its place. `events` with `wait_s` waits for it. Then `events` with its
   `number` gives what came before. A second press within 1 second belongs to the same event.
 - Without `key`, the watch takes the first free key of F9, F11, Pause and ScrollLock. `key` can be another one, such as `Ctrl+Shift+F9`, or a
-  button of a gamepad, such as `pad Back`. The watch refuses a key that an action of the input map has.
+  button of a gamepad, such as `pad Back`. The watch refuses a key that an action of the
+  input map has, and `Ctrl+Shift+F9` too if an action is on Ctrl or Shift.
 - **The game gets the key too.** A key that a script reads itself, without an action, is not known here. Name such keys in the Project
   Setting `gubbins/remote/keys_in_use`. `gubbins/remote/mark_key` is the key to try first.
 - It records the long frames, unless `long_frames` is false.
-- It needs a window, and is not available in a headset. While another window of the game holds all input, the key does not come.
+- It needs a window, and is not available in a headset.
 - A key that you send with `input` counts too.
 
 ## Around an event

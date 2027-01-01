@@ -70,6 +70,11 @@ float stretch_of(const godot::Vector2 &stretch) {
 
 } // namespace
 
+NoticeCard::NoticeCard() {
+	// So that the list is made before the first card and goes after the last one.
+	shown_cards();
+}
+
 void NoticeCard::show(Text text) {
 	text_ = std::move(text);
 	if (!canvas_.has_value()) {

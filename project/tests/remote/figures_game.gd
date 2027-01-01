@@ -5,7 +5,8 @@
 ## --player-goes: the player leaves for 3 s, again and again, and another one comes back.
 ## --panel: shows Redline's panel.
 ## --moment: again and again, an error, a long frame and a fall of `power`, then a line with the time of each.
-## --person: has the action `jump` on F9, and takes each input before any other node.
+## --person: has the action `jump` on F9 and `run` on Shift, takes each input before any other node, and shows its world in a
+## view of its own.
 ## --secret: each second, prints an error with a private value.
 extends Node
 
@@ -85,10 +86,22 @@ func _input(_event: InputEvent) -> void:
 
 func _take_input() -> void:
 	_takes_input = true
+	_add_action(&"jump", KEY_F9)
+	_add_action(&"run", KEY_SHIFT)
+	var place := SubViewportContainer.new()
+	var view := SubViewport.new()
+	var eye := Camera3D.new()
+	eye.name = "Eye"
+	view.add_child(eye)
+	place.add_child(view)
+	add_child(place)
+
+
+func _add_action(action: StringName, code: Key) -> void:
 	var key := InputEventKey.new()
-	key.physical_keycode = KEY_F9
-	InputMap.add_action(&"jump")
-	InputMap.action_add_event(&"jump", key)
+	key.physical_keycode = code
+	InputMap.add_action(action)
+	InputMap.action_add_event(action, key)
 
 
 func _work_slowly() -> void:

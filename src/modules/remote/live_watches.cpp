@@ -13,6 +13,7 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/headset.h"
 
 namespace gubbins::remote {
 
@@ -534,7 +535,7 @@ void LiveWatches::on_frame() {
 		is_one_over = is_one_over || watch.is_over(frame.now_usec);
 		watch.add_cost(shared_nsec + passed_nsec());
 	});
-	const bool has_headset = frame.is_row && marks_.is_held() && PersonMarks::is_in_headset();
+	const bool has_headset = frame.is_row && marks_.is_held() && runs_in_headset();
 	if (is_one_over || has_headset) {
 		for_each_running([&](Board &board, LiveWatch &watch) {
 			if (watch.is_over(frame.now_usec)) {

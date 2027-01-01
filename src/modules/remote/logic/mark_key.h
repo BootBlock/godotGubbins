@@ -18,6 +18,8 @@ struct MarkKey {
 	std::int64_t code = 0;
 	/// The engine's bits of the keys that are held with it.
 	std::int64_t held = 0;
+	/// The engine's codes of those keys, in any places. 0 for none.
+	std::array<std::int64_t, 4> held_codes{};
 
 	/// Whether a press marks: with exactly the held keys, so Ctrl+F9 is not F9.
 	bool is_pressed(bool on_pad, std::int64_t pressed, std::int64_t held_then) const { return is_pad == on_pad && code == pressed && held == held_then; }
@@ -34,7 +36,7 @@ struct BoundInput {
 	std::int64_t held = 0;
 
 	/// Whether a press of `key` reaches it. The engine asks only for the held keys of the action, so one on F9 alone hears
-	/// Ctrl+F9 too.
+	/// Ctrl+F9 too. And one on Ctrl hears Ctrl+F9, because the person presses Ctrl first.
 	bool hears(const MarkKey &key) const;
 };
 

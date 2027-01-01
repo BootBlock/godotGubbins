@@ -11,11 +11,11 @@
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/input_map.hpp>
 #include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/sub_viewport.hpp>
+#include <godot_cpp/classes/sub_viewport_container.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/window.hpp>
-#include <godot_cpp/classes/xr_interface.hpp>
-#include <godot_cpp/classes/xr_server.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
@@ -24,9 +24,11 @@
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/remote/headless_view.h"
+#include "modules/remote/headset.h"
 #include "modules/remote/logic/input_plan.h"
 #include "modules/remote/logic/pad.h"
 #include "modules/remote/node_access.h"
+#include "modules/remote/open_windows.h"
 #include "modules/remote/value_text.h"
 
 namespace gubbins::remote {
@@ -41,24 +43,47 @@ constexpr std::string_view PAD_PREFIX = "pad ";
 /// Without F6, F7 and F8, with which the editor starts, pauses and stops the game, F12, with which Steam takes a picture, F10,
 /// which consoles of games often read, and Insert, which the engine's own text fields have as an action.
 constexpr std::array<std::string_view, 4> USUAL_KEYS{ "F9", "F11", "Pause", "ScrollLock" };
-constexpr std::int64_t HELD_KEYS = static_cast<std::int64_t>(godot::KEY_MASK_CTRL) | godot::KEY_MASK_SHIFT | godot::KEY_MASK_ALT | godot::KEY_MASK_META;
+constexpr std::int64_t HELD_MASK = static_cast<std::int64_t>(godot::KEY_MASK_CTRL) | godot::KEY_MASK_SHIFT | godot::KEY_MASK_ALT | godot::KEY_MASK_META;
+/// The most views inside the window whose cameras an event names.
+constexpr std::size_t MOST_VIEWS = 4;
 constexpr std::int64_t CONFIRMS_USEC = 2'000'000;
 
-/// The key that `text` names, or nothing: "F9", "Ctrl+Shift+F9", "pad Back".
+/// A key that others can be held with: the engine's bit for it as a held one, and its code.
+struct HeldKey {
+	std::int64_t mask;
+	std::int64_t code;
+};
+constexpr std::array<HeldKey, 4> HELD_KEYS{ { { godot::KEY_MASK_CTRL, godot::KEY_CTRL }, { godot::KEY_MASK_SHIFT, godot::KEY_SHIFT }, { godot::KEY_MASK_ALT, godot::KEY_ALT }, { godot::KEY_MASK_META, godot::KEY_META } } };
+
+/// The key that `text` names, or nothing: "F9", "Ctrl+Shift+F9", "Shift", "pad Back".
 std::optional<MarkKey> read_key(std::string_view text) {
 	if (text.starts_with(PAD_PREFIX)) {
 		const std::optional<PadPart> part = pad_part(text.substr(PAD_PREFIX.size()));
-		return part.has_value() && part->kind == PadPart::Kind::BUTTON ? std::optional(MarkKey{ std::string(PAD_PREFIX) + std::string(part->name), true, part->number, 0 }) : std::nullopt;
+		return part.has_value() && part->kind == PadPart::Kind::BUTTON ? std::optional(MarkKey{ std::string(PAD_PREFIX) + std::string(part->name), true, part->number, 0, {} }) : std::nullopt;
 	}
 	const std::optional<KeyChord> chord = read_chord(text);
 	const godot::OS *os = godot::OS::get_singleton();
 	const godot::Key key = chord.has_value() ? os->find_keycode_from_string(string_of(chord->key)) : godot::KEY_NONE;
-	// A press of Ctrl alone has Ctrl held too.
-	if (key == godot::KEY_NONE || key == godot::KEY_CTRL || key == godot::KEY_SHIFT || key == godot::KEY_ALT || key == godot::KEY_META) {
+	if (key == godot::KEY_NONE) {
 		return std::nullopt;
 	}
-	const std::int64_t held = (chord->ctrl ? godot::KEY_MASK_CTRL : 0) | (chord->shift ? godot::KEY_MASK_SHIFT : 0) | (chord->alt ? godot::KEY_MASK_ALT : 0) | (chord->meta ? godot::KEY_MASK_META : 0);
-	return MarkKey{ utf8_of(os->get_keycode_string(static_cast<godot::Key>(key | held))), false, key, held };
+	MarkKey read{ {}, false, key, 0, {} };
+	const std::array<bool, HELD_KEYS.size()> are_held{ chord->ctrl, chord->shift, chord->alt, chord->meta };
+	for (std::size_t index = 0; index < HELD_KEYS.size(); ++index) {
+		if (are_held[index]) {
+			read.held |= HELD_KEYS[index].mask;
+			read.held_codes[index] = HELD_KEYS[index].code;
+		}
+	}
+	read.name = utf8_of(os->get_keycode_string(static_cast<godot::Key>(key | read.held)));
+	return read;
+}
+
+/// The key that `text` names, if it can mark a moment. Ctrl, Shift, Alt and Meta cannot: a press of Ctrl alone has Ctrl held too.
+std::optional<MarkKey> read_marking_key(std::string_view text) {
+	std::optional<MarkKey> key = read_key(text);
+	const bool is_held_key = key.has_value() && !key->is_pad && std::ranges::find(HELD_KEYS, key->code, &HeldKey::code) != HELD_KEYS.end();
+	return is_held_key ? std::nullopt : key;
 }
 
 /// What the actions of the game wait for.
@@ -76,7 +101,7 @@ std::vector<BoundInput> bound_inputs() {
 			if (const auto *key = godot::Object::cast_to<godot::InputEventKey>(event)) {
 				const godot::Key place = key->get_physical_keycode();
 				bound.push_back({ owner, false, { key->get_keycode(), place, place == godot::KEY_NONE ? godot::KEY_NONE : display->keyboard_get_keycode_from_physical(place), key->get_key_label() },
-						static_cast<std::int64_t>(key->get_modifiers_mask()) & HELD_KEYS });
+						static_cast<std::int64_t>(key->get_modifiers_mask()) & HELD_MASK });
 			} else if (const auto *button = godot::Object::cast_to<godot::InputEventJoypadButton>(event)) {
 				BoundInput one{ owner, true, {}, 0 };
 				one.codes.fill(button->get_button_index());
@@ -99,15 +124,40 @@ std::string add_keys_in_use(std::vector<BoundInput> &bound) {
 	return {};
 }
 
-/// The camera through which the person sees the game, and where it is.
-std::string camera_text(const godot::Window &window) {
-	if (const godot::Camera3D *camera = window.get_camera_3d()) {
+/// The camera of `view` and where it is, or empty for none.
+std::string camera_of(const godot::Viewport &view) {
+	if (const godot::Camera3D *camera = view.get_camera_3d()) {
 		return "camera " + path_text(*camera) + " at " + value_text(camera->get_global_position()) + ", turned " + value_text(camera->get_global_rotation_degrees()) + " degrees";
 	}
-	if (const godot::Camera2D *camera = window.get_camera_2d()) {
+	if (const godot::Camera2D *camera = view.get_camera_2d()) {
 		return "camera " + path_text(*camera) + " with its centre at " + value_text(camera->get_screen_center_position()) + ", zoom " + value_text(camera->get_zoom());
 	}
-	return "no camera";
+	return {};
+}
+
+/// The cameras through which the person sees the game. A game that shows its 3D world in a part of the window, or splits the
+/// window between players, has them in views of their own.
+std::string cameras_text(const godot::Window &window) {
+	std::string text = camera_of(window);
+	if (window.get_camera_3d() != nullptr) {
+		return text;
+	}
+	const godot::TypedArray<godot::Node> places = window.find_children("*", "SubViewportContainer", true, false);
+	std::size_t named = 0;
+	for (std::int64_t place = 0; place < places.size() && named < MOST_VIEWS; ++place) {
+		const auto *container = godot::Object::cast_to<godot::SubViewportContainer>(places[place]);
+		if (container == nullptr || !container->is_visible_in_tree()) {
+			continue;
+		}
+		for (std::int32_t child = 0; child < container->get_child_count(); ++child) {
+			const auto *view = godot::Object::cast_to<godot::SubViewport>(container->get_child(child));
+			if (const std::string inside = view == nullptr ? std::string() : camera_of(*view); !inside.empty()) {
+				text += (text.empty() ? "" : ", ") + inside;
+				++named;
+			}
+		}
+	}
+	return text.empty() ? "no camera in the main window" : text;
 }
 
 std::string scene_text() {
@@ -129,13 +179,8 @@ void PersonMarks::declare_settings() {
 	declare_setting(KEYS_IN_USE_SETTING, godot::PackedStringArray(), false);
 }
 
-bool PersonMarks::is_in_headset() {
-	const godot::Ref<godot::XRInterface> headset = godot::XRServer::get_singleton()->get_primary_interface();
-	return headset.is_valid() && headset->is_initialized();
-}
-
 std::optional<MarkKey> PersonMarks::hold(const std::string &wanted, std::string &problem) {
-	if (is_in_headset()) {
+	if (runs_in_headset()) {
 		problem = "`on` person is not available in a headset yet, because the player sees neither the card nor the key. Watch a figure or the log.";
 		return std::nullopt;
 	}
@@ -145,7 +190,7 @@ std::optional<MarkKey> PersonMarks::hold(const std::string &wanted, std::string 
 	}
 	std::optional<MarkKey> given;
 	if (!wanted.empty()) {
-		given = read_key(wanted);
+		given = read_marking_key(wanted);
 		if (!given.has_value()) {
 			problem = wanted + " is no key that can mark a moment. Use one as `input` names it, such as F9, Ctrl+Shift+F9 or pad Back.";
 			return std::nullopt;
@@ -157,8 +202,9 @@ std::optional<MarkKey> PersonMarks::hold(const std::string &wanted, std::string 
 	if (held == held_.end()) {
 		std::vector<BoundInput> bound = bound_inputs();
 		problem = add_keys_in_use(bound);
-		const std::string own = utf8_of(read_setting<godot::String>(MARK_KEY_SETTING, {}));
-		const std::optional<MarkKey> of_project = read_key(own);
+		// The setting of the project counts only where the agent gave no key.
+		const std::string own = given.has_value() ? std::string() : utf8_of(read_setting<godot::String>(MARK_KEY_SETTING, {}));
+		const std::optional<MarkKey> of_project = read_marking_key(own);
 		if (problem.empty() && !own.empty() && !of_project.has_value()) {
 			problem = std::string("The Project Setting `") + MARK_KEY_SETTING + "` is " + own + ", which is no key. Correct it, such as F9, Ctrl+M or pad Back.";
 		}
@@ -200,6 +246,9 @@ void PersonMarks::confirm(const Press &press) {
 }
 
 void PersonMarks::update(std::int64_t now_usec) {
+	if (is_held()) {
+		listen();
+	}
 	for (const std::unique_ptr<Held> &held : held_) {
 		if (held->confirms_until_usec != 0 && now_usec >= held->confirms_until_usec) {
 			held->ask();
@@ -231,36 +280,45 @@ void PersonMarks::on_input(const godot::InputEvent &event) {
 		return;
 	}
 	const std::int64_t code = key != nullptr ? static_cast<std::int64_t>(key->get_keycode()) : static_cast<std::int64_t>(button->get_button_index());
-	const std::int64_t held_then = key != nullptr ? static_cast<std::int64_t>(key->get_modifiers_mask()) & HELD_KEYS : 0;
+	const std::int64_t held_then = key != nullptr ? static_cast<std::int64_t>(key->get_modifiers_mask()) & HELD_MASK : 0;
 	const auto held = std::find_if(held_.begin(), held_.end(), [&](const auto &one) { return one->key.is_pressed(button != nullptr, code, held_then); });
-	const auto *window = godot::Object::cast_to<godot::Window>(godot::ObjectDB::get_instance(window_id_));
-	if (held == held_.end() || window == nullptr) {
+	const godot::SceneTree *tree = running_tree();
+	if (held == held_.end() || tree == nullptr || tree->get_root() == nullptr) {
 		return;
 	}
 	const godot::Time *clock = godot::Time::get_singleton();
 	std::string time = utf8_of(clock->get_time_string_from_system());
-	std::string text = "pressed " + (*held)->key.name + " at " + time + ", " + scene_text() + ", " + camera_text(*window);
+	std::string text = "pressed " + (*held)->key.name + " at " + time + ", " + scene_text() + ", " + cameras_text(*tree->get_root());
 	presses_.push_back({ (*held)->key, static_cast<std::int64_t>(clock->get_ticks_usec()), std::move(time), std::move(text) });
 }
 
 void PersonMarks::listen() {
-	const godot::SceneTree *tree = running_tree();
-	if (listening_ != nullptr || tree == nullptr || tree->get_root() == nullptr) {
-		return;
+	std::erase_if(windows_, [](const godot::ObjectID &id) { return godot::ObjectDB::get_instance(id) == nullptr; });
+	// The engine gives a key to the window with the focus alone, and emits the signal before the game gets the event. So a game
+	// that is paused or marks each event as handled hides none.
+	std::vector<godot::Window *> shown = system_windows();
+	// A game without a window has its main one too.
+	if (const godot::SceneTree *tree = running_tree(); tree != nullptr && tree->get_root() != nullptr) {
+		shown.push_back(tree->get_root());
 	}
-	// The engine emits it before the game gets the event, so a game that is paused or marks each event as handled hides none.
-	tree->get_root()->connect(SIGNAL_INPUT, callable_mp_static(&PersonMarks::on_shared_input));
-	window_id_ = godot::ObjectID(tree->get_root()->get_instance_id());
+	for (godot::Window *window : shown) {
+		const godot::ObjectID id(window->get_instance_id());
+		if (std::ranges::find(windows_, id) == windows_.end()) {
+			window->connect(SIGNAL_INPUT, callable_mp_static(&PersonMarks::on_shared_input));
+			windows_.push_back(id);
+		}
+	}
 	listening_ = this;
 }
 
 void PersonMarks::stop_listening() {
-	if (std::exchange(listening_, nullptr) == nullptr) {
-		return;
+	listening_ = nullptr;
+	for (const godot::ObjectID &id : windows_) {
+		if (godot::Object *window = godot::ObjectDB::get_instance(id)) {
+			window->disconnect(SIGNAL_INPUT, callable_mp_static(&PersonMarks::on_shared_input));
+		}
 	}
-	if (godot::Object *window = godot::ObjectDB::get_instance(window_id_)) {
-		window->disconnect(SIGNAL_INPUT, callable_mp_static(&PersonMarks::on_shared_input));
-	}
+	windows_.clear();
 	presses_.clear();
 }
 

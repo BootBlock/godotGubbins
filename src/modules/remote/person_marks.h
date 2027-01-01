@@ -33,8 +33,6 @@ public:
 
 	/// Shows in the project's settings which key it takes, and which ones the game reads itself.
 	static void declare_settings();
-	/// Whether the game runs in a headset, where the player sees neither the card nor the key.
-	static bool is_in_headset();
 
 	/// Holds the key `wanted`, or for none the one that is held, or else a free one. Nothing with the reason in `problem`.
 	std::optional<MarkKey> hold(const std::string &wanted, std::string &problem);
@@ -46,7 +44,7 @@ public:
 	std::vector<Press> take() { return std::exchange(presses_, {}); }
 	/// Says on the card of `press` that it is kept.
 	void confirm(const Press &press);
-	/// Four times a second: the cards follow the window, and lose the word that a press is kept.
+	/// Four times a second: the cards follow the window and lose the word that a press is kept, and new windows are heard.
 	void update(std::int64_t now_usec);
 
 private:
@@ -62,6 +60,7 @@ private:
 
 	static void on_shared_input(const godot::Ref<godot::InputEvent> &event);
 	void on_input(const godot::InputEvent &event);
+	/// Hears each window that it does not hear yet.
 	void listen();
 	void stop_listening();
 
@@ -70,7 +69,8 @@ private:
 
 	std::vector<std::unique_ptr<Held>> held_;
 	std::vector<Press> presses_;
-	godot::ObjectID window_id_;
+	/// Those of the game that the system shows, as far as they are heard. The key comes to the one with the focus.
+	std::vector<godot::ObjectID> windows_;
 };
 
 } // namespace gubbins::remote

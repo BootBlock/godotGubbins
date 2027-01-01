@@ -12,14 +12,13 @@
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/window.hpp>
-#include <godot_cpp/classes/xr_interface.hpp>
-#include <godot_cpp/classes/xr_server.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/gubbins_probes.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/remote/frame_pace.h"
+#include "modules/remote/headset.h"
 #include "modules/remote/time_control.h"
 #include "modules/remote/value_text.h"
 
@@ -77,7 +76,7 @@ std::string Experiment::begin(Plan plan) {
 	if (tree == nullptr || tree->get_root() == nullptr) {
 		return "This game has no scene tree.";
 	}
-	if (const godot::Ref<godot::XRInterface> headset = godot::XRServer::get_singleton()->get_primary_interface(); plan.measures && headset.is_valid() && headset->is_initialized()) {
+	if (plan.measures && runs_in_headset()) {
 		return "A headset shows this game, and a picture that changes in turns would flicker before the eyes of its user. Give `measure` false.";
 	}
 	std::vector<std::size_t> settle_frames;
