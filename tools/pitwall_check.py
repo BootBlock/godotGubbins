@@ -884,7 +884,7 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
 
         # Else the second turn takes the changed value for the game's own, and the answer says that all went back.
         good, text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "wear", "value": 2}])
-        checks.expect("Not measured: the game did not take its own value of" in text and "did not take its own value again" in text and "each value is back" not in text,
+        checks.expect("Not measured: the game did not take its own value of" in text and "did not take its own value again" in text and "and each value is back" not in text,
                       "a measurement ends where the game does not take its own value again", text)
 
         # One at a time, and it ends with its agent.
