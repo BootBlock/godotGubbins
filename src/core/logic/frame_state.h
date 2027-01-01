@@ -23,10 +23,13 @@ enum class FrameState : std::uint8_t {
 /// How many states there are.
 inline constexpr std::size_t FRAME_STATES = static_cast<std::size_t>(FrameState::OVER) + 1;
 
+/// The share of the frames that count as the slowest.
+inline constexpr double SLOWEST_SHARE = 0.01;
+
 /// The times that the state is judged by, in milliseconds. NAN before the first frame.
 struct FrameTimes {
 	double mean_ms = 0.0;
-	/// The mean of the slowest 1 % of the frames.
+	/// The mean of the slowest frames (`SLOWEST_SHARE`).
 	double slowest_ms = 0.0;
 	/// The mean work of the main thread, and the part of it in the physics and the process step.
 	double work_ms = 0.0;

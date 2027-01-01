@@ -284,7 +284,7 @@ func _check_rows(checks: Checks, tree: SceneTree) -> void:
 			"raised findings are listed costliest first")
 	checks.expect_eq((_row_part(view, 0, "Title") as Label).text, "Title of TEST-GPU-001", "a row shows its title")
 	checks.expect_eq((_row_part(view, 0, "Cost") as Label).text, "5.00", "a row shows its cost's figure")
-	checks.expect_eq((_row_part(view, 0, "Unit") as Label).text, "ms", "and its unit apart, so the figures align")
+	checks.expect_eq((_row_part(view, 0, "Unit") as Label).text, "ms over budget", "and what it is a time of, apart, so the figures align")
 	checks.expect_eq((_row_part(view, 0, "State") as Label).text, "standing", "a raised finding stands")
 	var first_row := _row_part(view, 0, "Select").get_instance_id()
 

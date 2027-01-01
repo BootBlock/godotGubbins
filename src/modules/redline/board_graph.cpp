@@ -142,15 +142,22 @@ void BoardGraph::mark_hitches(const GubbinsSampler &sampler, const HitchMarks *h
 		return;
 	}
 	// Sized once for the most the recorder keeps, so a hitch recorded later allocates nothing here.
-	mark_ago_.reserve(hitches->most());
-	marks_.reserve(hitches->most());
+	mark_ago_.reserve(hitches->most() + 1);
+	marks_.reserve(hitches->most() + 1);
 	const auto samples = std::min<std::size_t>(held, static_cast<std::size_t>(draw::GraphMaterial::SAMPLES));
-	for (const std::int64_t frame : hitches->frames()) {
+	const auto mark = [&](std::int64_t frame) {
 		const std::int64_t ago = marks_newest_ - frame;
 		if (ago >= 0 && static_cast<std::size_t>(ago) < samples) {
 			mark_ago_.push_back(static_cast<std::uint32_t>(ago));
 			marks_.push_back(frame);
 		}
+	};
+	for (const std::int64_t frame : hitches->frames()) {
+		mark(frame);
+	}
+	// A hitch is marked as it happens, and not only once the frames after it are recorded.
+	if (const std::int64_t open = hitches->open_frame(); open >= 0) {
+		mark(open);
 	}
 }
 

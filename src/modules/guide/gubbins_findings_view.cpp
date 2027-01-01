@@ -537,7 +537,7 @@ void GubbinsFindingsView::reword() {
 	colours_ = host_->role_colours();
 	++wording_;
 	const GubbinsHost &host = *host_.ptr();
-	empty_->set_text(host.translate("No findings: no rule has been raised."));
+	empty_->set_text(host.translate("No findings. The tool found no problem so far."));
 	detail_.hint->set_text(host.translate("Select a finding to see what it means and how to fix it."));
 	for (godot::Label *muted : { empty_, detail_.hint }) {
 		colour_text(*muted, TYPE_HINT, ROLE_TEXT_MUTED);
@@ -672,6 +672,7 @@ void GubbinsFindingsView::refresh() {
 	}
 	new_rules_.clear();
 	empty_->set_visible(listed_.empty());
+	show_hint();
 	if (get_selected_finding() != detail_finding_) {
 		show_detail();
 	}
@@ -770,7 +771,8 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 											  measured_text(cost, logic::ValueUnit::MILLISECONDS, COST_PRECISION);
 		const int64_t space = is_word ? -1 : text.rfind(" ");
 		row.cost->set_text(space < 0 ? text : text.substr(0, space));
-		row.unit->set_text(space < 0 ? godot::String() : text.substr(space + 1));
+		// The number is the time over the budget, and not the whole time that the work takes.
+		row.unit->set_text(space < 0 ? godot::String() : host.translate_filled("{unit} over budget", { { "unit", text.substr(space + 1) } }));
 		row.unit->set_visible(space >= 0);
 	}
 	if (!same_finding || row.shown_state != state) {
@@ -926,11 +928,16 @@ void GubbinsFindingsView::write_detail_meta() {
 	detail_.meta->set_text(meta_text(**detail_finding_));
 }
 
+void GubbinsFindingsView::show_hint() {
+	// Without a finding there is none to select.
+	detail_.hint->set_visible(detail_finding_.is_null() && !listed_.empty());
+}
+
 void GubbinsFindingsView::show_detail() {
 	const godot::Ref<GubbinsFinding> finding = get_selected_finding();
 	detail_finding_ = finding;
 	shown_guidance_.unref();
-	detail_.hint->set_visible(finding.is_null());
+	show_hint();
 	detail_.body->set_visible(finding.is_valid());
 	if (finding.is_null()) {
 		return;

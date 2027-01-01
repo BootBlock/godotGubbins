@@ -10,6 +10,18 @@ using gubbins::logic::Band;
 using gubbins::logic::band_of_work;
 using gubbins::logic::Pace;
 
+TEST_CASE("a mean frame past the cap is no wait for it while other frames come late") {
+	// 58 frames a second beside a cap of 60, with hitches.
+	constexpr Pace uneven{ .mean_frame_ms = 17.21, .cap_ms = 16.67, .slowest_ms = 37.1 };
+	CHECK(uneven.held());
+	CHECK(band_of_frame(17.21, 16.67, 0.85, uneven) == Band::BAD);
+	CHECK(band_of_frame(37.1, 16.67, 0.85, uneven) == Band::BAD);
+	// The frames that the cap did hold are still no cost.
+	CHECK(band_of_frame(16.7, 16.67, 0.85, uneven) == Band::NONE);
+	constexpr Pace even{ .mean_frame_ms = 17.21, .cap_ms = 16.67, .slowest_ms = 17.4 };
+	CHECK(band_of_frame(17.21, 16.67, 0.85, even) == Band::NONE);
+}
+
 TEST_CASE("a frame held by the cap may be all wait, and a longer one may not") {
 	const Pace held{ .mean_frame_ms = 16.75, .cap_ms = 16.67 };
 	CHECK(held.held());

@@ -115,6 +115,8 @@ private:
 	std::array<godot::String, logic::FRAME_STATES> states_;
 	std::array<godot::String, logic::FRAME_STATES> details_;
 	logic::FrameState state_shown_ = logic::FrameState::MEASURING;
+	/// Whether the time shown has three digits before its point, which leave less room for the state.
+	bool is_time_wide_ = false;
 	godot::String caption_text_;
 	godot::Rect2 area_;
 	bool in_view_ = false;

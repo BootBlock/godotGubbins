@@ -27,30 +27,29 @@ double read_scripts(Statistic statistic, const FigureContext &reading) {
 
 } // namespace
 
-double mean_frame_ms(const FigureContext &reading) {
+void time_frames(logic::Pace &pace, const FigureContext &reading) {
 	const logic::RollingStats *frames =
 			reading.sampler != nullptr ? &reading.sampler->rolling(GubbinsSampler::PART_FRAME) : nullptr;
-	return frames != nullptr && frames->count() > 0 ? frames->mean() : std::numeric_limits<double>::quiet_NaN();
+	const bool timed = frames != nullptr && frames->count() > 0;
+	pace.mean_frame_ms = timed ? frames->mean() : std::numeric_limits<double>::quiet_NaN();
+	pace.slowest_ms = timed ? frames->low(logic::SLOWEST_SHARE) : std::numeric_limits<double>::quiet_NaN();
 }
 
 logic::Pace read_pace(const FigureContext &reading, const GubbinsHost &host) {
-	return {
-		.mean_frame_ms = mean_frame_ms(reading),
-		.cap_ms = host.frame_cap_ms(),
-		.waits_in_draw = host.waits_in_draw(),
-	};
+	logic::Pace pace{ .cap_ms = host.frame_cap_ms(), .waits_in_draw = host.waits_in_draw() };
+	time_frames(pace, reading);
+	return pace;
 }
 
 logic::Band figure_band(const Figure &figure, double value, double budget, double warning_share, const logic::Pace &pace,
 		const FigureContext &reading) {
 	if (figure.is_frame_time()) {
 		const bool rate = figure.source == FigureSource::FRAMES_PER_SECOND;
-		if (pace.may_be_wait(rate ? pace.mean_frame_ms : value)) {
-			return logic::Band::NONE;
+		if (!rate) {
+			return logic::band_of_frame(value, budget, warning_share, pace);
 		}
-		if (pace.held()) {
-			return logic::band_of_work(read_part(GubbinsSampler::PART_WORK, figure.statistic, reading),
-					read_scripts(figure.statistic, reading), budget, warning_share, pace);
+		if (pace.may_be_wait(pace.mean_frame_ms)) {
+			return logic::Band::NONE;
 		}
 	} else if (figure.source == FigureSource::SAMPLER && pace.may_hide_wait(value)) {
 		if (figure.part == GubbinsSampler::PART_WORK) {

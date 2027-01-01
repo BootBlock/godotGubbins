@@ -9,7 +9,9 @@ dark palette at 200 per cent and in a narrow width.
 The sample project must be staged (tools/stage_project.py) and imported first.
 
 Usage: look_pictures.py --godot <Godot 4.8 binary> --out <folder> [--project <folder>] [--jobs 2]
-                        [--only <part of a run's name> ...]
+                        [--only <part of a run's name> ...] [--documents]
+With --documents it takes the pictures of docs/images instead, and replaces them there when all runs went well.
+
 A run is named <state>-<scheme>, <state>-large or <state>-narrow, and its pictures are in a folder of that name. It
 exits with 0 when each picture was taken without an error of the engine.
 """
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
@@ -28,6 +31,15 @@ import hidden_desktop
 ROOT = Path(__file__).resolve().parents[1]
 STATES = ("calm", "spikes")
 SCHEMES = ("dark", "light", "high_contrast")
+# The pictures of the documents: the run and the picture that each file is.
+DOCUMENTS = ROOT / "docs" / "images"
+DOCUMENT_PICTURES = {
+    "redline-and-findings": ("documents-dark", "views"),
+    "theme-findings": ("documents-dark", "findings"),
+    "theme-findings-light": ("documents-light", "findings"),
+    "theme-findings-high-contrast": ("documents-high_contrast", "findings"),
+    "prompt-preview": ("documents-dark", "prompt"),
+}
 LIMIT_S = 60.0
 ERROR = re.compile(r"ERROR|WARNING|^look: ")
 
@@ -39,6 +51,18 @@ def runs() -> dict[str, list[str]]:
         found[f"{state}-large"] = [f"--state={state}", "--scale=2"]
         found[f"{state}-narrow"] = [f"--state={state}", "--narrow"]
     return found
+
+
+def document_runs() -> dict[str, list[str]]:
+    """The arguments of each run that takes pictures of the documents, by its name."""
+    return {f"documents-{scheme}": ["--state=spikes", f"--scheme={scheme}", "--documents"] for scheme in SCHEMES}
+
+
+def wanted_pictures(name: str) -> set[str]:
+    """The files that the run `name` must write."""
+    if name.startswith("documents"):
+        return {"views.png", "findings.png", "prompt.png"}
+    return {"views.png", "keyboard.png", "last-row.png"} | ({"prompt.png"} if name.startswith("spikes") else set())
 
 
 def take(godot: str, project: Path, out: Path, run: tuple[str, list[str]]) -> tuple[str, list[str]]:
@@ -54,8 +78,7 @@ def take(godot: str, project: Path, out: Path, run: tuple[str, list[str]]) -> tu
     wrong = [line for line in output.splitlines() if ERROR.search(line)]
     if code != 0:
         wrong.append("the run was ended after its limit" if code is None else f"the exit code is {code}")
-    wanted = {"views.png", "keyboard.png", "last-row.png"} | ({"prompt.png"} if name.startswith("spikes") else set())
-    wrong += [f"{missing} was not written" for missing in sorted(wanted - {file.name for file in folder.glob('*.png')})]
+    wrong += [f"{missing} was not written" for missing in sorted(wanted_pictures(name) - {file.name for file in folder.glob('*.png')})]
     return name, wrong
 
 
@@ -66,10 +89,12 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--only", nargs="+", default=[""])
+    parser.add_argument("--documents", action="store_true")
     options = parser.parse_args(arguments)
-    chosen = [run for run in runs().items() if any(part in run[0] for part in options.only)]
+    offered = document_runs() if options.documents else runs()
+    chosen = [run for run in offered.items() if any(part in run[0] for part in options.only)]
     if not chosen:
-        parser.error(f"no run has such a name. The runs are: {', '.join(runs())}")
+        parser.error(f"no run has such a name. The runs are: {', '.join(offered)}")
     failed = 0
     with ProcessPoolExecutor(options.jobs) as pool:
         for name, wrong in pool.map(partial(take, options.godot, options.project, options.out.resolve()), chosen):
@@ -77,6 +102,11 @@ def main(arguments: list[str]) -> int:
             for line in wrong:
                 print("   ", line)
             failed += bool(wrong)
+    if options.documents and not failed:
+        taken = {name for name, _ in chosen}
+        for picture, (name, view) in DOCUMENT_PICTURES.items():
+            if name in taken:
+                shutil.copyfile(options.out / name / f"{view}.png", DOCUMENTS / f"{picture}.png")
     return 1 if failed else 0
 
 

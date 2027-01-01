@@ -870,7 +870,7 @@ godot::String GubbinsPanelView::row_tooltip(const Row &hovered) const {
 		about += godot::String("\n\n") + marks;
 	}
 	if (hovered.kind() == FigureKind::VALUE && hovered.budget > 0.0) {
-		about += godot::String("\n\n") + host()->translate("Budget:") + godot::String(" ") + limit_text(hovered);
+		about += godot::String("\n\n") + host()->translate("Budget:") + godot::String(" ") + budget_text(hovered);
 	}
 	if (hovered.kind() != FigureKind::HEADING && get_pins()->has(hovered.id)) {
 		return about + godot::String("\n\n") + host()->translate("Pinned to the overlay. To unpin it, right-click it or press Enter.");

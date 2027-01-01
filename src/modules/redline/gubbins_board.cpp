@@ -59,6 +59,8 @@ constexpr float CARD_INSET_Y = 8.0f;
 constexpr float METER_WIDTH = 60.0f;
 constexpr float METER_HEIGHT = 4.0f;
 constexpr float TRACK_ALPHA = 0.1f;
+/// The places of the time that a frame gets a mark over.
+constexpr int MARKS_PRECISION = 1;
 /// The widest label of a graph's scale, and the space between it and the plot.
 constexpr std::string_view WIDEST_SCALE = "88.8 ms";
 constexpr float SCALE_GAP = 8.0f;
@@ -501,6 +503,10 @@ void GubbinsBoard::build() {
 				row.summary->create(rows_text_, bars_, parent, hold_, *host_.ptr());
 				// It writes its own label.
 				label_text = godot::String();
+			} else if (row.figure->kind == FigureKind::GRAPH) {
+				if (dress_.cards) {
+					row.limit.create(rows_text_);
+				}
 			} else if (row.figure->kind != FigureKind::HEADING) {
 				row.value.create(rows_text_);
 				if (dress_.cards && row.figure->kind == FigureKind::VALUE && row.figure->higher_is_worse && row.budget > 0.0) {
@@ -789,7 +795,7 @@ void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
 	}
 	for (RateGroup &group : groups_) {
 		if (group.clock.due(now_usec)) {
-			pace_.mean_frame_ms = mean_frame_ms(reading);
+			time_frames(pace_, reading);
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
 				source->poll(now_usec);
 			}
@@ -942,9 +948,17 @@ bool GubbinsBoard::show_row_value(Row &row, double value, const godot::Color &sh
 	if (row.meter.exists()) {
 		godot::Color track = colours_[ROLE_TEXT];
 		track.a *= TRACK_ALPHA;
-		const bool calm = band == logic::Band::GOOD || band == logic::Band::NONE;
-		row.meter.show(places.meter, value, row.budget, band == logic::Band::BAD,
-				{ track, calm ? colours_[ROLE_ACCENT] : shown, colours_[ROLE_TEXT], ui_scale_ });
+		// A value that nobody judges is no praise, so its bar is not in the colour of a good one.
+		const godot::Color &fill = band == logic::Band::GOOD ? colours_[ROLE_ACCENT] : band == logic::Band::NONE ? muted : shown;
+		row.meter.show(places.meter, value, row.budget, band == logic::Band::BAD, { track, fill, colours_[ROLE_TEXT], ui_scale_ });
+		const bool unjudged = band == logic::Band::NONE && std::isfinite(value);
+		const LimitNote note = unjudged && figure.is_frame_time() ? LimitNote::AT_CAP :
+				unjudged && value > row.budget					  ? LimitNote::WITH_WAIT :
+																	LimitNote::BUDGET;
+		if (note != row.limit_note) {
+			row.limit_note = note;
+			show_limit(row);
+		}
 		// A value too long to stand beside its budget keeps the line. The tooltip tells the budget too.
 		row.limit.set_visible(row.value.width() + dress_.part_gap + row.limit.width() <= places.value_width);
 	}
@@ -961,6 +975,12 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	if (row.graph.draw(*row.figure, *sampler, hitches_, smooth)) {
 		// A new top eases there from the top drawn now, even part way through easing to the last.
 		ease_top(row);
+	}
+	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
+	const std::int64_t marks_over = logic::quantise(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION);
+	if (dress_.cards && marks_over != row.marks_over) {
+		row.marks_over = marks_over;
+		show_marks_limit(row);
 	}
 }
 
@@ -1040,6 +1060,8 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 		if (row.meter.exists()) {
 			row.meter.hide();
 			row.limit.set_visible(false);
+		} else if (row.kind() == FigureKind::GRAPH && dress_.cards) {
+			row.limit.set_visible(false);
 		}
 		return;
 	}
@@ -1049,11 +1071,12 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 		show_label(row, places.label_width - meter - swatch - scaled(PIN_GAP + PIN_RADIUS * 2.0f));
 	}
 	if (row.meter.exists()) {
-		text_writes_ += row.limit.show_text(limit_text(row), colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
-		const float down = std::round((dress_.card_value_line - caption_style_.line_height()) * 0.5f);
-		row.limit.move_to(places.value + godot::Vector2(std::floor(places.value_width - row.limit.width()), down));
+		show_limit(row);
 	}
 	row.label.move_to(places.label + godot::Vector2(swatch, 0.0f));
+	if (row.kind() == FigureKind::GRAPH && dress_.cards) {
+		show_marks_limit(row);
+	}
 	row.value.move_to(places.value);
 	row.table.place(places.table, { row_pitch_, text_inset(label_style_), text_inset(figure_style_) });
 	refresh(row);
@@ -1096,14 +1119,39 @@ float GubbinsBoard::line_card_width(const Row &row) const {
 	}
 }
 
-godot::String GubbinsBoard::limit_text(const Row &row) const {
+godot::String GubbinsBoard::budget_text(const Row &row) const {
 	return host_->translate_filled("max {budget}", { { "budget", value_text(row.budget, row.figure->unit, row.figure->precision) } });
+}
+
+void GubbinsBoard::show_limit(Row &row) {
+	const godot::String told = row.limit_note == LimitNote::AT_CAP ? host_->translate("at the cap") :
+			row.limit_note == LimitNote::WITH_WAIT				   ? host_->translate("includes a wait") :
+																	 budget_text(row);
+	text_writes_ += row.limit.show_text(told, colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
+	const RowDress::Places places = places_of(row);
+	const float down = std::round((dress_.card_value_line - caption_style_.line_height()) * 0.5f);
+	row.limit.move_to(places.value + godot::Vector2(std::floor(places.value_width - row.limit.width()), down));
+}
+
+void GubbinsBoard::show_marks_limit(Row &row) {
+	if (row.marks_over <= 0) {
+		row.limit.set_visible(false);
+		return;
+	}
+	const godot::String told = host_->translate_filled("marked over {time}",
+			{ { "time", value_text(hitches_ != nullptr ? hitches_->over_ms() : 0.0, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) } });
+	text_writes_ += row.limit.show_text(told, colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
+	const RowDress::Places places = places_of(row);
+	const float from = std::floor(places.label_width - row.limit.width());
+	row.limit.move_to(places.label + godot::Vector2(from, 0.0f));
+	// A graph with a name too long to stand beside it keeps the line. The tooltip tells the limit too.
+	row.limit.set_visible(row.label.width() + dress_.part_gap <= from);
 }
 
 godot::String GubbinsBoard::marks_text() const {
 	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
-	return over_ms > 0.0 ? host_->translate_filled("A frame longer than {time} gets a red mark.",
-								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, 1) } })
+	return over_ms > 0.0 ? host_->translate_filled("A frame longer than {time} gets a red mark. Of long frames in a row, the longest gets it.",
+								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) } })
 						 : godot::String();
 }
 

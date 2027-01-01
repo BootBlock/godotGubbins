@@ -20,6 +20,7 @@ constexpr float BAR_WIDTH = 2.0f;
 constexpr float BAR_INSET = 8.0f;
 /// The least width of what helps to choose a finding, beside its actions.
 constexpr float ABOUT_LEAST_WIDTH = 220.0f;
+constexpr int32_t META_LINES = 2;
 
 } // namespace
 
@@ -107,8 +108,10 @@ void FindingRow::build(godot::Control &list, int64_t index, const godot::Ref<god
 	footer->add_child(about);
 	state = new_badge("State", godot::Control::SIZE_SHRINK_BEGIN);
 	about->add_child(state);
-	// One line, cut where the row is too narrow for it: the detail tells it whole.
+	// A second line where the row is too narrow for one. The detail tells it whole too.
 	meta = new_label("Meta");
+	meta->set_autowrap_mode(godot::TextServer::AUTOWRAP_WORD_SMART);
+	meta->set_max_lines_visible(META_LINES);
 	meta->set_text_overrun_behavior(godot::TextServer::OVERRUN_TRIM_ELLIPSIS);
 	meta->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
 	meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);

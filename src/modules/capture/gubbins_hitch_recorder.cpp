@@ -201,43 +201,55 @@ void GubbinsHitchRecorder::list_frames() {
 	}
 }
 
-godot::String GubbinsHitchRecorder::tooltip_of(std::int64_t frame) const {
-	for (std::size_t index = 0; log_ != nullptr && index < log_->count(); ++index) {
-		const capture::Hitch &hitch = log_->at(index);
-		const capture::HitchSummary &summary = hitch.summary;
-		if (summary.frame_number != frame) {
-			continue;
-		}
-		const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-		const capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
-		const capture::CapturedFrame &peak = hitch.record->frames()[summary.peak];
-		const godot::String scope = summary.top_scope_count > 0 && recorder != nullptr ?
-				godot::String(recorder->name_of(summary.top_scopes[0].id)) :
-				host->translate("none");
-		return host->translate_filled(
-				"Hitch: {frame}, against a median of {median}. Largest part: {part}. Top scope: {scope}.",
-				{ { "frame", value_text(peak.parts.frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
-						{ "median", value_text(summary.median_frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
-						{ "part", host->translate(capture::hitch_part_name(capture::largest_part(peak.parts))) },
-						{ "scope", scope } });
+const capture::Hitch *GubbinsHitchRecorder::hitch_of(std::int64_t frame) const {
+	if (log_ == nullptr) {
+		return nullptr;
 	}
-	return godot::String();
+	for (std::size_t index = 0; index < log_->count(); ++index) {
+		if (log_->at(index).summary.frame_number == frame) {
+			return &log_->at(index);
+		}
+	}
+	const capture::Hitch *open = log_->unfinished();
+	return open != nullptr && open->summary.frame_number == frame ? open : nullptr;
+}
+
+std::int64_t GubbinsHitchRecorder::open_frame() const {
+	const capture::Hitch *open = log_ != nullptr ? log_->unfinished() : nullptr;
+	return open != nullptr ? open->summary.frame_number : -1;
+}
+
+godot::String GubbinsHitchRecorder::tooltip_of(std::int64_t frame) const {
+	const capture::Hitch *hitch = hitch_of(frame);
+	if (hitch == nullptr) {
+		return godot::String();
+	}
+	const capture::HitchSummary &summary = hitch->summary;
+	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+	const capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
+	const capture::CapturedFrame &peak = hitch->record->frames()[summary.peak];
+	const godot::String scope = summary.top_scope_count > 0 && recorder != nullptr ?
+			godot::String(recorder->name_of(summary.top_scopes[0].id)) :
+			host->translate("none");
+	return host->translate_filled(
+			"Hitch: {frame}, against a median of {median}. Largest part: {part}. Top scope: {scope}.",
+			{ { "frame", value_text(peak.parts.frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
+					{ "median", value_text(summary.median_frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
+					{ "part", host->translate(capture::hitch_part_name(capture::largest_part(peak.parts))) },
+					{ "scope", scope } });
 }
 
 HitchMarks::Note GubbinsHitchRecorder::note_of(std::int64_t frame) const {
-	for (std::size_t index = 0; log_ != nullptr && index < log_->count(); ++index) {
-		const capture::Hitch &hitch = log_->at(index);
-		const capture::HitchSummary &summary = hitch.summary;
-		if (summary.frame_number != frame) {
-			continue;
-		}
-		const capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
-		const capture::CapturedFrame &peak = hitch.record->frames()[summary.peak];
-		return { peak.parts.frame_ms, capture::hitch_part_name(capture::largest_part(peak.parts)),
-			summary.median_frame_ms > 0.0 && capture::is_hitch(peak.parts.frame_ms, summary.median_frame_ms, log_->settings().thresholds),
-			summary.top_scope_count > 0 && recorder != nullptr ? godot::String(recorder->name_of(summary.top_scopes[0].id)) : godot::String() };
+	const capture::Hitch *hitch = hitch_of(frame);
+	if (hitch == nullptr) {
+		return {};
 	}
-	return {};
+	const capture::HitchSummary &summary = hitch->summary;
+	const capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
+	const capture::CapturedFrame &peak = hitch->record->frames()[summary.peak];
+	return { peak.parts.frame_ms, capture::hitch_part_name(capture::largest_part(peak.parts)),
+		summary.median_frame_ms > 0.0 && capture::is_hitch(peak.parts.frame_ms, summary.median_frame_ms, log_->settings().thresholds),
+		summary.top_scope_count > 0 && recorder != nullptr ? godot::String(recorder->name_of(summary.top_scopes[0].id)) : godot::String() };
 }
 
 void GubbinsHitchRecorder::add_limit(double limit_ms) {

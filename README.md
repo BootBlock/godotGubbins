@@ -4,7 +4,7 @@ A native optimisation suite for Godot 4.8. It measures your game while it runs, 
 the frame rate and why, tells you what to check first and how to fix it, and hands the finding to a
 coding agent as a ready-made prompt, with the evidence to back it.
 
-![Redline's panel, the findings view and the overlay over the sample project's broken scene](docs/images/redline-and-findings.png)
+![Redline's panel, the findings view and the overlay for a game with slow frames](docs/images/redline-and-findings.png)
 
 > **Status: early development.** Redline, Diagnose, Guide, Capture, Counters, GPU passes, Benchmark,
 > the advisor and Pitwall are built and experimental: their APIs may change before 1.0. XR is in

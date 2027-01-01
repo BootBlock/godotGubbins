@@ -241,6 +241,8 @@ private:
 	void place_content();
 	/// Gives the view the host's theme again once a theme change has reached its children.
 	void retheme();
+	/// Asks for a selection while there is a finding to select.
+	void show_hint();
 	void show_detail();
 	/// Writes the metadata line of the finding the detail shows.
 	void write_detail_meta();

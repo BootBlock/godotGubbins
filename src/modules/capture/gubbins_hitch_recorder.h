@@ -88,6 +88,7 @@ private:
 		void release() override { recorder_->release(); }
 		const GubbinsSampler *sampler() const override { return recorder_->sampler_.ptr(); }
 		std::span<const std::int64_t> frames() const override { return recorder_->frames_; }
+		std::int64_t open_frame() const override { return recorder_->open_frame(); }
 		std::size_t most() const override { return recorder_->log_ != nullptr ? recorder_->log_->settings().keep : 0; }
 		godot::String tooltip(std::int64_t frame) const override { return recorder_->tooltip_of(frame); }
 		double over_ms() const override { return recorder_->log_ != nullptr ? recorder_->log_->over_ms() : 0.0; }
@@ -114,6 +115,9 @@ private:
 	godot::Ref<GubbinsHitch> hitch_at(std::size_t index) const;
 	/// Writes each kept hitch's peak frame into `frames_`, in its room.
 	void list_frames();
+	/// The hitch kept or open that peaked in `frame`, or null.
+	const capture::Hitch *hitch_of(std::int64_t frame) const;
+	std::int64_t open_frame() const;
 	/// What the marker of the hitch that peaked in `frame` says.
 	godot::String tooltip_of(std::int64_t frame) const;
 	HitchMarks::Note note_of(std::int64_t frame) const;

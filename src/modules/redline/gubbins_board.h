@@ -154,6 +154,13 @@ protected:
 		const godot::String &fit(const godot::String &text, const draw::TextStyle &style, float width);
 	};
 
+	/// What stands under the bar of a figure with a budget.
+	enum class LimitNote : std::uint8_t {
+		BUDGET, ///< The budget.
+		AT_CAP, ///< The frame waits for a cap, which is no cost of the game.
+		WITH_WAIT, ///< The time is over the budget, but nobody can tell how much of it is the wait for a cap.
+	};
+
 	/// One figure the board shows.
 	struct Row {
 		godot::String id;
@@ -174,9 +181,13 @@ protected:
 		FittedText text;
 		/// The widest text that a text row has told since the rows were built, so its card does not change its form back and forth.
 		float widest_text = 0.0f;
-		/// The bar of a figure with a budget, and the budget under it.
+		/// The bar of a figure with a budget, and the budget under it. Beside the name of a graph, the time that a frame gets
+		/// a mark over.
 		BudgetMeter meter;
 		draw::TextCell limit;
+		LimitNote limit_note = LimitNote::BUDGET;
+		/// The tenths of a millisecond that the graph tells as that time, 0 for none.
+		std::int64_t marks_over = 0;
 		/// How its card holds it, chosen by the board's subclass as it lays out.
 		CardForm form = CardForm::STACKED;
 		/// The tween that eases a graph's axis to its new top.
@@ -286,7 +297,11 @@ protected:
 	/// From the top of a row to the top of its text, so a line of `style` sits centred in the row.
 	float text_inset(const draw::TextStyle &style) const;
 	/// The budget of `row` as a card and a tooltip tell it. Only for a row with one.
-	godot::String limit_text(const Row &row) const;
+	godot::String budget_text(const Row &row) const;
+	/// Writes the limit of a figure with a budget, at the right edge under its bar.
+	void show_limit(Row &row);
+	/// Writes the time that a frame of the graph `row` gets a mark over, at the right edge beside the graph's name.
+	void show_marks_limit(Row &row);
 	/// From which frame time on a frame gets a mark on a graph now, as a tooltip tells it. Empty while none can.
 	godot::String marks_text() const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.

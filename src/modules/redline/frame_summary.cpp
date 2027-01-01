@@ -46,6 +46,9 @@ constexpr float BUDGET_SWATCH_ALPHA = 0.4f;
 constexpr std::size_t PHYSICS = 0;
 constexpr std::size_t PROCESS = 1;
 
+/// From here on a time has three digits before its point.
+constexpr double WIDE_TIME_MS = 99.995;
+
 constexpr double NOT_READ = std::numeric_limits<double>::quiet_NaN();
 
 /// What each state means, by `logic::FrameState`. Empty where its words say it all.
@@ -250,8 +253,10 @@ std::int64_t FrameSummary::refresh(const FigureContext &reading, const Judge &ju
 	const logic::FrameState state = logic::frame_state(times, judge.pace, mean_.budget, judge.warning_share);
 	place_time(wear);
 	place_bar(wear);
-	if (state != state_shown_) {
+	const bool wide = mean >= WIDE_TIME_MS;
+	if (state != state_shown_ || wide != is_time_wide_) {
 		state_shown_ = state;
+		is_time_wide_ = wide;
 		written += show_state(wear);
 	}
 	return written;
@@ -304,8 +309,8 @@ std::int64_t FrameSummary::show_state(const Wear &wear) {
 		inset = badge.box->get_offset() * wear.scale;
 		edges = badge.box->get_minimum_size() * wear.scale;
 	}
-	// The room for the longest time that a frame can sensibly take, so a longer figure never moves the state.
-	const float taken = wear.display.value_width("888.88") + UNIT_GAP * wear.scale + wear.unit.value_width("ms") + STATE_GAP * wear.scale;
+	// The room for the widest time of as many digits, so a new figure seldom moves the state.
+	const float taken = wear.display.value_width(is_time_wide_ ? "888.88" : "88.88") + UNIT_GAP * wear.scale + wear.unit.value_width("ms") + STATE_GAP * wear.scale;
 	const float room = std::max(0.0f, area_.size.x - taken);
 	std::int64_t written = state_.show_text(draw::cut_to_width(states_[state], wear.badge, room - edges.x, draw::Cut::END), badge.text, wear.badge) ? 1 : 0;
 	const godot::Vector2 size = (godot::Vector2(state_.width(), wear.badge.line_height()) + edges).ceil();

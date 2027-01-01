@@ -3,7 +3,7 @@
 ## frames, findings and names. tools/look_pictures.py runs it, on a desktop that no screen shows.
 ##
 ## Run: godot --path project --script res://bench/look.gd -- --out=<folder> [--state=calm|spikes]
-##     [--scheme=dark|light|high_contrast] [--scale=1] [--narrow]
+##     [--scheme=dark|light|high_contrast] [--scale=1] [--narrow] [--documents]
 ##
 ## The states: calm is a game that its frame cap holds at 60 frames a second with little work, and no finding; spikes is
 ## a game with too much work, hitches, findings and long names. The times of the frames, the values of the game's own rows and
@@ -11,13 +11,16 @@
 ## the graphics card) is read from this process, so it differs a little from run to run.
 ##
 ## Pictures: views has every view, tab-1 and up the panel's other tabs, keyboard the panel with the focus after some
-## presses of a key, last-row the keyboard at the panel's last stop, and prompt the prompt preview.
+## presses of a key, last-row the keyboard at the panel's last stop, and prompt the prompt preview. With --documents they
+## are those of the documents: views without the game's own rows, findings with the findings view alone, and prompt with a
+## preview that is short enough to show its buttons.
 extends SceneTree
 
 const SCHEMES := {"dark": GubbinsHost.SCHEME_DARK, "light": GubbinsHost.SCHEME_LIGHT,
 		"high_contrast": GubbinsHost.SCHEME_HIGH_CONTRAST}
 const STATES: PackedStringArray = ["calm", "spikes"]
 const RULES := "res://addons/gubbins/rules/core"
+const LAYOUT := "res://addons/gubbins/layouts/full.tres"
 const CAP_FPS := 60
 const FRAME_USEC := 16_667
 const FRAMES := 1_500
@@ -31,6 +34,9 @@ const PANEL := Rect2(16, 16, 440, 968)
 const FINDINGS := Rect2(480, 16, 620, 968)
 const NARROW_PANEL := 280.0
 const NARROW_FINDINGS := 340.0
+## How much of the ground the picture of the findings view alone keeps around it, and how high the short preview is.
+const DOCUMENT_EDGE := 8
+const DOCUMENT_PREVIEW_HEIGHT := 900
 const GROUND := Color(0.25, 0.3, 0.35)
 const SECOND := 1_000_000
 ## The windows a diagnosis is given: enough for every rule used here to raise its finding.
@@ -56,15 +62,11 @@ const BUDGETS := {
 	"budget.machine_physical_free_bytes": 1_073_741_824.0,
 	"budget.machine_commit_free_bytes": 2_147_483_648.0,
 }
-## What the findings of the state `spikes` come from. Each id is one of the core rules'.
-const COSTLY := {
-	"process.mean": 9.4, "process.p99": 21.0, "frame.worst": 61.0,
-	"draw_calls": 3400, "objects_drawn": 4100, "draw.mean": 6.2,
-	"gpu": 16.0, "shadow_primitives": 300_000, "visible_primitives": 100_000,
-	"shadow_lights": 6, "shadow_draw_calls": 900, "render_pixels": 1920 * 1080, "log.per_second": 30.0, "log.per_frame": 0.5,
-	"physics.mean": 5.1, "physics_3d_active": 410, "physics_3d_pairs": 2900,
-	"physics_3d_islands": 12, "nodes_processing": 1500,
-}
+## What the findings of the state `spikes` come from, beside the scripted frames. Each id is one of the core rules', and no
+## tab of the panel shows another value of it.
+const COSTLY := {"log.per_second": 30.0, "log.per_frame": 0.5}
+## The nodes that process in the state `spikes`, so the count of a finding is the count of the panel.
+const PROCESSING_NODES := 1_500
 
 
 ## A game's own rows, with names as long as games give them.
@@ -128,6 +130,17 @@ class ScriptedFrames:
 		_sampler.mark(GubbinsSampler.MARK_PHYSICS, _now)
 		_frame += 1
 
+	## The times of the frames so far, by the ids of the rules.
+	func measured() -> Dictionary:
+		return {
+			"frame.mean": _sampler.get_mean(GubbinsSampler.PART_FRAME),
+			"frame.worst": _sampler.get_worst(GubbinsSampler.PART_FRAME),
+			"process.mean": _sampler.get_mean(GubbinsSampler.PART_PROCESS),
+			"process.p99": _sampler.get_percentile(GubbinsSampler.PART_PROCESS, 0.99),
+			"draw.mean": _sampler.get_mean(GubbinsSampler.PART_DRAW),
+			"physics.mean": _sampler.get_mean(GubbinsSampler.PART_PHYSICS),
+		}
+
 	## Gives the sampler its own frames back.
 	func end() -> void:
 		for connection: Dictionary in _own_connections:
@@ -136,7 +149,7 @@ class ScriptedFrames:
 		GubbinsProbes.get_shared().release_sampler()
 
 
-var _options := {"out": "", "state": "calm", "scheme": "dark", "scale": "1", "narrow": ""}
+var _options := {"out": "", "state": "calm", "scheme": "dark", "scale": "1", "narrow": "", "documents": ""}
 
 
 func _initialize() -> void:
@@ -161,6 +174,7 @@ func _draw_views() -> void:
 	await process_frame
 	var spikes: bool = _options.state == "spikes"
 	var narrow: bool = not _options.narrow.is_empty()
+	var documents: bool = not _options.documents.is_empty()
 	var scale := float(_options.scale)
 	Engine.max_fps = CAP_FPS
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -176,14 +190,15 @@ func _draw_views() -> void:
 	GubbinsFigures.register_source(&"game", rows)
 
 	var panel := GubbinsPanelView.new()
-	panel.layout = _layout()
+	panel.layout = load(LAYOUT) if documents else _layout()
 	panel.position = PANEL.position
 	panel.size = Vector2(NARROW_PANEL if narrow else PANEL.size.x, PANEL.size.y)
 	root.add_child(panel)
 	var overlay := GubbinsOverlay.new()
 	root.add_child(overlay)
 	var view := GubbinsFindingsView.new()
-	view.diagnosis = _diagnosis(COSTLY if spikes else {})
+	var metrics := GubbinsScriptedMetrics.new()
+	view.diagnosis = _diagnosis(metrics)
 	view.position = FINDINGS.position
 	view.size = Vector2(NARROW_FINDINGS if narrow else FINDINGS.size.x, FINDINGS.size.y)
 	root.add_child(view)
@@ -193,6 +208,11 @@ func _draw_views() -> void:
 	var frames := ScriptedFrames.new(spikes)
 	for frame in FRAMES:
 		frames.mark_next()
+	if spikes:
+		_add_busy_nodes()
+		metrics.values = metrics.values.merged(COSTLY, true).merged(frames.measured(), true)
+		metrics.values["nodes_processing"] = PROCESSING_NODES
+	metrics.verdict = _verdict(frames.measured()) if spikes else "Held by the frame cap at %d FPS" % CAP_FPS
 	for window in range(1, WINDOWS + 1):
 		view.diagnosis.evaluate(window * SECOND)
 	var findings: Array = view.get_shown_findings()
@@ -204,6 +224,24 @@ func _draw_views() -> void:
 	# The verdict on what bounds the frame needs 2.5 seconds of frames while the panel is open.
 	await _run_frames(frames, VERDICT_FRAMES)
 	await _save_window("views", root)
+	if documents:
+		await _save_window("findings", root, Rect2i(view.get_global_rect()).grow(DOCUMENT_EDGE))
+	else:
+		await _draw_panel(panel, frames)
+	if spikes:
+		view.copy_prompt(findings[0])
+		if documents:
+			view.get_preview().size.y = DOCUMENT_PREVIEW_HEIGHT
+		for frame in SETTLE_FRAMES:
+			await process_frame
+		await _save_window("prompt", view.get_preview())
+	GubbinsFigures.unregister_source(&"game")
+	frames.end()
+	quit()
+
+
+## Takes a picture of each further tab of `panel`, and two of the keyboard in its first one.
+func _draw_panel(panel: GubbinsPanelView, frames: ScriptedFrames) -> void:
 	for tab in range(1, panel.get_tab_count()):
 		panel.current_tab = tab
 		await _run_frames(frames, TAB_FRAMES)
@@ -216,14 +254,6 @@ func _draw_views() -> void:
 	await _press_down(MOST_PRESSES)
 	await _save_window("last-row", root)
 	panel.release_focus()
-	if spikes:
-		view.copy_prompt(findings[0])
-		for frame in SETTLE_FRAMES:
-			await process_frame
-		await _save_window("prompt", view.get_preview())
-	GubbinsFigures.unregister_source(&"game")
-	frames.end()
-	quit()
 
 
 ## Gives the sampler `count` frames, one in each frame of this process.
@@ -246,7 +276,7 @@ func _press_down(times: int) -> void:
 
 ## The shipped layout, with the game's own rows at the end of its first tab.
 func _layout() -> GubbinsLayout:
-	var layout: GubbinsLayout = load("res://addons/gubbins/layouts/full.tres").duplicate(true)
+	var layout: GubbinsLayout = load(LAYOUT).duplicate(true)
 	var first: GubbinsLayoutTab = layout.tabs[0]
 	var items := first.items
 	for id: StringName in GameRows.ROWS:
@@ -255,18 +285,31 @@ func _layout() -> GubbinsLayout:
 	return layout
 
 
-## A diagnosis of the core rules over `values`, wherever this runs: a rule of one renderer or system counts here too.
-func _diagnosis(values: Dictionary) -> GubbinsDiagnosis:
+## Adds nodes with a process step that does nothing.
+func _add_busy_nodes() -> void:
+	var script := GDScript.new()
+	script.source_code = "extends Node\n\n\nfunc _process(_delta: float) -> void:\n\tpass\n"
+	script.reload()
+	for index in PROCESSING_NODES:
+		var node := Node.new()
+		node.set_script(script)
+		root.add_child(node)
+
+
+## What bounds the frame, in the words that the panel uses.
+func _verdict(measured: Dictionary) -> String:
+	return "Game logic: %.1f of %.1f ms" % [measured["process.mean"], measured["frame.mean"]]
+
+
+## A diagnosis of the core rules over `metrics`, wherever this runs: a rule of one renderer or system counts here too.
+func _diagnosis(metrics: GubbinsScriptedMetrics) -> GubbinsDiagnosis:
 	var diagnosis := GubbinsDiagnosis.new()
-	var metrics := GubbinsScriptedMetrics.new()
 	# A rule loads only where each figure that it names exists, and a value of NAN is one that nobody measured.
 	var known := {}
 	for id: String in GubbinsFigureReader.get_known_ids():
 		known[id] = NAN
 	known.merge(BUDGETS, true)
-	known.merge(values, true)
 	metrics.values = known
-	metrics.verdict = "Game logic: 9.4 of 20.7 ms" if not values.is_empty() else "Held by the frame cap at 60 FPS"
 	diagnosis.metrics = metrics
 	var rules: Array[GubbinsRule] = []
 	for file in ResourceLoader.list_directory(RULES):
@@ -278,9 +321,13 @@ func _diagnosis(values: Dictionary) -> GubbinsDiagnosis:
 	return diagnosis
 
 
-func _save_window(view: String, window: Window) -> void:
+## Saves what `window` shows, or only its part `part` where that has a size.
+func _save_window(view: String, window: Window, part := Rect2i()) -> void:
 	await RenderingServer.frame_post_draw
 	var path: String = _options.out.path_join(view + ".png")
-	var error := window.get_texture().get_image().save_png(path)
+	var image := window.get_texture().get_image()
+	if part.has_area():
+		image = image.get_region(part)
+	var error := image.save_png(path)
 	if error != OK:
 		_refuse("The picture %s could not be written (%s)." % [path, error_string(error)])

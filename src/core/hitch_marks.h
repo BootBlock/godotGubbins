@@ -28,10 +28,12 @@ public:
 	/// The frame each hitch kept peaked in (the sampler's count of frames timed, so its place among a graph's samples),
 	/// oldest first; nothing is allocated as a hitch is recorded.
 	virtual std::span<const std::int64_t> frames() const = 0;
+	/// The frame that the hitch being recorded now peaked in so far, or -1 for none: `frames` has it once it is whole.
+	virtual std::int64_t open_frame() const = 0;
 	/// The most hitches it keeps, so a board sizes what it marks with once.
 	virtual std::size_t most() const = 0;
 	/// What the marker of the hitch that peaked in `frame` says: its largest part and its costliest scope, made as it is
-	/// asked for (empty where no hitch kept peaked there).
+	/// asked for (empty where no hitch kept or open peaked there).
 	virtual godot::String tooltip(std::int64_t frame) const = 0;
 
 	/// The frame time that a frame gets a mark over, now, in milliseconds, or 0 while none can get one.
