@@ -79,8 +79,8 @@ public:
 private:
 	using Journal = logic::ChangeJournal<godot::Variant>;
 
-	/// Draws the frame of a turn in which the engine drew none, as in a minimised window. Where the engine's own draw would
-	/// be, so that the frame's other parts keep their times.
+	/// The end of each turn of the main loop. A measurement draws the frame there that the engine left out, as in a
+	/// minimised window: where the engine's own draw would be, so that the frame's other parts keep their times.
 	class TurnEnd : public TurnListener {
 	public:
 		explicit TurnEnd(Experiment &experiment) : experiment_(experiment) {}

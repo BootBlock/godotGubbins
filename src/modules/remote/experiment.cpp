@@ -272,7 +272,13 @@ void Experiment::on_frame() {
 }
 
 void Experiment::TurnEnd::turn_ended() {
-	experiment_.hold_end([this] { experiment_.drawer_.draw_if_nobody_did(); });
+	if (!experiment_.told_.card.empty()) {
+		experiment_.hold_end([this] { experiment_.drawer_.draw_if_nobody_did(); });
+	}
+	if (experiment_.plan_.renews) {
+		// A game without a window tells of no draw.
+		on_shared_draw();
+	}
 }
 
 void Experiment::on_shared_frame() {
@@ -293,11 +299,13 @@ void Experiment::watch_frames(bool is_on) {
 	godot::Object *tree = godot::ObjectDB::get_instance(tree_id_);
 	if (is_on) {
 		tree->connect(SIGNAL_PROCESS, frame);
+		MainLoopHooks::add_turn_listener(&turn_end_);
 		if (plan_.renews) {
 			renderer->connect(SIGNAL_PRE_DRAW, draw);
 		}
 		return;
 	}
+	MainLoopHooks::remove_turn_listener(&turn_end_);
 	if (tree != nullptr) {
 		tree->disconnect(SIGNAL_PROCESS, frame);
 	}
@@ -319,13 +327,9 @@ void Experiment::begin_measuring(godot::SceneTree &tree) {
 	add_free_pace(pace_);
 	pace_.give();
 	drawer_.begin();
-	MainLoopHooks::add_turn_listener(&turn_end_);
 }
 
 void Experiment::end_measuring() {
-	if (!told_.card.empty()) {
-		MainLoopHooks::remove_turn_listener(&turn_end_);
-	}
 	cover_.hide();
 	tell_ends(pace_, pace_.take_back());
 	pace_ = {};
