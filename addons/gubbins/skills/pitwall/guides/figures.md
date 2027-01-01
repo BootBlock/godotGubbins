@@ -68,7 +68,7 @@ New events:
 `events` gives a line for each watch, with the first, the worst and the last event, and then the events that are new to you. An equal message that comes
 again is new, with its new count. `wait_s` waits for the next one, and then 2 seconds more for those that follow it. With `number` you get one event with its record: the figures
 from 30 seconds before it to 5 seconds after it. The record has 4 rows a second, so a peak between two rows shows only as the worst value. See the
-guide `moment` for what else came then.
+guide `moment` for what came then.
 
 The events stay after the end of a watch, until the game or this server ends, for the last 16 ended watches. Your watches are your own: another agent on the same game does
 not see them, and has its own limits. All agents on one game together have at most 16 watches and 8,192 KiB.
