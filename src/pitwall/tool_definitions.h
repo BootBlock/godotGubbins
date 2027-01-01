@@ -149,30 +149,30 @@ inline constexpr const char *INPUT_TOOL =
 
 /// Only where the user allowed changes of a running game, each for at most `most_s` seconds.
 inline std::string experiment_tool(std::int64_t most_s) {
-	return std::string(R"({"name":"experiment","description":"Change the running game for a while. try: your values, with their cost or for a look. reload: changed scripts and shaders. effects: cost of each visual effect. All goes back, but not what it caused. Guide topic experiment.",)"
+	return std::string(R"({"name":"experiment","description":"Change the running game for a while. try: your values, for cost or a look. reload: changed scripts and shaders. effects: cost of each effect. All goes back, not what it caused. Guide: experiment.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["try","reload","effects","status","undo"]},)"
 		R"("game":{"type":"string"},)"
 		R"("changes":{"type":"array","minItems":1,"maxItems":16,"description":"path and property, or global.","items":{"type":"object","additionalProperties":false,"required":["value"],"properties":{"path":{"type":"string"},"property":{"type":"string","description":"Or material:shader_parameter/x."},"global":{"type":"string","description":"Shader parameter. Needs back."},"value":{"description":"Also [x,y,z], \"#rrggbb\", res:// path."},"back":{"description":"At the end."}}}},)"
-		R"("effects":{"type":"array","items":{"type":"string"},"description":"Default: all that are on."},)"
+		R"("effects":{"type":"array","items":{"type":"string"},"description":"Default: all on."},)"
 		R"("rows":{"type":"array","description":"{name,path,property,off}","items":{"type":"object"}},)"
 		R"("files":{"type":"array","items":{"type":"string"},"description":"res:// paths"},)"
 		R"("accept":{"type":"array","items":{"type":"string"}},)"
 		R"("measure":{"type":"boolean","default":true,"description":"false: keep."},)"
 		R"("keep_s":{"type":"integer","minimum":1,"maximum":)") +
 		std::to_string(most_s) + R"(},)"
-		R"("hold":{"type":"boolean","description":"If the game writes it each frame."},)"
+		R"("hold":{"type":"boolean","description":"Written each frame."},)"
 		R"("allow_connected":{"type":"boolean","description":"Ask the user first."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50}}}})";
 }
 
 /// The topics are those of `GUIDES`. It has no cursor: each answer is a short guide, or a part of a long one.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"How to do a task, with examples. Topic start says which tool answers what. Errors name the right part.",)"
+		R"({"name":"guide","description":"How to do a task, with examples. Topic start says which tool answers what. Errors name the part.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","experiment","reload","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","experiment","reload","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"One heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, const remote::Rights &rights) {
