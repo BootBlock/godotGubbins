@@ -1087,8 +1087,10 @@ void GubbinsBoard::show_label(Row &row, float room) {
 	}
 	const draw::TextStyle &style = row.kind() == FigureKind::HEADING ? heading_style_ : row_label_style();
 	// The whole label was measured when it was made, so one that fits is not measured again.
-	const godot::String &shown = row.whole_label_width <= room ? row.whole_label : row.label_fit.fit(row.whole_label, style, room);
-	if (row.label.show_text(shown, row.label.colour(), style)) {
+	if (row.whole_label_width <= room) {
+		row.label_fit = { row.whole_label, row.whole_label, room };
+	}
+	if (row.label.show_text(row.label_fit.fit(row.whole_label, style, room), row.label.colour(), style)) {
 		++text_writes_;
 	}
 }
