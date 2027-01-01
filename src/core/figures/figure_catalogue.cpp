@@ -262,11 +262,10 @@ constexpr std::array<ValueEntry, 54> VALUES{ {
 /// The prefix of the budgets' ids.
 constexpr std::string_view BUDGET_PREFIX = "budget.";
 
-/// A graph: its id, its series, how it draws them and the budget it draws as a line.
+/// A graph: its id, its series, which it stacks, and the budget it draws as a line.
 struct GraphEntry {
 	std::string_view id;
 	std::uint32_t series;
-	GraphStyle style;
 	std::string_view budget;
 	std::string_view label;
 	std::string_view tooltip;
@@ -277,14 +276,14 @@ constexpr std::uint32_t bit_of(GubbinsSampler::Part part) {
 }
 
 constexpr std::array<GraphEntry, 3> GRAPHS{ {
-		{ "graph.frame", bit_of(GubbinsSampler::PART_FRAME), GraphStyle::LINE, "frame_ms", "Frame time",
+		{ "graph.frame", bit_of(GubbinsSampler::PART_FRAME), "frame_ms", "Frame time",
 				"Each frame's time, newest on the right, against the frame budget." },
-		{ "graph.work", bit_of(GubbinsSampler::PART_WORK), GraphStyle::LINE, "work_ms", "Work",
+		{ "graph.work", bit_of(GubbinsSampler::PART_WORK), "work_ms", "Work",
 				"Each frame's work (physics, process and draw), newest on the right, against the work budget." },
 		{ "graph.parts",
 				bit_of(GubbinsSampler::PART_PHYSICS) | bit_of(GubbinsSampler::PART_PROCESS) |
 						bit_of(GubbinsSampler::PART_DRAW),
-				GraphStyle::STACKED, "work_ms", "Frame parts",
+				"work_ms", "Frame parts",
 				"Each frame's physics, process and draw, stacked, newest on the right, against the work budget." },
 } };
 
@@ -684,10 +683,21 @@ std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &hos
 		figure.precision = 2;
 		figure.interval_usec = FRAME_INTERVAL_USEC;
 		figure.series = entry.series;
-		figure.style = entry.style;
 		figure.budget = godot::StringName(string_of(entry.budget));
 		figure.label = translated(host, entry.label);
 		figure.tooltip = translated(host, entry.tooltip);
+		return figure;
+	}
+	if (id == FRAME_SUMMARY_ID) {
+		Figure figure;
+		figure.kind = FigureKind::SUMMARY;
+		figure.source = FigureSource::SAMPLER;
+		figure.unit = ValueUnit::MILLISECONDS;
+		figure.precision = 2;
+		figure.interval_usec = FRAME_INTERVAL_USEC;
+		figure.budget = "frame_ms";
+		figure.label = translated(host, "Frame time");
+		figure.tooltip = translated(host, "The mean frame, how it stands against the frame budget, and the parts of its work.");
 		return figure;
 	}
 	if (const HeadingEntry *heading = heading_of(id)) {

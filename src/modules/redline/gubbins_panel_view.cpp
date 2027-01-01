@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <string_view>
 
 #include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
@@ -13,7 +14,9 @@
 
 #include "core/agent_link.h"
 #include "core/changed_signal.h"
+#include "core/draw/text_cut.h"
 #include "core/load_resource.h"
+#include "core/logic/card_flow.h"
 #include "core/motion.h"
 #include "core/text.h"
 
@@ -41,8 +44,12 @@ constexpr float CONTENT_RISE = 4.0f;
 constexpr float SCROLL_LINES = 3.0f;
 constexpr float MINIMUM_WIDTH = 240.0f;
 constexpr float MINIMUM_HEIGHT = 160.0f;
-/// How far left of the worst cost the footer's mean cost ends, in value widths.
-constexpr float FOOTER_MEAN_SHIFT = 0.75f;
+/// The least width of a card that shares its line.
+constexpr float LEAST_HALF = 150.0f;
+/// The space between the footer's label and its costs.
+constexpr float FOOTER_GAP = 8.0f;
+/// The widest cost that the footer makes room for.
+constexpr std::string_view WIDEST_COST = "88.888 ms";
 
 godot::Rect2 lerp_rect(const godot::Rect2 &from, const godot::Rect2 &to, float weight) {
 	return godot::Rect2(from.position.lerp(to.position, weight), from.size.lerp(to.size, weight));
@@ -204,10 +211,7 @@ void GubbinsPanelView::on_built() {
 	if (hovered_tab_ >= tabs) {
 		hovered_tab_ = -1;
 	}
-	if (footer_label_.show_text(host()->translate("Panel cost, mean and worst"), colour(ROLE_TEXT_MUTED),
-				label_style())) {
-		count_text_write();
-	}
+	footer_text_whole_ = host()->translate("Panel cost, mean and worst");
 	shown_watches_ = -1;
 	write_link();
 	update_minimum_size();
@@ -222,10 +226,27 @@ void GubbinsPanelView::write_link() {
 	shown_watches_ = watches;
 	const godot::String text = watches == 0 ? host()->translate("Pitwall: open to an agent")
 											: host()->translate_filled("Agents watch this game: {count}. Click to end.", { { "count", godot::String::num_int64(watches) } });
-	if (footer_link_.show_text(text, colour(watches == 0 ? ROLE_TEXT_MUTED : ROLE_TEXT), label_style())) {
+	link_text_whole_ = text;
+	fit_footer();
+}
+
+void GubbinsPanelView::fit_footer() {
+	// Cut where the panel is narrower than the text, so no text widens the panel that the game sized.
+	const float width = get_size().x - padding() * 2.0f;
+	const float beside_costs = width - cost_width() * 2.0f - scaled(FOOTER_GAP);
+	const godot::Color &muted = colour(ROLE_TEXT_MUTED);
+	if (footer_label_.show_text(draw::cut_to_width(footer_text_whole_, label_style(), beside_costs, draw::Cut::END), muted,
+				label_style())) {
 		count_text_write();
 	}
-	update_minimum_size();
+	if (footer_link_.show_text(draw::cut_to_width(link_text_whole_, label_style(), width, draw::Cut::END),
+				shown_watches_ > 0 ? colour(ROLE_TEXT) : muted, label_style())) {
+		count_text_write();
+	}
+}
+
+float GubbinsPanelView::cost_width() const {
+	return figure_style().value_width(WIDEST_COST) + scaled(FOOTER_GAP);
 }
 
 bool GubbinsPanelView::is_on_watches(const godot::Vector2 &position) const {
@@ -258,28 +279,32 @@ void GubbinsPanelView::place_rows() {
 
 	const float padding = this->padding();
 	const float top = body_top();
-	// Measure the content first, so the body's height and the scroll are known before any row is placed.
-	float content = 0.0f;
-	bool first = true;
+	// The cards find their places first, so the body's height and the scroll are known before any row is placed.
+	const float width = std::max(0.0f, size.x - padding * 2.0f);
+	blocks_.clear();
 	for (const Row &row : rows()) {
-		content += space_above(row, first) + row_height(row);
-		first = false;
+		const bool card = row.kind() == FigureKind::VALUE;
+		const bool heading = row.kind() == FigureKind::HEADING;
+		blocks_.push_back({
+				.height = row_height(row),
+				.above = space_above(row, false),
+				.below = heading || row.kind() == FigureKind::SUMMARY ? 0.0f : card_gap(),
+				.least_width = card ? card_width(row) : 0.0f,
+				.whole = !card,
+		});
 	}
-	content_height_ = content;
+	content_height_ = logic::flow_cards(blocks_, width, card_gap(), scaled(LEAST_HALF));
 	const float room = std::max(0.0f, size.y - padding - footer_height() - scaled(FOOTER_ABOVE) - top);
-	body_height_ = std::min(content, room);
+	body_height_ = std::min(content_height_, room);
 	scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, content_height_ - body_height_));
 	server->canvas_item_set_transform(body_.rid(), godot::Transform2D(0.0f, godot::Vector2(0.0f, top + content_offset_)));
 	server->canvas_item_set_custom_rect(body_.rid(), true, godot::Rect2(0.0f, 0.0f, size.x, body_height_));
 
-	float y = -scroll_;
-	first = true;
-	for (Row &row : rows()) {
-		y += space_above(row, first);
-		first = false;
-		row.rect = godot::Rect2(padding, y, std::max(0.0f, size.x - padding * 2.0f), row_height(row));
+	for (std::size_t index = 0; index < blocks_.size(); ++index) {
+		const logic::CardBlock &block = blocks_[index];
+		Row &row = rows()[index];
+		row.rect = godot::Rect2(std::round(padding + block.x), std::round(block.y - scroll_), std::floor(block.width), block.height);
 		place_row(row, row.rect.get_end().y > 0.0f && row.rect.position.y < body_height_);
-		y += row.rect.size.y;
 	}
 	place_footer();
 	// The frame ends under the footer, which follows the rows.
@@ -507,6 +532,7 @@ void GubbinsPanelView::place_footer() {
 		separator_box_->draw(footer_.rid(), separator);
 	}
 	const float line = rule() + scaled(FOOTER_BELOW);
+	fit_footer();
 	footer_label_.move_to(godot::Vector2(padding, line + text_inset(label_style())));
 	footer_link_.move_to(godot::Vector2(padding, line + row_pitch() + text_inset(label_style())));
 	footer_worst_.move_to(godot::Vector2(padding, line + text_inset(figure_style())));
@@ -530,14 +556,14 @@ void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
 }
 
 void GubbinsPanelView::write_footer(FooterCell cell) {
-	const float right = get_size().x - padding() * 2.0f;
+	const float right = std::max(0.0f, get_size().x - padding() * 2.0f);
 	// A quiet line: the costs in the muted colour, their units too.
 	const godot::Color &shown = colour(ROLE_TEXT_MUTED);
 	const bool wrote = cell == FOOTER_WORST
 			? footer_worst_.show_value(static_cast<double>(get_self_time_worst_usec()) / 1000.0,
 					  logic::ValueUnit::MILLISECONDS, 3, shown, shown, figure_style(), right)
 			: footer_mean_.show_value(get_self_time_mean_usec() / 1000.0, logic::ValueUnit::MILLISECONDS, 3, shown,
-					  shown, figure_style(), right - value_width() * FOOTER_MEAN_SHIFT);
+					  shown, figure_style(), right - cost_width());
 	if (wrote) {
 		count_text_write();
 	}
@@ -550,8 +576,7 @@ int64_t GubbinsPanelView::row_at(const godot::Vector2 &position) const {
 	}
 	const std::vector<Row> &shown = rows();
 	for (std::size_t index = 0; index < shown.size(); ++index) {
-		const godot::Rect2 &rect = shown[index].rect;
-		if (shown[index].in_view && in_body.y >= rect.position.y && in_body.y < rect.get_end().y) {
+		if (shown[index].in_view && shown[index].rect.has_point(in_body)) {
 			return static_cast<int64_t>(index);
 		}
 	}
@@ -650,11 +675,12 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position) const
 	if (!hovered.figure.has_value()) {
 		return godot::String();
 	}
-	// The dot after a pinned row's label says what it means here.
+	// A label that its card cuts short is told whole, and the dot after a pinned row's label says what it means here.
+	const godot::String about = hovered.label_fit.cut() ? hovered.whole_label + godot::String("\n\n") + hovered.figure->tooltip : hovered.figure->tooltip;
 	if (hovered.kind() != FigureKind::HEADING && get_pins()->has(hovered.id)) {
-		return hovered.figure->tooltip + godot::String("\n\n") + host()->translate("Pinned to the overlay. Right-click to unpin it.");
+		return about + godot::String("\n\n") + host()->translate("Pinned to the overlay. Right-click to unpin it.");
 	}
-	return hovered.figure->tooltip;
+	return about;
 }
 
 godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position) const {
@@ -675,13 +701,9 @@ int64_t GubbinsPanelView::own_draw_item_count() const {
 }
 
 godot::Vector2 GubbinsPanelView::_get_minimum_size() const {
-	const float padding = this->padding();
-	// A row: its label and its value, a padding apart, inside the side paddings.
-	const float rows = padding * 3.0f + widest_label() + column_width();
-	// The footer: its label and its two values, a padding apart; the values end two paddings from the right edge.
-	const float footer = padding * 4.0f + footer_label_.width() + value_width() * (1.0f + FOOTER_MEAN_SHIFT);
-	const float link = AgentLink::is_open() ? padding * 2.0f + footer_link_.width() : 0.0f;
-	return godot::Vector2(std::max({ scaled(MINIMUM_WIDTH), rows, footer, link }), scaled(MINIMUM_HEIGHT));
+	// The cards and the summary cut a text that is too long, so only the footer's costs ask for more.
+	const float footer = padding() * 2.0f + cost_width() * 2.0f + scaled(FOOTER_GAP);
+	return godot::Vector2(std::max(scaled(MINIMUM_WIDTH), footer), scaled(MINIMUM_HEIGHT));
 }
 
 } // namespace gubbins

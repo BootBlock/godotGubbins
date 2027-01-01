@@ -30,6 +30,7 @@ add_library(
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
+    src/core/logic/card_flow.h
     src/core/logic/child_engine.cpp
     src/core/logic/child_engine.h
     src/core/logic/clock_format.cpp
@@ -59,6 +60,7 @@ add_library(
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
+    src/core/logic/frame_verdict.h
     src/core/logic/pace.h
     src/core/logic/part_figures.h
     src/core/logic/probe_counts.h
@@ -540,6 +542,8 @@ gubbins_module(
         src/core/draw/shared_state.h
         src/core/draw/text_cell.cpp
         src/core/draw/text_cell.h
+        src/core/draw/text_cut.cpp
+        src/core/draw/text_cut.h
         src/core/figures/figure_catalogue.cpp
         src/core/figures/figure_catalogue.h
         src/core/figures/figure_family.h
@@ -614,8 +618,12 @@ gubbins_module(
     redline
     DEPENDS core
     SOURCES
+        src/modules/redline/bar_layer.cpp
+        src/modules/redline/bar_layer.h
         src/modules/redline/board_graph.cpp
         src/modules/redline/board_graph.h
+        src/modules/redline/frame_summary.cpp
+        src/modules/redline/frame_summary.h
         src/modules/redline/gubbins_board.cpp
         src/modules/redline/gubbins_board.h
         src/modules/redline/gubbins_layout.cpp
@@ -627,6 +635,8 @@ gubbins_module(
         src/modules/redline/gubbins_pins.cpp
         src/modules/redline/gubbins_pins.h
         src/modules/redline/redline_module.cpp
+        src/modules/redline/row_dress.cpp
+        src/modules/redline/row_dress.h
         src/modules/redline/table_cells.cpp
         src/modules/redline/table_cells.h
 )

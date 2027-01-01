@@ -24,13 +24,13 @@ namespace gubbins {
 /// One graph of a board: its strip, its axis with the guides and their labels, and the hitches marked on it.
 class BoardGraph {
 public:
-	/// How a board wears its graphs: the style and the colours of the guides' labels, and the room at the right end that
-	/// the labels keep clear of the newest value's dot.
+	/// How a board wears its graphs: the style and the colours of the guides' labels, and the room at the right of the
+	/// plot that they stand in.
 	struct Wear {
 		const draw::TextStyle &scale;
 		const godot::Color &muted;
 		godot::Color budget;
-		float dot_room;
+		float gutter;
 	};
 
 	/// Makes its labels in `text`, for an axis that never falls below `budget` (NAN or 0 for none).
@@ -60,8 +60,7 @@ public:
 	std::int64_t mark_at(const godot::Vector2 &position, float ui_scale) const;
 
 private:
-	/// Writes each label just above its line at the right edge (below it where the line is at the top), and hides it
-	/// while its line is outside the graph.
+	/// Writes each label beside its line, right of the plot, and hides it while its line is outside the graph.
 	std::int64_t place_guides(const Wear &wear);
 	void mark_hitches(const GubbinsSampler &sampler, const HitchMarks *hitches, std::size_t held);
 
@@ -70,8 +69,11 @@ private:
 	draw::GraphGuides guides_;
 	/// The labels of the grid lines, then the budget line's.
 	std::array<draw::TextCell, draw::GraphGuides::MAX_GRID + 1> labels_;
+	/// The plot and its labels, and the plot alone.
 	godot::Rect2 area_;
+	godot::Rect2 plot_;
 	float budget_ = 0.0f;
+	logic::ValueUnit unit_ = logic::ValueUnit::NONE;
 	/// The axis's top as drawn, and the one its guides were chosen for.
 	float shown_top_ = 0.0f;
 	float guides_top_ = 0.0f;

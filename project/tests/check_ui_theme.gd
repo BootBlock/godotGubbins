@@ -293,11 +293,12 @@ func _check_type(checks: Checks, template: Theme) -> void:
 			template.get_font_size(&"font_size", &"GubbinsPromptText") == 12,
 			"the prompt is JetBrains Mono at 12 px with its ligatures off")
 	var board_items := {
-		"GubbinsBoard": {"fonts": ["font", "heading_font", "figure_font"],
-				"font_sizes": {"font_size": 13, "small_font_size": 11, "heading_font_size": 12},
-				"constants": {"row_pitch": 24, "graph_height": 48, "section_gap": 24}},
+		"GubbinsBoard": {"fonts": ["font", "heading_font", "figure_font", "display_font"],
+				"font_sizes": {"font_size": 13, "small_font_size": 11, "heading_font_size": 12,
+						"card_figure_size": 17, "display_font_size": 40},
+				"constants": {"row_pitch": 24, "graph_height": 112, "section_gap": 24, "card_gap": 8}},
 		"GubbinsPanelView": {"fonts": ["tab_font"], "constants": {"tab_height": 32}},
-		"GubbinsOverlay": {"constants": {"row_pitch": 20, "graph_height": 36, "section_gap": 16}},
+		"GubbinsOverlay": {"constants": {"row_pitch": 20, "graph_height": 56, "section_gap": 16}},
 	}
 	for type: String in board_items:
 		var wanted: Dictionary = board_items[type]

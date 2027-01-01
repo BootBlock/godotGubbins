@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -34,14 +35,17 @@
 #include "core/logic/self_time.h"
 #include "core/palettes.h"
 #include "core/ui_theme_slot.h"
+#include "modules/redline/bar_layer.h"
 #include "modules/redline/board_graph.h"
+#include "modules/redline/frame_summary.h"
 #include "modules/redline/gubbins_pins.h"
+#include "modules/redline/row_dress.h"
 #include "modules/redline/table_cells.h"
 
 namespace gubbins {
 
-/// What the panel and the overlay share: a list of figures shown as rows (a value, a graph, a heading or a text such as
-/// "Bound by"), read at each figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
+/// What the panel and the overlay share: a list of figures shown as rows (the summary of the frame, a value, a graph, a
+/// heading or a text such as "Bound by"), each on one line or in a card (`RowDress`), read at each figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
 /// (`draw::GlyphBatch`, a canvas item a glyph texture however many rows there are) and its graphs in an item each
 /// sharing one material (`draw::GraphMaterial`), so the engine draws a board in a few batches whatever its rows.
 ///
@@ -50,8 +54,9 @@ namespace gubbins {
 ///
 /// Its type sets in the theme: labels in `font`, section headings in `heading_font` at `heading_font_size`, figures in
 /// `figure_font` (tabular figures; their units in `font`), a graph's scale in `font` with tabular figures at
-/// `small_font_size`, the constants `row_pitch`, `graph_height` and `section_gap`, and its frame, the `panel` style
-/// box. A theme without one of them leaves the board its own (`default_rhythm`, and `font` with tabular figures for
+/// `small_font_size`, the figure of a card in `figure_font` at `card_figure_size`, the time of the frame in `display_font`
+/// at `display_font_size`, the constants `row_pitch`, `graph_height`, `section_gap` and `card_gap`, and its frame, the
+/// `panel` style box. A theme without one of them leaves the board its own (`default_rhythm`, and `font` with tabular figures for
 /// figures).
 ///
 /// It moves only when something changes, each change eased out (`motion`) by a tween of the board's that ends with the
@@ -122,6 +127,8 @@ public:
 
 protected:
 	/// The draw order of the items under a parent, above the background (-1) and the text (0, the default).
+	static constexpr std::int32_t DRAW_CARDS = -1;
+	static constexpr std::int32_t DRAW_BARS = 1;
 	static constexpr std::int32_t DRAW_GRAPHS = 1;
 	static constexpr std::int32_t DRAW_MARKERS = 2;
 
@@ -135,6 +142,17 @@ protected:
 		float section_gap;
 	};
 
+	/// A text, and as much of it as its room shows, measured again only when one of the two changes.
+	struct FittedText {
+		godot::String whole;
+		godot::String fitted;
+		float room = -1.0f;
+
+		/// Whether the last fit cut the text.
+		bool cut() const { return fitted != whole; }
+		const godot::String &fit(const godot::String &text, const draw::TextStyle &style, float width);
+	};
+
 	/// One figure the board shows.
 	struct Row {
 		godot::String id;
@@ -146,6 +164,14 @@ protected:
 		draw::TextCell value;
 		BoardGraph graph;
 		TableCells table;
+		/// The summary of the frame, for its row.
+		std::unique_ptr<FrameSummary> summary;
+		/// The label whole, and as it fits its room, and the text of a text row.
+		godot::String whole_label;
+		FittedText label_fit;
+		FittedText text;
+		/// The track of the bar beside a figure with a budget, in the board's bars; its fill is the next one.
+		std::optional<std::size_t> meter;
 		/// The tween that eases a graph's axis to its new top.
 		godot::Ref<godot::Tween> top_motion;
 		/// For a value that is one part of a graph of several series in its section (a part of a stacked frame): the
@@ -189,6 +215,8 @@ protected:
 	virtual void read_own_theme() {}
 	/// The side it slides in from as it opens: 1 from the right, -1 from the left.
 	virtual float open_from() const { return 1.0f; }
+	/// Whether its figures stand in cards, or each on one line.
+	virtual bool wears_cards() const { return false; }
 	/// Whether it marks the rows pinned to the overlay (a board that shows only pinned rows has no need).
 	virtual bool marks_pins() const { return false; }
 	/// Drops every eased change of the board at its end state at once: when it stops working, and before what it eases
@@ -220,8 +248,7 @@ protected:
 	/// When the pins change while the board works (and once when it is given new pins while it works).
 	virtual void on_pins_changed() {}
 
-	/// Moves a row's cells to its `rect` (label at the left, after its swatch; value right-aligned to the rect's right
-	/// edge; a graph under its label's row) and shows or hides it; a row in view is read at once.
+	/// Moves a row's cells to their places in its `rect` (`RowDress`) and shows or hides it; a row in view is read at once.
 	void place_row(Row &row, bool in_view);
 	/// Reads and shows `row` now.
 	void refresh(Row &row);
@@ -256,13 +283,15 @@ protected:
 	/// The height `row` takes: a row's pitch, and as many as a table has lines; a heading's line and the space under it;
 	/// or a label's row, its graph and the space under that.
 	float row_height(const Row &row) const;
-	/// Where `row`'s graph is drawn, in the rows' parent's coordinates: under its label's row, as wide as the row.
-	godot::Rect2 graph_rect(const Row &row) const;
 	/// Draws the board's background over `size`, or none when not `shown`.
 	void draw_background(const godot::Vector2 &size, bool shown);
 	/// Sizes the board to `size` from its own layout (a board that fits its rows), without laying it out again for the
 	/// resize that causes.
 	void resize_to(const godot::Vector2 &size);
+	/// The least width of a card that shows `row` whole: its label with its marks.
+	float card_width(const Row &row) const;
+	/// The space between two cards, and under a card.
+	float card_gap() const { return dress_.card_gap; }
 	/// The widest label of the rows built, with its swatch.
 	float widest_label() const;
 	/// The width a value takes at most, in the board's style.
@@ -308,6 +337,10 @@ private:
 	/// Reads the theme's fonts, sizes, constants and frame for the board's type, at its scale: at the first build, and
 	/// after its theme, its host or its scale changed (so a build for new rows alone shapes nothing again).
 	void read_theme();
+	/// Reads what the cards and the summary of the frame take from it: labels in `labels` and figures in `figures`.
+	void read_cards(const godot::Ref<godot::Font> &labels, const godot::Ref<godot::Font> &figures);
+	/// The style of a row's label as the board dresses it.
+	const draw::TextStyle &row_label_style() const;
 	/// `font` with tabular figures, made once a font: the figure font for a theme that gives none, and the font of a
 	/// graph's scale.
 	godot::Ref<godot::Font> tabular(const godot::Ref<godot::Font> &font);
@@ -318,6 +351,14 @@ private:
 	void on_host_changed();
 	void relay_pins_changed();
 	void refresh_value(Row &row, const FigureContext &context);
+	/// Shows `value` of `row` as its dress places it, and its share of its budget in its meter.
+	bool show_row_value(Row &row, double value, const godot::Color &shown, logic::Band band);
+	/// Shows the label of `row`, cut to `room`.
+	void show_label(Row &row, float room);
+	/// Draws the card under each row that has one: after a lay out.
+	void draw_cards();
+	/// How the summary of the frame is worn now.
+	FrameSummary::Wear summary_wear() const;
 	/// Shows a text row's text (a family's verdict, such as "Bound by"), right-aligned in its row.
 	void refresh_text(Row &row);
 	/// How the graphs' labels are worn now.
@@ -352,6 +393,7 @@ private:
 	draw::GlyphBatch rows_text_;
 	draw::GlyphBatch own_text_;
 	draw::GraphMaterial graphs_;
+	BarLayer bars_;
 	std::vector<Row> rows_;
 	std::vector<RateGroup> groups_;
 
@@ -361,6 +403,8 @@ private:
 	draw::CanvasItem background_;
 	/// The rows' swatches and pin marks, over the rows' text.
 	draw::CanvasItem row_marks_;
+	/// The surfaces of the cards, under the rows' text.
+	draw::CanvasItem cards_;
 	/// What its rows read, held while it works.
 	FigureHold hold_;
 	/// The hitch recorder, while the board works and the project lets it hold one (else null).
@@ -377,6 +421,15 @@ private:
 	draw::TextStyle figure_style_;
 	/// A graph's guide labels: the labels' font at the small size, with tabular figures.
 	draw::TextStyle scale_style_;
+	/// The label and the figure of a card.
+	draw::TextStyle caption_style_;
+	draw::TextStyle card_figure_style_;
+	/// The time of the frame, its unit, and its state.
+	draw::TextStyle display_style_;
+	draw::TextStyle display_unit_style_;
+	draw::TextStyle badge_style_;
+	/// The badge of each state of the frame, by `logic::FrameVerdict`.
+	std::array<FrameSummary::Badge, 5> badges_;
 	/// The font `tabular` last made a tabular one of, and that one.
 	godot::Ref<godot::Font> tabular_base_;
 	godot::Ref<godot::Font> tabular_font_;
@@ -384,7 +437,10 @@ private:
 	double warning_share_ = GubbinsBudget::DEFAULT_WARNING_SHARE;
 	float ui_scale_ = 1.0f;
 	float row_pitch_ = 0.0f;
-	float graph_height_ = 0.0f;
+	RowDress dress_;
+	godot::Ref<godot::StyleBox> card_box_;
+	/// The room that the labels of a graph's scale take.
+	float gutter_ = 0.0f;
 	float section_gap_ = 0.0f;
 	/// Its type's `panel` style box in the theme, which draws its background (null: a flat background).
 	godot::Ref<godot::StyleBox> frame_;

@@ -14,6 +14,8 @@ namespace {
 
 /// The space between the labels and the values, in the board's units before its scale.
 constexpr float COLUMN_GAP = 16.0f;
+/// The least width of its rows, in which the summary of the frame names each part.
+constexpr float LEAST_WIDTH = 248.0f;
 
 } // namespace
 
@@ -109,7 +111,7 @@ godot::Rect2 GubbinsOverlay::safe_area() const {
 
 void GubbinsOverlay::place_rows() {
 	const float padding = this->padding();
-	const float width = widest_label() + scaled(COLUMN_GAP) + column_width();
+	const float width = std::max(scaled(LEAST_WIDTH), std::ceil(widest_label() + scaled(COLUMN_GAP) + column_width()));
 	float y = padding;
 	bool first = true;
 	for (Row &row : rows()) {

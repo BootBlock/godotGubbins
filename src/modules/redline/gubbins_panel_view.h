@@ -12,6 +12,7 @@
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
 #include "core/draw/text_cell.h"
+#include "core/logic/card_flow.h"
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "modules/redline/gubbins_board.h"
@@ -74,6 +75,7 @@ protected:
 	godot::RID rows_parent() const override { return body_.rid(); }
 	void place_rows() override;
 	float default_padding() const override { return 16.0f; }
+	bool wears_cards() const override { return true; }
 	Rhythm default_rhythm() const override { return Rhythm{ 24.0f, 48.0f, 24.0f }; }
 	void read_own_theme() override;
 	bool marks_pins() const override { return true; }
@@ -127,6 +129,10 @@ private:
 	void settle_tab_change();
 	/// Moves the frame's bottom (and the footer with it) to `bottom`: eased while a tab change runs, else at once.
 	void move_frame(float bottom);
+	/// Shows the footer's label and its link line, each cut to its room.
+	void fit_footer();
+	/// The width of one of the footer's costs, with the space before it.
+	float cost_width() const;
 
 	// The eased changes' steps, each one call to the rendering server (the frame's two: its background and the footer).
 	void step_indicator(double progress);
@@ -163,6 +169,11 @@ private:
 	std::vector<godot::Rect2> tab_rects_;
 	int32_t tab_lines_ = 0;
 	draw::TextCell footer_label_;
+	/// The footer's two texts whole, before they are cut to the panel's width.
+	godot::String footer_text_whole_;
+	godot::String link_text_whole_;
+	/// Where each row goes, kept between two lay outs so that none allocates.
+	std::vector<logic::CardBlock> blocks_;
 	/// The sign of an open link for agents, on a line of its own under the costs. Empty without one.
 	draw::TextCell footer_link_;
 	/// How many measurements of agents that line tells, or -1 before its first text.

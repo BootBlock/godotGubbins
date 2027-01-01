@@ -697,8 +697,8 @@ func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
 	GubbinsFigures.unregister_source(&"msdf")
 
 
-## A panel is never narrower than its footer: its minimum width holds the footer's label, which a host may translate
-## to anything, beside its two costs, so the label cannot run into them at any scale.
+## No text widens a panel that the game sized: a footer's label that a host translates to a long sentence is cut beside
+## the two costs, and the panel still holds both of them at any scale.
 func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
 	GubbinsHost.install(LongFooterHost.new())
 	var panel := GubbinsPanelView.new()
@@ -710,9 +710,9 @@ func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
 	var label := font.get_string_size(LONG_FOOTER, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var cost := font.get_string_size(FOOTER_COST, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var minimum := panel.get_combined_minimum_size().x
-	# Narrower than the label and both costs side by side, they would overlap however they were placed.
-	checks.expect(minimum > label + cost * 2.0, "a panel holds its footer's label beside both costs "
-			+ "(%.0f px; label %.0f px, a cost %.0f px)" % [minimum, label, cost])
+	checks.expect(minimum > cost * 2.0, "a panel holds both costs of its footer (%.0f px; a cost %.0f px)" % [minimum, cost])
+	checks.expect(minimum < label + cost * 2.0, "a long footer does not widen the panel (%.0f px; label %.0f px)" %
+			[minimum, label])
 	panel.free()
 	GubbinsHost.install(null)
 

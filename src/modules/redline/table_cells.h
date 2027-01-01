@@ -10,6 +10,7 @@
 
 #include "core/draw/glyph_batch.h"
 #include "core/draw/text_cell.h"
+#include "core/draw/text_cut.h"
 #include "core/figures/figure_table.h"
 
 namespace gubbins {
@@ -73,13 +74,9 @@ private:
 		bool used = false;
 	};
 
-	/// Which end of a text too long for its place is cut: a path's end tells passes apart, a sentence's start is read.
-	enum class Cut : std::uint8_t { START, END };
-	/// `text`, or as much of it as fits `width`.
-	static godot::String fit(const godot::String &text, const draw::TextStyle &style, float width, Cut cut);
 	/// Shows `text` on `line`, cut to `width` where it is longer, and answers whether it wrote it.
 	static bool show_text(Line &line, const godot::String &text, const godot::Color &colour, const draw::TextStyle &style,
-			float width, Cut cut);
+			float width, draw::Cut cut);
 	void use(Line &line, bool used, bool with_values);
 
 	std::vector<Line> lines_;
