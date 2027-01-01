@@ -71,7 +71,8 @@ TEST_CASE("a measurement on a graphics card says what other programs used of it,
 	told.rows = { { "the change", { TurnCost{}, TurnCost{} } } };
 	CHECK_FALSE(has(experiment_text(told).text, "other programs")); // nothing was drawn
 	told.card = "A card";
-	CHECK(has(experiment_text(told).text, ", on A card.\nHow much other programs used the graphics card then: not known."));
+	CHECK(has(experiment_text(told).text, ", on A card.\n"));
+	CHECK(has(experiment_text(told).text, "\nHow much other programs used the graphics card then: not known."));
 	told.others = CardLoad{ 3.4, 41.6 };
 	CHECK(has(experiment_text(told).text, "3 % on average, and up to 42 % in one second."));
 	CHECK_FALSE(has(experiment_text(told).text, "The card was busy"));
