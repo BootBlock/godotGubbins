@@ -156,6 +156,26 @@ logic::TextEntries board_text(const BoardTold &board) {
 	return text;
 }
 
+void add_rows(logic::TextEntries &text, const WatchRecord &record, const std::vector<WatchColumn> &columns, std::int64_t zero_usec, std::string_view zero) {
+	const std::string from(zero);
+	std::string line = "\nFour rows a second around " + from + ", and one a second further away. Time from " + from + " in s";
+	for (const WatchColumn &column : columns) {
+		line += " | " + column.name;
+	}
+	text.add(line);
+	for (std::size_t row = 0; row < record.times_usec.size(); ++row) {
+		const std::int64_t since = record.times_usec[row] - zero_usec;
+		if (std::llabs(since) > CLOSE_USEC && row % FAR_ROWS != 0) {
+			continue;
+		}
+		line = "\n" + decimals(static_cast<double>(since) / 1e6, 2);
+		for (std::size_t column = 0; column < columns.size(); ++column) {
+			line += " | " + number_text(record.values[row * columns.size() + column], columns[column].unit, columns[column].precision);
+		}
+		text.add(line);
+	}
+}
+
 logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event) {
 	logic::TextEntries text;
 	const WatchTold *watch = watch_of(board, event.watch);
@@ -172,23 +192,7 @@ logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event) {
 																				   : "\nIts record is gone, because the memory was full.");
 		return text;
 	}
-	const std::size_t columns = watch->columns.size();
-	std::string line = "\nFour rows a second around its begin, and one a second further away. Time from its begin in s";
-	for (const WatchColumn &column : watch->columns) {
-		line += " | " + column.name;
-	}
-	text.add(line);
-	for (std::size_t row = 0; row < event.record->times_usec.size(); ++row) {
-		const std::int64_t since = event.record->times_usec[row] - event.began_usec;
-		if (std::llabs(since) > CLOSE_USEC && row % FAR_ROWS != 0) {
-			continue;
-		}
-		line = "\n" + decimals(static_cast<double>(since) / 1e6, 2);
-		for (std::size_t column = 0; column < columns; ++column) {
-			line += " | " + number_text(event.record->values[row * columns + column], watch->columns[column].unit, watch->columns[column].precision);
-		}
-		text.add(line);
-	}
+	add_rows(text, *event.record, watch->columns, event.began_usec, "its begin");
 	return text;
 }
 

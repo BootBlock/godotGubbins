@@ -291,6 +291,8 @@ add_library(
     src/modules/remote/logic/pad.h
     src/modules/remote/logic/log_matches.cpp
     src/modules/remote/logic/log_matches.h
+    src/modules/remote/logic/moment.cpp
+    src/modules/remote/logic/moment.h
     src/modules/remote/logic/log_ring.cpp
     src/modules/remote/logic/log_ring.h
     src/modules/remote/logic/message.cpp

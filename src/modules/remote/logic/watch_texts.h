@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/logic/redactor.h"
@@ -73,6 +74,8 @@ std::string number_text(double value, logic::ValueUnit unit, int precision);
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec);
 /// The summary of each watch, then the new events.
 logic::TextEntries board_text(const BoardTold &board);
+/// The rows of `record`, each with its time from `zero_usec`. `zero` names that time: "its begin".
+void add_rows(logic::TextEntries &text, const WatchRecord &record, const std::vector<WatchColumn> &columns, std::int64_t zero_usec, std::string_view zero);
 /// One event with its record.
 logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event);
 /// Each limit with its range and who set it.

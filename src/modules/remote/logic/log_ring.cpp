@@ -14,22 +14,25 @@ std::size_t size_of(const LogEntry &entry) {
 /// What is read past the cut, so that a private value which begins before it is known.
 constexpr std::size_t READ_PAST_CUT = 1'024;
 
-/// Takes the end from `text` where it has more than `most` bytes, never inside a character.
+/// Takes the end from `text` where it has more than `most` bytes.
 void shorten(std::string &text, std::size_t most) {
-	if (text.size() <= most) {
-		return;
-	}
-	std::size_t end = most;
-	while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
-		--end;
-	}
-	text.resize(end);
+	text.resize(start_of(text, most).size());
 }
 
 } // namespace
 
 bool starts_crash(std::string_view line) {
 	return line.starts_with("CrashHandlerException: ") || line.starts_with("handle_crash: ");
+}
+
+std::string_view start_of(std::string_view text, std::size_t most) {
+	if (text.size() <= most) {
+		return text;
+	}
+	while (most > 0 && (static_cast<unsigned char>(text[most]) & 0xC0U) == 0x80U) {
+		--most;
+	}
+	return text.substr(0, most);
 }
 
 std::optional<LogFilter> log_filter(const std::vector<std::string_view> &words) {
@@ -75,7 +78,7 @@ void LogRing::add(LogEntry entry) {
 	entry.redacted = cut(entry.text, entry.whole_text) + cut(entry.stack, entry.whole_stack);
 	const std::lock_guard lock(mutex_);
 	entry.first = entry.last = ++last_number_;
-	last_came_ = std::chrono::steady_clock::now();
+	last_came_ = entry.came_first = entry.came_last = std::chrono::steady_clock::now();
 	if (entry.kind == LogKind::WARNING) {
 		++counts_.warnings;
 	} else if (entry.kind != LogKind::OUTPUT) {
@@ -88,12 +91,14 @@ void LogRing::add(LogEntry entry) {
 	}
 	if (!entries_.empty() && entries_.back().is_same(entry)) {
 		entries_.back().last = last_number_;
+		entries_.back().came_last = last_came_;
 		return;
 	}
 	bytes_ += size_of(entry);
 	entries_.push_back(std::move(entry));
 	while (entries_.size() > MOST_ENTRIES || bytes_ > MOST_BYTES) {
 		bytes_ -= size_of(entries_.front());
+		let_go_ = entries_.front().came_last;
 		entries_.pop_front();
 	}
 }
@@ -122,6 +127,30 @@ LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, const LogFilte
 		page.entries.push_back(*entry);
 	}
 	return page;
+}
+
+LogSpan LogRing::between(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to, std::size_t most) const {
+	const auto rank = [](const LogEntry *entry) { return entry->kind == LogKind::OUTPUT ? 2 : entry->kind == LogKind::WARNING ? 1 : 0; };
+	const std::lock_guard lock(mutex_);
+	LogSpan span;
+	span.has_lost = let_go_.has_value() && *let_go_ >= from;
+	// The times come under the lock, so they stand in order.
+	const auto begin = std::partition_point(entries_.begin(), entries_.end(), [from](const LogEntry &entry) { return entry.came_last < from; });
+	const auto end = std::partition_point(begin, entries_.end(), [to](const LogEntry &entry) { return entry.came_last <= to; });
+	std::vector<const LogEntry *> found;
+	for (auto entry = end; entry != begin;) {
+		found.push_back(&*--entry);
+	}
+	std::stable_sort(found.begin(), found.end(), [&rank](const LogEntry *one, const LogEntry *other) { return rank(one) < rank(other); });
+	if (found.size() > most) {
+		span.left_out = static_cast<std::int64_t>(found.size() - most);
+		found.resize(most);
+	}
+	std::sort(found.begin(), found.end(), [](const LogEntry *one, const LogEntry *other) { return one->last < other->last; });
+	for (const LogEntry *entry : found) {
+		span.entries.push_back(*entry);
+	}
+	return span;
 }
 
 LogRing::Counts LogRing::counts() const {
