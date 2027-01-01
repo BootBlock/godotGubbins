@@ -67,6 +67,7 @@ of it with its unit. An id is one of:
 - a figure, such as `fps`, `draw_calls` or `video_memory`;
 - a statistic of a part of the frame (`frame`, `work`, `physics`, `process`, `draw`), such as
   `frame.mean`, `frame.p99`, `frame.low_1` (the 1 % low) or `work.worst`;
+- the summary of the frame (`summary.frame`): its time, its state in words, and its parts against the budget;
 - a graph (`graph.frame`, `graph.work`, `graph.parts`) or a heading (`heading.timing`);
 - a figure another module adds while it runs, such as Diagnose's "Bound by" verdict (`bound_by`, the
   second row of the shipped Overview, after its timing heading; see [diagnose.md](diagnose.md)), or

@@ -266,8 +266,8 @@ static func _row_part(view: GubbinsFindingsView, row: int, part: String) -> Cont
 		"Severity", "Title":
 			return view.get_node(box + "Pad/Body/Line/" + part) as Control
 		"Copy", "Rewrite":
-			return view.get_node(box + "Pad/Body/Actions/" + part) as Control
-	return view.get_node(box + "Pad/Body/Footer/" + part) as Control
+			return view.get_node(box + "Pad/Body/Footer/" + part) as Control
+	return view.get_node(box + "Pad/Body/Footer/About/" + part) as Control
 
 
 func _check_rows(checks: Checks, tree: SceneTree) -> void:
