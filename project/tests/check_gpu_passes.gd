@@ -207,7 +207,9 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 			"a shown table reads the marks only where there is a device")
 	if RenderingServer.get_rendering_device() == null:
 		var now := Time.get_ticks_usec()
-		panel.work_at(now + 1_000_000, 16_667)
+		# The first texts of a table take some frames, and then it shows them all at once.
+		for frame in 60:
+			panel.work_at(now + 1_000_000 + frame * 16_667, 16_667)
 		var writes := panel.get_text_writes()
 		for frame in 60:
 			panel.work_at(now + 2_000_000 + frame * 16_667, 16_667)

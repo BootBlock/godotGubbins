@@ -152,7 +152,12 @@ func _check_keyboard(checks: Checks, tree: SceneTree) -> void:
 
 ## A click gives a focus that the engine does not show. The first key must show it.
 func _check_keyboard_after_click(checks: Checks, tree: SceneTree) -> void:
+	# Without a window the engine never sees the pointer over the root, and then a click gives no focus.
+	var screen := SubViewport.new()
+	screen.size = PANEL
+	tree.root.add_child(screen)
 	var panel := _show_panel(tree)
+	panel.reparent(screen)
 	await Checks.frames(tree, 2)
 	var middle := panel.size * 0.5
 	_mouse(panel, middle, true)
@@ -163,7 +168,7 @@ func _check_keyboard_after_click(checks: Checks, tree: SceneTree) -> void:
 	checks.expect_eq(panel.accessibility_name, LONG_LABEL % 0, "and that key goes to the first row")
 	checks.expect(panel.accessibility_description.begins_with("0"), "a screen reader gets the value of the row first (%s)" %
 			panel.accessibility_description.get_slice("\n", 0))
-	panel.free()
+	screen.free()
 
 
 ## Enter acts only on a row that shows, and a layout with fewer rows leaves the keyboard on no row that is gone.
@@ -172,6 +177,8 @@ func _check_keyboard_out_of_view(checks: Checks, tree: SceneTree) -> void:
 	await Checks.frames(tree, 2)
 	panel.grab_focus()
 	_press(panel, &"ui_down")
+	# Two pages, because a page ends in a row that it shows in part, and the next one starts with it.
+	_press(panel, &"ui_page_down")
 	_press(panel, &"ui_page_down")
 	checks.expect_eq(panel.accessibility_name, _first_shown(panel), "a page takes the keyboard to its first row")
 	for notch in TALL_ROWS:

@@ -675,7 +675,9 @@ func _check_cleared_font(checks: Checks, tree: SceneTree) -> void:
 	var overlay := boards[1]
 	await Checks.frames(tree, WARM_UP_FRAMES)
 	var writes := overlay.get_text_writes()
-	(ThemeDB.fallback_font as FontFile).clear_cache()
+	# The boards write in a variation of the suite's own font file.
+	var font := GubbinsHost.get_installed().suite_theme().get_font(&"font", &"GubbinsBoard") as FontVariation
+	(font.base_font as FontFile).clear_cache()
 	await Checks.frames(tree, 2)
 	checks.expect(overlay.get_text_writes() >= writes + 2 * overlay.get_row_count(), "an overlay writes its texts again "
 			+ "after its font's glyphs went (%d texts, then %d)" % [writes, overlay.get_text_writes()])
