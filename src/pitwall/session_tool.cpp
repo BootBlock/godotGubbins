@@ -120,6 +120,14 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 			line += text_field(state, "state") == "not_answering" ? " Such a window, as `OS.alert` opens one, may be the reason." : "";
 		}
 	}
+	if (const std::string watches = text_field(state, "watches"); !watches.empty()) {
+		line += "\n  Watches of agents:";
+		for (std::size_t at = 0; at < watches.size();) {
+			const std::size_t end = std::min(watches.find('\n', at), watches.size());
+			line += "\n    " + watches.substr(at, end - at);
+			at = end + 1;
+		}
+	}
 	return line + state.block;
 }
 

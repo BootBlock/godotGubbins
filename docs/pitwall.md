@@ -205,7 +205,7 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `figures`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
 | `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors

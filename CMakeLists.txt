@@ -332,7 +332,7 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
-    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md input=${GUBBINS_SKILL}/guides/input.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md figures=${GUBBINS_SKILL}/guides/figures.md input=${GUBBINS_SKILL}/guides/input.md
     drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
     picture=${GUBBINS_SKILL}/guides/picture.md
@@ -352,6 +352,7 @@ add_library(
     src/pitwall/log_file.h
     src/pitwall/mcp_server.cpp
     src/pitwall/mcp_server.h
+    src/pitwall/figures_tool.cpp
     src/pitwall/performance_tool.cpp
     src/pitwall/platform/child_process.h
     src/pitwall/platform/file_space.h

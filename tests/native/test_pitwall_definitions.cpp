@@ -21,8 +21,10 @@ using gubbins::remote::read_json;
 namespace {
 
 // With less, readers who have only the definitions miss how to drag, touch and use a gamepad.
-// `performance` needs 1,015 of these: what the rules found is in no other tool. The rest is room for a word or two.
-constexpr std::size_t MOST_ALL = 8'400;
+// `performance` needs 1,015 of these: what the rules found is in no other tool.
+// `figures` needs 1,581: a live figure and a watch on an event are in no other tool, and its guide has the rest. What is left is room for a
+// word or two.
+constexpr std::size_t MOST_ALL = 9'950;
 constexpr std::size_t MOST_ONE = 1'600;
 constexpr std::size_t MOST_DESCRIPTION = 400;
 constexpr std::size_t MOST_INSTRUCTIONS = 600;
@@ -102,4 +104,9 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK_FALSE(fault(true, "performance", R"({"action":"findings","run_s":3601})").empty());
 	CHECK_FALSE(fault(true, "performance", R"({"finding":"3"})").empty());
 	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
+	CHECK(fault(true, "figures", R"({"action":"figures","names":["fps","gpu*"],"last_s":10})").empty());
+	CHECK(fault(true, "figures", R"({"action":"watch","name":"low","when":"value.hp < 9 for 2s","values":[{"name":"hp","path":"Player","property":"health"}],"run_s":60,"after_s":2})").empty());
+	CHECK(fault(true, "figures", R"({"action":"limits","set":{"answer_chars":900}})").empty());
+	CHECK_FALSE(fault(true, "figures", R"({"action":"watch","name":"low","on":"sound"})").empty());
+	CHECK_FALSE(fault(true, "figures", R"({"action":"watch","values":[{"name":"hp"}]})").empty());
 }

@@ -132,6 +132,9 @@ ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, cons
 	if (name == "input") {
 		return input(arguments, interest);
 	}
+	if (name == "figures") {
+		return figures(arguments, interest);
+	}
 	if (name == "performance") {
 		return performance(arguments, interest);
 	}

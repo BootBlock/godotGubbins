@@ -2,8 +2,10 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,6 +16,8 @@
 #include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/logic/session_file.h"
+#include "modules/remote/logic/watch_events.h"
+#include "modules/remote/logic/watch_limits.h"
 #include "pitwall/game_finder.h"
 #include "pitwall/game_link.h"
 #include "pitwall/mcp_server.h"
@@ -99,6 +103,13 @@ private:
 	ToolAnswer findings(const Reached &game, const remote::JsonObject &arguments, const Interest &interest, std::size_t most_characters);
 	ToolAnswer prompt(const Reached &game, const remote::JsonObject &arguments, const Interest &interest, std::size_t most_characters);
 
+	/// Reads figures, and keeps watches in the game.
+	ToolAnswer figures(const remote::JsonObject &arguments, const Interest &interest);
+	/// Makes a page within the limits of this agent, and counts it. A refusal where nothing is left of them.
+	ToolAnswer within_limits(const std::function<ToolAnswer(std::size_t most_characters)> &page);
+	/// Keeps a connection to the game open: what this agent holds there ends with its last one.
+	bool keep_link(const remote::Session &session, ToolAnswer &problem);
+
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`, until an entry fits or `waits_until` comes. A code in the answer says why that stopped.
 	GameReply read_running(GameLink &link, const LogRequest &request, std::chrono::steady_clock::time_point waits_until, const Interest &interest, Found &found);
@@ -149,6 +160,13 @@ private:
 	StartedGames started_;
 	ProjectScripts scripts_;
 	Pages pages_;
+	/// Under the mutex: the connections of `keep_link` by the id of their game, what the figures and watches gave, and the
+	/// limits as the last game told them.
+	std::mutex figures_mutex_;
+	std::map<std::string, Reached> kept_links_;
+	remote::SpentCharacters spent_;
+	std::int64_t answer_characters_ = remote::WatchLimits::range(remote::WatchLimit::ANSWER_CHARACTERS).usual;
+	std::int64_t span_characters_ = remote::WatchLimits::range(remote::WatchLimit::SPAN_CHARACTERS).usual;
 	std::int64_t quit_ms_;
 	bool allows_picture_;
 	bool allows_hold_;

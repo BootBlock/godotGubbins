@@ -112,6 +112,18 @@ public:
 		}
 		return texts;
 	}
+	/// The names of its values.
+	std::vector<std::string_view> names() const {
+		std::vector<std::string_view> names;
+		std::size_t index = 0;
+		std::size_t count = 0;
+		yyjson_val *key = nullptr;
+		yyjson_val *value = nullptr;
+		yyjson_obj_foreach(object_, index, count, key, value) {
+			names.emplace_back(yyjson_get_str(key), yyjson_get_len(key));
+		}
+		return names;
+	}
 	/// Gives `target` the value `name` as it is here, where there is one.
 	void copy(const char *name, JsonDraft &draft, yyjson_mut_val *target) const {
 		if (yyjson_val *value = yyjson_obj_get(object_, name); value != nullptr) {

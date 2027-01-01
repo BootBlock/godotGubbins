@@ -36,7 +36,8 @@ namespace gubbins {
 ///
 /// Click a tab title to show it; scroll the body with the wheel; right-click a row to pin it to the overlay or unpin
 /// it (a pinned row shows a dot after its label). A row's tooltip says what the figure is, and a hitch's marker on a
-/// graph names the hitch's largest part and its costliest scope.
+/// graph names the hitch's largest part and its costliest scope. While agents measure this game, the last line of the
+/// footer says so, its tooltip says what, and a click on it ends that.
 class GubbinsPanelView : public GubbinsBoard {
 	GDCLASS(GubbinsPanelView, GubbinsBoard)
 
@@ -93,6 +94,10 @@ private:
 	/// Lays the footer's text out across the panel's width (its place down the panel is its item's transform).
 	void place_footer();
 	/// Shows the footer's `cell` (an unchanged value writes no text).
+	/// Writes the line of the link, where its text changed.
+	void write_link();
+	/// Whether `position` is on that line while agents measure this game.
+	bool is_on_watches(const godot::Vector2 &position) const;
 	void write_footer(FooterCell cell);
 	void on_layout_changed();
 	/// The row under `position` (in the panel's coordinates), or -1.
@@ -160,6 +165,8 @@ private:
 	draw::TextCell footer_label_;
 	/// The sign of an open link for agents, on a line of its own under the costs. Empty without one.
 	draw::TextCell footer_link_;
+	/// How many measurements of agents that line tells, or -1 before its first text.
+	std::int64_t shown_watches_ = -1;
 	draw::TextCell footer_mean_;
 	draw::TextCell footer_worst_;
 	logic::RateClock footer_clock_{ 1'000'000 };

@@ -22,7 +22,6 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr std::int64_t DEFAULT_LAST_S = 2;
-constexpr std::int64_t MOST_LAST_S = 10;
 constexpr std::int64_t MOST_WAIT_S = 50;
 constexpr std::size_t MOST_NAMES = 16;
 /// After the first event of a wait, more often follow at once.
@@ -305,8 +304,8 @@ std::unique_ptr<Work> figures_work(const JsonObject &arguments, Answer &refusal)
 		return std::make_unique<NamesWork>(client_of(arguments), std::move(names));
 	}
 	const std::int64_t last_s = arguments.number("last_s").value_or(DEFAULT_LAST_S);
-	if (last_s < 1 || last_s > MOST_LAST_S) {
-		refusal = Answer::refusal(code::BAD_VALUE, "`last_s` is from 1 to " + std::to_string(MOST_LAST_S) + ".");
+	if (last_s < 1 || last_s > WatchLimits::MOST_LAST_S) {
+		refusal = Answer::refusal(code::BAD_VALUE, "`last_s` is from 1 to " + std::to_string(WatchLimits::MOST_LAST_S) + ".");
 		return nullptr;
 	}
 	return std::make_unique<ReadWork>(client_of(arguments), std::move(names), last_s);
@@ -325,17 +324,15 @@ std::unique_ptr<Work> begin_watch_work(const JsonObject &arguments, Answer &refu
 std::unique_ptr<Work> limits_work(const JsonObject &arguments, Answer &refusal) {
 	std::vector<std::pair<WatchLimit, std::int64_t>> wanted;
 	const JsonObject set = arguments.object("set");
-	for (std::size_t index = 0; index < WatchLimits::RANGES.size(); ++index) {
-		const std::string name(WatchLimits::RANGES[index].name);
-		if (!set.has(name.c_str())) {
-			continue;
-		}
+	for (const std::string_view asked : set.names()) {
+		const std::string name(asked);
+		const WatchLimit limit = WatchLimits::named(name);
 		const std::optional<std::int64_t> value = set.number(name.c_str());
-		if (!value.has_value()) {
-			refusal = Answer::refusal(code::BAD_VALUE, "`" + name + "` is a whole number.");
+		if (limit == WatchLimit::COUNT || !value.has_value()) {
+			refusal = Answer::refusal(code::BAD_VALUE, limit == WatchLimit::COUNT ? "There is no limit " + name + ". The action `limits` without `set` lists them." : "`" + name + "` is a whole number.");
 			return nullptr;
 		}
-		wanted.emplace_back(static_cast<WatchLimit>(index), *value);
+		wanted.emplace_back(limit, *value);
 	}
 	return std::make_unique<LimitsWork>(client_of(arguments), std::move(wanted));
 }

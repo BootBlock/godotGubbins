@@ -21,6 +21,8 @@ inline constexpr const char *CURSOR_EXPIRED = "cursor_expired";
 inline constexpr const char *START_FAILED = "start_failed";
 /// The game that a call names, or the only one, has no link yet.
 inline constexpr const char *STARTING = "starting";
+/// The limit of an agent for the text of its watches is reached.
+inline constexpr const char *TOO_MUCH_TEXT = "too_much_text";
 } // namespace code
 
 /// An error for the agent: the reason as a word, then one sentence with the next step.

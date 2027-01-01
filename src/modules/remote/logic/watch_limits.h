@@ -24,6 +24,8 @@ enum class WatchLimit : std::uint8_t {
 class WatchLimits {
 public:
 	static constexpr std::int64_t SPAN_USEC = 300'000'000;
+	/// The longest time over which a call reads figures.
+	static constexpr std::int64_t MOST_LAST_S = 10;
 
 	struct Range {
 		std::string_view name;
