@@ -56,10 +56,10 @@ An answer stops at 8,000 characters. Where its first line ends with `next=` and 
 
 ## If something looks wrong
 
-- **My change has no effect.** Stop the game and start it.
+- **My change has no effect.** Start the game again.
 - **A property is missing.** It has its default value, or Godot does not store it, as with `global_position`. Ask for it by
   name in `properties`.
-- **The logs are empty.** `"kinds": ["output"]` gives the rest.
+- **The logs are empty.** Ask for `"kinds": ["output"]`.
 - **A paused game still changes.** Some nodes keep running during a pause. The answer to `pause` names them.
 
 ## Rules
