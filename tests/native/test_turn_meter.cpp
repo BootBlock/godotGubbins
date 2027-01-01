@@ -54,13 +54,14 @@ TEST_CASE("the frames that settle after a change count neither for it nor for th
 	TurnMeter meter({ { 25 }, 1, 1 });
 	std::size_t last = 0;
 	std::size_t since = 0;
-	play(meter, [&](std::size_t state, std::size_t) {
+	const std::size_t frames = play(meter, [&](std::size_t state, std::size_t) {
 		since = state == last ? since + 1 : 1;
 		last = state;
 		// The first 25 frames of each state are wild.
 		return since <= 25 ? 1'000.0 : state == 1 ? 3.0
 												 : 2.0;
 	});
+	CHECK(frames == meter.expected_frames());
 	const TurnCost cost = meter.costs()[0][0];
 	CHECK(cost.original == doctest::Approx(2.0));
 	CHECK(cost.cost->estimate == doctest::Approx(1.0));
@@ -72,7 +73,7 @@ TEST_CASE("a turn with a compilation is repeated and counts for nothing") {
 	std::size_t frames = 0;
 	while (!meter.is_done()) {
 		// One compilation in the counted part of a turn of the third round.
-		const bool compiles = frames == 400;
+		const bool compiles = frames == 215;
 		compilations += compiles ? 1 : 0;
 		const double value = compiles ? 90.0 : 2.0;
 		meter.on_frame(std::span<const double>(&value, 1), compilations);

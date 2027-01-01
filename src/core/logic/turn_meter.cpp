@@ -41,9 +41,14 @@ std::size_t TurnMeter::settle_of(std::size_t state) const {
 }
 
 std::size_t TurnMeter::expected_frames() const {
-	const std::size_t settled = std::accumulate(plan_.settle_frames.begin(), plan_.settle_frames.end(), std::size_t{ 0 });
-	const std::size_t counted_turns = turns_.size() - states_;
-	return states_ * STILL_FRAMES + STILL_FRAMES + rounds_ * settled * 2 + counted_turns * COUNTED_FRAMES;
+	std::size_t prepared = STILL_FRAMES;
+	std::size_t settled = 0;
+	for (const std::size_t settle : plan_.settle_frames) {
+		prepared += std::max(STILL_FRAMES, settle);
+		settled += settle;
+	}
+	const std::size_t first = plan_.settle_frames.empty() ? STILL_FRAMES : plan_.settle_frames.back();
+	return prepared + first + rounds_ * settled * 2 + (turns_.size() - states_) * COUNTED_FRAMES;
 }
 
 std::size_t TurnMeter::left_frames() const {
