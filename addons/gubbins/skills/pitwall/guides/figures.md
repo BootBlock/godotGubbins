@@ -7,11 +7,21 @@ so you do not have to ask again and again.
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
 [...]
 > figures {"action": "figures", "names": ["frame.mean", "nodes", "gpu"]}
-[...]
+harbour-4f2a: running, process frame 304.
+frame.mean: now 6.90 ms, middle 6.90 ms, worst 11.17 ms (290 frames in 2.0 s).
+nodes: now 9, middle 9, worst 9 (8 values in 2.0 s).
+gpu: now not measured.
 > figures {"action": "watch", "name": "dark", "when": "value.lamp < 0.9", "values": [{"name": "lamp", "path": "Pier/Lantern", "property": "brightness"}], "names": ["frame.mean"]}
-[...]
+harbour-4f2a: running, process frame 311. The watch dark runs for 120 s. It judges each frame. Use the action `events` with `wait_s` for what it sees.
 > figures {"action": "events", "wait_s": 20}
-[...]
+harbour-4f2a: running, process frame 715. 1 watch runs, 3 new events. For the record around one, give its `number`.
+dark (value.lamp < 0.9): 3 events, runs, 117.2 s left, 36.8 us a frame.
+  first #1: 2.0 s ago, true for 0.1 s, worst value.lamp 0.200
+  last #3: 0.0 s ago, still true, worst value.lamp 0.200
+New events:
+#1 dark: 2.0 s ago, true for 0.1 s, worst value.lamp 0.200
+#2 dark: 1.0 s ago, true for 0.1 s, worst value.lamp 0.200
+#3 dark: 0.0 s ago, still true, worst value.lamp 0.200
 > session {"action": "stop"}
 [...]
 ```
