@@ -9,6 +9,9 @@
 
 namespace gubbins::diagnose {
 
+using trigger::compile;
+using trigger::ExpressionKind;
+
 namespace {
 
 constexpr std::array<std::string_view, 3> SEVERITY_NAMES{ "info", "warning", "critical" };

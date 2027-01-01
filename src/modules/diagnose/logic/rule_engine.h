@@ -9,19 +9,18 @@
 #include <utility>
 #include <vector>
 
-#include "modules/diagnose/logic/rule_filter.h"
 #include "core/logic/sustain.h"
 #include "core/logic/trigger_evaluator.h"
 #include "core/logic/trigger_program.h"
+#include "modules/diagnose/logic/rule_filter.h"
 
 namespace gubbins::diagnose {
 
-using trigger::compile;
 using trigger::CompileError;
-using trigger::ExpressionKind;
 using trigger::FindingChange;
 using trigger::holds;
 using trigger::MetricResolver;
+using trigger::Op;
 using trigger::OpCode;
 using trigger::Program;
 using trigger::ProgramState;
