@@ -75,6 +75,8 @@ COST_STEPS = 180
 MODERN = "2026-07-28"
 # Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
+# What the flood of a game prints before its event is read: a third of it has the word that the watch looks for.
+FLOOD_LINES = 600
 # How a refusal begins where the main thread did not begin the call in 2 s.
 NOT_BEGUN = "not_answering: The game's main thread has not answered for "
 # With the lifeline of the agent that started it, the waiting calls of two agents have every connection that a game takes.
@@ -716,10 +718,10 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     good, text = client.call("figures", action="events", game=panel, wait_s=5)
     checks.expect(good and "ended by the person at the game" in text, "a click on the panel's line ends them", clicked + "\n" + text)
 
-    # 1,000 messages a frame.
+    # 1,000 messages a frame, or what the disk can take.
     good, text = client.call("figures", action="watch", game=flood, name="red", on="log", match="red", severity="info")
     checks.expect(good, "a watch on the log begins", text)
-    time.sleep(2.0)
+    wait_for_flood(client, flood)
     good, text = client.call("figures", action="events", game=flood)
     checks.expect(good and "flood red" in text and re.search(r", \d{3,} times", text) is not None and size_of_body(text) < 2_000, "a flood of messages is one event", text)
 
@@ -736,15 +738,16 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
         time.sleep(0.5)
         good, text = client.call("figures", action="watch", game=goes, name="gone", when="value.hp < 200", values=player("hp", "health"))
     seen = ""
-    for _ in range(20):
+    deadline = time.monotonic() + HUNG_S
+    while "its node is gone for" not in seen and time.monotonic() < deadline:
+        time.sleep(0.2)
         seen = client.call("figures", action="events", game=goes, name="gone")[1]
-        if "its node is gone for" in seen:
-            break
-        time.sleep(0.4)
     checks.expect("its node is gone for" in seen, "the answer says that the node is gone", seen)
-    time.sleep(3.5)
-    good, text = client.call("figures", action="events", game=goes, name="gone")
-    checks.expect(re.search(r"gone \(value.hp < 200\): [2-9] events", text) is not None, "the watch finds the new node", text)
+    found_again = re.compile(r"gone \(value.hp < 200\): ([2-9]|\d{2,}) events")
+    deadline = time.monotonic() + HUNG_S
+    while found_again.search(text := client.call("figures", action="events", game=goes, name="gone")[1]) is None and time.monotonic() < deadline:
+        time.sleep(0.4)
+    checks.expect(found_again.search(text) is not None, "the watch finds the new node", text)
 
     # The end.
     good, text = client.call("figures", action="unwatch", game=game)
@@ -761,6 +764,21 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(not good and "chars_in_5_min" in spent, "the text of 5 minutes has a limit", spent)
     for one in (game, flood, slow, goes, panel):
         client.call("session", action="stop", game=one)
+
+
+def lines_told(client: Client, game: str) -> int:
+    """How many lines the flood of `game` printed."""
+    text = client.call("inspect", game=game, view="node", path="/root/FiguresGame", properties=["lines_told"])[1]
+    found = re.search(r"lines_told\D*([\d,]+)", text)
+    return int(found.group(1).replace(",", "")) if found else 0
+
+
+def wait_for_flood(client: Client, game: str) -> None:
+    """Waits until the flood of `game` printed FLOOD_LINES more. That takes a few frames, or seconds on a slow disk."""
+    wanted = lines_told(client, game) + FLOOD_LINES
+    deadline = time.monotonic() + HUNG_S
+    while lines_told(client, game) < wanted and time.monotonic() < deadline:
+        time.sleep(0.2)
 
 
 def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> None:
