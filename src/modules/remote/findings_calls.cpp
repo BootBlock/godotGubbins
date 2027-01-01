@@ -233,10 +233,6 @@ private:
 	std::string version_;
 };
 
-} // namespace
-
-namespace {
-
 std::unique_ptr<Work> prompt_work(const JsonObject &arguments, AgentPromptKind kind, Answer &refusal) {
 	const std::string which(arguments.text("finding").value_or(""));
 	if (which.empty()) {
