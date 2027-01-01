@@ -112,8 +112,11 @@ bool ScatteringUse::is_used_by(const godot::Ref<godot::Shader> &shader) {
 	if (shader.is_null()) {
 		return false;
 	}
-	const auto [found, is_new] = seen_.try_emplace(shader->get_instance_id(), false);
-	return is_new ? seen_[shader->get_instance_id()] = is_written_in(shader->get_code()) : found->second;
+	const bool is_new = seen_.try_emplace(shader->get_instance_id(), false).second;
+	if (is_new) {
+		seen_[shader->get_instance_id()] = is_written_in(shader->get_code());
+	}
+	return seen_[shader->get_instance_id()];
 }
 
 bool ScatteringUse::is_written_in(const godot::String &code) {
@@ -130,8 +133,10 @@ bool ScatteringUse::is_written_in(const godot::String &code) {
 		if (include.is_null()) {
 			continue;
 		}
-		const auto [found, is_new] = seen_.try_emplace(include->get_instance_id(), false);
-		if (is_new ? seen_[include->get_instance_id()] = is_written_in(include->get_code()) : found->second) {
+		if (seen_.try_emplace(include->get_instance_id(), false).second) {
+			seen_[include->get_instance_id()] = is_written_in(include->get_code());
+		}
+		if (seen_[include->get_instance_id()]) {
 			return true;
 		}
 	}
