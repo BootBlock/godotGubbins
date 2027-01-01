@@ -641,8 +641,8 @@ double known_or_not_read(int64_t bytes) {
 }
 
 /// The main view's measured render time, in milliseconds: the engine reads 0 until the view's measurement has a
-/// reading, so 0 is unmeasured, never a time. While the window cannot draw (minimised), the engine measures no new one
-/// and keeps the last, which would pass for the time of now.
+/// reading, so 0 is unmeasured, never a time. While the window is minimised, the engine keeps the last one, or in
+/// the Compatibility renderer gives a wrong one.
 double measured_or_not_read(double ms) {
 	return ms > 0.0 && godot::DisplayServer::get_singleton()->window_can_draw() ? ms : NOT_READ;
 }

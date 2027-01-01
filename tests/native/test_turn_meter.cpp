@@ -97,8 +97,8 @@ TEST_CASE("a renderer that always compiles ends the measurement with the reason"
 
 TEST_CASE("a figure that was not measured has no cost") {
 	TurnMeter meter({ { 10 }, 2, 1 });
-	while (!meter.is_done()) {
-		const std::array<double, 2> values{ NOT_MEASURED, 2.0 };
+	for (std::size_t frame = 0; !meter.is_done(); ++frame) {
+		const std::array<double, 2> values{ NOT_MEASURED, 2.0 + 0.1 * static_cast<double>(frame % 7) };
 		meter.on_frame(values, 0);
 	}
 	const auto costs = meter.costs();
