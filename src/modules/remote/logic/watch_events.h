@@ -32,6 +32,9 @@ struct WatchEvent {
 	/// The end of an episode, or the time of the last equal one.
 	std::int64_t ended_usec = STILL_OPEN;
 	std::int64_t count = 1;
+	/// Counts up over all events of the agent, and gets a new number with each equal one: news is what is above the last
+	/// one told.
+	std::int64_t change = 0;
 	/// The worst value of it, or NAN for an event that has none.
 	double worst = std::numeric_limits<double>::quiet_NaN();
 	/// What came, in the words of the game. Empty for a condition.
@@ -48,6 +51,10 @@ struct WatchTally {
 	std::int64_t events = 0;
 	/// Those that came while the watch was on hold.
 	std::int64_t held_back = 0;
+	/// The worst value of those, or NAN.
+	double held_worst = std::numeric_limits<double>::quiet_NaN();
+	/// The newest `WatchEvent::change` of its events.
+	std::int64_t changed = 0;
 	/// Those that went, and the records that went, because the memory was full.
 	std::int64_t dropped = 0;
 	std::int64_t records_dropped = 0;
@@ -81,6 +88,9 @@ public:
 	std::int64_t begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text = {}, bool is_cut = false, std::int64_t count = 1);
 	/// Counts `count` events of `watch` that came too quickly to be looked at.
 	void hold_back(std::uint32_t watch, std::int64_t count);
+	/// An episode that began while the watch was on hold, at `began_usec`, and still goes on. Gives its number once the hold is
+	/// over, and 0 before, with its worst value kept in the count.
+	std::int64_t begin_held(std::uint32_t watch, std::int64_t now_usec, std::int64_t began_usec, double value);
 	/// The event goes on, now with `value`.
 	void go_on(std::int64_t number, double value);
 	void end(std::int64_t number, std::int64_t now_usec);
@@ -101,6 +111,7 @@ private:
 	};
 
 	WatchEvent *known(std::int64_t number);
+	void note_held(Watched &watched, double value) const;
 	bool is_worse(const Watched &watched, double value, double than) const;
 	void note_worst(Watched &watched, const WatchEvent &event);
 	/// Whether the event is the first, the worst or the last of its watch.
@@ -113,6 +124,7 @@ private:
 	/// In the order of their numbers.
 	std::deque<WatchEvent> events_;
 	std::int64_t last_number_ = 0;
+	std::int64_t last_change_ = 0;
 	std::size_t bytes_ = 0;
 };
 

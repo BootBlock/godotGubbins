@@ -157,7 +157,6 @@ public:
 			if (!source->prepare_start()) {
 				return Progress::NEXT_FRAME;
 			}
-			source->run_at_least(static_cast<double>(run_s_));
 		}
 		LiveWatches &watches = LiveWatches::shared();
 		problem_ = watches.begin(client_, std::move(plan_));
@@ -214,8 +213,8 @@ private:
 /// Tells what the watches saw, or first waits for an event.
 class EventsWork : public Work {
 public:
-	EventsWork(std::string client, std::string name, std::int64_t number, std::int64_t wait_s) :
-			client_(std::move(client)), name_(std::move(name)), number_(number), until_(Clock::now() + std::chrono::seconds(wait_s)) {}
+	EventsWork(std::string client, std::string name, std::int64_t number, std::int64_t wait_s, bool only_counts) :
+			client_(std::move(client)), name_(std::move(name)), number_(number), only_counts_(only_counts), until_(Clock::now() + std::chrono::seconds(wait_s)) {}
 
 	Progress step() override {
 		const LiveWatches &watches = LiveWatches::shared();
@@ -227,7 +226,7 @@ public:
 		if (number_ == 0 && now < until_ && (has_news_ || watches.has_running(client_, name_))) {
 			return Progress::NEXT_FRAME;
 		}
-		told_ = LiveWatches::shared().told(client_, name_, number_);
+		told_ = LiveWatches::shared().told(client_, name_, number_, !only_counts_);
 		return Progress::DONE;
 	}
 
@@ -240,13 +239,17 @@ public:
 		for (const WatchTold &watch : told_.watches) {
 			running += watch.end == WatchEnd::RUNS ? 1 : 0;
 		}
-		answer.fields = { { "running", running }, { "fresh", static_cast<std::int64_t>(told_.fresh.size()) + told_.more_fresh }, { "kept_bytes", static_cast<std::int64_t>(told_.bytes) } };
+		answer.fields = { { "running", running }, { "kept_bytes", static_cast<std::int64_t>(told_.bytes) } };
 		add_limits(answer, told_.limits);
 		if (number_ == 0) {
+			answer.fields.push_back({ "fresh", static_cast<std::int64_t>(told_.fresh.size()) + told_.more_fresh });
+			if (only_counts_) {
+				return answer;
+			}
 			answer.long_text = board_text(told_);
 			return answer;
 		}
-		const auto event = std::find_if(told_.events.begin(), told_.events.end(), [this](const WatchEvent &one) { return one.number == number_; });
+		const auto event = std::find_if(told_.events.begin(), told_.events.end(), [this](const WatchEvent &one) { return one.number == number_ && std::any_of(told_.watches.begin(), told_.watches.end(), [&one](const WatchTold &watch) { return watch.id == one.watch; }); });
 		if (event == told_.events.end()) {
 			return Answer::refusal(code::NOT_FOUND, "There is no event " + std::to_string(number_) + " here. It never came, or it went because the memory was full.");
 		}
@@ -258,6 +261,8 @@ private:
 	const std::string client_;
 	const std::string name_;
 	const std::int64_t number_;
+	/// There is no room for the events, so they stay new.
+	const bool only_counts_;
 	Clock::time_point until_;
 	bool has_news_ = false;
 	BoardTold told_;
@@ -347,7 +352,7 @@ void add_figures_calls(std::vector<Call> &calls) {
 					 } });
 	calls.push_back({ "watch_events", nullptr, [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
 						 return std::make_unique<EventsWork>(client_of(arguments), std::string(arguments.text("name").value_or("")), std::max<std::int64_t>(arguments.number("number").value_or(0), 0),
-								 std::clamp(arguments.number("wait_s").value_or(0), std::int64_t{ 0 }, MOST_WAIT_S));
+								 std::clamp(arguments.number("wait_s").value_or(0), std::int64_t{ 0 }, MOST_WAIT_S), arguments.flag("only_counts").value_or(false));
 					 } });
 	calls.push_back({ "watch_limits", nullptr, &limits_work });
 }

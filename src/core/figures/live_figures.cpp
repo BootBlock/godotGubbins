@@ -1,7 +1,9 @@
 #include "core/figures/live_figures.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <utility>
 
 #include "core/gubbins_host.h"
 #include "core/gubbins_sampler.h"
@@ -14,10 +16,6 @@ namespace {
 constexpr auto WHOLE_FRAME = static_cast<std::size_t>(logic::SampledPart::FRAME);
 
 } // namespace
-
-LiveFigures::LiveFigures() {
-	figures_.set_host(GubbinsHost::get_installed());
-}
 
 godot::PackedStringArray LiveFigures::known_ids() {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
@@ -43,10 +41,15 @@ std::optional<std::size_t> LiveFigures::part_of(std::uint32_t slot) const {
 }
 
 std::optional<std::uint32_t> LiveFigures::take(std::string_view id) {
+	if (figures_.size() == 0) {
+		// The game may install its own host after the link opened.
+		figures_.set_host(GubbinsHost::get_installed());
+	}
 	const std::optional<std::uint32_t> slot = figures_.resolve(id);
 	if (!slot.has_value()) {
 		return std::nullopt;
 	}
+	is_changed_ = is_changed_ || figures_.size() > values_.size() || std::isnan(values_[*slot]);
 	values_.resize(figures_.size(), std::numeric_limits<double>::quiet_NaN());
 	histories_.resize(figures_.size());
 	if (const std::optional<std::size_t> part = part_of(*slot)) {
@@ -70,12 +73,16 @@ std::optional<std::uint32_t> LiveFigures::take(std::string_view id) {
 void LiveFigures::let_go(std::uint32_t slot) {
 	figures_.drop(slot);
 	if (figures_.id(slot).empty()) {
+		is_changed_ = true;
 		histories_[slot].reset();
 		values_[slot] = std::numeric_limits<double>::quiet_NaN();
 	}
 }
 
 void LiveFigures::apply() {
+	if (!std::exchange(is_changed_, false)) {
+		return;
+	}
 	bool is_needed = false;
 	bool needs_frames = false;
 	for (std::uint32_t slot = 0; slot < figures_.size(); ++slot) {
@@ -89,7 +96,10 @@ void LiveFigures::apply() {
 	if (is_needed) {
 		figures_.hold();
 	} else {
+		// A reader that lives as long as the program keeps no object of the engine.
 		figures_.clear();
+		figures_.set_host({});
+		figures_.set_probes({});
 		values_.clear();
 		histories_.clear();
 	}

@@ -24,8 +24,6 @@ public:
 	/// The most frames it keeps: 10 s at 400 frames a second. A faster game keeps less time.
 	static constexpr std::size_t MOST_FRAMES = 4'000;
 
-	LiveFigures();
-
 	/// The ids that `take` knows: the figures with one number, and not the rows that only a board draws.
 	static godot::PackedStringArray known_ids();
 
@@ -68,6 +66,8 @@ private:
 	/// The last frames of each part that a slot reads, and of the whole frame, whose times say how long ago one was.
 	std::array<std::optional<logic::FixedRing>, PARTS> frames_;
 	std::int64_t frame_seen_ = 0;
+	/// The set of figures changed since the last `apply`.
+	bool is_changed_ = false;
 };
 
 } // namespace gubbins

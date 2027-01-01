@@ -54,20 +54,26 @@ bool is_greater(trigger::OpCode code) {
 /// Finds the column that the first comparison judges, and whether that is true for its high values.
 void find_worst(WatchPlan &plan) {
 	using trigger::OpCode;
-	// What the stack holds while the program runs: the first column in each value, or none.
-	std::vector<std::optional<std::size_t>> stack;
+	// What the stack holds while the program runs: the first column in each value, or none, and whether a minus turned it.
+	struct Side {
+		std::optional<std::size_t> column;
+		bool is_turned = false;
+	};
+	std::vector<Side> stack;
 	bool is_found = false;
 	for (const trigger::Op &op : plan.program.ops) {
 		switch (op.code) {
 			case OpCode::CONSTANT:
-				stack.emplace_back();
+				stack.push_back({});
 				continue;
 			case OpCode::METRIC:
 				plan.worst_column = is_found ? plan.worst_column : op.operand;
 				is_found = true;
-				stack.emplace_back(op.operand);
+				stack.push_back({ op.operand });
 				continue;
 			case OpCode::NEGATE:
+				stack.back().is_turned = !stack.back().is_turned;
+				continue;
 			case OpCode::NOT:
 			case OpCode::SLOPE:
 			case OpCode::CHANGED:
@@ -75,17 +81,24 @@ void find_worst(WatchPlan &plan) {
 			default:
 				break;
 		}
-		const std::optional<std::size_t> right = stack.back();
+		const Side right = stack.back();
 		stack.pop_back();
-		const std::optional<std::size_t> left = stack.back();
+		const Side left = stack.back();
 		if (is_less(op.code) || is_greater(op.code)) {
-			if (left.has_value() || right.has_value()) {
-				plan.worst_column = left.has_value() ? *left : *right;
-				plan.higher_is_worse = is_greater(op.code) == left.has_value();
+			if (left.column.has_value() || right.column.has_value()) {
+				const Side &side = left.column.has_value() ? left : right;
+				plan.worst_column = *side.column;
+				// A `not` behind it turns the direction too.
+				const auto place = static_cast<std::size_t>(&op - plan.program.ops.data());
+				const bool is_denied = place + 1 < plan.program.ops.size() && plan.program.ops[place + 1].code == OpCode::NOT;
+				plan.higher_is_worse = (is_greater(op.code) == left.column.has_value()) != (side.is_turned != is_denied);
 			}
 			return;
 		}
-		stack.back() = left.has_value() ? left : right;
+		stack.back() = left.column.has_value() ? left : right;
+		if (op.code == OpCode::SUBTRACT && !left.column.has_value()) {
+			stack.back().is_turned = !stack.back().is_turned;
+		}
 	}
 }
 

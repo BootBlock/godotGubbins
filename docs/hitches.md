@@ -30,7 +30,7 @@ before the frame judged (two seconds at 60 frames a second), within one histogra
 100 ms) of the exact figure, and a hitch frame joins it as any frame does. No frame is judged until
 those 120 frames are recorded (the warm-up, `is_warmed_up()`), each time the recorder is held
 afresh. While an agent watches long frames with a limit of its own (`over_ms`, see [Pitwall](pitwall.md)),
-a frame of that length or longer is a hitch too. A run of consecutive hitch frames is one hitch; its peak is the run's longest frame.
+a frame of that length or longer is a hitch too, also in the warm-up. A run of consecutive hitch frames is one hitch; its peak is the run's longest frame.
 
 ## The frames that it keeps
 

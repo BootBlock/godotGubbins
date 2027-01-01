@@ -61,13 +61,19 @@ public:
 
 	/// A message, a finding or a long frame.
 	void note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst);
+	/// Messages that came too quickly to be looked at.
+	void note_uncounted(WatchEvents &events, std::int64_t now_usec, std::int64_t count) const {
+		if (now_usec >= starts_usec_) {
+			events.hold_back(id_, count);
+		}
+	}
 	/// Keeps the records that are still to come as they are, and frees its room.
 	void finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events);
 	bool has_end_news() const { return is_end_new_; }
 	/// Whether its time was over and no answer told it yet. Once true.
 	bool take_end_news() { return std::exchange(is_end_new_, false); }
 	std::vector<WatchTold::Gone> gone(std::int64_t now_usec) const;
-	/// The last of its events that an answer told.
+	/// The last `WatchEvent::change` that an answer told.
 	std::int64_t told() const { return told_; }
 	void set_told(std::int64_t number) { told_ = number; }
 
@@ -81,12 +87,14 @@ private:
 
 	LiveWatch(std::uint32_t id, WatchPlan plan) : id_(id), plan_(std::move(plan)) {}
 
+	void let_go();
 	void read_nodes(const Frame &frame);
 	void judge(const Frame &frame, WatchEvents &events);
 	void look_at_findings(std::int64_t now_usec, WatchEvents &events);
 	void look_at_long_frames(std::int64_t now_usec, WatchEvents &events);
 	void expect_record(std::int64_t number, std::int64_t now_usec);
-	void keep_records(WatchEvents &events);
+	/// Keeps the record of each event whose time for it is not after `until_usec`.
+	void keep_records(std::int64_t until_usec, WatchEvents &events);
 
 	const std::uint32_t id_;
 	const WatchPlan plan_;
@@ -105,12 +113,18 @@ private:
 	std::int64_t judged_usec_ = 0;
 	/// The event that is open, or 0.
 	std::int64_t open_ = 0;
-	/// The events without their record, and when the first of them gets it.
-	std::vector<std::int64_t> expects_;
-	std::int64_t record_usec_ = 0;
+	/// When the condition became true while the watch was on hold, or 0.
+	std::int64_t held_since_usec_ = 0;
+	/// The events without their record, the oldest first, and when each gets it.
+	struct Expected {
+		std::int64_t number = 0;
+		std::int64_t usec = 0;
+	};
+	std::vector<Expected> expects_;
 	/// The last finding, or the last frame, that it looked at.
 	std::int64_t seen_ = 0;
 	bool holds_hitches_ = false;
+	bool holds_findings_ = false;
 
 	WatchEnd end_ = WatchEnd::RUNS;
 	bool is_end_new_ = false;

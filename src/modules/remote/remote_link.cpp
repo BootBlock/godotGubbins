@@ -49,11 +49,11 @@ constexpr int MOST_DRAWS = 64;
 /// The value of the environment variable for a link of a game that belongs to no program.
 constexpr const char *ALONE = "1";
 
-/// Ends the game as its own quit does.
 void forget_client(const godot::String &client) {
 	LiveWatches::shared().forget(utf8_of(client));
 }
 
+/// Ends the game as its own quit does.
 void quit_game() {
 	if (godot::SceneTree *tree = running_tree()) {
 		tree->quit();

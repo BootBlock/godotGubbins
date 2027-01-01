@@ -82,19 +82,22 @@ bool LinkedFindings::prepare_start() {
 
 void LinkedFindings::run_for(double seconds) {
 	if (seconds <= 0.0) {
-		let_go();
+		until_usec_ = 0;
+		if (holders_ == 0) {
+			let_go();
+		}
 		return;
 	}
-	hold();
+	start();
 	until_usec_ = now_usec() + static_cast<int64_t>(seconds * USEC_A_SECOND);
 }
 
 void LinkedFindings::run_at_least(double seconds) {
-	hold();
+	start();
 	until_usec_ = std::max(until_usec_, now_usec() + static_cast<int64_t>(seconds * USEC_A_SECOND));
 }
 
-void LinkedFindings::hold() {
+void LinkedFindings::start() {
 	if (holds_) {
 		return;
 	}
@@ -122,6 +125,16 @@ void LinkedFindings::hold() {
 	start_us_ = ran ? 0 : seen_usec_ - began;
 }
 
+void LinkedFindings::hold() {
+	++holders_;
+	start();
+}
+
+void LinkedFindings::release() {
+	// The next frame ends it where no time is left.
+	--holders_;
+}
+
 void LinkedFindings::let_go() {
 	if (!holds_) {
 		return;
@@ -143,7 +156,7 @@ void LinkedFindings::on_frame() {
 		paused_usec_ += now - seen_usec_;
 	}
 	seen_usec_ = now;
-	if (now >= until_usec_) {
+	if (now >= until_usec_ && holders_ == 0) {
 		let_go();
 	}
 }
@@ -199,7 +212,7 @@ AgentFindings LinkedFindings::read() {
 	if (diagnosis_->get_started_usec() >= 0) {
 		told.ran_s = seconds_of((told.runs ? now : diagnosis_->get_stopped_usec()) - diagnosis_->get_started_usec());
 	}
-	told.left_s = holds_ ? seconds_of(until_usec_ - now) : 0.0;
+	told.left_s = holds_ ? seconds_of(std::max<int64_t>(until_usec_ - now, 0)) : 0.0;
 	told.stopped_s = told.runs ? 0.0 : seconds_of(now - diagnosis_->get_stopped_usec());
 	told.paused_s = seconds_of(paused_usec_);
 	told.start_us = std::exchange(start_us_, 0);

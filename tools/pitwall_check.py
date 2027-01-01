@@ -684,7 +684,7 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     good, text = client.call("figures", action="limits", game=game, set={"answer_chars": 500})
     checks.expect(good and "answer_chars = 500" in text, "a limit changes", text)
     good, text = client.call("figures", action="events", game=game)
-    checks.expect(good and size_of_body(text) <= 1_000 and "next=" in text, "an answer then has that length", text)
+    checks.expect(good and size_of_body(text) <= 700 and "next=" in text, "an answer then has that length", text)
     client.call("figures", action="limits", game=game, set={"answer_chars": 4_000})
     good, text = client.call("figures", action="limits", game=game, set={"answer_chars": 50_000})
     checks.expect(not good and "from 500 to 20000" in text, "a limit outside its range is refused", text)

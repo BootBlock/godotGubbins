@@ -14,7 +14,7 @@ constexpr std::size_t CURSOR_ID = 6;
 /// Room in the first line for the numbers of the lines and the cursor.
 constexpr std::size_t PAGE_NOTE = 80;
 /// A page has at least so much of the body, however long the first line is.
-constexpr std::size_t LEAST_BODY = 200;
+constexpr std::size_t LEAST_BODY = 100;
 
 /// Whether the byte goes on with the character before it.
 bool is_inside_character(char byte) {

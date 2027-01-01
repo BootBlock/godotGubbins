@@ -19,7 +19,7 @@ class LogMatches {
 public:
 	/// What it looks at of a message and of its stack.
 	static constexpr std::size_t MOST_LOOKED_AT = 2'000;
-	/// The different messages that wait for the main thread. More are only counted.
+	/// The different messages of a watch that wait for the main thread. More are only counted.
 	static constexpr std::size_t MOST_WAITING = 64;
 
 	struct Match {
@@ -41,16 +41,23 @@ public:
 	void look(const LogEntry &entry);
 
 private:
+	/// The place in `waiting_` of an equal message, or its size.
+	std::size_t place_of(std::uint32_t watch, std::string_view text, std::size_t hash) const;
+
 	struct Wanted {
 		std::uint32_t watch = 0;
 		std::string match;
 		WatchSeverity least = WatchSeverity::LEAST;
+		/// Its messages in `waiting_` with a text.
+		std::size_t waiting = 0;
 	};
 
 	std::atomic<std::size_t> watches_{ 0 };
 	std::mutex mutex_;
 	std::vector<Wanted> wanted_;
 	std::vector<Match> waiting_;
+	/// The hash of each waiting text, so a flood of different messages compares numbers and few texts.
+	std::vector<std::size_t> hashes_;
 };
 
 } // namespace gubbins::remote

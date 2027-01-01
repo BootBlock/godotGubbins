@@ -50,8 +50,8 @@ public:
 	/// Whether a watch of `client` runs, or one with `name`.
 	bool has_running(const std::string &client, const std::string &name) const;
 	/// What the watches of `client` tell now: each, or only `name`, with the new events or only the event `number`. What it
-	/// tells is no longer new.
-	BoardTold told(const std::string &client, const std::string &name, std::int64_t number);
+	/// tells is no longer new, unless `marks` is false.
+	BoardTold told(const std::string &client, const std::string &name, std::int64_t number, bool marks);
 	/// A line for each watch that runs, of every agent.
 	std::vector<std::string> lines();
 

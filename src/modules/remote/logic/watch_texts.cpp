@@ -79,14 +79,22 @@ std::string end_text(const WatchTold &watch) {
 	return "runs, " + seconds_text(static_cast<std::int64_t>(watch.left_s * 1e6)) + " left, " + decimals(watch.cost_us, 1) + " us a frame";
 }
 
+std::string held_worst_text(const WatchTold &watch) {
+	if (watch.on != WatchOn::FIGURE) {
+		return number_text(watch.tally.held_worst, logic::ValueUnit::MILLISECONDS, 1);
+	}
+	const WatchColumn &column = watch.columns[watch.worst_column];
+	return column.name + " " + number_text(watch.tally.held_worst, column.unit, column.precision);
+}
+
 /// What its limits kept back, and what to do.
 std::string losses(const WatchTold &watch, std::int64_t now_usec) {
 	const WatchTally &tally = watch.tally;
 	std::string text;
 	if (tally.held_back > 0) {
 		const bool holds = tally.hold_until_usec > now_usec;
-		text += std::string("\n  ") + (holds ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "While it was on hold, ") +
-				std::to_string(tally.held_back) + " more came. Use " + (watch.on == WatchOn::FIGURE ? "a longer `for`" : "`match` or a higher `severity`") + ", or a higher `events_a_minute`.";
+		text += std::string("\n  ") + (holds ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "Too quickly to keep each, ") +
+				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + held_worst_text(watch)) + ". Use " + (watch.on == WatchOn::FIGURE ? "a longer `for`" : "`match` or a higher `severity`") + ", or a higher `events_a_minute`.";
 	}
 	if (tally.dropped > 0 || tally.records_dropped > 0) {
 		text += "\n  The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";

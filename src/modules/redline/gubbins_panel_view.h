@@ -93,11 +93,11 @@ private:
 	void place_tabs();
 	/// Lays the footer's text out across the panel's width (its place down the panel is its item's transform).
 	void place_footer();
-	/// Shows the footer's `cell` (an unchanged value writes no text).
 	/// Writes the line of the link, where its text changed.
 	void write_link();
 	/// Whether `position` is on that line while agents measure this game.
 	bool is_on_watches(const godot::Vector2 &position) const;
+	/// Shows the footer's `cell` (an unchanged value writes no text).
 	void write_footer(FooterCell cell);
 	void on_layout_changed();
 	/// The row under `position` (in the panel's coordinates), or -1.

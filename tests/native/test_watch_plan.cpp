@@ -17,6 +17,20 @@ std::optional<WatchPlan> plan_of(const std::string &json, std::string &problem) 
 
 } // namespace
 
+TEST_CASE("the worst value follows a minus and a not") {
+	const auto higher_is_worse = [](const std::string &when) {
+		std::string problem;
+		const std::optional<WatchPlan> plan = plan_of(R"({"name":"w","when":")" + when + "\"}", problem);
+		REQUIRE_MESSAGE(plan.has_value(), problem);
+		return plan->higher_is_worse;
+	};
+	CHECK(higher_is_worse("fps < 30") == false);
+	CHECK(higher_is_worse("not fps > 30") == false);
+	CHECK(higher_is_worse("-fps < -30") == true);
+	CHECK(higher_is_worse("30 > fps") == false);
+	CHECK(higher_is_worse("60 - fps > 30") == false);
+}
+
 TEST_CASE("a watch reads the figures and the node values of its condition") {
 	std::string problem;
 	const std::optional<WatchPlan> plan = plan_of(

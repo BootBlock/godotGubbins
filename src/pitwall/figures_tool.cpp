@@ -59,6 +59,9 @@ std::string note_of(std::string_view action, const JsonObject &arguments, const 
 		return " " + count_text(number("ended"), "watch", "watches") + " ended. The action `events` still tells what came.";
 	}
 	if (action == "events") {
+		if (!fields.number("fresh").has_value()) {
+			return "";
+		}
 		return " " + count_text(number("running"), "watch runs", "watches run") + ", " + count_text(number("fresh"), "new event", "new events") +
 				". For the record around one, give its `number`.";
 	}
@@ -80,10 +83,12 @@ ToolAnswer Tools::within_limits(const std::function<ToolAnswer(std::size_t)> &pa
 							". The watches go on and count. Wait, use a stricter `when` or `match`, or set a higher limit.");
 		}
 		most = std::min(answer_characters_, left);
+		// Another call at the same time has only the rest.
+		spent_.spend(now_usec(), most);
 	}
 	ToolAnswer answer = page(static_cast<std::size_t>(most));
 	const std::lock_guard lock(figures_mutex_);
-	spent_.spend(now_usec(), static_cast<std::int64_t>(answer.text.size()));
+	spent_.spend(now_usec(), static_cast<std::int64_t>(answer.text.size()) - most);
 	return answer;
 }
 
@@ -119,6 +124,13 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 		arguments.copy(name, draft, asked);
 	}
 	remote::add_text(draft, asked, "client", client_);
+	if (action == "events") {
+		const std::lock_guard lock(figures_mutex_);
+		if (spent_.left(now_usec(), span_characters_) < LEAST_PAGE) {
+			// The answer then has only the counts, and the events stay new.
+			yyjson_mut_obj_add_bool(draft.get(), asked, "only_counts", true);
+		}
+	}
 	GameReply done = game->link->ask(call_of(action), remote::written(draft), patience_of(action, arguments), &interest);
 	if (!done.is_good()) {
 		return refusal_of(done);
@@ -133,7 +145,8 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 	done.block.erase(0, done.block.starts_with('\n') ? 1 : 0);
 	// A change of a limit, and a count, never wait for the limit over 5 minutes.
 	const bool has_text = !done.block.empty() && action != "limits";
-	if (!has_text) {
+	const bool is_over = action == "events" && done.block.empty();
+	if (!has_text && !is_over) {
 		return pages_.first({ head, std::move(done.block) }, Pages::DEFAULT_CHARACTERS);
 	}
 	ToolAnswer answer = within_limits([&](std::size_t most) { return pages_.first({ head, std::move(done.block) }, most); });

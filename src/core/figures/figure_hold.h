@@ -50,6 +50,9 @@ public:
 	/// put aside by `begin` are let go and dropped; a reader that did not hold restarts each feed, so a span it was not
 	/// held for never counts.
 	void hold(const godot::RID &viewport);
+	/// Before `hold`, for a reader that keeps no pointer to a feed: a family whose figures are the same as before keeps its
+	/// feed, with what it measured.
+	void keep_same_feeds();
 	/// Lets go of everything it holds, each feed told first.
 	void release();
 	bool holding() const { return holding_; }
@@ -81,6 +84,16 @@ private:
 	/// The feeds a `begin` put aside while they were held: held until the next `hold` holds their successors, or the
 	/// next `release`.
 	std::vector<std::unique_ptr<FigureFeed>> retiring_;
+	/// What was declared of the families, in order, and the same of the feeds put aside.
+	struct Declared {
+		const FigureFamily *family = nullptr;
+		godot::StringName name;
+		std::int32_t monitor = 0;
+		bool operator==(const Declared &) const = default;
+	};
+	static std::vector<Declared> declared_of(const std::vector<Declared> &all, const FigureFamily *family);
+	std::vector<Declared> declared_;
+	std::vector<Declared> retiring_declared_;
 	bool needs_sampler_ = false;
 	bool needs_render_time_ = false;
 	bool needs_census_ = false;

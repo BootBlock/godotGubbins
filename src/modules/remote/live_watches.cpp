@@ -136,7 +136,11 @@ std::string LiveWatches::begin(const std::string &client, WatchPlan plan) {
 	board.events.add_watch(watch->id(), watch->higher_is_worse());
 	board.watches.push_back(std::move(watch));
 	if (board.watches.size() - board.running() > MOST_ENDED) {
-		const auto oldest = std::find_if(board.watches.begin(), board.watches.end(), [](const auto &one) { return !one->runs(); });
+		const auto has_no_news = [&board](const auto &one) { return !one->runs() && board.events.tally(one->id()).changed <= one->told(); };
+		auto oldest = std::find_if(board.watches.begin(), board.watches.end(), has_no_news);
+		if (oldest == board.watches.end()) {
+			oldest = std::find_if(board.watches.begin(), board.watches.end(), [](const auto &one) { return !one->runs(); });
+		}
 		board.events.forget_watch((*oldest)->id());
 		board.watches.erase(oldest);
 	}
@@ -198,7 +202,7 @@ std::string LiveWatches::set_limits(const std::string &client, const std::vector
 bool LiveWatches::has_news(const std::string &client, const std::string &name) const {
 	const auto found = boards_.find(client);
 	return found != boards_.end() && std::any_of(found->second.watches.begin(), found->second.watches.end(), [&](const auto &watch) {
-		return is_named(*watch, name) && (watch->has_end_news() || found->second.events.tally(watch->id()).last > watch->told());
+		return is_named(*watch, name) && (watch->has_end_news() || found->second.events.tally(watch->id()).changed > watch->told());
 	});
 }
 
@@ -224,7 +228,7 @@ WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std
 	return told;
 }
 
-BoardTold LiveWatches::told(const std::string &client, const std::string &name, std::int64_t number) {
+BoardTold LiveWatches::told(const std::string &client, const std::string &name, std::int64_t number, bool marks) {
 	Board &board = board_of(client);
 	BoardTold told;
 	told.now_usec = now_usec();
@@ -237,12 +241,12 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 		}
 		told.watches.push_back(described(*watch, board, told.now_usec));
 		// Who asks for one event does not see the end of a watch.
-		told.watches.back().is_end_new = number == 0 && watch->take_end_news();
+		told.watches.back().is_end_new = number == 0 && marks && watch->take_end_news();
 		const WatchTally &tally = told.watches.back().tally;
 		wanted.insert(wanted.end(), { tally.first, tally.worst, tally.last });
 	}
 	const auto is_fresh = [&](const WatchEvent &event) {
-		return std::any_of(board.watches.begin(), board.watches.end(), [&](const auto &watch) { return watch->id() == event.watch && is_named(*watch, name) && event.number > watch->told(); });
+		return std::any_of(board.watches.begin(), board.watches.end(), [&](const auto &watch) { return watch->id() == event.watch && is_named(*watch, name) && event.change > watch->told(); });
 	};
 	if (number == 0) {
 		const auto most = static_cast<std::size_t>(board.limits[WatchLimit::ANSWER_EVENTS]);
@@ -258,8 +262,8 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 		}
 		wanted.insert(wanted.end(), told.fresh.begin(), told.fresh.end());
 		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
-			if (is_named(*watch, name)) {
-				watch->set_told(board.events.tally(watch->id()).last);
+			if (marks && is_named(*watch, name)) {
+				watch->set_told(board.events.tally(watch->id()).changed);
 			}
 		}
 	}
@@ -403,7 +407,7 @@ void LiveWatches::hand_out_log(std::int64_t now) {
 				continue;
 			}
 			if (match.text.empty()) {
-				board.events.hold_back(match.watch, match.count);
+				(*watch)->note_uncounted(board.events, now, match.count);
 			} else {
 				(*watch)->note(board.events, now, std::move(match.text), match.is_cut, match.count, std::numeric_limits<double>::quiet_NaN());
 			}
@@ -420,6 +424,12 @@ void LiveWatches::on_frame() {
 	frame.figures = figures_.values();
 	hand_out_log(frame.now_usec);
 	bool is_one_over = false;
+	// What all of them need is a part of the cost of each.
+	const auto passed_nsec = [&began] {
+		const Clock::time_point now = Clock::now();
+		return std::chrono::duration_cast<std::chrono::nanoseconds>(now - std::exchange(began, now)).count();
+	};
+	const std::int64_t shared_nsec = passed_nsec() / static_cast<std::int64_t>(std::max<std::size_t>(held_count(), 1));
 	for (auto &[client, board] : boards_) {
 		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
 			if (!watch->runs()) {
@@ -427,8 +437,7 @@ void LiveWatches::on_frame() {
 			}
 			watch->on_frame(frame, board.events);
 			is_one_over = is_one_over || watch->is_over(frame.now_usec);
-			const Clock::time_point now = Clock::now();
-			watch->add_cost(std::chrono::duration_cast<std::chrono::nanoseconds>(now - std::exchange(began, now)).count());
+			watch->add_cost(shared_nsec + passed_nsec());
 		}
 	}
 	if (is_one_over) {

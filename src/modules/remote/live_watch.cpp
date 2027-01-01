@@ -117,15 +117,24 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 	watch->until_usec_ = now + usec_of(asked.run_s);
 	watch->judged_usec_ = watch->starts_usec_;
 	if (asked.on == WatchOn::FINDING) {
+		agent_findings_source()->hold();
+		watch->holds_findings_ = true;
 		watch->seen_ = agent_findings_source()->newest_number();
 	}
 	return watch;
 }
 
 LiveWatch::~LiveWatch() {
-	if (HitchMarks *hitches = hitch_marks(); holds_hitches_ && hitches != nullptr) {
+	let_go();
+}
+
+void LiveWatch::let_go() {
+	if (HitchMarks *hitches = hitch_marks(); std::exchange(holds_hitches_, false) && hitches != nullptr) {
 		hitches->drop_limit(plan_.over_ms);
 		hitches->release();
+	}
+	if (AgentFindingsSource *source = agent_findings_source(); std::exchange(holds_findings_, false) && source != nullptr) {
+		source->release();
 	}
 }
 
@@ -184,8 +193,8 @@ void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 			look_at_long_frames(frame.now_usec, events);
 		}
 	}
-	if (!expects_.empty() && frame.now_usec >= record_usec_) {
-		keep_records(events);
+	if (!expects_.empty() && frame.now_usec >= expects_.front().usec) {
+		keep_records(frame.now_usec, events);
 	}
 }
 
@@ -195,10 +204,18 @@ void LiveWatch::judge(const Frame &frame, WatchEvents &events) {
 	const double worst = row_[plan_.worst_column];
 	if (change == trigger::FindingChange::RAISED) {
 		open_ = events.begin(id_, frame.now_usec, worst);
+		held_since_usec_ = open_ == 0 ? frame.now_usec : 0;
 		expect_record(open_, frame.now_usec);
 	} else if (change == trigger::FindingChange::RESOLVED) {
 		events.end(open_, frame.now_usec);
 		open_ = 0;
+		held_since_usec_ = 0;
+	} else if (held_since_usec_ != 0) {
+		open_ = events.begin_held(id_, frame.now_usec, held_since_usec_, worst);
+		if (open_ != 0) {
+			held_since_usec_ = 0;
+			expect_record(open_, frame.now_usec);
+		}
 	} else if (open_ != 0) {
 		events.go_on(open_, worst);
 	}
@@ -236,8 +253,11 @@ void LiveWatch::look_at_long_frames(std::int64_t now_usec, WatchEvents &events) 
 		}
 		seen_ = frame;
 		const HitchMarks::Note told = hitches->note(frame);
+		if (told.part.is_empty()) {
+			continue;
+		}
 		std::string text = "largest part " + utf8_of(told.part) + ", top scope " + (told.scope.is_empty() ? std::string("none") : utf8_of(told.scope));
-		if (told.peak_ms >= plan_.over_ms && text.find(plan_.match) != std::string::npos) {
+		if ((plan_.over_ms > 0.0 ? told.peak_ms >= plan_.over_ms : told.is_long_here) && text.find(plan_.match) != std::string::npos) {
 			note(events, now_usec, std::move(text), false, 1, told.peak_ms);
 		}
 	}
@@ -247,35 +267,29 @@ void LiveWatch::expect_record(std::int64_t number, std::int64_t now_usec) {
 	if (number == 0 || !ring_.has_value()) {
 		return;
 	}
-	if (expects_.empty()) {
-		record_usec_ = now_usec + WatchRing::AFTER_USEC;
-	}
-	expects_.push_back(number);
+	expects_.push_back({ number, now_usec + WatchRing::AFTER_USEC });
 }
 
-void LiveWatch::keep_records(WatchEvents &events) {
-	// Events that began close together have one record, because their rows are the same.
-	const std::shared_ptr<const WatchRecord> record = ring_->record(record_usec_ - WatchRing::AFTER_USEC - WatchRing::BEFORE_USEC);
-	events.add_record(expects_.front(), record);
-	for (std::size_t index = 1; index < expects_.size(); ++index) {
-		events.add_record(expects_[index], record);
+void LiveWatch::keep_records(std::int64_t until_usec, WatchEvents &events) {
+	// Those whose time came between the same two rows have one record, because their rows are the same.
+	const auto later = std::find_if(expects_.begin(), expects_.end(), [until_usec](const Expected &one) { return one.usec > until_usec; });
+	const std::shared_ptr<const WatchRecord> record = ring_->record(expects_.front().usec - WatchRing::AFTER_USEC - WatchRing::BEFORE_USEC);
+	for (auto one = expects_.begin(); one != later; ++one) {
+		events.add_record(one->number, record);
 	}
-	expects_.clear();
+	expects_.erase(expects_.begin(), later);
 }
 
 void LiveWatch::finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events) {
 	if (!expects_.empty()) {
-		keep_records(events);
+		keep_records(expects_.back().usec, events);
 	}
 	ring_.reset();
 	slots_.assign(slots_.size(), std::nullopt);
 	end_ = end;
 	is_end_new_ = end == WatchEnd::TIME_OVER;
 	until_usec_ = now_usec;
-	if (HitchMarks *hitches = hitch_marks(); std::exchange(holds_hitches_, false) && hitches != nullptr) {
-		hitches->drop_limit(plan_.over_ms);
-		hitches->release();
-	}
+	let_go();
 }
 
 std::vector<WatchTold::Gone> LiveWatch::gone(std::int64_t now_usec) const {

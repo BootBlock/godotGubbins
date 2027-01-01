@@ -135,3 +135,27 @@ TEST_CASE("an agent changes a limit only within its range and the project's high
 	CHECK(WatchLimits::named("answer_chars") == WatchLimit::ANSWER_CHARACTERS);
 	CHECK(WatchLimits::named("size") == WatchLimit::COUNT);
 }
+
+TEST_CASE("an equal message is news again, and keeps its number") {
+	WatchEvents events = events_with(30);
+	REQUIRE(events.begin(1, SECOND, NO_VALUE, "the door is stuck") == 1);
+	const std::int64_t told = events.tally(1).changed;
+	CHECK(events.begin(1, 2 * SECOND, NO_VALUE, "the door is stuck") == 0);
+	CHECK(events.tally(1).changed > told);
+	REQUIRE(events.kept().size() == 1);
+	CHECK(events.kept().front().change == events.tally(1).changed);
+	CHECK(events.kept().front().count == 2);
+}
+
+TEST_CASE("a condition that stays true behind a hold becomes an event when the hold ends") {
+	WatchEvents events = events_with(1);
+	events.end(events.begin(1, SECOND, 10.0), SECOND);
+	CHECK(events.begin(1, 2 * SECOND, 11.0) == 0);
+	CHECK(events.begin_held(1, 30 * SECOND, 2 * SECOND, 50.0) == 0);
+	CHECK(events.tally(1).held_worst == 50.0);
+	const std::int64_t number = events.begin_held(1, 61 * SECOND, 2 * SECOND, 12.0);
+	REQUIRE(number == 2);
+	CHECK(events.find(number)->began_usec == 2 * SECOND);
+	CHECK(events.tally(1).events == 2);
+	CHECK(events.tally(1).held_back == 0);
+}

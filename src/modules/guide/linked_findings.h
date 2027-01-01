@@ -33,6 +33,8 @@ public:
 	bool prepare_start() override;
 	void run_for(double seconds) override;
 	void run_at_least(double seconds) override;
+	void hold() override;
+	void release() override;
 	AgentFindings read() override;
 	std::int64_t newest_number() const override { return GubbinsFinding::newest_number(); }
 	AgentPrompt prompt(const std::string &which, AgentPromptKind kind) override;
@@ -40,7 +42,7 @@ public:
 private:
 	static void on_shared_frame();
 	void on_frame();
-	void hold();
+	void start();
 	void let_go();
 	/// Every finding known, in the order of `AgentFindings::findings`.
 	std::vector<godot::Ref<GubbinsFinding>> known() const;
@@ -58,6 +60,8 @@ private:
 	godot::ObjectID tree_id_;
 	bool holds_ = false;
 	int64_t until_usec_ = 0;
+	/// The watches that need it.
+	int32_t holders_ = 0;
 	int64_t seen_usec_ = 0;
 	int64_t paused_usec_ = 0;
 	/// What the start took, until an answer told it.

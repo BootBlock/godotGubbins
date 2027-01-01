@@ -50,12 +50,12 @@ so you do not have to ask again and again.
 
 ## Ask what came
 
-`events` gives a line for each watch, with the first, the worst and the last event, and then the events that are new to you. `wait_s`
-waits for the next one, and then 2 seconds more for those that follow it. With `number` you get one event with its record: the figures
+`events` gives a line for each watch, with the first, the worst and the last event, and then the events that are new to you. An equal message that comes
+again is new, with its new count. `wait_s` waits for the next one, and then 2 seconds more for those that follow it. With `number` you get one event with its record: the figures
 from 30 seconds before it to 5 seconds after it. The record has 4 rows a second, so a peak between two rows shows only as the worst value.
 
-The events stay after the end of a watch, until the game or this server ends. Your watches are your own: another agent on the same game does
-not see them, and has its own limits.
+The events stay after the end of a watch, until the game or this server ends, for the last 16 ended watches. Your watches are your own: another agent on the same game does
+not see them, and has its own limits. All agents on one game together have at most 16 watches and 8,192 KiB.
 
 ## Limits
 
@@ -63,7 +63,7 @@ The limits keep the answers short and the game's memory small. `limits` lists th
 
 | Limit | Usual | Range |
 |---|---|---|
-| `answer_chars`: characters of one answer | 4,000 | 500 to 20,000 |
+| `answer_chars`: characters of one answer. Its first line always comes whole | 4,000 | 500 to 20,000 |
 | `chars_in_5_min`: characters of all answers in 5 minutes | 20,000 | 2,000 to 100,000 |
 | `answer_events`: new events in one answer | 10 | 1 to 100 |
 | `events_a_minute`: new events that a watch keeps in a minute | 30 | 1 to 600 |
@@ -74,7 +74,7 @@ The limits keep the answers short and the game's memory small. `limits` lists th
 - The user can set lower highest values, which you cannot pass, in the Project Settings `gubbins/remote/limits/answer_chars`,
   `gubbins/remote/limits/chars_in_five_min`, `gubbins/remote/limits/answer_events`, `gubbins/remote/limits/events_a_minute`,
   `gubbins/remote/limits/watches` and `gubbins/remote/limits/memory_kib`.
-- A watch takes up to 9 KB for its last 35 seconds, and as much for each record. If the memory is full, old records go first, then old events.
+- A watch takes up to 10 KB for its last 35 seconds, and as much for each record. If the memory is full, old records go first, then old events.
   The first, the worst and the last event always stay. The recorder of long frames has its own memory, which the Project Settings
   of Capture set.
 - A log line shows at most 400 characters. A cut one says so. Private values are removed as in every answer.

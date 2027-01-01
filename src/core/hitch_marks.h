@@ -38,6 +38,8 @@ public:
 	struct Note {
 		double peak_ms = 0.0;
 		godot::String part;
+		/// It is long against the frames before it, and not only longer than a limit of `add_limit`.
+		bool is_long_here = false;
 		/// Empty where no scope ran.
 		godot::String scope;
 	};

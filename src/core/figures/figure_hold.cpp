@@ -33,6 +33,8 @@ void FigureHold::begin() {
 				retiring_.end(), std::make_move_iterator(feeds_.begin()), std::make_move_iterator(feeds_.end()));
 	}
 	feeds_.clear();
+	retiring_declared_ = holding_ ? std::move(declared_) : std::vector<Declared>();
+	declared_.clear();
 	needs_sampler_ = false;
 	needs_render_time_ = false;
 	needs_census_ = false;
@@ -55,7 +57,25 @@ FigureFeed *FigureHold::need(const Figure &figure, const GubbinsHost &host) {
 		}
 	}
 	feed->declare(figure);
+	declared_.push_back({ figure.family, figure.name, figure.monitor });
 	return feed;
+}
+
+std::vector<FigureHold::Declared> FigureHold::declared_of(const std::vector<Declared> &all, const FigureFamily *family) {
+	std::vector<Declared> some;
+	std::copy_if(all.begin(), all.end(), std::back_inserter(some), [family](const Declared &one) { return one.family == family; });
+	return some;
+}
+
+void FigureHold::keep_same_feeds() {
+	for (std::size_t place = retiring_.size(); place-- > 0;) {
+		const FigureFamily *family = &retiring_[place]->family();
+		const auto next = std::find_if(feeds_.begin(), feeds_.end(), [family](const std::unique_ptr<FigureFeed> &feed) { return &feed->family() == family; });
+		if (next != feeds_.end() && declared_of(declared_, family) == declared_of(retiring_declared_, family)) {
+			*next = std::move(retiring_[place]);
+			retiring_.erase(retiring_.begin() + static_cast<std::ptrdiff_t>(place));
+		}
+	}
 }
 
 void FigureHold::hold(const godot::RID &viewport) {

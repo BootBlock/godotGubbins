@@ -116,6 +116,9 @@ public:
 	virtual void run_for(double seconds) = 0;
 	/// The same, where it would end earlier than that.
 	virtual void run_at_least(double seconds) = 0;
+	/// The diagnosis runs until each `hold` had its `release`, whatever `run_for` says.
+	virtual void hold() = 0;
+	virtual void release() = 0;
 	virtual AgentFindings read() = 0;
 	/// The number of the newest finding of this run of the game, or 0 before the first.
 	virtual std::int64_t newest_number() const = 0;

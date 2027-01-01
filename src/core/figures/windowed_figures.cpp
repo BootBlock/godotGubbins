@@ -80,6 +80,7 @@ void WindowedFigures::hold() {
 		}
 	}
 	const bool had_sampler = hold_.sampler() != nullptr;
+	hold_.keep_same_feeds();
 	hold_.hold(main_viewport());
 	if (starts) {
 		sample_clock_.reset();

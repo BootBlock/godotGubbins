@@ -63,6 +63,8 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 			equal->count += count;
 			equal->ended_usec = now_usec;
 			equal->worst = is_worse(watched, worst, equal->worst) ? worst : equal->worst;
+			equal->change = ++last_change_;
+			tally.changed = last_change_;
 			note_worst(watched, *equal);
 			return 0;
 		}
@@ -74,6 +76,7 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 	}
 	if (watched.in_minute >= limits_.most_a_minute) {
 		tally.held_back += count;
+		note_held(watched, worst);
 		tally.hold_until_usec = watched.minute_began_usec + MINUTE_USEC;
 		return 0;
 	}
@@ -84,6 +87,8 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 	event.began_usec = now_usec;
 	event.ended_usec = text.empty() ? WatchEvent::STILL_OPEN : now_usec;
 	event.count = count;
+	event.change = ++last_change_;
+	tally.changed = last_change_;
 	event.worst = worst;
 	event.text = std::move(text);
 	event.is_cut = is_cut;
@@ -94,6 +99,28 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 	note_worst(watched, events_.back());
 	make_room();
 	return last_number_;
+}
+
+void WatchEvents::note_held(Watched &watched, double value) const {
+	if (is_worse(watched, value, watched.tally.held_worst)) {
+		watched.tally.held_worst = value;
+	}
+}
+
+std::int64_t WatchEvents::begin_held(std::uint32_t watch, std::int64_t now_usec, std::int64_t began_usec, double value) {
+	Watched &watched = tallies_.at(watch);
+	if (now_usec < watched.tally.hold_until_usec) {
+		note_held(watched, value);
+		return 0;
+	}
+	// It was counted as one that was held back.
+	--watched.tally.events;
+	--watched.tally.held_back;
+	const std::int64_t number = begin(watch, now_usec, value);
+	if (WatchEvent *event = known(number)) {
+		event->began_usec = began_usec;
+	}
+	return number;
 }
 
 const WatchEvent *WatchEvents::find(std::int64_t number) const {
