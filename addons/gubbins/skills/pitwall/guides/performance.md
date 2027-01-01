@@ -51,6 +51,22 @@ harbour-4f2a: ended, exit code 0. To read its logs, pass this id as `game`.
   cost scopes in the game's scripts.
 - The text is a suggestion. Measure the finding yourself before you change something, and again after the change.
 
+## Say whether the text was right
+
+After you used a `prompt` or a `rewrite`, get the form for your verdict. Ask for it in the same game, before you stop it,
+because a new game does not know the old findings.
+
+```console
+> performance {"action": "verdict", "finding": "1"}
+[...]
+```
+
+- The form has the rule, the versions and the figures from when the finding was raised. You add the figures after your fix (the tool
+  `figures` reads them), and say if the finding, the cause and the fix were right.
+- Fill it in also when all was right. That shows how often a rule is right.
+- It sends nothing. If a text of godotGubbins was wrong or weak, file the form as an issue at
+  https://github.com/BootBlock/godotGubbins/issues, if your user allows it. The form names nothing of your project: keep it so.
+
 ## When the list is short or empty
 
 A short list does not say that all is well. Without the gulls, one finding is left:

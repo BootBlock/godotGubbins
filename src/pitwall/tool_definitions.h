@@ -92,12 +92,12 @@ inline constexpr const char *WATCH_TOOL =
 /// What costs time and memory in the running game. Its own tool, because it lets the game measure for a while, and `watch`,
 /// which measures nodes, has no room left for its arguments.
 inline constexpr const char *PERFORMANCE_TOOL =
-		R"({"name":"performance","description":"Let the game's rules look for what makes it slow or fills its memory. findings lists what they found, and says which rules could not answer yet. prompt gives the tool's own task text for one finding: evidence, causes, fixes, how to verify. rewrite gives the text to rewrite its slow code.",)"
+		R"({"name":"performance","description":"Let the game's rules look for what makes it slow or fills its memory. findings lists what they found and which rules could not answer yet. prompt: a task for one finding with evidence, causes, fixes and checks. rewrite: the task to rewrite its slow code. verdict: a form to judge that text.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
-		R"("action":{"enum":["findings","prompt","rewrite"]},)"
+		R"("action":{"enum":["findings","prompt","rewrite","verdict"]},)"
 		R"("game":{"type":"string"},)"
-		R"("finding":{"type":"string","description":"prompt, rewrite: a rule's id or a finding's number."},)"
+		R"("finding":{"type":"string","description":"All but findings: a rule's id or a finding's number."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"findings: measure so long first. Default 10 where it begins, else 0."},)"
 		R"("run_s":{"type":"integer","minimum":0,"maximum":3600,"description":"findings: how long it goes on from now, default 120. 0 stops it."},)"
 		R"("cursor":{"type":"string"},)"

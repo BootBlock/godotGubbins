@@ -157,12 +157,12 @@ A game has one record at a time. It keeps the last one until the next `start`. I
 
 ## `performance`
 
-Lets the rules of Redline judge the running game, and gives their findings and prompts. It changes nothing.
+Lets the rules of Redline judge the running game, and gives their findings, prompts and forms. It changes nothing.
 
 | Parameter | Meaning |
 |---|---|
-| `action` | `findings`, `prompt` or `rewrite`. Required |
-| `finding` | `prompt`, `rewrite`: the id of a rule, or the number of a finding |
+| `action` | `findings`, `prompt`, `rewrite` or `verdict`. Required |
+| `finding` | All but `findings`: the id of a rule, or the number of a finding |
 | `wait_s` | `findings`: measure up to 50 seconds before the answer. Default 10 where it starts the diagnosis, else 0 |
 | `run_s` | `findings`: how long the diagnosis goes on from now, 0 to 3,600 seconds. Default: 120 or longer. 0 stops it |
 | `game` | The id of a game |

@@ -821,6 +821,10 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
             page = client.call("performance", action="prompt", cursor=found.group(1), max_chars=3000)[1]
             pages.append(page.split("\n", 1)[1])
         checks.expect(len(pages) > 1 and "\n".join(pages).rstrip() == button.rstrip(), "its pages join to that text", pages)
+    good, form = client.call("performance", action="verdict", game=alone, finding=ended[0])
+    checks.expect(good and "Nothing was sent." in form and "- Rule: CPU-NODES-001, version " in form and re.search(r"^- Finding: It ended after \d+ s\. ", form, re.MULTILINE) is not None
+                  and re.search(r"^\| `nodes_processing` \| [\d,]+ \| \|$", form, re.MULTILINE) is not None, "the form for a verdict has what the game knows", form)
+    checks.expect("res://" not in form and "/root" not in form, "and it names nothing of the project", form)
     good, refused = client.call("performance", action="rewrite", game=alone, finding=ended[0])
     checks.expect(not good and refused.startswith("not_found"), "without advice there is no rewrite text", refused)
     good, refused = client.call("performance", action="prompt", game=alone, finding="NO-SUCH-RULE")

@@ -15,6 +15,7 @@
 #include "modules/diagnose/logic/rule_engine.h"
 #include "modules/diagnose/rule_packs.h"
 #include "modules/guide/guide_settings.h"
+#include "modules/guide/verdict_form.h"
 
 namespace gubbins {
 
@@ -267,6 +268,14 @@ AgentPrompt LinkedFindings::prompt(const std::string &which, AgentPromptKind kin
 	}
 	const godot::Ref<GubbinsFinding> &finding = found.front();
 	prompt.finding = described(finding, now_usec());
+	if (kind == AgentPromptKind::VERDICT) {
+		prompt.write = [form = utf8_of(guide::verdict_form(**finding, **GubbinsHost::get_installed()))] {
+			AgentPrompt::Text text;
+			text.text = form;
+			return text;
+		};
+		return prompt;
+	}
 	if (!prompts_.has_value()) {
 		prompts_.emplace();
 	}

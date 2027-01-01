@@ -235,6 +235,19 @@ private:
 
 } // namespace
 
+namespace {
+
+std::unique_ptr<Work> prompt_work(const JsonObject &arguments, AgentPromptKind kind, Answer &refusal) {
+	const std::string which(arguments.text("finding").value_or(""));
+	if (which.empty()) {
+		refusal = Answer::refusal(code::BAD_VALUE, "Give `finding`: the id of a rule or the number of a finding, as the action `findings` lists them.");
+		return nullptr;
+	}
+	return std::make_unique<PromptWork>(which, kind);
+}
+
+} // namespace
+
 void add_findings_calls(std::vector<Call> &calls) {
 	calls.push_back({ "findings", nullptr, [](const JsonObject &arguments, Answer &refusal) -> std::unique_ptr<Work> {
 						 const std::optional<std::int64_t> run_s = arguments.number("run_s");
@@ -246,13 +259,11 @@ void add_findings_calls(std::vector<Call> &calls) {
 						 return std::make_unique<FindingsWork>(run_s, only_reads ? 0.0 : DEFAULT_RUN_S);
 					 } });
 	calls.push_back({ "prompt", nullptr, [](const JsonObject &arguments, Answer &refusal) -> std::unique_ptr<Work> {
-						 const std::string which(arguments.text("finding").value_or(""));
-						 if (which.empty()) {
-							 refusal = Answer::refusal(code::BAD_VALUE, "Give `finding`: the id of a rule or the number of a finding, as the action `findings` lists them.");
-							 return nullptr;
-						 }
 						 const bool is_rewrite = arguments.flag("is_rewrite").value_or(false);
-						 return std::make_unique<PromptWork>(which, is_rewrite ? AgentPromptKind::REWRITE : AgentPromptKind::TASK);
+						 return prompt_work(arguments, is_rewrite ? AgentPromptKind::REWRITE : AgentPromptKind::TASK, refusal);
+					 } });
+	calls.push_back({ "verdict", nullptr, [](const JsonObject &arguments, Answer &refusal) -> std::unique_ptr<Work> {
+						 return prompt_work(arguments, AgentPromptKind::VERDICT, refusal);
 					 } });
 }
 

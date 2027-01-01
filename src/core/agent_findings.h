@@ -82,6 +82,7 @@ struct AgentFindings {
 enum class AgentPromptKind : std::uint8_t {
 	TASK, ///< What "Copy prompt for an agent" gives.
 	REWRITE, ///< What "Copy rewrite prompt" gives.
+	VERDICT, ///< The form in which an agent tells whether the prompt was right.
 };
 
 /// A prompt that the main thread prepared.

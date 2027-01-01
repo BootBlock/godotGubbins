@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "pitwall/session_texts.h"
@@ -22,6 +23,11 @@ constexpr std::int64_t PROMPT_CHARACTERS = 16'000;
 
 std::string seconds_text(std::int64_t milliseconds) {
 	return std::to_string((milliseconds + 500) / 1'000) + " s";
+}
+
+/// What the first line calls the text that `action` gives.
+std::string_view text_name(std::string_view action) {
+	return action == "verdict" ? "form for your verdict on the advice" : action == "rewrite" ? "rewrite prompt" : "prompt";
 }
 
 /// What the first line says of the diagnosis and its findings.
@@ -100,16 +106,20 @@ ToolAnswer Tools::findings(const Reached &game, const JsonObject &arguments, con
 }
 
 ToolAnswer Tools::prompt(const Reached &game, const JsonObject &arguments, const Interest &interest, std::size_t most_characters) {
+	const std::string action(arguments.text("action").value_or(""));
+	const bool is_verdict = action == "verdict";
 	remote::JsonDraft draft;
 	yyjson_mut_val *asked = remote::start_object(draft);
 	arguments.copy("finding", draft, asked);
-	yyjson_mut_obj_add_bool(draft.get(), asked, "is_rewrite", arguments.text("action") == "rewrite");
-	GameReply done = game.link->ask("prompt", remote::written(draft), GameLink::ANSWER_MS, &interest);
+	if (!is_verdict) {
+		yyjson_mut_obj_add_bool(draft.get(), asked, "is_rewrite", action == "rewrite");
+	}
+	GameReply done = game.link->ask(is_verdict ? "verdict" : "prompt", remote::written(draft), GameLink::ANSWER_MS, &interest);
 	if (!done.is_good()) {
 		return refusal_of(done);
 	}
 	const JsonObject fields = done.fields();
-	std::string head = game.session.id + ": the " + (arguments.text("action") == "rewrite" ? "rewrite prompt" : "prompt") + " of finding #" + std::to_string(fields.number("number").value_or(0)) + ", which " +
+	std::string head = game.session.id + ": the " + std::string(text_name(action)) + " of finding #" + std::to_string(fields.number("number").value_or(0)) + ", which " +
 			(fields.flag("has_ended").value_or(false) ? "ended" : "stands") + ". Rule " + text_field(done, "rule") + ", version " + text_field(done, "rule_version") + ". godotGubbins " + text_field(done, "version") + ".";
 	if (const std::string cut = text_field(done, "cut"); !cut.empty()) {
 		head += " Left out by the size limit of the project: " + cut + ".";
@@ -117,7 +127,8 @@ ToolAnswer Tools::prompt(const Reached &game, const JsonObject &arguments, const
 	if (fields.flag("is_cut_short").value_or(false)) {
 		head += " Its end is left out too.";
 	}
-	head += redacted_note(done.redacted) + " The text is a suggestion: measure before you change something.";
+	head += redacted_note(done.redacted) +
+			(is_verdict ? " Fill it in after your fix. Nothing was sent." : " The text is a suggestion: measure before you change something.");
 	return pages_.first({ std::move(head), std::move(done.block) }, most_characters);
 }
 

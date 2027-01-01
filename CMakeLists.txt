@@ -699,6 +699,8 @@ gubbins_module(
         src/modules/guide/linked_findings.h
         src/modules/guide/prompt_blocks.cpp
         src/modules/guide/prompt_blocks.h
+        src/modules/guide/verdict_form.cpp
+        src/modules/guide/verdict_form.h
 )
 gubbins_module(
     capture
