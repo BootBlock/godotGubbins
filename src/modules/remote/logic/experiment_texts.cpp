@@ -33,6 +33,17 @@ std::string state_text(const ExperimentTold &told) {
 	return told.not_back.empty() ? "The experiment is over, and each value is back." : "The experiment is over. Not each value is back:";
 }
 
+std::string percent_text(double percent) {
+	return std::to_string(std::lround(percent)) + " %";
+}
+
+std::string others_text(const std::optional<CardLoad> &others) {
+	if (!others.has_value()) {
+		return "How much other programs used the graphics card then: not known. `counter.gpu_load_others` had no value, which needs Windows and about 2 seconds.";
+	}
+	return "Other programs, with the desktop, used the graphics card then: " + percent_text(others->mean) + " on average, and up to " + percent_text(others->most) + " in one second.";
+}
+
 } // namespace
 
 std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures) {
@@ -90,8 +101,10 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 		}
 	}
 	if (has_costs) {
-		text.add("\nMeasured in turns with the game's own values, without vertical sync and frame cap" + (told.card.empty() ? std::string(".") : ", on " + told.card + ".") +
-				" Whether another program used the graphics card then: not known.");
+		text.add("\nMeasured in turns with the game's own values, without vertical sync and frame cap" + (told.card.empty() ? std::string(".") : ", on " + told.card + "."));
+		if (!told.card.empty()) {
+			text.add("\n" + others_text(told.others));
+		}
 	}
 	if (told.state == ExperimentState::ENDED) {
 		text.add("\nOnly values went back. What the game did because of them (a sound, a hit, a save) stays.");

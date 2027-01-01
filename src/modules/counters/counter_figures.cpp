@@ -38,6 +38,9 @@ constexpr std::array<CounterEntry, COUNTER_COUNT> COUNTERS{ {
 		{ "gpu_load", ValueUnit::PERCENT, 1, "GPU load",
 				"The load of the busiest engine of the graphics adapter the game renders with, by every process, over "
 				"the last second." },
+		{ "gpu_load_others", ValueUnit::PERCENT, 1, "GPU load, others",
+				"The load that the other programs put on the graphics adapter the game renders with: that of the engine "
+				"they use most, over the last second." },
 		{ "video_memory_used", ValueUnit::BYTES, 1, "Video memory used",
 				"The video memory the game's process uses on the graphics adapter it renders with." },
 		{ "video_memory_budget", ValueUnit::BYTES, 1, "Video memory budget",

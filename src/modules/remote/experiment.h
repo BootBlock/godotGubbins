@@ -21,6 +21,7 @@
 #include "modules/remote/experiment_guard.h"
 #include "modules/remote/frame_drawer.h"
 #include "modules/remote/logic/experiment_texts.h"
+#include "modules/remote/other_load.h"
 #include "modules/remote/still_cover.h"
 
 namespace godot {
@@ -130,6 +131,7 @@ private:
 	/// What the measurement holds: the sampler, and the time of the graphics card for the main view.
 	godot::Ref<GubbinsSampler> sampler_;
 	godot::RID viewport_;
+	OtherLoad others_;
 	Journal pace_;
 	FrameDrawer drawer_;
 	TurnEnd turn_end_{ *this };

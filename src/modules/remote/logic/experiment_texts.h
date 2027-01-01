@@ -22,6 +22,12 @@ enum class ExperimentState : std::uint8_t {
 	ENDED, ///< It has its own again.
 };
 
+/// What the other programs put on the graphics card during a measurement, in percent.
+struct CardLoad {
+	double mean = 0.0;
+	double most = 0.0;
+};
+
 /// What the main thread tells of the last experiment, as plain values.
 struct ExperimentTold {
 	struct Row {
@@ -44,6 +50,8 @@ struct ExperimentTold {
 	std::vector<std::string> not_back;
 	/// The graphics card that drew the game, or empty where it draws nothing.
 	std::string card;
+	/// Empty where no counter gave a value during the measurement.
+	std::optional<CardLoad> others;
 };
 
 /// One line of it for the first line of every answer, and for the person at the game.

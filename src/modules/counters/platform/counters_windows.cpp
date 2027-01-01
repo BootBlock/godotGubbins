@@ -513,7 +513,7 @@ struct CounterPlatform::State {
 
 	/// The PDH counters of `mask`: the machine's processor use, and the engines' load where the adapter is found.
 	void read_pdh(CounterMask mask, bool engines, CounterReading &reading) {
-		const CounterMask engine_mask = engines ? mask_of(CounterId::GPU_LOAD) : 0;
+		const CounterMask engine_mask = engines ? mask & GPU_LOADS : 0;
 		const CounterMask pdh_mask = mask & (mask_of(CounterId::MACHINE_CPU) | engine_mask);
 		if (pdh_mask == 0) {
 			// Nothing of the query is read: its counters leave it, so a later read starts their spans afresh.
@@ -526,14 +526,24 @@ struct CounterPlatform::State {
 			return;
 		}
 		const bool machine = pdh.keep(machine_cpu, (pdh_mask & mask_of(CounterId::MACHINE_CPU)) != 0);
-		const bool gpu = pdh.keep(gpu_engines, (pdh_mask & mask_of(CounterId::GPU_LOAD)) != 0);
+		const bool gpu = pdh.keep(gpu_engines, engine_mask != 0);
+		constexpr std::array LOADS{ CounterId::GPU_LOAD, CounterId::GPU_LOAD_OTHERS };
+		const auto put_loads = [&](const EngineArrayRead &read) {
+			for (const CounterId id : LOADS) {
+				if ((engine_mask & mask_of(id)) != 0) {
+					put_gpu_load(read, engine_load, id, reading);
+				}
+			}
+		};
 		const auto unread = [&](const PdhQuery::Counter &counter, CounterId id, bool in_query) {
 			if ((pdh_mask & mask_of(id)) != 0 && !in_query) {
 				reading.fail(id, counter.outcome.reason, counter.outcome.status);
 			}
 		};
 		unread(machine_cpu, CounterId::MACHINE_CPU, machine);
-		unread(gpu_engines, CounterId::GPU_LOAD, gpu);
+		for (const CounterId id : LOADS) {
+			unread(gpu_engines, id, gpu);
+		}
 		if (!machine && !gpu) {
 			return;
 		}
@@ -543,7 +553,7 @@ struct CounterPlatform::State {
 				reading.fail(CounterId::MACHINE_CPU, CounterReason::CALL_FAILED, static_cast<std::int64_t>(status));
 			}
 			if (gpu) {
-				put_gpu_load(PdhQuery::array_failure(status), engine_load, reading);
+				put_loads(PdhQuery::array_failure(status));
 			}
 			return;
 		}
@@ -551,8 +561,8 @@ struct CounterPlatform::State {
 			pdh.read_percent(machine_cpu, CounterId::MACHINE_CPU, reading);
 		}
 		if (gpu) {
-			engine_load.begin(adapter.luid());
-			put_gpu_load(pdh.read_instances(gpu_engines, engine_load), engine_load, reading);
+			engine_load.begin(adapter.luid(), GetCurrentProcessId());
+			put_loads(pdh.read_instances(gpu_engines, engine_load));
 		}
 	}
 

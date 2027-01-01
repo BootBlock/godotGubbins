@@ -1,0 +1,31 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+
+#include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_hold.h"
+#include "modules/remote/logic/experiment_texts.h"
+
+namespace gubbins::remote {
+
+/// What the other programs put on the graphics card during a measurement, from the figure `counter.gpu_load_others`.
+/// It holds the counter only from `begin` to `end`. The counter gives a value each second, the first after one to two.
+class OtherLoad {
+public:
+	void begin();
+	/// Once in each frame.
+	void sample();
+	/// Lets go of the counter. Answers the load of the frames that had one, or nothing where there was none.
+	std::optional<CardLoad> end();
+
+private:
+	FigureHold hold_;
+	/// Empty where the module Counters does not run.
+	std::optional<Figure> figure_;
+	double sum_ = 0.0;
+	double most_ = 0.0;
+	std::size_t frames_ = 0;
+};
+
+} // namespace gubbins::remote

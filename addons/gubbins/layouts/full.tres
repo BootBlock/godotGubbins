@@ -18,7 +18,7 @@ items = PackedStringArray("heading.gpu_passes", "gpu", "gpu_passes")
 
 [sub_resource type="GubbinsLayoutTab" id="memory"]
 title_key = &"Memory"
-items = PackedStringArray("heading.memory", "static_memory", "video_memory", "texture_memory", "buffer_memory", "streaming_texture_memory", "heading.objects", "objects", "resources", "nodes", "orphan_nodes", "heading.machine", "machine_physical_free", "machine_physical", "machine_commit_free", "machine_commit_limit", "heading.counters", "counter.process_cpu", "counter.machine_cpu", "counter.process_private", "counter.process_resident", "counter.gpu_load", "counter.video_memory_used", "counter.video_memory_budget", "counter.video_memory_total")
+items = PackedStringArray("heading.memory", "static_memory", "video_memory", "texture_memory", "buffer_memory", "streaming_texture_memory", "heading.objects", "objects", "resources", "nodes", "orphan_nodes", "heading.machine", "machine_physical_free", "machine_physical", "machine_commit_free", "machine_commit_limit", "heading.counters", "counter.process_cpu", "counter.machine_cpu", "counter.process_private", "counter.process_resident", "counter.gpu_load", "counter.gpu_load_others", "counter.video_memory_used", "counter.video_memory_budget", "counter.video_memory_total")
 
 [sub_resource type="GubbinsLayoutTab" id="world"]
 title_key = &"World"

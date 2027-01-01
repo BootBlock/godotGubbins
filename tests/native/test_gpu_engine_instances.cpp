@@ -69,36 +69,37 @@ TEST_CASE("a name not in the instance form is no instance") {
 
 TEST_CASE("each engine sums its processes, and the busiest engine is the load") {
 	GpuEngineLoad load;
-	load.begin(OURS);
+	load.begin(OURS, 10);
 	load.add(L"pid_10_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 30.0);
 	load.add(L"pid_11_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 25.0);
 	load.add(L"pid_10_luid_0x0_0xD1F3_phys_0_eng_1_engtype_Copy", 40.0);
 	load.add(L"pid_12_luid_0x0_0xD1F3_phys_1_eng_0_engtype_3D", 50.0); // another physical adapter's engine 0
 	CHECK(load.matched() == 4);
 	CHECK(load.busiest() == doctest::Approx(55.0));
+	CHECK(load.busiest_of_others() == doctest::Approx(50.0)); // none of what process 10 uses
 }
 
 TEST_CASE("another adapter's engines and malformed names are ignored") {
 	GpuEngineLoad load;
-	load.begin(OURS);
+	load.begin(OURS, 10);
 	load.add(L"pid_10_luid_0x0_0xA001_phys_0_eng_0_engtype_3D", 90.0);
 	load.add(L"pid_10_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 20.0);
 	load.add(L"not an engine", 100.0);
 	CHECK(load.matched() == 1);
 	CHECK(load.malformed() == 1);
 	CHECK(load.busiest() == doctest::Approx(20.0));
-	load.begin(THEIRS);
+	load.begin(THEIRS, 10);
 	load.add(L"pid_10_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 20.0);
 	CHECK(std::isnan(load.busiest())); // no instance of the adapter: unknown, never 0 %
 }
 
 TEST_CASE("a reading starts afresh, a load is clamped and a negative or unknown value counts as idle") {
 	GpuEngineLoad load;
-	load.begin(OURS);
+	load.begin(OURS, 10);
 	load.add(L"pid_1_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 80.0);
 	load.add(L"pid_2_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 70.0);
 	CHECK(load.busiest() == doctest::Approx(100.0));
-	load.begin(OURS);
+	load.begin(OURS, 10);
 	load.add(L"pid_1_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", -5.0);
 	load.add(L"pid_2_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", std::nan(""));
 	CHECK(load.matched() == 2);
@@ -116,12 +117,12 @@ TEST_CASE("the engine's adapter is matched by its whole name, trimmed") {
 
 TEST_CASE("a GPU load read after a failed one is the new read's, never the old failure") {
 	GpuEngineLoad load;
-	load.begin(OURS);
+	load.begin(OURS, 10);
 	load.add(L"pid_1_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 42.0);
 	for (const CounterReason earlier : { CounterReason::CALL_FAILED, CounterReason::DRIVER_GIVES_NONE }) {
 		CounterReading reading;
 		reading.fail(CounterId::GPU_LOAD, earlier, 5);
-		put_gpu_load(EngineArrayRead{}, load, reading);
+		put_gpu_load(EngineArrayRead{}, load, CounterId::GPU_LOAD, reading);
 		CHECK(reading[CounterId::GPU_LOAD].available());
 		CHECK(reading[CounterId::GPU_LOAD].value == doctest::Approx(42.0));
 	}
@@ -129,22 +130,22 @@ TEST_CASE("a GPU load read after a failed one is the new read's, never the old f
 
 TEST_CASE("a GPU load read that gave no value says why from that read alone") {
 	GpuEngineLoad load;
-	load.begin(OURS);
+	load.begin(OURS, 10);
 	load.add(L"pid_1_luid_0x0_0xD1F3_phys_0_eng_0_engtype_3D", 42.0);
 	CounterReading reading;
 	reading.set(CounterId::GPU_LOAD, 10.0);
-	put_gpu_load(EngineArrayRead{ EngineArrayStatus::CALL_FAILED, -7, true }, load, reading);
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::CALL_FAILED, -7, true }, load, CounterId::GPU_LOAD, reading);
 	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::CALL_FAILED);
 	CHECK(reading[CounterId::GPU_LOAD].status == -7);
-	put_gpu_load(EngineArrayRead{ EngineArrayStatus::NO_DATA, 0, true }, load, reading);
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::NO_DATA, 0, true }, load, CounterId::GPU_LOAD, reading);
 	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::DRIVER_GIVES_NONE);
-	put_gpu_load(EngineArrayRead{ EngineArrayStatus::NO_SPAN_YET, 0, true }, load, reading);
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::NO_SPAN_YET, 0, true }, load, CounterId::GPU_LOAD, reading);
 	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::NOT_READ_YET);
 	GpuEngineLoad none;
 	none.begin(THEIRS);
-	put_gpu_load(EngineArrayRead{}, none, reading);
+	put_gpu_load(EngineArrayRead{}, none, CounterId::GPU_LOAD, reading);
 	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::DRIVER_GIVES_NONE); // no instance of the adapter
-	put_gpu_load(EngineArrayRead{ EngineArrayStatus::READ, 0, false }, none, reading);
+	put_gpu_load(EngineArrayRead{ EngineArrayStatus::READ, 0, false }, none, CounterId::GPU_LOAD, reading);
 	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::NOT_READ_YET); // one had no value yet
 }
 

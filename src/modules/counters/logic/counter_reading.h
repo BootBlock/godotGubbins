@@ -15,6 +15,7 @@ enum class CounterId : std::uint8_t {
 	PROCESS_PRIVATE, ///< The process's private bytes.
 	PROCESS_RESIDENT, ///< The process's resident bytes (its working set).
 	GPU_LOAD, ///< The busiest engine of the game's graphics adapter, in percent (a rate).
+	GPU_LOAD_OTHERS, ///< The engine of that adapter that the other processes use most, in percent of theirs alone (a rate).
 	VIDEO_MEMORY_USED, ///< The video memory this process uses on the game's adapter.
 	VIDEO_MEMORY_BUDGET, ///< The video memory the platform lets this process use on that adapter.
 	VIDEO_MEMORY_TOTAL, ///< The adapter's dedicated video memory.
@@ -35,12 +36,14 @@ constexpr std::size_t index_of(CounterId id) {
 
 /// Every counter.
 inline constexpr CounterMask ALL_COUNTERS = (CounterMask{ 1 } << COUNTER_COUNT) - 1;
+/// The counters that one read of the adapter's engines gives.
+inline constexpr CounterMask GPU_LOADS = mask_of(CounterId::GPU_LOAD) | mask_of(CounterId::GPU_LOAD_OTHERS);
 /// The counters that are rates over the span between two reads: a reading's first after its hold begins spans time
 /// it was not held for, so it is never shown.
 inline constexpr CounterMask RATE_COUNTERS =
-		mask_of(CounterId::PROCESS_CPU) | mask_of(CounterId::MACHINE_CPU) | mask_of(CounterId::GPU_LOAD);
+		mask_of(CounterId::PROCESS_CPU) | mask_of(CounterId::MACHINE_CPU) | GPU_LOADS;
 /// The counters of the game's graphics adapter: read only where the engine names one.
-inline constexpr CounterMask ADAPTER_COUNTERS = mask_of(CounterId::GPU_LOAD) |
+inline constexpr CounterMask ADAPTER_COUNTERS = GPU_LOADS |
 		mask_of(CounterId::VIDEO_MEMORY_USED) | mask_of(CounterId::VIDEO_MEMORY_BUDGET) |
 		mask_of(CounterId::VIDEO_MEMORY_TOTAL);
 

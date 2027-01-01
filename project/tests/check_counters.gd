@@ -15,9 +15,9 @@ extends RefCounted
 const Checks := preload("res://tests/checks.gd")
 const Capture := preload("res://tests/check_capture.gd")
 const IDS := ["counter.process_cpu", "counter.machine_cpu", "counter.process_private", "counter.process_resident",
-		"counter.gpu_load", "counter.video_memory_used", "counter.video_memory_budget", "counter.video_memory_total"]
+		"counter.gpu_load", "counter.gpu_load_others", "counter.video_memory_used", "counter.video_memory_budget", "counter.video_memory_total"]
 const PROCESS_IDS := ["counter.process_cpu", "counter.process_private", "counter.process_resident"]
-const ADAPTER_IDS := ["counter.gpu_load", "counter.video_memory_used", "counter.video_memory_budget",
+const ADAPTER_IDS := ["counter.gpu_load", "counter.gpu_load_others", "counter.video_memory_used", "counter.video_memory_budget",
 		"counter.video_memory_total"]
 ## The platforms with a reader of the counters.
 const READ_PLATFORMS := ["Windows", "Linux"]
@@ -128,13 +128,13 @@ func _check_rebuild(checks: Checks, panel: GubbinsBoard) -> void:
 
 
 ## The reasons `id`, an adapter's counter, may give on a run with no rendering adapter: Linux has no budget of video
-## memory at all, and may find no graphics device before it asks for the adapter.
+## memory and no load of the other programs at all, and may find no graphics device before it asks for the adapter.
 static func _headless_reasons(id: String, supported: bool) -> Array:
 	if not supported:
 		return [GubbinsCounters.REASON_PLATFORM_UNSUPPORTED]
 	if OS.get_name() != "Linux":
 		return [GubbinsCounters.REASON_NO_RENDERING_ADAPTER]
-	if id == "counter.video_memory_budget":
+	if id in ["counter.video_memory_budget", "counter.gpu_load_others"]:
 		return [GubbinsCounters.REASON_NOT_ON_PLATFORM]
 	return [GubbinsCounters.REASON_NO_RENDERING_ADAPTER, GubbinsCounters.REASON_NO_DRM_DEVICE]
 

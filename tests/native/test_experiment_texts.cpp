@@ -56,6 +56,17 @@ TEST_CASE("the end names why it came, and each value that is not back") {
 	CHECK_FALSE(has(text, "each value is back.\n"));
 }
 
+TEST_CASE("a measurement on a graphics card says what other programs used of it, or that it is not known") {
+	ExperimentTold told;
+	told.state = ExperimentState::ENDED;
+	told.rows = { { "the change", { TurnCost{}, TurnCost{} } } };
+	CHECK_FALSE(has(experiment_text(told).text, "other programs")); // nothing was drawn
+	told.card = "A card";
+	CHECK(has(experiment_text(told).text, ", on A card.\nHow much other programs used the graphics card then: not known."));
+	told.others = CardLoad{ 3.4, 41.6 };
+	CHECK(has(experiment_text(told).text, "3 % on average, and up to 42 % in one second."));
+}
+
 TEST_CASE("the line for every answer counts the changes") {
 	CHECK(experiment_line(1, 12, false) == "1 value is changed by an experiment, 12 s left.");
 	CHECK(experiment_line(3, 7, true) == "3 values are changed by an experiment, in turns with the game's own, 7 s left.");

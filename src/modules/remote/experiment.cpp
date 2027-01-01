@@ -245,6 +245,7 @@ void Experiment::measure() {
 	const double card_ms = godot::RenderingServer::get_singleton()->viewport_get_measured_render_time_gpu(viewport_);
 	// The renderer gives 0 as long as it has no time of the card, and always without a window.
 	const std::array<double, TURN_FIGURES> figures{ card_ms > 0.0 ? card_ms : std::numeric_limits<double>::quiet_NaN(), sampler_->get_last(GubbinsSampler::PART_WORK) };
+	others_.sample();
 	const bool is_turn_over = meter_->on_frame(figures, compilations());
 	if (!meter_->problem().empty()) {
 		end(meter_->problem());
@@ -327,10 +328,12 @@ void Experiment::begin_measuring(godot::SceneTree &tree) {
 	add_free_pace(pace_);
 	pace_.give();
 	drawer_.begin();
+	others_.begin();
 }
 
 void Experiment::end_measuring() {
 	cover_.hide();
+	told_.others = others_.end();
 	tell_ends(pace_, pace_.take_back());
 	pace_ = {};
 	const godot::Ref<GubbinsProbes> probes = GubbinsProbes::get_shared();
