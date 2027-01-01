@@ -20,7 +20,7 @@ for the main thread, with the range in which the true cost lies (95 % sure).
   reads its own picture in each frame has none either, because Godot then no longer renews that time.
 - In the Compatibility renderer, the time of the graphics card also holds waits for the processor. They hide small costs, and the
   answer says how large such a cost can be. To see it, use Forward+ or Mobile, or make the work larger.
-- The user sees a still picture with the time left, because the game would flicker. The game behind it still takes input.
+- The user sees a still picture, soon with the time left, because the game would flicker. The game behind it takes input.
 - Vertical sync and the frame cap are off during the measurement.
 - For a steady result, first hold the game: `session`, `pause`. Its scripts then do not run, so read only the time of the
   graphics card.

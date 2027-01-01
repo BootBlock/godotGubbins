@@ -2,11 +2,9 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <limits>
 
 #include <godot_cpp/classes/display_server.hpp>
-#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/performance.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
@@ -70,7 +68,7 @@ Experiment &Experiment::shared() {
 
 std::string Experiment::begin(Plan plan) {
 	if (is_running()) {
-		return "An experiment of " + (plan.client == plan_.client ? std::string("yours") : "another agent") + " runs, for " + about_left_text(left()) +
+		return "An experiment of " + (plan.client == plan_.client ? std::string("yours") : "another agent") + " runs, for " + left_text(left()) +
 				" more. Two at once would spoil each other.";
 	}
 	godot::SceneTree *tree = running_tree();
@@ -273,12 +271,12 @@ TimeLeft Experiment::left() const {
 		return { of_time };
 	}
 	const std::optional<std::int64_t> needed_s = turn_pace_.needed_s(meter_->left_frames());
-	return needed_s.has_value() ? TimeLeft{ std::min(of_time, *needed_s) } : TimeLeft{ of_time, true };
+	return needed_s.has_value() && *needed_s <= of_time ? TimeLeft{ *needed_s, TimeLeft::Kind::EXPECTED } : TimeLeft{ of_time, TimeLeft::Kind::MOST };
 }
 
 std::optional<std::int64_t> Experiment::cover_left_s() const {
 	const TimeLeft now = left();
-	return now.is_most ? std::nullopt : std::optional(now.s);
+	return now.kind == TimeLeft::Kind::MOST ? std::nullopt : std::optional(now.s);
 }
 
 bool Experiment::show(std::size_t state) {
