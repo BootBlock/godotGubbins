@@ -32,6 +32,8 @@
    ```
 
    Use `-DCMAKE_BUILD_TYPE=Release -DGODOTCPP_TARGET=template_release` for a release library.
+   A library with `-DCMAKE_BUILD_TYPE=Debug` is not optimised. Its own work takes up to eight times as long, so do not
+   measure a cost with it. The package has only libraries with `-DCMAKE_BUILD_TYPE=Release`.
 3. Build: `cmake --build <build folder> --parallel <jobs>`. The library is written to
    `<build folder>/addons/gubbins/bin/`, with the [`pitwall`](pitwall.md) program for coding agents.
 4. Try it in the sample project: `python tools/stage_project.py --bin <build folder>/addons/gubbins/bin`,

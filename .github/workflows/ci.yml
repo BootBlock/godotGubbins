@@ -45,14 +45,16 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      # Every library that is published is optimised, because a game runs it while it is measured. One build is not, for the
+      # checks that the standard library makes only then.
       matrix:
         include:
-          - { platform: windows, compiler: msvc, runner: windows-2025, target: template_debug, publish: true }
-          - { platform: windows, compiler: msvc, runner: windows-2025, target: template_release, publish: true }
-          - { platform: linux, compiler: gcc, runner: ubuntu-24.04, target: template_debug, publish: true }
-          - { platform: linux, compiler: gcc, runner: ubuntu-24.04, target: template_release, publish: true }
-          - { platform: linux, compiler: clang, runner: ubuntu-24.04, target: template_debug, publish: false }
-          - { platform: linux, compiler: clang, runner: ubuntu-24.04, target: template_release, publish: false }
+          - { platform: windows, compiler: msvc, runner: windows-2025, target: template_debug, config: Release, publish: true }
+          - { platform: windows, compiler: msvc, runner: windows-2025, target: template_release, config: Release, publish: true }
+          - { platform: linux, compiler: gcc, runner: ubuntu-24.04, target: template_debug, config: Release, publish: true }
+          - { platform: linux, compiler: gcc, runner: ubuntu-24.04, target: template_release, config: Release, publish: true }
+          - { platform: linux, compiler: clang, runner: ubuntu-24.04, target: template_debug, config: Debug, publish: false }
+          - { platform: linux, compiler: clang, runner: ubuntu-24.04, target: template_release, config: Release, publish: false }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,7 +67,7 @@ jobs:
       - name: Compiler cache
         uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
-          key: ${{ matrix.platform }}-${{ matrix.compiler }}-${{ matrix.target }}
+          key: ${{ matrix.platform }}-${{ matrix.compiler }}-${{ matrix.target }}-${{ matrix.config }}
           max-size: 500M
       - name: Enter the MSVC environment
         if: matrix.platform == 'windows'
@@ -83,7 +85,7 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=${{ matrix.target == 'template_release' && 'Release' || 'Debug' }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
           -DGODOTCPP_TARGET=${{ matrix.target }}
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
@@ -122,7 +124,7 @@ jobs:
       - name: Configure the calibration pairs
         run: >
           cmake -S project/calibration/native -B build-calibration -G Ninja
-          -DCMAKE_BUILD_TYPE=${{ matrix.target == 'template_release' && 'Release' || 'Debug' }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
           -DGODOTCPP_TARGET=${{ matrix.target }}
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded

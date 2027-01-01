@@ -78,7 +78,7 @@ HUNG_S = 90.0
 # How a refusal begins where the main thread did not begin the call in 2 s.
 NOT_BEGUN = "not_answering: The game's main thread has not answered for "
 # With the lifeline, these calls have every connection that a game takes.
-MOST_WAITING = 3
+MOST_WAITING = 7
 STEP_FRAMES = 7
 # The four parts of the drawn game's window. The first one changes at each COLOUR_TICKS physics frames.
 FIRST_COLOURS = ((255, 0, 0), (255, 255, 0))
