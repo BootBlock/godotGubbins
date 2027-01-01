@@ -15,6 +15,7 @@ and its guides first.
 | How do I read nodes, or take a picture? | [inspect](#inspect) |
 | How do I record numbers over time? | [watch](#watch) |
 | How do I find what makes the game slow? | [performance](#performance) |
+| How do I read live figures, or wait for an event? | [figures](#figures) |
 | How do I press, click, drag or type? | [input](#input) |
 | How does an agent read these pages? | [guide](#guide) |
 | What does an error word mean? | [Errors](#errors) |
@@ -175,8 +176,19 @@ Lets the rules of Redline judge the running game, and gives their findings and p
 | `run_s` | `findings`: how long the diagnosis goes on from now, 0 to 3,600 seconds. Default: 120 or longer. 0 stops it |
 | `game` | The id of a game |
 
-Nothing is measured before the first call. An open findings view shares it, and neither ends the other. The last
-20 ended findings stay.
+## `figures`
+
+Reads live figures of the game, and keeps watches in it. The guide `figures` has the condition language and the limits.
+
+| Parameter | Meaning |
+|---|---|
+| `action` | `figures`, `watch`, `events`, `unwatch` or `limits`. Required |
+| `names`, `last_s` | `figures`: what to read, and for how long. `watch`: more figures for its record |
+| `name`, `on`, `run_s`, `after_s` | `watch`: its name, what it looks at, and its time |
+| `when`, `values`, `match`, `severity`, `over_ms` | `watch`: what an event is. Each of `values` has a `name`, a `path` and a `property` |
+| `number`, `wait_s` | `events`: one event with its record, or wait for the next |
+| `set` | `limits`: new values by name |
+| `game` | The id of a game |
 
 ## `input`
 
@@ -226,6 +238,7 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
 | `no_picture` | The game has no window, or no picture came |
 | `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |
+| `too_much_text` | The limit `chars_in_5_min` of the watches is reached |
 | `too_long` | The request or the answer is too large. Ask for less |
 | `version_differs` | The server and the addon have different versions. Install the same one of both |
 

@@ -165,6 +165,8 @@ private:
 	std::optional<godot::Vector2i> view_;
 	bool has_project_size_ = false;
 	logic::TextEntries windows_;
+	/// A line for each watch of an agent.
+	std::string watches_;
 };
 
 /// Pauses the game, and names the nodes that go on in a pause.

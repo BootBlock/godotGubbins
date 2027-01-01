@@ -1,4 +1,3 @@
-#include "core/text.h"
 #include "modules/redline/gubbins_panel_view.h"
 
 #include <algorithm>
@@ -16,6 +15,7 @@
 #include "core/changed_signal.h"
 #include "core/load_resource.h"
 #include "core/motion.h"
+#include "core/text.h"
 
 namespace gubbins {
 
