@@ -16,8 +16,8 @@
 #include "modules/advisor/logic/sentence.h"
 #include "modules/diagnose/logic/rule_engine.h"
 #include "modules/diagnose/logic/rule_filter.h"
-#include "modules/diagnose/logic/trigger_evaluator.h"
-#include "modules/diagnose/logic/trigger_program.h"
+#include "core/logic/trigger_evaluator.h"
+#include "core/logic/trigger_program.h"
 
 namespace gubbins::advisor {
 
@@ -155,8 +155,8 @@ public:
 	};
 	/// An expression compiled, with its state.
 	struct Expression {
-		diagnose::Program program;
-		diagnose::ProgramState state;
+		trigger::Program program;
+		trigger::ProgramState state;
 	};
 	struct Blocker {
 		Expression when;

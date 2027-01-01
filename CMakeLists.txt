@@ -21,7 +21,8 @@ find_package(Threads REQUIRED)
 
 # The core's logic that needs no engine (rings, statistics, the frame split, its totals, budgets and cap, the "Bound by" verdict,
 # probe counts, the module registry, bands, value text, graph scales, rate clocks, self time, quad slots, id sets,
-# adapter kinds, hardware classes, a child engine's command line, the redactor and the worker reading): one static
+# adapter kinds, hardware classes, a child engine's command line, the redactor, the worker reading, and the trigger
+# language's compiler and evaluator with its sustain windows): one static
 # library, linked into the extension and into the native tests, so both run the same code.
 add_library(
     gubbins_logic STATIC
@@ -76,7 +77,15 @@ add_library(
     src/core/logic/sampled_frames.h
     src/core/logic/self_time.cpp
     src/core/logic/self_time.h
+    src/core/logic/sustain.h
+    src/core/logic/trigger_compiler.cpp
+    src/core/logic/trigger_compiler.h
+    src/core/logic/trigger_evaluator.cpp
+    src/core/logic/trigger_evaluator.h
+    src/core/logic/trigger_program.h
     src/core/logic/unused_limit.h
+    src/core/logic/value_summary.cpp
+    src/core/logic/value_summary.h
     src/core/logic/value_format.cpp
     src/core/logic/value_format.h
     src/core/logic/worker_reading.h
@@ -88,7 +97,7 @@ target_link_libraries(gubbins_logic PUBLIC Threads::Threads)
 godot_native_cxx(gubbins_logic LIBRARY)
 godot_native_warnings(gubbins_logic)
 
-# The diagnose module's logic that needs no engine (the trigger language's compiler and evaluator, sustain windows, rule
+# The diagnose module's logic that needs no engine (rule
 # filters and the rules engine): a static library of its own, linked into the extension when the module is built and
 # always into the native tests.
 add_library(
@@ -102,12 +111,6 @@ add_library(
     src/modules/diagnose/logic/rule_engine.h
     src/modules/diagnose/logic/rule_filter.cpp
     src/modules/diagnose/logic/rule_filter.h
-    src/modules/diagnose/logic/sustain.h
-    src/modules/diagnose/logic/trigger_compiler.cpp
-    src/modules/diagnose/logic/trigger_compiler.h
-    src/modules/diagnose/logic/trigger_evaluator.cpp
-    src/modules/diagnose/logic/trigger_evaluator.h
-    src/modules/diagnose/logic/trigger_program.h
 )
 target_include_directories(gubbins_diagnose_logic PUBLIC src)
 target_link_libraries(gubbins_diagnose_logic PUBLIC gubbins_logic)
@@ -532,6 +535,10 @@ gubbins_module(
         src/core/figures/figure_text.cpp
         src/core/figures/figure_text.h
         src/core/figures/figure_table.h
+        src/core/figures/live_figures.cpp
+        src/core/figures/live_figures.h
+        src/core/figures/windowed_figures.cpp
+        src/core/figures/windowed_figures.h
         src/core/gubbins_budget.cpp
         src/core/gubbins_budget.h
         src/core/gubbins_census.cpp

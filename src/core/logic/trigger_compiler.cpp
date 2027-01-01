@@ -1,4 +1,4 @@
-#include "modules/diagnose/logic/trigger_compiler.h"
+#include "core/logic/trigger_compiler.h"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-namespace gubbins::diagnose {
+namespace gubbins::trigger {
 
 namespace {
 
@@ -269,10 +269,11 @@ struct Function {
 	OpCode code;
 };
 
-constexpr std::array<Function, 3> FUNCTIONS{ {
+constexpr std::array<Function, 4> FUNCTIONS{ {
 		{ "slope", OpCode::SLOPE },
 		{ "min", OpCode::MIN },
 		{ "max", OpCode::MAX },
+		{ "changed", OpCode::CHANGED },
 } };
 
 /// A recursive-descent parser that writes postfix as it reads, one level a precedence.
@@ -495,13 +496,20 @@ private:
 		}
 		if (function == nullptr) {
 			return fail(name.column, "unknown function '" + std::string(name.text) + "'; the functions are slope, "
-																					 "min and max");
+																					 "min, max and changed");
 		}
 		if (function->code == OpCode::SLOPE && kind_ == ExpressionKind::SNAPSHOT) {
 			return fail(name.column, "a snapshot is one reading, so it has no slope");
 		}
+		if (function->code == OpCode::CHANGED && kind_ == ExpressionKind::SNAPSHOT) {
+			return fail(name.column, "a snapshot is one reading, so nothing has changed in it");
+		}
 		if (!advance() || !disjunction()) {
 			return false;
+		}
+		if (function->code == OpCode::CHANGED) {
+			emit(OpCode::CHANGED, static_cast<std::uint32_t>(program_.changes++), 1);
+			return expect(TokenKind::CLOSE, "expected ')' after the argument");
 		}
 		if (!expect(TokenKind::COMMA, "expected ',' and a second argument")) {
 			return false;
@@ -552,4 +560,4 @@ bool compile(std::string_view text, ExpressionKind kind, MetricResolver &metrics
 	return parser.parse(kind);
 }
 
-} // namespace gubbins::diagnose
+} // namespace gubbins::trigger

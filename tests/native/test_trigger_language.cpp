@@ -14,17 +14,17 @@
 #include <string>
 #include <string_view>
 
-#include "modules/diagnose/logic/trigger_compiler.h"
-#include "modules/diagnose/logic/trigger_evaluator.h"
+#include "core/logic/trigger_compiler.h"
+#include "core/logic/trigger_evaluator.h"
 #include "scripted_metrics.h"
 
-using gubbins::diagnose::compile;
-using gubbins::diagnose::CompileError;
-using gubbins::diagnose::evaluate;
-using gubbins::diagnose::ExpressionKind;
-using gubbins::diagnose::holds;
-using gubbins::diagnose::Program;
-using gubbins::diagnose::ProgramState;
+using gubbins::trigger::compile;
+using gubbins::trigger::CompileError;
+using gubbins::trigger::evaluate;
+using gubbins::trigger::ExpressionKind;
+using gubbins::trigger::holds;
+using gubbins::trigger::Program;
+using gubbins::trigger::ProgramState;
 using gubbins::test::ScriptedMetrics;
 
 namespace {
@@ -280,4 +280,33 @@ TEST_CASE("a snapshot takes the whole language but its for clause and its slope"
 	CHECK(holds(evaluate(program, state, scripted.values(), 0)));
 	scripted.set("frame.mean", NOT_MEASURED);
 	CHECK_FALSE(holds(evaluate(program, state, scripted.values(), 0))); // unknown is never true
+}
+
+TEST_CASE("changed is true only in the evaluation that finds another value than the last known one") {
+	ScriptedMetrics scripted = metrics();
+	Program program;
+	CompileError error;
+	REQUIRE(compile("changed(gpu)", ExpressionKind::TRIGGER, scripted, program, error));
+	ProgramState state(program, SECOND);
+	std::int64_t now = 0;
+	const auto holds_at = [&](double gpu) {
+		scripted.set("gpu", gpu);
+		return holds(evaluate(program, state, scripted.values(), now += SECOND));
+	};
+	CHECK_FALSE(holds_at(4.0)); // nothing before it
+	CHECK_FALSE(holds_at(4.0));
+	CHECK(holds_at(5.0));
+	CHECK_FALSE(holds_at(5.0));
+	CHECK_FALSE(holds_at(NOT_MEASURED)); // a gap is no change, also not where the value comes back
+	CHECK_FALSE(holds_at(5.0));
+	CHECK_FALSE(holds_at(NOT_MEASURED));
+	CHECK(holds_at(6.0));
+	state.clear();
+	CHECK_FALSE(holds_at(7.0));
+
+	// Each call keeps its own memory.
+	REQUIRE(compile("changed(gpu) and not changed(frame.mean)", ExpressionKind::TRIGGER, scripted, program, error));
+	CHECK(program.changes == 2);
+	check_fault("changed(gpu, 2)", 12, "')'");
+	check_fault("changed(gpu)", 1, "nothing has changed", ExpressionKind::SNAPSHOT);
 }

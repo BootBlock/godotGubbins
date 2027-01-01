@@ -15,21 +15,21 @@
 #include "core/figures/figure_text.h"
 #include "core/gubbins_host.h"
 #include "core/text.h"
-#include "modules/diagnose/logic/trigger_compiler.h"
+#include "core/logic/trigger_compiler.h"
 #include "modules/guide/guidance_text.h"
 
 namespace gubbins {
 
 namespace {
 
-using diagnose::OpCode;
+using trigger::OpCode;
 
 constexpr double USEC_A_SECOND = 1'000'000.0;
 /// The decimal places of a number in a clause that no figure gives a unit.
 constexpr int PRECISION = 2;
 
 /// Takes each id as a metric, for a clause that is only read.
-class Names : public diagnose::MetricResolver {
+class Names : public trigger::MetricResolver {
 public:
 	std::optional<std::uint32_t> resolve(std::string_view id) override {
 		ids.push_back(string_of(id));
@@ -78,11 +78,11 @@ public:
 	/// The clause as one item, or nothing where it does not compile.
 	std::optional<Item> read(const godot::String &clause) {
 		const std::string text = utf8_of(clause);
-		diagnose::CompileError error;
-		if (!diagnose::compile(text, diagnose::ExpressionKind::TRIGGER, names_, program_, error)) {
+		trigger::CompileError error;
+		if (!trigger::compile(text, trigger::ExpressionKind::TRIGGER, names_, program_, error)) {
 			return std::nullopt;
 		}
-		for (const diagnose::Op &op : program_.ops) {
+		for (const trigger::Op &op : program_.ops) {
 			step(op);
 		}
 		return as_condition(pop());
@@ -97,7 +97,7 @@ private:
 		return item;
 	}
 
-	void step(const diagnose::Op &op) {
+	void step(const trigger::Op &op) {
 		switch (op.code) {
 			case OpCode::CONSTANT:
 				stack_.push_back(constant(program_.constants[op.operand]));
@@ -111,6 +111,10 @@ private:
 			case OpCode::NEGATE: {
 				const Item item = pop();
 				stack_.push_back(is_plain(item) ? constant(-*item.number) : worked_out(item, "-" + operand(item, Item::Binding::WHOLE)));
+				return;
+			}
+			case OpCode::CHANGED: {
+				stack_.push_back(condition(host_.translate_filled("{value} changed", { { "value", operand(pop()) } })));
 				return;
 			}
 			case OpCode::NOT: {
@@ -363,7 +367,7 @@ private:
 
 	const GubbinsHost &host_;
 	Names names_;
-	diagnose::Program program_;
+	trigger::Program program_;
 	std::vector<Item> stack_;
 };
 

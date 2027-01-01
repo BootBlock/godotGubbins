@@ -6,7 +6,7 @@
 #include <tuple>
 #include <utility>
 
-#include "modules/diagnose/logic/trigger_compiler.h"
+#include "core/logic/trigger_compiler.h"
 
 namespace gubbins::advisor {
 
@@ -29,21 +29,21 @@ struct Outcome {
 };
 
 double evaluate(RewriteRules::Expression &expression, std::span<const double> values) {
-	return diagnose::evaluate(expression.program, expression.state, values, 0);
+	return trigger::evaluate(expression.program, expression.state, values, 0);
 }
 
 /// Whether `rule`'s signals name a proof, and whether one that they name is missing.
 bool reads_proof(const RewriteRules::Rule &rule) {
-	const std::vector<diagnose::Op> &ops = rule.when.program.ops;
-	return std::any_of(ops.begin(), ops.end(), [](const diagnose::Op &op) {
-		return op.code == diagnose::OpCode::METRIC && HotPathMetrics::is_proof(op.operand);
+	const std::vector<trigger::Op> &ops = rule.when.program.ops;
+	return std::any_of(ops.begin(), ops.end(), [](const trigger::Op &op) {
+		return op.code == trigger::OpCode::METRIC && HotPathMetrics::is_proof(op.operand);
 	});
 }
 
 bool lacks_proof(const RewriteRules::Rule &rule, std::span<const double> values) {
-	const std::vector<diagnose::Op> &ops = rule.when.program.ops;
-	return std::any_of(ops.begin(), ops.end(), [&values](const diagnose::Op &op) {
-		return op.code == diagnose::OpCode::METRIC && HotPathMetrics::is_proof(op.operand) &&
+	const std::vector<trigger::Op> &ops = rule.when.program.ops;
+	return std::any_of(ops.begin(), ops.end(), [&values](const trigger::Op &op) {
+		return op.code == trigger::OpCode::METRIC && HotPathMetrics::is_proof(op.operand) &&
 				std::isnan(values[op.operand]);
 	});
 }
@@ -186,12 +186,12 @@ bool RewriteRules::compile_rule(const RewriteRuleSpec &spec, Rule &rule) {
 
 bool RewriteRules::compile_expression(
 		const std::string &id, const std::string &field, const std::string &text, Expression &out) {
-	diagnose::CompileError error;
-	if (!diagnose::compile(text, diagnose::ExpressionKind::SNAPSHOT, metrics_, out.program, error)) {
+	trigger::CompileError error;
+	if (!trigger::compile(text, trigger::ExpressionKind::SNAPSHOT, metrics_, out.program, error)) {
 		problems_.push_back({ id, field, error.column, error.reason });
 		return false;
 	}
-	out.state = diagnose::ProgramState(out.program, 1);
+	out.state = trigger::ProgramState(out.program, 1);
 	return true;
 }
 
@@ -227,8 +227,8 @@ std::vector<std::uint32_t> RewriteRules::missing(const Rule &rule, std::span<con
 			slots.push_back(slot);
 		}
 	};
-	for (const diagnose::Op &op : rule.when.program.ops) {
-		if (op.code == diagnose::OpCode::METRIC) {
+	for (const trigger::Op &op : rule.when.program.ops) {
+		if (op.code == trigger::OpCode::METRIC) {
 			need(op.operand);
 		}
 	}
@@ -340,14 +340,14 @@ Verdict RewriteRules::judge(std::vector<double> values, const VerdictContext &co
 		outcome.calibration = calibration_for(context.calibration, rule.gain_shape, rule.target, context.platform);
 		calibrate(outcome);
 		const double when = evaluate(rule.when, values);
-		outcome.held = diagnose::holds(when);
+		outcome.held = trigger::holds(when);
 		outcome.unproven = !outcome.held && lacks_proof(rule, values);
 		outcome.known = outcome.unproven || !std::isnan(when);
 		if (!outcome.held) {
 			continue;
 		}
 		for (Blocker &blocker : rule.blockers) {
-			if (!diagnose::holds(evaluate(blocker.when, values))) {
+			if (!trigger::holds(evaluate(blocker.when, values))) {
 				continue;
 			}
 			if (outcome.blocker == nullptr) {

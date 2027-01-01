@@ -2,9 +2,9 @@
 
 #include <string_view>
 
-#include "modules/diagnose/logic/trigger_program.h"
+#include "core/logic/trigger_program.h"
 
-namespace gubbins::diagnose {
+namespace gubbins::trigger {
 
 /// Where an expression is used, which decides whether it may read time: end in a `for` clause, or take a `slope`.
 enum class ExpressionKind : std::uint8_t {
@@ -25,9 +25,10 @@ enum class ExpressionKind : std::uint8_t {
 /// other is written in quotes, `'gpu_renderer_pass.Render Shadows.p95'` or with `"`, and holds any character but its
 /// own quote.
 /// The functions are `slope(expr, duration)` (the change of `expr` a second over the last `duration`, a least-squares
-/// fit of its values at each evaluation), `min(a, b)` and `max(a, b)`. A trigger may end in `for <duration>`: it then
+/// fit of its values at each evaluation), `min(a, b)`, `max(a, b)` and `changed(expr)` (true in the evaluation that
+/// finds another value than the last known one, never in the first). A trigger may end in `for <duration>`: it then
 /// counts only once it has held that long. A duration is a number with `ms` or `s`. A snapshot has neither the `for`
-/// clause nor `slope`.
+/// clause nor `slope` nor `changed`.
 bool compile(std::string_view text, ExpressionKind kind, MetricResolver &metrics, Program &program, CompileError &error);
 
-} // namespace gubbins::diagnose
+} // namespace gubbins::trigger

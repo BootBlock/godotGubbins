@@ -8,14 +8,14 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
-#include "modules/diagnose/logic/trigger_program.h"
+#include "core/logic/trigger_program.h"
 
 namespace gubbins {
 
 /// Where a diagnosis reads its metrics: it gives each metric id a slot as the rules compile (`resolve`), then fills
 /// every slot once a diagnose window (`read`). The live metrics (`LiveMetrics`) read the figure catalogue; a scripted
 /// source (`GubbinsScriptedMetrics`) answers what a test sets, so the rules run end to end with no scene.
-class MetricFeed : public diagnose::MetricResolver {
+class MetricFeed : public trigger::MetricResolver {
 public:
 	/// Forgets every slot, before the rules compile again.
 	virtual void clear_slots() = 0;

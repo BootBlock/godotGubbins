@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace gubbins::diagnose {
+namespace gubbins::trigger {
 
 /// One step of a compiled expression, run on a stack of numbers.
 enum class OpCode : std::uint8_t {
@@ -31,6 +31,8 @@ enum class OpCode : std::uint8_t {
 	MAX,
 	/// Pops a value, adds it to slope window `operand` and pushes the window's slope a second.
 	SLOPE,
+	/// Pops a value and pushes whether it differs from the last known one, which change memory `operand` keeps.
+	CHANGED,
 };
 
 struct Op {
@@ -46,6 +48,8 @@ struct Program {
 	std::vector<double> constants;
 	/// The span of each `slope` call's window, in microseconds, in the order of their `SLOPE` operands.
 	std::vector<std::int64_t> slope_windows_usec;
+	/// How many `changed` calls it has, each with a memory of its own.
+	std::size_t changes = 0;
 	/// The most numbers the stack holds at once.
 	std::size_t stack_depth = 0;
 	/// How long the expression must hold before it counts (its `for` clause), in microseconds; 0 for none.
@@ -66,4 +70,4 @@ public:
 	virtual std::optional<std::uint32_t> resolve(std::string_view id) = 0;
 };
 
-} // namespace gubbins::diagnose
+} // namespace gubbins::trigger

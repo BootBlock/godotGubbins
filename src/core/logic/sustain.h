@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace gubbins::diagnose {
+namespace gubbins::trigger {
 
 /// What one evaluation did to a rule's finding.
 enum class FindingChange : std::uint8_t {
@@ -59,4 +59,4 @@ private:
 	std::int64_t raised_at_usec_ = -1;
 };
 
-} // namespace gubbins::diagnose
+} // namespace gubbins::trigger

@@ -1,0 +1,135 @@
+#include "core/figures/live_figures.h"
+
+#include <algorithm>
+#include <limits>
+
+#include "core/gubbins_host.h"
+#include "core/gubbins_sampler.h"
+
+namespace gubbins {
+
+namespace {
+
+constexpr auto WHOLE_FRAME = static_cast<std::size_t>(logic::SampledPart::FRAME);
+
+} // namespace
+
+LiveFigures::LiveFigures() {
+	figures_.set_host(GubbinsHost::get_installed());
+}
+
+std::optional<std::size_t> LiveFigures::part_of(std::uint32_t slot) const {
+	const Figure &figure = figures_.figure(slot);
+	switch (WindowedFigures::reading_of(figure)) {
+		case WindowedFigures::Reading::FRAME_MEAN:
+			return static_cast<std::size_t>(figure.part);
+		case WindowedFigures::Reading::FRAMES_PER_SECOND:
+			return WHOLE_FRAME;
+		default:
+			return std::nullopt;
+	}
+}
+
+std::optional<std::uint32_t> LiveFigures::take(std::string_view id) {
+	const std::optional<std::uint32_t> slot = figures_.resolve(id);
+	if (!slot.has_value()) {
+		return std::nullopt;
+	}
+	values_.resize(figures_.size(), std::numeric_limits<double>::quiet_NaN());
+	histories_.resize(figures_.size());
+	if (const std::optional<std::size_t> part = part_of(*slot)) {
+		for (const std::size_t kept : { WHOLE_FRAME, *part }) {
+			if (!frames_[kept].has_value()) {
+				// All rings have the same frames, so an older one begins again with a new one.
+				frames_[kept].emplace(MOST_FRAMES);
+				for (std::optional<logic::FixedRing> &ring : frames_) {
+					if (ring.has_value()) {
+						ring->clear();
+					}
+				}
+			}
+		}
+	} else if (!histories_[*slot].has_value()) {
+		histories_[*slot].emplace(HISTORY_VALUES);
+	}
+	return slot;
+}
+
+void LiveFigures::let_go(std::uint32_t slot) {
+	figures_.drop(slot);
+	if (figures_.id(slot).empty()) {
+		histories_[slot].reset();
+		values_[slot] = std::numeric_limits<double>::quiet_NaN();
+	}
+}
+
+void LiveFigures::apply() {
+	bool is_needed = false;
+	bool needs_frames = false;
+	for (std::uint32_t slot = 0; slot < figures_.size(); ++slot) {
+		const bool is_taken = !figures_.id(slot).empty();
+		is_needed = is_needed || is_taken;
+		needs_frames = needs_frames || (is_taken && part_of(slot).has_value());
+	}
+	if (!needs_frames) {
+		frames_.fill(std::nullopt);
+	}
+	if (is_needed) {
+		figures_.hold();
+	} else {
+		figures_.clear();
+		values_.clear();
+		histories_.clear();
+	}
+}
+
+bool LiveFigures::on_frame(std::int64_t now_usec) {
+	if (const GubbinsSampler *sampler = figures_.probes_held().sampler(); sampler != nullptr && sampler->frame_number() != frame_seen_) {
+		frame_seen_ = sampler->frame_number();
+		for (std::size_t part = 0; part < PARTS; ++part) {
+			// One drawn while a headset is not in use is no measure of the game.
+			if (frames_[part].has_value() && sampler->last_measured()) {
+				frames_[part]->push(static_cast<float>(logic::part_of(sampler->last(), static_cast<logic::SampledPart>(part))));
+			}
+		}
+	}
+	if (!figures_.tick(now_usec)) {
+		return false;
+	}
+	figures_.read(values_);
+	for (std::size_t slot = 0; slot < histories_.size(); ++slot) {
+		if (histories_[slot].has_value()) {
+			histories_[slot]->push(static_cast<float>(values_[slot]));
+		}
+	}
+	return true;
+}
+
+LiveFigures::Samples LiveFigures::samples(std::uint32_t slot, std::int64_t last_usec) const {
+	Samples told;
+	const std::optional<std::size_t> part = part_of(slot);
+	if (!part.has_value()) {
+		const logic::FixedRing &history = *histories_[slot];
+		const std::size_t count = std::min(history.count(), static_cast<std::size_t>(std::max<std::int64_t>(last_usec / FRAME_INTERVAL_USEC, 1)));
+		for (std::size_t index = history.count() - count; index < history.count(); ++index) {
+			told.values.push_back(history.at(index));
+		}
+		told.seconds = static_cast<double>(count) * static_cast<double>(FRAME_INTERVAL_USEC) / 1e6;
+		return told;
+	}
+	told.is_every_frame = true;
+	const logic::FixedRing &whole = *frames_[WHOLE_FRAME];
+	const logic::FixedRing &frames = *frames_[*part];
+	const double most_ms = static_cast<double>(last_usec) / 1e3;
+	double covered_ms = 0.0;
+	const bool is_rate = figures_.figure(slot).source == FigureSource::FRAMES_PER_SECOND;
+	for (std::size_t index = whole.count(); index-- > 0 && covered_ms < most_ms;) {
+		covered_ms += whole.at(index);
+		const float value = frames.at(index);
+		told.values.push_back(is_rate ? 1000.0f / value : value);
+	}
+	told.seconds = covered_ms / 1e3;
+	return told;
+}
+
+} // namespace gubbins

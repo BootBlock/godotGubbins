@@ -20,7 +20,7 @@
 #include "modules/diagnose/gubbins_diagnosis.h"
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/diagnose/gubbins_rule.h"
-#include "modules/diagnose/live_metrics.h"
+#include "core/figures/windowed_figures.h"
 #include "modules/diagnose/logic/rule_engine.h"
 #include "modules/guide/guidance_text.h"
 #include "modules/guide/gubbins_evidence.h"
@@ -98,15 +98,15 @@ godot::String BlockWriter::reading(const godot::String &id) const {
 	if (!figure.has_value()) {
 		return tr("as the diagnosis read it");
 	}
-	switch (LiveMetrics::reading_of(*figure)) {
-		case LiveMetrics::Reading::FRAME_MEAN:
+	switch (WindowedFigures::reading_of(*figure)) {
+		case WindowedFigures::Reading::FRAME_MEAN:
 			return tr("mean of every frame in the {seconds} s window", { { "seconds", count(WINDOW_SECONDS) } });
-		case LiveMetrics::Reading::FRAMES_PER_SECOND:
+		case WindowedFigures::Reading::FRAMES_PER_SECOND:
 			return tr("from the window's mean frame");
-		case LiveMetrics::Reading::SAMPLED_MEAN:
+		case WindowedFigures::Reading::SAMPLED_MEAN:
 			return tr("sampled {count} times a second, meaned over the window",
 					{ { "count", count(SAMPLES_A_SECOND) } });
-		case LiveMetrics::Reading::AT_END:
+		case WindowedFigures::Reading::AT_END:
 			break;
 	}
 	if (figure->source == FigureSource::SAMPLER) {

@@ -26,7 +26,7 @@
 
 using gubbins::diagnose::EngineVersion;
 using gubbins::diagnose::Environment;
-using gubbins::diagnose::FindingChange;
+using gubbins::trigger::FindingChange;
 using gubbins::diagnose::JudgedTime;
 using gubbins::diagnose::RuleEngine;
 using gubbins::diagnose::RuleEvent;
@@ -36,7 +36,7 @@ using gubbins::diagnose::RuleOverrides;
 using gubbins::diagnose::RuleSpec;
 using gubbins::diagnose::Severity;
 using gubbins::diagnose::SkippedRule;
-using gubbins::diagnose::Sustain;
+using gubbins::trigger::Sustain;
 using gubbins::test::ScriptedMetrics;
 
 namespace {

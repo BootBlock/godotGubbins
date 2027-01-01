@@ -11,7 +11,7 @@
 
 #include "modules/advisor/logic/kernel_check.h"
 #include "modules/advisor/logic/static_read.h"
-#include "modules/diagnose/logic/trigger_program.h"
+#include "core/logic/trigger_program.h"
 
 namespace gubbins::advisor {
 
@@ -53,7 +53,7 @@ std::string metric_text(std::string_view id, double value);
 
 /// The one vocabulary of a rewrite rule's expressions and texts, and the slot of each metric in the values a rule is
 /// judged over: every `hot.*` figure, every `static.*` mark, every `proof.*`, `calibration.ratio`, and the budgets that the rules name.
-class HotPathMetrics : public diagnose::MetricResolver {
+class HotPathMetrics : public trigger::MetricResolver {
 public:
 	/// The slot of the metric `id`, a budget given one the first time a rule names it; nothing for an id no one knows.
 	std::optional<std::uint32_t> resolve(std::string_view id) override;

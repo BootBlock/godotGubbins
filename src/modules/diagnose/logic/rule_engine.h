@@ -10,11 +10,22 @@
 #include <vector>
 
 #include "modules/diagnose/logic/rule_filter.h"
-#include "modules/diagnose/logic/sustain.h"
-#include "modules/diagnose/logic/trigger_evaluator.h"
-#include "modules/diagnose/logic/trigger_program.h"
+#include "core/logic/sustain.h"
+#include "core/logic/trigger_evaluator.h"
+#include "core/logic/trigger_program.h"
 
 namespace gubbins::diagnose {
+
+using trigger::compile;
+using trigger::CompileError;
+using trigger::ExpressionKind;
+using trigger::FindingChange;
+using trigger::holds;
+using trigger::MetricResolver;
+using trigger::OpCode;
+using trigger::Program;
+using trigger::ProgramState;
+using trigger::Sustain;
 
 /// How much a finding matters, least first (the order of `GubbinsRule.Severity`).
 enum class Severity : std::uint8_t {

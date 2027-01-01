@@ -5,7 +5,7 @@
 #include <cmath>
 #include <limits>
 
-#include "modules/diagnose/logic/trigger_compiler.h"
+#include "core/logic/trigger_compiler.h"
 
 namespace gubbins::diagnose {
 
@@ -190,12 +190,12 @@ std::span<const RuleEvent> RuleEngine::evaluate(std::span<const double> metrics,
 	events_.clear();
 	for (std::size_t index = 0; index < rules_.size(); ++index) {
 		CompiledRule &rule = rules_[index];
-		rule.held = holds(diagnose::evaluate(rule.trigger, rule.trigger_state, metrics, now_usec));
+		rule.held = holds(trigger::evaluate(rule.trigger, rule.trigger_state, metrics, now_usec));
 		rule.cost_ms = rule.cost.ops.empty() ? UNMEASURED :
-											  diagnose::evaluate(rule.cost, rule.cost_state, metrics, now_usec);
+											  trigger::evaluate(rule.cost, rule.cost_state, metrics, now_usec);
 		for (EvidenceValue &evidence : rule.evidence) {
 			if (!evidence.expression.ops.empty()) {
-				evidence.latest = diagnose::evaluate(evidence.expression, evidence.state, metrics, now_usec);
+				evidence.latest = trigger::evaluate(evidence.expression, evidence.state, metrics, now_usec);
 			}
 		}
 		const FindingChange change =
@@ -212,7 +212,7 @@ std::span<const RuleEvent> RuleEngine::evaluate(std::span<const double> metrics,
 			events_.push_back(RuleEvent{ index, change });
 		}
 		if (!rule.verify.ops.empty()) {
-			const bool fixed = holds(diagnose::evaluate(rule.verify, rule.verify_state, metrics, now_usec));
+			const bool fixed = holds(trigger::evaluate(rule.verify, rule.verify_state, metrics, now_usec));
 			if (change == FindingChange::RAISED) {
 				rule.verifying = false;
 			} else if (change == FindingChange::RESOLVED) {

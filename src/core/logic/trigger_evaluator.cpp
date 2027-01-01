@@ -1,10 +1,10 @@
-#include "modules/diagnose/logic/trigger_evaluator.h"
+#include "core/logic/trigger_evaluator.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-namespace gubbins::diagnose {
+namespace gubbins::trigger {
 
 namespace {
 
@@ -48,6 +48,7 @@ double greater(double left, double right) {
 
 ProgramState::ProgramState(const Program &program, std::int64_t interval_usec) {
 	stack_.resize(program.stack_depth);
+	seen_.assign(program.changes, UNKNOWN);
 	slopes_.resize(program.slope_windows_usec.size());
 	const std::int64_t interval = std::max<std::int64_t>(interval_usec, 1);
 	for (std::size_t index = 0; index < slopes_.size(); ++index) {
@@ -64,6 +65,7 @@ void ProgramState::clear() {
 		slope.next = 0;
 		slope.count = 0;
 	}
+	std::fill(seen_.begin(), seen_.end(), UNKNOWN);
 }
 
 double ProgramState::SlopeWindow::add(std::int64_t now_usec, double value) {
@@ -120,6 +122,13 @@ double evaluate(const Program &program, ProgramState &state, std::span<const dou
 			case OpCode::SLOPE:
 				stack[top - 1] = state.slopes_[op.operand].add(now_usec, stack[top - 1]);
 				continue;
+			case OpCode::CHANGED: {
+				const double value = stack[top - 1];
+				double &seen = state.seen_[op.operand];
+				stack[top - 1] = compared(seen, value, seen != value);
+				seen = known(value) ? value : seen;
+				continue;
+			}
 			default:
 				break;
 		}
@@ -177,4 +186,4 @@ double evaluate(const Program &program, ProgramState &state, std::span<const dou
 	return top > 0 ? stack[top - 1] : UNKNOWN;
 }
 
-} // namespace gubbins::diagnose
+} // namespace gubbins::trigger

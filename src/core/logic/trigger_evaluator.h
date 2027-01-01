@@ -5,9 +5,9 @@
 #include <span>
 #include <vector>
 
-#include "modules/diagnose/logic/trigger_program.h"
+#include "core/logic/trigger_program.h"
 
-namespace gubbins::diagnose {
+namespace gubbins::trigger {
 
 /// What one compiled program keeps between its evaluations: its stack and each `slope` call's window of past values,
 /// all sized once, from the program and the interval it is evaluated at, so an evaluation allocates nothing.
@@ -18,7 +18,7 @@ public:
 	/// more, so the oldest it fits is a whole window older than the newest.
 	ProgramState(const Program &program, std::int64_t interval_usec);
 
-	/// Forgets every slope's past values.
+	/// Forgets every slope's past values, and what each `changed` saw.
 	void clear();
 
 	/// A slope's window of past values: a ring of evaluation times and values.
@@ -39,6 +39,8 @@ private:
 
 	std::vector<double> stack_;
 	std::vector<SlopeWindow> slopes_;
+	/// The last known value of each `changed` call, or NAN.
+	std::vector<double> seen_;
 };
 
 /// Runs `program` over `metrics` (one value a slot, NAN for one not measured) at `now_usec` and answers its value.
@@ -54,4 +56,4 @@ inline bool holds(double value) {
 	return value == value && value != 0.0;
 }
 
-} // namespace gubbins::diagnose
+} // namespace gubbins::trigger

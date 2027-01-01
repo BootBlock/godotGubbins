@@ -346,7 +346,7 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	std::vector<std::pair<const char *, godot::Ref<GubbinsFinding>>> emitted;
 	for (const diagnose::RuleEvent &event : events) {
 		const diagnose::CompiledRule &rule = engine_.rule(event.rule);
-		if (event.change == diagnose::FindingChange::RAISED) {
+		if (event.change == trigger::FindingChange::RAISED) {
 			const godot::Ref<GubbinsRule> &resource = loaded_rules_[event.rule];
 			godot::Dictionary evidence;
 			const godot::PackedStringArray ids = resource.is_valid() ? resource->get_evidence() : godot::PackedStringArray();
@@ -360,14 +360,14 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 			// Raised again before its fix was verified: the earlier finding is never verified.
 			verifying_[event.rule].unref();
 			emitted.emplace_back(SIGNAL_RAISED, findings_[event.rule]);
-		} else if (event.change == diagnose::FindingChange::RESOLVED && findings_[event.rule].is_valid()) {
+		} else if (event.change == trigger::FindingChange::RESOLVED && findings_[event.rule].is_valid()) {
 			end_finding(findings_[event.rule], now);
 			emitted.emplace_back(SIGNAL_RESOLVED, findings_[event.rule]);
 			if (rule.verifying) {
 				verifying_[event.rule] = findings_[event.rule];
 			}
 			findings_[event.rule].unref();
-		} else if (event.change == diagnose::FindingChange::VERIFIED && verifying_[event.rule].is_valid()) {
+		} else if (event.change == trigger::FindingChange::VERIFIED && verifying_[event.rule].is_valid()) {
 			verifying_[event.rule]->verify(now);
 			emitted.emplace_back(SIGNAL_VERIFIED, verifying_[event.rule]);
 			verifying_[event.rule].unref();

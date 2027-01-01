@@ -138,7 +138,8 @@ tighter than `and`: `not a > b` is `not (a > b)`.
 - **Functions:** `slope(expr, <duration>)` is the change of `expr` a second over the last
   `duration` (a least-squares fit of its value at each evaluation; unknown until the window is full
   or while an unmeasured value is in it), for leaks: `slope(orphan_nodes, 30s) > 1 for 10s`.
-  `min(a, b)` and `max(a, b)` are the lesser and the greater.
+  `min(a, b)` and `max(a, b)` are the lesser and the greater. `changed(expr)` is true in the evaluation
+  that finds another value than the last known one.
 
 ## Its cost
 

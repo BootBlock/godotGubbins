@@ -10,14 +10,14 @@
 #include <string_view>
 #include <vector>
 
-#include "modules/diagnose/logic/trigger_program.h"
+#include "core/logic/trigger_program.h"
 
 namespace gubbins::test {
 
 /// Metrics a test scripts: the ids it names exist, each in the slot of its first mention, and each holds the value the
 /// test last set (NAN until then, as an unmeasured figure). The native stand-in for the live metrics, so the compiler
 /// and the rules engine are tested without an engine.
-class ScriptedMetrics : public diagnose::MetricResolver {
+class ScriptedMetrics : public trigger::MetricResolver {
 public:
 	ScriptedMetrics(std::initializer_list<std::string_view> ids) {
 		for (std::string_view id : ids) {
