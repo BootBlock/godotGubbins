@@ -108,7 +108,7 @@ private:
 		bool is_known = false;
 		/// It belongs to the program that started the game.
 		bool is_starter = false;
-		Rights rights;
+		Rights rights{};
 		int wrong_tokens = 0;
 		bool closes = false;
 		/// The name that its program gave.

@@ -74,20 +74,6 @@ public:
 		yyjson_val *value = yyjson_obj_get(object_, name);
 		return yyjson_is_num(value) ? std::optional(yyjson_get_num(value)) : std::nullopt;
 	}
-	/// The numbers of an array, or none where the value is no array or has an entry of another kind.
-	std::vector<double> reals(const char *name) const {
-		std::vector<double> numbers;
-		std::size_t index = 0;
-		std::size_t count = 0;
-		yyjson_val *entry = nullptr;
-		yyjson_arr_foreach(yyjson_obj_get(object_, name), index, count, entry) {
-			if (!yyjson_is_num(entry)) {
-				return {};
-			}
-			numbers.push_back(yyjson_get_num(entry));
-		}
-		return numbers;
-	}
 	/// The objects of an array, or none where the value is no array. Any other entry comes as an empty object.
 	std::vector<JsonObject> objects(const char *name) const {
 		std::vector<JsonObject> objects;
