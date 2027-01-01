@@ -292,7 +292,7 @@ private:
 	godot::String selected_rule_;
 	godot::Ref<GubbinsFinding> detail_finding_;
 	/// The state `detail_finding_` had when its metadata line was written.
-	State detail_state_ = STATE_STANDING;
+	State detail_state_ = State::STANDING;
 	godot::Ref<GubbinsGuidance> shown_guidance_;
 
 	godot::VBoxContainer *content_ = nullptr;

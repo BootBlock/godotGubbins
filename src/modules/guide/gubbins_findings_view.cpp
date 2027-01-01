@@ -593,9 +593,9 @@ void GubbinsFindingsView::colour_text(godot::Control &control, const godot::Stri
 
 GubbinsFindingsView::State GubbinsFindingsView::state_of(const GubbinsFinding &finding) {
 	if (finding.is_verified()) {
-		return STATE_VERIFIED;
+		return State::VERIFIED;
 	}
-	return finding.is_resolved() ? STATE_RESOLVED : STATE_STANDING;
+	return finding.is_resolved() ? State::RESOLVED : State::STANDING;
 }
 
 bool GubbinsFindingsView::listed_before(const godot::Ref<GubbinsFinding> &first,
@@ -777,12 +777,14 @@ void GubbinsFindingsView::write_row(Row &row, const godot::Ref<GubbinsFinding> &
 		static constexpr std::array<const char *, 3> STATE_NAMES{ "standing", "resolved", "verified" };
 		// A state is quiet until it is good news: only a verified fix takes a colour.
 		static constexpr std::array<PaletteRole, 3> STATE_ROLES{ ROLE_TEXT_MUTED, ROLE_TEXT_MUTED, ROLE_GOOD };
-		row.state->set_text(host.translate(STATE_NAMES[state]));
+		const auto named = static_cast<std::size_t>(state);
+		const PaletteRole role = STATE_ROLES[named];
+		row.state->set_text(host.translate(STATE_NAMES[named]));
 		// Every finding stands until it is told otherwise, so only the other states are news.
-		row.state->set_visible(state != STATE_STANDING);
-		const godot::StringName state_type = GubbinsUiTheme::badge_type(STATE_ROLES[state]);
+		row.state->set_visible(state != State::STANDING);
+		const godot::StringName state_type = GubbinsUiTheme::badge_type(role);
 		// The same finding's new state eases in; a row that now shows another finding changes at once.
-		restyle_badge(*row.state, state_type, colours_[STATE_ROLES[state]], themed(state_type), row.state_motion,
+		restyle_badge(*row.state, state_type, colours_[role], themed(state_type), row.state_motion,
 				same_finding && active_);
 		// The moments it shows change with its state.
 		row.meta->set_text(summary_text(**finding));
@@ -854,12 +856,12 @@ godot::String GubbinsFindingsView::moment_text(const GubbinsFinding &finding, St
 		return whole(host.translate_filled(text, { { "time", clock_text(usec) } }));
 	};
 	switch (state) {
-		case STATE_VERIFIED:
+		case State::VERIFIED:
 			return at("verified at {time}", finding.get_verified_usec());
-		case STATE_RESOLVED:
+		case State::RESOLVED:
 			return at("resolved at {time}", finding.get_resolved_usec());
-		case STATE_STANDING:
-		case STATE_NONE:
+		case State::STANDING:
+		case State::NONE:
 			break;
 	}
 	return at("raised at {time}", finding.get_raised_usec());
@@ -901,13 +903,13 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 	if (rule.is_valid() && !rule->get_area().is_empty()) {
 		parts.push_back(whole(host.translate(rule->get_area())));
 	}
-	parts.push_back(moment_text(finding, STATE_STANDING));
+	parts.push_back(moment_text(finding, State::STANDING));
 	godot::PackedStringArray later;
 	if (finding.is_resolved()) {
-		later.push_back(moment_text(finding, STATE_RESOLVED));
+		later.push_back(moment_text(finding, State::RESOLVED));
 	}
 	if (finding.is_verified()) {
-		later.push_back(moment_text(finding, STATE_VERIFIED));
+		later.push_back(moment_text(finding, State::VERIFIED));
 	}
 	// Short lines that fit a narrow view, so that no line wraps after a separator.
 	godot::PackedStringArray lines;
@@ -1239,7 +1241,7 @@ godot::String GubbinsFindingsView::cost_help(const GubbinsFinding &finding) cons
 	if (std::isnan(finding.get_cost_ms())) {
 		return host_->translate("Cost: not measured. Nothing tells how much time of a frame this problem takes.");
 	}
-	return state_of(finding) == STATE_STANDING ?
+	return state_of(finding) == State::STANDING ?
 			host_->translate("Cost: the time of each frame that this problem takes over its limit.") :
 			host_->translate("Cost: the last one that was measured before the problem was resolved.");
 }

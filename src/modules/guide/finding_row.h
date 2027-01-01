@@ -18,7 +18,7 @@
 namespace gubbins {
 
 /// A finding's place in the list: standing, then resolved, then verified.
-enum FindingState : std::uint8_t { STATE_STANDING, STATE_RESOLVED, STATE_VERIFIED, STATE_NONE };
+enum class FindingState : std::uint8_t { STANDING, RESOLVED, VERIFIED, NONE };
 /// The part of a row a tooltip is for.
 enum FindingPart : std::uint8_t { HOVER_SELECT, HOVER_COPY, HOVER_REWRITE };
 
@@ -52,7 +52,7 @@ struct FindingRow {
 	/// How much of the row's height its slot shows: 1 at rest, from 0 while a new finding's row opens.
 	double reveal = 1.0;
 	godot::Ref<GubbinsFinding> shown;
-	FindingState shown_state = STATE_NONE;
+	FindingState shown_state = FindingState::NONE;
 	int64_t shown_cost = 0;
 	uint64_t shown_wording = 0;
 	uint64_t shown_advice = 0;
