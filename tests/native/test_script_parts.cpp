@@ -130,3 +130,43 @@ TEST_CASE("a static variable is found, also in an inner class") {
 	CHECK(has_static_variable("class Mast:\n\tstatic var all := 1\n"));
 	CHECK_FALSE(has_static_variable("static func all():\n\tvar fleet := 1\n"));
 }
+
+TEST_CASE("a text of several lines hides nothing of the function around it") {
+	const std::string code = "func f():\n\tvar t = \"\"\"\nabc\n\"\"\"\n\tawait done\nfunc g():\n\tpass\n";
+	CHECK(waiting_functions(code) == Names{ "f" });
+	CHECK(script_parts(code).size() == 2);
+	// Its lines are no code of the class, so they keep their left edge.
+	CHECK(script_parts("class Mast:\n\tvar t = \"\"\"\n\tabc\n\"\"\"\n\tvar u := 1\n").front().body == "var t = \"\"\"\n\tabc\n\"\"\"\nvar u := 1\n");
+}
+
+TEST_CASE("the base of an inner class is seen by its text, in its first line and below it") {
+	CHECK(script_loss("class Mast extends \"res://a.gd\":\n\tpass\n", "class Mast extends \"res://b.gd\":\n\tpass\n").changes_base);
+	CHECK(script_loss("class Mast:\n\textends Node\n", "class Mast:\n\textends Node2D\n").changes_base);
+	CHECK_FALSE(script_loss("class Mast:\n\textends Node\n", "class Mast extends Node: # afloat\n\tpass\n").changes_base);
+	CHECK_FALSE(script_loss("class Mast extends Node:\n\tpass\n", "").changes_base);
+}
+
+TEST_CASE("another value of the same type keeps the variable") {
+	const auto is_lost = [](const std::string &before, const std::string &after) {
+		return !script_loss("var a := " + before + "\n", "var a := " + after + "\n").lost_variables.empty();
+	};
+	CHECK_FALSE(is_lost("200.0", "-3e-2"));
+	CHECK_FALSE(is_lost("1", "0xff"));
+	CHECK_FALSE(is_lost("true", "false"));
+	CHECK_FALSE(is_lost("\"one\"", "'two: three'"));
+	CHECK_FALSE(is_lost("\"\"", "\"a\""));
+	CHECK_FALSE(is_lost("[1]", "[2, 3]"));
+	CHECK_FALSE(is_lost("{}", "{1: 2}"));
+	CHECK_FALSE(is_lost("Vector2(1, 2)", "Vector2(3, max(4, 5))"));
+	CHECK_FALSE(is_lost("Boat.new(1)", "Boat.new(2)"));
+	CHECK_FALSE(is_lost("2:\n\tset(value):\n\t\ta = value", "3:\n\tset(value):\n\t\ta = value + 1"));
+	CHECK(is_lost("1", "1.0"));
+	CHECK(is_lost("\"a\"", "&\"a\""));
+	CHECK(is_lost("Vector2(1, 2)", "Vector3(1, 2, 3)"));
+	// Here only the engine knows the type.
+	CHECK(is_lost("max(1, 2)", "max(1.0, 2)"));
+	CHECK(is_lost("Boat.make(1)", "Boat.make(2)"));
+	CHECK(is_lost("\"a\" + b", "\"c\" + d"));
+	CHECK(is_lost("Vector2(1, 2).x", "Vector2(1, 2).floor()"));
+	CHECK_FALSE(script_loss("var a := 1\n", "var a: int = 2\n").lost_variables == Names{ "a" });
+}

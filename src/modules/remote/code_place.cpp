@@ -6,6 +6,7 @@
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/classes/script_backtrace.hpp>
 #include <godot_cpp/classes/shader.hpp>
@@ -77,8 +78,6 @@ bool load_code(const godot::Ref<godot::Resource> &resource, const godot::String 
 	}
 	if (auto *shader = godot::Object::cast_to<godot::Shader>(resource.ptr())) {
 		shader->set_code(code);
-		// Waits for the renderer, which can compile on a thread of its own, so that its errors are there.
-		shader->get_shader_uniform_list();
 	} else if (auto *include = godot::Object::cast_to<godot::ShaderInclude>(resource.ptr())) {
 		include->set_code(code);
 	}
@@ -142,13 +141,17 @@ private:
 	/// Loads all of `codes` and answers the errors, or empty.
 	std::string load_all(const godot::PackedStringArray &codes) {
 		bool is_good = true;
+		const bool has_shader = std::any_of(resources_.begin(), resources_.end(), [](const auto &one) { return godot::Object::cast_to<godot::Script>(one.ptr()) == nullptr; });
 		const auto load = [&] {
 			for (std::size_t index = 0; index < resources_.size(); ++index) {
 				is_good = load_code(resources_[index], codes[static_cast<std::int64_t>(index)]) && is_good;
 			}
+			if (has_shader) {
+				// The renderer can compile on a thread of its own, also the shaders that use a changed include. Their errors must be there.
+				godot::RenderingServer::get_singleton()->force_sync();
+			}
 		};
 		std::string errors = CodeErrors::shared().during(load);
-		const bool has_shader = std::any_of(resources_.begin(), resources_.end(), [](const auto &one) { return godot::Object::cast_to<godot::Script>(one.ptr()) == nullptr; });
 		if (is_good && has_shader && resources_.size() > 1 && !errors.empty()) {
 			// A shader compiles as its include changes, before its own code is there. Only the errors that stay are true.
 			errors = CodeErrors::shared().during(load);

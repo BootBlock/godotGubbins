@@ -20,4 +20,6 @@ TEST_CASE("what extends a changed script comes with it, after its base") {
 TEST_CASE("files that extend classes of each other come once each") {
 	CHECK(load_order({ { "a", { "b" } }, { "b", { "a" } } }, { "a" }).size() == 2);
 	CHECK(load_order({ { "a", { "b" } }, { "b", { "a" } } }, { "b" }).size() == 2);
+	// "y" is looked at on the way from "x" to its other base, before anybody knows that "x" follows "z".
+	CHECK(load_order({ { "x", { "y", "z" } }, { "y", { "x" } }, { "z", {} } }, { "z" }) == Names{ "z", "y", "x" });
 }

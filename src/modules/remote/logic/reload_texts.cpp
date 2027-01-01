@@ -14,7 +14,7 @@ namespace {
 constexpr std::size_t MOST_NAMED = 8;
 
 constexpr std::array<const char *, static_cast<std::size_t>(ReloadRisk::COUNT)> RISK_TEXTS{
-	"A function that waits in an `await` stops for ever, and the undo does not bring it back. These can wait now (`session` `status` names the signals that something waits for)",
+	"A function that waits in an `await` stops for ever, and the undo does not bring it back. These can wait, now or in the new code (`session` `status` names the signals that something waits for)",
 	"Godot frees the old code at once. Where a thread runs it at that moment, the game can crash. These scripts start threads",
 	"A lambda that is connected to a signal can go silent for ever, because its function or value changes",
 	"The values of these variables are lost or begin empty in objects that exist. New ones get no value of the code, and the undo does not bring lost ones back",
@@ -28,6 +28,16 @@ std::string joined(const std::vector<std::string> &places) {
 		text += (index == 0 ? "" : ", ") + places[index];
 	}
 	return places.size() > MOST_NAMED ? text + " and " + std::to_string(places.size() - MOST_NAMED) + " more" : text;
+}
+
+/// `first`, and then what only `second` has.
+std::vector<std::string> united(std::vector<std::string> first, const std::vector<std::string> &second) {
+	for (const std::string &one : second) {
+		if (std::find(first.begin(), first.end(), one) == first.end()) {
+			first.push_back(one);
+		}
+	}
+	return first;
 }
 
 } // namespace
@@ -46,10 +56,12 @@ ReloadReading::ReloadReading(const std::vector<CodeFile> &files, bool keeps_stat
 		if (loss.changes_base && problem_.empty()) {
 			problem_ = file.path + " or a class in it extends something else now. The objects of a running game cannot follow that. Start the game again.";
 		}
-		for (const std::string &name : logic::waiting_functions(file.before)) {
+		// The undo loads the old code over the new one, which then loses its own waits and lambdas.
+		const logic::ScriptLoss undo_loss = logic::script_loss(file.after, file.before);
+		for (const std::string &name : united(logic::waiting_functions(file.before), logic::waiting_functions(file.after))) {
 			add(ReloadRisk::AWAITS, placed(name));
 		}
-		for (const std::string &name : loss.lambdas) {
+		for (const std::string &name : united(loss.lambdas, undo_loss.lambdas)) {
 			add(ReloadRisk::LAMBDAS, placed(name));
 		}
 		for (const std::string &name : loss.new_variables) {

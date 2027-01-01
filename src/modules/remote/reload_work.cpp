@@ -142,6 +142,11 @@ public:
 		const auto found = scripts_.find(path);
 		return found == scripts_.end() ? godot::Ref<godot::Script>() : found->second;
 	}
+	/// The file of the class `script`, also of an inner class. Empty for one that was not added.
+	std::string file_of(std::uint64_t script) const {
+		const auto owner = owners_.find(script);
+		return owner == owners_.end() ? std::string() : owner->second;
+	}
 	/// The scripts that start threads.
 	const std::vector<std::string> &with_threads() const { return with_threads_; }
 
@@ -211,7 +216,11 @@ public:
 		// A scene can hold scripts, which no folder lists. They can extend one of the files.
 		if (walk_.under_way()) {
 			walk_.step(NODES_A_STEP, [this](const godot::Node &node) {
-				scripts_.add(node.get_script());
+				const godot::Ref<godot::Script> script = node.get_script();
+				scripts_.add(script);
+				if (script.is_valid() && !asked_.allows_connected && is_connected(node.get_multiplayer())) {
+					connected_.insert(script->get_instance_id());
+				}
 				return std::int64_t{ 0 };
 			});
 			return Progress::GOES_ON;
@@ -233,6 +242,13 @@ private:
 		std::vector<CodeFile> texts;
 		if (std::string problem = collect(files, texts); !problem.empty()) {
 			return problem;
+		}
+		// A part of the tree can have a connection of its own.
+		for (const std::uint64_t script : connected_) {
+			const std::string path = scripts_.file_of(script);
+			if (std::any_of(texts.begin(), texts.end(), [&path](const CodeFile &file) { return file.path == path; })) {
+				return CONNECTED_REFUSAL;
+			}
 		}
 		const bool has_scripts = std::any_of(texts.begin(), texts.end(), [](const CodeFile &file) { return file.is_script; });
 		ReloadReading reading(texts, godot::OS::get_singleton()->has_feature("editor"));
@@ -342,6 +358,8 @@ private:
 	std::size_t next_ = 0;
 	TreeWalk walk_;
 	LoadedScripts scripts_;
+	/// The classes of the nodes that other computers are connected to.
+	std::set<std::uint64_t> connected_;
 	std::string problem_;
 	ExperimentTold told_;
 };

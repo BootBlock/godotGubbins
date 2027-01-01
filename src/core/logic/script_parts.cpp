@@ -27,14 +27,11 @@ std::string_view trimmed(std::string_view text) {
 	return text;
 }
 
-/// `code` with a space for each character of a comment or inside a text. The places and the lines stay.
+/// `code` with a space for each character of a comment or inside a text. The places stay. A text of several lines is in one
+/// line of the mask, so that none of its lines looks like a line of code.
 std::string masked(std::string_view code) {
 	std::string mask(code);
-	const auto blank = [&mask](std::size_t at) {
-		if (mask[at] != '\n') {
-			mask[at] = ' ';
-		}
-	};
+	const auto blank = [&mask](std::size_t at) { mask[at] = ' '; };
 	for (std::size_t at = 0; at < code.size();) {
 		if (code[at] == '#') {
 			for (; at < code.size() && code[at] != '\n'; ++at) {
@@ -126,6 +123,106 @@ bool has_lambda(std::string_view mask) {
 	return false;
 }
 
+bool is_digit(char one) {
+	return one >= '0' && one <= '9';
+}
+
+/// The type of a number, or empty where `value` is none.
+std::string_view number_type(std::string_view value) {
+	if (value.starts_with('-') || value.starts_with('+')) {
+		value = trimmed(value.substr(1));
+	}
+	if (value.empty() || !(is_digit(value.front()) || (value.front() == '.' && value.size() > 1))) {
+		return {};
+	}
+	if (value.starts_with("0x") || value.starts_with("0b")) {
+		return std::all_of(value.begin(), value.end(), is_word_char) ? "int" : std::string_view();
+	}
+	bool is_float = false;
+	for (std::size_t at = 0; at < value.size(); ++at) {
+		const char one = value[at];
+		const bool is_exponent = one == 'e' || one == 'E';
+		const bool is_its_sign = at > 0 && (one == '-' || one == '+') && (value[at - 1] == 'e' || value[at - 1] == 'E');
+		if (!is_digit(one) && one != '_' && one != '.' && !is_exponent && !is_its_sign) {
+			return {};
+		}
+		is_float = is_float || one == '.' || is_exponent;
+	}
+	return is_float ? "float" : "int";
+}
+
+/// Whether the bracket at the begin of `mask` closes at its end.
+bool is_one_bracket(std::string_view mask) {
+	int depth = 0;
+	for (std::size_t at = 0; at < mask.size(); ++at) {
+		depth += depth_change(mask[at]);
+		if (depth == 0) {
+			return at > 0 && at + 1 == mask.size();
+		}
+	}
+	return false;
+}
+
+/// The type of a text, or empty where `mask`, which has a space for each character in a text, is none.
+std::string_view text_type(std::string_view mask) {
+	const std::string_view type = mask.starts_with('&') ? "StringName" : mask.starts_with('^') ? "NodePath"
+																							  : "String";
+	if (mask.starts_with('&') || mask.starts_with('^') || mask.starts_with("r\"") || mask.starts_with("r'")) {
+		mask.remove_prefix(1);
+	}
+	const char mark = mask.empty() ? ' ' : mask.front();
+	const std::size_t inner = mask.find_first_not_of(mark);
+	const std::size_t rest = inner == std::string_view::npos ? inner : mask.find_first_not_of(' ', inner);
+	const bool is_text = (mark == '"' || mark == '\'') && (rest == std::string_view::npos || mask.find_first_not_of(mark, rest) == std::string_view::npos);
+	return is_text ? type : std::string_view();
+}
+
+/// The type that a value gives its variable, where its text alone tells it. Else empty.
+std::string_view value_type(std::string_view mask) {
+	if (mask == "true" || mask == "false") {
+		return "bool";
+	}
+	if (const std::string_view number = number_type(mask); !number.empty()) {
+		return number;
+	}
+	if (const std::string_view text = text_type(mask); !text.empty()) {
+		return text;
+	}
+	const std::size_t open = mask.find_first_of("([{");
+	if (open == std::string_view::npos || !is_one_bracket(mask.substr(open))) {
+		return {};
+	}
+	if (open == 0) {
+		return mask.front() == '[' ? "Array" : mask.front() == '{' ? "Dictionary"
+																   : std::string_view();
+	}
+	// Vector2(1, 2) or Boat.new(1): the name of a class, which a capital begins.
+	std::string_view name = mask.substr(0, open);
+	if (mask[open] != '(' || name.front() < 'A' || name.front() > 'Z') {
+		return {};
+	}
+	if (name.ends_with(".new")) {
+		name.remove_suffix(4);
+	} else if (name.find('.') != std::string_view::npos) {
+		return {};
+	}
+	return std::all_of(name.begin(), name.end(), [](char one) { return is_word_char(one) || one == '.'; }) ? name : std::string_view();
+}
+
+/// The value at the begin of `mask`, without the `set` and `get` of its variable.
+std::string_view value_of(std::string_view mask) {
+	// The colon of a lambda is no begin of them.
+	if (find_word(mask, "func") < mask.find(':')) {
+		return trimmed(mask);
+	}
+	int depth = 0;
+	const auto end = std::find_if(mask.begin(), mask.end(), [&depth](char one) {
+		depth += depth_change(one);
+		return depth == 0 && one == ':';
+	});
+	return trimmed(mask.substr(0, static_cast<std::size_t>(end - mask.begin())));
+}
+
 /// What the type of a variable comes from. `mask` and `text` begin after its name.
 std::string type_of(std::string_view mask, std::string_view text) {
 	int depth = 0;
@@ -140,7 +237,10 @@ std::string type_of(std::string_view mask, std::string_view text) {
 	if (named == ":") {
 		// `:=` takes the type of the value.
 		// The mask ends before a comment that follows.
-		const std::string_view value = trimmed(mask.substr(end));
+		const std::string_view value = value_of(mask.substr(end + 1));
+		if (const std::string_view type = value_type(value); !type.empty()) {
+			return ": " + std::string(type);
+		}
 		return std::string(text.substr(static_cast<std::size_t>(value.data() - mask.data()), value.size()));
 	}
 	return std::string(named);
@@ -152,7 +252,7 @@ void split_class(ScriptPart &part) {
 	const std::string_view text = part.text;
 	const std::string mask = masked(text);
 	const std::size_t first = mask.find('\n');
-	part.head = std::string(trimmed(std::string_view(mask).substr(0, first)));
+	part.head = text.substr(0, first);
 	if (first == std::string::npos) {
 		return;
 	}
@@ -172,18 +272,35 @@ void split_class(ScriptPart &part) {
 	}
 }
 
-/// What the script says that it extends, or empty.
+/// What the statement `text` says that its class extends, or empty.
+std::string base_in(std::string_view text) {
+	const std::string mask = masked(text);
+	const std::size_t at = find_word(mask, "extends");
+	if (at == std::string_view::npos) {
+		return {};
+	}
+	// The mask ends before a comment that follows, and a path has its characters only in the text.
+	std::string_view named = trimmed(std::string_view(mask).substr(at, std::min(mask.find('\n', at), mask.size()) - at));
+	if (named.ends_with(':')) {
+		named = trimmed(named.substr(0, named.size() - 1));
+	}
+	return std::string(text.substr(at, named.size()));
+}
+
+/// What the class with the statements `parts` extends, or empty.
 std::string base_of(const std::vector<ScriptPart> &parts) {
 	for (const ScriptPart &part : parts) {
-		const std::string mask = masked(part.text);
-		if (const std::size_t at = find_word(mask, "extends"); part.kind == ScriptPart::Kind::OTHER && at != std::string_view::npos) {
-			// The mask has a space for each character of a comment, and for those of a path, whose text is what counts.
-			const std::string_view rest = std::string_view(part.text).substr(at);
-			const std::size_t comment = rest.find(" #");
-			return std::string(trimmed(rest.substr(0, std::min(comment, rest.find('\n')))));
+		if (std::string base = part.kind == ScriptPart::Kind::OTHER ? base_in(part.text) : std::string(); !base.empty()) {
+			return base;
 		}
 	}
 	return {};
+}
+
+/// What an inner class extends: its first line tells it, or a statement in it.
+std::string base_of(const ScriptPart &inner) {
+	std::string base = base_in(inner.head);
+	return base.empty() ? base_of(script_parts(inner.body)) : base;
 }
 
 ScriptPart part_of(std::string_view text, std::string_view mask) {
@@ -283,7 +400,7 @@ void add_loss(ScriptLoss &loss, std::string_view before, std::string_view after,
 		const bool is_variable = part.kind == ScriptPart::Kind::VARIABLE;
 		if (part.kind == ScriptPart::Kind::CLASS) {
 			add_loss(loss, part.body, now == nullptr ? std::string_view() : std::string_view(now->body), of + part.name + ".");
-			loss.changes_base = loss.changes_base || (now != nullptr && now->head != part.head);
+			loss.changes_base = loss.changes_base || (now != nullptr && base_of(*now) != base_of(part));
 			continue;
 		}
 		if (part.has_lambda && (is_variable ? !keeps_values : now == nullptr || now->text != part.text)) {
@@ -302,7 +419,6 @@ void add_loss(ScriptLoss &loss, std::string_view before, std::string_view after,
 			loss.new_variables.push_back(of + part.name);
 		}
 	}
-	loss.changes_base = loss.changes_base || (of.empty() && base_of(old_parts) != base_of(new_parts));
 }
 
 void add_waiting(std::vector<std::string> &names, std::string_view code, const std::string &of) {
@@ -320,6 +436,7 @@ void add_waiting(std::vector<std::string> &names, std::string_view code, const s
 ScriptLoss script_loss(std::string_view before, std::string_view after) {
 	ScriptLoss loss;
 	add_loss(loss, before, after, {});
+	loss.changes_base = loss.changes_base || base_of(script_parts(before)) != base_of(script_parts(after));
 	return loss;
 }
 

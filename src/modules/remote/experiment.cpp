@@ -298,6 +298,13 @@ bool Experiment::show(std::size_t state) {
 				}
 				break;
 			}
+			// Else the next turn would take the changed value for the game's own, and the value of the game would be lost.
+			if (ends_[before][index] == logic::ChangeEnd::REFUSED) {
+				if (!give_up(before, "Not measured: the game did not take its own value of " + name + " again.")) {
+					return false;
+				}
+				break;
+			}
 			if (ends_[before][index] == logic::ChangeEnd::UNUSED) {
 				if (!give_up(before, "Not measured: the game put " + name + " out of use.")) {
 					return false;

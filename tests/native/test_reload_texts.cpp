@@ -59,3 +59,9 @@ TEST_CASE("only scripts and shaders of the project can load again") {
 		CHECK_FALSE(no_code_reason(path).empty());
 	}
 }
+
+TEST_CASE("what only the new code can lose is named, because the undo loads over it") {
+	const std::string plain = "func a():\n\tpass\n";
+	CHECK(has(ReloadReading({ { "res://a.gd", plain, "func a():\n\tawait done\n", true } }, true).refusal({}, true), "- awaits: "));
+	CHECK(has(ReloadReading({ { "res://a.gd", plain, "func a():\n\tdone.connect(func(): pass)\n", true } }, true).refusal({}, true), "- lambdas: "));
+}

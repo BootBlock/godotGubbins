@@ -15,7 +15,7 @@ struct ScriptPart {
 	std::string text;
 	/// Of a variable: what its type comes from. That is the type that it names, or else the value that gives it.
 	std::string type;
-	/// Of a class: its first line, and its statements with their own left edge.
+	/// Of a class: its first line with its comment, and its statements with their own left edge.
 	std::string head;
 	std::string body;
 	bool has_lambda = false;
