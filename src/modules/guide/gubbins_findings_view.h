@@ -227,7 +227,8 @@ private:
 	godot::String moment_text(const GubbinsFinding &finding, State state) const;
 	/// What limits the frame while `finding` stands, or that it takes no time of the frame; empty where neither is known.
 	godot::String limit_text(const GubbinsFinding &finding) const;
-	/// The second line of a finding's row: its area, when it came to its state, and `limit_text`. The detail tells the rest.
+	/// The second line of a finding's row: its area, when it came to its state, and what limits the frame, in short.
+	/// The detail tells the rest.
 	godot::String summary_text(const GubbinsFinding &finding) const;
 	/// What the cost of `finding` means, for the tooltip of its row.
 	godot::String cost_help(const GubbinsFinding &finding) const;

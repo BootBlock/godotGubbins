@@ -23,7 +23,7 @@ struct RowDress {
 		godot::Vector2 value;
 		float value_width = 0.0f;
 		godot::Rect2 graph;
-		/// The bar beside a figure that has a budget; empty on a line.
+		/// The bar beside a figure that has a budget, in a stacked card; else empty.
 		godot::Rect2 meter;
 		/// Whether the value ends at the right edge of its room; else it starts at the left one.
 		bool value_at_right = true;
@@ -59,8 +59,8 @@ struct RowDress {
 	float height(FigureKind kind, std::int32_t table_lines) const;
 	/// The height of a card on one line.
 	float line_height() const { return card_inset.y * 2.0f + card_value_line; }
-	/// The places of the parts of a row of `kind` in `rect`, a card in `form` with `value_room` for its figure beside a meter.
-	Places places(FigureKind kind, const godot::Rect2 &rect, CardForm form, float value_room) const;
+	/// The places of the parts of a row of `kind` in `rect`, a card in `form`.
+	Places places(FigureKind kind, const godot::Rect2 &rect, CardForm form) const;
 };
 
 } // namespace gubbins

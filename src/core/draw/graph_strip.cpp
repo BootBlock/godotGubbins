@@ -148,7 +148,9 @@ void fragment() {
 				colour = over(colour, vec4(series_colours[s].rgb, mix(AREA_ALPHA, AREA_FOOT_ALPHA, depth)));
 			}
 			if (s == series_count - 1 && off > 0.0) {
-				float glow = clamp(1.0 - off / (GLOW_PX * px_scale), 0.0, 1.0);
+				// Beside a steep edge the glow ends above the tip, too, so a spike throws no stripe to the top.
+				float over_tip = y_px - max(before[s], after[s]) * px_per_unit;
+				float glow = clamp(1.0 - max(off, over_tip) / (GLOW_PX * px_scale), 0.0, 1.0);
 				colour = over(colour, vec4(series_colours[s].rgb, GLOW_ALPHA * glow * glow));
 			}
 			float on_edge = clamp(half_line + 0.5 - abs(off), 0.0, 1.0) * step(0.01, top_px - foot);

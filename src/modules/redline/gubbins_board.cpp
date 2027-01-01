@@ -1062,7 +1062,8 @@ float GubbinsBoard::card_width(const Row &row) const {
 float GubbinsBoard::line_card_width(const Row &row) const {
 	switch (row.kind()) {
 		case FigureKind::VALUE:
-			return card_width(row) + dress_.part_gap + value_room(row) + (row.meter.exists() ? dress_.meter_width + dress_.part_gap : 0.0f);
+			// A figure with a meter keeps two lines, so the cards of a narrow panel look alike.
+			return row.meter.exists() ? 0.0f : card_width(row) + dress_.part_gap + value_room(row);
 		case FigureKind::TEXT:
 			return card_width(row) + dress_.part_gap + scaled(TEXT_ROOM);
 		default:
@@ -1076,7 +1077,7 @@ float GubbinsBoard::value_room(const Row &row) const {
 }
 
 RowDress::Places GubbinsBoard::places_of(const Row &row) const {
-	return dress_.places(row.kind(), row.rect, row.form, row.meter.exists() ? value_room(row) : 0.0f);
+	return dress_.places(row.kind(), row.rect, row.form);
 }
 
 float GubbinsBoard::widest_label() const {

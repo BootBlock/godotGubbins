@@ -885,7 +885,8 @@ godot::String GubbinsFindingsView::summary_text(const GubbinsFinding &finding) c
 	}
 	parts.push_back(moment_text(finding, state_of(finding)));
 	// The longest part last, because a narrow row cuts the end of the line.
-	const godot::String limit = limit_text(finding);
+	const bool no_time = rule.is_valid() && rule->costs_no_frame_time();
+	const godot::String limit = no_time ? limit_text(finding) : finding.get_verdict();
 	if (!limit.is_empty()) {
 		parts.push_back(limit);
 	}

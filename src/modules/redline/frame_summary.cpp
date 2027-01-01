@@ -34,8 +34,9 @@ constexpr float SWATCH_GAP = 4.0f;
 constexpr float BADGE_BELOW = 4.0f;
 /// The least space between two entries of the legend, and the space under it.
 constexpr float COLUMN_GAP = 8.0f;
-/// The widest usual time of a part.
-constexpr std::string_view WIDEST_TIME = "88.88 ms";
+/// The widest usual time of a part and of a budget. A longer time shows fewer places (`short_precision`).
+constexpr std::string_view WIDEST_PART = "8.88 ms";
+constexpr std::string_view WIDEST_BUDGET = "88.88 ms";
 constexpr float BELOW = 16.0f;
 /// How strong the track of the bar is, as the alpha of the text's colour.
 constexpr float TRACK_ALPHA = 0.1f;
@@ -54,6 +55,16 @@ float ascent_of(const draw::TextStyle &style) {
 
 float snapped(float value) {
 	return std::floor(value);
+}
+
+/// The places that a time of the legend shows, at most `precision`: fewer from 100 ms, so it stays in its column.
+std::int32_t short_precision(double value, std::int32_t precision) {
+	constexpr double LONG_MS = 100.0;
+	constexpr double VERY_LONG_MS = 1000.0;
+	if (!(value >= LONG_MS)) {
+		return precision;
+	}
+	return value >= VERY_LONG_MS ? 0 : std::min(precision, 1);
 }
 
 /// Where the lines of it start, from its top.
@@ -78,7 +89,7 @@ Lines lines_of(const FrameSummary::Wear &wear) {
 /// Shows `value` with its left edge at `at`, whatever its width.
 bool show_left(draw::TextCell &cell, double value, const Figure &figure, const godot::Color &colour, const godot::Color &unit,
 		const draw::TextStyle &style, const godot::Vector2 &at) {
-	const bool wrote = cell.show_value(value, figure.unit, figure.precision, colour, unit, style, 0.0f);
+	const bool wrote = cell.show_value(value, figure.unit, short_precision(value, figure.precision), colour, unit, style, 0.0f);
 	cell.move_to(at + godot::Vector2(cell.width(), 0.0f));
 	return wrote;
 }
@@ -165,11 +176,12 @@ std::int64_t FrameSummary::place_legend(const Wear &wear) {
 	const float indent = swatch + std::round(SWATCH_GAP * wear.scale);
 	// Each entry as wide as its name or its widest usual value, and the room that is left spread between them. Where that
 	// leaves too little between two, all are equally wide and a name that is too long is cut.
-	const float value = std::ceil(wear.figure.value_width(WIDEST_TIME));
+	const float part = wear.figure.value_width(WIDEST_PART);
+	const float budget = wear.figure.value_width(WIDEST_BUDGET);
 	std::array<float, PARTS + 1> widths{};
 	float taken = 0.0f;
 	for (std::size_t index = 0; index < legend_.size(); ++index) {
-		widths[index] = std::max(value, std::ceil(indent + draw::text_width(legend_[index].name, wear.caption)));
+		widths[index] = std::ceil(std::max(index < PARTS ? part : budget, indent + draw::text_width(legend_[index].name, wear.caption)));
 		taken += widths[index];
 	}
 	const auto gaps = static_cast<float>(legend_.size() - 1);

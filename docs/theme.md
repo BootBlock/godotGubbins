@@ -125,7 +125,7 @@ of the parts, and then the other figures.
 
 In the panel each figure has a card, with its label above it. Two cards share a line. A card takes the whole
 line when its label needs it, when no card follows it, or when the panel is narrow. Such a card has its label
-and its figure on one line where they fit. Sections are 16 px apart. A text that is too long
+and its figure on one line where they fit and the figure has no bar. Sections are 16 px apart. A text that is too long
 ends with an ellipsis, and its tooltip gives it whole, so no text makes the panel wider. In the overlay each
 figure has one line.
 
