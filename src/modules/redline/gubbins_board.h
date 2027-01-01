@@ -406,6 +406,8 @@ private:
 	/// Holds what the rows read (`FigureHold`), the render time measured on the board's own viewport.
 	void hold_figures();
 	void on_host_changed();
+	/// The font was changed or its glyph cache was cleared, so every glyph that the board drew or kept is stale.
+	void on_font_changed();
 	void relay_pins_changed();
 	void refresh_value(Row &row, const FigureContext &context);
 	/// Shows `value` of `row` as its dress places it, and its share of its budget in its meter.
@@ -502,6 +504,8 @@ private:
 	draw::TextStyle badge_style_;
 	/// The badge of each state of the frame, by `logic::FrameState`.
 	std::array<FrameSummary::Badge, logic::FRAME_STATES> badges_;
+	/// The labels' font, whose changes the board hears. The fonts of its other texts are made from it.
+	godot::Ref<godot::Font> heard_font_;
 	/// The font `tabular` last made a tabular one of, and that one.
 	godot::Ref<godot::Font> tabular_base_;
 	godot::Ref<godot::Font> tabular_font_;

@@ -854,7 +854,7 @@ bool GubbinsPanelView::move_cursor(int64_t step) {
 	while (next >= 0 && next < count && !is_stop(rows()[static_cast<std::size_t>(next)])) {
 		next += step;
 	}
-	if (next < ON_TABS || next > last) {
+	if (next < ON_TABS || next > count) {
 		return false;
 	}
 	cursor_ = next;

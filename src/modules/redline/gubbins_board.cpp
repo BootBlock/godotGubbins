@@ -242,6 +242,16 @@ void GubbinsBoard::on_host_changed() {
 	rebuild();
 }
 
+void GubbinsBoard::on_font_changed() {
+	if (restyle_) {
+		return;
+	}
+	restyle_ = true;
+	dirty_ = true;
+	// Later in the frame, when the fonts that are made from this one have heard of the change too.
+	callable_mp(this, &GubbinsBoard::rebuild).call_deferred();
+}
+
 void GubbinsBoard::relay_pins_changed() {
 	if (marks_pins()) {
 		draw_row_marks();
@@ -360,6 +370,8 @@ godot::Ref<godot::Font> GubbinsBoard::tabular(const godot::Ref<godot::Font> &fon
 
 void GubbinsBoard::read_theme() {
 	const godot::Ref<godot::Font> font = font_or("font", godot::ThemeDB::get_singleton()->get_fallback_font());
+	// Also while the board is hidden: what it drew and kept is of the old glyphs then too.
+	rebind_changed(heard_font_, font, callable_mp(this, &GubbinsBoard::on_font_changed), true);
 	const std::int32_t size = scaled_size(font_size_or("font_size", LABEL_SIZE));
 	label_style_.set(font, size);
 	heading_style_.set(font_or("heading_font", font), scaled_size(font_size_or("heading_font_size", HEADING_SIZE)));
