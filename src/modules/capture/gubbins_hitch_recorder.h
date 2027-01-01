@@ -90,6 +90,7 @@ private:
 		std::span<const std::int64_t> frames() const override { return recorder_->frames_; }
 		std::size_t most() const override { return recorder_->log_ != nullptr ? recorder_->log_->settings().keep : 0; }
 		godot::String tooltip(std::int64_t frame) const override { return recorder_->tooltip_of(frame); }
+		double over_ms() const override { return recorder_->log_ != nullptr ? recorder_->log_->over_ms() : 0.0; }
 		Note note(std::int64_t frame) const override { return recorder_->note_of(frame); }
 		void add_limit(double limit_ms) override { recorder_->add_limit(limit_ms); }
 		void drop_limit(double limit_ms) override { recorder_->drop_limit(limit_ms); }

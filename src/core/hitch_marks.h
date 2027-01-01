@@ -34,6 +34,9 @@ public:
 	/// asked for (empty where no hitch kept peaked there).
 	virtual godot::String tooltip(std::int64_t frame) const = 0;
 
+	/// The frame time that a frame gets a mark over, now, in milliseconds, or 0 while none can get one.
+	virtual double over_ms() const = 0;
+
 	/// The same as plain values, in English. Empty where no hitch kept peaked there.
 	struct Note {
 		double peak_ms = 0.0;

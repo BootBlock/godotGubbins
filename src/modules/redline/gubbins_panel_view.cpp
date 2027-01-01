@@ -839,6 +839,9 @@ godot::String GubbinsPanelView::row_tooltip(const Row &hovered) const {
 		}
 	}
 	about += hovered.figure->tooltip;
+	if (const godot::String marks = hovered.kind() == FigureKind::GRAPH ? marks_text() : godot::String(); !marks.is_empty()) {
+		about += godot::String("\n\n") + marks;
+	}
 	if (hovered.kind() == FigureKind::VALUE && hovered.budget > 0.0) {
 		about += godot::String("\n\n") + host()->translate("Budget:") + godot::String(" ") + limit_text(hovered);
 	}

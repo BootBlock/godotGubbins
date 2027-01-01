@@ -287,6 +287,8 @@ protected:
 	float text_inset(const draw::TextStyle &style) const;
 	/// The budget of `row` as a card and a tooltip tell it. Only for a row with one.
 	godot::String limit_text(const Row &row) const;
+	/// From which frame time on a frame gets a mark on a graph now, as a tooltip tells it. Empty while none can.
+	godot::String marks_text() const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
 	float space_above(const Row &row, bool first) const;
 	/// The height `row` takes: a row's pitch, and as many as a table has lines; a heading's line and the space under it;

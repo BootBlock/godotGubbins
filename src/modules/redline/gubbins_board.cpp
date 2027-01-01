@@ -1094,12 +1094,25 @@ float GubbinsBoard::line_card_width(const Row &row) const {
 	}
 }
 
-godot::String GubbinsBoard::limit_text(const Row &row) const {
-	const logic::ValueUnit unit = row.figure->unit;
-	const int precision = row.figure->precision;
+namespace {
+
+godot::String value_text(double value, logic::ValueUnit unit, int precision) {
 	std::array<char, 32> text{};
-	const std::size_t length = logic::format(logic::quantise(row.budget, unit, precision), unit, precision, text.data(), text.size());
-	return host_->translate_filled("max {budget}", { { "budget", godot::String::utf8(text.data(), static_cast<int64_t>(length)) } });
+	const std::size_t length = logic::format(logic::quantise(value, unit, precision), unit, precision, text.data(), text.size());
+	return godot::String::utf8(text.data(), static_cast<int64_t>(length));
+}
+
+} // namespace
+
+godot::String GubbinsBoard::limit_text(const Row &row) const {
+	return host_->translate_filled("max {budget}", { { "budget", value_text(row.budget, row.figure->unit, row.figure->precision) } });
+}
+
+godot::String GubbinsBoard::marks_text() const {
+	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
+	return over_ms > 0.0 ? host_->translate_filled("A frame longer than {time} gets a red mark.",
+								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, 1) } })
+						 : godot::String();
 }
 
 float GubbinsBoard::value_room(const Row &row) const {
