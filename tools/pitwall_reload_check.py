@@ -154,17 +154,21 @@ def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
 
 def check_drawn_by(checks: Checks, options: argparse.Namespace, thread: str) -> None:
     files = Files(options.project)
-    with Client(options, "--allow-change", "--launcher", drawn_launcher(options, "forward_plus", thread)) as client:
+    with Client(options, "--allow-change", "--allow-picture", "--launcher", drawn_launcher(options, "forward_plus", thread)) as client:
         game = client.call("session", action="start", scene=SCENE)[1].split(":", 1)[0]
         for path, old, new, word in ((WATER, "raised(strength)", "raised(nothing)", "nothing"), (WAVES, "value * 2.0", "value * none", "none")):
             with files.changed((path, old, new)):
                 good, text = reload(client, game, path)
                 checks.expect(not good and "does not load" in text and word in text, f"an error in {path.rsplit('/', 1)[-1]} is told, and the old one stays (render thread {thread})", text)
         # Each file alone does not fit the other one.
+        plain = client.picture(game=game)[2]
         with files.changed((WATER, "raised(", "lifted("), (WAVES, "raised(", "lifted(")):
             good, text = reload(client, game, WATER, WAVES)
             checks.expect(good, f"a shader and its include change together (render thread {thread})", text)
+            # The new code draws the same, so only the card can differ.
+            checks.expect(client.picture(game=game)[2] != plain != b"", f"a card shows while the new code is in the game (render thread {thread})")
             text = undo(client, game)
+            checks.expect(client.picture(game=game)[2] == plain, f"the card of the new code goes with the undo (render thread {thread})")
             checks.expect("each value is back" in text, f"and go back together (render thread {thread})", text)
         with files.changed((WATER, "ALBEDO = vec3(raised(strength));", "float sum = 0.0;\n\tfor (int i = 0; i < 4000; i++) {\n\t\tsum += sin(float(i) + UV.x);\n\t}\n\tALBEDO = vec3(raised(strength) + sum * 0.001);")):
             text = reload(client, game, WATER, measure=True, wait_s=50)[1]
