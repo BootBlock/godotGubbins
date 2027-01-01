@@ -89,6 +89,8 @@ TEST_CASE("a variable that is new, gone or of another type is named") {
 	CHECK(script_loss(SCRIPT, with("var crew: Array[String] = []\n", "")).lost_variables == Names{ "crew" });
 	CHECK(script_loss(SCRIPT, with("load_kg: int = 5", "load_kg: float = 5")).lost_variables == Names{ "load_kg" });
 	CHECK(script_loss(SCRIPT, with("speed := 1.0", "speed := 1")).lost_variables == Names{ "speed" });
+	// A comment after the value is no other type.
+	CHECK(script_loss("var speed := 1\n", "var speed := 1 # knots\n# more\n") == ScriptLoss{});
 }
 
 TEST_CASE("only code that uses threads starts them") {

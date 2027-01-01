@@ -139,7 +139,9 @@ std::string type_of(std::string_view mask, std::string_view text) {
 	const std::string_view named = trimmed(mask.substr(0, end));
 	if (named == ":") {
 		// `:=` takes the type of the value.
-		return std::string(trimmed(text.substr(end)));
+		// The mask ends before a comment that follows.
+		const std::string_view value = trimmed(mask.substr(end));
+		return std::string(text.substr(static_cast<std::size_t>(value.data() - mask.data()), value.size()));
 	}
 	return std::string(named);
 }

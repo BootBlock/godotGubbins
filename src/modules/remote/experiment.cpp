@@ -94,6 +94,7 @@ std::string Experiment::begin(Plan plan) {
 	told_.measures = plan_.measures;
 	told_.are_effects = plan_.are_effects;
 	told_.left_out = std::move(plan_.left_out);
+	told_.notes = std::move(plan_.notes);
 	journals_.clear();
 	journals_.resize(plan_.candidates.size());
 	ends_.assign(plan_.candidates.size(), {});
@@ -173,6 +174,9 @@ bool Experiment::give(std::size_t index) {
 			return give_up(index, change.place->name() + " is gone, so it cannot be changed.");
 		}
 		if (change.given == change.own) {
+			if (std::string why = change.place->problem(); !why.empty()) {
+				return give_up(index, std::move(why));
+			}
 			return give_up(index, "The game did not take the new value of " + change.place->name() + ", or it had that value already.");
 		}
 	}
@@ -191,8 +195,11 @@ void Experiment::take_back() {
 
 void Experiment::tell_ends(const Journal &journal, const std::vector<logic::ChangeEnd> &ends) {
 	for (std::size_t index = 0; index < ends.size(); ++index) {
-		if (ends[index] != logic::ChangeEnd::BACK) {
-			add_once(ends[index] == logic::ChangeEnd::UNCHECKED ? told_.unchecked : told_.not_back, journal.changes()[index].place->name() + end_text(ends[index]));
+		const logic::ChangePlace<godot::Variant> &place = *journal.changes()[index].place;
+		if (const std::string why = place.problem(); ends[index] == logic::ChangeEnd::REFUSED && !why.empty()) {
+			add_once(told_.not_back, why);
+		} else if (ends[index] != logic::ChangeEnd::BACK) {
+			add_once(ends[index] == logic::ChangeEnd::UNCHECKED ? told_.unchecked : told_.not_back, place.name() + end_text(ends[index]));
 		}
 	}
 }

@@ -149,17 +149,19 @@ inline constexpr const char *INPUT_TOOL =
 
 /// Only where the user allowed changes of a running game.
 inline constexpr const char *EXPERIMENT_TOOL =
-		R"({"name":"experiment","description":"Change the running game for a while and measure the cost. try: your values, in turns with its own, or kept for a look. effects: what each visual effect costs. All values go back; what they caused does not. Guide topic experiment.",)"
+		R"({"name":"experiment","description":"Change the running game for a while. try: your values, with their cost or for a look. reload: changed scripts and shaders. effects: cost of each visual effect. All goes back, but not what it caused. Guide topic experiment.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
-		R"("action":{"enum":["try","effects","status","undo"]},)"
+		R"("action":{"enum":["try","reload","effects","status","undo"]},)"
 		R"("game":{"type":"string"},)"
-		R"("changes":{"type":"array","minItems":1,"maxItems":16,"description":"path and property, or global.","items":{"type":"object","additionalProperties":false,"required":["value"],"properties":{"path":{"type":"string"},"property":{"type":"string","description":"Also position:x, material_override:shader_parameter/speed."},"global":{"type":"string","description":"Shader parameter. Needs back."},"value":{"description":"Number, true, text, [x,y,z], \"#rrggbb\" or res:// path."},"back":{"description":"Value at the end."}}}},)"
-		R"("effects":{"type":"array","items":{"type":"string"},"description":"Only these. Default: all that are on."},)"
-		R"("rows":{"type":"array","description":"Your own: {name,path,property,off}.","items":{"type":"object"}},)"
-		R"("measure":{"type":"boolean","default":true,"description":"false: only keep."},)"
+		R"("changes":{"type":"array","minItems":1,"maxItems":16,"description":"path and property, or global.","items":{"type":"object","additionalProperties":false,"required":["value"],"properties":{"path":{"type":"string"},"property":{"type":"string","description":"Or material:shader_parameter/x."},"global":{"type":"string","description":"Shader parameter. Needs back."},"value":{"description":"Also [x,y,z], \"#rrggbb\", res:// path."},"back":{"description":"At the end."}}}},)"
+		R"("effects":{"type":"array","items":{"type":"string"},"description":"Default: all that are on."},)"
+		R"("rows":{"type":"array","description":"{name,path,property,off}","items":{"type":"object"}},)"
+		R"("files":{"type":"array","items":{"type":"string"},"description":"res:// paths"},)"
+		R"("accept":{"type":"array","items":{"type":"string"}},)"
+		R"("measure":{"type":"boolean","default":true,"description":"false: keep."},)"
 		R"("keep_s":{"type":"integer","minimum":1,"maximum":300},)"
-		R"("hold":{"type":"boolean","description":"For values the game writes each frame."},)"
+		R"("hold":{"type":"boolean","description":"If the game writes it each frame."},)"
 		R"("allow_connected":{"type":"boolean","description":"Ask the user first."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50}}}})";
 

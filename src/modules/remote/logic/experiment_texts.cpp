@@ -173,6 +173,9 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 	for (const std::string &line : told.changes) {
 		text.add("\n  " + line);
 	}
+	for (const std::string &line : told.notes) {
+		text.add("\n" + line);
+	}
 	if (!told.left_out.empty()) {
 		text.add("\nNot measured:");
 		for (const std::string &line : told.left_out) {

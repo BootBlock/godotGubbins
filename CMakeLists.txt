@@ -303,6 +303,8 @@ add_library(
     src/modules/remote/logic/recorded_run.cpp
     src/modules/remote/logic/recorded_run.h
     src/modules/remote/logic/rights.h
+    src/modules/remote/logic/reload_texts.cpp
+    src/modules/remote/logic/reload_texts.h
     src/modules/remote/logic/script_hash.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
@@ -889,6 +891,8 @@ gubbins_module(
         src/modules/remote/control_map.h
         src/modules/remote/experiment.cpp
         src/modules/remote/experiment.h
+        src/modules/remote/code_place.cpp
+        src/modules/remote/code_place.h
         src/modules/remote/effects_work.cpp
         src/modules/remote/effects_work.h
         src/modules/remote/experiment_answer.cpp
@@ -903,6 +907,8 @@ gubbins_module(
         src/modules/remote/frame_pace.h
         src/modules/remote/other_load.cpp
         src/modules/remote/other_load.h
+        src/modules/remote/reload_work.cpp
+        src/modules/remote/reload_work.h
         src/modules/remote/render_time.cpp
         src/modules/remote/render_time.h
         src/modules/remote/still_cover.cpp

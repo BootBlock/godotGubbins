@@ -21,6 +21,7 @@
 #include "modules/remote/experiment.h"
 #include "modules/remote/experiment_answer.h"
 #include "modules/remote/node_access.h"
+#include "modules/remote/reload_work.h"
 #include "modules/remote/value_text.h"
 
 namespace gubbins::remote {
@@ -247,6 +248,7 @@ std::unique_ptr<Work> begin_work(const JsonObject &arguments, Answer &refusal) {
 void add_experiment_calls(std::vector<Call> &calls) {
 	calls.push_back({ "experiment_begin", nullptr, &begin_work, true, &Rights::change });
 	calls.push_back({ "experiment_effects", nullptr, &effects_work, true, &Rights::change });
+	calls.push_back({ "experiment_reload", nullptr, &reload_work, true, &Rights::change });
 	calls.push_back({ "experiment_status", nullptr, [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
 						 return std::make_unique<StatusOfExperimentWork>(client_of(arguments), std::clamp(arguments.number("wait_s").value_or(0), std::int64_t{ 0 }, MOST_WAIT_S));
 					 },

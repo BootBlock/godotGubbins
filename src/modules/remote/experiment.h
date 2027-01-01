@@ -62,6 +62,8 @@ public:
 		bool ends_with_all = false;
 		/// The effects that are not measured, a line each.
 		std::vector<std::string> left_out{};
+		/// What the agent must know of the changes besides their values, a line each.
+		std::vector<std::string> notes{};
 		/// Pauses the game for the measurement, unless it is paused already.
 		bool holds_still = false;
 		/// Writes the values again before each draw, for a game that writes them itself in every frame.

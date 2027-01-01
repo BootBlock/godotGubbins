@@ -66,8 +66,8 @@ public:
 			const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> &script_backtraces) override;
 
 private:
-	/// Diagnose's count, the link's log and a benchmark's run.
-	static constexpr std::size_t MOST_READERS = 3;
+	/// Diagnose's count, the link's log, a benchmark's run, and the errors of code that loads again.
+	static constexpr std::size_t MOST_READERS = 4;
 
 	template <typename Tell>
 	void tell_each(const Tell &tell);

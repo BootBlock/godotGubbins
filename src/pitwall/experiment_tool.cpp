@@ -20,7 +20,7 @@ ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &intere
 		return problem;
 	}
 	const std::string_view action = arguments.text("action").value_or("status");
-	const bool begins = action == "try" || action == "effects";
+	const bool begins = action == "try" || action == "effects" || action == "reload";
 	ToolAnswer not_held;
 	// A game that the agent may pause stands still for the table, so that no scene moves between two turns.
 	const bool is_still = action == "effects" && may_hold(game->session, not_held);
@@ -41,7 +41,7 @@ ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &intere
 	const Clock::time_point began = Clock::now();
 	GameReply done;
 	if (action != "status") {
-		done = game->link->ask(action == "effects" ? "experiment_effects" : begins ? "experiment_begin" : "experiment_end", asked({ "changes", "effects", "rows", "measure", "hold", "keep_s", "allow_connected" }), begins ? MOST_WAIT_MS : GameLink::ANSWER_MS, &interest);
+		done = game->link->ask(action == "effects" ? "experiment_effects" : action == "reload" ? "experiment_reload" : begins ? "experiment_begin" : "experiment_end", asked({ "changes", "effects", "rows", "measure", "hold", "keep_s", "allow_connected", "files", "accept" }), begins ? MOST_WAIT_MS : GameLink::ANSWER_MS, &interest);
 		if (!done.is_good()) {
 			return refusal_of(done);
 		}
