@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "modules/remote/frame_drawer.h"
 #include "modules/remote/window_picture.h"
 
 namespace gubbins::remote {
@@ -29,16 +30,25 @@ public:
 	MarkPictures(const MarkPictures &) = delete;
 	MarkPictures &operator=(const MarkPictures &) = delete;
 
-	/// Takes the frame that was drawn last for all of `targets`. Gives the reason where there is no picture.
-	std::string begin(std::vector<Target> targets);
+	struct Begun {
+		/// Why there is no picture, or empty.
+		std::string problem;
+		/// How long the game stood still for it.
+		std::int64_t stopped_us = 0;
+	};
+
+	/// Takes the frame that was drawn last for all of `targets`. Those of one frame share its picture.
+	Begun begin(const std::vector<Target> &targets);
 	bool is_busy() const { return !shots_.empty(); }
-	/// Once in each frame while it is busy: the oldest picture, once its file is made.
+	/// Once in each frame while it is busy: a picture whose file is made, the oldest first.
 	std::optional<Done> look();
 	/// Lets go of the pictures that are under way.
 	void clear();
 
 private:
 	struct Shot {
+		/// The frame of the game in which it was asked for.
+		std::int64_t frame = 0;
 		std::vector<Target> targets;
 		WindowPicture picture{ WindowPicture::Purpose::PERSON };
 		/// The task that makes the file.
@@ -50,6 +60,8 @@ private:
 
 	/// The oldest first. A shot keeps its place in memory, because its task writes to it.
 	std::deque<std::unique_ptr<Shot>> shots_;
+	/// One for all of them, so a frame that the engine leaves out is drawn once.
+	FrameDrawer drawer_;
 };
 
 } // namespace gubbins::remote

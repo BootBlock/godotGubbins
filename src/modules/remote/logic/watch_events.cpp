@@ -1,8 +1,8 @@
 #include "modules/remote/logic/watch_events.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <numeric>
 #include <utility>
 
 #include "modules/remote/logic/watch_limits.h"
@@ -186,30 +186,29 @@ void WatchEvents::add_record(std::int64_t number, std::shared_ptr<const WatchRec
 
 void WatchEvents::set_picture(std::int64_t number, EventPicture picture) {
 	if (WatchEvent *event = known(number)) {
+		picture.stopped_us = std::max(picture.stopped_us, event->picture.stopped_us);
 		event->picture = std::move(picture);
 		make_room_for_pictures();
 	}
 }
 
 void WatchEvents::make_room_for_pictures() {
+	// The events of one press have the same file.
+	std::array<const PictureFile *, MOST_PICTURES> kept{};
 	std::size_t count = 0;
 	std::size_t bytes = 0;
 	for (auto event = events_.rbegin(); event != events_.rend(); ++event) {
-		if (event->picture.file == nullptr) {
+		if (event->picture.file == nullptr || std::ranges::find(kept, event->picture.file.get()) != kept.end()) {
 			continue;
 		}
 		const std::size_t size = event->picture.file->bytes.size();
 		if (count == MOST_PICTURES || bytes + size > limits_.most_picture_bytes) {
-			event->picture = { EventPicture::State::GONE, nullptr, {} };
+			event->picture = { EventPicture::State::GONE, nullptr, {}, event->picture.stopped_us };
 			continue;
 		}
-		++count;
+		kept[count++] = event->picture.file.get();
 		bytes += size;
 	}
-}
-
-std::size_t WatchEvents::picture_bytes() const {
-	return std::accumulate(events_.begin(), events_.end(), std::size_t{ 0 }, [](std::size_t sum, const WatchEvent &event) { return sum + (event.picture.file == nullptr ? 0 : event.picture.file->bytes.size()); });
 }
 
 bool WatchEvents::always_stays(const WatchEvent &event) const {

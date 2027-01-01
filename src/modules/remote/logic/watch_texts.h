@@ -74,7 +74,6 @@ struct BoardTold {
 	std::vector<std::int64_t> fresh;
 	std::int64_t more_fresh = 0;
 	WatchLimits limits;
-	std::size_t bytes = 0;
 };
 
 /// `value` as Redline writes it, or "not measured".

@@ -121,9 +121,8 @@ private:
 	void finish(Board &board, LiveWatch &watch, WatchEnd end, std::int64_t now_usec);
 	void let_go(const std::vector<std::uint32_t> &slots);
 	void hand_out_log(std::int64_t now_usec);
-	void hand_out_marks();
-	/// Takes the picture of a press for the new events of it.
-	void begin_picture(std::vector<MarkPictures::Target> targets);
+	/// The person marked a moment.
+	void on_press(const PersonMarks::Press &press);
 	void hand_out_pictures();
 	void set_picture(const MarkPictures::Target &target, const EventPicture &picture);
 	/// Calls `work` with each watch that runs, and its board.
@@ -135,7 +134,7 @@ private:
 
 	LiveFigures figures_;
 	LongFrameReader long_frames_;
-	PersonMarks marks_;
+	PersonMarks marks_{ [this](const PersonMarks::Press &press) { on_press(press); } };
 	MarkPictures pictures_;
 	LogMatches log_;
 	/// The messages that came, in room that is used again.

@@ -41,6 +41,9 @@ public:
 			}
 			return Progress::NEXT_FRAME;
 		}
+		if (!picture_.is_over()) {
+			drawer_.draw_if_nobody_did();
+		}
 		return picture_.look() ? Progress::DONE : Progress::NEXT_FRAME;
 	}
 

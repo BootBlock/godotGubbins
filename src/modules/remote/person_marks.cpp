@@ -294,7 +294,7 @@ void PersonMarks::on_input(const godot::InputEvent &event) {
 	const godot::Time *clock = godot::Time::get_singleton();
 	std::string time = utf8_of(clock->get_time_string_from_system());
 	std::string text = "pressed " + (*held)->key.name + " at " + time + ", " + scene_text() + ", " + cameras_text(*tree->get_root());
-	presses_.push_back({ (*held)->key, static_cast<std::int64_t>(clock->get_ticks_usec()), std::move(time), std::move(text) });
+	on_press_({ (*held)->key, static_cast<std::int64_t>(clock->get_ticks_usec()), std::move(time), std::move(text) });
 }
 
 void PersonMarks::listen() {
@@ -324,7 +324,6 @@ void PersonMarks::stop_listening() {
 		}
 	}
 	windows_.clear();
-	presses_.clear();
 }
 
 } // namespace gubbins::remote

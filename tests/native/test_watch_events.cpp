@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -174,6 +175,35 @@ TEST_CASE("a condition that stays true behind a hold becomes an event when the h
 	CHECK(events.tally(1).held_back == 0);
 }
 
+TEST_CASE("the events of one press share one place for its picture") {
+	WatchEvents events;
+	events.set_limits({ 30, 1 << 20, 1'000 });
+	constexpr std::int64_t WATCHES = 5;
+	for (std::uint32_t watch = 1; watch <= WATCHES; ++watch) {
+		events.add_watch(watch, true);
+	}
+	const auto press = [&events](std::int64_t at) {
+		const auto file = std::make_shared<gubbins::remote::PictureFile>();
+		file->bytes.assign(250, 'x');
+		for (std::uint32_t watch = 1; watch <= WATCHES; ++watch) {
+			const std::int64_t number = events.begin(watch, at * SECOND, NO_VALUE, "press " + std::to_string(at));
+			events.set_picture(number, { EventPicture::State::COMES, nullptr, {}, 2'000 });
+			events.set_picture(number, { EventPicture::State::HERE, file, {} });
+		}
+	};
+	const auto here = [&events] { return std::ranges::count(events.kept(), EventPicture::State::HERE, [](const auto &event) { return event.picture.state; }); };
+	for (std::int64_t at = 1; at <= 4; ++at) {
+		press(at);
+	}
+	CHECK(here() == 4 * WATCHES);
+	press(5);
+	CHECK(here() == 4 * WATCHES);
+	CHECK(events.kept().front().picture.state == EventPicture::State::GONE);
+	// The record still shows the long frame, so its reason stays too.
+	CHECK(events.kept().front().picture.stopped_us == 2'000);
+	CHECK(events.kept().back().picture.stopped_us == 2'000);
+}
+
 TEST_CASE("the oldest pictures go first, and their events stay") {
 	WatchEvents events = events_with(30);
 	events.set_limits({ 30, 1 << 20, 1'000 });
@@ -201,7 +231,6 @@ TEST_CASE("the oldest pictures go first, and their events stay") {
 	CHECK(state(second) == EventPicture::State::GONE);
 	CHECK(state(fourth) == EventPicture::State::HERE);
 	CHECK(events.kept().size() == 6);
-	CHECK(events.picture_bytes() == 4);
 	// One that is too large goes alone.
 	const std::int64_t large = add(7, 1'001);
 	CHECK(state(large) == EventPicture::State::GONE);

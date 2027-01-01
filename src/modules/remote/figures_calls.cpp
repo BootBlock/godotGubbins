@@ -257,7 +257,7 @@ public:
 		for (const WatchTold &watch : told_.watches) {
 			running += watch.end == WatchEnd::RUNS ? 1 : 0;
 		}
-		answer.fields = { { "running", running }, { "kept_bytes", static_cast<std::int64_t>(told_.bytes) } };
+		answer.fields = { { "running", running } };
 		add_limits(answer, told_.limits);
 		if (number_ == 0) {
 			answer.fields.push_back({ "fresh", static_cast<std::int64_t>(told_.fresh.size()) + told_.more_fresh });

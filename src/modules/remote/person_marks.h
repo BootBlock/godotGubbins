@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -31,6 +32,10 @@ public:
 		std::string text;
 	};
 
+	/// `on_press` is called at each press, before the game gets the event. So what the game does with it, such as another size
+	/// of its window, comes after.
+	explicit PersonMarks(std::function<void(const Press &)> on_press) : on_press_(std::move(on_press)) {}
+
 	/// Shows in the project's settings which key it takes, and which ones the game reads itself.
 	static void declare_settings();
 
@@ -40,8 +45,6 @@ public:
 	void release(const MarkKey &key);
 	/// Whether a watch waits for a key.
 	bool is_held() const { return !held_.empty(); }
-	/// The presses since the last call.
-	std::vector<Press> take() { return std::exchange(presses_, {}); }
 	/// Says on the card of `press` that it is kept.
 	void confirm(const Press &press);
 	/// Four times a second: the cards follow the window and lose the word that a press is kept, and new windows are heard.
@@ -67,8 +70,8 @@ private:
 	/// That `on_shared_input` is for, or null while none listens.
 	static PersonMarks *listening_;
 
+	const std::function<void(const Press &)> on_press_;
 	std::vector<std::unique_ptr<Held>> held_;
-	std::vector<Press> presses_;
 	/// Those of the game that the system shows, as far as they are heard. The key comes to the one with the focus.
 	std::vector<godot::ObjectID> windows_;
 };

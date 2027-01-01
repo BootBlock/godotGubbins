@@ -6,7 +6,6 @@
 
 #include <godot_cpp/variant/packed_byte_array.hpp>
 
-#include "modules/remote/frame_drawer.h"
 #include "modules/remote/logic/picture.h"
 
 namespace godot {
@@ -49,8 +48,12 @@ public:
 	static std::string why_none();
 	/// Asks for the frame that was drawn last. False while too many of its purpose are under way, and then nothing was asked.
 	bool ask();
-	/// Once in each frame after `ask`: whether it is over.
+	/// Once in each frame after `ask`: whether it is over. It comes only as further frames are drawn, so who waits for it has a
+	/// `FrameDrawer`.
 	bool look();
+	bool is_over() const { return taken_.is_over; }
+	/// How long the game stood still for it.
+	std::int64_t stopped_us() const { return stopped_us_; }
 	/// Makes the file, with the reason where there is none. Any thread's, once it is over.
 	PictureFile file(std::int32_t most_side) const;
 
@@ -60,7 +63,6 @@ private:
 
 	const Purpose purpose_;
 	std::int64_t number_ = 0;
-	FrameDrawer drawer_;
 	int frames_ = 0;
 	std::int64_t stopped_us_ = 0;
 	Taken taken_;

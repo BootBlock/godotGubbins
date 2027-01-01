@@ -1127,7 +1127,7 @@ def check_person_drawn(checks: Checks, options: argparse.Namespace) -> None:
     The regressions it catches: a game that does not show that it is watched, a press that shows nothing, a card that
     stays as the watch ends, two cards that cover each other, and a picture of the moment that misses or that shows a
     later frame."""
-    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus")):
+    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus"), ("compatibility", (), "gl_compatibility")):
         if options.case and case not in options.case:
             continue
         with Client(options, "--allow-picture", "--launcher", drawn_launcher(options, method)) as client:
@@ -1171,6 +1171,19 @@ def check_person_cards(checks: Checks, client: Client, game: str, case: str, kee
     watch("other", key="Ctrl+Shift+F11")
     two = card("two")[0]
     checks.expect(one is not None and two is not None and two[1] == one[1] and two[3] - one[3] > (one[3] - one[1]) * 0.6, f"{case}: a second card stands below the first", two)
+    asks = card("before-both")[1]
+    client.call("input", game=game, do=[{"key": "F9"}, {"key": "Ctrl+Shift+F11"}])
+    until = time.monotonic() + 10
+    last = number
+    for name in ("odd", "other"):
+        number = 0
+        while number <= last and time.monotonic() < until:
+            numbers = re.findall(rf"^#(\d+) {name}: ", client.call("figures", action="events", game=game, name=name)[1], re.MULTILINE)
+            number = max(map(int, numbers), default=0)
+        while "is not ready yet" in client.call("figures", action="events", game=game, number=number)[1] and time.monotonic() < until:
+            time.sleep(0.1)
+        text, _, taken = client.event_picture(game, number)
+        checks.expect(taken == asks, f"{case}: of two keys at once, the press for {name} has the picture from before both", text)
     client.call("figures", action="unwatch", game=game, name="odd")
     left = card("left")[0]
     checks.expect(one is not None and left is not None and abs(left[1] - one[1]) < 0.01 and left[3] < two[3], f"{case}: the card that is left moves up", left)

@@ -36,6 +36,8 @@ struct EventPicture {
 	std::shared_ptr<const PictureFile> file;
 	/// Why it failed.
 	std::string problem;
+	/// How long the game stood still for a picture of this press, also for that of another agent. It stays as the picture goes.
+	std::int64_t stopped_us = 0;
 };
 
 /// One time at which a watch had something to tell: from the moment its condition became true until it was false again, or
@@ -91,7 +93,7 @@ class WatchEvents {
 public:
 	/// The time in which `most_a_minute` counts.
 	static constexpr std::int64_t MINUTE_USEC = 60'000'000;
-	/// The pictures that it keeps, if they fit in `most_picture_bytes`.
+	/// The pictures that it keeps, one for all events of a press, if they fit in `most_picture_bytes`.
 	static constexpr std::size_t MOST_PICTURES = 4;
 
 	struct Limits {
@@ -127,9 +129,8 @@ public:
 	const std::deque<WatchEvent> &kept() const { return events_; }
 	/// The event `number`, or null where it is not kept.
 	const WatchEvent *find(std::int64_t number) const;
-	/// Without the pictures.
+	/// Without the pictures, which have a limit of their own.
 	std::size_t bytes() const { return bytes_; }
-	std::size_t picture_bytes() const;
 
 private:
 	struct Watched {

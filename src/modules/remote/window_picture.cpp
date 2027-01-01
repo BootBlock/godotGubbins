@@ -154,7 +154,6 @@ bool WindowPicture::ask() {
 	if (number_ == 0) {
 		return false;
 	}
-	drawer_.begin();
 	server->call_on_render_thread(callable_mp_static(&ask_for_bytes).bind(texture->get_rid(), number_));
 	return true;
 }
@@ -163,8 +162,6 @@ bool WindowPicture::look() {
 	if (taken_.is_over) {
 		return true;
 	}
-	// The picture comes only as further frames are drawn.
-	drawer_.draw_if_nobody_did();
 	if (std::optional<Taken> taken = letterbox().take(number_)) {
 		taken_ = std::move(*taken);
 	} else if (++frames_ > MOST_FRAMES) {
