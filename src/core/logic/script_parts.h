@@ -15,13 +15,18 @@ struct ScriptPart {
 	std::string text;
 	/// Of a variable: what its type comes from. That is the type that it names, or else the value that gives it.
 	std::string type;
+	/// Of a class: its first line, and its statements with their own left edge.
+	std::string head;
+	std::string body;
 	bool has_lambda = false;
+	bool is_static = false;
 };
 
 /// The parts of `code`, without comments and empty lines at their ends.
 std::vector<ScriptPart> script_parts(std::string_view code);
 
-/// What objects that exist lose for ever where `before` is loaded again as `after`. The engine tells nobody in advance.
+/// What changes for objects that exist where `before` is loaded again as `after`. The engine tells nobody in advance. The
+/// names in an inner class have that of the class before them ("Mast.height").
 struct ScriptLoss {
 	/// The functions, variables and classes with a lambda whose text changed. Such a lambda can be dead on its signal.
 	std::vector<std::string> lambdas;
@@ -29,10 +34,20 @@ struct ScriptLoss {
 	std::vector<std::string> new_variables;
 	/// Variables that are gone or get another type, so that their values are lost.
 	std::vector<std::string> lost_variables;
+	/// Functions that are gone. A signal that is connected to one calls nothing. They come back with the old code.
+	std::vector<std::string> lost_functions;
+	/// Whether the script, or an inner class of both texts, extends something else. Its objects cannot follow that.
+	bool changes_base = false;
 
 	bool operator==(const ScriptLoss &) const = default;
 };
 ScriptLoss script_loss(std::string_view before, std::string_view after);
+
+/// The functions of `code` that can wait in an `await`.
+std::vector<std::string> waiting_functions(std::string_view code);
+
+/// Whether `code` has a static variable.
+bool has_static_variable(std::string_view code);
 
 /// Whether `code` starts threads or gives work to those of the engine.
 bool starts_threads(std::string_view code);

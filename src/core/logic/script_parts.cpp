@@ -144,6 +144,46 @@ std::string type_of(std::string_view mask, std::string_view text) {
 	return std::string(named);
 }
 
+/// Puts the first line of the class `part` into its head and the lines after it into its body, without the spaces that
+/// the first of them begins with.
+void split_class(ScriptPart &part) {
+	const std::string_view text = part.text;
+	const std::string mask = masked(text);
+	const std::size_t first = mask.find('\n');
+	part.head = std::string(trimmed(std::string_view(mask).substr(0, first)));
+	if (first == std::string::npos) {
+		return;
+	}
+	std::string_view edge;
+	for (std::size_t line = first + 1; line < mask.size();) {
+		const std::size_t end = std::min(mask.find('\n', line), mask.size());
+		const std::string_view masked_line = std::string_view(mask).substr(line, end - line);
+		if (edge.empty() && !trimmed(masked_line).empty()) {
+			edge = masked_line.substr(0, static_cast<std::size_t>(std::find_if_not(masked_line.begin(), masked_line.end(), is_space) - masked_line.begin()));
+		}
+		std::string_view kept = text.substr(line, end - line);
+		if (!edge.empty() && masked_line.starts_with(edge)) {
+			kept.remove_prefix(edge.size());
+		}
+		part.body += std::string(kept) + "\n";
+		line = end + 1;
+	}
+}
+
+/// What the script says that it extends, or empty.
+std::string base_of(const std::vector<ScriptPart> &parts) {
+	for (const ScriptPart &part : parts) {
+		const std::string mask = masked(part.text);
+		if (const std::size_t at = find_word(mask, "extends"); part.kind == ScriptPart::Kind::OTHER && at != std::string_view::npos) {
+			// The mask has a space for each character of a comment, and for those of a path, whose text is what counts.
+			const std::string_view rest = std::string_view(part.text).substr(at);
+			const std::size_t comment = rest.find(" #");
+			return std::string(trimmed(rest.substr(0, std::min(comment, rest.find('\n')))));
+		}
+	}
+	return {};
+}
+
 ScriptPart part_of(std::string_view text, std::string_view mask) {
 	ScriptPart part;
 	part.text = std::string(trimmed(text));
@@ -151,6 +191,7 @@ ScriptPart part_of(std::string_view text, std::string_view mask) {
 	std::string_view rest = mask;
 	skip_annotations(rest);
 	std::string_view word = take_word(rest);
+	part.is_static = word == "static";
 	if (word == "static" || word == "abstract") {
 		word = take_word(rest);
 	}
@@ -164,6 +205,9 @@ ScriptPart part_of(std::string_view text, std::string_view mask) {
 		return part;
 	}
 	part.name = std::string(take_word(rest));
+	if (part.kind == ScriptPart::Kind::CLASS) {
+		split_class(part);
+	}
 	if (part.kind == ScriptPart::Kind::VARIABLE) {
 		const std::size_t at = static_cast<std::size_t>(rest.data() - mask.data());
 		part.type = type_of(mask.substr(at), text.substr(at));
@@ -225,27 +269,69 @@ std::vector<ScriptPart> script_parts(std::string_view code) {
 	return parts;
 }
 
-ScriptLoss script_loss(std::string_view before, std::string_view after) {
+namespace {
+
+/// Adds to `loss` what the class with the statements `before` loses as it gets `after`. `of` comes before each name.
+void add_loss(ScriptLoss &loss, std::string_view before, std::string_view after, const std::string &of) {
 	const std::vector<ScriptPart> old_parts = script_parts(before);
 	const std::vector<ScriptPart> new_parts = script_parts(after);
 	const bool keeps_values = values_with_lambda(old_parts) == values_with_lambda(new_parts);
-	ScriptLoss loss;
 	for (const ScriptPart &part : old_parts) {
 		const ScriptPart *now = find_part(new_parts, part);
 		const bool is_variable = part.kind == ScriptPart::Kind::VARIABLE;
-		if (part.has_lambda && (is_variable ? !keeps_values : now == nullptr || now->text != part.text)) {
-			loss.lambdas.push_back(part.name);
+		if (part.kind == ScriptPart::Kind::CLASS) {
+			add_loss(loss, part.body, now == nullptr ? std::string_view() : std::string_view(now->body), of + part.name + ".");
+			loss.changes_base = loss.changes_base || (now != nullptr && now->head != part.head);
+			continue;
 		}
-		if (is_variable && (now == nullptr || now->type != part.type)) {
-			loss.lost_variables.push_back(part.name);
+		if (part.has_lambda && (is_variable ? !keeps_values : now == nullptr || now->text != part.text)) {
+			loss.lambdas.push_back(of + part.name);
+		}
+		if (is_variable && (now == nullptr || now->type != part.type || now->is_static != part.is_static)) {
+			loss.lost_variables.push_back(of + part.name);
+		}
+		if (part.kind == ScriptPart::Kind::FUNCTION && now == nullptr) {
+			loss.lost_functions.push_back(of + part.name);
 		}
 	}
 	for (const ScriptPart &part : new_parts) {
+		// A class that is new has no objects yet.
 		if (part.kind == ScriptPart::Kind::VARIABLE && find_part(old_parts, part) == nullptr) {
-			loss.new_variables.push_back(part.name);
+			loss.new_variables.push_back(of + part.name);
 		}
 	}
+	loss.changes_base = loss.changes_base || (of.empty() && base_of(old_parts) != base_of(new_parts));
+}
+
+void add_waiting(std::vector<std::string> &names, std::string_view code, const std::string &of) {
+	for (const ScriptPart &part : script_parts(code)) {
+		if (part.kind == ScriptPart::Kind::CLASS) {
+			add_waiting(names, part.body, of + part.name + ".");
+		} else if (!part.name.empty() && names_word(part.text, "await")) {
+			names.push_back(of + part.name);
+		}
+	}
+}
+
+} // namespace
+
+ScriptLoss script_loss(std::string_view before, std::string_view after) {
+	ScriptLoss loss;
+	add_loss(loss, before, after, {});
 	return loss;
+}
+
+std::vector<std::string> waiting_functions(std::string_view code) {
+	std::vector<std::string> names;
+	add_waiting(names, code, {});
+	return names;
+}
+
+bool has_static_variable(std::string_view code) {
+	const std::vector<ScriptPart> parts = script_parts(code);
+	return std::any_of(parts.begin(), parts.end(), [](const ScriptPart &part) {
+		return part.kind == ScriptPart::Kind::CLASS ? has_static_variable(part.body) : part.kind == ScriptPart::Kind::VARIABLE && part.is_static;
+	});
 }
 
 bool starts_threads(std::string_view code) {

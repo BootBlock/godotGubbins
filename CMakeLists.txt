@@ -81,6 +81,8 @@ add_library(
     src/core/logic/sampled_frames.cpp
     src/core/logic/sampled_frames.h
     src/core/logic/self_time.cpp
+    src/core/logic/load_order.cpp
+    src/core/logic/load_order.h
     src/core/logic/script_parts.cpp
     src/core/logic/script_parts.h
     src/core/logic/self_time.h

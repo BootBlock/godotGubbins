@@ -98,3 +98,33 @@ TEST_CASE("only code that uses threads starts them") {
 	CHECK(names_word("var boat: Boat\n", "Boat"));
 	CHECK_FALSE(names_word("var boat: Boats # Boat\n", "Boat"));
 }
+
+TEST_CASE("what an inner class loses is named with the class") {
+	const std::string before = "extends Node\nclass Mast extends Node:\n\tvar height := 2\n\tfunc hoist() -> void:\n\t\tcall(func(): pass)\n\tfunc lower():\n\t\tawait done\n";
+	const auto changed = [&before](const std::string &from, const std::string &to) {
+		std::string code = before;
+		return script_loss(before, code.replace(code.find(from), from.size(), to));
+	};
+	CHECK(changed("var height := 2", "var height := 2.5\n\tvar width := 1").lost_variables == Names{ "Mast.height" });
+	CHECK(changed("var height := 2", "var height := 2\n\tvar width := 1").new_variables == Names{ "Mast.width" });
+	CHECK(changed("pass)", "print())").lambdas == Names{ "Mast.hoist" });
+	CHECK(changed("func lower()", "func sink()").lost_functions == Names{ "Mast.lower" });
+	// A change beside the lambda in the same class is none of its.
+	CHECK(changed("await done", "await gone") == ScriptLoss{});
+	CHECK(script_loss(before, "extends Node\n").lost_variables == Names{ "Mast.height" });
+	CHECK(waiting_functions(before) == Names{ "Mast.lower" });
+}
+
+TEST_CASE("another base is seen, of the script and of an inner class, and a comment or a new class is none") {
+	const std::string before = "class_name Boat extends Node\nclass Mast extends Node:\n\tvar height := 2\n";
+	CHECK(script_loss(before, "class_name Boat extends Node2D\nclass Mast extends Node:\n\tvar height := 2\n").changes_base);
+	CHECK(script_loss(before, "class_name Boat extends Node\nclass Mast extends Node2D:\n\tvar height := 2\n").changes_base);
+	CHECK(script_loss("extends \"res://a.gd\"\n", "extends \"res://b.gd\"\n").changes_base);
+	CHECK(script_loss(before, "class_name Boat\nextends Node # afloat\nclass Mast extends Node:\n\tvar height := 2\nclass Sail:\n\tvar area := 1\n") == ScriptLoss{});
+}
+
+TEST_CASE("a static variable is found, also in an inner class") {
+	CHECK(has_static_variable("static var fleet := 1\n"));
+	CHECK(has_static_variable("class Mast:\n\tstatic var all := 1\n"));
+	CHECK_FALSE(has_static_variable("static func all():\n\tvar fleet := 1\n"));
+}
