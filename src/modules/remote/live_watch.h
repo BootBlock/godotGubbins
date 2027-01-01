@@ -59,7 +59,10 @@ public:
 		++cost_frames_;
 	}
 	double cost_us() const { return cost_frames_ == 0 ? 0.0 : static_cast<double>(cost_nsec_) / static_cast<double>(cost_frames_) / 1e3; }
-	std::int64_t began_usec() const { return began_usec_; }
+	/// When it ended, or 0 while it runs.
+	std::int64_t ended_usec() const { return runs() ? 0 : until_usec_; }
+	/// Since when it knows of long frames, or 0 where it does not yet.
+	std::int64_t long_frames_since_usec() const { return long_frames_since_usec_; }
 	/// Its rows since `from_usec`, or null where it has none.
 	std::shared_ptr<const WatchRecord> record(std::int64_t from_usec) const { return ring_.has_value() ? ring_->record(from_usec) : nullptr; }
 	double left_s(std::int64_t now_usec) const { return static_cast<double>(until_usec_ - now_usec) / 1e6; }
@@ -114,7 +117,7 @@ private:
 	trigger::Sustain sustain_;
 	bool higher_is_worse_ = true;
 
-	std::int64_t began_usec_ = 0;
+	std::int64_t long_frames_since_usec_ = 0;
 	/// When its events begin to count.
 	std::int64_t starts_usec_ = 0;
 	std::int64_t until_usec_ = 0;

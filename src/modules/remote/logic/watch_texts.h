@@ -43,9 +43,11 @@ struct WatchTold {
 	WatchEnd end = WatchEnd::RUNS;
 	/// No answer told yet that its time is over.
 	bool is_end_new = false;
-	std::int64_t began_usec = 0;
-	/// The long frames are known while it runs.
+	/// When it ended, or 0 while it runs.
+	std::int64_t ended_usec = 0;
+	/// It asked for long frames, and since when it knows of them, or 0 where it does not yet.
 	bool records_long_frames = false;
+	std::int64_t long_frames_since_usec = 0;
 	double left_s = 0.0;
 	/// What it takes of the main thread in a frame.
 	double cost_us = 0.0;

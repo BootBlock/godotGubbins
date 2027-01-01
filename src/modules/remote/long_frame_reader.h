@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "modules/remote/logic/long_frames.h"
 
@@ -16,6 +17,10 @@ public:
 	void release(double over_ms);
 	/// Keeps those that came since the last call.
 	void look();
+	/// The one that the recorder still records, because frames after it belong to it too. `look` gives it later.
+	std::optional<LongFrame> open() const;
+	/// Whether a watch with `over_ms` would know of a long frame now.
+	bool is_ready(double over_ms) const;
 
 	const LongFrames &frames() const { return frames_; }
 	void clear() { frames_.clear(); }

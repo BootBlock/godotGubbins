@@ -1,7 +1,9 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <limits>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include "modules/remote/logic/log_ring.h"
@@ -38,6 +40,7 @@ bool in_order(const std::string &text, std::initializer_list<const char *> parts
 		if (from == std::string::npos) {
 			return false;
 		}
+		from += std::string_view(part).size();
 	}
 	return true;
 }
@@ -51,6 +54,7 @@ MomentTold told_at(std::int64_t now_usec) {
 	told.watch.name = "low_hp";
 	told.watch.columns = { { "value.hp", gubbins::logic::ValueUnit::NONE, 1 } };
 	told.watch.records_long_frames = true;
+	told.watch.long_frames_since_usec = SECOND;
 	told.watches.push_back(told.watch);
 	WatchEvent event;
 	event.number = 3;
@@ -123,7 +127,7 @@ TEST_CASE("the longest frames of a span stay, in the order in which they came") 
 	for (int index = 0; index < 5; ++index) {
 		frames.add({ 0, index * SECOND, index == 1 ? 90.0 : 20.0 + index, true, "part" });
 	}
-	const LongFrameSpan span = frames.between(SECOND, 4 * SECOND, 2);
+	const LongFrameSpan span = frames.between(SECOND, 4 * SECOND, 0.0, 2);
 	REQUIRE(span.frames.size() == 2);
 	CHECK(span.frames[0].at_usec == SECOND);
 	CHECK(span.frames[1].at_usec == 4 * SECOND);
@@ -132,8 +136,8 @@ TEST_CASE("the longest frames of a span stay, in the order in which they came") 
 	for (std::size_t index = 0; index < LongFrames::MOST_KEPT; ++index) {
 		frames.add({ 0, 10 * SECOND, 50.0, true, "part" });
 	}
-	CHECK(frames.between(4 * SECOND, 20 * SECOND, 2).has_lost);
-	CHECK_FALSE(frames.between(5 * SECOND, 20 * SECOND, 2).has_lost);
+	CHECK(frames.between(4 * SECOND, 20 * SECOND, 0.0, 2).has_lost);
+	CHECK_FALSE(frames.between(5 * SECOND, 20 * SECOND, 0.0, 2).has_lost);
 }
 
 TEST_CASE("a moment puts messages, long frames and events into one list by time") {
@@ -145,10 +149,11 @@ TEST_CASE("a moment puts messages, long frames and events into one list by time"
 	span.entries[0].came_first = now - std::chrono::seconds(12);
 	span.entries[0].came_last = now - std::chrono::seconds(4);
 	MomentTold told = told_at(100 * SECOND);
+	told.now = now;
 	told.long_frames.frames.push_back({ 1, 97 * SECOND, 48.0, true, "largest part scripts" });
 	Moment moment(100 * SECOND, "now");
+	moment.add_messages(span, told);
 	moment.add_told(told);
-	moment.add_messages(span, now, 100 * SECOND);
 	const std::string text = moment.text().text;
 	CHECK(in_order(text, { "Time from now in s:", "\n-5.00 event #3 of low_hp began, worst value.hp 2.0", "\n-4.00 script error #9, 3 times since -12.00: ", "no such door", "\n-3.00 long frame 48.0 ms: ", "largest part scripts", "\n-1.00 event #3 of low_hp ended" }));
 	CHECK_FALSE(in_order(text, { "not recorded" }));
@@ -161,8 +166,8 @@ TEST_CASE("a moment says what it does not know") {
 	span.left_out = 12;
 	span.lost = 345;
 	Moment nothing(0, "now");
+	nothing.add_messages(span, told);
 	nothing.add_told(told);
-	nothing.add_messages(span, Clock::now(), 0);
 	const std::string text = nothing.text().text;
 	CHECK(in_order(text, { "No message, long frame or event is known" }));
 	CHECK(in_order(text, { "12 more messages" }));
@@ -170,10 +175,18 @@ TEST_CASE("a moment says what it does not know") {
 	CHECK(in_order(text, { "Long frames were not recorded" }));
 
 	told = told_at(100 * SECOND);
-	told.watch.began_usec = 90 * SECOND;
+	told.watch.long_frames_since_usec = 90 * SECOND;
+	told.watch.ended_usec = 98 * SECOND;
 	Moment late(100 * SECOND, "now");
 	late.add_told(told);
-	CHECK(in_order(late.text().text, { "known only from -10.00 s, when the watch low_hp began" }));
+	CHECK(in_order(late.text().text, { "known only from -10.00, after the watch low_hp began", "known only until -2.00, when the watch low_hp ended" }));
+
+	told.watch.long_frames_since_usec = 0;
+	told.watches[0].tally.held_back = 400;
+	told.watches[0].tally.dropped = 12;
+	Moment early(100 * SECOND, "now");
+	early.add_told(told);
+	CHECK(in_order(early.text().text, { "Long frames are not known for this time", "low_hp did not keep 412 of its events" }));
 }
 
 TEST_CASE("the time before now takes the messages of the ring, and tells of those that went") {
@@ -188,4 +201,79 @@ TEST_CASE("the time before now takes the messages of the ring, and tells of thos
 	CHECK(in_order(text, { "The watch has no rows yet.", "event #3 of low_hp began", "script error #2004: ", "broke" }));
 	CHECK(in_order(text, { "1960 more messages are not shown" }));
 	CHECK(in_order(text, { "About 4 older messages of this time went" }));
+}
+
+TEST_CASE("a message that still repeats after a span is in it") {
+	LogRing ring;
+	const Clock::time_point from = gap();
+	ring.add(message(LogKind::SCRIPT_ERROR, "again and again"));
+	const Clock::time_point to = gap();
+	ring.add(message(LogKind::SCRIPT_ERROR, "again and again"));
+	ring.add(message(LogKind::OUTPUT, "late"));
+	const LogSpan span = ring.between(from, to, 10);
+	REQUIRE(span.entries.size() == 1);
+	CHECK(span.entries[0].text == "again and again");
+
+	LogSpan long_ago;
+	const Clock::time_point now = Clock::now();
+	long_ago.entries.push_back(message(LogKind::SCRIPT_ERROR, "each frame"));
+	long_ago.entries[0].first = 5;
+	long_ago.entries[0].last = 1'204;
+	long_ago.entries[0].came_first = now - std::chrono::seconds(20);
+	long_ago.entries[0].came_last = now;
+	MomentTold told = told_at(100 * SECOND);
+	told.now = now;
+	told.to_usec = 85 * SECOND;
+	Moment moment(80 * SECOND, "its begin");
+	moment.add_messages(long_ago, told);
+	CHECK(in_order(moment.text().text, { "\n0.00 script error #5, 1200 times from 0.00 to 20.00: ", "each frame" }));
+}
+
+TEST_CASE("a condition that was true all the time is in the list, and one that ended with its watch long ago is not") {
+	MomentTold told = told_at(100 * SECOND);
+	told.events[0].began_usec = 40 * SECOND;
+	told.events[0].ended_usec = WatchEvent::STILL_OPEN;
+	Moment all(100 * SECOND, "now");
+	all.add_told(told);
+	CHECK(in_order(all.text().text, { "\n-30.00 event #3 of low_hp is true since -60.00, worst value.hp 2.0" }));
+
+	told.watches[0].ended_usec = 90 * SECOND;
+	Moment ended(100 * SECOND, "now");
+	ended.add_told(told);
+	CHECK(in_order(ended.text().text, { "is true since -60.00", "\n-10.00 event #3 of low_hp was still true as the watch ended" }));
+
+	told.watches[0].ended_usec = 60 * SECOND;
+	Moment old(100 * SECOND, "now");
+	old.add_told(told);
+	CHECK_FALSE(in_order(old.text().text, { "event #3" }));
+}
+
+TEST_CASE("an event of the log has its text only where its message is not in the list") {
+	MomentTold told = told_at(100 * SECOND);
+	told.now = Clock::now();
+	told.watches[0].on = WatchOn::LOG;
+	told.events[0].text = "Save failed";
+	told.events[0].worst = std::numeric_limits<double>::quiet_NaN();
+	Moment alone(100 * SECOND, "now");
+	alone.add_told(told);
+	CHECK(in_order(alone.text().text, { "-5.00 event #3 of low_hp: ", "Save failed" }));
+
+	LogSpan span;
+	span.entries.push_back(message(LogKind::OUTPUT, "Save failed"));
+	span.entries[0].came_first = span.entries[0].came_last = told.now - std::chrono::seconds(5);
+	Moment both(100 * SECOND, "now");
+	both.add_messages(span, told);
+	both.add_told(told);
+	CHECK(in_order(both.text().text, { "Save failed", "-5.00 event #3 of low_hp\n" }));
+	CHECK_FALSE(in_order(both.text().text, { "Save failed", "Save failed" }));
+}
+
+TEST_CASE("a watch gets only the frames that are long for it") {
+	LongFrames frames;
+	// Another watch asked for each frame over 5 ms.
+	frames.add({ 0, SECOND, 16.0, false, "part" });
+	frames.add({ 0, 2 * SECOND, 48.0, true, "part" });
+	CHECK(frames.between(0, 3 * SECOND, 0.0, 16).frames.size() == 1);
+	CHECK(frames.between(0, 3 * SECOND, 5.0, 16).frames.size() == 2);
+	CHECK(frames.between(0, 3 * SECOND, 60.0, 16).frames.empty());
 }

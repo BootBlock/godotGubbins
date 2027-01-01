@@ -19,6 +19,9 @@ struct LongFrame {
 	bool is_long_here = false;
 	/// Its largest part and its top scope.
 	std::string text;
+
+	/// Whether it is a long frame for a watch with this `over_ms`. 0 is for what the project calls a hitch.
+	bool counts(double over_ms) const { return over_ms > 0.0 ? peak_ms >= over_ms : is_long_here; }
 };
 
 /// The long frames of a span of time.
@@ -42,8 +45,9 @@ public:
 	/// The oldest first.
 	const std::deque<LongFrame> &kept() const { return frames_; }
 	std::int64_t last_number() const { return last_number_; }
-	/// Those that began from `from_usec` to `to_usec`, at most `most` of them: the longest.
-	LongFrameSpan between(std::int64_t from_usec, std::int64_t to_usec, std::size_t most) const;
+	/// Those that began from `from_usec` to `to_usec` and count for a watch with `over_ms`, at most `most` of them: the
+	/// longest.
+	LongFrameSpan between(std::int64_t from_usec, std::int64_t to_usec, double over_ms, std::size_t most) const;
 	void clear();
 
 private:

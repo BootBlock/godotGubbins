@@ -93,6 +93,7 @@ private:
 		godot::String tooltip(std::int64_t frame) const override { return recorder_->tooltip_of(frame); }
 		double over_ms() const override { return recorder_->log_ != nullptr ? recorder_->log_->over_ms() : 0.0; }
 		Note note(std::int64_t frame) const override { return recorder_->note_of(frame); }
+		bool is_warmed_up() const override { return recorder_->is_warmed_up(); }
 		void add_limit(double limit_ms) override { recorder_->add_limit(limit_ms); }
 		void drop_limit(double limit_ms) override { recorder_->drop_limit(limit_ms); }
 

@@ -161,7 +161,7 @@ LogSpan LogRing::between(std::chrono::steady_clock::time_point from, std::chrono
 	span.lost = gone_between(from, to);
 	// The times come under the lock, so they stand in order.
 	const auto begin = std::partition_point(entries_.begin(), entries_.end(), [from](const LogEntry &entry) { return entry.came_last < from; });
-	const auto end = std::partition_point(begin, entries_.end(), [to](const LogEntry &entry) { return entry.came_last <= to; });
+	const auto end = std::partition_point(begin, entries_.end(), [to](const LogEntry &entry) { return entry.came_first <= to; });
 	std::vector<const LogEntry *> found;
 	for (auto entry = end; entry != begin;) {
 		found.push_back(&*--entry);

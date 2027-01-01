@@ -25,7 +25,7 @@ struct MomentTold {
 	std::int64_t to_usec = 0;
 	/// The watch that recorded the span.
 	WatchTold watch;
-	/// All watches of the agent, and their events that touch the span.
+	/// All watches of the agent, and the events that they keep.
 	std::vector<WatchTold> watches;
 	std::vector<WatchEvent> events;
 	LongFrameSpan long_frames;
@@ -44,10 +44,11 @@ public:
 	/// `zero` names the time from which the list counts: "now".
 	Moment(std::int64_t zero_usec, std::string zero) : zero_usec_(zero_usec), zero_(std::move(zero)) {}
 
-	/// Adds the long frames and events of `told`, and what its watch cannot know.
+	/// Adds the messages of `span`, which is that of `told`.
+	void add_messages(const LogSpan &span, const MomentTold &told);
+	/// Adds the long frames and events of `told`, and what its watch cannot know. After the messages, because an event of the
+	/// log has no text of its own where its message is in the list.
 	void add_told(const MomentTold &told);
-	/// Adds the messages of `span`. `now` and `now_usec` are the same moment on the clock of the log and on that of the watches.
-	void add_messages(const LogSpan &span, std::chrono::steady_clock::time_point now, std::int64_t now_usec);
 
 	logic::TextEntries text() const;
 
@@ -63,6 +64,8 @@ private:
 
 	void add(std::int64_t at_usec, std::string what, std::string text = {}, bool is_cut = false);
 	void add_event(const WatchEvent &event, const WatchTold &watch, const MomentTold &told);
+	void add_gaps(const MomentTold &told);
+	bool has_message(const std::string &text) const;
 
 	std::int64_t zero_usec_;
 	std::string zero_;

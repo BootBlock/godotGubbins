@@ -110,11 +110,12 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		watch->higher_is_worse_ = figures.figure(*watch->slots_[asked.worst_column]).higher_is_worse;
 	}
 	const std::int64_t now = static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
-	watch->began_usec_ = now;
 	watch->starts_usec_ = now + usec_of(asked.after_s);
 	watch->until_usec_ = now + usec_of(asked.run_s);
 	watch->judged_usec_ = watch->starts_usec_;
 	if (asked.on == WatchOn::LONG_FRAME) {
+		// What came before is not for this watch.
+		long_frames.look();
 		watch->seen_ = long_frames.frames().last_number();
 	}
 	if (asked.on == WatchOn::FINDING) {
@@ -181,6 +182,9 @@ void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 	if (reads) {
 		read_nodes(frame);
 	}
+	if (frame.is_row && holds_long_frames_ && long_frames_since_usec_ == 0 && long_frames_.is_ready(plan_.over_ms)) {
+		long_frames_since_usec_ = frame.now_usec;
+	}
 	if (frame.is_row && ring_.has_value()) {
 		ring_->add(frame.now_usec, row_);
 	}
@@ -244,7 +248,8 @@ void LiveWatch::look_at_findings(std::int64_t now_usec, WatchEvents &events) {
 
 void LiveWatch::look_at_long_frames(std::int64_t now_usec, WatchEvents &events) {
 	for (const LongFrame &frame : long_frames_.frames().kept()) {
-		if (frame.number > seen_ && (plan_.over_ms > 0.0 ? frame.peak_ms >= plan_.over_ms : frame.is_long_here) && frame.text.find(plan_.match) != std::string::npos) {
+		// Those of the time `after_s` are kept too.
+		if (frame.number > seen_ && frame.at_usec >= starts_usec_ && frame.counts(plan_.over_ms) && frame.text.find(plan_.match) != std::string::npos) {
 			note(events, now_usec, frame.text, false, 1, frame.peak_ms);
 		}
 	}

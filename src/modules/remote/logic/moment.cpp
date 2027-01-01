@@ -20,10 +20,6 @@ std::string seconds_from(std::int64_t zero_usec, std::int64_t at_usec) {
 	return text.data();
 }
 
-std::int64_t usec_between(Clock::time_point from, Clock::time_point to) {
-	return std::chrono::duration_cast<std::chrono::microseconds>(to - from).count();
-}
-
 } // namespace
 
 void Moment::add_told(const MomentTold &told) {
@@ -36,41 +32,82 @@ void Moment::add_told(const MomentTold &told) {
 			add_event(event, *watch, told);
 		}
 	}
+	add_gaps(told);
+}
+
+void Moment::add_gaps(const MomentTold &told) {
 	if (told.long_frames.left_out > 0) {
 		gaps_ += "\n" + std::to_string(told.long_frames.left_out) + " shorter long frames are not shown.";
 	}
 	if (told.long_frames.has_lost) {
-		gaps_ += "\nOlder long frames of this time are gone, because the memory was full.";
+		gaps_ += "\nOlder long frames of this time may be gone, because the game keeps only its last " + std::to_string(LongFrames::MOST_KEPT) + ".";
 	}
+	const std::int64_t since = told.watch.long_frames_since_usec;
 	if (!told.watch.records_long_frames) {
 		gaps_ += "\nLong frames were not recorded. Begin the watch with `long_frames` true.";
-	} else if (told.watch.began_usec > told.from_usec) {
-		gaps_ += "\nLong frames are known only from " + seconds_from(zero_usec_, told.watch.began_usec) + " s, when the watch " + told.watch.name + " began.";
+	} else if (since == 0 || since > told.to_usec) {
+		gaps_ += "\nLong frames are not known for this time. After the watch begins, the recorder needs about 120 frames.";
+	} else if (since > told.from_usec) {
+		gaps_ += "\nLong frames are known only from " + seconds_from(zero_usec_, since) + ", after the watch " + told.watch.name + " began.";
 	}
+	if (told.watch.records_long_frames && told.watch.ended_usec != 0 && told.watch.ended_usec < told.to_usec) {
+		gaps_ += "\nLong frames are known only until " + seconds_from(zero_usec_, told.watch.ended_usec) + ", when the watch " + told.watch.name + " ended.";
+	}
+	for (const WatchTold &watch : told.watches) {
+		const bool ran = watch.ended_usec == 0 || watch.ended_usec >= told.from_usec;
+		if (const std::int64_t missing = watch.tally.held_back + watch.tally.dropped; ran && missing > 0) {
+			gaps_ += "\nThe watch " + watch.name + " did not keep " + std::to_string(missing) + " of its events, so some can be missing here. Use `events` for the reason.";
+		}
+	}
+}
+
+bool Moment::has_message(const std::string &text) const {
+	return std::any_of(lines_.begin(), lines_.end(), [&text](const Line &line) { return !line.text.empty() && (line.text.starts_with(text) || text.starts_with(line.text)); });
 }
 
 void Moment::add_event(const WatchEvent &event, const WatchTold &watch, const MomentTold &told) {
-	const std::string name = "event #" + std::to_string(event.number) + " of " + watch.name;
-	// The list has the message, or the long frame, itself.
-	const bool is_listed = watch.on == WatchOn::LOG || (watch.on == WatchOn::LONG_FRAME && told.watch.records_long_frames);
-	const auto is_inside = [&told](std::int64_t usec) { return usec >= told.from_usec && usec <= told.to_usec; };
-	if (is_inside(event.began_usec)) {
-		const bool has_worst = watch.on == WatchOn::FIGURE || (!is_listed && !std::isnan(event.worst));
-		add(event.began_usec, name + (watch.on == WatchOn::FIGURE ? " began" : "") + (has_worst ? ", worst " + worst_text(watch, event.worst) : std::string()), is_listed ? std::string() : event.text, event.is_cut);
+	const bool is_condition = watch.on == WatchOn::FIGURE;
+	const bool is_open = event.ended_usec == WatchEvent::STILL_OPEN;
+	// A condition that is still true ends with its watch.
+	const bool goes_on = is_open && watch.ended_usec == 0;
+	const std::int64_t ended = is_open ? watch.ended_usec : event.ended_usec;
+	if (event.began_usec > told.to_usec || (!goes_on && ended < told.from_usec)) {
+		return;
 	}
-	if (event.ended_usec > event.began_usec && is_inside(event.ended_usec)) {
-		add(event.ended_usec, name + (watch.on == WatchOn::FIGURE ? " ended" : " came again, " + std::to_string(event.count) + " times in all"));
+	const std::string name = "event #" + std::to_string(event.number) + " of " + watch.name;
+	const std::string worst = is_condition || !std::isnan(event.worst) ? ", worst " + worst_text(watch, event.worst) : std::string();
+	const std::string text = watch.on == WatchOn::LOG && has_message(event.text) ? std::string() : event.text;
+	const bool has_begin = event.began_usec >= told.from_usec;
+	const bool has_end = !goes_on && ended <= told.to_usec;
+	if (has_begin) {
+		add(event.began_usec, name + (is_condition ? " began" : "") + worst, text, event.is_cut);
+	} else if (is_condition) {
+		add(told.from_usec, name + " is true since " + seconds_from(zero_usec_, event.began_usec) + worst);
+	} else if (!has_end) {
+		add(told.from_usec, name + " came again and again, " + std::to_string(event.count) + " times from " + seconds_from(zero_usec_, event.began_usec) + " to " + seconds_from(zero_usec_, ended), text, event.is_cut);
+	}
+	if (!has_end || ended == event.began_usec) {
+		return;
+	}
+	if (is_condition) {
+		add(ended, name + (is_open ? " was still true as the watch ended" : " ended"));
+	} else {
+		add(ended, name + " came again, " + std::to_string(event.count) + " times in all", has_begin ? std::string() : text, event.is_cut);
 	}
 }
 
-void Moment::add_messages(const LogSpan &span, Clock::time_point now, std::int64_t now_usec) {
+void Moment::add_messages(const LogSpan &span, const MomentTold &told) {
+	const auto on_watch_clock = [&told](Clock::time_point time) { return told.now_usec - std::chrono::duration_cast<std::chrono::microseconds>(told.now - time).count(); };
 	for (const LogEntry &entry : span.entries) {
-		std::string what = std::string(log_kind_name(entry.kind)) + " #" + std::to_string(entry.last);
+		const std::int64_t first = on_watch_clock(entry.came_first);
+		const std::int64_t last = on_watch_clock(entry.came_last);
+		const bool goes_on = last > told.to_usec;
+		std::string what = std::string(log_kind_name(entry.kind)) + " #" + std::to_string(goes_on ? entry.first : entry.last);
 		if (entry.count() > 1) {
-			what += ", " + std::to_string(entry.count()) + " times since " + seconds_from(zero_usec_, now_usec - usec_between(entry.came_first, now));
+			what += ", " + std::to_string(entry.count()) + " times " + (goes_on ? "from " : "since ") + seconds_from(zero_usec_, first) + (goes_on ? " to " + seconds_from(zero_usec_, last) : std::string());
 		}
 		const std::string_view start = start_of(entry.text, READ_CHARACTERS);
-		add(now_usec - usec_between(entry.came_last, now), std::move(what), std::string(start), start.size() < entry.text.size() || entry.whole_text > 0);
+		add(goes_on ? std::max(first, told.from_usec) : last, std::move(what), std::string(start), start.size() < entry.text.size() || entry.whole_text > 0);
 	}
 	if (span.left_out > 0) {
 		gaps_ += "\n" + std::to_string(span.left_out) + " more messages are not shown: errors come first, then warnings, then the newest output. `logs` has them.";
@@ -100,7 +137,7 @@ logic::TextEntries Moment::text() const {
 logic::TextEntries moment_text(const MomentTold &told, const LogRing &ring, std::int64_t zero_usec, std::string zero) {
 	const auto on_log_clock = [&told](std::int64_t usec) { return told.now - std::chrono::microseconds(told.now_usec - usec); };
 	Moment moment(zero_usec, std::move(zero));
-	moment.add_messages(ring.between(on_log_clock(told.from_usec), on_log_clock(told.to_usec), Moment::MOST_MESSAGES), told.now, told.now_usec);
+	moment.add_messages(ring.between(on_log_clock(told.from_usec), on_log_clock(told.to_usec), Moment::MOST_MESSAGES), told);
 	moment.add_told(told);
 	return moment.text();
 }

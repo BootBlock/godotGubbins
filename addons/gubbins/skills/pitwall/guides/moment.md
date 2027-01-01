@@ -40,7 +40,9 @@ What happened. Time from now in s:
 - It has at most 40 messages: errors first, then warnings, then the newest output. Equal messages in a row are one line with a count. It
   has at most 16 long frames, the longest ones. It says how many it leaves out, and `logs` has the other messages.
 - The game keeps its last 2,000 messages, and fewer if they are long. If older ones of that time went, the list says about how many.
-- If the watch began less than 30 seconds ago, long frames are known only since then. Messages can be older than the watch.
+- Long frames are known only while the watch runs, and only after about 120 frames, because the recorder compares each frame with those
+  before it. The list says from when to when. Messages can be older than the watch.
+- A condition that was true before the 30 seconds has a line at their start, with the time since when.
 
 ## Around an event
 
