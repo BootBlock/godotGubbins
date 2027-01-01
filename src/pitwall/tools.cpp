@@ -232,12 +232,16 @@ ToolAnswer Tools::screenshot(const JsonObject &arguments, const Interest &intere
 	if (!done.is_good()) {
 		return refusal_of(done);
 	}
+	const std::string frame = ", as frame " + std::to_string(done.fields().number("frame").value_or(0)) + " was drawn.";
+	return picture_answer(head_of(game->session, game->link->ask("status")), frame, done);
+}
+
+ToolAnswer Tools::picture_answer(std::string head, const std::string &when, GameReply &done) {
 	const JsonObject fields = done.fields();
 	const auto size = [&fields](const char *width, const char *height) {
 		return std::to_string(fields.number(width).value_or(0)) + " x " + std::to_string(fields.number(height).value_or(0));
 	};
-	std::string head = head_of(game->session, game->link->ask("status")) + " Picture of " + size("width", "height") + " pixels, from " +
-			size("view_width", "view_height") + ", as frame " + std::to_string(fields.number("frame").value_or(0)) + " was drawn.";
+	head += " Picture of " + size("width", "height") + " pixels, from " + size("view_width", "view_height") + when;
 	if (const std::int64_t stopped_us = fields.number("stopped_us").value_or(0); stopped_us > 0) {
 		head += " This renderer stopped the game for " + std::to_string((stopped_us + 999) / 1000) + " ms to take the picture.";
 	}

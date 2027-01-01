@@ -75,8 +75,13 @@ public:
 	std::int64_t note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst);
 	/// The key that the person presses for it, or nothing.
 	const std::optional<MarkKey> &key() const { return key_; }
-	/// The person pressed its key. One soon after the last belongs to the same event. False where it is not kept.
-	bool mark(WatchEvents &events, const PersonMarks::Press &press);
+	struct Marked {
+		bool is_kept = false;
+		/// The number of the new event, or 0 where the press belongs to the last one.
+		std::int64_t event = 0;
+	};
+	/// The person pressed its key. One soon after the last belongs to the same event.
+	Marked mark(WatchEvents &events, const PersonMarks::Press &press);
 	/// Messages that came too quickly to be looked at.
 	void note_uncounted(WatchEvents &events, std::int64_t now_usec, std::int64_t count) const {
 		if (now_usec >= starts_usec_) {

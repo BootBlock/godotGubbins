@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "modules/remote/logic/picture.h"
+
 namespace gubbins::remote {
 
 /// What the figures and values of a watch were around an event: a row for each time, each with one number for each column of
@@ -18,6 +20,22 @@ struct WatchRecord {
 	std::vector<std::int64_t> times_usec;
 
 	std::size_t bytes() const;
+};
+
+/// The picture of a moment that the person marked.
+struct EventPicture {
+	enum class State : std::uint8_t {
+		NONE, ///< The event is not one of a person.
+		NOT_ALLOWED,
+		COMES,
+		HERE,
+		FAILED,
+		GONE, ///< It went, because the room for pictures was full.
+	};
+	State state = State::NONE;
+	std::shared_ptr<const PictureFile> file;
+	/// Why it failed.
+	std::string problem;
 };
 
 /// One time at which a watch had something to tell: from the moment its condition became true until it was false again, or
@@ -42,7 +60,9 @@ struct WatchEvent {
 	/// The text goes on in the game.
 	bool is_cut = false;
 	std::shared_ptr<const WatchRecord> record;
+	EventPicture picture;
 
+	/// Without its picture, which has a limit of its own.
 	std::size_t bytes() const;
 };
 
@@ -71,11 +91,14 @@ class WatchEvents {
 public:
 	/// The time in which `most_a_minute` counts.
 	static constexpr std::int64_t MINUTE_USEC = 60'000'000;
+	/// The pictures that it keeps, if they fit in `most_picture_bytes`.
+	static constexpr std::size_t MOST_PICTURES = 4;
 
 	struct Limits {
 		std::int64_t most_a_minute = 0;
 		/// For the events and their records together.
 		std::size_t most_bytes = 0;
+		std::size_t most_picture_bytes = 0;
 	};
 	void set_limits(const Limits &limits);
 	/// The same watch keeps its number for its life, and a new one gets another.
@@ -97,6 +120,8 @@ public:
 	void go_on(std::int64_t number, double value);
 	void end(std::int64_t number, std::int64_t now_usec);
 	void add_record(std::int64_t number, std::shared_ptr<const WatchRecord> record);
+	/// What became of the picture of the event `number`, if that is kept.
+	void set_picture(std::int64_t number, EventPicture picture);
 
 	const WatchTally &tally(std::uint32_t watch) const { return tallies_.at(watch).tally; }
 	const std::deque<WatchEvent> &kept() const { return events_; }
@@ -119,6 +144,8 @@ private:
 	void note_worst(Watched &watched, const WatchEvent &event);
 	/// Whether the event is the first, the worst or the last of its watch.
 	bool always_stays(const WatchEvent &event) const;
+	/// Drops the oldest pictures until the rest fits.
+	void make_room_for_pictures();
 	/// Drops the oldest records, then the oldest events, until the rest fits.
 	void make_room();
 

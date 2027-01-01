@@ -245,13 +245,13 @@ std::int64_t LiveWatch::note(WatchEvents &events, std::int64_t now_usec, std::st
 	return number;
 }
 
-bool LiveWatch::mark(WatchEvents &events, const PersonMarks::Press &press) {
+LiveWatch::Marked LiveWatch::mark(WatchEvents &events, const PersonMarks::Press &press) {
 	if (const std::int64_t same = mark_run_.press(press.at_usec); same != 0 && events.repeat(same, press.at_usec)) {
-		return true;
+		return { true, 0 };
 	}
 	const std::int64_t number = note(events, press.at_usec, press.text, false, 1, NO_VALUE);
 	mark_run_.begin(number);
-	return number != 0;
+	return { number != 0, number };
 }
 
 void LiveWatch::look_at_findings(std::int64_t now_usec, WatchEvents &events) {

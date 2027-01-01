@@ -88,6 +88,8 @@ private:
 
 	ToolAnswer inspect(const remote::JsonObject &arguments, const Interest &interest);
 	ToolAnswer screenshot(const remote::JsonObject &arguments, const Interest &interest);
+	/// The answer with the picture of `done`. Its first line is `head`, the sizes and `when`.
+	ToolAnswer picture_answer(std::string head, const std::string &when, GameReply &done);
 
 	/// Records values at each physics step, and reads the record.
 	ToolAnswer watch(const remote::JsonObject &arguments, const Interest &interest);

@@ -982,6 +982,8 @@ gubbins_module(
         src/modules/remote/long_frame_reader.h
         src/modules/remote/log_keeper.cpp
         src/modules/remote/log_keeper.h
+        src/modules/remote/mark_pictures.cpp
+        src/modules/remote/mark_pictures.h
         src/modules/remote/open_windows.cpp
         src/modules/remote/open_windows.h
         src/modules/remote/picture_call.cpp
@@ -1001,6 +1003,8 @@ gubbins_module(
         src/modules/remote/waits_call.h
         src/modules/remote/watch_calls.cpp
         src/modules/remote/watch_calls.h
+        src/modules/remote/window_picture.cpp
+        src/modules/remote/window_picture.h
         src/modules/remote/world_target.cpp
         src/modules/remote/world_target.h
         src/modules/remote/value_text.cpp

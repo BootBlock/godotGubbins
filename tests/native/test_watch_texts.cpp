@@ -112,3 +112,17 @@ TEST_CASE("a watch on the person tells the agent and the person which key it is"
 	watch.key.clear();
 	CHECK(line_for_person(watch, 0) == watch_line(watch, 0));
 }
+
+TEST_CASE("the text of an event says what became of its picture") {
+	BoardTold board = board_with_event();
+	const auto told = [&board](EventPicture::State state, std::string problem = {}) {
+		board.events[0].picture = { state, nullptr, std::move(problem) };
+		return event_text(board, board.events[0]).text;
+	};
+	CHECK_FALSE(has(told(EventPicture::State::NONE), "picture"));
+	CHECK(has(told(EventPicture::State::NOT_ALLOWED), "--allow-picture"));
+	CHECK(has(told(EventPicture::State::COMES), "Ask again"));
+	CHECK(has(told(EventPicture::State::HERE), "`picture`: true"));
+	CHECK(has(told(EventPicture::State::FAILED, "Another picture was under way."), "It has no picture. Another picture was under way."));
+	CHECK(has(told(EventPicture::State::GONE), "`picture_kib`"));
+}

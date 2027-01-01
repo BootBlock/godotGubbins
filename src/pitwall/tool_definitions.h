@@ -108,12 +108,12 @@ inline constexpr const char *PERFORMANCE_TOOL =
 
 /// Live figures and watches. Its own tool, because `performance` has no room left for these arguments.
 inline constexpr const char *FIGURES_TOOL =
-		R"({"name":"figures","description":"Live figures of a game (frame, GPU, memory, counts), or a watch on a condition of figures or node values, a log line, finding, long frame, or a key that the user presses. before: what just happened. Guide topics figures, moment.",)"
+		R"({"name":"figures","description":"Live figures of a game (frame, GPU, memory, counts), or a watch on a condition of figures or node values, a log line, finding, long frame, or a key that the user presses. before: what just happened. Guides: figures, moment.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["figures","watch","events","before","unwatch","limits"]},)"
 		R"("game":{"type":"string"},)"
-		R"("names":{"type":"array","items":{"type":"string"},"description":"Read or record these. None: the groups. gpu*: find names."},)"
+		R"("names":{"type":"array","items":{"type":"string"},"description":"To read or record. None: the groups. gpu*: find names."},)"
 		R"("last_s":{"type":"integer","minimum":1,"maximum":10,"default":2},)"
 		R"("name":{"type":"string"},)"
 		R"("on":{"enum":["figure","log","finding","long_frame","person"],"default":"figure"},)"
@@ -126,8 +126,9 @@ inline constexpr const char *FIGURES_TOOL =
 		R"("long_frames":{"type":"boolean"},)"
 		R"("after_s":{"type":"integer"},)"
 		R"("run_s":{"type":"integer","default":120},)"
-		R"("number":{"type":"integer","description":"events: one with its record."},)"
-		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"events: for a new one."},)"
+		R"("number":{"type":"integer","description":"events: one, in full"},)"
+		R"("picture":{"type":"boolean"},)"
+		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"events"},)"
 		R"("set":{"type":"object","description":"new limits"},)"
 		R"("cursor":{"type":"string"}}}})";
 

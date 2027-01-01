@@ -173,3 +173,35 @@ TEST_CASE("a condition that stays true behind a hold becomes an event when the h
 	CHECK(events.tally(1).events == 2);
 	CHECK(events.tally(1).held_back == 0);
 }
+
+TEST_CASE("the oldest pictures go first, and their events stay") {
+	WatchEvents events = events_with(30);
+	events.set_limits({ 30, 1 << 20, 1'000 });
+	const auto add = [&events](std::int64_t at, std::size_t bytes) {
+		auto file = std::make_shared<gubbins::remote::PictureFile>();
+		file->bytes.assign(bytes, 'x');
+		const std::int64_t number = events.begin(1, at * SECOND, NO_VALUE, "press " + std::to_string(at));
+		events.set_picture(number, { EventPicture::State::HERE, std::move(file), {} });
+		return number;
+	};
+	const auto state = [&events](std::int64_t number) { return events.find(number)->picture.state; };
+	const std::int64_t first = add(1, 500);
+	const std::int64_t second = add(2, 500);
+	CHECK(state(first) == EventPicture::State::HERE);
+	const std::int64_t third = add(3, 1);
+	CHECK(state(first) == EventPicture::State::GONE);
+	CHECK(events.find(first)->picture.file == nullptr);
+	CHECK(state(second) == EventPicture::State::HERE);
+	CHECK(state(third) == EventPicture::State::HERE);
+	// The room is enough for these, but there are too many of them.
+	const std::int64_t fourth = add(4, 1);
+	add(5, 1);
+	CHECK(state(second) == EventPicture::State::HERE);
+	add(6, 1);
+	CHECK(state(second) == EventPicture::State::GONE);
+	CHECK(state(fourth) == EventPicture::State::HERE);
+	CHECK(events.kept().size() == 6);
+	// Nobody needs the picture of an event that is gone.
+	events.set_picture(99, { EventPicture::State::COMES, nullptr, {} });
+	CHECK(events.kept().size() == 6);
+}

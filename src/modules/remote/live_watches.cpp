@@ -106,7 +106,8 @@ std::int64_t LiveWatches::memory_of_others(const std::string &client) const {
 
 void LiveWatches::share_memory(Board &board) {
 	const std::size_t whole = static_cast<std::size_t>(board.limits[WatchLimit::MEMORY_KIB]) * KIB;
-	board.events.set_limits({ board.limits[WatchLimit::MINUTE_EVENTS], whole - std::min(whole, board.ring_bytes()) });
+	board.events.set_limits({ board.limits[WatchLimit::MINUTE_EVENTS], whole - std::min(whole, board.ring_bytes()),
+			static_cast<std::size_t>(board.limits[WatchLimit::PICTURE_KIB]) * KIB });
 }
 
 std::string LiveWatches::begin(const std::string &client, WatchPlan plan) {
@@ -306,6 +307,11 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 	return told;
 }
 
+EventPicture LiveWatches::picture_of(const std::string &client, std::int64_t number) {
+	const WatchEvent *event = board_of(client).events.find(number);
+	return event == nullptr ? EventPicture() : event->picture;
+}
+
 MomentTold LiveWatches::moment_of(const Board &board, const LiveWatch &watch, std::int64_t from, std::int64_t to) const {
 	MomentTold told;
 	told.now = Clock::now();
@@ -434,6 +440,7 @@ void LiveWatches::clear() {
 		let_go(reading.slots);
 	}
 	long_frames_.clear();
+	pictures_.clear();
 	update_hold();
 }
 
@@ -459,7 +466,7 @@ void LiveWatches::on_shared_frame() {
 }
 
 void LiveWatches::update_hold() {
-	const bool has_work = !readings_.empty() || held_count() > 0;
+	const bool has_work = !readings_.empty() || held_count() > 0 || pictures_.is_busy();
 	if (has_work == is_called_) {
 		return;
 	}
@@ -502,10 +509,54 @@ void LiveWatches::hand_out_log(std::int64_t now) {
 void LiveWatches::hand_out_marks() {
 	for (const PersonMarks::Press &press : marks_.take()) {
 		bool is_kept = false;
-		for_each_running([&](Board &board, LiveWatch &watch) { is_kept = (watch.key() == press.key && watch.mark(board.events, press)) || is_kept; });
+		std::vector<MarkPictures::Target> targets;
+		for_each_running([&](Board &board, LiveWatch &watch) {
+			if (watch.key() != press.key) {
+				return;
+			}
+			const LiveWatch::Marked marked = watch.mark(board.events, press);
+			is_kept = is_kept || marked.is_kept;
+			if (marked.event != 0 && watch.plan().takes_pictures) {
+				targets.push_back({ watch.id(), marked.event });
+			} else if (marked.event != 0) {
+				board.events.set_picture(marked.event, { EventPicture::State::NOT_ALLOWED, nullptr, {} });
+			}
+		});
+		// Before the card changes, so the picture shows what the person saw.
+		if (!targets.empty()) {
+			begin_picture(std::move(targets));
+		}
 		// The person is told so only where it is true.
 		if (is_kept) {
 			marks_.confirm(press);
+		}
+	}
+}
+
+void LiveWatches::begin_picture(std::vector<MarkPictures::Target> targets) {
+	const std::string problem = pictures_.begin(targets);
+	for (const MarkPictures::Target &target : targets) {
+		set_picture(target, { problem.empty() ? EventPicture::State::COMES : EventPicture::State::FAILED, nullptr, problem });
+	}
+}
+
+void LiveWatches::hand_out_pictures() {
+	const std::optional<MarkPictures::Done> done = pictures_.look();
+	if (!done.has_value()) {
+		return;
+	}
+	const bool is_here = done->file->problem.empty();
+	for (const MarkPictures::Target &target : done->targets) {
+		set_picture(target, { is_here ? EventPicture::State::HERE : EventPicture::State::FAILED, is_here ? done->file : nullptr, done->file->problem });
+	}
+	update_hold();
+}
+
+void LiveWatches::set_picture(const MarkPictures::Target &target, const EventPicture &picture) {
+	// The watch may have ended since the press, or its agent may be gone.
+	for (auto &[client, board] : boards_) {
+		if (std::any_of(board.watches.begin(), board.watches.end(), [&target](const auto &watch) { return watch->id() == target.watch; })) {
+			board.events.set_picture(target.event, picture);
 		}
 	}
 }
@@ -518,6 +569,7 @@ void LiveWatches::on_frame() {
 	frame.is_row = figures_.holding() ? figures_.on_frame(frame.now_usec) : rows_.due(frame.now_usec);
 	frame.figures = figures_.values();
 	hand_out_log(frame.now_usec);
+	hand_out_pictures();
 	hand_out_marks();
 	if (frame.is_row) {
 		long_frames_.look();

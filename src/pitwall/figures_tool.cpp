@@ -128,6 +128,10 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 		return problem;
 	}
 	const std::string action(arguments.text("action").value_or(""));
+	const bool wants_picture = arguments.flag("picture").value_or(false);
+	if (wants_picture && (action != "events" || !arguments.number("number").has_value())) {
+		return refusal(remote::code::BAD_VALUE, "`picture` is for the action `events` with the `number` of a moment that the user marked.");
+	}
 	remote::JsonDraft draft;
 	yyjson_mut_val *asked = remote::start_object(draft);
 	for (const char *name : { "names", "last_s", "name", "on", "when", "values", "match", "severity", "over_ms", "key", "long_frames", "after_s", "run_s", "number", "wait_s", "set" }) {
@@ -141,9 +145,15 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 			yyjson_mut_obj_add_bool(draft.get(), asked, "only_counts", true);
 		}
 	}
-	GameReply done = game->link->ask(call_of(action), remote::written(draft), patience_of(action, arguments), &interest);
+	if (action == "watch" && rights_.picture) {
+		yyjson_mut_obj_add_bool(draft.get(), asked, "allow_picture", true);
+	}
+	GameReply done = game->link->ask(wants_picture ? "watch_picture" : call_of(action), remote::written(draft), patience_of(action, arguments), &interest);
 	if (!done.is_good()) {
 		return refusal_of(done);
+	}
+	if (wants_picture) {
+		return picture_answer(head_of(game->session, game->link->ask("status")), ", of the last frame that was drawn before the user pressed the key. The card of Pitwall at the top is not a part of the game.", done);
 	}
 	const JsonObject fields = done.fields();
 	{

@@ -16,6 +16,7 @@
 #include "modules/remote/logic/moment.h"
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_texts.h"
+#include "modules/remote/picture_call.h"
 #include "modules/remote/render_time.h"
 
 namespace gubbins::remote {
@@ -291,6 +292,29 @@ private:
 	std::optional<MomentTold> moment_;
 };
 
+/// Gives the picture of an event.
+class EventPictureWork : public Work {
+public:
+	EventPictureWork(std::string client, std::int64_t number) : client_(std::move(client)), number_(number) {}
+
+	Progress step() override {
+		picture_ = LiveWatches::shared().picture_of(client_, number_);
+		return Progress::DONE;
+	}
+	Answer answer() override {
+		if (picture_.state == EventPicture::State::HERE) {
+			return answer_of(*picture_.file, {});
+		}
+		const std::string why = picture_text(picture_);
+		return Answer::refusal(code::NO_PICTURE, why.empty() ? "There is no event " + std::to_string(number_) + " with a picture here. Only a press of the user, in a watch `on` person, has one." : why);
+	}
+
+private:
+	const std::string client_;
+	const std::int64_t number_;
+	EventPicture picture_;
+};
+
 /// Tells of the last 30 s, without an event.
 class BeforeWork : public Work {
 public:
@@ -408,6 +432,10 @@ void add_figures_calls(std::vector<Call> &calls, const LogRing &ring) {
 						 return std::make_unique<EventsWork>(ring, client_of(arguments), std::string(arguments.text("name").value_or("")), std::max<std::int64_t>(arguments.number("number").value_or(0), 0),
 								 std::clamp(arguments.number("wait_s").value_or(0), std::int64_t{ 0 }, MOST_WAIT_S), arguments.flag("only_counts").value_or(false));
 					 } });
+	calls.push_back({ "watch_picture", nullptr, [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
+						 return std::make_unique<EventPictureWork>(client_of(arguments), arguments.number("number").value_or(0));
+					 },
+			false, &Rights::picture });
 	calls.push_back({ "watch_before", nullptr, [&ring](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
 						 return std::make_unique<BeforeWork>(ring, client_of(arguments), std::string(arguments.text("name").value_or("")));
 					 } });

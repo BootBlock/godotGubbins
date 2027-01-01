@@ -70,6 +70,8 @@ struct WatchPlan {
 	bool is_without_long_frames = false;
 	/// For a watch on the person: the key that it wants, or empty for a free one.
 	std::string key;
+	/// The user allowed pictures, so each moment that the person marks gets one.
+	bool takes_pictures = false;
 	std::int64_t run_s = DEFAULT_RUN_S;
 	/// Nothing counts before this time of the watch.
 	std::int64_t after_s = 0;

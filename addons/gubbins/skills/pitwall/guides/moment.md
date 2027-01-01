@@ -57,6 +57,9 @@ figures {"action": "watch", "name": "odd", "on": "person", "names": ["frame.mean
   that the answer names. After a press, the card says that it is noted.
 - Each press is an event with the time, the scene, and the camera with its place. `events` with `wait_s` waits for it. Then `events` with its
   `number` gives what came before. A second press within 1 second belongs to the same event.
+- If the user allowed pictures (`--allow-picture`), each event has a picture of the last frame that was drawn before the press, with its longest
+  side at most 1,024 pixels. Get it with `{"action": "events", "number": 3, "picture": true}`. It can show the card of Pitwall at the top, which is
+  not a part of the game. The game keeps the last 4.
 - Without `key`, the watch takes the first free key of F9, F11, Pause and ScrollLock. `key` can be another one, such as `Ctrl+Shift+F9`, or a
   button of a gamepad, such as `pad Back`. The watch refuses a key that an action of the
   input map has, and `Ctrl+Shift+F9` too if an action is on Ctrl or Shift.

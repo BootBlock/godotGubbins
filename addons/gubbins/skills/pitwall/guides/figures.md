@@ -1,7 +1,6 @@
 # Read live figures, and watch for something
 
-The tool `figures` reads what the game measures now, and sets watches. A watch stays in the game and tells you later what happened,
-so you do not have to ask again and again.
+The tool `figures` reads what the game measures now, and sets watches. A watch stays in the game and tells you later what happened.
 
 ```console
 > session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
@@ -76,7 +75,7 @@ not see them, and has its own limits. All agents on one game together have at mo
 
 ## Limits
 
-The limits keep the answers short and the game's memory small. `limits` lists them, and `set` changes them within their ranges.
+`limits` lists them, and `set` changes them within their ranges.
 
 | Limit | Usual | Range |
 |---|---|---|
@@ -85,12 +84,13 @@ The limits keep the answers short and the game's memory small. `limits` lists th
 | `answer_events`: new events in one answer | 10 | 1 to 100 |
 | `events_a_minute`: new events that a watch keeps in a minute | 30 | 1 to 600 |
 | `watches` at once | 8 | 1 to 16 |
-| `memory_kib`: for the rows, events and records | 1,024 | 64 to 8,192 |
+| `memory_kib`: for rows, events and records | 1,024 | 64 to 8,192 |
+| `picture_kib`: for at most 4 pictures of marked moments | 8,192 | 256 to 8,192 |
 
 - If an answer says **on hold**, the condition switches too often. Use a longer `for`, a stricter condition or `match`.
 - The user can set lower highest values, which you cannot pass, in the Project Settings `gubbins/remote/limits/answer_chars`,
   `gubbins/remote/limits/chars_in_five_min`, `gubbins/remote/limits/answer_events`, `gubbins/remote/limits/events_a_minute`,
-  `gubbins/remote/limits/watches` and `gubbins/remote/limits/memory_kib`.
+  `gubbins/remote/limits/watches`, `gubbins/remote/limits/memory_kib` and `gubbins/remote/limits/picture_kib`.
 - A watch takes up to 10 KB for its last 35 seconds, and as much for each record. If the memory is full, old records go first, then old events.
   The first, the worst and the last event always stay. The recorder of long frames has its own memory, which the Project Settings
   of Capture set.

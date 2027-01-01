@@ -19,6 +19,7 @@ std::size_t WatchEvent::bytes() const {
 void WatchEvents::set_limits(const Limits &limits) {
 	limits_ = limits;
 	make_room();
+	make_room_for_pictures();
 }
 
 void WatchEvents::add_watch(std::uint32_t watch, bool higher_is_worse) {
@@ -180,6 +181,27 @@ void WatchEvents::add_record(std::int64_t number, std::shared_ptr<const WatchRec
 	event->record = std::move(record);
 	bytes_ += event->bytes();
 	make_room();
+}
+
+void WatchEvents::set_picture(std::int64_t number, EventPicture picture) {
+	if (WatchEvent *event = known(number)) {
+		event->picture = std::move(picture);
+		make_room_for_pictures();
+	}
+}
+
+void WatchEvents::make_room_for_pictures() {
+	std::size_t count = 0;
+	std::size_t bytes = 0;
+	for (auto event = events_.rbegin(); event != events_.rend(); ++event) {
+		if (event->picture.file == nullptr) {
+			continue;
+		}
+		bytes += event->picture.file->bytes.size();
+		if (++count > MOST_PICTURES || bytes > limits_.most_picture_bytes) {
+			event->picture = { EventPicture::State::GONE, nullptr, {} };
+		}
+	}
 }
 
 bool WatchEvents::always_stays(const WatchEvent &event) const {

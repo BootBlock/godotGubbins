@@ -15,6 +15,7 @@
 #include "core/logic/rate_clock.h"
 #include "modules/remote/live_watch.h"
 #include "modules/remote/long_frame_reader.h"
+#include "modules/remote/mark_pictures.h"
 #include "modules/remote/logic/log_matches.h"
 #include "modules/remote/logic/moment.h"
 #include "modules/remote/logic/watch_events.h"
@@ -60,6 +61,8 @@ public:
 	/// The rows of the watch `name` of `client` in the last 30 s, or of its only one that runs for no name, and what came in
 	/// that time. Nothing with the reason in `problem`.
 	std::optional<MomentTold> before(const std::string &client, const std::string &name, std::string &problem);
+	/// What became of the picture of the event `number`, with the state `NONE` where there is no such event.
+	EventPicture picture_of(const std::string &client, std::int64_t number);
 	/// What came around the begin of the event `number`. Nothing where it is not kept.
 	std::optional<MomentTold> around(const std::string &client, std::int64_t number);
 	/// A line for each watch that runs, of every agent, as `line` writes it.
@@ -119,6 +122,10 @@ private:
 	void let_go(const std::vector<std::uint32_t> &slots);
 	void hand_out_log(std::int64_t now_usec);
 	void hand_out_marks();
+	/// Takes the picture of a press for the new events of it.
+	void begin_picture(std::vector<MarkPictures::Target> targets);
+	void hand_out_pictures();
+	void set_picture(const MarkPictures::Target &target, const EventPicture &picture);
 	/// Calls `work` with each watch that runs, and its board.
 	template <typename Work>
 	void for_each_running(Work &&work);
@@ -129,6 +136,7 @@ private:
 	LiveFigures figures_;
 	LongFrameReader long_frames_;
 	PersonMarks marks_;
+	MarkPictures pictures_;
 	LogMatches log_;
 	/// The messages that came, in room that is used again.
 	std::vector<LogMatches::Match> came_;

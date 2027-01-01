@@ -179,6 +179,24 @@ void add_rows(logic::TextEntries &text, const WatchRecord &record, const std::ve
 	}
 }
 
+std::string picture_text(const EventPicture &picture) {
+	switch (picture.state) {
+		case EventPicture::State::NOT_ALLOWED:
+			return "It has no picture, because the user did not allow pictures. They must start this server with --allow-picture.";
+		case EventPicture::State::COMES:
+			return "Its picture is not ready yet. Ask again.";
+		case EventPicture::State::HERE:
+			return "It has a picture of the last frame that was drawn before the press. Get it with `number` and `picture`: true.";
+		case EventPicture::State::FAILED:
+			return "It has no picture. " + picture.problem;
+		case EventPicture::State::GONE:
+			return "Its picture is gone, because the room for pictures was full (`picture_kib`, and at most " + std::to_string(WatchEvents::MOST_PICTURES) + ").";
+		case EventPicture::State::NONE:
+			break;
+	}
+	return {};
+}
+
 logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event) {
 	logic::TextEntries text;
 	const WatchTold *watch = watch_of(board, event.watch);
@@ -186,6 +204,9 @@ logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event) {
 		return text;
 	}
 	text.add("\n#" + std::to_string(event.number) + " " + watch->name + ": " + told_event(event, *watch, board.now_usec));
+	if (const std::string picture = picture_text(event.picture); !picture.empty()) {
+		text.add("\n" + picture);
+	}
 	if (watch->columns.empty()) {
 		text.add("\nIt has no record, because the watch has no `names`.");
 		return text;

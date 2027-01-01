@@ -19,6 +19,20 @@ struct PictureSize {
 	bool operator==(const PictureSize &) const = default;
 };
 
+/// A picture as an agent gets it.
+struct PictureFile {
+	/// Why there is none, or empty.
+	std::string problem;
+	/// "image/png" or "image/webp".
+	std::string type;
+	PictureSize size;
+	/// The size of the window's picture that it was made from.
+	PictureSize view;
+	/// How long the game stood still for it.
+	std::int64_t stopped_us = 0;
+	std::string bytes;
+};
+
 /// The size of a picture whose longest side is at most `most_side`. A smaller picture keeps its own.
 PictureSize fitted(PictureSize size, std::int32_t most_side);
 

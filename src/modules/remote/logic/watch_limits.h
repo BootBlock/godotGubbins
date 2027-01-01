@@ -16,6 +16,7 @@ enum class WatchLimit : std::uint8_t {
 	MINUTE_EVENTS, ///< New ones that a watch keeps in a minute.
 	WATCHES,
 	MEMORY_KIB,
+	PICTURE_KIB,
 	COUNT,
 };
 
@@ -43,6 +44,7 @@ public:
 			{ "events_a_minute", "gubbins/remote/limits/events_a_minute", "new events that a watch keeps in a minute", 30, 1, 600 },
 			{ "watches", "gubbins/remote/limits/watches", "watches at once", 8, 1, 16 },
 			{ "memory_kib", "gubbins/remote/limits/memory_kib", "KiB that the game keeps for your watches", 1'024, 64, 8'192 },
+			{ "picture_kib", "gubbins/remote/limits/picture_kib", "KiB that the game keeps for the pictures of moments that the user marks, at most 4", 8'192, 256, 8'192 },
 	} };
 	static constexpr const Range &range(WatchLimit limit) { return RANGES[static_cast<std::size_t>(limit)]; }
 	/// The limit that an agent calls `name`, or `COUNT`.

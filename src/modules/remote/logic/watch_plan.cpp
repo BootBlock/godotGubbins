@@ -174,6 +174,7 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 		problem = "`key` is the name of a key, and only for a watch on person.";
 		return false;
 	}
+	plan.takes_pictures = arguments.flag("allow_picture").value_or(false);
 	// An agent wants the errors of a log, but each finding of the rules.
 	const std::string_view severity = arguments.text("severity").value_or(plan.on == WatchOn::LOG ? "error" : "info");
 	if (severity == "error" || severity == "critical") {

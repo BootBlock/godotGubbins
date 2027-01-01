@@ -222,10 +222,17 @@ class Client:
 
     def picture(self, **arguments: object) -> tuple[str, str, bytes]:
         """The text, the type and the file of a picture. Both are empty where none came."""
-        content = self.answer(self.begin("inspect", view="screenshot", **arguments)).get("result", {}).get("content", [])
+        return self.picture_of("inspect", view="screenshot", **arguments)
+
+    def picture_of(self, tool: str, **arguments: object) -> tuple[str, str, bytes]:
+        content = self.answer(self.begin(tool, **arguments)).get("result", {}).get("content", [])
         text = "".join(part.get("text", "") for part in content)
         image = next((part for part in content if part["type"] == "image"), {})
         return text, image.get("mimeType", ""), base64.b64decode(image.get("data", ""))
+
+    def event_picture(self, game: str, number: int) -> tuple[str, str, bytes]:
+        """The text, the type and the file of the picture of an event, as `picture` gives them."""
+        return self.picture_of("figures", action="events", game=game, number=number, picture=True)
 
     def start(self, *arguments: str, headless: bool = True) -> str:
         """Starts the small game and gives its id."""
@@ -1111,7 +1118,8 @@ def check_person_drawn(checks: Checks, options: argparse.Namespace) -> None:
     """The cards of the watches on a key, in a game with a picture.
 
     The regressions it catches: a game that does not show that it is watched, a press that shows nothing, a card that
-    stays as the watch ends, and two cards that cover each other."""
+    stays as the watch ends, two cards that cover each other, and a picture of the moment that misses or that shows a
+    later frame."""
     for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus")):
         if options.case and case not in options.case:
             continue
@@ -1140,6 +1148,17 @@ def check_person_cards(checks: Checks, client: Client, game: str, case: str, kee
     noted, answer = card("noted")
     client.call("session", action="resume", game=game)
     checks.expect(good and noted is not None and answer != asks, f"{case}: after the press the card says so", text)
+    event = re.search(r"^#(\d+) odd: ", client.call("figures", action="events", game=game, wait_s=5)[1], re.MULTILINE)
+    number = int(event[1]) if event else 0
+    until = time.monotonic() + 10
+    while "is not ready yet" in (text := client.call("figures", action="events", game=game, number=number)[1]) and time.monotonic() < until:
+        time.sleep(0.1)
+    checks.expect("It has a picture of the last frame" in text, f"{case}: the event of the press says that it has a picture", text)
+    text, kind, taken = client.event_picture(game, number)
+    if keep is not None:
+        (keep / f"person-{case}-moment.png").write_bytes(taken)
+    # The game stands still, so the picture of the moment is that of the card that still asks.
+    checks.expect(kind == "image/png" and taken == asks, f"{case}: the picture of the moment shows the game and the card before the press", text)
     time.sleep(CONFIRMED_S)
     checks.expect(card("again")[1] == asks, f"{case}: and then it asks again")
     watch("other", key="Ctrl+Shift+F11")
