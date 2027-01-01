@@ -63,13 +63,13 @@ because a new game does not know the old findings.
 
 - The form has the rule, the versions and the figures from when the finding was raised. You add the figures after your fix, and say if the
   finding, the cause and the fix were right.
-- The tool `figures` reads these figures. It does not read `slope(name, 30s)`, the change in a second: read `name` two times, 30 seconds
-  apart, and divide the difference by 30.
+- The tool `figures` reads them, but not `slope(name, 30s)`. For that, read `name` two times, 30 seconds apart, and divide the
+  difference by 30.
 - Ask for it again if it says that the rule's own check still runs.
-- Fill it in also when all was right. That shows how often a rule is right.
+- Fill it in also when all was right.
 - It sends nothing. If a text of godotGubbins was wrong or weak, file the form as an issue at
-  https://github.com/BootBlock/godotGubbins/issues, if your user allows it. The form for a rule of
-  godotGubbins names nothing of your project: keep it so. The form for your project's own rule says that it stays in your project.
+  https://github.com/BootBlock/godotGubbins/issues, if your user allows it. The form names nothing of
+  your project: keep it so. The form of a rule of your own stays in your project, and says so.
 
 ## When the list is short or empty
 

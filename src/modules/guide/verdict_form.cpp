@@ -64,10 +64,10 @@ godot::String state_of(const GubbinsFinding &finding, const GubbinsDiagnosis &di
 	if (!finding.is_resolved()) {
 		return runs ? "It still stands."
 					: "It stood when the diagnosis stopped, " +
-						seconds_text(godot::Time::get_singleton()->get_ticks_usec() - diagnosis.get_stopped_usec()) +
+						seconds_text(static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec()) - diagnosis.get_stopped_usec()) +
 						" ago. Nothing has measured it since. Use the action `findings`, and then ask for this form again.";
 	}
-	const godot::String ended = "It ended after " + seconds_text(finding.get_resolved_usec() - finding.get_raised_usec()) + ". ";
+	godot::String ended = "It ended after " + seconds_text(finding.get_resolved_usec() - finding.get_raised_usec()) + ". ";
 	if (finding.is_verified()) {
 		return ended + "The rule's own check says that its cause is cured.";
 	}
