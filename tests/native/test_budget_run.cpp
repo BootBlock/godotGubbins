@@ -1,0 +1,153 @@
+// Pins what a run says of its budgets. The regressions each catches: a frame that only a cap holds and that counts as broken,
+// work over the budget that a slow cap hides, the time of the draw that is a wait, a verdict of one budget that is told of
+// another, a figure that was judged for 10 s and reads as held for the whole run, and a game that hides its faults because it
+// never lets itself be judged.
+#include <array>
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "modules/remote/logic/budget_texts.h"
+
+using namespace gubbins;
+using namespace gubbins::remote;
+using Row = BudgetJudge::Row;
+
+namespace {
+
+constexpr double NONE = std::numeric_limits<double>::quiet_NaN();
+constexpr std::int64_t SECOND = 1'000'000;
+constexpr std::int64_t ROW_USEC = 250'000;
+
+/// The row of the whole frame against 16 ms, with a cap of `cap_ms`.
+BudgetRow frame_row(double mean_ms, double work_ms, double cap_ms) {
+	return budget_row(BudgetKind::FRAME, mean_ms, 16.0, true, { mean_ms, NONE, work_ms, work_ms }, { mean_ms, cap_ms, NONE, false });
+}
+
+const std::vector<WatchColumn> COLUMNS{ { "frame.mean", logic::ValueUnit::MILLISECONDS, 1 }, { "nodes", logic::ValueUnit::COUNT, 0 }, { "gpu", logic::ValueUnit::MILLISECONDS, 1 } };
+
+class Run {
+public:
+	Run() {
+		for (std::size_t column = 0; column < COLUMNS.size(); ++column) {
+			run.add_figure(column, true);
+		}
+		run.set_budget(0, 16.0);
+		run.set_budget(1, 1000.0);
+		run.set_budget(2, 12.0);
+	}
+	/// `seconds` in which each figure has the row that it has in `rows`.
+	void give(int seconds, const std::array<BudgetRow, 3> &rows, bool is_refused = false) {
+		for (const std::int64_t end = now_usec_ + seconds * SECOND; now_usec_ < end;) {
+			now_usec_ += ROW_USEC;
+			run.add_time(is_refused, now_usec_);
+			for (std::size_t index = 0; index < rows.size(); ++index) {
+				run.add_row(index, rows[index], now_usec_);
+			}
+		}
+	}
+	std::string text() const { return budgets_text(run.told(), COLUMNS); }
+	bool says(const char *words) const { return text().find(words) != std::string::npos; }
+
+	BudgetRun run;
+
+private:
+	std::int64_t now_usec_ = SECOND;
+};
+
+constexpr BudgetRow WITHIN{ Row::WITHIN, 1.0 };
+constexpr BudgetRow NO_WINDOW{ .why = NotJudged::NO_WINDOW };
+
+} // namespace
+
+TEST_CASE("a frame that only a cap holds is within its budget, and its work is judged") {
+	CHECK(frame_row(33.3, 5.0, 33.3).row == Row::WITHIN);
+	const BudgetRow over = frame_row(33.3, 20.0, 33.3);
+	CHECK(over.row == Row::OVER);
+	CHECK(over.value == 20.0);
+	CHECK(frame_row(33.3, 5.0, 0.0).row == Row::OVER);
+	CHECK(frame_row(15.0, 5.0, 0.0).row == Row::WITHIN);
+	CHECK(frame_row(NONE, NONE, 0.0).row == Row::NOT_MEASURED);
+}
+
+TEST_CASE("the frames a second are judged as the time of the frame") {
+	const logic::FrameTimes frame{ 33.3, NONE, 5.0, 5.0 };
+	CHECK(budget_row(BudgetKind::RATE, 30.0, 60.0, false, frame, { 33.3, 33.3, NONE, false }).row == Row::WITHIN);
+	CHECK(budget_row(BudgetKind::RATE, 30.0, 60.0, false, frame, { 33.3, 0.0, NONE, false }).row == Row::OVER);
+}
+
+TEST_CASE("a wait inside the draw is not judged") {
+	const logic::FrameTimes frame{ 16.6, NONE, 15.0, 2.0 };
+	const logic::Pace waits{ 16.6, 16.6, NONE, true };
+	CHECK(budget_row(BudgetKind::DRAW, 13.0, 4.0, true, frame, waits).why == NotJudged::CAP);
+	CHECK(budget_row(BudgetKind::WORK, 15.0, 12.0, true, frame, waits).why == NotJudged::CAP);
+	CHECK(budget_row(BudgetKind::DRAW, 13.0, 4.0, true, frame, { 16.6, 0.0, NONE, false }).row == Row::OVER);
+	// What the scripts take is no wait.
+	CHECK(budget_row(BudgetKind::WORK, 15.0, 12.0, true, { 16.6, NONE, 15.0, 13.0 }, waits).row == Row::OVER);
+}
+
+TEST_CASE("a value that may not fall is over its budget below it") {
+	CHECK(budget_row(BudgetKind::PLAIN, 5.0, 10.0, false, {}, {}).row == Row::OVER);
+	CHECK(budget_row(BudgetKind::PLAIN, 10.0, 10.0, false, {}, {}).row == Row::WITHIN);
+	CHECK(budget_row(BudgetKind::PLAIN, NONE, 10.0, true, {}, {}).row == Row::NOT_MEASURED);
+}
+
+TEST_CASE("the line names what is broken, what was over in short spells, and what nobody knows") {
+	Run run;
+	run.give(4, { BudgetRow{ Row::OVER, 21.3 }, WITHIN, NO_WINDOW });
+	for (int spell = 0; spell < 10; ++spell) {
+		run.give(3, { WITHIN, WITHIN, NO_WINDOW });
+		run.give(1, { WITHIN, BudgetRow{ Row::OVER, 1180.0 }, NO_WINDOW });
+	}
+	CHECK(run.text() == "budgets (43 s judged): 1 broken: frame.mean worst 21.3 ms (budget 16.0 ms). 1 over in short spells: nodes 23 % of the time, longest 1.00 s, worst 1,180 (budget 1,000). "
+						"1 not measured: gpu (the game has no window).");
+	CHECK_FALSE(run.says("held"));
+}
+
+TEST_CASE("a figure that was judged for a part of the run gives its own time") {
+	Run run;
+	run.give(10, { WITHIN, WITHIN, WITHIN });
+	run.give(190, { NO_WINDOW, WITHIN, WITHIN });
+	CHECK(run.text() == "budgets (3 min 19 s judged): 3 held (frame.mean only for 9 s).");
+}
+
+TEST_CASE("each budget that was in force has its own verdict") {
+	Run run;
+	run.give(5, { BudgetRow{ Row::OVER, 21.3 }, WITHIN, WITHIN });
+	CHECK(run.run.set_budget(0, 33.0));
+	run.give(5, { WITHIN, WITHIN, WITHIN });
+	CHECK_FALSE(run.run.set_budget(0, 33.0));
+	CHECK(run.says("1 broken: frame.mean worst 21.3 ms (budget 16.0 ms, judged for 4 s)"));
+	CHECK(run.says("3 held (frame.mean at 33.0 ms only for 4 s)"));
+	// Back to the first one: it goes on, and there is no third.
+	CHECK_FALSE(run.run.set_budget(0, 16.0));
+	CHECK(run.run.told().budgets.size() == 4);
+}
+
+TEST_CASE("a budget that changes all the time takes no more room") {
+	Run run;
+	for (int step = 1; step < 100; ++step) {
+		run.run.set_budget(0, step);
+	}
+	CHECK(run.run.told().budgets.size() == BudgetRun::MOST_BUDGETS + 3);
+	CHECK(run.says("its budget changed too often"));
+}
+
+TEST_CASE("a game that asked not to be judged is named with its share") {
+	Run run;
+	run.give(4, { WITHIN, WITHIN, WITHIN });
+	CHECK_FALSE(run.says("asked"));
+	constexpr BudgetRow REFUSED{ .why = NotJudged::GAME_SAYS_NO };
+	run.give(12, { REFUSED, REFUSED, REFUSED }, true);
+	CHECK(run.says("The game asked not to be judged for 76 % of the time."));
+}
+
+TEST_CASE("a run of one second says nothing of its budgets") {
+	Run run;
+	run.give(1, { WITHIN, WITHIN, WITHIN });
+	CHECK_FALSE(run.says("held"));
+	CHECK(run.says("judged for less than 2 s"));
+}

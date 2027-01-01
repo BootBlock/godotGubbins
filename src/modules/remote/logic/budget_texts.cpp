@@ -1,0 +1,127 @@
+#include "modules/remote/logic/budget_texts.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace gubbins::remote {
+
+namespace {
+
+using Verdict = BudgetJudge::Verdict;
+
+/// A figure that was measured for a smaller share of the time that the line names has its own time in it.
+constexpr double WHOLE_SHARE = 0.9;
+/// From this share on, the line says that the game asked not to be judged.
+constexpr double REFUSED_SHARE = 0.1;
+
+constexpr std::array<const char *, static_cast<std::size_t>(NotJudged::COUNT)> REASONS{
+	"it has no value",
+	"the watch does not judge yet, see `after_s`",
+	"the game has no window",
+	"the window is minimised",
+	"the game draws only what changes",
+	"an experiment changes the game",
+	"the game does not run at its own speed",
+	"the game is paused by Pitwall",
+	"the game asked not to be judged",
+	"the wait for the frame cap hides it",
+	"it has no budget any more",
+	"its budget changed too often",
+	"judged for less than 2 s",
+};
+
+std::string time_text(std::int64_t usec) {
+	const std::int64_t seconds = usec / 1'000'000;
+	return (seconds >= 60 ? std::to_string(seconds / 60) + " min " : std::string()) + std::to_string(seconds % 60) + " s";
+}
+
+std::string percent_text(double share) {
+	return std::to_string(std::max<std::int64_t>(std::llround(share * 100.0), 1)) + " %";
+}
+
+std::string spell_text(std::int64_t usec) {
+	return number_text(static_cast<double>(usec) / 1e6, logic::ValueUnit::NONE, 2) + " s";
+}
+
+/// Writes the parts of the line.
+class Line {
+public:
+	Line(const BudgetsTold &told, const std::vector<WatchColumn> &columns) : told_(told), columns_(columns) {
+		for (const BudgetTold &one : told.budgets) {
+			judged_usec_ = std::max(judged_usec_, one.measured_usec);
+		}
+	}
+
+	std::string text() const {
+		std::string text = "budgets (" + time_text(judged_usec_) + " judged): ";
+		const std::size_t begin = text.size();
+		const auto add = [&](const std::string &part) { text += part.empty() ? part : (text.size() == begin ? "" : ". ") + part; };
+		add(group(Verdict::BROKEN, "broken", [this](const BudgetTold &one) {
+			return name(one) + " worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
+		}));
+		add(group(Verdict::IN_SPELLS, "over in short spells", [this](const BudgetTold &one) {
+			return name(one) + " " + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
+		}));
+		add(held());
+		add(group(Verdict::NOT_MEASURED, "not measured", [this](const BudgetTold &one) { return label(one) + " (" + REASONS[static_cast<std::size_t>(one.why)] + ")"; }));
+		if (told_.refused_share >= REFUSED_SHARE) {
+			add("The game asked not to be judged for " + percent_text(told_.refused_share) + " of the time");
+		}
+		return text + ".";
+	}
+
+private:
+	const WatchColumn &column(const BudgetTold &one) const { return columns_[one.column]; }
+	const std::string &name(const BudgetTold &one) const { return column(one).name; }
+	std::string value(const BudgetTold &one, double number) const { return number_text(number, column(one).unit, column(one).precision); }
+
+	/// Its name, with its budget where the figure had several.
+	std::string label(const BudgetTold &one) const {
+		const auto same = std::count_if(told_.budgets.begin(), told_.budgets.end(), [&one](const BudgetTold &other) { return other.column == one.column; });
+		return same == 1 || std::isnan(one.budget) ? name(one) : name(one) + " at " + value(one, one.budget);
+	}
+
+	bool is_whole(const BudgetTold &one) const { return static_cast<double>(one.measured_usec) >= WHOLE_SHARE * static_cast<double>(judged_usec_); }
+	std::string own_time(const BudgetTold &one, const char *words) const { return is_whole(one) ? std::string() : words + time_text(one.measured_usec); }
+
+	template <typename Text>
+	std::string group(Verdict verdict, const char *words, const Text &text_of) const {
+		std::string parts;
+		std::size_t count = 0;
+		for (const BudgetTold &one : told_.budgets) {
+			if (one.verdict == verdict) {
+				parts += (count++ == 0 ? "" : ", ") + text_of(one);
+			}
+		}
+		return count == 0 ? std::string() : std::to_string(count) + " " + words + ": " + parts;
+	}
+
+	/// The names of those that are held are not in it, but for those with a time or a budget of their own.
+	std::string held() const {
+		std::string parts;
+		std::size_t count = 0;
+		for (const BudgetTold &one : told_.budgets) {
+			if (one.verdict != Verdict::HELD) {
+				continue;
+			}
+			++count;
+			if (const std::string own = label(one); !is_whole(one) || own != name(one)) {
+				parts += (parts.empty() ? "" : ", ") + own + own_time(one, " only for ");
+			}
+		}
+		return count == 0 ? std::string() : std::to_string(count) + " held" + (parts.empty() ? "" : " (" + parts + ")");
+	}
+
+	const BudgetsTold &told_;
+	const std::vector<WatchColumn> &columns_;
+	std::int64_t judged_usec_ = 0;
+};
+
+} // namespace
+
+std::string budgets_text(const BudgetsTold &told, const std::vector<WatchColumn> &columns) {
+	return Line(told, columns).text();
+}
+
+} // namespace gubbins::remote

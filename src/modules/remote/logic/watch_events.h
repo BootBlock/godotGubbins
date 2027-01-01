@@ -6,6 +6,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,14 @@ struct EventPicture {
 	std::int64_t stopped_us = 0;
 };
 
+/// What a figure went over, for an event of a watch on the budgets. Each of its events can have another figure.
+struct BrokenBudget {
+	/// Of the watch's columns.
+	std::size_t column = 0;
+	double budget = 0.0;
+	bool higher_is_worse = true;
+};
+
 /// One time at which a watch had something to tell: from the moment its condition became true until it was false again, or
 /// a log line, a finding or a long frame, with its equals after it.
 struct WatchEvent {
@@ -61,6 +70,9 @@ struct WatchEvent {
 	std::string text;
 	/// The text goes on in the game.
 	bool is_cut = false;
+	std::optional<BrokenBudget> broken;
+	/// It ended because its figure was no longer measured, so nobody knows whether it went on.
+	bool is_lost = false;
 	std::shared_ptr<const WatchRecord> record;
 	EventPicture picture;
 
@@ -82,7 +94,7 @@ struct WatchTally {
 	std::int64_t records_dropped = 0;
 	/// Until when it is on hold, or 0.
 	std::int64_t hold_until_usec = 0;
-	/// The numbers of the events that always stay, or 0.
+	/// The numbers of the events that always stay, or 0. Broken budgets have no worst one, because each figure has its own unit.
 	std::int64_t first = 0;
 	std::int64_t worst = 0;
 	std::int64_t last = 0;
@@ -110,17 +122,19 @@ public:
 
 	/// An event of `watch` at `now_usec`. Gives its number, or 0 where it is only counted: the watch is on hold, or an equal
 	/// one is kept, which then counts one more. An equal one has the same watch and the same text, which is not empty.
-	std::int64_t begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text = {}, bool is_cut = false, std::int64_t count = 1);
+	std::int64_t begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text = {}, bool is_cut = false, std::int64_t count = 1, const std::optional<BrokenBudget> &broken = {});
 	/// The event `number` came once more. False where it is not kept.
 	bool repeat(std::int64_t number, std::int64_t now_usec);
 	/// Counts `count` events of `watch` that came too quickly to be looked at.
 	void hold_back(std::uint32_t watch, std::int64_t count);
 	/// An episode that began while the watch was on hold, at `began_usec`, and still goes on. Gives its number once the hold is
 	/// over, and 0 before, with its worst value kept in the count.
-	std::int64_t begin_held(std::uint32_t watch, std::int64_t now_usec, std::int64_t began_usec, double value);
+	std::int64_t begin_held(std::uint32_t watch, std::int64_t now_usec, std::int64_t began_usec, double value, const std::optional<BrokenBudget> &broken = {});
 	/// The event goes on, now with `value`.
 	void go_on(std::int64_t number, double value);
 	void end(std::int64_t number, std::int64_t now_usec);
+	/// The same where its figure is no longer measured.
+	void lose(std::int64_t number, std::int64_t now_usec);
 	void add_record(std::int64_t number, std::shared_ptr<const WatchRecord> record);
 	/// What became of the picture of the event `number`, if that is kept.
 	void set_picture(std::int64_t number, EventPicture picture);
@@ -142,8 +156,7 @@ private:
 
 	WatchEvent *known(std::int64_t number);
 	void count_again(Watched &watched, WatchEvent &event, std::int64_t now_usec, std::int64_t count, double worst);
-	void note_held(Watched &watched, double value) const;
-	bool is_worse(const Watched &watched, double value, double than) const;
+	static void note_held(Watched &watched, double value);
 	void note_worst(Watched &watched, const WatchEvent &event);
 	/// Whether the event is the first, the worst or the last of its watch.
 	bool always_stays(const WatchEvent &event) const;

@@ -9,6 +9,17 @@
 
 namespace gubbins::remote {
 
+namespace {
+
+bool is_worse(bool higher_is_worse, double value, double than) {
+	if (std::isnan(value) || std::isnan(than)) {
+		return !std::isnan(value);
+	}
+	return higher_is_worse ? value > than : value < than;
+}
+
+} // namespace
+
 std::size_t WatchRecord::bytes() const {
 	return sizeof(WatchRecord) + values.capacity() * sizeof(float) + times_usec.capacity() * sizeof(std::int64_t);
 }
@@ -38,21 +49,17 @@ void WatchEvents::forget_watch(std::uint32_t watch) {
 	tallies_.erase(watch);
 }
 
-bool WatchEvents::is_worse(const Watched &watched, double value, double than) const {
-	if (std::isnan(value) || std::isnan(than)) {
-		return !std::isnan(value);
-	}
-	return watched.higher_is_worse ? value > than : value < than;
-}
-
 void WatchEvents::note_worst(Watched &watched, const WatchEvent &event) {
+	if (event.broken.has_value()) {
+		return;
+	}
 	const WatchEvent *worst = find(watched.tally.worst);
-	if (worst == nullptr || is_worse(watched, event.worst, worst->worst)) {
+	if (worst == nullptr || is_worse(watched.higher_is_worse, event.worst, worst->worst)) {
 		watched.tally.worst = event.number;
 	}
 }
 
-std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text, bool is_cut, std::int64_t count) {
+std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text, bool is_cut, std::int64_t count, const std::optional<BrokenBudget> &broken) {
 	Watched &watched = tallies_.at(watch);
 	WatchTally &tally = watched.tally;
 	tally.events += count;
@@ -73,7 +80,9 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 	}
 	if (watched.in_minute >= limits_.most_a_minute) {
 		tally.held_back += count;
-		note_held(watched, worst);
+		if (!broken.has_value()) {
+			note_held(watched, worst);
+		}
 		tally.hold_until_usec = watched.minute_began_usec + MINUTE_USEC;
 		return 0;
 	}
@@ -89,6 +98,7 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 	event.worst = worst;
 	event.text = std::move(text);
 	event.is_cut = is_cut;
+	event.broken = broken;
 	bytes_ += event.bytes();
 	events_.push_back(std::move(event));
 	tally.first = tally.first == 0 ? last_number_ : tally.first;
@@ -98,22 +108,24 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 	return last_number_;
 }
 
-void WatchEvents::note_held(Watched &watched, double value) const {
-	if (is_worse(watched, value, watched.tally.held_worst)) {
+void WatchEvents::note_held(Watched &watched, double value) {
+	if (is_worse(watched.higher_is_worse, value, watched.tally.held_worst)) {
 		watched.tally.held_worst = value;
 	}
 }
 
-std::int64_t WatchEvents::begin_held(std::uint32_t watch, std::int64_t now_usec, std::int64_t began_usec, double value) {
+std::int64_t WatchEvents::begin_held(std::uint32_t watch, std::int64_t now_usec, std::int64_t began_usec, double value, const std::optional<BrokenBudget> &broken) {
 	Watched &watched = tallies_.at(watch);
 	if (now_usec < watched.tally.hold_until_usec) {
-		note_held(watched, value);
+		if (!broken.has_value()) {
+			note_held(watched, value);
+		}
 		return 0;
 	}
 	// It was counted as one that was held back.
 	--watched.tally.events;
 	--watched.tally.held_back;
-	const std::int64_t number = begin(watch, now_usec, value);
+	const std::int64_t number = begin(watch, now_usec, value, {}, false, 1, broken);
 	if (WatchEvent *event = known(number)) {
 		event->began_usec = began_usec;
 	}
@@ -132,7 +144,7 @@ WatchEvent *WatchEvents::known(std::int64_t number) {
 void WatchEvents::count_again(Watched &watched, WatchEvent &event, std::int64_t now_usec, std::int64_t count, double worst) {
 	event.count += count;
 	event.ended_usec = now_usec;
-	event.worst = is_worse(watched, worst, event.worst) ? worst : event.worst;
+	event.worst = is_worse(watched.higher_is_worse, worst, event.worst) ? worst : event.worst;
 	event.change = ++last_change_;
 	watched.tally.changed = last_change_;
 	note_worst(watched, event);
@@ -161,7 +173,7 @@ void WatchEvents::go_on(std::int64_t number, double value) {
 		return;
 	}
 	Watched &watched = tallies_.at(event->watch);
-	if (is_worse(watched, value, event->worst)) {
+	if (is_worse(event->broken.has_value() ? event->broken->higher_is_worse : watched.higher_is_worse, value, event->worst)) {
 		event->worst = value;
 		note_worst(watched, *event);
 	}
@@ -170,6 +182,13 @@ void WatchEvents::go_on(std::int64_t number, double value) {
 void WatchEvents::end(std::int64_t number, std::int64_t now_usec) {
 	if (WatchEvent *event = known(number)) {
 		event->ended_usec = now_usec;
+	}
+}
+
+void WatchEvents::lose(std::int64_t number, std::int64_t now_usec) {
+	if (WatchEvent *event = known(number)) {
+		event->ended_usec = now_usec;
+		event->is_lost = true;
 	}
 }
 

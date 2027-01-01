@@ -292,6 +292,11 @@ add_library(
     src/modules/remote/logic/log_matches.cpp
     src/modules/remote/logic/log_matches.h
     src/modules/remote/logic/budget_judge.h
+    src/modules/remote/logic/budget_row.h
+    src/modules/remote/logic/budget_run.cpp
+    src/modules/remote/logic/budget_run.h
+    src/modules/remote/logic/budget_texts.cpp
+    src/modules/remote/logic/budget_texts.h
     src/modules/remote/logic/mark_key.cpp
     src/modules/remote/logic/mark_key.h
     src/modules/remote/logic/mark_run.h
