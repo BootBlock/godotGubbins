@@ -854,7 +854,9 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	if (sampler == nullptr) {
 		return;
 	}
-	if (row.graph.draw(*row.figure, *sampler, hitches_, !host_->is_motion_reduced())) {
+	// A newly installed host counts at once, before the board binds to it.
+	const bool smooth = !GubbinsHost::get_installed()->is_motion_reduced();
+	if (row.graph.draw(*row.figure, *sampler, hitches_, smooth)) {
 		// A new top eases there from the top drawn now, even part way through easing to the last.
 		ease_top(row);
 	}
