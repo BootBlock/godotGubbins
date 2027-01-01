@@ -84,6 +84,8 @@ MODERN = "2026-07-28"
 HUNG_S = 90.0
 # What the flood of a game prints before its event is read: a third of it has the word that the watch looks for.
 FLOOD_LINES = 600
+# The messages that a game keeps (LogRing::MOST_ENTRIES).
+MOST_MESSAGES = 2_000
 # How a refusal begins where the main thread did not begin the call in 2 s.
 NOT_BEGUN = "not_answering: The game's main thread has not answered for "
 # With the lifeline of the agent that started it, the waiting calls of two agents have every connection that a game takes.
@@ -660,7 +662,13 @@ def told_text(client: Client, game: str, name: str, number: str) -> str:
     return json.loads(line.split(f"{name} #{number} ", 1)[1])
 
 
-def check_moment(checks: Checks, client: Client, options: argparse.Namespace) -> None:
+def check_moment(checks: Checks, _: Client, options: argparse.Namespace) -> None:
+    # An agent of its own, because the part `figures` uses up the text that one gets in 5 minutes. Its games end with it.
+    with Client(options) as client:
+        check_moment_of(checks, client)
+
+
+def check_moment_of(checks: Checks, client: Client) -> None:
     """What `before` tells of a game that makes an error, a long frame and a fall of a value again and again."""
     def start(argument: str) -> str:
         return client.call("session", action="start", scene=FIGURES_SCENE, headless=True, args=[argument])[1].split(":", 1)[0]
@@ -668,12 +676,12 @@ def check_moment(checks: Checks, client: Client, options: argparse.Namespace) ->
     game, flood = start("--moment"), start("--flood=1000")
     good, text = client.call("figures", action="before", game=game)
     checks.expect(not good and "nothing was recorded" in text and '"long_frames": true' in text, "without a watch nothing is recorded", text)
-    client.call("figures", action="limits", game=game, set={"answer_chars": 20_000})
+    client.call("figures", action="limits", game=game, set={"answer_chars": 20_000, "chars_in_5_min": 100_000})
     good, text = client.call("figures", action="watch", game=game, name="fall", when="value.power < 5",
                              values=[{"name": "power", "path": "/root/FiguresGame", "property": "power"}], long_frames=True)
     checks.expect(good, "a watch that records long frames begins", text)
     client.call("figures", action="watch", game=flood, name="red", on="log", match="red", severity="info")
-    wait_for_flood(client, flood)
+    wait_for_flood(client, flood, MOST_MESSAGES + FLOOD_LINES)
     good, text = client.call("figures", action="before", game=flood)
     checks.expect(good and re.search(r"About \d+ older messages of this time went", text) is not None and "Long frames were not recorded" in text,
                   "the time before now says how many messages went", text)
@@ -1104,9 +1112,9 @@ def lines_told(client: Client, game: str) -> int:
     return int(found.group(1).replace(",", "")) if found else 0
 
 
-def wait_for_flood(client: Client, game: str) -> None:
-    """Waits until the flood of `game` printed FLOOD_LINES more. That takes a few frames, or seconds on a slow disk."""
-    wanted = lines_told(client, game) + FLOOD_LINES
+def wait_for_flood(client: Client, game: str, lines: int = FLOOD_LINES) -> None:
+    """Waits until the flood of `game` printed `lines` more. That takes a few frames, or seconds on a slow disk."""
+    wanted = lines_told(client, game) + lines
     deadline = time.monotonic() + HUNG_S
     while lines_told(client, game) < wanted and time.monotonic() < deadline:
         time.sleep(0.2)
