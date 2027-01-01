@@ -56,7 +56,8 @@ New events:
 - `names` records more figures around each event.
 - `run_s` ends the watch: after 120 seconds if you do not say it, and at most 3,600. `after_s` lets the start of a scene pass.
 - Each watch tells its own cost. On a fast desktop processor, 8 watches on a figure took 7 microseconds a frame together, and 16
-  watches with 4 values of nodes each took 40.
+  watches with 4 values of nodes each took 40. That was on a busy machine, without a window. A quiet machine and a drawn game were
+  not measured.
 - All times are those of a real clock, also while the game is paused, slowed or has fixed time.
 - A watch with the same name replaces the old one.
 

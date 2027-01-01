@@ -94,6 +94,9 @@ jobs:
         run: cmake --build build --parallel
       - name: Native tests
         run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Check that what is published is optimised
+        if: matrix.publish
+        run: python tools/check_optimised.py --build build
       - name: Upload the library
         if: matrix.publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
