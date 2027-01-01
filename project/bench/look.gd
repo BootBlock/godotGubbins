@@ -3,12 +3,15 @@
 ## frames, findings and names. tools/look_pictures.py runs it, on a desktop that no screen shows.
 ##
 ## Run: godot --path project --script res://bench/look.gd -- --out=<folder> [--state=calm|spikes]
-##     [--scheme=dark|light|high_contrast] [--scale=1] [--narrow] [--tab=0]
+##     [--scheme=dark|light|high_contrast] [--scale=1] [--narrow]
 ##
 ## The states: calm is a game that its frame cap holds at 60 frames a second with little work, and no finding; spikes is
 ## a game with too much work, hitches, findings and long names. The times of the frames, the values of the game's own rows and
 ## the figures that the findings are judged by are scripted. Every other figure (the memory, the draw calls, the time of
 ## the graphics card) is read from this process, so it differs a little from run to run.
+##
+## Pictures: views has every view, tab-1 and up the panel's other tabs, keyboard the panel with the focus after some
+## presses of a key, last-row the keyboard at the panel's last stop, and prompt the prompt preview.
 extends SceneTree
 
 const SCHEMES := {"dark": GubbinsHost.SCHEME_DARK, "light": GubbinsHost.SCHEME_LIGHT,
@@ -35,6 +38,11 @@ const WINDOWS := 12
 ## The frames a view is given to show its last change.
 const SETTLE_FRAMES := 40
 const VERDICT_FRAMES := 210
+## The frames a tab is given before its picture: its figures read at most once a second.
+const TAB_FRAMES := 70
+## How often the keyboard goes down for the first of its pictures, and the most it can for the last one.
+const KEY_PRESSES := 4
+const MOST_PRESSES := 100
 ## What both states are judged against.
 const BUDGETS := {
 	"budget.process_ms": 4.0,
@@ -128,7 +136,7 @@ class ScriptedFrames:
 		GubbinsProbes.get_shared().release_sampler()
 
 
-var _options := {"out": "", "state": "calm", "scheme": "dark", "scale": "1", "tab": "0", "narrow": ""}
+var _options := {"out": "", "state": "calm", "scheme": "dark", "scale": "1", "narrow": ""}
 
 
 func _initialize() -> void:
@@ -169,7 +177,6 @@ func _draw_views() -> void:
 
 	var panel := GubbinsPanelView.new()
 	panel.layout = _layout()
-	panel.current_tab = int(_options.tab)
 	panel.position = PANEL.position
 	panel.size = Vector2(NARROW_PANEL if narrow else PANEL.size.x, PANEL.size.y)
 	root.add_child(panel)
@@ -195,10 +202,20 @@ func _draw_views() -> void:
 	if spikes:
 		view.select_finding(findings[0])
 	# The verdict on what bounds the frame needs 2.5 seconds of frames while the panel is open.
-	for frame in VERDICT_FRAMES:
-		frames.mark_next()
-		await process_frame
+	await _run_frames(frames, VERDICT_FRAMES)
 	await _save_window("views", root)
+	for tab in range(1, panel.get_tab_count()):
+		panel.current_tab = tab
+		await _run_frames(frames, TAB_FRAMES)
+		await _save_window("tab-%d" % tab, root)
+	panel.current_tab = 0
+	await _run_frames(frames, TAB_FRAMES)
+	panel.grab_focus()
+	await _press_down(KEY_PRESSES)
+	await _save_window("keyboard", root)
+	await _press_down(MOST_PRESSES)
+	await _save_window("last-row", root)
+	panel.release_focus()
 	if spikes:
 		view.copy_prompt(findings[0])
 		for frame in SETTLE_FRAMES:
@@ -207,6 +224,24 @@ func _draw_views() -> void:
 	GubbinsFigures.unregister_source(&"game")
 	frames.end()
 	quit()
+
+
+## Gives the sampler `count` frames, one in each frame of this process.
+func _run_frames(frames: ScriptedFrames, count: int) -> void:
+	for frame in count:
+		frames.mark_next()
+		await process_frame
+
+
+## Presses the key that goes down `times` times, and gives the views a frame to show it.
+func _press_down(times: int) -> void:
+	for press in times:
+		for pressed: bool in [true, false]:
+			var key := InputEventAction.new()
+			key.action = &"ui_down"
+			key.pressed = pressed
+			root.push_input(key)
+	await process_frame
 
 
 ## The shipped layout, with the game's own rows at the end of its first tab.

@@ -105,8 +105,6 @@ private:
 	void write_link();
 	/// Whether `position` is on that line while agents measure this game.
 	bool is_on_watches(const godot::Vector2 &position) const;
-	/// Whether `position` is on the footer's first line while its label is cut.
-	bool is_on_cut_label(const godot::Vector2 &position) const;
 	/// Shows the footer's `cell` (an unchanged value writes no text).
 	void write_footer(FooterCell cell);
 	void on_layout_changed();
@@ -122,6 +120,12 @@ private:
 	void scroll_to(float scroll);
 	/// The place of the line of the watches in the footer.
 	godot::Rect2 watches_rect() const;
+	/// The place of the footer's lines.
+	godot::Rect2 footer_rect() const;
+	/// The footer's texts that are cut, whole, and what the agents watch. Empty where there is neither.
+	godot::String footer_about() const;
+	/// Whether the keyboard stops at the footer: it has more to tell there, or something to end.
+	bool is_footer_stop() const;
 
 	/// Does what a key asks for. Whether it was one of the panel's.
 	bool take_key(const godot::Ref<godot::InputEvent> &event);
@@ -132,7 +136,7 @@ private:
 	/// The tab title under `position`, or -1.
 	int32_t tab_at(const godot::Vector2 &position) const;
 	float body_top() const;
-	/// The footer's height: its separator, the space under it, and its line.
+	/// The footer's height: its separator, the space under it, and its lines.
 	float footer_height() const;
 	/// The thickness of a separator at the panel's scale.
 	float rule() const;
@@ -158,6 +162,8 @@ private:
 	void fit_footer();
 	/// The width of one of the footer's costs, with the space before it.
 	float cost_width() const;
+	/// The room that both costs take beside the label.
+	float costs_width() const;
 
 	// The eased changes' steps, each one call to the rendering server (the frame's two: its background and the footer).
 	void step_indicator(double progress);
@@ -197,6 +203,9 @@ private:
 	/// The footer's two texts whole, before they are cut to the panel's width.
 	godot::String footer_text_whole_;
 	bool footer_label_cut_ = false;
+	bool footer_link_cut_ = false;
+	/// Whether the costs stand under the label.
+	bool footer_stacked_ = false;
 	godot::String link_text_whole_;
 	/// Where each row goes, kept between two lay outs so that none allocates.
 	std::vector<logic::CardBlock> blocks_;
@@ -217,7 +226,7 @@ private:
 	/// it is pinned).
 	godot::String tooltip_at(const godot::Vector2 &position) const;
 
-	/// Where the keyboard is: a row's index, the count of the rows for the line of the watches, or ON_TABS.
+	/// Where the keyboard is: a row's index, the count of the rows for the footer, or ON_TABS.
 	static constexpr int64_t ON_TABS = -1;
 	int64_t cursor_ = ON_TABS;
 	KeyboardTip tip_;

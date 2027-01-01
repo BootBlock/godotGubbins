@@ -4,6 +4,8 @@
 #include <cmath>
 #include <string_view>
 
+#include <godot_cpp/variant/packed_string_array.hpp>
+
 namespace gubbins {
 
 namespace {
@@ -137,6 +139,16 @@ godot::String TableCells::cut_text(std::int64_t line) const {
 	}
 	const Line &shown = lines_[static_cast<std::size_t>(line)];
 	return shown.fitted != shown.whole ? shown.whole : godot::String();
+}
+
+godot::String TableCells::cut_texts() const {
+	godot::PackedStringArray texts;
+	for (const Line &line : lines_) {
+		if (line.used && line.fitted != line.whole) {
+			texts.push_back(line.whole);
+		}
+	}
+	return godot::String("\n").join(texts);
 }
 
 std::int64_t TableCells::own_items() const {

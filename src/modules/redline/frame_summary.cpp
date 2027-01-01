@@ -179,21 +179,29 @@ std::int64_t FrameSummary::place_legend(const Wear &wear) {
 	const float swatch = std::round(SWATCH * wear.scale);
 	const float indent = swatch + std::round(SWATCH_GAP * wear.scale);
 	// Each entry as wide as its name or its widest usual value, and the room that is left spread between them. Where that
-	// leaves too little between two, all are equally wide and a name that is too long is cut.
-	const float part = wear.figure.value_width(WIDEST_PART);
-	const float budget = wear.figure.value_width(WIDEST_BUDGET);
+	// leaves too little between two, the values keep their width and the names share what is left, so a long name is cut
+	// and no value passes the end of the summary.
+	const float part = std::ceil(wear.figure.value_width(WIDEST_PART));
+	const float budget = std::ceil(wear.figure.value_width(WIDEST_BUDGET));
 	std::array<float, PARTS + 1> widths{};
-	float taken = 0.0f;
+	float wanted = 0.0f;
 	for (std::size_t index = 0; index < legend_.size(); ++index) {
 		widths[index] = std::ceil(std::max(index < PARTS ? part : budget, indent + draw::text_width(legend_[index].name, wear.caption)));
-		taken += widths[index];
+		wanted += widths[index];
 	}
 	const auto gaps = static_cast<float>(legend_.size() - 1);
 	const float least = COLUMN_GAP * wear.scale;
-	float gap = (area_.size.x - taken) / gaps;
+	float gap = (area_.size.x - wanted) / gaps;
 	if (gap < least) {
-		gap = least;
-		widths.fill((area_.size.x - gap * gaps) / static_cast<float>(legend_.size()));
+		const float values = part * static_cast<float>(PARTS) + budget;
+		const float names = wanted - values;
+		const float spare = std::max(0.0f, area_.size.x - values - least * gaps);
+		const float share = names > 0.0f ? std::min(1.0f, spare / names) : 0.0f;
+		for (std::size_t index = 0; index < legend_.size(); ++index) {
+			const float value = index < PARTS ? part : budget;
+			widths[index] = value + std::floor((widths[index] - value) * share);
+		}
+		gap = std::max(0.0f, std::min(least, (area_.size.x - values) / gaps));
 	}
 	std::int64_t written = 0;
 	float x = 0.0f;

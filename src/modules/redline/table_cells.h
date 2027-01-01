@@ -59,6 +59,8 @@ public:
 	std::int64_t line_at(float y) const;
 	/// The whole text of the line `line_at` answered, where the table shows it cut short; else empty.
 	godot::String cut_text(std::int64_t line) const;
+	/// The whole text of each line that the table shows cut short, a line each.
+	godot::String cut_texts() const;
 
 	/// The cells that draw into a canvas item of their own.
 	std::int64_t own_items() const;

@@ -11,6 +11,7 @@
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/transform2d.hpp>
 
 #include "core/agent_link.h"
@@ -247,15 +248,15 @@ void GubbinsPanelView::write_link() {
 void GubbinsPanelView::fit_footer() {
 	// Cut where the panel is narrower than the text, so no text widens the panel that the game sized.
 	const float width = get_size().x - padding() * 2.0f;
-	const float beside_costs = width - cost_width() * 2.0f - scaled(FOOTER_GAP);
 	const godot::Color &muted = colour(ROLE_TEXT_MUTED);
-	const godot::String label = draw::cut_to_width(footer_text_whole_, label_style(), beside_costs, draw::Cut::END);
+	const godot::String label = draw::cut_to_width(footer_text_whole_, label_style(), footer_stacked_ ? width : width - costs_width(), draw::Cut::END);
 	footer_label_cut_ = label != footer_text_whole_;
 	if (footer_label_.show_text(label, muted, label_style())) {
 		count_text_write();
 	}
-	if (footer_link_.show_text(draw::cut_to_width(link_text_whole_, label_style(), width, draw::Cut::END),
-				shown_watches_ > 0 ? colour(ROLE_TEXT) : muted, label_style())) {
+	const godot::String link = draw::cut_to_width(link_text_whole_, label_style(), width, draw::Cut::END);
+	footer_link_cut_ = link != link_text_whole_;
+	if (footer_link_.show_text(link, shown_watches_ > 0 ? colour(ROLE_TEXT) : muted, label_style())) {
 		count_text_write();
 	}
 }
@@ -264,19 +265,41 @@ float GubbinsPanelView::cost_width() const {
 	return figure_style().value_width(WIDEST_COST) + scaled(FOOTER_GAP);
 }
 
+float GubbinsPanelView::costs_width() const {
+	return cost_width() * 2.0f + scaled(FOOTER_GAP);
+}
+
+godot::Rect2 GubbinsPanelView::footer_rect() const {
+	const float top = frame_target_ - padding() - footer_height() + rule() + scaled(FOOTER_BELOW);
+	return godot::Rect2(padding(), top, std::max(0.0f, get_size().x - padding() * 2.0f), frame_target_ - padding() - top);
+}
+
+godot::String GubbinsPanelView::footer_about() const {
+	godot::PackedStringArray lines;
+	if (footer_label_cut_) {
+		lines.push_back(footer_text_whole_);
+	}
+	if (footer_link_cut_) {
+		lines.push_back(link_text_whole_);
+	}
+	for (const std::string &line : AgentLink::held_lines()) {
+		lines.push_back(string_of(line));
+	}
+	return godot::String("\n").join(lines);
+}
+
+bool GubbinsPanelView::is_footer_stop() const {
+	return footer_label_cut_ || footer_link_cut_ || AgentLink::held_count() > 0;
+}
+
 godot::Rect2 GubbinsPanelView::watches_rect() const {
-	const float line = frame_target_ - padding() - footer_height() + rule() + scaled(FOOTER_BELOW) + row_pitch();
-	return godot::Rect2(padding(), line, std::max(0.0f, get_size().x - padding() * 2.0f), row_pitch());
+	const godot::Rect2 footer = footer_rect();
+	return godot::Rect2(footer.position.x, footer.get_end().y - row_pitch(), footer.size.x, row_pitch());
 }
 
 bool GubbinsPanelView::is_on_watches(const godot::Vector2 &position) const {
 	const godot::Rect2 line = watches_rect();
 	return position.y >= line.position.y && position.y < line.get_end().y && AgentLink::held_count() > 0;
-}
-
-bool GubbinsPanelView::is_on_cut_label(const godot::Vector2 &position) const {
-	const float line = frame_bottom_ - padding() - footer_height() + rule() + scaled(FOOTER_BELOW);
-	return footer_label_cut_ && position.y >= line && position.y < line + row_pitch();
 }
 
 const godot::Color &GubbinsPanelView::title_colour(int32_t tab) const {
@@ -293,12 +316,14 @@ float GubbinsPanelView::body_top() const {
 }
 
 float GubbinsPanelView::footer_height() const {
-	return rule() + scaled(FOOTER_BELOW) + row_pitch() * (AgentLink::is_open() ? 2.0f : 1.0f);
+	return rule() + scaled(FOOTER_BELOW) + row_pitch() * ((AgentLink::is_open() ? 2.0f : 1.0f) + (footer_stacked_ ? 1.0f : 0.0f));
 }
 
 void GubbinsPanelView::place_rows() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	const godot::Vector2 size = get_size();
+	// The costs take a line of their own where the label has no room beside them.
+	footer_stacked_ = draw::text_width(footer_text_whole_, label_style()) > size.x - this->padding() * 2.0f - costs_width();
 	place_tabs();
 
 	const float padding = this->padding();
@@ -569,9 +594,10 @@ void GubbinsPanelView::place_footer() {
 	const float line = rule() + scaled(FOOTER_BELOW);
 	fit_footer();
 	footer_label_.move_to(godot::Vector2(padding, line + text_inset(label_style())));
-	footer_link_.move_to(godot::Vector2(padding, line + row_pitch() + text_inset(label_style())));
-	footer_worst_.move_to(godot::Vector2(padding, line + text_inset(figure_style())));
-	footer_mean_.move_to(godot::Vector2(padding, line + text_inset(figure_style())));
+	const float costs = line + (footer_stacked_ ? row_pitch() : 0.0f);
+	footer_link_.move_to(godot::Vector2(padding, costs + row_pitch() + text_inset(label_style())));
+	footer_worst_.move_to(godot::Vector2(padding, costs + text_inset(figure_style())));
+	footer_mean_.move_to(godot::Vector2(padding, costs + text_inset(figure_style())));
 	// A placement shows the whole footer at once: it redraws everything anyway.
 	write_footer(FOOTER_WORST);
 	write_footer(FOOTER_MEAN);
@@ -695,16 +721,12 @@ void GubbinsPanelView::_gui_input(const godot::Ref<godot::InputEvent> &p_event) 
 }
 
 godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position) const {
-	if (is_on_watches(position)) {
-		godot::String lines;
-		for (const std::string &line : AgentLink::held_lines()) {
-			lines += (lines.is_empty() ? "" : "\n") + string_of(line);
-		}
-		return lines;
+	if (footer_rect().has_point(position)) {
+		return footer_about();
 	}
 	const int64_t row = row_at(position);
 	if (row < 0) {
-		return is_on_cut_label(position) ? footer_text_whole_ : godot::String();
+		return godot::String();
 	}
 	const Row &hovered = rows()[static_cast<std::size_t>(row)];
 	const godot::Vector2 in_body = position - godot::Vector2(0.0f, body_top());
@@ -769,9 +791,9 @@ bool GubbinsPanelView::take_key(const godot::Ref<godot::InputEvent> &event) {
 	}
 	if (cursor_ < static_cast<int64_t>(rows().size())) {
 		toggle_pin(rows()[static_cast<std::size_t>(cursor_)]);
-	} else {
+	} else if (AgentLink::held_count() > 0) {
 		end_watches();
-		cursor_ = ON_TABS;
+		cursor_ = is_footer_stop() ? cursor_ : ON_TABS;
 	}
 	show_cursor();
 	return true;
@@ -779,7 +801,7 @@ bool GubbinsPanelView::take_key(const godot::Ref<godot::InputEvent> &event) {
 
 bool GubbinsPanelView::move_cursor(int64_t step) {
 	const auto count = static_cast<int64_t>(rows().size());
-	const int64_t last = count - (AgentLink::held_count() > 0 ? 0 : 1);
+	const int64_t last = count - (is_footer_stop() ? 0 : 1);
 	int64_t next = cursor_ + step;
 	while (next >= 0 && next < count && !is_stop(rows()[static_cast<std::size_t>(next)])) {
 		next += step;
@@ -810,8 +832,10 @@ void GubbinsPanelView::show_cursor() {
 		return;
 	}
 	if (cursor_ == count) {
-		const godot::Rect2 line = watches_rect();
-		tip_.show(line, tooltip_at(line.get_center()), ring, get_ui_scale());
+		const godot::String about = footer_about();
+		set_accessibility_name(AgentLink::held_count() > 0 ? link_text_whole_ : footer_text_whole_);
+		set_accessibility_description(about);
+		tip_.show(footer_rect(), about, ring, get_ui_scale());
 		return;
 	}
 	const Row &row = rows()[static_cast<std::size_t>(cursor_)];
@@ -837,6 +861,9 @@ godot::String GubbinsPanelView::row_tooltip(const Row &hovered) const {
 		if (text->cut()) {
 			about += text->whole + godot::String("\n\n");
 		}
+	}
+	if (const godot::String cut = hovered.kind() == FigureKind::TABLE ? hovered.table.cut_texts() : godot::String(); !cut.is_empty()) {
+		about += cut + godot::String("\n\n");
 	}
 	about += hovered.figure->tooltip;
 	if (const godot::String marks = hovered.kind() == FigureKind::GRAPH ? marks_text() : godot::String(); !marks.is_empty()) {
@@ -870,7 +897,7 @@ int64_t GubbinsPanelView::own_draw_item_count() const {
 
 godot::Vector2 GubbinsPanelView::_get_minimum_size() const {
 	// The cards and the summary cut a text that is too long, so only the footer's costs ask for more.
-	const float footer = padding() * 2.0f + cost_width() * 2.0f + scaled(FOOTER_GAP);
+	const float footer = padding() * 2.0f + costs_width();
 	return godot::Vector2(std::max(scaled(MINIMUM_WIDTH), footer), scaled(MINIMUM_HEIGHT));
 }
 

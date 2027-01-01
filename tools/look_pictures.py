@@ -9,7 +9,7 @@ dark palette at 200 per cent and in a narrow width.
 The sample project must be staged (tools/stage_project.py) and imported first.
 
 Usage: look_pictures.py --godot <Godot 4.8 binary> --out <folder> [--project <folder>] [--jobs 2]
-                        [--only <part of a run's name> ...] [--tab <index of the panel's tab>]
+                        [--only <part of a run's name> ...]
 A run is named <state>-<scheme>, <state>-large or <state>-narrow, and its pictures are in a folder of that name. It
 exits with 0 when each picture was taken without an error of the engine.
 """
@@ -41,7 +41,7 @@ def runs() -> dict[str, list[str]]:
     return found
 
 
-def take(godot: str, project: Path, out: Path, tab: int, run: tuple[str, list[str]]) -> tuple[str, list[str]]:
+def take(godot: str, project: Path, out: Path, run: tuple[str, list[str]]) -> tuple[str, list[str]]:
     """Takes the pictures of `run`: its name, and what went wrong."""
     name, arguments = run
     folder = out / name
@@ -49,12 +49,12 @@ def take(godot: str, project: Path, out: Path, tab: int, run: tuple[str, list[st
     for old in folder.glob("*.png"):
         old.unlink()
     command = [godot, "--xr-mode", "off", "--audio-driver", "Dummy", "--path", str(project), "--script", "res://bench/look.gd",
-               "--", f"--out={folder.as_posix()}", f"--tab={tab}", *arguments]
+               "--", f"--out={folder.as_posix()}", *arguments]
     code, output = hidden_desktop.run(command, LIMIT_S)
     wrong = [line for line in output.splitlines() if ERROR.search(line)]
     if code != 0:
         wrong.append("the run was ended after its limit" if code is None else f"the exit code is {code}")
-    wanted = {"views.png", "prompt.png"} if name.startswith("spikes") else {"views.png"}
+    wanted = {"views.png", "keyboard.png", "last-row.png"} | ({"prompt.png"} if name.startswith("spikes") else set())
     wrong += [f"{missing} was not written" for missing in sorted(wanted - {file.name for file in folder.glob('*.png')})]
     return name, wrong
 
@@ -66,14 +66,13 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--only", nargs="+", default=[""])
-    parser.add_argument("--tab", type=int, default=0)
     options = parser.parse_args(arguments)
     chosen = [run for run in runs().items() if any(part in run[0] for part in options.only)]
     if not chosen:
         parser.error(f"no run has such a name. The runs are: {', '.join(runs())}")
     failed = 0
     with ProcessPoolExecutor(options.jobs) as pool:
-        for name, wrong in pool.map(partial(take, options.godot, options.project, options.out.resolve(), options.tab), chosen):
+        for name, wrong in pool.map(partial(take, options.godot, options.project, options.out.resolve()), chosen):
             print(name, "FAILED" if wrong else "taken")
             for line in wrong:
                 print("   ", line)

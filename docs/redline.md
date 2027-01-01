@@ -241,5 +241,5 @@ python tools/look_pictures.py --godot <Godot 4.8 binary> --out <folder>
 ```
 
 It draws a calm game and a game with spikes, in each palette, at 200 per cent and in a narrow width.
-No window appears on the screen. `--only <part of a name>` takes some of the runs, and `--tab <index>`
-chooses the panel's tab.
+Each run has a picture of each tab, and two with the keyboard in the panel. No window appears on the
+screen. `--only <part of a name>` takes some of the runs.
