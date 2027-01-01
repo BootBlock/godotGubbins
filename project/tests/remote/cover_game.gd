@@ -3,6 +3,7 @@
 ##
 ## --second-window: shows another window too, which has the colour as well.
 ## --hdr: draws its windows with HDR 2D.
+## --high-contrast: gives the suite its palette of high contrast.
 ## --load: has a shader over the whole window whose work is `loops`, and no longer reads its windows, which would take time.
 ## --busy: keeps the graphics card busy with that shader all the time, also while its window is minimised.
 extends Control
@@ -46,6 +47,8 @@ var _shown: Array[PackedByteArray] = []
 
 func _ready() -> void:
 	var arguments := OS.get_cmdline_user_args()
+	if arguments.has("--high-contrast"):
+		GubbinsHost.get_installed().colour_scheme = GubbinsHost.SCHEME_HIGH_CONTRAST
 	_windows.append(get_window())
 	_sheets.append(%Back as ColorRect)
 	if arguments.has("--second-window"):

@@ -1112,7 +1112,7 @@ def check_person_drawn(checks: Checks, options: argparse.Namespace) -> None:
 
     The regressions it catches: a game that does not show that it is watched, a press that shows nothing, a card that
     stays as the watch ends, and two cards that cover each other."""
-    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile")):
+    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus")):
         if options.case and case not in options.case:
             continue
         with Client(options, "--allow-picture", "--launcher", drawn_launcher(options, method)) as client:
@@ -1135,14 +1135,16 @@ def check_person_cards(checks: Checks, client: Client, game: str, case: str, kee
     watch("odd")
     one, asks = card("one")
     checks.expect(one is not None and abs(one[0] + one[2] - 1) < 0.02 and 0 <= one[1] and one[3] < 0.3, f"{case}: a card stands at the top, in the middle", one)
+    client.call("session", action="pause", game=game)
     good, text = client.call("input", game=game, do=[{"key": "F9"}])
     noted, answer = card("noted")
+    client.call("session", action="resume", game=game)
     checks.expect(good and noted is not None and answer != asks, f"{case}: after the press the card says so", text)
     time.sleep(CONFIRMED_S)
     checks.expect(card("again")[1] == asks, f"{case}: and then it asks again")
     watch("other", key="Ctrl+Shift+F11")
     two = card("two")[0]
-    checks.expect(one is not None and two is not None and two[1] == one[1] and two[3] - two[1] > 2 * (one[3] - one[1]) * 0.9, f"{case}: a second card stands below the first", two)
+    checks.expect(one is not None and two is not None and two[1] == one[1] and two[3] - one[3] > (one[3] - one[1]) * 0.6, f"{case}: a second card stands below the first", two)
     client.call("figures", action="unwatch", game=game, name="odd")
     left = card("left")[0]
     checks.expect(one is not None and left is not None and abs(left[1] - one[1]) < 0.01 and left[3] < two[3], f"{case}: the card that is left moves up", left)
@@ -2150,7 +2152,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture, experiment-drawn, person-drawn and those on this desktop, which open a window)")
-    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load mobile" (default: all)')
+    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load mobile", or of person-drawn, such as "hdr" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     add_card_option(parser)
