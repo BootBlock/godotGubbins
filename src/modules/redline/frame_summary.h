@@ -78,10 +78,14 @@ private:
 		draw::TextCell label;
 		draw::TextCell value;
 		std::size_t swatch = 0;
+		/// Its left edge, from that of the summary.
+		float x = 0.0f;
 	};
 
 	Judged judged(const char *id, FigureHold &hold, const GubbinsHost &host) const;
 	std::int64_t show_verdict(const Wear &wear);
+	/// Writes the names of the legend and finds their places. How many texts it wrote.
+	std::int64_t place_legend(const Wear &wear);
 	void place_time(const Wear &wear);
 	void place_bar(const Wear &wear);
 

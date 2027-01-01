@@ -38,6 +38,31 @@ TEST_CASE("a card too wide for half a line takes a line, and so does the one bef
 	CHECK(blocks[2].y == doctest::Approx(116.0f));
 }
 
+TEST_CASE("a card alone on its line takes its one-line form only where that fits") {
+	CardBlock fits = card(100.0f);
+	fits.line_height = 30.0f;
+	fits.line_width = 408.0f;
+	CardBlock too_wide = fits;
+	too_wide.line_width = 409.0f;
+	// Neither shares a line, because each needs more than half of it.
+	fits.least_width = too_wide.least_width = 300.0f;
+	std::array blocks{ fits, too_wide };
+	CHECK(flow_cards(blocks, 408.0f, GAP, LEAST_HALF) == doctest::Approx(88.0f));
+	CHECK(blocks[0].in_line);
+	CHECK_FALSE(blocks[1].in_line);
+	CHECK(blocks[1].y == doctest::Approx(38.0f));
+}
+
+TEST_CASE("two cards that share a line stay as tall as each other") {
+	CardBlock block = card(100.0f);
+	block.line_height = 30.0f;
+	block.line_width = 150.0f;
+	std::array blocks{ block, block };
+	CHECK(flow_cards(blocks, 408.0f, GAP, LEAST_HALF) == doctest::Approx(50.0f));
+	CHECK_FALSE(blocks[0].in_line);
+	CHECK_FALSE(blocks[1].in_line);
+}
+
 TEST_CASE("a narrow page has one column") {
 	std::array blocks{ card(60.0f), card(60.0f) };
 	CHECK(flow_cards(blocks, 248.0f, GAP, LEAST_HALF) == doctest::Approx(108.0f));

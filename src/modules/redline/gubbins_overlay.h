@@ -36,7 +36,7 @@ public:
 protected:
 	void place_rows() override;
 	float default_padding() const override { return 12.0f; }
-	Rhythm default_rhythm() const override { return Rhythm{ 20.0f, 36.0f, 16.0f }; }
+	Rhythm default_rhythm() const override { return Rhythm{ 20.0f, 56.0f, 16.0f }; }
 	float open_from() const override;
 	void on_activating() override;
 	void on_active_changed(bool active) override;

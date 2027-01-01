@@ -9,6 +9,9 @@
 
 namespace gubbins {
 
+/// How a card holds its label and its figure: one over the other, or both on one line.
+enum class CardForm : std::uint8_t { STACKED, LINE };
+
 /// Where the parts of a board's row go: on one line (the overlay), or in a card with the label over the figure (the
 /// panel). The board gives it the measures of its theme at its scale.
 struct RowDress {
@@ -22,6 +25,8 @@ struct RowDress {
 		godot::Rect2 graph;
 		/// The bar beside a figure that has a budget; empty on a line.
 		godot::Rect2 meter;
+		/// Whether the value ends at the right edge of its room; else it starts at the left one.
+		bool value_at_right = true;
 		godot::Rect2 table;
 	};
 
@@ -43,6 +48,8 @@ struct RowDress {
 	/// The thickness of a meter.
 	float meter_height = 0.0f;
 	float meter_width = 0.0f;
+	/// The space between two parts of a card on one line.
+	float part_gap = 0.0f;
 
 	/// Whether a row of `kind` stands in a card.
 	bool in_card(FigureKind kind) const {
@@ -50,8 +57,10 @@ struct RowDress {
 	}
 	/// The height that a row of `kind` takes, with `table_lines` lines for a table. The summary of the frame has its own.
 	float height(FigureKind kind, std::int32_t table_lines) const;
-	/// The places of the parts of a row of `kind` in `rect`.
-	Places places(FigureKind kind, const godot::Rect2 &rect) const;
+	/// The height of a card on one line.
+	float line_height() const { return card_inset.y * 2.0f + card_value_line; }
+	/// The places of the parts of a row of `kind` in `rect`, a card in `form` with `value_room` for its figure beside a meter.
+	Places places(FigureKind kind, const godot::Rect2 &rect, CardForm form, float value_room) const;
 };
 
 } // namespace gubbins

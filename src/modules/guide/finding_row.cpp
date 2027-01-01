@@ -4,6 +4,7 @@
 #include <godot_cpp/classes/h_flow_container.hpp>
 #include <godot_cpp/classes/margin_container.hpp>
 #include <godot_cpp/classes/panel.hpp>
+#include <godot_cpp/classes/text_server.hpp>
 #include <godot_cpp/classes/v_box_container.hpp>
 #include <godot_cpp/core/memory.hpp>
 
@@ -106,7 +107,10 @@ void FindingRow::build(godot::Control &list, int64_t index, const godot::Ref<god
 	footer->add_child(about);
 	state = new_badge("State", godot::Control::SIZE_SHRINK_BEGIN);
 	about->add_child(state);
-	meta = new_text("Meta");
+	// One line, cut where the row is too narrow for it: the detail tells it whole.
+	meta = new_label("Meta");
+	meta->set_text_overrun_behavior(godot::TextServer::OVERRUN_TRIM_ELLIPSIS);
+	meta->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
 	meta->set_theme_type_variation(GubbinsUiTheme::TYPE_META);
 	meta->set_v_size_flags(godot::Control::SIZE_SHRINK_CENTER);
 	about->add_child(meta);

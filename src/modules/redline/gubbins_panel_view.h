@@ -76,7 +76,7 @@ protected:
 	void place_rows() override;
 	float default_padding() const override { return 16.0f; }
 	bool wears_cards() const override { return true; }
-	Rhythm default_rhythm() const override { return Rhythm{ 24.0f, 48.0f, 24.0f }; }
+	Rhythm default_rhythm() const override { return Rhythm{ 24.0f, 128.0f, 16.0f }; }
 	void read_own_theme() override;
 	bool marks_pins() const override { return true; }
 	void settle_motion() override;
@@ -99,6 +99,8 @@ private:
 	void write_link();
 	/// Whether `position` is on that line while agents measure this game.
 	bool is_on_watches(const godot::Vector2 &position) const;
+	/// Whether `position` is on the footer's first line while its label is cut.
+	bool is_on_cut_label(const godot::Vector2 &position) const;
 	/// Shows the footer's `cell` (an unchanged value writes no text).
 	void write_footer(FooterCell cell);
 	void on_layout_changed();
@@ -171,6 +173,7 @@ private:
 	draw::TextCell footer_label_;
 	/// The footer's two texts whole, before they are cut to the panel's width.
 	godot::String footer_text_whole_;
+	bool footer_label_cut_ = false;
 	godot::String link_text_whole_;
 	/// Where each row goes, kept between two lay outs so that none allocates.
 	std::vector<logic::CardBlock> blocks_;

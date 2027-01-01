@@ -8,17 +8,21 @@ namespace gubbins::logic {
 
 namespace {
 
-/// A nice value's mantissa and how many grid lines split it into nice steps (0.2, 0.5, 0.5 and 1 times the power).
+/// A nice value's mantissa and how many grid lines split it into nice steps (0.2, 0.5, 1 or 2 times the power).
 struct Mantissa {
 	double value;
 	std::size_t lines;
 };
 
-constexpr std::array<Mantissa, 5> MANTISSAS{ {
+constexpr std::array<Mantissa, 9> MANTISSAS{ {
 		{ 1.0, 5 },
 		{ 2.0, 4 },
 		{ 2.5, 5 },
+		{ 3.0, 3 },
+		{ 4.0, 4 },
 		{ 5.0, 5 },
+		{ 6.0, 3 },
+		{ 8.0, 4 },
 		{ 10.0, 5 },
 } };
 

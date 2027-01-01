@@ -45,7 +45,7 @@ float RowDress::height(FigureKind kind, std::int32_t table_lines) const {
 	}
 }
 
-RowDress::Places RowDress::places(FigureKind kind, const godot::Rect2 &rect) const {
+RowDress::Places RowDress::places(FigureKind kind, const godot::Rect2 &rect, CardForm form, float value_room) const {
 	Places places;
 	if (!in_card(kind)) {
 		const float width = rect.size.x;
@@ -60,6 +60,15 @@ RowDress::Places RowDress::places(FigureKind kind, const godot::Rect2 &rect) con
 	const godot::Rect2 inner(rect.position + card_inset, (rect.size - card_inset * 2.0f).max(godot::Vector2()));
 	places.label = inner.position;
 	places.label_width = inner.size.x;
+	if (form == CardForm::LINE) {
+		places.label.y += centred(card_value_line, card_label_line);
+		places.value = inner.position;
+		places.value_width = inner.size.x;
+		places.meter = godot::Rect2(inner.get_end().x - value_room - part_gap - meter_width,
+				inner.position.y + centred(card_value_line, meter_height), meter_width, meter_height);
+		return places;
+	}
+	places.value_at_right = false;
 	places.value = inner.position + godot::Vector2(0.0f, card_label_line);
 	places.value_width = inner.size.x;
 	places.graph = godot::Rect2(inner.position + godot::Vector2(0.0f, card_label_line + below),

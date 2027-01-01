@@ -283,8 +283,8 @@ constexpr std::array<GraphEntry, 3> GRAPHS{ {
 		{ "graph.parts",
 				bit_of(GubbinsSampler::PART_PHYSICS) | bit_of(GubbinsSampler::PART_PROCESS) |
 						bit_of(GubbinsSampler::PART_DRAW),
-				"work_ms", "Frame parts",
-				"Each frame's physics, process and draw, stacked, newest on the right, against the work budget." },
+				"frame_ms", "Frame parts",
+				"Each frame's physics, process and draw, stacked, newest on the right, against the frame budget." },
 } };
 
 /// A heading: its id, its text, and the root of the module's family whose block it heads (empty for the core's): a

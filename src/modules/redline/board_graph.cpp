@@ -11,7 +11,7 @@ namespace gubbins {
 namespace {
 
 /// How much higher than its budget an axis always reaches, so the budget and the room above it are in sight.
-constexpr float HEADROOM = 1.2f;
+constexpr float HEADROOM = 1.15f;
 
 /// The largest stacked sum of `frame`'s series over the samples they hold.
 float stacked_peak(const draw::GraphFrame &frame) {

@@ -124,12 +124,14 @@ parts of the work fill the bar, and the legend under it names each part and its 
 of the parts, and then the other figures.
 
 In the panel each figure has a card, with its label above it. Two cards share a line. A card takes the whole
-line when its label needs it, when no card follows it, or when the panel is narrow. A text that is too long
+line when its label needs it, when no card follows it, or when the panel is narrow. Such a card has its label
+and its figure on one line where they fit. Sections are 16 px apart. A text that is too long
 ends with an ellipsis, and its tooltip gives it whole, so no text makes the panel wider. In the overlay each
 figure has one line.
 
 A value is in the `text` colour. It is in `warning` past the warning share of its budget, and in
-`bad` past its budget. A small bar beside a figure shows its share of its budget. A dot after a label shows
+`bad` past its budget. A small bar beside a figure shows its share of its budget. When the
+figure is past its budget, a mark on the bar shows where the budget ends. A dot after a label shows
 that the row is pinned to the overlay.
 
 A graph stacks its parts as soft areas. Its scale stands at the right of the plot. The line is the budget, and

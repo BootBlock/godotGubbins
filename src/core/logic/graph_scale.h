@@ -4,7 +4,7 @@
 
 namespace gubbins::logic {
 
-/// The top of a graph's vertical axis: always a "nice" value (1, 2, 2.5 or 5 times a power of ten) with headroom over
+/// The top of a graph's vertical axis: always a "nice" value (1, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten) with headroom over
 /// the visible peak, and never below a floor (the budget line's value, so the budget line always shows).
 ///
 /// The top grows at once when the peak with headroom passes it, and holds while the peak with headroom stays between
@@ -14,7 +14,7 @@ namespace gubbins::logic {
 class GraphScale {
 public:
 	/// The share of the peak the top keeps above it.
-	static constexpr float HEADROOM = 1.15f;
+	static constexpr float HEADROOM = 1.05f;
 	/// The share of the top the peak with headroom must fall below before the top shrinks.
 	static constexpr float SHRINK_SHARE = 0.5f;
 	/// The most grid lines `grid_lines` gives.
@@ -34,7 +34,7 @@ public:
 	void set_floor(float floor_value);
 	float floor() const { return floor_; }
 
-	/// The smallest nice value (1, 2, 2.5 or 5 times a power of ten) at or above `value`; 0 for a value that is not
+	/// The smallest nice value (1, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten) at or above `value`; 0 for a value that is not
 	/// above 0 or not finite, and `value` itself past the largest nice float.
 	static float nice_above(float value);
 

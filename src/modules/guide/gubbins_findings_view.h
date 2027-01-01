@@ -225,13 +225,14 @@ private:
 	bool themed(const godot::StringName &type) const;
 	/// When `finding` came to `state`: "raised at 0:05.1".
 	godot::String moment_text(const GubbinsFinding &finding, State state) const;
-	/// The second line of a finding's row: what limits the frame, or that the finding takes no time of it, its area, and
-	/// when it came to its state. The detail tells the rest.
+	/// What limits the frame while `finding` stands, or that it takes no time of the frame; empty where neither is known.
+	godot::String limit_text(const GubbinsFinding &finding) const;
+	/// The second line of a finding's row: its area, when it came to its state, and `limit_text`. The detail tells the rest.
 	godot::String summary_text(const GubbinsFinding &finding) const;
 	/// What the cost of `finding` means, for the tooltip of its row.
 	godot::String cost_help(const GubbinsFinding &finding) const;
-	/// The metadata line of `finding`: its rule and area, when it was raised, resolved and verified, and its
-	/// "Bound by" verdict.
+	/// The metadata of `finding`, in lines: its rule, its area and when it was raised; when it was resolved and verified;
+	/// and `limit_text`.
 	godot::String meta_text(const GubbinsFinding &finding) const;
 	/// Gives the suite's theme to the view; answers whether its theme changed.
 	bool apply_theme();

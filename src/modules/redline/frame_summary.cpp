@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <string_view>
 
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
@@ -31,11 +32,14 @@ constexpr float MARK_REACH = 3.0f;
 constexpr float SWATCH = 7.0f;
 constexpr float SWATCH_GAP = 4.0f;
 constexpr float BADGE_BELOW = 4.0f;
-/// The space between two columns of the legend, and under it.
-constexpr float COLUMN_GAP = 4.0f;
+/// The least space between two entries of the legend, and the space under it.
+constexpr float COLUMN_GAP = 8.0f;
+/// The widest usual time of a part.
+constexpr std::string_view WIDEST_TIME = "88.88 ms";
 constexpr float BELOW = 16.0f;
 /// How strong the track of the bar is, as the alpha of the text's colour.
 constexpr float TRACK_ALPHA = 0.1f;
+constexpr float BUDGET_SWATCH_ALPHA = 0.4f;
 
 constexpr double NOT_READ = std::numeric_limits<double>::quiet_NaN();
 
@@ -149,28 +153,49 @@ std::int64_t FrameSummary::place(const godot::Rect2 &area, bool in_view, const W
 	std::int64_t written = caption_.show_text(caption_text_, muted, wear.caption) ? 1 : 0;
 	caption_.move_to(area_.position);
 	written += time_unit_.show_text("ms", muted, wear.unit) ? 1 : 0;
-	const float gap = COLUMN_GAP * wear.scale;
-	const auto columns = static_cast<float>(legend_.size());
-	const float column = (area_.size.x - gap * (columns - 1.0f)) / columns;
+	written += place_legend(wear);
+	const godot::Vector2 budget_at = area_.position + godot::Vector2(legend_[PARTS].x, lines.values);
+	written += show_left(legend_[PARTS].value, mean_.budget, mean_.figure, wear.colours[ROLE_TEXT], muted, wear.figure, budget_at) ? 1 : 0;
+	return written + show_verdict(wear);
+}
+
+std::int64_t FrameSummary::place_legend(const Wear &wear) {
+	const Lines lines = lines_of(wear);
 	const float swatch = std::round(SWATCH * wear.scale);
 	const float indent = swatch + std::round(SWATCH_GAP * wear.scale);
+	// Each entry as wide as its name or its widest usual value, and the room that is left spread between them. Where that
+	// leaves too little between two, all are equally wide and a name that is too long is cut.
+	const float value = std::ceil(wear.figure.value_width(WIDEST_TIME));
+	std::array<float, PARTS + 1> widths{};
+	float taken = 0.0f;
+	for (std::size_t index = 0; index < legend_.size(); ++index) {
+		widths[index] = std::max(value, std::ceil(indent + draw::text_width(legend_[index].name, wear.caption)));
+		taken += widths[index];
+	}
+	const auto gaps = static_cast<float>(legend_.size() - 1);
+	const float least = COLUMN_GAP * wear.scale;
+	float gap = (area_.size.x - taken) / gaps;
+	if (gap < least) {
+		gap = least;
+		widths.fill((area_.size.x - gap * gaps) / static_cast<float>(legend_.size()));
+	}
+	std::int64_t written = 0;
+	float x = 0.0f;
 	for (std::size_t index = 0; index < legend_.size(); ++index) {
 		Entry &entry = legend_[index];
-		const godot::Vector2 at = area_.position + godot::Vector2(snapped((column + gap) * static_cast<float>(index)), lines.names);
-		written += entry.label.show_text(draw::cut_to_width(entry.name, wear.caption, column - indent, draw::Cut::END), muted,
-						   wear.caption) ?
-				1 :
-				0;
+		entry.x = snapped(x);
+		x += widths[index] + gap;
+		const godot::Vector2 at = area_.position + godot::Vector2(entry.x, lines.names);
+		const godot::String name = draw::cut_to_width(entry.name, wear.caption, widths[index] - indent, draw::Cut::END);
+		written += entry.label.show_text(name, wear.colours[ROLE_TEXT_MUTED], wear.caption) ? 1 : 0;
 		entry.label.move_to(at + godot::Vector2(indent, 0.0f));
 		const float down = std::round((wear.caption.line_height() - swatch) * 0.5f);
 		// The budget is the track, so its swatch is the track's.
 		godot::Color colour = wear.colours[index < PARTS ? static_cast<std::size_t>(ROLE_GRAPH_LINE) + index : static_cast<std::size_t>(ROLE_BUDGET_LINE)];
-		colour.a = index < PARTS ? colour.a : colour.a * 0.4f;
+		colour.a *= index < PARTS ? 1.0f : BUDGET_SWATCH_ALPHA;
 		bars_->set(entry.swatch, godot::Rect2(at + godot::Vector2(0.0f, down), godot::Vector2(swatch, swatch)), colour);
 	}
-	const godot::Vector2 budget_at = area_.position + godot::Vector2(snapped((column + gap) * static_cast<float>(PARTS)), lines.values);
-	written += show_left(legend_[PARTS].value, mean_.budget, mean_.figure, wear.colours[ROLE_TEXT], muted, wear.figure, budget_at) ? 1 : 0;
-	return written + show_verdict(wear);
+	return written;
 }
 
 std::int64_t FrameSummary::refresh(const FigureContext &reading, const Judge &judge, const Wear &wear) {
@@ -190,11 +215,9 @@ std::int64_t FrameSummary::refresh(const FigureContext &reading, const Judge &ju
 			0;
 	rate_value_.move_to(area_.position);
 	const Lines lines = lines_of(wear);
-	const float gap = COLUMN_GAP * wear.scale;
-	const float step = (area_.size.x + gap) / static_cast<float>(legend_.size());
 	for (std::size_t part = 0; part < PARTS; ++part) {
 		part_ms_[part] = read_figure(parts_[part].figure, reading);
-		const godot::Vector2 at = area_.position + godot::Vector2(snapped(step * static_cast<float>(part)), lines.values);
+		const godot::Vector2 at = area_.position + godot::Vector2(legend_[part].x, lines.values);
 		written += show_left(legend_[part].value, part_ms_[part], parts_[part].figure, text, muted, wear.figure, at) ? 1 : 0;
 	}
 	const logic::FrameVerdict verdict = logic::frame_verdict(std::isfinite(mean), band(mean_, mean),

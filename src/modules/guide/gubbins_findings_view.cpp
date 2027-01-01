@@ -865,20 +865,30 @@ godot::String GubbinsFindingsView::moment_text(const GubbinsFinding &finding, St
 	return at("raised at {time}", finding.get_raised_usec());
 }
 
+godot::String GubbinsFindingsView::limit_text(const GubbinsFinding &finding) const {
+	const GubbinsHost &host = *host_.ptr();
+	const godot::Ref<GubbinsRule> rule = finding.get_rule();
+	// What limits the frame says nothing of a finding that takes no time.
+	if (rule.is_valid() && rule->costs_no_frame_time()) {
+		return whole(host.translate("no frame time"));
+	}
+	const godot::String verdict = finding.get_verdict();
+	return verdict.is_empty() ? godot::String() : host.translate("Bound by:") + " " + verdict;
+}
+
 godot::String GubbinsFindingsView::summary_text(const GubbinsFinding &finding) const {
 	const GubbinsHost &host = *host_.ptr();
 	const godot::Ref<GubbinsRule> rule = finding.get_rule();
 	godot::PackedStringArray parts;
-	if (rule.is_valid() && rule->costs_no_frame_time()) {
-		parts.push_back(whole(host.translate("no frame time")));
-	} else if (!finding.get_verdict().is_empty()) {
-		// Longer than a narrow row, so it may break inside.
-		parts.push_back(host.translate("Bound by:") + " " + finding.get_verdict());
-	}
 	if (rule.is_valid() && !rule->get_area().is_empty()) {
 		parts.push_back(whole(host.translate(rule->get_area())));
 	}
 	parts.push_back(moment_text(finding, state_of(finding)));
+	// The longest part last, because a narrow row cuts the end of the line.
+	const godot::String limit = limit_text(finding);
+	if (!limit.is_empty()) {
+		parts.push_back(limit);
+	}
 	return godot::String(META_SEPARATOR).join(parts);
 }
 
@@ -890,23 +900,22 @@ godot::String GubbinsFindingsView::meta_text(const GubbinsFinding &finding) cons
 	if (rule.is_valid() && !rule->get_area().is_empty()) {
 		parts.push_back(whole(host.translate(rule->get_area())));
 	}
-	const bool no_time = rule.is_valid() && rule->costs_no_frame_time();
-	if (no_time) {
-		parts.push_back(whole(host.translate("no frame time")));
-	}
 	parts.push_back(moment_text(finding, STATE_STANDING));
+	godot::PackedStringArray later;
 	if (finding.is_resolved()) {
-		parts.push_back(moment_text(finding, STATE_RESOLVED));
+		later.push_back(moment_text(finding, STATE_RESOLVED));
 	}
 	if (finding.is_verified()) {
-		parts.push_back(moment_text(finding, STATE_VERIFIED));
+		later.push_back(moment_text(finding, STATE_VERIFIED));
 	}
-	const godot::String verdict = finding.get_verdict();
-	// What limits the frame says nothing of a finding that takes no time.
-	if (!no_time && !verdict.is_empty()) {
-		parts.push_back(whole(host.translate("Bound by:") + " " + verdict));
+	// Short lines that fit a narrow view, so that no line wraps after a separator.
+	godot::PackedStringArray lines;
+	for (const godot::String &line : { godot::String(META_SEPARATOR).join(parts), godot::String(META_SEPARATOR).join(later), limit_text(finding) }) {
+		if (!line.is_empty()) {
+			lines.push_back(line);
+		}
 	}
-	return godot::String(META_SEPARATOR).join(parts);
+	return godot::String("\n").join(lines);
 }
 
 void GubbinsFindingsView::write_detail_meta() {

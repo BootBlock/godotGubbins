@@ -92,7 +92,7 @@ their own.
 | `font`, `heading_font`, `figure_font`, `display_font` | font | Inter at weight 450, 600, 500 with tabular digits, and 600 with tabular digits |
 | `font_size`, `heading_font_size`, `small_font_size` | font size | 13, 12 and 11 px |
 | `card_figure_size`, `display_font_size` | font size | 17 and 40 px (the overlay 28 px for the second) |
-| `row_pitch`, `graph_height`, `section_gap` | constant | 24, 112 and 24 px (the overlay 20, 56 and 16 px) |
+| `row_pitch`, `graph_height`, `section_gap` | constant | 24, 128 and 16 px (the overlay 20, 56 and 16 px) |
 | `card_gap` | constant | 8 px |
 | `GubbinsPanelView/fonts/tab_font`, `GubbinsPanelView/constants/tab_height` | font, constant | Inter at weight 550; 32 px |
 

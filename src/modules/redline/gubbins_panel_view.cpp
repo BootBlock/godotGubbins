@@ -235,8 +235,9 @@ void GubbinsPanelView::fit_footer() {
 	const float width = get_size().x - padding() * 2.0f;
 	const float beside_costs = width - cost_width() * 2.0f - scaled(FOOTER_GAP);
 	const godot::Color &muted = colour(ROLE_TEXT_MUTED);
-	if (footer_label_.show_text(draw::cut_to_width(footer_text_whole_, label_style(), beside_costs, draw::Cut::END), muted,
-				label_style())) {
+	const godot::String label = draw::cut_to_width(footer_text_whole_, label_style(), beside_costs, draw::Cut::END);
+	footer_label_cut_ = label != footer_text_whole_;
+	if (footer_label_.show_text(label, muted, label_style())) {
 		count_text_write();
 	}
 	if (footer_link_.show_text(draw::cut_to_width(link_text_whole_, label_style(), width, draw::Cut::END),
@@ -253,6 +254,11 @@ bool GubbinsPanelView::is_on_watches(const godot::Vector2 &position) const {
 	const AgentLink::Holder *holder = AgentLink::holder();
 	const float line = frame_bottom_ - padding() - footer_height() + rule() + scaled(FOOTER_BELOW) + row_pitch();
 	return holder != nullptr && position.y >= line && position.y < line + row_pitch() && holder->held_count() > 0;
+}
+
+bool GubbinsPanelView::is_on_cut_label(const godot::Vector2 &position) const {
+	const float line = frame_bottom_ - padding() - footer_height() + rule() + scaled(FOOTER_BELOW);
+	return footer_label_cut_ && position.y >= line && position.y < line + row_pitch();
 }
 
 const godot::Color &GubbinsPanelView::title_colour(int32_t tab) const {
@@ -283,6 +289,7 @@ void GubbinsPanelView::place_rows() {
 	const float width = std::max(0.0f, size.x - padding * 2.0f);
 	blocks_.clear();
 	for (const Row &row : rows()) {
+		const float line_width = line_card_width(row);
 		const bool card = row.kind() == FigureKind::VALUE;
 		const bool heading = row.kind() == FigureKind::HEADING;
 		blocks_.push_back({
@@ -290,6 +297,8 @@ void GubbinsPanelView::place_rows() {
 				.above = space_above(row, false),
 				.below = heading || row.kind() == FigureKind::SUMMARY ? 0.0f : card_gap(),
 				.least_width = card ? card_width(row) : 0.0f,
+				.line_height = line_width > 0.0f ? line_card_height() : 0.0f,
+				.line_width = line_width,
 				.whole = !card,
 		});
 	}
@@ -303,7 +312,9 @@ void GubbinsPanelView::place_rows() {
 	for (std::size_t index = 0; index < blocks_.size(); ++index) {
 		const logic::CardBlock &block = blocks_[index];
 		Row &row = rows()[index];
-		row.rect = godot::Rect2(std::round(padding + block.x), std::round(block.y - scroll_), std::floor(block.width), block.height);
+		row.form = block.in_line ? CardForm::LINE : CardForm::STACKED;
+		row.rect = godot::Rect2(std::round(padding + block.x), std::round(block.y - scroll_), std::floor(block.width),
+				block.in_line ? block.line_height : block.height);
 		place_row(row, row.rect.get_end().y > 0.0f && row.rect.position.y < body_height_);
 	}
 	place_footer();
@@ -659,7 +670,7 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position) const
 	}
 	const int64_t row = row_at(position);
 	if (row < 0) {
-		return godot::String();
+		return is_on_cut_label(position) ? footer_text_whole_ : godot::String();
 	}
 	const Row &hovered = rows()[static_cast<std::size_t>(row)];
 	const godot::Vector2 in_body = position - godot::Vector2(0.0f, body_top());
@@ -675,8 +686,14 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position) const
 	if (!hovered.figure.has_value()) {
 		return godot::String();
 	}
-	// A label that its card cuts short is told whole, and the dot after a pinned row's label says what it means here.
-	const godot::String about = hovered.label_fit.cut() ? hovered.whole_label + godot::String("\n\n") + hovered.figure->tooltip : hovered.figure->tooltip;
+	// What its card cuts short is told whole, and the dot after a pinned row's label says what it means here.
+	godot::String about;
+	for (const FittedText *text : { &hovered.label_fit, &hovered.text }) {
+		if (text->cut()) {
+			about += text->whole + godot::String("\n\n");
+		}
+	}
+	about += hovered.figure->tooltip;
 	if (hovered.kind() != FigureKind::HEADING && get_pins()->has(hovered.id)) {
 		return about + godot::String("\n\n") + host()->translate("Pinned to the overlay. Right-click to unpin it.");
 	}

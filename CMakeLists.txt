@@ -622,6 +622,8 @@ gubbins_module(
         src/modules/redline/bar_layer.h
         src/modules/redline/board_graph.cpp
         src/modules/redline/board_graph.h
+        src/modules/redline/budget_meter.cpp
+        src/modules/redline/budget_meter.h
         src/modules/redline/frame_summary.cpp
         src/modules/redline/frame_summary.h
         src/modules/redline/gubbins_board.cpp

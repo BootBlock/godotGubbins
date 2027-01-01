@@ -37,6 +37,7 @@
 #include "core/ui_theme_slot.h"
 #include "modules/redline/bar_layer.h"
 #include "modules/redline/board_graph.h"
+#include "modules/redline/budget_meter.h"
 #include "modules/redline/frame_summary.h"
 #include "modules/redline/gubbins_pins.h"
 #include "modules/redline/row_dress.h"
@@ -168,10 +169,13 @@ protected:
 		std::unique_ptr<FrameSummary> summary;
 		/// The label whole, and as it fits its room, and the text of a text row.
 		godot::String whole_label;
+		float whole_label_width = 0.0f;
 		FittedText label_fit;
 		FittedText text;
-		/// The track of the bar beside a figure with a budget, in the board's bars; its fill is the next one.
-		std::optional<std::size_t> meter;
+		/// The bar beside a figure with a budget.
+		BudgetMeter meter;
+		/// How its card holds it, chosen by the board's subclass as it lays out.
+		CardForm form = CardForm::STACKED;
 		/// The tween that eases a graph's axis to its new top.
 		godot::Ref<godot::Tween> top_motion;
 		/// For a value that is one part of a graph of several series in its section (a part of a stacked frame): the
@@ -290,6 +294,10 @@ protected:
 	void resize_to(const godot::Vector2 &size);
 	/// The least width of a card that shows `row` whole: its label with its marks.
 	float card_width(const Row &row) const;
+	/// The least width of a card that shows `row` on one line, or 0 for a row that has no such form.
+	float line_card_width(const Row &row) const;
+	/// The height of a card on one line.
+	float line_card_height() const { return dress_.line_height(); }
 	/// The space between two cards, and under a card.
 	float card_gap() const { return dress_.card_gap; }
 	/// The widest label of the rows built, with its swatch.
@@ -353,6 +361,10 @@ private:
 	void refresh_value(Row &row, const FigureContext &context);
 	/// Shows `value` of `row` as its dress places it, and its share of its budget in its meter.
 	bool show_row_value(Row &row, double value, const godot::Color &shown, logic::Band band);
+	/// The room for the widest usual value of `row` in a card on one line.
+	float value_room(const Row &row) const;
+	/// Where the parts of `row` go in its rect.
+	RowDress::Places places_of(const Row &row) const;
 	/// Shows the label of `row`, cut to `room`.
 	void show_label(Row &row, float room);
 	/// Draws the card under each row that has one: after a lay out.
