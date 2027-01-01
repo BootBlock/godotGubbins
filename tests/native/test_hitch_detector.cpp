@@ -129,7 +129,8 @@ TEST_CASE("the frame time told as the limit is the one that the next frame is ju
 	const double over = detector.over_ms();
 	CHECK(over == doctest::Approx(25.0).epsilon(0.02));
 	CHECK_FALSE(detector.judge(frame_of(over, 5.0)));
-	CHECK(detector.judge(frame_of(over + 0.01, 5.0)));
+	// Asked again, because the frame before moved the median a little.
+	CHECK(detector.judge(frame_of(detector.over_ms() + 0.01, 5.0)));
 	detector.set_limit_ms(12.0);
 	CHECK(detector.over_ms() == 12.0);
 }
