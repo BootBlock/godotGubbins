@@ -491,6 +491,9 @@ void GubbinsBoard::build() {
 				++graphs;
 				// Its scale is drawn by its guides' labels, so its own row shows no value.
 				row.graph.create(rows_text_, row.budget);
+				if (dress_.cards) {
+					row.limit.create(rows_text_);
+				}
 			} else if (row.figure->kind == FigureKind::TABLE) {
 				row.table.create(rows_text_, static_cast<std::size_t>(row.figure->table_lines),
 						static_cast<std::size_t>(row.figure->table_columns));
@@ -504,10 +507,6 @@ void GubbinsBoard::build() {
 				row.summary->create(rows_text_, bars_, parent, hold_, *host_.ptr());
 				// It writes its own label.
 				label_text = godot::String();
-			} else if (row.figure->kind == FigureKind::GRAPH) {
-				if (dress_.cards) {
-					row.limit.create(rows_text_);
-				}
 			} else if (row.figure->kind != FigureKind::HEADING) {
 				row.value.create(rows_text_);
 				if (dress_.cards && row.figure->kind == FigureKind::VALUE && row.figure->higher_is_worse && row.budget > 0.0) {
@@ -1087,7 +1086,9 @@ void GubbinsBoard::show_label(Row &row, float room) {
 		return;
 	}
 	const draw::TextStyle &style = row.kind() == FigureKind::HEADING ? heading_style_ : row_label_style();
-	if (row.label.show_text(row.label_fit.fit(row.whole_label, style, room), row.label.colour(), style)) {
+	// The whole label was measured when it was made, so one that fits is not measured again.
+	const godot::String &shown = row.whole_label_width <= room ? row.whole_label : row.label_fit.fit(row.whole_label, style, room);
+	if (row.label.show_text(shown, row.label.colour(), style)) {
 		++text_writes_;
 	}
 }

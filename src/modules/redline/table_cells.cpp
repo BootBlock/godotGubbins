@@ -89,12 +89,19 @@ void TableCells::set_visible(bool visible) {
 
 bool TableCells::show_text(Line &line, const godot::String &text, const godot::Color &colour,
 		const draw::TextStyle &style, float width, draw::Cut cut) {
-	if (line.whole != text || line.fitted_to != width) {
-		line.whole = text;
-		line.fitted = draw::cut_to_width(text, style, width, cut);
-		line.fitted_to = width;
+	if (line.whole == text && line.fitted_to == width) {
+		return line.name.show_text(line.fitted, colour, style);
 	}
-	return line.name.show_text(line.fitted, colour, style);
+	line.whole = text;
+	line.fitted_to = width;
+	line.fitted = text;
+	// Shown whole first: its cell measures it, so a text that fits is measured once.
+	bool wrote = line.name.show_text(text, colour, style);
+	if (line.name.width() > width) {
+		line.fitted = draw::cut_to_width(text, style, width, cut);
+		wrote = line.name.show_text(line.fitted, colour, style) || wrote;
+	}
+	return wrote;
 }
 
 std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, const Colours &colours) {
