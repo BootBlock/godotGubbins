@@ -55,6 +55,8 @@ VARIES = ((PACE, ""), (SOMETIMES, ""), (CURSOR, "next=…"), (re.compile(r"\bfra
           # Live figures, and how many events a watch had by then.
           (re.compile(r"\b(now|middle|worst|worst 1 % from|worst [\w.]+) -?[\d.]+( ms)?"), r"\1 …"), (re.compile(r"\(\d+ (frames|values) in"), r"(… \1 in"),
           (re.compile(r"\b\d+\.\d+ (s|us)\b"), r"… \1"), (re.compile(r"\b\d+ ((?:new )?event)s?\b"), r"… \1s"), (re.compile(r"#\d+"), "#…"),
+          # How many events a watch had by then, and whether the last one goes on, depend on the moment of the call.
+          (re.compile(r"\b(?:still true|true for … s)"), "true …"), (re.compile(r"^(#… \w+: .*)(?:\n\1$)+", re.MULTILINE), r"\1"),
           # Which figures a machine gives depends on its system and its graphics driver.
           (re.compile(r"(These rules read a figure that has no value in this run, so they can miss a problem): .*"), r"\1: …"),
           # How fast a machine is.
