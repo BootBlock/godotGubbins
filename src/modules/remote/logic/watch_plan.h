@@ -1,0 +1,78 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/logic/trigger_program.h"
+#include "modules/remote/logic/json.h"
+
+namespace gubbins::remote {
+
+/// What a watch looks at.
+enum class WatchOn : std::uint8_t {
+	FIGURE, ///< Its condition over figures and values of nodes.
+	LOG,
+	FINDING,
+	LONG_FRAME,
+	COUNT,
+};
+/// The word that an agent gives for it.
+std::string_view watch_on_name(WatchOn on);
+
+/// How much a message or a finding matters, least first.
+enum class WatchSeverity : std::uint8_t {
+	LEAST, ///< Any output, or a finding that only informs.
+	WARNING,
+	MOST, ///< An error, or a critical finding.
+};
+
+/// What an agent asked a watch to do, checked as far as that needs no engine. The link's worker makes it.
+struct WatchPlan {
+	static constexpr std::size_t MOST_COLUMNS = 16;
+	static constexpr std::size_t MOST_NODE_VALUES = 4;
+	static constexpr std::int64_t DEFAULT_RUN_S = 120;
+	static constexpr std::int64_t MOST_RUN_S = 3'600;
+
+	/// A value of a node, which the condition calls `value.<name>`.
+	struct NodeNumber {
+		std::size_t column = 0;
+		std::string path;
+		std::string property;
+	};
+
+	std::string name;
+	WatchOn on = WatchOn::FIGURE;
+	/// The condition as the agent wrote it. Only a watch on figures has one.
+	std::string when;
+	/// The condition. Its slots are places in `columns`.
+	trigger::Program program;
+	/// The ids of the figures and the names of the node values that it reads and records.
+	std::vector<std::string> columns;
+	std::vector<NodeNumber> values;
+	/// The column whose worst value an event tells, and whether the condition is true for low values. Nothing where the
+	/// condition does not say that.
+	std::size_t worst_column = 0;
+	std::optional<bool> higher_is_worse;
+
+	/// Only an event whose text has this.
+	std::string match;
+	WatchSeverity least = WatchSeverity::LEAST;
+	/// The shortest long frame, or 0 for what the project calls a hitch.
+	double over_ms = 0.0;
+	std::int64_t run_s = DEFAULT_RUN_S;
+	/// Nothing counts before this time of the watch.
+	std::int64_t after_s = 0;
+
+	/// Whether it reads its values in each frame, and not four times a second with the figures. A slope needs equal times
+	/// between its values.
+	bool reads_each_frame() const { return !values.empty() && program.slope_windows_usec.empty(); }
+};
+
+/// Reads the arguments of a new watch. Nothing with the reason in `problem`.
+std::optional<WatchPlan> watch_plan(const JsonObject &arguments, std::string &problem);
+
+} // namespace gubbins::remote

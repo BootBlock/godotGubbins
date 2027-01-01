@@ -273,6 +273,8 @@ add_library(
     src/modules/remote/logic/kept_runs.h
     src/modules/remote/logic/pad.cpp
     src/modules/remote/logic/pad.h
+    src/modules/remote/logic/log_matches.cpp
+    src/modules/remote/logic/log_matches.h
     src/modules/remote/logic/log_ring.cpp
     src/modules/remote/logic/log_ring.h
     src/modules/remote/logic/message.cpp
@@ -300,6 +302,11 @@ add_library(
     src/modules/remote/logic/watch_events.h
     src/modules/remote/logic/watch_limits.cpp
     src/modules/remote/logic/watch_limits.h
+    src/modules/remote/logic/watch_plan.cpp
+    src/modules/remote/logic/watch_plan.h
+    src/modules/remote/logic/watch_ring.h
+    src/modules/remote/logic/watch_texts.cpp
+    src/modules/remote/logic/watch_texts.h
     src/modules/remote/platform/local_socket.h
     src/modules/remote/platform/system.h
     ${GUBBINS_REMOTE_PLATFORM}
@@ -828,6 +835,8 @@ gubbins_module(
     SOURCES
         src/modules/remote/gubbins_remote.cpp
         src/modules/remote/gubbins_remote.h
+        src/modules/remote/figures_calls.cpp
+        src/modules/remote/figures_calls.h
         src/modules/remote/findings_calls.cpp
         src/modules/remote/findings_calls.h
         src/modules/remote/fixed_time.cpp
@@ -854,8 +863,14 @@ gubbins_module(
         src/modules/remote/input_target.h
         src/modules/remote/inspect_calls.cpp
         src/modules/remote/inspect_calls.h
+        src/modules/remote/node_value.cpp
+        src/modules/remote/node_value.h
         src/modules/remote/node_access.cpp
         src/modules/remote/node_access.h
+        src/modules/remote/live_watch.cpp
+        src/modules/remote/live_watch.h
+        src/modules/remote/live_watches.cpp
+        src/modules/remote/live_watches.h
         src/modules/remote/log_keeper.cpp
         src/modules/remote/log_keeper.h
         src/modules/remote/open_windows.cpp

@@ -1,0 +1,444 @@
+#include "modules/remote/live_watches.h"
+
+#include <algorithm>
+#include <chrono>
+#include <limits>
+#include <utility>
+
+#include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/time.hpp>
+#include <godot_cpp/variant/callable_method_pointer.hpp>
+
+#include "core/project_setting.h"
+#include "core/running_tree.h"
+#include "core/text.h"
+
+namespace gubbins::remote {
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+const char *const SIGNAL_PROCESS = "process_frame";
+constexpr std::size_t KIB = 1'024;
+/// How long a reading waits for the one who began it.
+constexpr std::int64_t FETCH_USEC = 15'000'000;
+
+std::int64_t now_usec() {
+	return static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+}
+
+std::string kib_text(std::size_t bytes) {
+	return std::to_string((bytes + KIB - 1) / KIB) + " KiB";
+}
+
+godot::String setting_of(const WatchLimits::Range &range) {
+	return string_of("gubbins/remote/limits/" + std::string(range.name));
+}
+
+/// Starts with the highest values that the project allows.
+WatchLimits limits_of_project() {
+	WatchLimits limits;
+	for (std::size_t index = 0; index < WatchLimits::RANGES.size(); ++index) {
+		const auto limit = static_cast<WatchLimit>(index);
+		const WatchLimits::Range &range = WatchLimits::range(limit);
+		limits.set_ceiling(limit, read_setting<std::int64_t>(setting_of(range), range.highest));
+	}
+	return limits;
+}
+
+} // namespace
+
+std::size_t LiveWatches::Board::running() const {
+	return static_cast<std::size_t>(std::count_if(watches.begin(), watches.end(), [](const auto &watch) { return watch->runs(); }));
+}
+
+std::size_t LiveWatches::Board::ring_bytes() const {
+	std::size_t sum = 0;
+	for (const std::unique_ptr<LiveWatch> &watch : watches) {
+		sum += watch->ring_bytes();
+	}
+	return sum;
+}
+
+LiveWatches &LiveWatches::shared() {
+	static LiveWatches watches;
+	return watches;
+}
+
+void LiveWatches::declare_settings() {
+	for (const WatchLimits::Range &range : WatchLimits::RANGES) {
+		declare_setting(setting_of(range), range.highest, false, godot::PROPERTY_HINT_RANGE, string_of(std::to_string(range.lowest) + "," + std::to_string(range.highest)));
+	}
+}
+
+LiveWatches::Board &LiveWatches::board_of(const std::string &client) {
+	const auto [place, is_new] = boards_.try_emplace(client);
+	Board &board = place->second;
+	if (is_new) {
+		board.limits = limits_of_project();
+		share_memory(board);
+	}
+	return board;
+}
+
+std::int64_t LiveWatches::memory_of_others(const std::string &client) const {
+	std::int64_t sum = 0;
+	for (const auto &[name, board] : boards_) {
+		sum += name == client || board.watches.empty() ? 0 : board.limits[WatchLimit::MEMORY_KIB];
+	}
+	return sum;
+}
+
+void LiveWatches::share_memory(Board &board) {
+	const std::size_t whole = static_cast<std::size_t>(board.limits[WatchLimit::MEMORY_KIB]) * KIB;
+	board.events.set_limits({ board.limits[WatchLimit::MINUTE_EVENTS], whole - std::min(whole, board.ring_bytes()) });
+}
+
+std::string LiveWatches::begin(const std::string &client, WatchPlan plan) {
+	Board &board = board_of(client);
+	const auto old = std::find_if(board.watches.begin(), board.watches.end(), [&](const auto &watch) { return watch->runs() && watch->plan().name == plan.name; });
+	const std::size_t replaced = old == board.watches.end() ? 0 : 1;
+	const auto most = static_cast<std::size_t>(board.limits[WatchLimit::WATCHES]);
+	if (board.running() - replaced >= most) {
+		return std::to_string(most) + " watches run, which is the limit `watches`. End one with `unwatch`, or set a higher limit.";
+	}
+	const std::size_t all = held_count();
+	if (all - replaced >= MOST_WATCHES) {
+		return std::to_string(all) + " watches of several agents run on this game, and no more are possible. Try again when one ends.";
+	}
+	const std::int64_t others = memory_of_others(client);
+	if (others + board.limits[WatchLimit::MEMORY_KIB] > MOST_MEMORY_KIB) {
+		return "The watches of other agents may use " + std::to_string(others) + " KiB of the " + std::to_string(MOST_MEMORY_KIB) + " KiB for all. Set a lower `memory_kib`.";
+	}
+	// Its ring, and room for one record of the same size.
+	const std::size_t needed = plan.columns.empty() ? 0 : 2 * WatchRing::bytes_of(plan.columns.size());
+	const std::size_t taken = board.ring_bytes() - (replaced == 0 ? 0 : (*old)->ring_bytes());
+	const std::size_t whole = static_cast<std::size_t>(board.limits[WatchLimit::MEMORY_KIB]) * KIB;
+	if (taken + needed > whole) {
+		return "This watch needs " + kib_text(needed) + " for its rows and one record. " + kib_text(taken) + " of " + kib_text(whole) +
+				" are taken. Use fewer figures, end a watch, or set a higher `memory_kib`.";
+	}
+	std::string problem;
+	std::unique_ptr<LiveWatch> watch = LiveWatch::make(last_watch_ + 1, std::move(plan), figures_, problem);
+	if (watch == nullptr) {
+		figures_.apply();
+		return problem;
+	}
+	++last_watch_;
+	if (replaced != 0) {
+		finish(board, **old, WatchEnd::REPLACED, now_usec());
+	}
+	if (watch->plan().on == WatchOn::LOG) {
+		log_.add(watch->id(), watch->plan().match, watch->plan().least);
+	}
+	board.events.add_watch(watch->id(), watch->higher_is_worse());
+	board.watches.push_back(std::move(watch));
+	if (board.watches.size() - board.running() > MOST_ENDED) {
+		const auto oldest = std::find_if(board.watches.begin(), board.watches.end(), [](const auto &one) { return !one->runs(); });
+		board.events.forget_watch((*oldest)->id());
+		board.watches.erase(oldest);
+	}
+	share_memory(board);
+	figures_.apply();
+	update_hold();
+	return {};
+}
+
+void LiveWatches::let_go(const std::vector<std::uint32_t> &slots) {
+	for (const std::uint32_t slot : slots) {
+		figures_.let_go(slot);
+	}
+	figures_.apply();
+}
+
+void LiveWatches::finish(Board &board, LiveWatch &watch, WatchEnd end, std::int64_t now) {
+	const std::vector<std::uint32_t> slots = watch.slots();
+	watch.finish(end, now, board.events);
+	log_.remove(watch.id());
+	let_go(slots);
+	share_memory(board);
+}
+
+std::size_t LiveWatches::end(const std::string &client, const std::string &name) {
+	const auto board = boards_.find(client);
+	std::size_t ended = 0;
+	if (board != boards_.end()) {
+		for (const std::unique_ptr<LiveWatch> &watch : board->second.watches) {
+			if (watch->runs() && (name.empty() || watch->plan().name == name)) {
+				finish(board->second, *watch, WatchEnd::BY_AGENT, now_usec());
+				++ended;
+			}
+		}
+	}
+	update_hold();
+	return ended;
+}
+
+std::string LiveWatches::set_limits(const std::string &client, const std::vector<std::pair<WatchLimit, std::int64_t>> &wanted) {
+	Board &board = board_of(client);
+	WatchLimits limits = board.limits;
+	for (const auto &[limit, value] : wanted) {
+		if (std::string problem = limits.set(limit, value); !problem.empty()) {
+			return problem;
+		}
+	}
+	if (const std::size_t rings = board.ring_bytes(); static_cast<std::size_t>(limits[WatchLimit::MEMORY_KIB]) * KIB < rings) {
+		return "The rows of your watches take " + kib_text(rings) + ". End a watch before you set a lower `memory_kib`.";
+	}
+	if (memory_of_others(client) + limits[WatchLimit::MEMORY_KIB] > MOST_MEMORY_KIB) {
+		return "All agents together can use " + std::to_string(MOST_MEMORY_KIB) + " KiB, and the others have " + std::to_string(memory_of_others(client)) + " KiB.";
+	}
+	board.limits = limits;
+	share_memory(board);
+	return {};
+}
+
+bool LiveWatches::has_news(const std::string &client) const {
+	const auto board = boards_.find(client);
+	return board != boards_.end() && board->second.events.last_number() > board->second.told;
+}
+
+WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std::int64_t now) const {
+	WatchTold told;
+	told.id = watch.id();
+	told.name = watch.plan().name;
+	told.on = watch.plan().on;
+	told.when = watch.plan().when;
+	told.columns = watch.columns();
+	told.worst_column = watch.plan().worst_column;
+	told.reads_each_frame = watch.plan().reads_each_frame();
+	told.end = watch.end();
+	told.left_s = watch.left_s(now);
+	told.cost_us = watch.cost_us();
+	told.tally = board.events.tally(watch.id());
+	told.gone = watch.gone(now);
+	return told;
+}
+
+BoardTold LiveWatches::told(const std::string &client, const std::string &name, std::int64_t number) {
+	Board &board = board_of(client);
+	BoardTold told;
+	told.now_usec = now_usec();
+	told.limits = board.limits;
+	told.bytes = board.events.bytes() + board.ring_bytes();
+	std::vector<std::int64_t> wanted{ number };
+	for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+		if (!name.empty() && watch->plan().name != name) {
+			continue;
+		}
+		told.watches.push_back(described(*watch, board, told.now_usec));
+		told.watches.back().is_end_new = watch->take_end_news();
+		const WatchTally &tally = told.watches.back().tally;
+		wanted.insert(wanted.end(), { tally.first, tally.worst, tally.last });
+	}
+	const auto is_asked = [&told](const WatchEvent &event) {
+		return std::any_of(told.watches.begin(), told.watches.end(), [&event](const WatchTold &watch) { return watch.id == event.watch; });
+	};
+	if (number == 0) {
+		const auto most = static_cast<std::size_t>(board.limits[WatchLimit::ANSWER_EVENTS]);
+		for (auto event = board.events.kept().rbegin(); event != board.events.kept().rend() && event->number > board.told; ++event) {
+			if (!is_asked(*event)) {
+				continue;
+			}
+			if (told.fresh.size() < most) {
+				told.fresh.insert(told.fresh.begin(), event->number);
+			} else {
+				++told.more_fresh;
+			}
+		}
+		wanted.insert(wanted.end(), told.fresh.begin(), told.fresh.end());
+		if (name.empty()) {
+			board.told = board.events.last_number();
+		}
+	}
+	std::sort(wanted.begin(), wanted.end());
+	wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
+	for (const std::int64_t one : wanted) {
+		if (const WatchEvent *event = board.events.find(one)) {
+			told.events.push_back(*event);
+		}
+	}
+	return told;
+}
+
+std::vector<std::string> LiveWatches::lines() {
+	std::vector<std::string> lines;
+	const std::int64_t now = now_usec();
+	for (const auto &[client, board] : boards_) {
+		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+			if (watch->runs()) {
+				lines.push_back(watch_line(described(*watch, board, now), now));
+			}
+		}
+	}
+	return lines;
+}
+
+std::optional<std::int64_t> LiveWatches::begin_reading(const std::vector<std::string> &names, std::int64_t last_usec, std::vector<std::string> &unknown) {
+	Reading reading;
+	for (const std::string &name : names) {
+		if (const std::optional<std::uint32_t> slot = figures_.take(name)) {
+			reading.slots.push_back(*slot);
+		} else {
+			unknown.push_back(name);
+		}
+	}
+	if (!unknown.empty()) {
+		let_go(reading.slots);
+		return std::nullopt;
+	}
+	figures_.apply();
+	reading.number = ++last_reading_;
+	reading.last_usec = last_usec;
+	reading.ready_usec = now_usec() + last_usec;
+	readings_.push_back(std::move(reading));
+	update_hold();
+	return last_reading_;
+}
+
+std::optional<std::vector<LiveWatches::Read>> LiveWatches::end_reading(std::int64_t number) {
+	std::vector<Read> lines;
+	const auto reading = std::find_if(readings_.begin(), readings_.end(), [number](const Reading &one) { return one.number == number; });
+	if (reading == readings_.end()) {
+		return lines;
+	}
+	if (now_usec() < reading->ready_usec) {
+		return std::nullopt;
+	}
+	for (const std::uint32_t slot : reading->slots) {
+		const Figure &figure = figures_.figure(slot);
+		lines.push_back({ { figures_.id(slot), figure.unit, figure.precision }, figure.higher_is_worse, figures_.values()[slot], figures_.samples(slot, reading->last_usec) });
+	}
+	const std::vector<std::uint32_t> slots = std::move(reading->slots);
+	readings_.erase(reading);
+	let_go(slots);
+	update_hold();
+	return lines;
+}
+
+void LiveWatches::forget(const std::string &client) {
+	end(client, "");
+	boards_.erase(client);
+}
+
+void LiveWatches::clear() {
+	while (!boards_.empty()) {
+		forget(std::string(boards_.begin()->first));
+	}
+	for (const Reading &reading : std::exchange(readings_, {})) {
+		let_go(reading.slots);
+	}
+	update_hold();
+}
+
+std::vector<std::string> LiveWatches::held_lines() {
+	return lines();
+}
+
+std::size_t LiveWatches::held_count() const {
+	std::size_t count = 0;
+	for (const auto &[client, board] : boards_) {
+		count += board.running();
+	}
+	return count;
+}
+
+void LiveWatches::end_all() {
+	for (auto &[client, board] : boards_) {
+		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+			if (watch->runs()) {
+				finish(board, *watch, WatchEnd::BY_PERSON, now_usec());
+			}
+		}
+	}
+	update_hold();
+}
+
+void LiveWatches::on_shared_frame() {
+	shared().on_frame();
+}
+
+void LiveWatches::update_hold() {
+	const bool has_work = !readings_.empty() || held_count() > 0;
+	if (has_work == is_called_) {
+		return;
+	}
+	const godot::Callable frame = callable_mp_static(&LiveWatches::on_shared_frame);
+	if (!has_work) {
+		is_called_ = false;
+		if (godot::Object *tree = godot::ObjectDB::get_instance(tree_id_)) {
+			tree->disconnect(SIGNAL_PROCESS, frame);
+		}
+		return;
+	}
+	if (godot::SceneTree *tree = running_tree()) {
+		tree->connect(SIGNAL_PROCESS, frame);
+		tree_id_ = godot::ObjectID(tree->get_instance_id());
+		rows_.reset();
+		is_called_ = true;
+	}
+}
+
+void LiveWatches::hand_out_log(std::int64_t now) {
+	if (!log_.has_watch()) {
+		return;
+	}
+	log_.take(came_);
+	for (LogMatches::Match &match : came_) {
+		for (auto &[client, board] : boards_) {
+			const auto watch = std::find_if(board.watches.begin(), board.watches.end(), [&match](const auto &one) { return one->id() == match.watch; });
+			if (watch == board.watches.end()) {
+				continue;
+			}
+			if (match.text.empty()) {
+				board.events.hold_back(match.watch, match.count);
+			} else {
+				(*watch)->note(board.events, now, std::move(match.text), match.is_cut, match.count, std::numeric_limits<double>::quiet_NaN());
+			}
+		}
+	}
+}
+
+void LiveWatches::on_frame() {
+	Clock::time_point began = Clock::now();
+	LiveWatch::Frame frame;
+	frame.now_usec = now_usec();
+	// The figures keep the time of the rows, so a row never has a value from before.
+	frame.is_row = figures_.holding() ? figures_.on_frame(frame.now_usec) : rows_.due(frame.now_usec);
+	frame.figures = figures_.values();
+	hand_out_log(frame.now_usec);
+	bool is_one_over = false;
+	for (auto &[client, board] : boards_) {
+		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+			if (!watch->runs()) {
+				continue;
+			}
+			watch->on_frame(frame, board.events);
+			is_one_over = is_one_over || watch->is_over(frame.now_usec);
+			const Clock::time_point now = Clock::now();
+			watch->add_cost(std::chrono::duration_cast<std::chrono::nanoseconds>(now - std::exchange(began, now)).count());
+		}
+	}
+	if (is_one_over) {
+		for (auto &[client, board] : boards_) {
+			for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+				if (watch->runs() && watch->is_over(frame.now_usec)) {
+					finish(board, *watch, WatchEnd::TIME_OVER, frame.now_usec);
+				}
+			}
+		}
+	}
+	for (std::size_t index = readings_.size(); index-- > 0;) {
+		if (frame.now_usec >= readings_[index].ready_usec + FETCH_USEC) {
+			let_go(readings_[index].slots);
+			readings_.erase(readings_.begin() + static_cast<std::ptrdiff_t>(index));
+			is_one_over = true;
+		}
+	}
+	if (is_one_over) {
+		update_hold();
+	}
+}
+
+} // namespace gubbins::remote

@@ -117,6 +117,8 @@ public:
 	/// The same, where it would end earlier than that.
 	virtual void run_at_least(double seconds) = 0;
 	virtual AgentFindings read() = 0;
+	/// The number of the newest finding of this run of the game, or 0 before the first.
+	virtual std::int64_t newest_number() const = 0;
 	/// Prepares a prompt of the finding that `which` names: a rule's id, or a finding's number.
 	virtual AgentPrompt prompt(const std::string &which, AgentPromptKind kind) = 0;
 

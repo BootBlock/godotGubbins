@@ -43,6 +43,9 @@ public:
 	double judged_frame_ms() const { return judged_frame_ms_; }
 	double judged_work_ms() const { return judged_work_ms_; }
 
+	/// A frame of `limit_ms` or longer is a hitch too, whatever the median is. 0 for no such limit.
+	void set_limit_ms(double limit_ms) { limit_ms_ = limit_ms; }
+
 	/// Forgets every frame: the next `WINDOW_FRAMES` frames warm it up again.
 	void restart();
 
@@ -52,6 +55,7 @@ private:
 	logic::RollingStats work_{ WINDOW_FRAMES };
 	double judged_frame_ms_ = 0.0;
 	double judged_work_ms_ = 0.0;
+	double limit_ms_ = 0.0;
 };
 
 } // namespace gubbins::capture

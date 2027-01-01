@@ -22,11 +22,13 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/figures_calls.h"
 #include "modules/remote/findings_calls.h"
 #include "modules/remote/fixed_time.h"
 #include "modules/remote/game_start.h"
 #include "modules/remote/input_call.h"
 #include "modules/remote/inspect_calls.h"
+#include "modules/remote/live_watches.h"
 #include "modules/remote/log_keeper.h"
 #include "modules/remote/logic/kept_runs.h"
 #include "modules/remote/logic/token.h"
@@ -48,6 +50,10 @@ constexpr int MOST_DRAWS = 64;
 constexpr const char *ALONE = "1";
 
 /// Ends the game as its own quit does.
+void forget_client(const godot::String &client) {
+	LiveWatches::shared().forget(utf8_of(client));
+}
+
 void quit_game() {
 	if (godot::SceneTree *tree = running_tree()) {
 		tree->quit();
@@ -218,6 +224,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	add_watch_calls(options.calls);
 	add_input_calls(options.calls);
 	add_findings_calls(options.calls);
+	add_figures_calls(options.calls);
 	options.calls.push_back(waits_call());
 	options.calls.push_back(scripts_call());
 	options.calls.push_back(picture_call());
@@ -225,6 +232,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	options.starter = session_.starter;
 	options.ask_end = [] { callable_mp_static(&quit_game).call_deferred(); };
 	options.force_end = &end_own_process;
+	options.on_client_gone = [](const std::string &client) { callable_mp_static(&forget_client).call_deferred(string_of(client)); };
 	options.ask_main = [] {
 		callable_mp_static(&RemoteLink::serve).call_deferred();
 		FixedTime::wake();
@@ -234,6 +242,8 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 		return false;
 	}
 	log.start([redactor](std::string_view text, std::size_t unsure_bytes) { return redactor.redact(text, unsure_bytes); });
+	log.tell(&LiveWatches::shared().log());
+	AgentLink::set_holder(&LiveWatches::shared());
 	keep_records(runs, session_.id);
 	desk_ = std::make_unique<Desk>(std::move(options));
 	return true;
@@ -243,9 +253,12 @@ RemoteLink::~RemoteLink() {
 	if (desk_ != nullptr) {
 		desk_.reset();
 		clear_watch();
+		AgentLink::set_holder(nullptr);
+		LiveWatches::shared().clear();
 		FixedTime::end();
 		TimeControl::clear();
 		LogKeeper::shared().stop();
+		LogKeeper::shared().tell(nullptr);
 		end_session(sessions_, std::move(session_), now_s());
 	}
 }

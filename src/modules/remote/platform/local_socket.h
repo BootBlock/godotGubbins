@@ -31,7 +31,7 @@ public:
 /// Only `wake` may be called from another thread.
 class LocalSocket {
 public:
-	static constexpr std::size_t MOST_CONNECTIONS = 4;
+	static constexpr std::size_t MOST_CONNECTIONS = 8;
 	/// The most bytes that may wait for a reader, and the longest that a reader may take none of them, before its
 	/// connection closes.
 	static constexpr std::size_t MOST_WAITING_BYTES = std::size_t{ 40 } << 20;

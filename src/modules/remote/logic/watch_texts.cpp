@@ -1,0 +1,212 @@
+#include "modules/remote/logic/watch_texts.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+
+#include "modules/remote/logic/node_text.h"
+
+namespace gubbins::remote {
+
+namespace {
+
+/// Around the begin of an event, a record shows each row, and further away one in four.
+constexpr std::int64_t CLOSE_USEC = 3'000'000;
+constexpr std::size_t FAR_ROWS = 4;
+
+std::string decimals(double value, int places) {
+	std::array<char, 48> text{};
+	std::snprintf(text.data(), text.size(), "%.*f", places, value);
+	return text.data();
+}
+
+std::string seconds_text(std::int64_t usec) {
+	return decimals(static_cast<double>(std::max<std::int64_t>(usec, 0)) / 1e6, 1) + " s";
+}
+
+std::string count_of(std::int64_t count, const char *one, const char *several) {
+	return std::to_string(count) + " " + (count == 1 ? one : several);
+}
+
+const WatchTold *watch_of(const BoardTold &board, std::uint32_t id) {
+	const auto found = std::find_if(board.watches.begin(), board.watches.end(), [id](const WatchTold &watch) { return watch.id == id; });
+	return found == board.watches.end() ? nullptr : &*found;
+}
+
+const WatchEvent *event_of(const BoardTold &board, std::int64_t number) {
+	const auto found = std::find_if(board.events.begin(), board.events.end(), [number](const WatchEvent &event) { return event.number == number; });
+	return found == board.events.end() ? nullptr : &*found;
+}
+
+/// What came and when, without its number.
+std::string told_event(const WatchEvent &event, const WatchTold &watch, std::int64_t now_usec) {
+	std::string text = seconds_text(now_usec - event.began_usec) + " ago";
+	if (event.text.empty()) {
+		if (event.ended_usec != WatchEvent::STILL_OPEN) {
+			text += ", true for " + seconds_text(event.ended_usec - event.began_usec);
+		} else {
+			text += watch.end == WatchEnd::RUNS ? ", still true" : ", still true at the end of the watch";
+		}
+	} else if (event.count > 1) {
+		text += ", " + std::to_string(event.count) + " times, the last " + seconds_text(now_usec - event.ended_usec) + " ago";
+	}
+	if (watch.on == WatchOn::FIGURE) {
+		const WatchColumn &column = watch.columns[watch.worst_column];
+		text += ", worst " + column.name + " " + number_text(event.worst, column.unit, column.precision);
+	} else if (!std::isnan(event.worst)) {
+		text += ", worst " + number_text(event.worst, logic::ValueUnit::MILLISECONDS, 1);
+	}
+	if (!event.text.empty()) {
+		text += ": " + marked_string(event.text, event.is_cut);
+	}
+	return text;
+}
+
+std::string end_text(const WatchTold &watch) {
+	switch (watch.end) {
+		case WatchEnd::TIME_OVER:
+			return watch.is_end_new ? "its time is over now (`run_s`)" : "its time is over";
+		case WatchEnd::BY_AGENT:
+			return "ended by you";
+		case WatchEnd::REPLACED:
+			return "replaced by a newer one";
+		case WatchEnd::BY_PERSON:
+			return "ended by the person at the game";
+		case WatchEnd::RUNS:
+			break;
+	}
+	return "runs, " + seconds_text(static_cast<std::int64_t>(watch.left_s * 1e6)) + " left, " + decimals(watch.cost_us, 1) + " us a frame";
+}
+
+/// What its limits kept back, and what to do.
+std::string losses(const WatchTold &watch, std::int64_t now_usec) {
+	const WatchTally &tally = watch.tally;
+	std::string text;
+	if (tally.held_back > 0) {
+		const bool holds = tally.hold_until_usec > now_usec;
+		text += std::string("\n  ") + (holds ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "While it was on hold, ") +
+				std::to_string(tally.held_back) + " more came. Use " + (watch.on == WatchOn::FIGURE ? "a longer `for`" : "`match` or a higher `severity`") + ", or a higher `events_a_minute`.";
+	}
+	if (tally.dropped > 0 || tally.records_dropped > 0) {
+		text += "\n  The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";
+	}
+	for (const WatchTold::Gone &gone : watch.gone) {
+		text += "\n  " + gone.name + " has no value now: its node is gone for " + seconds_text(static_cast<std::int64_t>(gone.seconds * 1e6)) + ". The watch looks for it at the same path.";
+	}
+	return text;
+}
+
+} // namespace
+
+std::string number_text(double value, logic::ValueUnit unit, int precision) {
+	if (std::isnan(value)) {
+		return "not measured";
+	}
+	std::array<char, logic::MAX_FORMATTED> text{};
+	const std::size_t size = logic::format(logic::quantise(value, unit, precision), unit, precision, text.data(), text.size());
+	return std::string(text.data(), size);
+}
+
+std::string watch_line(const WatchTold &watch, std::int64_t now_usec) {
+	return watch.name + " (" + (watch.on == WatchOn::FIGURE ? watch.when : std::string(watch_on_name(watch.on))) + "): " +
+			count_of(watch.tally.events, "event", "events") + ", " + end_text(watch) +
+			(watch.tally.hold_until_usec > now_usec ? ", on hold" : "") + ".";
+}
+
+logic::TextEntries board_text(const BoardTold &board) {
+	logic::TextEntries text;
+	for (const WatchTold &watch : board.watches) {
+		text.add("\n" + watch_line(watch, board.now_usec) + losses(watch, board.now_usec));
+		struct Named {
+			const char *name;
+			std::int64_t number;
+		};
+		std::int64_t told = 0;
+		for (const Named &named : { Named{ "first", watch.tally.first }, Named{ "worst", watch.tally.worst }, Named{ "last", watch.tally.last } }) {
+			const WatchEvent *event = event_of(board, named.number);
+			if (event == nullptr || (named.number == told && named.number != 0)) {
+				continue;
+			}
+			told = named.number;
+			text.add(std::string("\n  ") + (watch.tally.first == watch.tally.last ? "only" : named.name) + " #" + std::to_string(event->number) + ": " + told_event(*event, watch, board.now_usec));
+		}
+	}
+	bool is_first = true;
+	for (const std::int64_t number : board.fresh) {
+		const WatchEvent *event = event_of(board, number);
+		const WatchTold *watch = event == nullptr ? nullptr : watch_of(board, event->watch);
+		if (watch == nullptr) {
+			continue;
+		}
+		text.add(std::string(is_first ? "\nNew events:" : "") + "\n#" + std::to_string(number) + " " + watch->name + ": " + told_event(*event, *watch, board.now_usec));
+		is_first = false;
+	}
+	if (board.more_fresh > 0) {
+		text.add("\n" + std::to_string(board.more_fresh) + " older new events are not shown. The limit `answer_events` sets how many come.");
+	}
+	return text;
+}
+
+logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event) {
+	logic::TextEntries text;
+	const WatchTold *watch = watch_of(board, event.watch);
+	if (watch == nullptr) {
+		return text;
+	}
+	text.add("\n#" + std::to_string(event.number) + " " + watch->name + ": " + told_event(event, *watch, board.now_usec));
+	if (watch->columns.empty()) {
+		text.add("\nIt has no record, because the watch has no `names`.");
+		return text;
+	}
+	if (event.record == nullptr) {
+		text.add(event.number <= watch->tally.last && board.now_usec - event.began_usec < 6'000'000 ? "\nIts record comes 5 s after its begin. Ask again then."
+																				   : "\nIts record is gone, because the memory was full.");
+		return text;
+	}
+	const std::size_t columns = watch->columns.size();
+	std::string line = "\nFour rows a second around its begin, and one a second further away. Time from its begin in s";
+	for (const WatchColumn &column : watch->columns) {
+		line += " | " + column.name;
+	}
+	text.add(line);
+	for (std::size_t row = 0; row < event.record->times_usec.size(); ++row) {
+		const std::int64_t since = event.record->times_usec[row] - event.began_usec;
+		if (std::llabs(since) > CLOSE_USEC && row % FAR_ROWS != 0) {
+			continue;
+		}
+		line = "\n" + decimals(static_cast<double>(since) / 1e6, 2);
+		for (std::size_t column = 0; column < columns; ++column) {
+			line += " | " + number_text(event.record->values[row * columns + column], watch->columns[column].unit, watch->columns[column].precision);
+		}
+		text.add(line);
+	}
+	return text;
+}
+
+std::string limits_text(const WatchLimits &limits) {
+	std::string text;
+	for (std::size_t index = 0; index < WatchLimits::RANGES.size(); ++index) {
+		const auto limit = static_cast<WatchLimit>(index);
+		const WatchLimits::Range &range = WatchLimits::range(limit);
+		text += "\n" + std::string(range.name) + " = " + std::to_string(limits[limit]) + ": " + std::string(range.what) + ". From " + std::to_string(range.lowest) + " to " +
+				std::to_string(limits.highest(limit)) + (limits.is_of_project(limit) ? ", which the project set." : ".");
+	}
+	return text;
+}
+
+std::string figure_line(const FigureTold &figure) {
+	const auto written = [&figure](double value) { return number_text(value, figure.column.unit, figure.column.precision); };
+	const logic::ValueSummary &summary = figure.summary;
+	std::string text = "\n" + figure.column.name + ": now " + written(figure.now);
+	if (!summary.middle.has_value() || !summary.worst.has_value()) {
+		return text + ".";
+	}
+	text += ", middle " + written(*summary.middle) + ", worst " + written(*summary.worst);
+	if (summary.worst_share.has_value()) {
+		text += ", worst 1 % from " + written(*summary.worst_share);
+	}
+	return text + " (" + std::to_string(summary.samples) + (figure.is_every_frame ? " frames in " : " values in ") + decimals(figure.seconds, 1) + " s).";
+}
+
+} // namespace gubbins::remote

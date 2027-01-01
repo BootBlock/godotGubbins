@@ -78,7 +78,12 @@ public:
 	void on_closed(ConnectionId id) override {
 		const auto closed = connections_.find(id);
 		const bool was_starter = closed != connections_.end() && closed->second.is_starter;
+		const std::string client = closed != connections_.end() && closed->second.is_known ? closed->second.client : std::string();
 		connections_.erase(id);
+		if (!client.empty() && desk_.options_.on_client_gone &&
+				std::none_of(connections_.begin(), connections_.end(), [&client](const auto &one) { return one.second.client == client; })) {
+			desk_.options_.on_client_gone(client);
+		}
 		if (was_starter && lonely_ == Lonely::NOT &&
 				std::none_of(connections_.begin(), connections_.end(), [](const auto &one) { return one.second.is_starter; })) {
 			lonely_ = Lonely::WAITS;

@@ -26,6 +26,8 @@ protected:
 public:
 	/// A number that no other finding of this run of the game has, from 1 in the order in which they were raised.
 	int64_t get_number() const { return number_; }
+	/// The number of the newest finding, or 0 before the first.
+	static int64_t newest_number() { return last_number_; }
 	godot::String get_rule_id() const { return rule_id_; }
 	/// The rule's resource, or null for one given by an engine-free caller.
 	godot::Ref<GubbinsRule> get_rule() const { return rule_; }
@@ -54,6 +56,7 @@ public:
 	void verify(int64_t verified_usec);
 
 private:
+	static inline int64_t last_number_ = 0;
 	int64_t number_ = 0;
 	godot::String rule_id_;
 	godot::Ref<GubbinsRule> rule_;

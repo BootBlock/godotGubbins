@@ -1,0 +1,117 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/figures/live_figures.h"
+#include "core/logic/sustain.h"
+#include "core/logic/trigger_evaluator.h"
+#include "modules/remote/logic/watch_events.h"
+#include "modules/remote/logic/watch_plan.h"
+#include "modules/remote/logic/watch_ring.h"
+#include "modules/remote/logic/watch_texts.h"
+#include "modules/remote/node_value.h"
+
+namespace gubbins::remote {
+
+/// One watch as it runs: reads its row of numbers, judges its condition, and gives its events to the board of its agent.
+/// A frame allocates nothing, except where an event begins or its record is kept.
+class LiveWatch {
+public:
+	/// What a frame gives each watch.
+	struct Frame {
+		std::int64_t now_usec = 0;
+		/// The newest values of the figures.
+		std::span<const double> figures;
+		/// Four times a second: there are new values, and a row is kept.
+		bool is_row = false;
+	};
+
+	/// Nothing with the reason in `problem`, and then it has taken none of `figures`.
+	static std::unique_ptr<LiveWatch> make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, std::string &problem);
+	~LiveWatch();
+	LiveWatch(const LiveWatch &) = delete;
+	LiveWatch &operator=(const LiveWatch &) = delete;
+
+	std::uint32_t id() const { return id_; }
+	const WatchPlan &plan() const { return plan_; }
+	bool runs() const { return end_ == WatchEnd::RUNS; }
+	WatchEnd end() const { return end_; }
+	bool is_over(std::int64_t now_usec) const { return now_usec >= until_usec_; }
+	bool higher_is_worse() const { return higher_is_worse_; }
+	const std::vector<WatchColumn> &columns() const { return columns_; }
+	/// The slots that it has of the figures, which who ends it lets go.
+	std::vector<std::uint32_t> slots() const;
+	std::size_t ring_bytes() const { return ring_.has_value() ? WatchRing::bytes_of(columns_.size()) : 0; }
+
+	void on_frame(const Frame &frame, WatchEvents &events);
+	/// The time that a frame took of it.
+	void add_cost(std::int64_t nsec) {
+		cost_nsec_ += nsec;
+		++cost_frames_;
+	}
+	double cost_us() const { return cost_frames_ == 0 ? 0.0 : static_cast<double>(cost_nsec_) / static_cast<double>(cost_frames_) / 1e3; }
+	double left_s(std::int64_t now_usec) const { return static_cast<double>(until_usec_ - now_usec) / 1e6; }
+
+	/// A message, a finding or a long frame.
+	void note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst);
+	/// Keeps the records that are still to come as they are, and frees its room.
+	void finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events);
+	/// Whether its time was over and no answer told it yet. Once true.
+	bool take_end_news() { return std::exchange(is_end_new_, false); }
+	std::vector<WatchTold::Gone> gone(std::int64_t now_usec) const;
+
+private:
+	/// A node's number, and since when there is no node.
+	struct NodeNumber {
+		std::size_t column = 0;
+		NodeValue value;
+		std::int64_t gone_usec = 0;
+	};
+
+	LiveWatch(std::uint32_t id, WatchPlan plan) : id_(id), plan_(std::move(plan)) {}
+
+	void read_nodes(const Frame &frame);
+	void judge(const Frame &frame, WatchEvents &events);
+	void look_at_findings(std::int64_t now_usec, WatchEvents &events);
+	void look_at_long_frames(std::int64_t now_usec, WatchEvents &events);
+	void expect_record(std::int64_t number, std::int64_t now_usec);
+	void keep_records(WatchEvents &events);
+
+	const std::uint32_t id_;
+	const WatchPlan plan_;
+	std::vector<WatchColumn> columns_;
+	/// For each column its slot among the figures, or nothing for a value of a node.
+	std::vector<std::optional<std::uint32_t>> slots_;
+	std::vector<NodeNumber> nodes_;
+	std::vector<double> row_;
+	std::optional<WatchRing> ring_;
+	trigger::ProgramState state_;
+	trigger::Sustain sustain_;
+	bool higher_is_worse_ = true;
+
+	std::int64_t starts_usec_ = 0;
+	std::int64_t until_usec_ = 0;
+	std::int64_t judged_usec_ = 0;
+	/// The event that is open, or 0.
+	std::int64_t open_ = 0;
+	/// The events without their record, and when the first of them gets it.
+	std::vector<std::int64_t> expects_;
+	std::int64_t record_usec_ = 0;
+	/// The last finding, or the last frame, that it looked at.
+	std::int64_t seen_ = 0;
+	bool holds_hitches_ = false;
+
+	WatchEnd end_ = WatchEnd::RUNS;
+	bool is_end_new_ = false;
+	std::int64_t cost_nsec_ = 0;
+	std::int64_t cost_frames_ = 0;
+};
+
+} // namespace gubbins::remote

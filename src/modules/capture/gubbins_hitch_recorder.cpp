@@ -1,5 +1,6 @@
 #include "modules/capture/gubbins_hitch_recorder.h"
 
+#include <algorithm>
 #include <limits>
 
 #include <godot_cpp/classes/node.hpp>
@@ -114,6 +115,7 @@ void GubbinsHitchRecorder::start() {
 		scenes_.assign(log_->settings().keep, godot::String());
 		frames_.clear();
 		frames_.reserve(log_->settings().keep);
+		apply_limit();
 		announced_ = 0;
 	}
 	sampler_ = GubbinsProbes::get_shared()->acquire_sampler();
@@ -220,6 +222,41 @@ godot::String GubbinsHitchRecorder::tooltip_of(std::int64_t frame) const {
 						{ "scope", scope } });
 	}
 	return godot::String();
+}
+
+HitchMarks::Note GubbinsHitchRecorder::note_of(std::int64_t frame) const {
+	for (std::size_t index = 0; log_ != nullptr && index < log_->count(); ++index) {
+		const capture::Hitch &hitch = log_->at(index);
+		const capture::HitchSummary &summary = hitch.summary;
+		if (summary.frame_number != frame) {
+			continue;
+		}
+		const capture::ScopeRecorder *recorder = capture::ScopeRecorder::get();
+		const capture::CapturedFrame &peak = hitch.record->frames()[summary.peak];
+		return { peak.parts.frame_ms, capture::hitch_part_name(capture::largest_part(peak.parts)),
+			summary.top_scope_count > 0 && recorder != nullptr ? godot::String(recorder->name_of(summary.top_scopes[0].id)) : godot::String() };
+	}
+	return {};
+}
+
+void GubbinsHitchRecorder::add_limit(double limit_ms) {
+	if (limit_ms > 0.0) {
+		limits_ms_.push_back(limit_ms);
+		apply_limit();
+	}
+}
+
+void GubbinsHitchRecorder::drop_limit(double limit_ms) {
+	if (const auto found = std::find(limits_ms_.begin(), limits_ms_.end(), limit_ms); found != limits_ms_.end()) {
+		limits_ms_.erase(found);
+		apply_limit();
+	}
+}
+
+void GubbinsHitchRecorder::apply_limit() {
+	if (log_ != nullptr) {
+		log_->set_limit_ms(limits_ms_.empty() ? 0.0 : *std::min_element(limits_ms_.begin(), limits_ms_.end()));
+	}
 }
 
 godot::TypedArray<GubbinsHitch> GubbinsHitchRecorder::get_hitches() {

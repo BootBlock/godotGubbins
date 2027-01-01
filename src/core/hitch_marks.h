@@ -34,6 +34,19 @@ public:
 	/// asked for (empty where no hitch kept peaked there).
 	virtual godot::String tooltip(std::int64_t frame) const = 0;
 
+	/// The same as plain values, in English. Empty where no hitch kept peaked there.
+	struct Note {
+		double peak_ms = 0.0;
+		godot::String part;
+		/// Empty where no scope ran.
+		godot::String scope;
+	};
+	virtual Note note(std::int64_t frame) const = 0;
+	/// A frame of `limit_ms` or longer is a hitch too, until each `add_limit` had its `drop_limit`. The lowest one counts,
+	/// and 0 changes nothing. Call them only while the recorder is held.
+	virtual void add_limit(double limit_ms) = 0;
+	virtual void drop_limit(double limit_ms) = 0;
+
 protected:
 	HitchMarks() = default;
 	HitchMarks(const HitchMarks &) = default;

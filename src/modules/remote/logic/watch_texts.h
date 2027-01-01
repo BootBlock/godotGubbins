@@ -1,0 +1,91 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/logic/redactor.h"
+#include "core/logic/value_format.h"
+#include "core/logic/value_summary.h"
+#include "modules/remote/logic/watch_events.h"
+#include "modules/remote/logic/watch_limits.h"
+#include "modules/remote/logic/watch_plan.h"
+
+namespace gubbins::remote {
+
+/// How a number of a figure or of a node is written.
+struct WatchColumn {
+	std::string name;
+	logic::ValueUnit unit = logic::ValueUnit::NONE;
+	int precision = 3;
+};
+
+enum class WatchEnd : std::uint8_t {
+	RUNS,
+	TIME_OVER,
+	BY_AGENT,
+	REPLACED, ///< By a watch with the same name.
+	BY_PERSON,
+};
+
+/// What the main thread tells of one watch, as plain values.
+struct WatchTold {
+	std::uint32_t id = 0;
+	std::string name;
+	WatchOn on = WatchOn::FIGURE;
+	std::string when;
+	std::vector<WatchColumn> columns;
+	std::size_t worst_column = 0;
+	bool reads_each_frame = false;
+	WatchEnd end = WatchEnd::RUNS;
+	/// No answer told yet that its time is over.
+	bool is_end_new = false;
+	double left_s = 0.0;
+	/// What it takes of the main thread in a frame.
+	double cost_us = 0.0;
+	WatchTally tally;
+	/// The node values that have no node now, and for how long.
+	struct Gone {
+		std::string name;
+		double seconds = 0.0;
+	};
+	std::vector<Gone> gone;
+};
+
+/// What the main thread tells of the watches of an agent.
+struct BoardTold {
+	std::int64_t now_usec = 0;
+	std::vector<WatchTold> watches;
+	/// The events that are asked for, and for each watch its first, worst and last one. In the order of their numbers.
+	std::vector<WatchEvent> events;
+	/// The numbers of those that no answer told yet, and how many more of these there are.
+	std::vector<std::int64_t> fresh;
+	std::int64_t more_fresh = 0;
+	WatchLimits limits;
+	std::size_t bytes = 0;
+};
+
+/// `value` as Redline writes it, or "not measured".
+std::string number_text(double value, logic::ValueUnit unit, int precision);
+/// The line of a watch, without its events: `low_fps (fps < 30 for 1s): 3 events, 84 s left, 1.2 us a frame`.
+std::string watch_line(const WatchTold &watch, std::int64_t now_usec);
+/// The summary of each watch, then the new events.
+logic::TextEntries board_text(const BoardTold &board);
+/// One event with its record.
+logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event);
+/// Each limit with its range and who set it.
+std::string limits_text(const WatchLimits &limits);
+
+/// What a figure read, for its line in an answer.
+struct FigureTold {
+	WatchColumn column;
+	double now = 0.0;
+	logic::ValueSummary summary;
+	double seconds = 0.0;
+	bool is_every_frame = false;
+};
+std::string figure_line(const FigureTold &figure);
+
+} // namespace gubbins::remote

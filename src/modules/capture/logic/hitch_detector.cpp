@@ -18,7 +18,7 @@ bool HitchDetector::judge(const logic::FrameParts &frame) {
 	judged_work_ms_ = static_cast<double>(work_.percentile(MEDIAN));
 	frames_.push(static_cast<float>(frame.frame_ms));
 	work_.push(static_cast<float>(frame.work_ms));
-	return warm && is_hitch(frame.frame_ms, judged_frame_ms_, thresholds_);
+	return warm && (is_hitch(frame.frame_ms, judged_frame_ms_, thresholds_) || (limit_ms_ > 0.0 && frame.frame_ms >= limit_ms_));
 }
 
 void HitchDetector::restart() {

@@ -11,13 +11,11 @@
 
 namespace gubbins::remote {
 
-/// What the figures and values of a watch were around an event: rows at a fixed interval, each with one number a name.
+/// What the figures and values of a watch were around an event: a row for each time, each with one number for each column of
+/// the watch.
 struct WatchRecord {
-	std::vector<std::string> names;
 	std::vector<float> values;
-	/// When the first row was read.
-	std::int64_t first_usec = 0;
-	std::int64_t interval_usec = 0;
+	std::vector<std::int64_t> times_usec;
 
 	std::size_t bytes() const;
 };
@@ -75,10 +73,14 @@ public:
 	void set_limits(const Limits &limits);
 	/// The same watch keeps its number for its life, and a new one gets another.
 	void add_watch(std::uint32_t watch, bool higher_is_worse);
+	/// Drops the watch with all its events.
+	void forget_watch(std::uint32_t watch);
 
 	/// An event of `watch` at `now_usec`. Gives its number, or 0 where it is only counted: the watch is on hold, or an equal
 	/// one is kept, which then counts one more. An equal one has the same watch and the same text, which is not empty.
 	std::int64_t begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text = {}, bool is_cut = false, std::int64_t count = 1);
+	/// Counts `count` events of `watch` that came too quickly to be looked at.
+	void hold_back(std::uint32_t watch, std::int64_t count);
 	/// The event goes on, now with `value`.
 	void go_on(std::int64_t number, double value);
 	void end(std::int64_t number, std::int64_t now_usec);

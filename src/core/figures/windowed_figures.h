@@ -12,13 +12,12 @@
 
 #include "core/figures/figure_catalogue.h"
 #include "core/figures/figure_hold.h"
+#include "core/gubbins_host.h"
 #include "core/gubbins_probes.h"
 #include "core/logic/frame_totals.h"
 #include "core/logic/rate_clock.h"
 
 namespace gubbins {
-
-class GubbinsHost;
 
 /// Figures of the running game, each read over a window of time that its reader ends (`read`): a diagnosis ends one a
 /// second, and a watch of an agent four a second.

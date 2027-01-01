@@ -9,11 +9,7 @@
 namespace gubbins::remote {
 
 std::size_t WatchRecord::bytes() const {
-	std::size_t sum = sizeof(WatchRecord) + values.capacity() * sizeof(float);
-	for (const std::string &name : names) {
-		sum += sizeof(std::string) + name.capacity();
-	}
-	return sum;
+	return sizeof(WatchRecord) + values.capacity() * sizeof(float) + times_usec.capacity() * sizeof(std::int64_t);
 }
 
 std::size_t WatchEvent::bytes() const {
@@ -27,6 +23,17 @@ void WatchEvents::set_limits(const Limits &limits) {
 
 void WatchEvents::add_watch(std::uint32_t watch, bool higher_is_worse) {
 	tallies_[watch].higher_is_worse = higher_is_worse;
+}
+
+void WatchEvents::forget_watch(std::uint32_t watch) {
+	std::erase_if(events_, [&](const WatchEvent &event) {
+		if (event.watch != watch) {
+			return false;
+		}
+		bytes_ -= event.bytes();
+		return true;
+	});
+	tallies_.erase(watch);
 }
 
 bool WatchEvents::is_worse(const Watched &watched, double value, double than) const {
@@ -96,6 +103,12 @@ const WatchEvent *WatchEvents::find(std::int64_t number) const {
 
 WatchEvent *WatchEvents::known(std::int64_t number) {
 	return const_cast<WatchEvent *>(std::as_const(*this).find(number));
+}
+
+void WatchEvents::hold_back(std::uint32_t watch, std::int64_t count) {
+	WatchTally &tally = tallies_.at(watch).tally;
+	tally.events += count;
+	tally.held_back += count;
 }
 
 void WatchEvents::go_on(std::int64_t number, double value) {

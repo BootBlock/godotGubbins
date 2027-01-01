@@ -1,0 +1,101 @@
+#include <doctest/doctest.h>
+
+#include <array>
+#include <limits>
+#include <memory>
+#include <string>
+
+#include "modules/remote/logic/watch_ring.h"
+#include "modules/remote/logic/watch_texts.h"
+
+using namespace gubbins::remote;
+using gubbins::logic::ValueUnit;
+
+namespace {
+
+constexpr std::int64_t SECOND = 1'000'000;
+
+bool has(const std::string &text, const char *part) {
+	CAPTURE(text);
+	return text.find(part) != std::string::npos;
+}
+
+/// A watch on the frame rate with one event of 4 s, which began 10 s ago.
+BoardTold board_with_event() {
+	BoardTold board;
+	board.now_usec = 100 * SECOND;
+	WatchTold watch;
+	watch.id = 1;
+	watch.name = "slow";
+	watch.when = "fps < 30";
+	watch.columns = { { "fps", ValueUnit::FRAMES_PER_SECOND, 0 } };
+	watch.left_s = 20.0;
+	watch.tally = { .events = 1, .first = 1, .worst = 1, .last = 1 };
+	board.watches.push_back(watch);
+	WatchEvent event;
+	event.number = 1;
+	event.watch = 1;
+	event.began_usec = 90 * SECOND;
+	event.ended_usec = 94 * SECOND;
+	event.worst = 12.0;
+	board.events.push_back(event);
+	return board;
+}
+
+} // namespace
+
+TEST_CASE("the summary tells how often, when, how long and how bad") {
+	BoardTold board = board_with_event();
+	const std::string text = board_text(board).text;
+	CHECK(has(text, "slow (fps < 30): 1 event, runs, 20.0 s left"));
+	CHECK(has(text, "only #1: 10.0 s ago, true for 4.0 s, worst fps 12 fps"));
+	CHECK_FALSE(has(text, "New events"));
+	board.fresh = { 1 };
+	board.events[0].ended_usec = WatchEvent::STILL_OPEN;
+	CHECK(has(board_text(board).text, "New events:\n#1 slow: 10.0 s ago, still true"));
+}
+
+TEST_CASE("the summary tells what the limits kept back") {
+	BoardTold board = board_with_event();
+	WatchTally &tally = board.watches[0].tally;
+	tally.held_back = 3'412;
+	tally.hold_until_usec = board.now_usec + 20 * SECOND;
+	tally.dropped = 2;
+	board.more_fresh = 7;
+	const std::string text = board_text(board).text;
+	CHECK(has(text, "On hold for 20.0 s: 3412 more came"));
+	CHECK(has(text, "2 events and 0 records went"));
+	CHECK(has(text, "7 older new events are not shown"));
+}
+
+TEST_CASE("a figure without a value is not measured, never 0") {
+	CHECK(number_text(std::numeric_limits<double>::quiet_NaN(), ValueUnit::MILLISECONDS, 2) == "not measured");
+	FigureTold figure;
+	figure.column = { "gpu", ValueUnit::MILLISECONDS, 2 };
+	figure.now = std::numeric_limits<double>::quiet_NaN();
+	CHECK(figure_line(figure) == "\ngpu: now not measured.");
+}
+
+TEST_CASE("a record has the rows before and after its event, with their own times") {
+	WatchRing ring(1);
+	for (std::int64_t row = 0; row < 200; ++row) {
+		const std::array<double, 1> values{ static_cast<double>(row) };
+		ring.add(row * SECOND / 4, values);
+	}
+	// The ring has the last 140 rows, so the first one it still knows is 60.
+	const std::shared_ptr<const WatchRecord> whole = ring.record(0);
+	REQUIRE(whole->times_usec.size() == WatchRing::ROWS);
+	CHECK(whole->values.front() == 60.0f);
+	CHECK(whole->bytes() <= WatchRing::bytes_of(1));
+	const std::shared_ptr<const WatchRecord> late = ring.record(40 * SECOND);
+	CHECK(late->times_usec.front() == 40 * SECOND);
+	CHECK(late->values.front() == 160.0f);
+
+	BoardTold board = board_with_event();
+	board.events[0].began_usec = 45 * SECOND;
+	board.events[0].record = whole;
+	const std::string text = event_text(board, board.events[0]).text;
+	CHECK(has(text, "\n0.00 | 180 fps"));
+	CHECK(has(text, "\n-2.75 | 169 fps"));
+	CHECK_FALSE(has(text, "\n-3.25 |"));
+}

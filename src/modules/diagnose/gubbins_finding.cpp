@@ -28,8 +28,7 @@ godot::Ref<GubbinsFinding> GubbinsFinding::raised(const godot::String &rule_id, 
 	godot::Ref<GubbinsFinding> finding;
 	finding.instantiate();
 	// Findings are raised on the main thread only.
-	static int64_t last_number = 0;
-	finding->number_ = ++last_number;
+	finding->number_ = ++last_number_;
 	finding->rule_id_ = rule_id;
 	finding->rule_ = rule;
 	finding->severity_ = severity;

@@ -34,6 +34,7 @@ public:
 	void run_for(double seconds) override;
 	void run_at_least(double seconds) override;
 	AgentFindings read() override;
+	std::int64_t newest_number() const override { return GubbinsFinding::newest_number(); }
 	AgentPrompt prompt(const std::string &which, AgentPromptKind kind) override;
 
 private:

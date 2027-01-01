@@ -165,6 +165,8 @@ public:
 	std::size_t spares() const { return spares_.size(); }
 
 	bool warmed_up() const { return detector_.warmed_up(); }
+	/// As `HitchDetector::set_limit_ms`.
+	void set_limit_ms(double limit_ms) { detector_.set_limit_ms(limit_ms); }
 	/// Whether a hitch is open (in its run or post-roll).
 	bool is_open() const { return state_ != State::WATCHING; }
 

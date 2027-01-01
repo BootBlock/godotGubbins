@@ -17,6 +17,7 @@
 #include "core/tree_walk.h"
 #include "modules/remote/fixed_time.h"
 #include "modules/remote/headless_view.h"
+#include "modules/remote/live_watches.h"
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/open_windows.h"
 #include "modules/remote/platform/system.h"
@@ -85,6 +86,9 @@ public:
 				performance->get_monitor(godot::Performance::TIME_PHYSICS_PROCESS));
 		frames_counted_ = static_cast<std::int64_t>(engine->get_frames_per_second());
 		add_open_windows(windows_);
+		for (const std::string &line : LiveWatches::shared().lines()) {
+			watches_ += (watches_.empty() ? "" : "\n") + line;
+		}
 		return Progress::DONE;
 	}
 
@@ -95,6 +99,9 @@ public:
 		answer.fields.emplace_back("frame", frame_);
 		answer.fields.emplace_back("physics_frame", physics_frame_);
 		answer.fields.emplace_back("awaits_first_step", awaits_first_step_);
+		if (!watches_.empty()) {
+			answer.fields.emplace_back("watches", std::move(watches_));
+		}
 		answer.fields.emplace_back("has_seed", GubbinsRandomSeed::is_set());
 		if (const auto frames = FixedTime::frames_a_second()) {
 			answer.fields.emplace_back("fixed_frames", *frames);

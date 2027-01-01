@@ -22,6 +22,7 @@
 #include "modules/remote/logic/recorded_run.h"
 #include "modules/remote/logic/value_record.h"
 #include "modules/remote/node_access.h"
+#include "modules/remote/node_value.h"
 #include "modules/remote/platform/system.h"
 #include "modules/remote/time_control.h"
 
@@ -37,108 +38,6 @@ constexpr std::size_t MOST_VALUES = 16;
 /// The most lines of single steps in one answer.
 constexpr std::int64_t MOST_LINES = 2'000;
 constexpr std::int64_t MOST_WAIT_MS = 50'000;
-
-/// Takes `value` apart. Its kind is `NONE` for one that is no number and no row of numbers.
-Reading take_apart(const godot::Variant &value) {
-	Reading reading;
-	const auto fill = [&reading](ValueKind kind, const auto &vector, std::size_t count, bool has_length, Precision precision = Precision::MEASURED) {
-		double squares = 0.0;
-		for (std::size_t part = 0; part < count; ++part) {
-			reading.parts[part] = static_cast<double>(vector[static_cast<int>(part)]);
-			squares += reading.parts[part] * reading.parts[part];
-		}
-		if (has_length) {
-			reading.parts[count] = std::sqrt(squares);
-		}
-		reading.kind = kind;
-		reading.precision = precision;
-	};
-	switch (value.get_type()) {
-		case godot::Variant::BOOL:
-			reading = { ValueKind::NUMBER, { static_cast<bool>(value) ? 1.0 : 0.0 }, Precision::EXACT };
-			break;
-		case godot::Variant::INT:
-			reading.whole = static_cast<std::int64_t>(value);
-			reading.kind = ValueKind::NUMBER;
-			reading.parts[0] = static_cast<double>(reading.whole);
-			reading.precision = Precision::WHOLE;
-			break;
-		case godot::Variant::FLOAT:
-			reading = { ValueKind::NUMBER, { static_cast<double>(value) } };
-			break;
-		case godot::Variant::VECTOR2:
-			fill(ValueKind::VECTOR2, static_cast<godot::Vector2>(value), 2, true);
-			break;
-		case godot::Variant::VECTOR2I:
-			fill(ValueKind::VECTOR2, static_cast<godot::Vector2i>(value), 2, true, Precision::EXACT);
-			break;
-		case godot::Variant::VECTOR3:
-			fill(ValueKind::VECTOR3, static_cast<godot::Vector3>(value), 3, true);
-			break;
-		case godot::Variant::VECTOR3I:
-			fill(ValueKind::VECTOR3, static_cast<godot::Vector3i>(value), 3, true, Precision::EXACT);
-			break;
-		case godot::Variant::VECTOR4:
-			fill(ValueKind::VECTOR4, static_cast<godot::Vector4>(value), 4, true);
-			break;
-		case godot::Variant::VECTOR4I:
-			fill(ValueKind::VECTOR4, static_cast<godot::Vector4i>(value), 4, true, Precision::EXACT);
-			break;
-		case godot::Variant::COLOR:
-			fill(ValueKind::COLOUR, static_cast<godot::Color>(value), 4, false);
-			break;
-		case godot::Variant::QUATERNION:
-			fill(ValueKind::QUATERNION, static_cast<godot::Quaternion>(value), 4, false);
-			break;
-		default:
-			break;
-	}
-	return reading;
-}
-
-/// What an agent can name in place of a value that is no number.
-std::string part_advice(const std::string &property, godot::Variant::Type type) {
-	switch (type) {
-		case godot::Variant::TRANSFORM2D:
-		case godot::Variant::TRANSFORM3D:
-			return " Name a part of it, such as " + property + ":origin.";
-		case godot::Variant::BASIS:
-			return " Name a part of it, such as " + property + ":x.";
-		case godot::Variant::RECT2:
-		case godot::Variant::RECT2I:
-		case godot::Variant::AABB:
-			return " Name a part of it, such as " + property + ":position.";
-		case godot::Variant::OBJECT:
-			return " Name a property of the object, such as " + property + ":name_of_the_property.";
-		default:
-			return " A record takes numbers, yes or no, vectors, colours and quaternions.";
-	}
-}
-
-/// A value and the node that has it.
-struct Source {
-	godot::NodePath path;
-	/// `position:x` is the x of the position.
-	std::vector<godot::StringName> names;
-	godot::ObjectID node;
-	/// Where the node was when it was found.
-	std::string found_at;
-
-	/// Reads the property of `holder`. Nothing of the node is used after this, because a getter of the game may free it.
-	godot::Variant read(const godot::Node *holder, bool &is_there) const {
-		godot::Variant value(holder);
-		is_there = true;
-		for (std::size_t index = 0; is_there && index < names.size(); ++index) {
-			value = value.get_named(names[index], is_there);
-		}
-		return value;
-	}
-	/// The node that was found, as long as it is in the tree.
-	const godot::Node *known() const {
-		const auto *found = godot::Object::cast_to<godot::Node>(godot::ObjectDB::get_instance(node));
-		return found != nullptr && found->is_inside_tree() ? found : nullptr;
-	}
-};
 
 /// Writes the finished records on a thread of its own, because a large one takes longer than a frame. All calls are the
 /// main thread's.
@@ -192,7 +91,7 @@ public:
 	static bool is_running() { return watch_ != nullptr && watch_->runs_; }
 	static Watch *last() { return watch_.get(); }
 
-	static void begin(std::vector<Source> sources, std::vector<WatchedValue> values, std::int64_t steps) {
+	static void begin(std::vector<NodeValue> sources, std::vector<WatchedValue> values, std::int64_t steps) {
 		RunKeeper::forget();
 		watch_ = std::make_unique<Watch>(std::move(sources), std::move(values), steps);
 		TimeControl::on_each_step(&Watch::on_step_begins);
@@ -209,7 +108,7 @@ public:
 		watch_.reset();
 	}
 
-	Watch(std::vector<Source> sources, std::vector<WatchedValue> values, std::int64_t steps) :
+	Watch(std::vector<NodeValue> sources, std::vector<WatchedValue> values, std::int64_t steps) :
 			sources_(std::move(sources)), record_(std::make_shared<ValueRecord>(std::move(values), steps)) {}
 
 	const ValueRecord &record() const { return *record_; }
@@ -221,7 +120,7 @@ public:
 	/// The new paths of the nodes that were renamed or moved, else empty texts.
 	std::vector<std::string> now_at() const {
 		std::vector<std::string> paths;
-		for (const Source &source : sources_) {
+		for (const NodeValue &source : sources_) {
 			const godot::Node *node = source.known();
 			const std::string path = node == nullptr ? std::string() : path_text(*node);
 			paths.push_back(path == source.found_at ? std::string() : path);
@@ -279,7 +178,7 @@ private:
 		record_->begin_step(static_cast<std::int64_t>(engine->get_physics_frames()));
 		record_->set_rate(engine->get_physics_ticks_per_second());
 		for (std::size_t index = 0; index < sources_.size(); ++index) {
-			Source &source = sources_[index];
+			NodeValue &source = sources_[index];
 			const godot::Node *node = source.known();
 			if (node == nullptr) {
 				node = find_node(source.path);
@@ -311,7 +210,7 @@ private:
 
 	static std::unique_ptr<Watch> watch_;
 
-	std::vector<Source> sources_;
+	std::vector<NodeValue> sources_;
 	std::shared_ptr<ValueRecord> record_;
 	bool runs_ = true;
 	/// The game was not paused as this step began.
@@ -341,9 +240,9 @@ public:
 			refusal_ = Answer::refusal(code::NOT_FOUND, "This game has no scene tree, so it has no physics steps to record.");
 			return Progress::DONE;
 		}
-		std::vector<Source> sources;
+		std::vector<NodeValue> sources;
 		for (WatchedValue &value : values_) {
-			std::optional<Source> source = source_of(value);
+			std::optional<NodeValue> source = source_of(value);
 			if (!source.has_value()) {
 				return Progress::DONE;
 			}
@@ -356,14 +255,8 @@ public:
 
 private:
 	/// Finds the node, and what kind of value it has. Nothing with a refusal.
-	std::optional<Source> source_of(WatchedValue &value) {
-		Source source;
-		source.path = godot::NodePath(string_of(value.path));
-		for (std::size_t at = 0; at <= value.property.size();) {
-			const std::size_t end = std::min(value.property.find(':', at), value.property.size());
-			source.names.emplace_back(string_of(value.property.substr(at, end - at)));
-			at = end + 1;
-		}
+	std::optional<NodeValue> source_of(WatchedValue &value) {
+		NodeValue source = NodeValue::named(value.path, value.property);
 		const godot::Node *node = find_node(source.path);
 		if (node == nullptr) {
 			if (may_be_missing_) {

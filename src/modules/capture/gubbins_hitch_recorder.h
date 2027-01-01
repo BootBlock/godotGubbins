@@ -90,6 +90,9 @@ private:
 		std::span<const std::int64_t> frames() const override { return recorder_->frames_; }
 		std::size_t most() const override { return recorder_->log_ != nullptr ? recorder_->log_->settings().keep : 0; }
 		godot::String tooltip(std::int64_t frame) const override { return recorder_->tooltip_of(frame); }
+		Note note(std::int64_t frame) const override { return recorder_->note_of(frame); }
+		void add_limit(double limit_ms) override { recorder_->add_limit(limit_ms); }
+		void drop_limit(double limit_ms) override { recorder_->drop_limit(limit_ms); }
 
 	private:
 		GubbinsHitchRecorder *recorder_;
@@ -112,6 +115,11 @@ private:
 	void list_frames();
 	/// What the marker of the hitch that peaked in `frame` says.
 	godot::String tooltip_of(std::int64_t frame) const;
+	HitchMarks::Note note_of(std::int64_t frame) const;
+	void add_limit(double limit_ms);
+	void drop_limit(double limit_ms);
+	/// Gives the log the lowest limit there is.
+	void apply_limit();
 	/// The scene path kept for the hitch `serial`.
 	godot::String &scene_of(std::uint64_t serial) { return scenes_[(serial - 1) % scenes_.size()]; }
 	const godot::String &scene_of(std::uint64_t serial) const { return scenes_[(serial - 1) % scenes_.size()]; }
@@ -128,6 +136,8 @@ private:
 	logic::ProbeCount holders_;
 	/// The scene current as each kept hitch began, by its serial.
 	std::vector<godot::String> scenes_;
+	/// The limits that somebody set, in milliseconds.
+	std::vector<double> limits_ms_;
 	/// The frames the boards mark, listed again as a hitch is recorded or the hitches are forgotten, in room made once.
 	std::vector<std::int64_t> frames_;
 	/// The hitches an announcement hands out, gathered before the first signal (nothing else touches it while they are

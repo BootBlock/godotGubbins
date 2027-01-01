@@ -113,6 +113,9 @@ public:
 		/// How long a connection may stay without its token.
 		std::int64_t token_ms = 5'000;
 
+		/// Tells that the last connection of the client with this name closed. The worker's.
+		std::function<void(const std::string &client)> on_client_gone;
+
 		/// The one-time value of who started the game, or empty for a game that belongs to no program.
 		std::string starter;
 		/// Asks the main thread to end the game, because its starter is gone. The worker's.

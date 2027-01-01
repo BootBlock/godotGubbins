@@ -42,6 +42,13 @@ void LogKeeper::stop() {
 	LogListener::remove(*this);
 }
 
+void LogKeeper::keep(LogEntry entry) {
+	if (LogMatches *matches = matches_.load(std::memory_order_acquire); matches != nullptr && matches->has_watch()) {
+		matches->look(entry);
+	}
+	ring_.add(std::move(entry));
+}
+
 void LogKeeper::on_message(const godot::String &message, bool error) {
 	LogEntry entry;
 	entry.kind = error ? LogKind::ENGINE_ERROR : LogKind::OUTPUT;
@@ -50,7 +57,7 @@ void LogKeeper::on_message(const godot::String &message, bool error) {
 	while (!entry.text.empty() && (entry.text.back() == '\n' || entry.text.back() == '\r')) {
 		entry.text.pop_back();
 	}
-	ring_.add(std::move(entry));
+	keep(std::move(entry));
 }
 
 void LogKeeper::on_error(const LogError &error) {
@@ -65,7 +72,7 @@ void LogKeeper::on_error(const LogError &error) {
 	if (entry.stack.empty() || entry.kind != LogKind::SCRIPT_ERROR) {
 		entry.text += "\n    at: " + place;
 	}
-	ring_.add(std::move(entry));
+	keep(std::move(entry));
 }
 
 } // namespace gubbins::remote
