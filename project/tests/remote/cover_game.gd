@@ -5,6 +5,7 @@
 ## --hdr: draws its windows with HDR 2D.
 ## --high-contrast: gives the suite its palette of high contrast.
 ## --load: has a shader over the whole window whose work is `loops`, and no longer reads its windows, which would take time.
+## --hdr-on-key: turns HDR 2D on at the first key, also while it is paused. The engine then makes the picture of the window anew.
 ## --busy: keeps the graphics card busy with that shader all the time, also while its window is minimised.
 extends Control
 
@@ -49,6 +50,8 @@ func _ready() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	if arguments.has("--high-contrast"):
 		GubbinsHost.get_installed().colour_scheme = GubbinsHost.SCHEME_HIGH_CONTRAST
+	set_process_input(arguments.has("--hdr-on-key"))
+	process_mode = Node.PROCESS_MODE_ALWAYS if is_processing_input() else Node.PROCESS_MODE_INHERIT
 	_windows.append(get_window())
 	_sheets.append(%Back as ColorRect)
 	if arguments.has("--second-window"):
@@ -74,6 +77,11 @@ func _ready() -> void:
 		_keep_busy()
 	else:
 		RenderingServer.frame_post_draw.connect(_read_windows)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.is_pressed():
+		get_window().use_hdr_2d = true
 
 
 func _load(loops: int) -> ShaderMaterial:

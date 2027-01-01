@@ -1125,15 +1125,42 @@ def check_person_drawn(checks: Checks, options: argparse.Namespace) -> None:
     """The cards of the watches on a key, in a game with a picture.
 
     The regressions it catches: a game that does not show that it is watched, a press that shows nothing, a card that
-    stays as the watch ends, two cards that cover each other, and a picture of the moment that misses or that shows a
-    later frame."""
-    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus"), ("compatibility", (), "gl_compatibility")):
+    stays as the watch ends, two cards that cover each other, a picture of the moment that misses or that shows a
+    later frame, and one that is asked for only after the game had its picture made anew with the same key."""
+    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus"), ("compatibility", (), "gl_compatibility"), ("remade", ("--hdr-on-key",), "forward_plus"), ("remade compatibility", ("--hdr-on-key",), "gl_compatibility")):
         if options.case and case not in options.case:
             continue
         with Client(options, "--allow-picture", "--launcher", drawn_launcher(options, method)) as client:
             game = client.call("session", action="start", scene=COVER_SCENE, args=list(arguments))[1].split(":", 1)[0]
-            check_person_cards(checks, client, game, case, options.keep)
+            (check_press_remakes if "--hdr-on-key" in arguments else check_person_cards)(checks, client, game, case, options.keep)
             client.call("session", action="stop", game=game)
+
+
+def marked_moment(client: Client, game: str, name: str, after: int) -> tuple[int, str, str, str, bytes]:
+    """The newest event of the watch `name` with a number above `after`, once its picture is there: its number (0 for none) and text, then the picture as `event_picture` gives it."""
+    until = time.monotonic() + 10
+    number = 0
+    while number <= after and time.monotonic() < until:
+        listed = client.call("figures", action="events", game=game, name=name)[1]
+        number = max(map(int, re.findall(rf"^(?:  \w+ )?#(\d+)(?: {name})?: ", listed, re.MULTILINE)), default=0)
+    while "is not ready yet" in (said := client.call("figures", action="events", game=game, number=number)[1]) and time.monotonic() < until:
+        time.sleep(0.1)
+    return number, said, *client.event_picture(game, number)
+
+
+def check_press_remakes(checks: Checks, client: Client, game: str, case: str, keep: Path | None) -> None:
+    """A game that has the engine make its picture anew with the key that marks the moment, as others go to full screen with one."""
+    client.call("figures", action="watch", game=game, name="odd", on="person", key="F9")
+    client.call("session", action="pause", game=game)
+    before = client.picture(game=game)[2]
+    client.call("input", game=game, do=[{"key": "F9"}])
+    number, _, text, _, taken = marked_moment(client, game, "odd", 0)
+    has_changed = "use_hdr_2d = true" in client.call("inspect", game=game, view="node", path="/root", properties=["use_hdr_2d"])[1]
+    if keep is not None:
+        for name, file in (("before", before), ("moment", taken)):
+            (keep / f"person-{case}-{name}.png".replace(" ", "_")).write_bytes(file)
+    checks.expect(has_changed, f"{case}: the game does its own work with the key")
+    checks.expect(number > 0 and taken == before, f"{case}: the picture of the moment shows the last frame from before the key", text)
 
 
 def check_person_cards(checks: Checks, client: Client, game: str, case: str, keep: Path | None) -> None:
@@ -1155,13 +1182,9 @@ def check_person_cards(checks: Checks, client: Client, game: str, case: str, kee
     noted, answer = card("noted")
     client.call("session", action="resume", game=game)
     checks.expect(good and noted is not None and answer != asks, f"{case}: after the press the card says so", text)
-    event = re.search(r"^#(\d+) odd: ", client.call("figures", action="events", game=game, wait_s=5)[1], re.MULTILINE)
-    number = int(event[1]) if event else 0
-    until = time.monotonic() + 10
-    while "is not ready yet" in (text := client.call("figures", action="events", game=game, number=number)[1]) and time.monotonic() < until:
-        time.sleep(0.1)
-    checks.expect("It has a picture of the last frame" in text, f"{case}: the event of the press says that it has a picture", text)
-    text, kind, taken = client.event_picture(game, number)
+    number, said, text, kind, taken = marked_moment(client, game, "odd", 0)
+    checks.expect("It has a picture of the last frame" in said, f"{case}: the event of the press says that it has a picture", said)
+    checks.expect(("The renderer stopped the game for" in said) == (case == "compatibility"), f"{case}: and it tells a stop of the game only where there was one", said)
     if keep is not None:
         (keep / f"person-{case}-moment.png").write_bytes(taken)
     # The game stands still, so the picture of the moment is that of the card that still asks.
@@ -1172,18 +1195,13 @@ def check_person_cards(checks: Checks, client: Client, game: str, case: str, kee
     two = card("two")[0]
     checks.expect(one is not None and two is not None and two[1] == one[1] and two[3] - one[3] > (one[3] - one[1]) * 0.6, f"{case}: a second card stands below the first", two)
     asks = card("before-both")[1]
-    client.call("input", game=game, do=[{"key": "F9"}, {"key": "Ctrl+Shift+F11"}])
-    until = time.monotonic() + 10
-    last = number
+    client.call("session", action="pause", game=game)
+    good, text = client.call("input", game=game, do=[{"key": "F9"}, {"key": "Ctrl+Shift+F11", "with": True}])
+    client.call("session", action="resume", game=game)
+    checks.expect(good, f"{case}: both keys go down in one frame", text)
     for name in ("odd", "other"):
-        number = 0
-        while number <= last and time.monotonic() < until:
-            numbers = re.findall(rf"^#(\d+) {name}: ", client.call("figures", action="events", game=game, name=name)[1], re.MULTILINE)
-            number = max(map(int, numbers), default=0)
-        while "is not ready yet" in client.call("figures", action="events", game=game, number=number)[1] and time.monotonic() < until:
-            time.sleep(0.1)
-        text, _, taken = client.event_picture(game, number)
-        checks.expect(taken == asks, f"{case}: of two keys at once, the press for {name} has the picture from before both", text)
+        newer, _, text, _, taken = marked_moment(client, game, name, number)
+        checks.expect(newer > number and taken == asks, f"{case}: of two keys at once, the press for {name} has the picture from before both", text)
     client.call("figures", action="unwatch", game=game, name="odd")
     left = card("left")[0]
     checks.expect(one is not None and left is not None and abs(left[1] - one[1]) < 0.01 and left[3] < two[3], f"{case}: the card that is left moves up", left)
