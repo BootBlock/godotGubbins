@@ -12,6 +12,8 @@
 
 namespace gubbins {
 
+class GubbinsSampler;
+
 /// Where a diagnosis reads its metrics: it gives each metric id a slot as the rules compile (`resolve`), then fills
 /// every slot once a diagnose window (`read`). The live metrics (`LiveMetrics`) read the figure catalogue; a scripted
 /// source (`GubbinsScriptedMetrics`) answers what a test sets, so the rules run end to end with no scene.
@@ -32,6 +34,8 @@ public:
 	virtual void read(std::span<double> values, std::int64_t now_usec) = 0;
 	/// The "Bound by" verdict now, as a finding raised now captures it, or empty where the feed reads none.
 	virtual godot::String verdict() const { return godot::String(); }
+	/// The sampler of the frames while the feed holds it, else null.
+	virtual const GubbinsSampler *sampler() const { return nullptr; }
 	/// A line for each place in the project that the figures `ids` come from now, as a finding raised now captures them,
 	/// or none where the feed knows none.
 	virtual godot::PackedStringArray places(const godot::PackedStringArray & /*ids*/) const { return {}; }

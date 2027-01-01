@@ -1,6 +1,7 @@
 #include "modules/redline/frame_summary.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -10,7 +11,6 @@
 #include <godot_cpp/classes/rendering_server.hpp>
 
 #include "core/draw/text_cut.h"
-#include "core/figures/figure_band.h"
 #include "core/gubbins_host.h"
 
 namespace gubbins {
@@ -42,12 +42,16 @@ constexpr float BELOW = 16.0f;
 constexpr float TRACK_ALPHA = 0.1f;
 constexpr float BUDGET_SWATCH_ALPHA = 0.4f;
 
+/// The parts that are scripts, by their place in the summary.
+constexpr std::size_t PHYSICS = 0;
+constexpr std::size_t PROCESS = 1;
+
 constexpr double NOT_READ = std::numeric_limits<double>::quiet_NaN();
 
-/// The words of each state, by `logic::FrameVerdict`, and what each means.
-constexpr std::array<const char *, 5> STATES{ "Measuring", "On time", "Little time left", "Uneven", "Over budget" };
-constexpr std::array<const char *, 5> DETAILS{ "", "The game has time to spare.", "The work almost fills the frame.",
-	"Some frames take much longer.", "Most frames take too long." };
+/// What each state means, by `logic::FrameState`. Empty where its words say it all.
+constexpr std::array<const char *, logic::FRAME_STATES> DETAILS{ "", "", "The game has time to spare.",
+	"Each frame is on time.", "The work almost fills the frame.", "Some frames take much longer.",
+	"The mean frame takes too long." };
 
 float ascent_of(const draw::TextStyle &style) {
 	return style.font.is_valid() ? static_cast<float>(style.font->get_ascent(style.size)) : 0.0f;
@@ -128,8 +132,8 @@ void FrameSummary::create(draw::GlyphBatch &text, BarLayer &bars, const godot::R
 		entry.value.create(text);
 		entry.swatch = bars.add();
 	}
-	for (std::size_t state = 0; state < STATES.size(); ++state) {
-		states_[state] = host.translate(STATES[state]);
+	for (std::size_t state = 0; state < states_.size(); ++state) {
+		states_[state] = host.translate(logic::words_of(static_cast<logic::FrameState>(state)));
 		details_[state] = DETAILS[state][0] == '\0' ? godot::String() : host.translate(DETAILS[state]);
 	}
 	caption_text_ = host.translate("Frame time");
@@ -167,7 +171,7 @@ std::int64_t FrameSummary::place(const godot::Rect2 &area, bool in_view, const W
 	written += place_legend(wear);
 	const godot::Vector2 budget_at = area_.position + godot::Vector2(legend_[PARTS].x, lines.values);
 	written += show_left(legend_[PARTS].value, mean_.budget, mean_.figure, wear.colours[ROLE_TEXT], muted, wear.figure, budget_at) ? 1 : 0;
-	return written + show_verdict(wear);
+	return written + show_state(wear);
 }
 
 std::int64_t FrameSummary::place_legend(const Wear &wear) {
@@ -214,9 +218,6 @@ std::int64_t FrameSummary::refresh(const FigureContext &reading, const Judge &ju
 	if (!in_view_) {
 		return 0;
 	}
-	const auto band = [&](const Judged &judged, double value) {
-		return figure_band(judged.figure, value, judged.budget, judge.warning_share, judge.pace, reading);
-	};
 	const godot::Color &text = wear.colours[ROLE_TEXT];
 	const godot::Color &muted = wear.colours[ROLE_TEXT_MUTED];
 	const double mean = read_figure(mean_.figure, reading);
@@ -232,13 +233,18 @@ std::int64_t FrameSummary::refresh(const FigureContext &reading, const Judge &ju
 		const godot::Vector2 at = area_.position + godot::Vector2(legend_[part].x, lines.values);
 		written += show_left(legend_[part].value, part_ms_[part], parts_[part].figure, text, muted, wear.figure, at) ? 1 : 0;
 	}
-	const logic::FrameVerdict verdict = logic::frame_verdict(std::isfinite(mean), band(mean_, mean),
-			band(slowest_, read_figure(slowest_.figure, reading)), band(work_, read_figure(work_.figure, reading)));
+	const logic::FrameTimes times{
+		.mean_ms = mean,
+		.slowest_ms = read_figure(slowest_.figure, reading),
+		.work_ms = read_figure(work_.figure, reading),
+		.scripts_ms = part_ms_[PHYSICS] + part_ms_[PROCESS],
+	};
+	const logic::FrameState state = logic::frame_state(times, judge.pace, mean_.budget, judge.warning_share);
 	place_time(wear);
 	place_bar(wear);
-	if (verdict != verdict_) {
-		verdict_ = verdict;
-		written += show_verdict(wear);
+	if (state != state_shown_) {
+		state_shown_ = state;
+		written += show_state(wear);
 	}
 	return written;
 }
@@ -280,8 +286,8 @@ void FrameSummary::place_bar(const Wear &wear) {
 			wear.colours[ROLE_TEXT]);
 }
 
-std::int64_t FrameSummary::show_verdict(const Wear &wear) {
-	const auto state = static_cast<std::size_t>(verdict_);
+std::int64_t FrameSummary::show_state(const Wear &wear) {
+	const auto state = static_cast<std::size_t>(state_shown_);
 	const Badge &badge = wear.badges[state];
 	const Lines lines = lines_of(wear);
 	godot::Vector2 inset;

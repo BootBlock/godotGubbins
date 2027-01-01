@@ -152,7 +152,7 @@ void StartedGame::open_link(const GameFinder &finder, const std::string &client)
 		game_ = HeldProcess::hold(session->process_id, session->process_start);
 		std::unique_ptr<GameLink> link;
 		do {
-			link = GameLink::open(*session, client, value_, refused, false, OPEN_MS, &start_ends_);
+			link = GameLink::open(*session, client, value_, refused, {}, OPEN_MS, &start_ends_);
 		} while (link == nullptr && (refused.code == remote::code::BUSY || refused.code == remote::code::NOT_ANSWERING) && !is_over_limit() && !start_ends_.has_ended());
 		if (link != nullptr) {
 			lifeline_ = std::make_unique<Lifeline>(std::move(link));

@@ -36,6 +36,19 @@ std::string window_line(const godot::Window &window) {
 
 } // namespace
 
+std::vector<godot::Window *> system_windows() {
+	std::vector<godot::Window *> windows;
+	const godot::DisplayServer *display = godot::DisplayServer::get_singleton();
+	const godot::PackedInt32Array shown = display->get_window_list();
+	for (std::int64_t index = 0; index < shown.size(); ++index) {
+		const godot::ObjectID id(display->window_get_attached_instance_id(shown[index]));
+		if (auto *window = godot::Object::cast_to<godot::Window>(godot::ObjectDB::get_instance(id))) {
+			windows.push_back(window);
+		}
+	}
+	return windows;
+}
+
 void add_open_windows(logic::TextEntries &lines) {
 	const godot::SceneTree *tree = running_tree();
 	const godot::Window *root = tree == nullptr ? nullptr : tree->get_root();
@@ -43,14 +56,9 @@ void add_open_windows(logic::TextEntries &lines) {
 		return;
 	}
 	std::vector<const godot::Window *> windows{ root };
-	// The windows that the system shows, then those that the game draws inside another one.
-	const godot::DisplayServer *display = godot::DisplayServer::get_singleton();
-	const godot::PackedInt32Array shown = display->get_window_list();
-	for (std::int64_t index = 0; index < shown.size(); ++index) {
-		const godot::ObjectID id(display->window_get_attached_instance_id(shown[index]));
-		if (const auto *window = godot::Object::cast_to<godot::Window>(godot::ObjectDB::get_instance(id))) {
-			windows.push_back(window);
-		}
+	// Then those that the game draws inside another one.
+	for (const godot::Window *window : system_windows()) {
+		windows.push_back(window);
 	}
 	std::unordered_set<const godot::Window *> seen;
 	std::size_t count = 0;

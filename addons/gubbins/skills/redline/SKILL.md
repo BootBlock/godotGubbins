@@ -35,7 +35,7 @@ Is there a folder `addons/gubbins` in the project? If not, the addon is not inst
 A question that no guide answers: the [list of pages](https://github.com/BootBlock/godotGubbins/blob/main/README.md#what-it-does) has one
 for each task. A long page begins with a list of its sections. Read that one section.
 
-To read a figure, wait for an event, press keys, read errors or look at nodes while the game runs, use the skill `pitwall`.
+To read a figure, wait for an event, try another value and measure its cost, press keys, read errors or look at nodes while the game runs, use the skill `pitwall`.
 
 ## Rules
 

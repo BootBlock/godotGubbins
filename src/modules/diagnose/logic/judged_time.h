@@ -13,6 +13,8 @@ class JudgedTime {
 public:
 	void start() { since_start_usec_ = since_load_usec_ = 0; }
 	void load() { since_load_usec_ = 0; }
+	/// The sustain windows begin again (`RuleEngine::restart_sustains`).
+	void restart_sustains() { since_start_usec_ = 0; }
 	/// One evaluation over a window of `usec`.
 	void add(std::int64_t usec) {
 		since_start_usec_ += usec;
@@ -28,10 +30,13 @@ public:
 		// A slope needs one evaluation more than its window has, because it lies between the first one and the last.
 		const bool has_slope = needs.slope_usec > 0;
 		const std::int64_t whole = std::max(needs.sustain_usec + (has_slope ? needs.slope_usec + interval_usec : 0), interval_usec);
-		return std::max<std::int64_t>(whole - (has_slope ? since_load_usec_ : since_start_usec_), 0);
+		const std::int64_t of_slope = has_slope ? whole - since_load_usec_ : 0;
+		const std::int64_t of_sustain = (has_slope ? needs.sustain_usec : whole) - since_start_usec_;
+		return std::max<std::int64_t>({ of_slope, of_sustain, 0 });
 	}
 
 private:
+	/// Since the start, or since the sustain windows began again.
 	std::int64_t since_start_usec_ = 0;
 	std::int64_t since_load_usec_ = 0;
 };

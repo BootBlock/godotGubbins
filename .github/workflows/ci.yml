@@ -16,6 +16,28 @@ env:
   GODOT_VERSION: "4.8-stable"
 
 jobs:
+  checks:
+    name: Personal-data scan and tool tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Fetch the licence that the notices repeat
+        run: git submodule update --init --depth 1 extern/yyjson
+      - name: Check the documents against the repository
+        run: python tools/docs_check.py
+      - name: Tool tests
+        run: python -m unittest discover -s tools/tests -v
+      - name: Personal-data scan of the tree and every commit
+        env:
+          GUBBINS_PII_DENY: ${{ secrets.GUBBINS_PII_DENY }}
+        run: python tools/pii_scan.py --tree --history
+
   build:
     name: Build ${{ matrix.platform }} ${{ matrix.compiler }} ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
@@ -28,6 +50,11 @@ jobs:
       matrix:
         include:
           - { platform: windows, compiler: msvc, runner: windows-2025, target: template_debug, config: Release, publish: true }
+          - { platform: windows, compiler: msvc, runner: windows-2025, target: template_release, config: Release, publish: true }
+          - { platform: linux, compiler: gcc, runner: ubuntu-24.04, target: template_debug, config: Release, publish: true }
+          - { platform: linux, compiler: gcc, runner: ubuntu-24.04, target: template_release, config: Release, publish: true }
+          - { platform: linux, compiler: clang, runner: ubuntu-24.04, target: template_debug, config: Debug, publish: false }
+          - { platform: linux, compiler: clang, runner: ubuntu-24.04, target: template_release, config: Release, publish: false }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,3 +124,252 @@ jobs:
             build/tests/native/gubbins_remote_probe
             build/tests/native/gubbins_remote_probe.exe
           if-no-files-found: error
+      - name: Configure the calibration pairs
+        run: >
+          cmake -S project/calibration/native -B build-calibration -G Ninja
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          -DGODOTCPP_TARGET=${{ matrix.target }}
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+      - name: Build the calibration pairs
+        run: cmake --build build-calibration --parallel
+      - name: Upload the calibration pairs
+        if: matrix.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: calibration-${{ matrix.platform }}-${{ matrix.target }}
+          path: |
+            project/calibration/bin/*.dll
+            project/calibration/bin/*.so
+          if-no-files-found: error
+
+  api:
+    name: Pinned API matches Godot 4.8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Download Godot
+        run: python tools/fetch_godot.py --version "$GODOT_VERSION" --platform linux --out "$RUNNER_TEMP/godot" --github-env
+      - name: Compare the pinned API with the engine's dump
+        run: python tools/check_api.py --godot "$GODOT_BIN"
+
+  sample-project:
+    name: Sample project on ${{ matrix.platform }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows, runner: windows-2025 }
+          - { platform: linux, runner: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare the sample project
+        timeout-minutes: 10
+        uses: ./.github/actions/sample-project
+        with:
+          platform: ${{ matrix.platform }}
+      - name: Run the sample project's checks
+        shell: bash
+        # The headless scene proofs run four scenes for the proof horizon (28 windows of a second each), plus the other checks.
+        timeout-minutes: 8
+        run: '"$GODOT_BIN" --headless --path project --script res://tests/run_tests.gd -- --trace-out="$RUNNER_TEMP/capture.trace.json" --hitch-trace-out="$RUNNER_TEMP/hitch.trace.json"'
+      - name: Check the traces a capture and a hitch wrote
+        shell: bash
+        run: |
+          python tools/trace_check.py "$RUNNER_TEMP/capture.trace.json"
+          python tools/trace_check.py "$RUNNER_TEMP/hitch.trace.json"
+      - name: Download the client of the link
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remote-probe-${{ matrix.platform }}
+          path: ${{ runner.temp }}/probe
+      - name: Check the link for agents
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          probe="$(echo "$RUNNER_TEMP"/probe/gubbins_remote_probe*)"
+          chmod +x "$probe"
+          python tools/remote_check.py --godot "$GODOT_BIN" --probe "$probe"
+      - name: Check the pitwall program
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          python tools/pitwall_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
+      - name: Check the cost of visual effects
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          python tools/pitwall_effects_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
+      - name: Check the guides for agents
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          python tools/pitwall_guides_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
+      - name: Check the guides for performance work
+        shell: bash
+        timeout-minutes: 5
+        run: python tools/redline_guides_check.py --godot "$GODOT_BIN"
+      - name: Check the pitwall program with a public client
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          python -m pip install mcp==2.4.1
+          python tools/pitwall_sdk_check.py --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
+      - name: Run the bench scene briefly
+        shell: bash
+        timeout-minutes: 5
+        run: '"$GODOT_BIN" --headless --path project res://bench/bench.tscn -- --duration=2 --warm-up=0.5 --report="$RUNNER_TEMP/bench.json"'
+      - name: Run the bench scene with the panel open, then the overlay
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          for condition in open overlay; do
+            "$GODOT_BIN" --headless --path project res://bench/bench.tscn -- --duration=2 --warm-up=0.5 --redline=$condition --report="$RUNNER_TEMP/bench-$condition.json"
+            python -c "import json,sys; r=json.load(open(sys.argv[1]))['redline']; print(r); sys.exit(0 if r['active'] and r['rows'] > 0 else 1)" "$RUNNER_TEMP/bench-$condition.json"
+          done
+      - name: Download the calibration pairs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: calibration-${{ matrix.platform }}-*
+          path: project/calibration/bin
+          merge-multiple: true
+      - name: Check that the calibration pairs agree
+        shell: bash
+        timeout-minutes: 5
+        run: '"$GODOT_BIN" --headless --path project --script res://calibration/run_parity.gd'
+
+  # One job for each mode of the checks, so a mode that fails is named and hides no other.
+  modes:
+    name: Check ${{ matrix.mode }} on ${{ matrix.platform }}
+    needs: build
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows, linux]
+        # <module>-off proves that the module, switched off, does nothing; expect-stale, that a stale library is reported.
+        mode:
+          - redline-off
+          - diagnose-off
+          - guide-off
+          - capture-off
+          - counters-off
+          - gpu-passes-off
+          - benchmark-off
+          - remote-off
+          - xr-off
+          - xr-on
+          - advisor-off
+          - expect-stale
+    env:
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare the sample project
+        timeout-minutes: 10
+        uses: ./.github/actions/sample-project
+        with:
+          platform: ${{ matrix.platform }}
+      - name: Switch the module off
+        if: endsWith(matrix.mode, '-off')
+        shell: bash
+        run: |
+          module="${MODE%-off}"
+          printf '[gubbins]\n\nmodules/%s/enabled=false\n' "${module//-/_}" > project/override.cfg
+      - name: Measure a headset
+        if: matrix.mode == 'xr-on'
+        shell: bash
+        run: printf '[gubbins]\n\nxr/enabled=true\n\n[xr]\n\nopenxr/enabled=true\n' > project/override.cfg
+      - name: Make the library stale
+        if: matrix.mode == 'expect-stale'
+        shell: bash
+        run: |
+          zeros=$(printf '0%.0s' $(seq 64))
+          sed -i -E "s/\"[0-9a-f]{64}\"/\"$zeros\"/" project/addons/gubbins/gubbins.gdextension
+      - name: Run the checks
+        shell: bash
+        timeout-minutes: 8
+        env:
+          # The environment asks for a link, which the module must not open while it is switched off.
+          GUBBINS_PITWALL: ${{ matrix.mode == 'remote-off' && '1' || '' }}
+        # No runner has an OpenXR runtime, so the engine does not look for one.
+        run: '"$GODOT_BIN" --headless --xr-mode off --path project --script res://tests/run_tests.gd -- "--$MODE"'
+
+  # The other builds have every module, so this one shows that the library still builds without two that others ask for.
+  without-guide:
+    name: Build without the guide and the advisor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Ninja
+        run: python -m pip install ninja==1.13.0
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+        with:
+          key: linux-gcc-without-guide
+          max-size: 500M
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGODOTCPP_TARGET=template_debug
+          -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DGUBBINS_MODULE_GUIDE=OFF -DGUBBINS_MODULE_ADVISOR=OFF
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Stage the addon
+        run: python tools/stage_project.py --bin build/addons/gubbins/bin
+      - name: Download Godot
+        run: python tools/fetch_godot.py --version "$GODOT_VERSION" --platform linux --out "$RUNNER_TEMP/godot" --github-env
+      - name: Import the sample project
+        run: '"$GODOT_BIN" --headless --path project --import'
+      - name: Ask for the findings
+        timeout-minutes: 3
+        run: python tools/pitwall_check.py --godot "$GODOT_BIN" --pitwall project/addons/gubbins/bin/pitwall --part not-built
+
+  package:
+    name: Package
+    needs: [checks, build, api, sample-project, modes, without-guide]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-*
+          path: ${{ runner.temp }}/bin
+          merge-multiple: true
+      - name: Build the package
+        run: python tools/package.py --bin "$RUNNER_TEMP/bin" --out "$RUNNER_TEMP/dist/godotGubbins-$(cat VERSION).zip"
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "${GITHUB_REF_NAME}" = "v$(cat VERSION)" || { echo "The tag ${GITHUB_REF_NAME} does not match VERSION."; exit 1; }
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/* --title "godotGubbins $GITHUB_REF_NAME" --generate-notes --verify-tag

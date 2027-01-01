@@ -24,6 +24,8 @@ add_executable(
     test_capture_export.cpp
     test_capture_record.cpp
     test_card_flow.cpp
+    test_change_journal.cpp
+    test_experiment_texts.cpp
     test_child_engine.cpp
     test_clock_format.cpp
     test_counter_reading.cpp
@@ -33,7 +35,7 @@ add_executable(
     test_frame_cap.cpp
     test_frame_queue.cpp
     test_frame_split.cpp
-    test_frame_verdict.cpp
+    test_frame_state.cpp
     test_expression.cpp
     test_gdscript_reader.cpp
     test_gpu_engine_instances.cpp
@@ -109,6 +111,8 @@ add_executable(
     test_thread_places.cpp
     test_thread_scopes.cpp
     test_trigger_language.cpp
+    test_turn_meter.cpp
+    test_turn_pace.cpp
     test_value_summary.cpp
     test_log_matches.cpp
     test_watch_events.cpp

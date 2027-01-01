@@ -443,11 +443,10 @@ void CounterPlatform::read(const CounterRequest &request, CounterReading &readin
 			state.read_process_memory(id, reading);
 		}
 	}
-	// Linux gives no budget of a process's video memory.
-	if ((mask & mask_of(CounterId::VIDEO_MEMORY_BUDGET)) != 0) {
-		reading.fail(CounterId::VIDEO_MEMORY_BUDGET, CounterReason::NOT_ON_PLATFORM);
-	}
-	const CounterMask device_mask = mask & ADAPTER_COUNTERS & ~mask_of(CounterId::VIDEO_MEMORY_BUDGET);
+	// Linux gives no budget of a process's video memory, and its load of the device names no process.
+	constexpr CounterMask NOT_HERE = mask_of(CounterId::VIDEO_MEMORY_BUDGET) | mask_of(CounterId::GPU_LOAD_OTHERS);
+	reading.fail_all(mask & NOT_HERE, CounterReason::NOT_ON_PLATFORM);
+	const CounterMask device_mask = mask & ADAPTER_COUNTERS & ~NOT_HERE;
 	if (device_mask != 0 && state.find_device(device_mask, request, reading)) {
 		state.device.read(device_mask, state.buffer, reading);
 	}

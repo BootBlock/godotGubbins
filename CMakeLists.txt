@@ -31,6 +31,7 @@ add_library(
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
     src/core/logic/card_flow.h
+    src/core/logic/change_journal.h
     src/core/logic/child_engine.cpp
     src/core/logic/child_engine.h
     src/core/logic/clock_format.cpp
@@ -41,6 +42,7 @@ add_library(
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
     src/core/logic/frame_totals.h
+    src/core/logic/frame_state.h
     src/core/logic/gdscript_reader.cpp
     src/core/logic/gdscript_reader.h
     src/core/logic/graph_scale.cpp
@@ -60,12 +62,13 @@ add_library(
     src/core/logic/memory_reading.h
     src/core/logic/module_registry.cpp
     src/core/logic/module_registry.h
-    src/core/logic/frame_verdict.h
     src/core/logic/pace.h
     src/core/logic/part_figures.h
     src/core/logic/probe_counts.h
     src/core/logic/quad_layers.h
     src/core/logic/quad_slots.h
+    src/core/logic/rank_statistics.cpp
+    src/core/logic/rank_statistics.h
     src/core/logic/rate_clock.h
     src/core/logic/redactor.cpp
     src/core/logic/redactor.h
@@ -86,6 +89,9 @@ add_library(
     src/core/logic/trigger_evaluator.cpp
     src/core/logic/trigger_evaluator.h
     src/core/logic/trigger_program.h
+    src/core/logic/turn_meter.cpp
+    src/core/logic/turn_meter.h
+    src/core/logic/turn_pace.h
     src/core/logic/unused_limit.h
     src/core/logic/value_summary.cpp
     src/core/logic/value_summary.h
@@ -235,8 +241,6 @@ add_library(
     src/modules/benchmark/logic/message_list.cpp
     src/modules/benchmark/logic/message_list.h
     src/modules/benchmark/logic/pace_watch.h
-    src/modules/benchmark/logic/rank_statistics.cpp
-    src/modules/benchmark/logic/rank_statistics.h
 )
 target_include_directories(gubbins_benchmark_logic PUBLIC src)
 target_link_libraries(gubbins_benchmark_logic PUBLIC gubbins_logic)
@@ -267,6 +271,10 @@ add_library(
     gubbins_remote_logic STATIC
     src/modules/remote/logic/desk.cpp
     src/modules/remote/logic/desk.h
+    src/modules/remote/logic/experiment_texts.cpp
+    src/modules/remote/logic/experiment_texts.h
+    src/modules/remote/logic/frame_text.cpp
+    src/modules/remote/logic/frame_text.h
     src/modules/remote/logic/folder_files.cpp
     src/modules/remote/logic/folder_files.h
     src/modules/remote/logic/input_plan.cpp
@@ -291,6 +299,7 @@ add_library(
     src/modules/remote/logic/picture.h
     src/modules/remote/logic/recorded_run.cpp
     src/modules/remote/logic/recorded_run.h
+    src/modules/remote/logic/rights.h
     src/modules/remote/logic/script_hash.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
@@ -335,7 +344,8 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
-    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md figures=${GUBBINS_SKILL}/guides/figures.md input=${GUBBINS_SKILL}/guides/input.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md short-list=${GUBBINS_SKILL}/guides/short-list.md figures=${GUBBINS_SKILL}/guides/figures.md
+    experiment=${GUBBINS_SKILL}/guides/experiment.md input=${GUBBINS_SKILL}/guides/input.md
     drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
     picture=${GUBBINS_SKILL}/guides/picture.md
@@ -355,6 +365,7 @@ add_library(
     src/pitwall/log_file.h
     src/pitwall/mcp_server.cpp
     src/pitwall/mcp_server.h
+    src/pitwall/experiment_tool.cpp
     src/pitwall/figures_tool.cpp
     src/pitwall/performance_tool.cpp
     src/pitwall/platform/child_process.h
@@ -544,6 +555,12 @@ gubbins_module(
         src/core/draw/text_cell.h
         src/core/draw/text_cut.cpp
         src/core/draw/text_cut.h
+        src/core/main_environment.cpp
+        src/core/main_environment.h
+        src/core/scattering_use.cpp
+        src/core/scattering_use.h
+        src/core/visual_effects.cpp
+        src/core/visual_effects.h
         src/core/figures/figure_catalogue.cpp
         src/core/figures/figure_catalogue.h
         src/core/figures/figure_family.h
@@ -554,6 +571,8 @@ gubbins_module(
         src/core/figures/figure_text.cpp
         src/core/figures/figure_text.h
         src/core/figures/figure_table.h
+        src/core/figures/frame_reading.cpp
+        src/core/figures/frame_reading.h
         src/core/figures/gubbins_figure_reader.cpp
         src/core/figures/gubbins_figure_reader.h
         src/core/figures/live_figures.cpp
@@ -720,6 +739,8 @@ gubbins_module(
         src/modules/guide/linked_findings.h
         src/modules/guide/prompt_blocks.cpp
         src/modules/guide/prompt_blocks.h
+        src/modules/guide/verdict_form.cpp
+        src/modules/guide/verdict_form.h
 )
 gubbins_module(
     capture
@@ -871,8 +892,30 @@ gubbins_module(
         src/modules/remote/headless_view.h
         src/modules/remote/input_call.cpp
         src/modules/remote/input_call.h
+        src/modules/remote/change_places.cpp
+        src/modules/remote/change_places.h
         src/modules/remote/control_map.cpp
         src/modules/remote/control_map.h
+        src/modules/remote/experiment.cpp
+        src/modules/remote/experiment.h
+        src/modules/remote/effects_work.cpp
+        src/modules/remote/effects_work.h
+        src/modules/remote/experiment_answer.cpp
+        src/modules/remote/experiment_answer.h
+        src/modules/remote/experiment_calls.cpp
+        src/modules/remote/experiment_calls.h
+        src/modules/remote/experiment_guard.cpp
+        src/modules/remote/experiment_guard.h
+        src/modules/remote/frame_drawer.cpp
+        src/modules/remote/frame_drawer.h
+        src/modules/remote/frame_pace.cpp
+        src/modules/remote/frame_pace.h
+        src/modules/remote/other_load.cpp
+        src/modules/remote/other_load.h
+        src/modules/remote/render_time.cpp
+        src/modules/remote/render_time.h
+        src/modules/remote/still_cover.cpp
+        src/modules/remote/still_cover.h
         src/modules/remote/input_aim.cpp
         src/modules/remote/input_aim.h
         src/modules/remote/input_click.cpp

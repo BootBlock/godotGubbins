@@ -23,7 +23,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winternl.h>
 
+#include <d3dkmthk.h>
 #include <dxgi1_4.h>
 #include <malloc.h>
 #include <pdh.h>
@@ -339,8 +341,41 @@ private:
 	std::vector<PDH_FMT_COUNTERVALUE_ITEM_W> items_;
 };
 
-/// The graphics adapter the engine renders with, found among DXGI's by its name: the one adapter of that name, never a
-/// guess between two (`OnlyMatch`; two cards of one model have the same name, and the engine names no other mark of
+/// The displays that no graphics card drives. Windows lists a virtual display (of a program for remote work, or of one
+/// that adds a screen) as an adapter with the name of the card that draws for it, but such an adapter draws nothing.
+class VirtualDisplays {
+public:
+	/// Whether the adapter `luid` only shows pictures. False where Windows does not say, so that nothing is guessed.
+	bool has(const LUID &luid) {
+		if (!library_.load(L"gdi32.dll")) {
+			return false;
+		}
+		const auto open = library_.function<decltype(&D3DKMTOpenAdapterFromLuid)>("D3DKMTOpenAdapterFromLuid");
+		const auto query = library_.function<decltype(&D3DKMTQueryAdapterInfo)>("D3DKMTQueryAdapterInfo");
+		const auto close = library_.function<decltype(&D3DKMTCloseAdapter)>("D3DKMTCloseAdapter");
+		D3DKMT_OPENADAPTERFROMLUID adapter{};
+		adapter.AdapterLuid = luid;
+		if (library_.outcome.failed() || !NT_SUCCESS(open(&adapter))) {
+			return false;
+		}
+		D3DKMT_ADAPTERTYPE type{};
+		D3DKMT_QUERYADAPTERINFO question{};
+		question.hAdapter = adapter.hAdapter;
+		question.Type = KMTQAITYPE_ADAPTERTYPE;
+		question.pPrivateDriverData = &type;
+		question.PrivateDriverDataSize = sizeof(type);
+		const bool is_known = NT_SUCCESS(query(&question));
+		const D3DKMT_CLOSEADAPTER done{ adapter.hAdapter };
+		close(&done);
+		return is_known && type.RenderSupported == 0;
+	}
+
+private:
+	SystemLibrary library_;
+};
+
+/// The graphics adapter the engine renders with, found among DXGI's by its name: the one adapter of that name that can
+/// render, never a guess between two (`OnlyMatch`; two cards of one model have the same name, and the engine names no other mark of
 /// its adapter). Its video memory interface, its LUID (which the engines' instances name) and its dedicated memory.
 class DxgiAdapter {
 public:
@@ -357,10 +392,12 @@ public:
 			return false;
 		}
 		OnlyMatch<UINT> match;
+		VirtualDisplays displays;
 		ComPtr<IDXGIAdapter1> candidate;
 		for (UINT index = 0; SUCCEEDED(factory_->EnumAdapters1(index, candidate.ReleaseAndGetAddressOf())); ++index) {
 			DXGI_ADAPTER_DESC1 description{};
-			if (SUCCEEDED(candidate->GetDesc1(&description)) && same_adapter_name(description.Description, name)) {
+			if (SUCCEEDED(candidate->GetDesc1(&description)) && same_adapter_name(description.Description, name) &&
+					!displays.has(description.AdapterLuid)) {
 				match.match(index);
 			}
 		}
@@ -513,7 +550,7 @@ struct CounterPlatform::State {
 
 	/// The PDH counters of `mask`: the machine's processor use, and the engines' load where the adapter is found.
 	void read_pdh(CounterMask mask, bool engines, CounterReading &reading) {
-		const CounterMask engine_mask = engines ? mask_of(CounterId::GPU_LOAD) : 0;
+		const CounterMask engine_mask = engines ? mask & GPU_LOADS : 0;
 		const CounterMask pdh_mask = mask & (mask_of(CounterId::MACHINE_CPU) | engine_mask);
 		if (pdh_mask == 0) {
 			// Nothing of the query is read: its counters leave it, so a later read starts their spans afresh.
@@ -526,14 +563,24 @@ struct CounterPlatform::State {
 			return;
 		}
 		const bool machine = pdh.keep(machine_cpu, (pdh_mask & mask_of(CounterId::MACHINE_CPU)) != 0);
-		const bool gpu = pdh.keep(gpu_engines, (pdh_mask & mask_of(CounterId::GPU_LOAD)) != 0);
+		const bool gpu = pdh.keep(gpu_engines, engine_mask != 0);
+		constexpr std::array LOADS{ CounterId::GPU_LOAD, CounterId::GPU_LOAD_OTHERS };
+		const auto put_loads = [&](const EngineArrayRead &read) {
+			for (const CounterId id : LOADS) {
+				if ((engine_mask & mask_of(id)) != 0) {
+					put_gpu_load(read, engine_load, id, reading);
+				}
+			}
+		};
 		const auto unread = [&](const PdhQuery::Counter &counter, CounterId id, bool in_query) {
 			if ((pdh_mask & mask_of(id)) != 0 && !in_query) {
 				reading.fail(id, counter.outcome.reason, counter.outcome.status);
 			}
 		};
 		unread(machine_cpu, CounterId::MACHINE_CPU, machine);
-		unread(gpu_engines, CounterId::GPU_LOAD, gpu);
+		for (const CounterId id : LOADS) {
+			unread(gpu_engines, id, gpu);
+		}
 		if (!machine && !gpu) {
 			return;
 		}
@@ -543,7 +590,7 @@ struct CounterPlatform::State {
 				reading.fail(CounterId::MACHINE_CPU, CounterReason::CALL_FAILED, static_cast<std::int64_t>(status));
 			}
 			if (gpu) {
-				put_gpu_load(PdhQuery::array_failure(status), engine_load, reading);
+				put_loads(PdhQuery::array_failure(status));
 			}
 			return;
 		}
@@ -551,8 +598,8 @@ struct CounterPlatform::State {
 			pdh.read_percent(machine_cpu, CounterId::MACHINE_CPU, reading);
 		}
 		if (gpu) {
-			engine_load.begin(adapter.luid());
-			put_gpu_load(pdh.read_instances(gpu_engines, engine_load), engine_load, reading);
+			engine_load.begin(adapter.luid(), GetCurrentProcessId());
+			put_loads(pdh.read_instances(gpu_engines, engine_load));
 		}
 	}
 

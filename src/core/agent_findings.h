@@ -2,8 +2,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "core/logic/frame_state.h"
 
 namespace gubbins {
 
@@ -68,6 +71,10 @@ struct AgentFindings {
 	std::vector<AgentFinding> findings;
 	std::int64_t ended_dropped = 0;
 
+	/// The state of the frame, while it runs and reads the frames, and what holds the game to its cap.
+	std::optional<logic::FrameReading> frame;
+	std::string held_by;
+
 	std::int64_t rules = 0;
 	std::vector<TooEarly> too_early;
 	std::vector<NoValue> no_value;
@@ -82,6 +89,7 @@ struct AgentFindings {
 enum class AgentPromptKind : std::uint8_t {
 	TASK, ///< What "Copy prompt for an agent" gives.
 	REWRITE, ///< What "Copy rewrite prompt" gives.
+	VERDICT, ///< The form in which an agent tells whether the prompt was right.
 };
 
 /// A prompt that the main thread prepared.

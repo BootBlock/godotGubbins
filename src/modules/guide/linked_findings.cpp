@@ -9,12 +9,15 @@
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
+#include "core/figures/frame_reading.h"
 #include "core/gubbins_host.h"
+#include "core/gubbins_sampler.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/diagnose/logic/rule_engine.h"
 #include "modules/diagnose/rule_packs.h"
 #include "modules/guide/guide_settings.h"
+#include "modules/guide/verdict_form.h"
 
 namespace gubbins {
 
@@ -219,6 +222,11 @@ AgentFindings LinkedFindings::read() {
 	for (const godot::Ref<GubbinsFinding> &finding : known()) {
 		told.findings.push_back(described(finding, now));
 	}
+	if (const GubbinsSampler *sampler = diagnosis_->sampler(); told.runs && sampler != nullptr) {
+		const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+		told.frame = read_frame(*sampler, *host.ptr());
+		told.held_by = told.frame->pace.held() ? utf8_of(host->frame_cap_name()) : std::string();
+	}
 	told.ended_dropped = diagnosis_->ended().dropped();
 	const std::vector<GubbinsDiagnosis::RuleGap> gaps = diagnosis_->rule_gaps();
 	told.rules = static_cast<std::int64_t>(gaps.size());
@@ -267,6 +275,14 @@ AgentPrompt LinkedFindings::prompt(const std::string &which, AgentPromptKind kin
 	}
 	const godot::Ref<GubbinsFinding> &finding = found.front();
 	prompt.finding = described(finding, now_usec());
+	if (kind == AgentPromptKind::VERDICT) {
+		prompt.write = [form = utf8_of(guide::verdict_form(**finding, **diagnosis_))] {
+			AgentPrompt::Text text;
+			text.text = form;
+			return text;
+		};
+		return prompt;
+	}
 	if (!prompts_.has_value()) {
 		prompts_.emplace();
 	}

@@ -179,7 +179,7 @@ struct FakeGame {
 									 answer.block = std::string("\x89PNG\0marigold", 13);
 									 return answer;
 								 },
-				nullptr, false, true });
+				nullptr, false, &Rights::picture });
 		options.redactor = gubbins::logic::Redactor({ {}, {}, { "marigold" }, {} });
 		options.ask_main = [] {};
 		options.begin_ms = 10 * HUNG_MS;
@@ -439,7 +439,7 @@ TEST_CASE("a picture comes only where the person allowed it, with its bytes as t
 	CHECK(refused.text.starts_with("not_allowed: "));
 	CHECK(refused.picture.empty());
 	Tools::Options options = world.options();
-	options.allows_picture = true;
+	options.rights.picture = true;
 	Tools tools(std::move(options));
 	const ToolAnswer answer = run(tools, "inspect", R"({"view":"screenshot","max_side":64})");
 	CHECK(answer.text == "main-0001: running, process frame 812. Picture of 64 x 9 pixels, from 2560 x 1440, as frame 809 was drawn. This renderer stopped the game for 2 ms to take the picture.");

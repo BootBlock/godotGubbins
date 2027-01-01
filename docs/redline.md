@@ -51,6 +51,7 @@ row to pin it to the overlay, or to unpin it.
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
 keeps [watches](pitwall.md#figures) in the game, that line says how many, its tooltip says which, and a click on it ends them.
+While an agent [changes values](pitwall.md#experiment) of the game, the line says so, and a click gives the game its own values back.
 
 The tabs come from a `GubbinsLayout` resource (`layout`). The library ships two:
 
@@ -102,7 +103,8 @@ to `user://gubbins/pins.tres` when a pin changes, so the player's pins last betw
 ## Colours and budgets
 
 A row's value takes the colour `warning` from `warning_share` of its budget (85 % by default), and
-`bad` past the budget. Below that share it stays in the colour of the text. Budgets are a
+`bad` past the budget. Below that share it stays in the colour of the text. The wait for the vertical sync
+or for a frame cap is no cost of the game, so a game that reaches its cap is not `bad`. Budgets are a
 `GubbinsBudget` resource of tiers. The default,
 `addons/gubbins/budgets/default.tres`, aims at 60 frames a second. Give your own to the host:
 

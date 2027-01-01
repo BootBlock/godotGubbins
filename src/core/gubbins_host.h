@@ -62,6 +62,10 @@ public:
 	/// theme, font or colour of the game reaches a control of the suite, and this one reaches no control of the game.
 	godot::Ref<godot::Theme> suite_theme() const;
 
+	/// Native: a host of its own that gives each text as the source has it, in English: for a text whose reader is the
+	/// suite's own project, whatever language the game runs in.
+	static godot::Ref<GubbinsHost> in_source_language();
+
 	/// The text of `key` in the player's language. Default: the engine's translation (`TranslationServer`).
 	godot::String translate(const godot::StringName &key) const;
 
@@ -172,6 +176,9 @@ private:
 	godot::Ref<godot::Theme> get_default_ui_theme() const;
 
 	static godot::Ref<GubbinsHost> installed_;
+
+	/// Whether it translates, or gives each text as the source has it.
+	bool is_translating_ = true;
 
 	// Mutable: the default budgets load at the first ask, from a const reader.
 	mutable godot::Ref<GubbinsBudget> budgets_;

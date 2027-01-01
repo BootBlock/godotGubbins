@@ -45,12 +45,14 @@ bool same_adapter_name(std::wstring_view platform, std::wstring_view engine);
 /// so a reading allocates only past the most engines seen.
 class GpuEngineLoad {
 public:
-	/// Starts a reading of the adapter `adapter`.
-	void begin(AdapterLuid adapter);
+	/// Starts a reading of the adapter `adapter`, for the process `own_pid`.
+	void begin(AdapterLuid adapter, std::uint32_t own_pid);
 	/// Adds the instance `name`'s utilisation `percent`.
 	void add(std::wstring_view name, double percent);
 	/// The busiest engine's load, in percent clamped to 0 to 100, or NAN where no instance was of the adapter.
 	double busiest() const;
+	/// The same of the other processes alone: the engine that they use most, without the use of `own_pid`.
+	double busiest_of_others() const;
 	/// The instances of the adapter added, and the names not in the instance form.
 	std::size_t matched() const { return matched_; }
 	std::size_t malformed() const { return malformed_; }
@@ -60,9 +62,13 @@ private:
 		std::uint32_t phys = 0;
 		std::uint32_t engine = 0;
 		double percent = 0.0;
+		double others = 0.0;
 	};
 
+	double most(double Engine::*share) const;
+
 	AdapterLuid adapter_;
+	std::uint32_t own_pid_ = 0;
 	std::vector<Engine> engines_;
 	std::size_t matched_ = 0;
 	std::size_t malformed_ = 0;
@@ -84,10 +90,10 @@ struct EngineArrayRead {
 	bool every_valid = true;
 };
 
-/// The GPU load of one read of the instances, into `reading`: the busiest engine of `load` (the adapter's instances
-/// that read added), or why there is none. Decided by this read alone, never by what an earlier read left in
+/// The load `id` (one of `GPU_LOADS`) of one read of the instances, into `reading`: that of `load` (the adapter's
+/// instances that read added), or why there is none. Decided by this read alone, never by what an earlier read left in
 /// `reading`, so a read that failed once never keeps the counter failed.
-void put_gpu_load(const EngineArrayRead &read, const GpuEngineLoad &load, CounterReading &reading);
+void put_gpu_load(const EngineArrayRead &read, const GpuEngineLoad &load, CounterId id, CounterReading &reading);
 
 /// Fills `items`, a buffer that keeps its room and only grows, through `call(bytes, buffer)`: a platform call that
 /// fills `buffer` (`bytes` bytes of room; null for none) or answers `more_data` with the bytes it needs in `bytes`, as

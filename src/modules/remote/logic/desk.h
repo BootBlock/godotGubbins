@@ -18,6 +18,7 @@
 #include "core/logic/redactor.h"
 #include "modules/remote/logic/json.h"
 #include "modules/remote/logic/message.h"
+#include "modules/remote/logic/rights.h"
 #include "modules/remote/platform/local_socket.h"
 
 namespace gubbins::remote {
@@ -74,8 +75,8 @@ struct Call {
 	std::function<std::unique_ptr<Work>(const JsonObject &arguments, Answer &refusal)> work;
 	/// Changes what the game does, so every other client is told of it.
 	bool acts = false;
-	/// Shows what the redactor cannot rewrite, so only a client whose `hello` has `allow_picture` gets it.
-	bool is_picture = false;
+	/// What the person must allow for it: a picture shows what the redactor cannot rewrite.
+	bool Rights::*needs = nullptr;
 };
 
 /// The game's end of the link. Its worker thread owns the socket, checks the token, and answers each request, with the
@@ -83,8 +84,8 @@ struct Call {
 /// did not begin in time is taken back and answered without it, and then nothing of it happens later.
 ///
 /// A request is a message whose JSON has `id` (a number that comes back in its reply), `call` and `arguments`. The first
-/// one must be `hello` with the token, and with `client`, a name of the program that no other one has. `allow_picture` in
-/// it says that the person allowed pictures of the game. `starter` in it is
+/// one must be `hello` with the token, and with `client`, a name of the program that no other one has. `allow_picture`
+/// and `allow_change` in it say that the person allowed pictures and changes of the game. `starter` in it is
 /// the one-time value of the game's start: the game ends itself when no connection that gave it is left. A reply has `id`, `ok`, `code` for a refusal, `text`, `fields`, `main_us` (what it
 /// cost the main thread) and `redacted` (how many texts the redactor changed). Where another client acted on the game in
 /// the last minute, it also has `other_action` and `other_action_ms`, the time since then.

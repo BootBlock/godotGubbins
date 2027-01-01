@@ -391,11 +391,12 @@ void GubbinsBoard::read_cards(const godot::Ref<godot::Font> &labels, const godot
 	display_unit_style_.set(labels, card_size);
 	badge_style_.set(heading_style_.font, small);
 	const godot::Ref<godot::Theme> theme = suite_theme();
-	constexpr std::array<PaletteRole, 5> ROLES_OF_STATES{ ROLE_TEXT_MUTED, ROLE_GOOD, ROLE_WARNING, ROLE_WARNING, ROLE_BAD };
+	constexpr std::array<PaletteRole, 4> ROLE_OF_BAND{ ROLE_TEXT_MUTED, ROLE_GOOD, ROLE_WARNING, ROLE_BAD };
 	for (std::size_t state = 0; state < badges_.size(); ++state) {
-		const godot::StringName type = GubbinsUiTheme::badge_type(ROLES_OF_STATES[state]);
+		const PaletteRole role = ROLE_OF_BAND[static_cast<std::size_t>(logic::band_of(static_cast<logic::FrameState>(state)))];
+		const godot::StringName type = GubbinsUiTheme::badge_type(role);
 		badges_[state].box = box_or_none("normal", type);
-		badges_[state].text = theme.is_valid() && theme->has_color("font_color", type) ? theme->get_color("font_color", type) : colours_[ROLES_OF_STATES[state]];
+		badges_[state].text = theme.is_valid() && theme->has_color("font_color", type) ? theme->get_color("font_color", type) : colours_[role];
 	}
 	card_box_ = box_or_none("panel", GubbinsUiTheme::TYPE_CARD);
 	const godot::Vector2 inset = card_box_.is_valid() ? card_box_->get_offset() : godot::Vector2(CARD_INSET_X, CARD_INSET_Y);
@@ -857,12 +858,21 @@ void GubbinsBoard::refresh_text(Row &row) {
 	// Coloured by the value the feed bands its text by against the row's budget ("Bound by": the judged window's mean
 	// frame against the frame's budget), muted while it has none.
 	const double banded = row.feed->text_band_value(*row.figure);
-	const bool waits = row.judges_frame && pace_.may_be_wait(banded);
+	// The verdict has a window of its own, which can be held already while the mean of the sampler still has slow frames.
+	const bool waits = row.judges_frame && logic::within_cap(banded, pace_.cap_ms);
 	const logic::Band band = waits ? logic::Band::NONE : logic::band_of(banded, row.budget, warning_share_, true);
 	const godot::Color &shown = banded == banded ? band_colour(band) : colours_[ROLE_TEXT_MUTED];
 	const RowDress::Places places = places_of(row);
 	// A card keeps its width and cuts the text; on a line the column grows to hold it.
 	const godot::String &told = row.feed->text(*row.figure);
+	if (dress_.cards && row.text.whole != told) {
+		// The card takes its two-line form for a text that its line is too short for, and keeps it: the width only grows.
+		const float width = draw::text_width(told, figure_style_);
+		if (width > row.widest_text) {
+			row.widest_text = width;
+			relayout_ = relayout_ || (row.form == CardForm::LINE && line_card_width(row) > row.rect.size.x);
+		}
+	}
 	const float beside = row.form == CardForm::LINE ? row.label.width() + dress_.part_gap : 0.0f;
 	const godot::String &text = dress_.cards ? row.text.fit(told, figure_style_, places.value_width - beside) : told;
 	if (row.value.show_text(text, shown, figure_style_)) {
@@ -941,7 +951,9 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	if (sampler == nullptr) {
 		return;
 	}
-	if (row.graph.draw(*row.figure, *sampler, hitches_, !host_->is_motion_reduced())) {
+	// A newly installed host counts at once, before the board binds to it.
+	const bool smooth = !GubbinsHost::get_installed()->is_motion_reduced();
+	if (row.graph.draw(*row.figure, *sampler, hitches_, smooth)) {
 		// A new top eases there from the top drawn now, even part way through easing to the last.
 		ease_top(row);
 	}
@@ -1065,7 +1077,7 @@ float GubbinsBoard::line_card_width(const Row &row) const {
 			// A figure with a meter keeps two lines, so the cards of a narrow panel look alike.
 			return row.meter.exists() ? 0.0f : card_width(row) + dress_.part_gap + value_room(row);
 		case FigureKind::TEXT:
-			return card_width(row) + dress_.part_gap + scaled(TEXT_ROOM);
+			return card_width(row) + dress_.part_gap + std::max(scaled(TEXT_ROOM), row.widest_text);
 		default:
 			return 0.0f;
 	}

@@ -15,6 +15,7 @@
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "core/tree_walk.h"
+#include "modules/remote/experiment.h"
 #include "modules/remote/fixed_time.h"
 #include "modules/remote/headless_view.h"
 #include "modules/remote/live_watches.h"
@@ -89,6 +90,7 @@ public:
 		for (const std::string &line : LiveWatches::shared().lines()) {
 			watches_ += (watches_.empty() ? "" : "\n") + line;
 		}
+		experiment_ = Experiment::shared().line();
 		return Progress::DONE;
 	}
 
@@ -101,6 +103,9 @@ public:
 		answer.fields.emplace_back("awaits_first_step", awaits_first_step_);
 		if (!watches_.empty()) {
 			answer.fields.emplace_back("watches", std::move(watches_));
+		}
+		if (!experiment_.empty()) {
+			answer.fields.emplace_back("experiment", std::move(experiment_));
 		}
 		answer.fields.emplace_back("has_seed", GubbinsRandomSeed::is_set());
 		if (const auto frames = FixedTime::frames_a_second()) {
@@ -167,6 +172,8 @@ private:
 	logic::TextEntries windows_;
 	/// A line for each watch of an agent.
 	std::string watches_;
+	/// That an agent changes values of the game now, or empty.
+	std::string experiment_;
 };
 
 /// Pauses the game, and names the nodes that go on in a pause.
@@ -176,6 +183,7 @@ public:
 		if (!has_begun_) {
 			has_begun_ = true;
 			TimeControl::pause();
+			Experiment::shared().leave_paused();
 			walk_.begin();
 		}
 		const bool is_done = walk_.step(NODES_A_STEP, [this](const godot::Node &node) {

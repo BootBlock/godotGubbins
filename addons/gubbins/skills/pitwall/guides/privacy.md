@@ -30,7 +30,7 @@ Pitwall removes these from the game's text before you see it:
 You cannot switch this off. If you need such a value, ask the user.
 
 After a game has ended, its log file does not show where a message ends. All output between a secret and the next error of the
-engine is then hidden. To see it, read the logs while the game runs.
+engine is then hidden. To see it, read the logs while the game runs. A value that contains such an error can end that part too early.
 
 This cannot find everything: no list of names is complete, and pictures are not checked at all. Tell the user to read a log or
 look at a picture before they share it.
@@ -43,10 +43,11 @@ The user gives permissions in the server's command. You cannot give them to your
 |---|---|
 | none | Read every game of this project that has a link. Start games, and pause, step, stop and play those |
 | `--allow-picture` | Pictures of the game |
+| `--allow-change` | Change values of a running game for a while, with the tool `experiment` |
 | `--allow-hold` | Pause, step, stop and play a game that the user started |
 | `--read-only` | Reading only |
 
 After `not_allowed`, do not try to work around it. Do what you can without the permission, or tell the user which argument you
 need and why.
 
-No permission shows a private value. `watch` refuses a property with a private name, such as `password`, with `not_allowed`.
+No permission shows a private value. `watch` and `experiment` refuse a property with a private name, such as `password`, with `not_allowed`.

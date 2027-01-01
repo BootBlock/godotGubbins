@@ -36,6 +36,14 @@ bool shows(const std::string &text) {
 
 } // namespace
 
+TEST_CASE("a property is private where one of its parts has a secret name") {
+	CHECK(gubbins::logic::has_secret_name("login:password"));
+	CHECK(gubbins::logic::has_secret_name("api_key"));
+	CHECK(gubbins::logic::has_secret_name("token:x"));
+	CHECK_FALSE(gubbins::logic::has_secret_name("position:x"));
+	CHECK_FALSE(gubbins::logic::has_secret_name(""));
+}
+
 TEST_CASE("nothing of an entry leaves after a secret name") {
 	SecretTexts texts;
 	for (int round = 0; round < 2 * SecretTexts::ROUNDS; ++round) {

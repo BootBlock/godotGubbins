@@ -97,8 +97,9 @@ bool same_adapter_name(std::wstring_view platform, std::wstring_view engine) {
 	return !wanted.empty() && trimmed(platform) == wanted;
 }
 
-void GpuEngineLoad::begin(AdapterLuid adapter) {
+void GpuEngineLoad::begin(AdapterLuid adapter, std::uint32_t own_pid) {
 	adapter_ = adapter;
+	own_pid_ = own_pid;
 	engines_.clear();
 	matched_ = 0;
 	malformed_ = 0;
@@ -115,47 +116,57 @@ void GpuEngineLoad::add(std::wstring_view name, double percent) {
 	}
 	++matched_;
 	const double load = std::isfinite(percent) && percent > 0.0 ? percent : 0.0;
+	const double others = instance->pid == own_pid_ ? 0.0 : load;
 	const auto found = std::find_if(engines_.begin(), engines_.end(), [&](const Engine &engine) {
 		return engine.phys == instance->phys && engine.engine == instance->engine;
 	});
 	if (found != engines_.end()) {
 		found->percent += load;
+		found->others += others;
 	} else {
-		engines_.push_back(Engine{ instance->phys, instance->engine, load });
+		engines_.push_back(Engine{ instance->phys, instance->engine, load, others });
 	}
 }
 
 double GpuEngineLoad::busiest() const {
+	return most(&Engine::percent);
+}
+
+double GpuEngineLoad::busiest_of_others() const {
+	return most(&Engine::others);
+}
+
+double GpuEngineLoad::most(double Engine::*share) const {
 	if (matched_ == 0) {
 		return std::numeric_limits<double>::quiet_NaN();
 	}
-	double most = 0.0;
+	double highest = 0.0;
 	for (const Engine &engine : engines_) {
-		most = std::max(most, engine.percent);
+		highest = std::max(highest, engine.*share);
 	}
-	return std::min(most, 100.0);
+	return std::min(highest, 100.0);
 }
 
-void put_gpu_load(const EngineArrayRead &read, const GpuEngineLoad &load, CounterReading &reading) {
+void put_gpu_load(const EngineArrayRead &read, const GpuEngineLoad &load, CounterId id, CounterReading &reading) {
 	switch (read.status) {
 		case EngineArrayStatus::NO_SPAN_YET:
-			reading.fail(CounterId::GPU_LOAD, CounterReason::NOT_READ_YET);
+			reading.fail(id, CounterReason::NOT_READ_YET);
 			return;
 		case EngineArrayStatus::NO_DATA:
-			reading.fail(CounterId::GPU_LOAD, CounterReason::DRIVER_GIVES_NONE, read.platform_status);
+			reading.fail(id, CounterReason::DRIVER_GIVES_NONE, read.platform_status);
 			return;
 		case EngineArrayStatus::CALL_FAILED:
-			reading.fail(CounterId::GPU_LOAD, CounterReason::CALL_FAILED, read.platform_status);
+			reading.fail(id, CounterReason::CALL_FAILED, read.platform_status);
 			return;
 		case EngineArrayStatus::READ:
 			break;
 	}
-	const double busiest = load.busiest();
-	if (!std::isnan(busiest)) {
-		reading.set(CounterId::GPU_LOAD, busiest);
+	const double percent = id == CounterId::GPU_LOAD_OTHERS ? load.busiest_of_others() : load.busiest();
+	if (!std::isnan(percent)) {
+		reading.set(id, percent);
 	} else {
 		// No instance of the adapter: a driver that gives none, unless an instance had no value yet.
-		reading.fail(CounterId::GPU_LOAD,
+		reading.fail(id,
 				read.every_valid ? CounterReason::DRIVER_GIVES_NONE : CounterReason::NOT_READ_YET);
 	}
 }

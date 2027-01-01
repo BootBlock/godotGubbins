@@ -38,6 +38,7 @@ public:
 	/// The last verdict of the "Bound by" feed its figures hold (a rule that reads `bound_by.<cause>`), or empty where
 	/// they hold none or it has not judged yet.
 	godot::String verdict() const override;
+	const GubbinsSampler *sampler() const override { return figures_.probes_held().sampler(); }
 	/// The places that the feeds of the figures `ids` name, each feed once.
 	godot::PackedStringArray places(const godot::PackedStringArray &ids) const override;
 

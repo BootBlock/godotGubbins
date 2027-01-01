@@ -172,6 +172,8 @@ protected:
 		float whole_label_width = 0.0f;
 		FittedText label_fit;
 		FittedText text;
+		/// The widest text that a text row has told since the rows were built, so its card does not change its form back and forth.
+		float widest_text = 0.0f;
 		/// The bar beside a figure with a budget.
 		BudgetMeter meter;
 		/// How its card holds it, chosen by the board's subclass as it lays out.
@@ -440,8 +442,8 @@ private:
 	draw::TextStyle display_style_;
 	draw::TextStyle display_unit_style_;
 	draw::TextStyle badge_style_;
-	/// The badge of each state of the frame, by `logic::FrameVerdict`.
-	std::array<FrameSummary::Badge, 5> badges_;
+	/// The badge of each state of the frame, by `logic::FrameState`.
+	std::array<FrameSummary::Badge, logic::FRAME_STATES> badges_;
 	/// The font `tabular` last made a tabular one of, and that one.
 	godot::Ref<godot::Font> tabular_base_;
 	godot::Ref<godot::Font> tabular_font_;

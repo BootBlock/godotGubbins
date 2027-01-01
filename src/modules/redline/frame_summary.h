@@ -16,7 +16,7 @@
 #include "core/draw/text_cell.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/figures/figure_hold.h"
-#include "core/logic/frame_verdict.h"
+#include "core/logic/frame_state.h"
 #include "core/logic/pace.h"
 #include "core/palettes.h"
 #include "modules/redline/bar_layer.h"
@@ -43,8 +43,8 @@ public:
 		const draw::TextStyle &unit;
 		const draw::TextStyle &badge;
 		const std::array<godot::Color, ROLE_MAX> &colours;
-		/// By `logic::FrameVerdict`.
-		const std::array<Badge, 5> &badges;
+		/// By `logic::FrameState`.
+		const std::array<Badge, logic::FRAME_STATES> &badges;
 		float scale;
 	};
 	/// What a reading is judged by.
@@ -83,7 +83,7 @@ private:
 	};
 
 	Judged judged(const char *id, FigureHold &hold, const GubbinsHost &host) const;
-	std::int64_t show_verdict(const Wear &wear);
+	std::int64_t show_state(const Wear &wear);
 	/// Writes the names of the legend and finds their places. How many texts it wrote.
 	std::int64_t place_legend(const Wear &wear);
 	void place_time(const Wear &wear);
@@ -111,10 +111,10 @@ private:
 	std::array<std::size_t, PARTS> fills_{};
 	std::size_t budget_mark_ = 0;
 
-	/// The words of each state and what each means, by `logic::FrameVerdict`.
-	std::array<godot::String, 5> states_;
-	std::array<godot::String, 5> details_;
-	logic::FrameVerdict verdict_ = logic::FrameVerdict::MEASURING;
+	/// The words of each state and what each means, by `logic::FrameState`.
+	std::array<godot::String, logic::FRAME_STATES> states_;
+	std::array<godot::String, logic::FRAME_STATES> details_;
+	logic::FrameState state_shown_ = logic::FrameState::MEASURING;
 	godot::String caption_text_;
 	godot::Rect2 area_;
 	bool in_view_ = false;

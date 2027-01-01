@@ -11,6 +11,8 @@ namespace gubbins::logic {
 /// punctuation, and its words are compared: `DBPassword`, `db_password` and `DB-PASSWORD` are one name, and neither
 /// `tokenizer` nor `keyboard` is a secret.
 bool is_secret_name(std::string_view name);
+/// The same of a property and its parts (`login:password`): whether one of its names does.
+bool has_secret_name(std::string_view property);
 
 /// A part of a text, from `begin` up to `end`, that may hold a secret.
 struct SecretPart {

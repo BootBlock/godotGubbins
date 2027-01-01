@@ -98,6 +98,8 @@ public:
 		std::vector<std::string> unmeasured;
 	};
 	std::vector<RuleGap> rule_gaps();
+	/// Native: the sampler of the frames while a rule reads them, else null.
+	const GubbinsSampler *sampler() { return feed().sampler(); }
 	/// Native: the rules left out, and whether each is off or does not apply here.
 	const std::vector<diagnose::SkippedRule> &skipped_rules();
 	/// Native: the last findings that ended.
@@ -165,6 +167,8 @@ private:
 	logic::ProbeCount holders_;
 	godot::ObjectID tree_id_;
 	int64_t window_start_usec_ = -1;
+	/// `AgentLink::change_steps` at the last evaluation.
+	int64_t seen_change_steps_ = 0;
 	int64_t window_count_ = 0;
 	int64_t started_usec_ = -1;
 	int64_t stopped_usec_ = -1;

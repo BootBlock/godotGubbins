@@ -99,7 +99,7 @@ void write_reason(godot::Dictionary &fields, const GubbinsHost &host, const godo
 	fields["reason_text"] = code.is_empty() ? godot::Variant() : godot::Variant(reason_text(host, code));
 }
 
-void write_interval(godot::Dictionary &fields, const std::optional<benchmark::Interval> &interval) {
+void write_interval(godot::Dictionary &fields, const std::optional<logic::Interval> &interval) {
 	fields["estimate"] = interval.has_value() ? godot::Variant(interval->estimate) : godot::Variant();
 	fields["low"] = interval.has_value() ? godot::Variant(interval->low) : godot::Variant();
 	fields["high"] = interval.has_value() ? godot::Variant(interval->high) : godot::Variant();

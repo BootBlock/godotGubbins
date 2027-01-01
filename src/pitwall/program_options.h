@@ -4,14 +4,17 @@
 #include <string>
 #include <vector>
 
+#include "modules/remote/logic/rights.h"
+
 namespace gubbins::pitwall {
 
 inline constexpr const char *USAGE =
 		"Usage: pitwall [--project <folder>] [--godot <file>] [--launcher <command>] [--allow-picture] [--allow-hold]\n"
-		"               [--read-only] [--version]\n"
+		"               [--allow-change] [--read-only] [--version]\n"
 		"  --project   The Godot project. Default: the nearest folder with a project.godot, searching upwards.\n"
 		"  --godot     The Godot editor program that starts a game. Default: the environment variable GODOT.\n"
 		"  --launcher  A command that starts Godot, in place of --godot. The arguments for Godot follow it.\n"
+		"  --allow-change Lets the agent change values of a running game for a while. The game gets them back.\n"
 		"  --allow-picture Lets the agent take pictures of the game. A picture can show private things.\n"
 		"  --allow-hold Lets the agent pause, step, stop and play a game that it did not start.\n"
 		"  --read-only Lets the agent read games, but not start or control them.";
@@ -23,7 +26,8 @@ struct ProgramOptions {
 	/// Godot, or a command that starts it, or empty.
 	std::vector<std::string> engine;
 	bool read_only = false;
-	bool allows_picture = false;
+	/// No right to change anything where it may only read.
+	remote::Rights rights{};
 	bool allows_hold = false;
 	bool shows_version = false;
 };

@@ -234,6 +234,13 @@ std::span<const RuleEvent> RuleEngine::evaluate(std::span<const double> metrics,
 	return events_;
 }
 
+void RuleEngine::restart_sustains() {
+	for (CompiledRule &rule : rules_) {
+		rule.sustain.break_run();
+		rule.verification.break_run();
+	}
+}
+
 void RuleEngine::rank() {
 	ranked_.clear();
 	for (std::size_t index = 0; index < rules_.size(); ++index) {

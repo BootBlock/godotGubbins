@@ -47,6 +47,8 @@ public:
 	/// When it was last raised (the evaluation's `now_usec`), or -1 before it ever was.
 	std::int64_t raised_at_usec() const { return raised_at_usec_; }
 
+	/// Begins the run again, and keeps the finding: after time in which nothing was judged.
+	void break_run() { run_start_usec_ = NO_RUN; }
 	/// Forgets everything: no finding, no run.
 	void clear() { *this = Sustain{}; }
 

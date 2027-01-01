@@ -20,7 +20,9 @@ std::optional<ProgramOptions> read_options(const std::vector<std::string> &argum
 		if (name == "--read-only") {
 			options.read_only = true;
 		} else if (name == "--allow-picture") {
-			options.allows_picture = true;
+			options.rights.picture = true;
+		} else if (name == "--allow-change") {
+			options.rights.change = true;
 		} else if (name == "--allow-hold") {
 			options.allows_hold = true;
 		} else if (name == "--version") {
@@ -42,6 +44,7 @@ std::optional<ProgramOptions> read_options(const std::vector<std::string> &argum
 			return std::nullopt;
 		}
 	}
+	options.rights.change = options.rights.change && !options.read_only;
 	if (!launcher.empty()) {
 		options.engine = split_command(launcher);
 	}

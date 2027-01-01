@@ -27,6 +27,9 @@ The part `picture` needs a graphics card, so it runs only where --part names it.
 without the focus, from a copy of the project, and takes a picture of four known colours on each renderer. The
 regressions it catches: a picture that is empty, old, upside down or in wrong colours, or that never comes, because the
 window is minimised, nothing changes, or another thread draws.
+
+The part `experiment-drawn` needs a graphics card too, and runs only where --part names it. It measures a change of a
+drawn game on each renderer, and looks at each frame that the game shows meanwhile.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ import argparse
 import base64
 import contextlib
 import functools
+import itertools
 import json
 import queue
 import re
@@ -54,6 +58,9 @@ SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
 FINDINGS_SCENE = "res://tests/remote/findings_game.tscn"
 FIGURES_SCENE = "res://tests/remote/figures_game.tscn"
+CHANGE_TEXTURE = "res://tests/remote/change_texture.tres"
+COVER_SCENE = "res://tests/remote/cover_game.tscn"
+CHANGE_SCENE = "res://tests/remote/change_game.tscn"
 COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
 INPUT_WORLD_SCENE = "res://tests/remote/input_world.tscn"
@@ -75,6 +82,8 @@ COST_STEPS = 180
 MODERN = "2026-07-28"
 # Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
+# What the flood of a game prints before its event is read: a third of it has the word that the watch looks for.
+FLOOD_LINES = 600
 # How a refusal begins where the main thread did not begin the call in 2 s.
 NOT_BEGUN = "not_answering: The game's main thread has not answered for "
 # With the lifeline of the agent that started it, the waiting calls of two agents have every connection that a game takes.
@@ -88,6 +97,12 @@ COLOUR_TICKS = 20
 VIEW = (1200, 800)
 # Rounding alone moves a value by one.
 MOST_COLOUR_FAULT = 1
+# The work of the shader with a known load. A fast graphics card needs some tenths of a millisecond for it. In the Compatibility
+# renderer the time of the card hides about half a millisecond, so there the work is many times that.
+LOAD_LOOPS = 400
+LOAD_LOOPS_COMPATIBILITY = 20000
+# In percent: above it, other programs make the times of a known load too uneven to judge.
+MOST_OTHER_LOAD = 10
 
 
 class Checks:
@@ -652,7 +667,7 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(good and "\ndraw_calls" in text and "\nfps" not in text, "a part of a name finds figures", text)
     good, text = client.call("figures", action="figures", game=game, names=["fps", "frame.mean", "gpu", "nodes", "work.p99"], last_s=3)
     checks.expect(good and re.search(r"^fps: now \S+ fps, middle .* frames in 3\.\d s", text, re.MULTILINE) is not None, "a frame figure has every frame", text)
-    checks.expect("gpu: now not measured." in text, "a figure without a value says so", text)
+    checks.expect("gpu: now not measured." in text and "\nNot measured: `gpu`, because the game has no window" in text, "a figure without a value says so, and why", text)
     checks.expect(re.search(r"^(nodes|work\.p99): .*\d+ values in ", text, re.MULTILINE) is not None and "worst 1 %" not in "".join(
         line for line in text.splitlines() if " values in " in line), "another figure has few values, and no share of them", text)
     good, text = client.call("figures", action="figures", game=game, names=["no_such_figure"])
@@ -667,7 +682,8 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     client.call("figures", action="watch", game=game, name="always", when="value.one > 0", values=player("one", "always"))
     client.call("figures", action="watch", game=game, name="flips", when="value.flip > 0", values=player("flip", "flip"))
     client.call("figures", action="watch", game=game, name="errors", on="log", match="login")
-    client.call("figures", action="watch", game=game, name="short", when="fps < 1", run_s=2)
+    good, text = client.call("figures", action="watch", game=game, name="short", when="fps < 1 and gpu > 5", run_s=2)
+    checks.expect(good and "Not measured: `gpu`," in text, "a watch on a figure without a value says so", text)
     time.sleep(6.0)
     good, text = client.call("figures", action="events", game=game, number=int(found.group(1)) if found else 1)
     checks.expect(good and re.search(r"^0\.\d\d \| |^-0\.\d\d \| ", text, re.MULTILINE) is not None and "| value.hp | frame.mean" in text, "an event has its record", text)
@@ -716,10 +732,10 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     good, text = client.call("figures", action="events", game=panel, wait_s=5)
     checks.expect(good and "ended by the person at the game" in text, "a click on the panel's line ends them", clicked + "\n" + text)
 
-    # 1,000 messages a frame.
+    # 1,000 messages a frame, or what the disk can take.
     good, text = client.call("figures", action="watch", game=flood, name="red", on="log", match="red", severity="info")
     checks.expect(good, "a watch on the log begins", text)
-    time.sleep(2.0)
+    wait_for_flood(client, flood)
     good, text = client.call("figures", action="events", game=flood)
     checks.expect(good and "flood red" in text and re.search(r", \d{3,} times", text) is not None and size_of_body(text) < 2_000, "a flood of messages is one event", text)
 
@@ -736,15 +752,16 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
         time.sleep(0.5)
         good, text = client.call("figures", action="watch", game=goes, name="gone", when="value.hp < 200", values=player("hp", "health"))
     seen = ""
-    for _ in range(20):
+    deadline = time.monotonic() + HUNG_S
+    while "its node is gone for" not in seen and time.monotonic() < deadline:
+        time.sleep(0.2)
         seen = client.call("figures", action="events", game=goes, name="gone")[1]
-        if "its node is gone for" in seen:
-            break
-        time.sleep(0.4)
     checks.expect("its node is gone for" in seen, "the answer says that the node is gone", seen)
-    time.sleep(3.5)
-    good, text = client.call("figures", action="events", game=goes, name="gone")
-    checks.expect(re.search(r"gone \(value.hp < 200\): [2-9] events", text) is not None, "the watch finds the new node", text)
+    found_again = re.compile(r"gone \(value.hp < 200\): ([2-9]|\d{2,}) events")
+    deadline = time.monotonic() + HUNG_S
+    while found_again.search(text := client.call("figures", action="events", game=goes, name="gone")[1]) is None and time.monotonic() < deadline:
+        time.sleep(0.4)
+    checks.expect(found_again.search(text) is not None, "the watch finds the new node", text)
 
     # The end.
     good, text = client.call("figures", action="unwatch", game=game)
@@ -761,6 +778,239 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(not good and "chars_in_5_min" in spent, "the text of 5 minutes has a limit", spent)
     for one in (game, flood, slow, goes, panel):
         client.call("session", action="stop", game=one)
+
+
+def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
+    with Client(options) as reader:
+        tools = [tool["name"] for tool in reader.ask("tools/list")["result"]["tools"]]
+        checks.expect("experiment" not in tools, "without the permission there is no tool that changes a game", tools)
+
+    with Client(options, "--allow-change") as client:
+        def start(*arguments: str) -> str:
+            return client.call("session", action="start", scene=CHANGE_SCENE, headless=True, args=list(arguments))[1].split(":", 1)[0]
+
+        def keep(game: str, by: Client = client, **more: object) -> tuple[bool, str]:
+            return by.call("experiment", action="try", game=game, measure=False, changes=[{"path": "/root/ChangeGame", **more}])
+
+        def value(game: str, name: str) -> str:
+            found = re.search(rf"^  {name} = (.*)$", client.call("inspect", game=game, view="node", path="/root/ChangeGame", properties=[name])[1], re.MULTILINE)
+            return found.group(1) if found else "none"
+
+        game, panel, closes = start(), start("--panel"), start("--ask-close")
+
+        # Keep, and put back.
+        good, text = client.call("experiment", action="try", game=game, measure=False, changes=[
+            {"path": "/root/ChangeGame", "property": "speed", "value": 7}, {"path": "/root/ChangeGame", "property": "place:y", "value": 9.5},
+            {"path": "/root/ChangeGame", "property": "tint", "value": "#ff0000"}])
+        checks.expect(good and "3 values are changed by an experiment" in text and "speed: 5.0 -> 7.0" in text, "values are given, and the answer shows both", text)
+        seen = [value(game, name) for name in ("speed", "place", "tint")]
+        checks.expect(seen == ["7.0", "(1.0, 9.5, 3.0)", "(1.0, 0.0, 0.0, 1.0)"], "the game has them", seen)
+        good, text = client.call("figures", action="figures", game=game, names=["fps"])
+        checks.expect("3 values are changed by an experiment" in text, "another tool says so too", text)
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect(good and "each value is back" in text and "You ended it." in text, "undo ends it", text)
+        seen = [value(game, name) for name in ("speed", "place", "tint")]
+        checks.expect(seen == ["5.0", "(1.0, 2.0, 3.0)", "(1.0, 1.0, 1.0, 1.0)"], "and the game has its own values again", seen)
+        checks.expect("changed by" not in client.call("session", action="status", game=game)[1], "then no answer speaks of it")
+
+        # Refusals, which change nothing.
+        for name, more, word in (("a text for a number", {"property": "speed", "value": "fast"}, "does not fit"), ("an unknown property", {"property": "sped", "value": 1}, "no property sped"),
+                                 ("a private name", {"property": "api_key", "value": "x"}, "is private"), ("half a whole number", {"property": "most", "value": 2.5}, "no fraction")):
+            good, text = keep(game, **more)
+            checks.expect(not good and word in text and "hunter2" not in text, f"{name} is refused", text)
+        good, text = keep(game, property="most", value=99)
+        checks.expect("did not take the new value" in text, "a value that a setter refuses is told", text)
+        good, text = client.call("experiment", action="try", game=game, measure=False, changes=[{"global": "no_such_wind", "value": 1, "back": 0}])
+        checks.expect(not good and "no global shader parameter" in text, "an unknown global parameter is refused", text)
+
+        for name, changes, word in (("one value twice", [{"property": "speed", "value": 7}, {"property": "speed", "value": 8}], "Two of the changes name"),
+                                    ("a value and its part", [{"property": "place", "value": [4, 5, 6]}, {"property": "place:x", "value": 9}], "also alters")):
+            text = client.call("experiment", action="try", game=game, measure=False, hold=True, changes=[{"path": "/root/ChangeGame", **change} for change in changes])[1]
+            checks.expect(word in text and [value(game, "speed"), value(game, "place")] == ["5.0", "(1.0, 2.0, 3.0)"], f"{name} is refused, and the game has its own value", text)
+
+        # Values whose setters reach further: a limit that cuts another value, one that ends the experiment, and a texture that nobody has set.
+        both = [{"path": "/root/ChangeGame", "property": "health_limit", "value": 50}, {"path": "/root/ChangeGame", "property": "health", "value": 30}]
+        client.call("experiment", action="try", game=game, measure=False, changes=both)
+        text = client.call("experiment", action="undo", game=game)[1]
+        checks.expect("each value is back" in text and [value(game, name) for name in ("health_limit", "health")] == ["100", "90"], "a value that a limit cut is whole again", text)
+        for more in ({"measure": False}, {"measure": False, "hold": True}, {}):
+            text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "speed", "value": 7}, {"path": "/root/ChangeGame", "property": "closes_by", "value": 1}], **more)[1]
+            checks.expect("The game ends." in text and [value(game, name) for name in ("speed", "closes_by")] == ["5.0", "0"], f"a setter that closes the game ends the experiment, and all is back ({more})", text)
+        good, text = keep(game, property="picture", value=CHANGE_TEXTURE)
+        checks.expect(value(game, "has_picture") == "true", "a texture that nobody set gets one by its path", text)
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect("each value is back" in text, "and is empty again", text)
+        good, text = keep(game, property="shared:size:y", value=9)
+        checks.expect(good, "a property of a resource is given", text)
+        time.sleep(0.3)
+        text = client.call("experiment", action="undo", game=game)[1]
+        checks.expect("out of use" in text and value(game, "first_height") == "1.0", "a resource that the game put away still gets its own value", text)
+
+        # A value that the game writes itself.
+        good, text = keep(game, property="fog", value=0.75)
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect("fog has a value that the game wrote" in text and value(game, "fog") == "0.25", "the game's own later value stays", text)
+        good, text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "fog", "value": 0.75}])
+        checks.expect("Not measured: the game writes" in text, "and is not measured", text)
+        good, text = client.call("experiment", action="try", game=game, measure=False, hold=True, changes=[{"path": "/root/ChangeGame", "property": "fog", "value": 0.75}])
+        time.sleep(0.5)
+        checks.expect(value(game, "fog_before") == "0.75", "with hold, each frame has the changed value", value(game, "fog_before"))
+        good, text = client.call("experiment", action="undo", game=game)
+        checks.expect(value(game, "fog") == "0.25", "then the game has the value that it wrote last", text)
+
+        # A measurement without a window.
+        good, text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "speed", "value": 7}])
+        checks.expect(good and "Cost of the change:" in text and "Graphics card: not measured" in text and re.search(r"Main thread: (no clear difference, )?[+-]\d", text) is not None,
+                      "a measurement gives a cost, and none for a card that drew nothing", text)
+        checks.expect(value(game, "speed") == "5.0", "and the value is back after it", value(game, "speed"))
+
+        # One at a time, and it ends with its agent.
+        with Client(options, "--allow-change") as other:
+            keep(game, other, property="speed", value=8)
+            good, text = keep(game, property="speed", value=9)
+            checks.expect(not good and "another agent" in text, "two agents cannot change a game at the same time", text)
+            good, text = client.call("experiment", action="undo", game=game)
+            checks.expect(not good and text.startswith("busy"), "and one cannot end that of another", text)
+        deadline = time.monotonic() + HUNG_S
+        while value(game, "speed") != "5.0" and time.monotonic() < deadline:
+            time.sleep(0.2)
+        checks.expect(value(game, "speed") == "5.0", "the values are back after the agent is gone", value(game, "speed"))
+
+        # Its time.
+        client.call("experiment", action="try", game=game, measure=False, keep_s=1, changes=[{"path": "/root/ChangeGame", "property": "speed", "value": 7}])
+        good, text = client.call("experiment", action="status", game=game, wait_s=20)
+        checks.expect("each value is back" in text and value(game, "speed") == "5.0", "the values are back after the time", text)
+
+        # The person at the game.
+        keep(panel, property="speed", value=7)
+        time.sleep(1.5)
+        seen = client.call("inspect", game=panel, view="node", path="/root/ChangeGame", properties=["end_line"])[1]
+        line = re.search(r"end_line.*?\((-?[\d.]+), (-?[\d.]+)\)", seen)
+        client.call("session", action="pause", game=panel)
+        client.call("input", game=panel, do=[{"click": [float(part) for part in line.groups()] if line else [1, 1]}])
+        good, text = client.call("experiment", action="status", game=panel)
+        checks.expect("The person at the game ended it" in text and value(panel, "speed") == "5.0", "a click on the panel's line ends it", seen + text)
+
+        # A game that ends never keeps a value.
+        keep(closes, property="speed", value=7)
+        good, text = client.call("logs", game=closes, kinds=["output"], match="closes with", wait_s=30)
+        checks.expect("closes with speed 5.0" in text, "as the window closes, the game has its own value before its nodes know", text)
+        keep(game, property="speed", value=7)
+        client.call("session", action="stop", game=game, wait_s=50)
+        good, text = client.call("logs", game=game, kinds=["output"], match="leaves with")
+        checks.expect("leaves with speed 5.0" in text, "as the game quits, too", text)
+        client.call("session", action="stop", game=panel, wait_s=50)
+
+
+def check_experiment_drawn(checks: Checks, options: argparse.Namespace) -> None:
+    """What only a game with a picture shows: the cover keeps the picture still, and the cost is that of the shader's work.
+
+    The regressions it catches: a frame of the changed game that comes through the cover, as the measurement begins, in its
+    turns or as it ends; a picture with other colours or in another size than the game's own; a window without a cover; and
+    a time of the graphics card that is not that of the change, such as in a minimised window that draws nothing."""
+    cases = (("forward_plus", ()), ("forward_plus", ("--hdr", "--second-window")), ("mobile", ("--hdr",)), ("gl_compatibility", ("--second-window",)), ("forward_plus", ("stretched",)))
+    with tempfile.TemporaryDirectory(prefix="pitwall-cover-") as folder:
+        copy = argparse.Namespace(**vars(options))
+        copy.project = Path(folder) / "project"
+        shutil.copytree(options.project, copy.project)
+        for method, arguments in cases:
+            case = " ".join((method, *arguments))
+            if options.case and case not in options.case:
+                continue
+            stretch = '[display]\n\nwindow/stretch/mode="canvas_items"\nwindow/size/window_width_override=1400\nwindow/size/window_height_override=900\n'
+            (copy.project / "override.cfg").write_text(stretch if "stretched" in arguments else "", encoding="utf-8")
+            launcher = f'"{options.godot}" --xr-mode off --rendering-method {method}'
+            with Client(copy, "--allow-change", "--allow-picture", "--launcher", launcher) as client:
+                check_cover(checks, client, case, [one for one in arguments if one.startswith("--")], options.keep)
+        (copy.project / "override.cfg").write_text("", encoding="utf-8")
+        for kind, method in itertools.product(("load", "busy"), ("forward_plus", "mobile", "gl_compatibility")):
+            case = f"{kind} {method}"
+            if options.case and case not in options.case:
+                continue
+            with Client(copy, "--allow-change", "--launcher", f'"{options.godot}" --xr-mode off --rendering-method {method}') as client:
+                (check_known_load if kind == "load" else check_busy_card)(checks, client, case)
+
+
+def check_cover(checks: Checks, client: Client, case: str, arguments: list[str], keep: Path | None) -> None:
+    game = client.call("session", action="start", scene=COVER_SCENE, args=arguments)[1].split(":", 1)[0]
+
+    def seen(name: str) -> str:
+        found = re.search(rf"^  {name} = (.*)$", client.call("inspect", game=game, view="node", path="/root/CoverGame", properties=[name])[1], re.MULTILINE)
+        return found.group(1) if found else "none"
+
+    time.sleep(0.5)
+    before = int(seen("frames_read"))
+    begun = client.call("experiment", action="try", game=game, wait_s=0, changes=[{"path": "/root/CoverGame", "property": "back", "value": "#ffe000"}])[1]
+    if keep is not None:
+        (keep / f"cover-{case.replace(' ', '_')}.png").write_bytes(client.picture(game=game)[2])
+    text = client.call("experiment", action="status", game=game, wait_s=50)[1]
+    time.sleep(0.5)
+    print(f"cover: {case}: {text}")
+    if "game_ended" in begun + text:
+        checks.expect(False, f"{case}: the game runs through the measurement", client.call("logs", game=game)[1])
+        return
+    # No time of the graphics card: this game reads its windows in each frame, and the engine then renews none (`check_known_load`).
+    checks.expect("Cost of the change" in text, f"{case}: the measurement comes to its end", begun + text)
+    changes, read, flickers = int(seen("changes").replace(",", "")), int(seen("frames_read").replace(",", "")) - before, seen("flickers")
+    # Each of the seven rounds changes the colour and changes it back, and the preparation does so once more.
+    checks.expect(changes == 16 and read > 200, f"{case}: the game changed its colour behind the cover, and read what it showed", (changes, read))
+    checks.expect(flickers == "[]", f"{case}: no frame shows anything else than the game's own colour, from before the start until after the end", flickers)
+    client.call("session", action="stop", game=game, wait_s=50)
+
+
+def measure_loops(client: Client, game: str, case: str, loops: int) -> tuple[str, float | None, int | None]:
+    """The answer for a shader with `loops` instead of none, its cost in milliseconds if that is clear, and the load of others in percent."""
+    text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/CoverGame/Back", "property": "material:shader_parameter/loops", "value": loops}])[1]
+    print(f"{case}: {loops}: {text}")
+    cost = re.search(r"Graphics card: \+([\d.]+) ms", text)
+    used = re.search(r"graphics card then, and in the second before: (\d+) % on average", text)
+    return text, float(cost[1]) if cost else None, int(used[1]) if used else None
+
+
+def check_others_known(checks: Checks, case: str, others: list[int | None]) -> None:
+    """Windows gives the load of other programs, also where a virtual display has the name of the graphics card."""
+    checks.expect(sys.platform != "win32" or None not in others, f"{case}: the load of other programs is known", others)
+
+
+def check_busy_card(checks: Checks, client: Client, case: str) -> None:
+    """Beside another game that fills the graphics card, the answer says that the card was busy, and how much."""
+    other = client.call("session", action="start", scene=COVER_SCENE, args=["--busy"])[1].split(":", 1)[0]
+    game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
+    text, _cost, others = measure_loops(client, game, case, LOAD_LOOPS)
+    check_others_known(checks, case, [others])
+    checks.expect(others is None or others > MOST_OTHER_LOAD and "The card was busy, so its times here are less exact." in text, f"{case}: the answer says that the card was busy", text)
+    for one in (game, other):
+        client.call("session", action="stop", game=one, wait_s=50)
+
+
+def check_known_load(checks: Checks, client: Client, case: str) -> None:
+    """Twice the work of a shader costs twice the time. That needs a quiet graphics card: on a busy one nothing is judged."""
+    game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
+    text = client.call("figures", action="figures", game=game, names=["gpu", "draw_calls"], last_s=1)[1]
+    checks.expect("\nNot measured: `gpu`, because the window of the game is minimised." in text, f"{case}: a minimised game has no old time of the graphics card, and says why", text)
+    least = LOAD_LOOPS_COMPATIBILITY if "gl_compatibility" in case else LOAD_LOOPS
+    _texts, costs, others = zip(*(measure_loops(client, game, case, loops) for loops in (least, 2 * least)))
+    check_others_known(checks, case, list(others))
+    if None in others or max(others) > MOST_OTHER_LOAD:
+        print(f"{case}: NOT JUDGED: whether twice the work costs twice the time. That needs a quiet graphics card, and other programs used: {others} %")
+    else:
+        checks.expect(None not in costs and costs[0] > 0.05 and 1.7 < costs[1] / costs[0] < 2.3, f"{case}: twice the work of a shader costs the graphics card twice the time", costs)
+    client.call("session", action="stop", game=game, wait_s=50)
+
+
+def lines_told(client: Client, game: str) -> int:
+    """How many lines the flood of `game` printed."""
+    text = client.call("inspect", game=game, view="node", path="/root/FiguresGame", properties=["lines_told"])[1]
+    found = re.search(r"lines_told\D*([\d,]+)", text)
+    return int(found.group(1).replace(",", "")) if found else 0
+
+
+def wait_for_flood(client: Client, game: str) -> None:
+    """Waits until the flood of `game` printed FLOOD_LINES more. That takes a few frames, or seconds on a slow disk."""
+    wanted = lines_told(client, game) + FLOOD_LINES
+    deadline = time.monotonic() + HUNG_S
+    while lines_told(client, game) < wanted and time.monotonic() < deadline:
+        time.sleep(0.2)
 
 
 def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> None:
@@ -803,6 +1053,10 @@ def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> 
             page = client.call("performance", action="prompt", cursor=found.group(1), max_chars=3000)[1]
             pages.append(page.split("\n", 1)[1])
         checks.expect(len(pages) > 1 and "\n".join(pages).rstrip() == button.rstrip(), "its pages join to that text", pages)
+    good, form = client.call("performance", action="verdict", game=alone, finding=ended[0])
+    checks.expect(good and "Nothing was sent." in form and "- Rule: CPU-NODES-001, version " in form and re.search(r"^- Finding: It ended after \d+ s\. (The rule's own check|No check of a cure was completed)", form, re.MULTILINE) is not None
+                  and re.search(r"^\| `nodes_processing` \| [\d,]+ \| \|$", form, re.MULTILINE) is not None, "the form for a verdict has what the game knows", form)
+    checks.expect("res://" not in form and "/root" not in form and "belong to your project" not in form, "and it names nothing of the project", form)
     good, refused = client.call("performance", action="rewrite", game=alone, finding=ended[0])
     checks.expect(not good and refused.startswith("not_found"), "without advice there is no rewrite text", refused)
     good, refused = client.call("performance", action="prompt", game=alone, finding="NO-SUCH-RULE")
@@ -1664,11 +1918,11 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
 
 
 ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
-OWN_CLIENTS = {"modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
+OWN_CLIENTS = {"experiment": check_experiment, "experiment-drawn": check_experiment_drawn, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
-DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "modules-off", "alert", "window-input", "launcher", "late", "killed")
+DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "experiment", "modules-off", "alert", "window-input", "launcher", "late", "killed")
 SKIPPED = {} if sys.platform == "win32" else dict.fromkeys(("alert", "window-input"), "its windows need a desktop that nobody sees, which only Windows has")
-PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture")
+PARTS = (*DEFAULT_PARTS, *ASKED_PARTS, "picture", "experiment-drawn")
 
 
 def main(argv: list[str]) -> int:
@@ -1676,8 +1930,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
-    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture and those on this desktop, which open a window)")
-    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr" (default: all)')
+    parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture, experiment-drawn and those on this desktop, which open a window)")
+    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load mobile" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)

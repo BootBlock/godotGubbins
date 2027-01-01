@@ -2,7 +2,8 @@
 
 Pitwall lets a coding agent look into a running Godot game. The agent's client talks to a small server program over the Model
 Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
-nodes, records values over time, uses keys, mouse, touch and gamepad, and takes pictures. It changes no file of the project.
+nodes, records values over time, uses keys, mouse, touch and gamepad, takes pictures, and tries other values for a while. It
+changes no file of the project.
 
 To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
@@ -16,6 +17,7 @@ and its guides first.
 | How do I record numbers over time? | [watch](#watch) |
 | How do I find what makes the game slow? | [performance](#performance) |
 | How do I read live figures, or wait for an event? | [figures](#figures) |
+| How do I try another value, and measure its cost? | [experiment](#experiment) |
 | How do I press, click, drag or type? | [input](#input) |
 | How does an agent read these pages? | [guide](#guide) |
 | What does an error word mean? | [Errors](#errors) |
@@ -47,6 +49,7 @@ The program is not signed, so Windows may warn you. Check a release package with
 | `--godot <file>` | The Godot program that starts a game, not a `.bat` or `.cmd` file. Default: the environment variable `GODOT` |
 | `--launcher <command>` | A command that starts Godot, in place of `--godot`. The arguments for Godot follow it |
 | `--allow-picture` | The agent may take pictures of the game. A picture can show private things |
+| `--allow-change` | The agent may change values of a running game for a while. They go back, but what the game did because of them does not. Not with `--read-only` |
 | `--allow-hold` | The agent may pause, step, stop and play a game that it did not start |
 | `--read-only` | The agent may only read games. `session` has only `status`, and there is no `input` |
 | `--version` | Prints the version and ends |
@@ -62,7 +65,7 @@ The program is not signed, so Windows may warn you. Check a release package with
 | `in_front` | `start`: window in front, with sound. Default: minimised, without focus, silent |
 | `paused` | `start`: hold the game before its first physics step |
 | `fixed_time` | `start`: one frame for each physics step, no real time. Two runs get the same times |
-| `seed` | `start`: a whole number that fixes the engine's global random numbers |
+| `seed` | `start`: a whole number that fixes the engine's global random numbers. See the guide `connect` |
 | `limit_s` | `start`: end a game that is not ready after this time. Default: none |
 | `args` | `start`: up to 64 arguments for the game, which it reads with `OS.get_cmdline_user_args()` |
 | `frames` | `step`: physics frames to run, 1 to 600. Default 1. The game must be paused |
@@ -71,8 +74,6 @@ The program is not signed, so Windows may warn you. Check a release package with
 
 - A game that needs longer than `wait_s` to start goes on. Until its link is open, its id is a name such as `starting-4f2a`.
 - If the server is killed on Linux, a game that still starts ends 20 seconds after it opens its link, and stays without one.
-- `seed` works on `randi`, `randf`, `shuffle`, `pick_random` and their like, before the game makes its first node. Still random: a `RandomNumberGenerator`
-  without a seed of its own, what follows `randomize()`, the order of threads, and real time in `_process` without `fixed_time`.
 - `stop` asks the game to quit. If a game of this server still runs after `wait_s` seconds, the server ends it by force. Give
   more time to a game that saves as it quits. Any other game is only asked.
 - `pause` does not affect a pause that the game set itself, and `resume` ends only the agent's pause. Nodes whose process mode is
@@ -80,16 +81,9 @@ The program is not signed, so Windows may warn you. Check a release package with
 - `step` also moves a game that paused itself, and pauses it again. A `pause` ends it.
 - `status` with `wait_s` answers after these real seconds, or when a game is ready, ends, or its main thread does not answer. With `game`, only that
   game counts. It does not wait when no game runs.
-- `status` gives the frames of the last full second that the engine counted. There is no count in the first second. It also gives the
-  time of a frame of a second or more, and the age of the last log line from 5 seconds, or if no frame comes.
-- `status` names each open window beside the main one, with the text of an `AcceptDialog`, but no menus, tooltips or windows in
-  a `SubViewport`. On Windows it also names a message window of the system, as from `OS.alert`.
-- `waits` lists at most 20 signals, with the number of all waits. It finds an `await` on a signal of a node, a running tween or
-  the `SceneTree`, but not on one from `add_user_signal`, and none in C#. If the engine does not show these, the answer is "not known".
-- `waits` cannot say which function waits. An exported game was not tried. 10,000 nodes take about 1 ms of each of 20 frames.
-- Where something waits for `process_frame` or `physics_frame`, `waits` also lists loops of the loaded scripts that can wait for it, in at most 20
-  scripts, and how many there are. Such a loop has the `await`, or calls a function that has it. With a `?`, only that function's name
-  fits. None is proved to wait.
+- `status` gives the frames of the last full second, the time of a frame of a second or more, the age of the last log line from 5
+  seconds, and each open window beside the main one. The guide `connect` tells more.
+- `waits` lists the signals that an `await` waits for, and not which function waits. The guide `waits` tells what it finds.
 
 | State | Meaning | What answers |
 |---|---|---|
@@ -157,12 +151,12 @@ A game has one record at a time. It keeps the last one until the next `start`. I
 
 ## `performance`
 
-Lets the rules of Redline judge the running game, and gives their findings and prompts. It changes nothing.
+Lets the rules of Redline judge the running game, and gives their findings, prompts and forms. It changes nothing.
 
 | Parameter | Meaning |
 |---|---|
-| `action` | `findings`, `prompt` or `rewrite`. Required |
-| `finding` | `prompt`, `rewrite`: the id of a rule, or the number of a finding |
+| `action` | `findings`, `prompt`, `rewrite` or `verdict`. Required |
+| `finding` | All but `findings`: the id of a rule, or the number of a finding |
 | `wait_s` | `findings`: measure up to 50 seconds before the answer. Default 10 where it starts the diagnosis, else 0 |
 | `run_s` | `findings`: how long the diagnosis goes on from now, 0 to 3,600 seconds. Default: 120 or longer. 0 stops it |
 | `game` | The id of a game |
@@ -181,9 +175,24 @@ Reads live figures of the game, and keeps watches in it. The guide `figures` has
 | `set` | `limits`: new values by name |
 | `game` | The id of a game |
 
+## `experiment`
+
+Measures what a value or a visual effect costs. Only with `--allow-change`. See its guide.
+
+| Parameter | Meaning |
+|---|---|
+| `action` | `try`, `effects`, `status` or `undo`. Required |
+| `effects`, `rows` | `effects`: which ones, and up to 16 parts of your own |
+| `changes` | `try`: 1 to 16 changes, each with `value`, `path` and `property`, or `global` with `back` |
+| `measure` | `try`: measure (default), or with false only keep them for `keep_s` |
+| `keep_s` | `try`: 1 to 300 seconds. Default 30 |
+| `hold`, `allow_connected` | `try`: write again before each frame, and change a network game |
+| `wait_s` | `try`, `status`: wait up to 50 seconds for the end. Default: 50 for a measurement, else 0 |
+| `game` | The id of a game |
+
 ## `input`
 
-Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused. 
+Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused.
 
 | Parameter | Meaning |
 |---|---|
@@ -208,7 +217,7 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `figures`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `experiment`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
 | `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors
@@ -248,11 +257,11 @@ An error begins with one of these words. Its text says what to do next, and its 
 - A release library of the addon has no link, so an exported release opens none.
 - The link is a local pipe or socket that only your user can open, and each game has a key of its own. Nothing goes over
   the network.
+- Without `--allow-change` no agent changes a value of a game. With it, every change ends after 300 seconds at the latest, and when the
+  agent's connection closes. Redline's panel shows it, and a click there ends it.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
-  game. The filter knows names such as `password` and `api_key`, and common forms of keys, but no list is complete.
-  After such a name, the rest of the message is hidden too, with a mark.
-  In the log file of a game that ended, everything up to the next error of the engine is hidden, but a value that contains such an
-  error can end that part too early. Read a log yourself before you share it. Pictures are not checked.
+  game. No list is complete, and pictures are not checked, so read a log yourself before you share it.
+  [The guide on privacy](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/guides/privacy.md) has the details.
 - Records of ended games are files for your user only: numbers, and names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.
 

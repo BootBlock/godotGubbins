@@ -412,13 +412,9 @@ std::unique_ptr<Work> start_work(const JsonObject &arguments, Answer &refusal) {
 			refusal = Answer::refusal(code::BAD_VALUE, "Each of `values` needs a `path` and a `property`.");
 			return nullptr;
 		}
-		for (std::size_t at = 0; at <= value.property.size();) {
-			const std::size_t end = std::min(value.property.find(':', at), value.property.size());
-			if (logic::is_secret_name(value.property.substr(at, end - at))) {
-				refusal = Answer::refusal(code::NOT_ALLOWED, "The name " + value.property + " says that its value is private, so it is not recorded.");
-				return nullptr;
-			}
-			at = end + 1;
+		if (logic::has_secret_name(value.property)) {
+			refusal = Answer::refusal(code::NOT_ALLOWED, "The name " + value.property + " says that its value is private, so it is not recorded.");
+			return nullptr;
 		}
 		const std::optional<double> least = one.real("min");
 		const std::optional<double> most = one.real("max");

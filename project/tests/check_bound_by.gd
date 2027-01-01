@@ -34,6 +34,17 @@ class CapHost extends GubbinsHost:
 		return "the display"
 
 
+## A host that holds each frame, by something with a long name.
+class LongCapHost extends GubbinsHost:
+	const NAME := "the limit of the remote display that somebody looks at from another room of the house"
+
+	func _frame_cap_ms() -> float:
+		return 10_000.0
+
+	func _frame_cap_name() -> String:
+		return NAME
+
+
 func run(checks: Checks, tree: SceneTree) -> void:
 	_check_texts(checks)
 	_check_judgements(checks)
@@ -45,6 +56,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 		_check_catalogue(checks)
 	if not OS.get_cmdline_user_args().has("--redline-off"):
 		await _check_board_row(checks, tree, not diagnose_off)
+		if not diagnose_off:
+			await _check_long_text(checks, tree)
 
 
 ## A judgement fed one sample at time zero.
@@ -178,3 +191,46 @@ func _check_board_row(checks: Checks, tree: SceneTree, diagnose_on: bool) -> voi
 	checks.expect_eq(panel.get_row_count(), overview.items.size() - (0 if diagnose_on else 1),
 			"the Overview shows every row it names, less Bound by with Diagnose off")
 	panel.free()
+
+
+## A long verdict goes below its label and is cut there. It does not widen the panel, and the tooltip has all of it.
+func _check_long_text(checks: Checks, tree: SceneTree) -> void:
+	GubbinsHost.install(LongCapHost.new())
+	var tab := GubbinsLayoutTab.new()
+	tab.title_key = &"Long"
+	tab.items = ["bound_by", "no_such_figure"]
+	var tabs: Array[GubbinsLayoutTab] = [tab]
+	var layout := GubbinsLayout.new()
+	layout.tabs = tabs
+	var panel := GubbinsPanelView.new()
+	panel.layout = layout
+	panel.probes = GubbinsProbes.new()
+	panel.size = Vector2(420, 320)
+	tree.root.add_child(panel)
+	await Checks.frames(tree, 2)
+	var before := panel.get_combined_minimum_size().x
+	var place := _place_of_tooltip(panel, LongCapHost.NAME)
+	var until := Time.get_ticks_usec() + 3 * GubbinsBoundBy.WINDOW_USEC
+	while place == Vector2.ZERO and Time.get_ticks_usec() < until:
+		await tree.process_frame
+		place = _place_of_tooltip(panel, LongCapHost.NAME)
+	checks.expect(place != Vector2.ZERO, "the tooltip has the whole of a verdict that the panel cuts")
+	await Checks.frames(tree, 4)
+	checks.expect_eq(panel.get_combined_minimum_size().x, before, "a long verdict does not widen the panel")
+	checks.expect_eq(panel.size.x, 420.0, "and the panel keeps the width it was given")
+	var pitch := 24.0
+	checks.expect(panel.get_tooltip(place + Vector2(0, pitch)).contains(LongCapHost.NAME),
+			"a long verdict has a line of its own, below its label")
+	panel.size.x = 1600.0
+	await Checks.frames(tree, 4)
+	checks.expect(not panel.get_tooltip(place).contains(LongCapHost.NAME), "a panel that is wide enough cuts nothing")
+	panel.free()
+	GubbinsHost.install(null)
+
+
+## The first place from the top of `panel` whose tooltip has `text`, or zero for none.
+func _place_of_tooltip(panel: GubbinsPanelView, text: String) -> Vector2:
+	for y in range(0, int(panel.size.y), 4):
+		if panel.get_tooltip(Vector2(100, y)).contains(text):
+			return Vector2(100, y)
+	return Vector2.ZERO

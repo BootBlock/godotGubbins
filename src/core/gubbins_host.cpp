@@ -16,6 +16,7 @@
 #include "core/load_resource.h"
 #include "core/logic/frame_budget.h"
 #include "core/logic/frame_cap.h"
+#include "core/logic/pace.h"
 #include "core/text.h"
 
 namespace gubbins {
@@ -191,7 +192,17 @@ godot::Ref<godot::Theme> GubbinsHost::get_default_ui_theme() const {
 	return suite_theme();
 }
 
+godot::Ref<GubbinsHost> GubbinsHost::in_source_language() {
+	godot::Ref<GubbinsHost> host;
+	host.instantiate();
+	host->is_translating_ = false;
+	return host;
+}
+
 godot::String GubbinsHost::translate(const godot::StringName &key) const {
+	if (!is_translating_) {
+		return key;
+	}
 	godot::String result;
 	if (GDVIRTUAL_CALL(_translate, key, result)) {
 		return result;
@@ -322,7 +333,11 @@ double GubbinsHost::frame_cap_ms() const {
 
 bool GubbinsHost::waits_in_draw() const {
 	const logic::FrameCaps caps = engine_caps();
-	return caps.shortest_ms() > 0.0 && logic::frame_holder(caps) != logic::FrameHolder::FPS_CAP;
+	if (caps.shortest_ms() <= 0.0 || logic::frame_holder(caps) == logic::FrameHolder::FPS_CAP) {
+		return false;
+	}
+	// A host can name a cap of its own, such as a limiter between two frames. Then the screen is not what the game waits for.
+	return logic::within_cap(frame_cap_ms(), caps.shortest_ms());
 }
 
 godot::String GubbinsHost::frame_cap_name() const {

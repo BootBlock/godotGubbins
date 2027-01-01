@@ -433,4 +433,17 @@ std::vector<SecretPart> find_secrets(std::string_view entry) {
 	return apart;
 }
 
+bool has_secret_name(std::string_view property) {
+	while (true) {
+		const std::size_t end = property.find(':');
+		if (is_secret_name(property.substr(0, end))) {
+			return true;
+		}
+		if (end == std::string_view::npos) {
+			return false;
+		}
+		property.remove_prefix(end + 1);
+	}
+}
+
 } // namespace gubbins::logic

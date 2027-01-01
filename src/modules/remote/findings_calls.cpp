@@ -4,16 +4,20 @@
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "core/agent_findings.h"
 #include "core/gubbins_info.h"
 #include "core/gubbins_modules.h"
 #include "core/text.h"
 #include "modules/remote/fixed_time.h"
+#include "modules/remote/logic/frame_text.h"
 #include "modules/remote/logic/node_text.h"
+#include "modules/remote/render_time.h"
 
 namespace gubbins::remote {
 
@@ -116,6 +120,11 @@ public:
 			source->run_at_least(at_least_s_);
 		}
 		told_ = source->read();
+		std::set<std::string> missing;
+		for (const AgentFindings::NoValue &rule : told_.no_value) {
+			missing.insert(rule.figures.begin(), rule.figures.end());
+		}
+		no_render_time_ = why_no_render_time(std::vector<std::string>(missing.begin(), missing.end()));
 		if (!told_.has_advisor) {
 			no_advisor_ = missing_module(ADVISOR);
 		}
@@ -127,6 +136,9 @@ public:
 			return std::move(refusal_);
 		}
 		Answer answer;
+		if (told_.frame.has_value()) {
+			answer.long_text.add(frame_text(*told_.frame, told_.held_by));
+		}
 		std::int64_t standing = 0;
 		for (const AgentFinding &finding : told_.findings) {
 			standing += finding.has_ended ? 0 : 1;
@@ -160,6 +172,7 @@ private:
 				line += (&rule == &told_.no_value.front() ? "" : ", ") + rule.rule + " (" + joined(rule.figures) + ")";
 			}
 			text.add(line + ".");
+			text.add(no_render_time_);
 		}
 		if (!told_.not_here.empty()) {
 			text.add("\nThese rules do not apply to this renderer, platform or engine version: " + joined(told_.not_here) + ".");
@@ -181,6 +194,7 @@ private:
 	Answer refusal_;
 	AgentFindings told_;
 	std::string no_advisor_;
+	std::string no_render_time_;
 };
 
 class PromptWork : public Work {
@@ -233,6 +247,15 @@ private:
 	std::string version_;
 };
 
+std::unique_ptr<Work> prompt_work(const JsonObject &arguments, AgentPromptKind kind, Answer &refusal) {
+	const std::string which(arguments.text("finding").value_or(""));
+	if (which.empty()) {
+		refusal = Answer::refusal(code::BAD_VALUE, "Give `finding`: the id of a rule or the number of a finding, as the action `findings` lists them.");
+		return nullptr;
+	}
+	return std::make_unique<PromptWork>(which, kind);
+}
+
 } // namespace
 
 void add_findings_calls(std::vector<Call> &calls) {
@@ -246,13 +269,11 @@ void add_findings_calls(std::vector<Call> &calls) {
 						 return std::make_unique<FindingsWork>(run_s, only_reads ? 0.0 : DEFAULT_RUN_S);
 					 } });
 	calls.push_back({ "prompt", nullptr, [](const JsonObject &arguments, Answer &refusal) -> std::unique_ptr<Work> {
-						 const std::string which(arguments.text("finding").value_or(""));
-						 if (which.empty()) {
-							 refusal = Answer::refusal(code::BAD_VALUE, "Give `finding`: the id of a rule or the number of a finding, as the action `findings` lists them.");
-							 return nullptr;
-						 }
 						 const bool is_rewrite = arguments.flag("is_rewrite").value_or(false);
-						 return std::make_unique<PromptWork>(which, is_rewrite ? AgentPromptKind::REWRITE : AgentPromptKind::TASK);
+						 return prompt_work(arguments, is_rewrite ? AgentPromptKind::REWRITE : AgentPromptKind::TASK, refusal);
+					 } });
+	calls.push_back({ "verdict", nullptr, [](const JsonObject &arguments, Answer &refusal) -> std::unique_ptr<Work> {
+						 return prompt_work(arguments, AgentPromptKind::VERDICT, refusal);
 					 } });
 }
 

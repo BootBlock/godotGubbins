@@ -108,7 +108,7 @@ private:
 		bool is_known = false;
 		/// It belongs to the program that started the game.
 		bool is_starter = false;
-		bool allows_picture = false;
+		Rights rights{};
 		int wrong_tokens = 0;
 		bool closes = false;
 		/// The name that its program gave.
@@ -160,8 +160,8 @@ private:
 			reply(id, number, Answer::refusal(code::BAD_VALUE, "The request is not a JSON object."));
 		} else if (call == calls.end()) {
 			reply(id, number, Answer::refusal(code::NOT_FOUND, "The game does not know this request."));
-		} else if (call->is_picture && !connection.allows_picture) {
-			reply(id, number, Answer::refusal(code::NOT_ALLOWED, "The user did not allow pictures. They must start this server with --allow-picture."));
+		} else if (call->needs != nullptr && !(connection.rights.*call->needs)) {
+			reply(id, number, Answer::refusal(code::NOT_ALLOWED, call->needs == &Rights::change ? "The user did not allow changes of a running game. They must start this server with --allow-change." : "The user did not allow pictures. They must start this server with --allow-picture."));
 		} else if (call->now) {
 			reply(id, number, call->now(request.object("arguments")));
 		} else if (jobs_.size() == MOST_REQUESTS) {
@@ -174,7 +174,7 @@ private:
 	void greet(ConnectionId id, Connection &connection, std::int64_t number, const JsonObject &hello) {
 		if (token_matches(desk_.options_.token, hello.text("token").value_or(""))) {
 			connection.is_known = true;
-			connection.allows_picture = hello.flag("allow_picture").value_or(false);
+			connection.rights = { hello.flag("allow_picture").value_or(false), hello.flag("allow_change").value_or(false) };
 			connection.client = std::string(hello.text("client").value_or(""));
 			if (token_matches(desk_.options_.starter, hello.text("starter").value_or(""))) {
 				connection.is_starter = true;

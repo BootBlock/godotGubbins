@@ -14,6 +14,7 @@
 #include "modules/remote/live_watches.h"
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_texts.h"
+#include "modules/remote/render_time.h"
 
 namespace gubbins::remote {
 
@@ -117,6 +118,7 @@ public:
 			return Progress::NEXT_FRAME;
 		}
 		read_ = std::move(*read);
+		no_render_time_ = why_no_render_time(names_);
 		return Progress::DONE;
 	}
 
@@ -135,6 +137,7 @@ public:
 			told.summary = logic::summed_up(one.samples.values, one.higher_is_worse);
 			answer.long_text.add(figure_line(told));
 		}
+		answer.long_text.add(no_render_time_);
 		return answer;
 	}
 
@@ -145,6 +148,7 @@ private:
 	std::optional<std::int64_t> reading_;
 	std::vector<std::string> unknown_;
 	std::vector<LiveWatches::Read> read_;
+	std::string no_render_time_;
 	WatchLimits limits_;
 };
 
@@ -158,6 +162,7 @@ public:
 				return Progress::NEXT_FRAME;
 			}
 		}
+		no_render_time_ = why_no_render_time(plan_.columns);
 		LiveWatches &watches = LiveWatches::shared();
 		problem_ = watches.begin(client_, std::move(plan_));
 		limits_ = watches.limits_of(client_);
@@ -171,6 +176,7 @@ public:
 		Answer answer;
 		answer.fields = { { "run_s", run_s_ }, { "reads_each_frame", reads_each_frame_ } };
 		add_limits(answer, limits_);
+		answer.long_text.add(no_render_time_);
 		return answer;
 	}
 
@@ -181,6 +187,7 @@ private:
 	const bool reads_each_frame_;
 	const std::int64_t run_s_;
 	std::string problem_;
+	std::string no_render_time_;
 	WatchLimits limits_;
 };
 

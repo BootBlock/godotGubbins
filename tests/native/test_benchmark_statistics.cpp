@@ -7,9 +7,9 @@
 #include <cmath>
 #include <vector>
 
-#include "modules/benchmark/logic/rank_statistics.h"
+#include "core/logic/rank_statistics.h"
 
-using namespace gubbins::benchmark;
+using namespace gubbins::logic;
 
 namespace {
 

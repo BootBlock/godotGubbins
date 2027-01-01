@@ -55,8 +55,12 @@ VARIES = ((PACE, ""), (SOMETIMES, ""), (CURSOR, "next=…"), (re.compile(r"\bfra
           # Live figures, and how many events a watch had by then.
           (re.compile(r"\b(now|middle|worst|worst 1 % from|worst [\w.]+) -?[\d.]+( ms)?"), r"\1 …"), (re.compile(r"\(\d+ (frames|values) in"), r"(… \1 in"),
           (re.compile(r"\b\d+\.\d+ (s|us)\b"), r"… \1"), (re.compile(r"\b\d+ ((?:new )?event)s?\b"), r"… \1s"), (re.compile(r"#\d+"), "#…"),
+          # How many events a watch had by then, and whether the last one goes on, depend on the moment of the call.
+          (re.compile(r"\b\d+\.… s\b"), "… s"), (re.compile(r"\b(?:still true|true for … s)"), "true …"), (re.compile(r"^(#… \w+: .*)(?:\n\1$)+", re.MULTILINE), r"\1"),
           # Which figures a machine gives depends on its system and its graphics driver.
           (re.compile(r"(These rules read a figure that has no value in this run, so they can miss a problem): .*"), r"\1: …"),
+          # How fast a machine is.
+          (re.compile(r"State of the frame: .*"), "State of the frame: …"),
           (re.compile(r"\bread \d+ MB since the start"), "read … MB since the start"),
           (re.compile(r"exit code -?\d{2,}"), "exit code …"), (re.compile(r"Load address: [0-9a-f]+"), "Load address: …"), (re.compile(r"\b0x[0-9a-fA-F]+|\(\S*0x\S*\)"), "0x…"))
 
@@ -107,7 +111,7 @@ def run_block(client: pitwall_check.Client, checks: pitwall_check.Checks, topic:
 
 def check_examples(checks: pitwall_check.Checks, options: argparse.Namespace) -> None:
     marks = {"", *options.mark, *(["windows"] if sys.platform == "win32" else [])}
-    rights = ["--allow-picture"] if "drawn" in marks else []
+    rights = ["--allow-change", *(["--allow-picture"] if "drawn" in marks else [])]
     with pitwall_check.Client(options, *rights) as client:
         games: dict[str, str] = {}
         running: list[str] = []

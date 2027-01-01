@@ -20,7 +20,8 @@ namespace {
 /// its graph's layer (a texture array of a layer a graph, a texel a frame: the top of each stacked part, and a mark) and
 /// draws, from the bottom up: a quiet band over the room above the budget, the grid lines and the budget line, the parts
 /// as soft areas with an edge of light on each, and the marks of the hitches with a pointer at the top.
-/// A group is drawn by its slowest frame, never by a mean, so a spike keeps its height, and the groups hold still on the
+/// A group is drawn by its slowest frame, never by a mean, so a spike keeps its height; a spike is a column as narrow as its
+/// group, so it never looks like a slope of slow frames; and the groups hold still on the
 /// frames as the graph scrolls, so the edge never shimmers. A graph's own values are instance parameters, so every graph
 /// of a view shares the material.
 constexpr const char *GRAPH_SHADER = R"(shader_type canvas_item;
@@ -52,6 +53,9 @@ const float AREA_ALPHA = 0.5;
 const float AREA_FOOT_ALPHA = 0.22;
 const float POINTER_PX = 5.0;
 const float MARK_ALPHA = 0.3;
+// From how much on, in pixels and as a share of the lower group, two groups are a step and no slope.
+const float STEP_PX = 8.0;
+const float STEP_SHARE = 0.5;
 
 // `above` laid over `under`, neither premultiplied.
 vec4 over(vec4 under, vec4 above) {
@@ -120,6 +124,25 @@ void fragment() {
 		after = before;
 	}
 
+	// A group far slower than the one beside it is a column as wide as the group, with upright sides. A slope would tell
+	// of frames between the two that nobody measured.
+	float cover = 1.0;
+	float on_side = 0.0;
+	float rise = abs(after.z - before.z);
+	if (rise * px_per_unit > STEP_PX * px_scale && rise > STEP_SHARE * min(before.z, after.z)) {
+		bool climbs = after.z > before.z;
+		vec4 high = climbs ? after : before;
+		vec4 low = climbs ? before : after;
+		float inside = (climbs ? share - 0.5 : 0.5 - share) * group_px;
+		bool in_column = inside > -0.5 && y_px >= low.z * px_per_unit;
+		if (in_column) {
+			cover = min(inside + 0.5, 1.0);
+			on_side = clamp(LINE_PX * px_scale - inside + 0.5, 0.0, 1.0);
+		}
+		before = in_column || inside > 0.0 ? high : low;
+		after = before;
+	}
+
 	vec4 colour = vec4(0.0);
 	float budget_px = budget * px_per_unit;
 	bool has_budget = budget > 0.0 && budget <= top;
@@ -145,16 +168,14 @@ void fragment() {
 			float half_line = LINE_PX * px_scale * (s == series_count - 1 ? 0.5 : 0.35);
 			if (y_px >= foot && y_px < top_px) {
 				float depth = (top_px - y_px) / max(top_px - foot, 1.0);
-				colour = over(colour, vec4(series_colours[s].rgb, mix(AREA_ALPHA, AREA_FOOT_ALPHA, depth)));
+				colour = over(colour, vec4(series_colours[s].rgb, mix(mix(AREA_ALPHA, AREA_FOOT_ALPHA, depth), 1.0, on_side) * cover));
 			}
 			if (s == series_count - 1 && off > 0.0) {
-				// Beside a steep edge the glow ends above the tip, too, so a spike throws no stripe to the top.
-				float over_tip = y_px - max(before[s], after[s]) * px_per_unit;
-				float glow = clamp(1.0 - max(off, over_tip) / (GLOW_PX * px_scale), 0.0, 1.0);
-				colour = over(colour, vec4(series_colours[s].rgb, GLOW_ALPHA * glow * glow));
+				float glow = clamp(1.0 - off / (GLOW_PX * px_scale), 0.0, 1.0);
+				colour = over(colour, vec4(series_colours[s].rgb, GLOW_ALPHA * glow * glow * cover));
 			}
 			float on_edge = clamp(half_line + 0.5 - abs(off), 0.0, 1.0) * step(0.01, top_px - foot);
-			edges = over(edges, vec4(series_colours[s].rgb, series_colours[s].a * on_edge));
+			edges = over(edges, vec4(series_colours[s].rgb, series_colours[s].a * on_edge * cover));
 			foot = top_px;
 		}
 		colour = over(colour, edges);
