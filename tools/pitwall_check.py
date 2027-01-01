@@ -937,6 +937,9 @@ def check_cover(checks: Checks, client: Client, case: str, arguments: list[str],
     text = client.call("experiment", action="status", game=game, wait_s=50)[1]
     time.sleep(0.5)
     print(f"cover: {case}: {text}")
+    if "game_ended" in begun + text:
+        checks.expect(False, f"{case}: the game runs through the measurement", client.call("logs", game=game)[1])
+        return
     checks.expect("Cost of the change" in text and "Graphics card: not measured" not in text, f"{case}: a drawn game gives a time of the graphics card", begun + text)
     changes, read, flickers = int(seen("changes").replace(",", "")), int(seen("frames_read").replace(",", "")) - before, seen("flickers")
     # Each of the seven rounds changes the colour and changes it back, and the preparation does so once more.
