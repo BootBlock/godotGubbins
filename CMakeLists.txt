@@ -860,6 +860,8 @@ gubbins_module(
         src/modules/remote/change_places.h
         src/modules/remote/control_map.cpp
         src/modules/remote/control_map.h
+        src/modules/remote/experiment.cpp
+        src/modules/remote/experiment.h
         src/modules/remote/input_aim.cpp
         src/modules/remote/input_aim.h
         src/modules/remote/input_click.cpp

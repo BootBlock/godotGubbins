@@ -90,3 +90,17 @@ TEST_CASE("a value that the setter of the game limits is put back as any other")
 	CHECK(journal.take_back().front().end == ChangeEnd::BACK);
 	CHECK(game["fog"] == 1);
 }
+
+TEST_CASE("a change that is renewed holds against a game that writes each frame, which gets its last value back") {
+	Game game{ { "fog", 1 } };
+	ChangeJournal<int> journal;
+	journal.add(std::make_unique<Place>(game, "fog"), 5);
+	journal.give();
+	for (int frame = 2; frame < 5; ++frame) {
+		game["fog"] = frame;
+		journal.renew();
+		CHECK(game["fog"] == 5);
+	}
+	CHECK(journal.take_back().front().end == ChangeEnd::BACK);
+	CHECK(game["fog"] == 4);
+}

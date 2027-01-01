@@ -80,6 +80,23 @@ public:
 		}
 	}
 
+	/// Gives each place its changed value again where the game wrote another one, which is then the value of the game.
+	/// For a game that writes a place in every frame.
+	void renew() {
+		if (!is_given_) {
+			return;
+		}
+		for (Change &change : changes_) {
+			const std::optional<Value> now = change.place->read();
+			if (!now.has_value() || now == change.given) {
+				continue;
+			}
+			change.own = now;
+			change.place->write(change.wanted);
+			change.given = change.place->read();
+		}
+	}
+
 	/// Puts the value of the game back in every place, and tells what became of each. Empty where nothing is given.
 	std::vector<Taken> take_back() {
 		std::vector<Taken> taken;
