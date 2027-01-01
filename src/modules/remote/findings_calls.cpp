@@ -15,6 +15,7 @@
 #include "core/gubbins_modules.h"
 #include "core/text.h"
 #include "modules/remote/fixed_time.h"
+#include "modules/remote/logic/frame_text.h"
 #include "modules/remote/logic/node_text.h"
 #include "modules/remote/render_time.h"
 
@@ -135,6 +136,9 @@ public:
 			return std::move(refusal_);
 		}
 		Answer answer;
+		if (told_.frame.has_value()) {
+			answer.long_text.add(frame_text(*told_.frame, told_.held_by));
+		}
 		std::int64_t standing = 0;
 		for (const AgentFinding &finding : told_.findings) {
 			standing += finding.has_ended ? 0 : 1;

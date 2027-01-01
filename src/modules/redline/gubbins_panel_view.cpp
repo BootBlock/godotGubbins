@@ -262,7 +262,8 @@ void GubbinsPanelView::place_rows() {
 	// Measure the content first, so the body's height and the scroll are known before any row is placed.
 	float content = 0.0f;
 	bool first = true;
-	for (const Row &row : rows()) {
+	for (Row &row : rows()) {
+		row.text.is_below = needs_text_below(row, size.x - padding * 2.0f);
 		content += space_above(row, first) + row_height(row);
 		first = false;
 	}
@@ -650,6 +651,9 @@ godot::String GubbinsPanelView::tooltip_at(const godot::Vector2 &position) const
 	}
 	if (!hovered.figure.has_value()) {
 		return godot::String();
+	}
+	if (hovered.kind() == FigureKind::TEXT && hovered.text.is_cut()) {
+		return hovered.text.whole + godot::String("\n\n") + hovered.figure->tooltip;
 	}
 	// The dot after a pinned row's label says what it means here.
 	if (hovered.kind() != FigureKind::HEADING && get_pins()->has(hovered.id)) {

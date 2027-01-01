@@ -166,7 +166,7 @@ inline constexpr const char *GUIDE_TOOL =
 		R"({"name":"guide","description":"How to do a task, with real examples. Topic start says which tool answers what. Errors name the part that helps.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","figures","experiment","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","experiment","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, const remote::Rights &rights) {

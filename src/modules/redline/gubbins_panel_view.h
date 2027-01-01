@@ -77,6 +77,7 @@ protected:
 	Rhythm default_rhythm() const override { return Rhythm{ 24.0f, 48.0f, 24.0f }; }
 	void read_own_theme() override;
 	bool marks_pins() const override { return true; }
+	bool keeps_width() const override { return true; }
 	void settle_motion() override;
 	bool own_motion_running() const override;
 	void on_activating() override;

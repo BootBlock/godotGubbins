@@ -2,8 +2,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "core/logic/frame_state.h"
 
 namespace gubbins {
 
@@ -67,6 +70,10 @@ struct AgentFindings {
 	/// The standing findings, the costliest first, then the ended ones, the newest first.
 	std::vector<AgentFinding> findings;
 	std::int64_t ended_dropped = 0;
+
+	/// The state of the frame, while it runs and reads the frames, and what holds the game to its cap.
+	std::optional<logic::FrameReading> frame;
+	std::string held_by;
 
 	std::int64_t rules = 0;
 	std::vector<TooEarly> too_early;

@@ -102,7 +102,8 @@ to `user://gubbins/pins.tres` when a pin changes, so the player's pins last betw
 ## Colours and budgets
 
 A row's value takes the colour `warning` from `warning_share` of its budget (85 % by default), and
-`bad` past the budget. Below that share it stays in the colour of the text. Budgets are a
+`bad` past the budget. Below that share it stays in the colour of the text. The wait for the vertical sync
+or for a frame cap is no cost of the game, so a game that reaches its cap is not `bad`. Budgets are a
 `GubbinsBudget` resource of tiers. The default,
 `addons/gubbins/budgets/default.tres`, aims at 60 frames a second. Give your own to the host:
 

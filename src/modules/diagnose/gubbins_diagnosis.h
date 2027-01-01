@@ -98,6 +98,8 @@ public:
 		std::vector<std::string> unmeasured;
 	};
 	std::vector<RuleGap> rule_gaps();
+	/// Native: the sampler of the frames while a rule reads them, else null.
+	const GubbinsSampler *sampler() { return feed().sampler(); }
 	/// Native: the rules left out, and whether each is off or does not apply here.
 	const std::vector<diagnose::SkippedRule> &skipped_rules();
 	/// Native: the last findings that ended.

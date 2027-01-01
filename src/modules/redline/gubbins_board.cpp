@@ -21,6 +21,7 @@
 #include <godot_cpp/variant/transform2d.hpp>
 
 #include "core/changed_signal.h"
+#include "core/draw/text_cut.h"
 #include "core/figures/figure_band.h"
 #include "core/gubbins_modules.h"
 #include "core/logic/bands.h"
@@ -57,6 +58,8 @@ constexpr float DOT_ROOM = 10.0f;
 constexpr float OPEN_SLIDE = 12.0f;
 /// The share of the `bad` colour's alpha the band behind a marked sample takes, so the line stays the thing to read.
 constexpr float MARKER_ALPHA = 0.35f;
+/// The least space between a label and the text beside it.
+constexpr float TEXT_GAP = 12.0f;
 /// The OpenType tag of tabular figures (`tnum`).
 constexpr std::int64_t TABULAR_FIGURES = 1953396077;
 
@@ -385,8 +388,12 @@ float GubbinsBoard::row_height(const Row &row) const {
 		case FigureKind::TABLE:
 			return row_pitch_ * static_cast<float>(row.figure->table_lines);
 		default:
-			return row_pitch_;
+			return row.text.is_below ? row_pitch_ * 2.0f : row_pitch_;
 	}
+}
+
+bool GubbinsBoard::needs_text_below(const Row &row, float width) const {
+	return row.kind() == FigureKind::TEXT && row.label.width() + scaled(TEXT_GAP) + row.text.widest > width;
 }
 
 godot::Rect2 GubbinsBoard::graph_rect(const Row &row) const {
@@ -774,6 +781,19 @@ const godot::Color &GubbinsBoard::band_colour(logic::Band band) const {
 	return colours_[ROLE_TEXT];
 }
 
+const godot::String &GubbinsBoard::fitted_text(Row &row, const godot::String &told) {
+	FittedText &text = row.text;
+	const float room = std::max(0.0f, row.rect.size.x - (text.is_below ? 0.0f : row.label.width() + scaled(TEXT_GAP)));
+	if (text.whole != told || text.room != room) {
+		text.whole = told;
+		text.room = room;
+		text.shown = draw::cut_to_width(told, figure_style_, room, draw::Cut::END);
+		text.widest = std::max(text.widest, draw::text_width(told, figure_style_));
+		relayout_ = relayout_ || text.is_below != needs_text_below(row, row.rect.size.x);
+	}
+	return text.shown;
+}
+
 void GubbinsBoard::refresh_text(Row &row) {
 	if (row.feed == nullptr) {
 		return;
@@ -784,12 +804,13 @@ void GubbinsBoard::refresh_text(Row &row) {
 	const bool waits = row.judges_frame && pace_.may_be_wait(banded);
 	const logic::Band band = waits ? logic::Band::NONE : logic::band_of(banded, row.budget, warning_share_, true);
 	const godot::Color &shown = banded == banded ? band_colour(band) : colours_[ROLE_TEXT_MUTED];
-	if (row.value.show_text(row.feed->text(*row.figure), shown, figure_style_)) {
+	const godot::String &told = row.feed->text(*row.figure);
+	if (row.value.show_text(keeps_width() ? fitted_text(row, told) : told, shown, figure_style_)) {
 		++text_writes_;
 	}
 	row.value.move_to(row.rect.position + godot::Vector2(std::max(0.0f, row.rect.size.x - row.value.width()),
-												   text_inset(figure_style_)));
-	if (row.value.width() > widest_text_) {
+												   (row.text.is_below ? row_pitch_ : 0.0f) + text_inset(figure_style_)));
+	if (!keeps_width() && row.value.width() > widest_text_) {
 		widest_text_ = row.value.width();
 		// A text wider than the column has been: the board lays out again for it (rarely: the width only grows).
 		if (widest_text_ > value_width_) {

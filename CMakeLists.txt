@@ -41,6 +41,7 @@ add_library(
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
     src/core/logic/frame_totals.h
+    src/core/logic/frame_state.h
     src/core/logic/gdscript_reader.cpp
     src/core/logic/gdscript_reader.h
     src/core/logic/graph_scale.cpp
@@ -270,6 +271,8 @@ add_library(
     src/modules/remote/logic/desk.h
     src/modules/remote/logic/experiment_texts.cpp
     src/modules/remote/logic/experiment_texts.h
+    src/modules/remote/logic/frame_text.cpp
+    src/modules/remote/logic/frame_text.h
     src/modules/remote/logic/folder_files.cpp
     src/modules/remote/logic/folder_files.h
     src/modules/remote/logic/input_plan.cpp
@@ -339,7 +342,7 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
-    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md figures=${GUBBINS_SKILL}/guides/figures.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md short-list=${GUBBINS_SKILL}/guides/short-list.md figures=${GUBBINS_SKILL}/guides/figures.md
     experiment=${GUBBINS_SKILL}/guides/experiment.md input=${GUBBINS_SKILL}/guides/input.md
     drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
@@ -548,6 +551,8 @@ gubbins_module(
         src/core/draw/shared_state.h
         src/core/draw/text_cell.cpp
         src/core/draw/text_cell.h
+        src/core/draw/text_cut.cpp
+        src/core/draw/text_cut.h
         src/core/figures/figure_catalogue.cpp
         src/core/figures/figure_catalogue.h
         src/core/figures/figure_family.h
@@ -558,6 +563,8 @@ gubbins_module(
         src/core/figures/figure_text.cpp
         src/core/figures/figure_text.h
         src/core/figures/figure_table.h
+        src/core/figures/frame_reading.cpp
+        src/core/figures/frame_reading.h
         src/core/figures/gubbins_figure_reader.cpp
         src/core/figures/gubbins_figure_reader.h
         src/core/figures/live_figures.cpp

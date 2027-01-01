@@ -10,39 +10,11 @@ namespace {
 
 /// The widest value a column is made for, with the space before it.
 constexpr std::string_view WIDEST_COLUMN = "999.99 ms ";
-const char32_t *const ELLIPSIS = U"\u2026";
-
-float width_of(const godot::String &text, const draw::TextStyle &style) {
-	return static_cast<float>(
-			style.font->get_string_size(text, godot::HORIZONTAL_ALIGNMENT_LEFT, -1, style.size).x);
-}
 
 } // namespace
 
 float TableCells::column_width(const draw::TextStyle &values) {
 	return values.value_width(WIDEST_COLUMN);
-}
-
-godot::String TableCells::fit(const godot::String &text, const draw::TextStyle &style, float width, Cut cut) {
-	if (style.font.is_null() || width_of(text, style) <= width) {
-		return text;
-	}
-	const auto without = [&](int64_t count) {
-		return cut == Cut::START ? godot::String(ELLIPSIS) + text.substr(count) :
-								   text.substr(0, text.length() - count) + godot::String(ELLIPSIS);
-	};
-	// The fewest characters cut that make it fit.
-	int64_t low = 1;
-	int64_t high = text.length();
-	while (low < high) {
-		const int64_t middle = (low + high) / 2;
-		if (width_of(without(middle), style) <= width) {
-			high = middle;
-		} else {
-			low = middle + 1;
-		}
-	}
-	return without(low);
 }
 
 void TableCells::create(draw::GlyphBatch &batch, std::size_t lines, std::size_t columns) {
@@ -98,10 +70,10 @@ void TableCells::set_visible(bool visible) {
 }
 
 bool TableCells::show_text(Line &line, const godot::String &text, const godot::Color &colour,
-		const draw::TextStyle &style, float width, Cut cut) {
+		const draw::TextStyle &style, float width, draw::Cut cut) {
 	if (line.whole != text || line.fitted_to != width) {
 		line.whole = text;
-		line.fitted = fit(text, style, width, cut);
+		line.fitted = draw::cut_to_width(text, style, width, cut);
 		line.fitted_to = width;
 	}
 	return line.name.show_text(line.fitted, colour, style);
@@ -118,7 +90,7 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 	const auto right_of = [&](std::size_t index) { return names + column * static_cast<float>(index + 1); };
 
 	use(lines_[0], true, true);
-	written += show_text(lines_[0], table.name_heading, colours.heading, styles.text, names, Cut::END) ? 1 : 0;
+	written += show_text(lines_[0], table.name_heading, colours.heading, styles.text, names, draw::Cut::END) ? 1 : 0;
 	for (std::size_t index = 0; index < columns; ++index) {
 		draw::TextCell &heading = headings_[index];
 		written += heading.show_text(table.columns[index].heading, colours.heading, styles.text) ? 1 : 0;
@@ -132,7 +104,7 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 		const FigureTable::Row &row = table.rows[index];
 		Line &line = lines_[index + 1];
 		use(line, true, true);
-		written += show_text(line, row.name, colours.name, styles.text, names, Cut::START) ? 1 : 0;
+		written += show_text(line, row.name, colours.name, styles.text, names, draw::Cut::START) ? 1 : 0;
 		for (std::size_t value = 0; value < columns; ++value) {
 			const FigureTable::Column &shown = table.columns[value];
 			written += line.values[value].show_value(row.values[value], shown.unit, shown.precision, colours.value,
@@ -146,7 +118,7 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 		use(lines_[index], index == note && !table.note.is_empty(), false);
 	}
 	if (note < lines_.size() && !table.note.is_empty()) {
-		written += show_text(lines_[note], table.note, colours.note, styles.text, rect_.size.x, Cut::END) ? 1 : 0;
+		written += show_text(lines_[note], table.note, colours.note, styles.text, rect_.size.x, draw::Cut::END) ? 1 : 0;
 	}
 	return written;
 }

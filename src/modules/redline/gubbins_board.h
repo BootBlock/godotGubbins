@@ -135,6 +135,20 @@ protected:
 		float section_gap;
 	};
 
+	/// A text in a board that keeps its width.
+	struct FittedText {
+		godot::String whole;
+		/// As much of it as fits `room`.
+		godot::String shown;
+		float room = -1.0f;
+		/// The widest one since the rows were built, so a verdict that changes never makes the rows jump back and forth.
+		float widest = 0.0f;
+		/// Whether it has a line of its own, below its label.
+		bool is_below = false;
+
+		bool is_cut() const { return shown != whole; }
+	};
+
 	/// One figure the board shows.
 	struct Row {
 		godot::String id;
@@ -146,6 +160,7 @@ protected:
 		draw::TextCell value;
 		BoardGraph graph;
 		TableCells table;
+		FittedText text;
 		/// The tween that eases a graph's axis to its new top.
 		godot::Ref<godot::Tween> top_motion;
 		/// For a value that is one part of a graph of several series in its section (a part of a stacked frame): the
@@ -253,7 +268,12 @@ protected:
 	float text_inset(const draw::TextStyle &style) const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
 	float space_above(const Row &row, bool first) const;
-	/// The height `row` takes: a row's pitch, and as many as a table has lines; a heading's line and the space under it;
+	/// Whether the board keeps the width that it was given. A long text then goes below its label, and is cut where a whole
+	/// line is too short for it. Any other board grows with its texts.
+	virtual bool keeps_width() const { return false; }
+	/// Whether `row`'s text needs a line of its own in a row of `width`.
+	bool needs_text_below(const Row &row, float width) const;
+	/// The height `row` takes: a row's pitch, two for a text below its label, and as many as a table has lines; a heading's line and the space under it;
 	/// or a label's row, its graph and the space under that.
 	float row_height(const Row &row) const;
 	/// Where `row`'s graph is drawn, in the rows' parent's coordinates: under its label's row, as wide as the row.
@@ -320,6 +340,8 @@ private:
 	void refresh_value(Row &row, const FigureContext &context);
 	/// Shows a text row's text (a family's verdict, such as "Bound by"), right-aligned in its row.
 	void refresh_text(Row &row);
+	/// The text of `row` as it is shown, `told` cut to the room that the row has. Asks for a new layout where it needs more.
+	const godot::String &fitted_text(Row &row, const godot::String &told);
 	/// How the graphs' labels are worn now.
 	BoardGraph::Wear graph_wear() const;
 	/// The colour a value in `band` is drawn in: `text`, unless it is past its budget's warning share (`warning`) or its
