@@ -25,7 +25,8 @@ for the main thread, with the range in which the true cost lies.
   that do. If the renderer compiles a shader in a turn, the turn is repeated. The range is the 95 % interval.
 - After 300 seconds a measurement ends without a result. While a headset shows the game, only `"measure": false` is possible.
 - If another session measures on the same computer, wait for it. The answer says how much other programs used
-  the graphics card in the meantime. Measure again if that is much. Only Windows can say it.
+  the graphics card in the meantime, and whether the card was too busy for exact times. Then measure again on a quiet card. Only
+  Windows can say it.
 
 ## Keep a change for a look
 

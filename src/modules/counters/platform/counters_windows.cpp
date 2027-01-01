@@ -23,7 +23,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winternl.h>
 
+#include <d3dkmthk.h>
 #include <dxgi1_4.h>
 #include <malloc.h>
 #include <pdh.h>
@@ -339,8 +341,41 @@ private:
 	std::vector<PDH_FMT_COUNTERVALUE_ITEM_W> items_;
 };
 
-/// The graphics adapter the engine renders with, found among DXGI's by its name: the one adapter of that name, never a
-/// guess between two (`OnlyMatch`; two cards of one model have the same name, and the engine names no other mark of
+/// The displays that no graphics card drives. Windows lists a virtual display (of a program for remote work, or of one
+/// that adds a screen) as an adapter with the name of the card that draws for it, but such an adapter draws nothing.
+class VirtualDisplays {
+public:
+	/// Whether the adapter `luid` only shows pictures. False where Windows does not say, so that nothing is guessed.
+	bool has(const LUID &luid) {
+		if (!library_.load(L"gdi32.dll")) {
+			return false;
+		}
+		const auto open = library_.function<decltype(&D3DKMTOpenAdapterFromLuid)>("D3DKMTOpenAdapterFromLuid");
+		const auto query = library_.function<decltype(&D3DKMTQueryAdapterInfo)>("D3DKMTQueryAdapterInfo");
+		const auto close = library_.function<decltype(&D3DKMTCloseAdapter)>("D3DKMTCloseAdapter");
+		D3DKMT_OPENADAPTERFROMLUID adapter{};
+		adapter.AdapterLuid = luid;
+		if (library_.outcome.failed() || !NT_SUCCESS(open(&adapter))) {
+			return false;
+		}
+		D3DKMT_ADAPTERTYPE type{};
+		D3DKMT_QUERYADAPTERINFO question{};
+		question.hAdapter = adapter.hAdapter;
+		question.Type = KMTQAITYPE_ADAPTERTYPE;
+		question.pPrivateDriverData = &type;
+		question.PrivateDriverDataSize = sizeof(type);
+		const bool is_known = NT_SUCCESS(query(&question));
+		const D3DKMT_CLOSEADAPTER done{ adapter.hAdapter };
+		close(&done);
+		return is_known && type.RenderSupported == 0;
+	}
+
+private:
+	SystemLibrary library_;
+};
+
+/// The graphics adapter the engine renders with, found among DXGI's by its name: the one adapter of that name that can
+/// render, never a guess between two (`OnlyMatch`; two cards of one model have the same name, and the engine names no other mark of
 /// its adapter). Its video memory interface, its LUID (which the engines' instances name) and its dedicated memory.
 class DxgiAdapter {
 public:
@@ -357,10 +392,12 @@ public:
 			return false;
 		}
 		OnlyMatch<UINT> match;
+		VirtualDisplays displays;
 		ComPtr<IDXGIAdapter1> candidate;
 		for (UINT index = 0; SUCCEEDED(factory_->EnumAdapters1(index, candidate.ReleaseAndGetAddressOf())); ++index) {
 			DXGI_ADAPTER_DESC1 description{};
-			if (SUCCEEDED(candidate->GetDesc1(&description)) && same_adapter_name(description.Description, name)) {
+			if (SUCCEEDED(candidate->GetDesc1(&description)) && same_adapter_name(description.Description, name) &&
+					!displays.has(description.AdapterLuid)) {
 				match.match(index);
 			}
 		}

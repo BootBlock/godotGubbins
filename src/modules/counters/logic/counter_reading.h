@@ -58,7 +58,7 @@ enum class CounterReason : std::uint8_t {
 	INTERFACE_MISSING, ///< The system does not offer the interface the read needs.
 	COUNTER_MISSING, ///< The system has no such counter.
 	CALL_FAILED, ///< A call of the platform failed (its status kept).
-	NO_ADAPTER_MATCH, ///< No adapter of the platform's, or more than one, has the engine's adapter's name.
+	NO_ADAPTER_MATCH, ///< No adapter of the platform's that renders, or more than one, has the engine's adapter's name.
 	NO_RENDERING_ADAPTER, ///< The engine renders with no graphics adapter (it runs headless).
 	DRIVER_GIVES_NONE, ///< The adapter's driver gives no such figure.
 	NO_DRM_DEVICE, ///< No graphics device of the kernel's, or more than one, is of the engine's adapter's vendor.
