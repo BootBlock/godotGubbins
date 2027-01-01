@@ -201,7 +201,12 @@ TEST_CASE("the oldest pictures go first, and their events stay") {
 	CHECK(state(second) == EventPicture::State::GONE);
 	CHECK(state(fourth) == EventPicture::State::HERE);
 	CHECK(events.kept().size() == 6);
+	CHECK(events.picture_bytes() == 4);
+	// One that is too large goes alone.
+	const std::int64_t large = add(7, 1'001);
+	CHECK(state(large) == EventPicture::State::GONE);
+	CHECK(state(fourth) == EventPicture::State::HERE);
 	// Nobody needs the picture of an event that is gone.
 	events.set_picture(99, { EventPicture::State::COMES, nullptr, {} });
-	CHECK(events.kept().size() == 6);
+	CHECK(events.kept().size() == 7);
 }

@@ -23,6 +23,8 @@ struct PictureSize {
 struct PictureFile {
 	/// Why there is none, or empty.
 	std::string problem;
+	/// Another try can give one.
+	bool can_retry = false;
 	/// "image/png" or "image/webp".
 	std::string type;
 	PictureSize size;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <utility>
 
 #include "modules/remote/logic/watch_limits.h"
@@ -197,11 +198,18 @@ void WatchEvents::make_room_for_pictures() {
 		if (event->picture.file == nullptr) {
 			continue;
 		}
-		bytes += event->picture.file->bytes.size();
-		if (++count > MOST_PICTURES || bytes > limits_.most_picture_bytes) {
+		const std::size_t size = event->picture.file->bytes.size();
+		if (count == MOST_PICTURES || bytes + size > limits_.most_picture_bytes) {
 			event->picture = { EventPicture::State::GONE, nullptr, {} };
+			continue;
 		}
+		++count;
+		bytes += size;
 	}
+}
+
+std::size_t WatchEvents::picture_bytes() const {
+	return std::accumulate(events_.begin(), events_.end(), std::size_t{ 0 }, [](std::size_t sum, const WatchEvent &event) { return sum + (event.picture.file == nullptr ? 0 : event.picture.file->bytes.size()); });
 }
 
 bool WatchEvents::always_stays(const WatchEvent &event) const {

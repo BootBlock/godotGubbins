@@ -186,7 +186,8 @@ std::string picture_text(const EventPicture &picture) {
 		case EventPicture::State::COMES:
 			return "Its picture is not ready yet. Ask again.";
 		case EventPicture::State::HERE:
-			return "It has a picture of the last frame that was drawn before the press. Get it with `number` and `picture`: true.";
+			return "It has a picture of the last frame that was drawn before the press. Get it with `number` and `picture`: true." +
+					(picture.file->stopped_us == 0 ? std::string() : " The renderer stopped the game for " + std::to_string((picture.file->stopped_us + 999) / 1'000) + " ms to take it, just after the press.");
 		case EventPicture::State::FAILED:
 			return "It has no picture. " + picture.problem;
 		case EventPicture::State::GONE:

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,8 +11,7 @@
 
 namespace gubbins::remote {
 
-/// The pictures of the moments that the person marks, one at a time. A worker of the engine makes the file. The main
-/// thread's.
+/// The pictures of the moments that the person marks. Workers of the engine make the files. The main thread's.
 class MarkPictures {
 public:
 	/// An event that gets the picture.
@@ -31,20 +31,25 @@ public:
 
 	/// Takes the frame that was drawn last for all of `targets`. Gives the reason where there is no picture.
 	std::string begin(std::vector<Target> targets);
-	bool is_busy() const { return picture_ != nullptr; }
-	/// Once in each frame while it is busy: the picture, once its file is made.
+	bool is_busy() const { return !shots_.empty(); }
+	/// Once in each frame while it is busy: the oldest picture, once its file is made.
 	std::optional<Done> look();
-	/// Lets go of the picture that is under way.
+	/// Lets go of the pictures that are under way.
 	void clear();
 
 private:
-	static void make_file(void *self);
+	struct Shot {
+		std::vector<Target> targets;
+		WindowPicture picture{ WindowPicture::Purpose::PERSON };
+		/// The task that makes the file.
+		std::optional<std::int64_t> task;
+		std::shared_ptr<const PictureFile> file;
+	};
 
-	std::vector<Target> targets_;
-	std::unique_ptr<WindowPicture> picture_;
-	/// The task that makes the file.
-	std::optional<std::int64_t> task_;
-	std::shared_ptr<const PictureFile> file_;
+	static void make_file(void *shot);
+
+	/// The oldest first. A shot keeps its place in memory, because its task writes to it.
+	std::deque<std::unique_ptr<Shot>> shots_;
 };
 
 } // namespace gubbins::remote

@@ -127,7 +127,9 @@ public:
 	const std::deque<WatchEvent> &kept() const { return events_; }
 	/// The event `number`, or null where it is not kept.
 	const WatchEvent *find(std::int64_t number) const;
+	/// Without the pictures.
 	std::size_t bytes() const { return bytes_; }
+	std::size_t picture_bytes() const;
 
 private:
 	struct Watched {
@@ -144,7 +146,7 @@ private:
 	void note_worst(Watched &watched, const WatchEvent &event);
 	/// Whether the event is the first, the worst or the last of its watch.
 	bool always_stays(const WatchEvent &event) const;
-	/// Drops the oldest pictures until the rest fits.
+	/// Drops the pictures that do not fit beside the newer ones.
 	void make_room_for_pictures();
 	/// Drops the oldest records, then the oldest events, until the rest fits.
 	void make_room();

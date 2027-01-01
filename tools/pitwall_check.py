@@ -784,6 +784,13 @@ def check_person_of(checks: Checks, client: Client, game: str) -> None:
     press("F11")
     text = events()
     checks.expect("odd (person, F11): 3 events, ended by you" in text, "after the end of the watch the key marks nothing", text)
+    number = int(re.search(r"^  last #(\d+): ", text, re.MULTILINE)[1])
+    text = client.call("figures", action="events", game=game, number=number)[1]
+    checks.expect("the user did not allow pictures" in text, "without the permission an event says that it has no picture", text)
+    good, text = client.call("figures", action="events", game=game, number=number, picture=True)
+    checks.expect(not good and "--allow-picture" in text, "and none can be asked for", text)
+    good, text = client.call("figures", action="events", game=game, picture=True)
+    checks.expect(not good and "`number`" in text, "a picture needs the number of its event", text)
     client.call("session", action="stop", game=game)
 
 

@@ -263,7 +263,7 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 	BoardTold told;
 	told.now_usec = now_usec();
 	told.limits = board.limits;
-	told.bytes = board.events.bytes() + board.ring_bytes();
+	told.bytes = board.events.bytes() + board.events.picture_bytes() + board.ring_bytes();
 	std::vector<std::int64_t> wanted{ number };
 	for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
 		if (!is_named(*watch, name)) {
@@ -507,9 +507,12 @@ void LiveWatches::hand_out_log(std::int64_t now) {
 }
 
 void LiveWatches::hand_out_marks() {
-	for (const PersonMarks::Press &press : marks_.take()) {
+	const std::vector<PersonMarks::Press> presses = marks_.take();
+	// Presses of one frame share its picture.
+	std::vector<MarkPictures::Target> targets;
+	std::vector<const PersonMarks::Press *> kept;
+	for (const PersonMarks::Press &press : presses) {
 		bool is_kept = false;
-		std::vector<MarkPictures::Target> targets;
 		for_each_running([&](Board &board, LiveWatch &watch) {
 			if (watch.key() != press.key) {
 				return;
@@ -522,14 +525,17 @@ void LiveWatches::hand_out_marks() {
 				board.events.set_picture(marked.event, { EventPicture::State::NOT_ALLOWED, nullptr, {} });
 			}
 		});
-		// Before the card changes, so the picture shows what the person saw.
-		if (!targets.empty()) {
-			begin_picture(std::move(targets));
-		}
-		// The person is told so only where it is true.
 		if (is_kept) {
-			marks_.confirm(press);
+			kept.push_back(&press);
 		}
+	}
+	// Before the cards change, so the picture shows what the person saw.
+	if (!targets.empty()) {
+		begin_picture(std::move(targets));
+	}
+	// The person is told so only where it is true.
+	for (const PersonMarks::Press *press : kept) {
+		marks_.confirm(*press);
 	}
 }
 

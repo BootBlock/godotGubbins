@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -27,16 +28,26 @@ public:
 		bool is_over = false;
 		/// Why it never will.
 		std::string problem;
+		/// Another try can give one.
+		bool can_retry = false;
 	};
 
-	WindowPicture() = default;
+	/// Who it is for. Each has its own room, so the one never takes the picture of the other.
+	enum class Purpose : std::uint8_t {
+		AGENT,
+		PERSON, ///< Who marked a moment.
+	};
+	/// The pictures of a purpose that can be under way at once. Each is as large as the window.
+	static constexpr std::size_t most_under_way(Purpose purpose) { return purpose == Purpose::AGENT ? 1 : 4; }
+
+	explicit WindowPicture(Purpose purpose) : purpose_(purpose) {}
 	~WindowPicture();
 	WindowPicture(const WindowPicture &) = delete;
 	WindowPicture &operator=(const WindowPicture &) = delete;
 
 	/// Why this game can give no picture at all, or empty.
 	static std::string why_none();
-	/// Asks for the frame that was drawn last. False while too many pictures are under way, and then nothing was asked.
+	/// Asks for the frame that was drawn last. False while too many of its purpose are under way, and then nothing was asked.
 	bool ask();
 	/// Once in each frame after `ask`: whether it is over.
 	bool look();
@@ -47,6 +58,7 @@ private:
 	/// The Compatibility renderer gives a picture only to who waits for it.
 	void take_with_a_wait(const godot::ViewportTexture &texture);
 
+	const Purpose purpose_;
 	std::int64_t number_ = 0;
 	FrameDrawer drawer_;
 	int frames_ = 0;

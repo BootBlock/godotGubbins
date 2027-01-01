@@ -53,7 +53,7 @@ private:
 	FrameDrawer drawer_;
 	/// The frame that the picture shows.
 	std::int64_t shown_frame_ = 0;
-	WindowPicture picture_;
+	WindowPicture picture_{ WindowPicture::Purpose::AGENT };
 	Answer refusal_;
 };
 
@@ -61,7 +61,7 @@ private:
 
 Answer answer_of(const PictureFile &file, std::vector<std::pair<const char *, Answer::Value>> more) {
 	if (!file.problem.empty()) {
-		return Answer::refusal(code::NO_PICTURE, file.problem);
+		return Answer::refusal(code::NO_PICTURE, file.problem + (file.can_retry ? " Ask again." : ""));
 	}
 	Answer answer;
 	answer.fields = std::move(more);

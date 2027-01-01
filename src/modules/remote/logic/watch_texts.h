@@ -90,9 +90,9 @@ logic::TextEntries board_text(const BoardTold &board);
 /// The rows of `record`, each with its time from `zero_usec`. `zero` names that time: "its begin".
 void add_rows(logic::TextEntries &text, const WatchRecord &record, const std::vector<WatchColumn> &columns, std::int64_t zero_usec, std::string_view zero);
 /// One event with its record.
+logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event);
 /// What became of the picture of an event, or empty for one without.
 std::string picture_text(const EventPicture &picture);
-logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event);
 /// Each limit with its range and who set it.
 std::string limits_text(const WatchLimits &limits);
 

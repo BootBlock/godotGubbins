@@ -16,45 +16,44 @@ std::string MarkPictures::begin(std::vector<Target> targets) {
 	if (std::string problem = WindowPicture::why_none(); !problem.empty()) {
 		return problem;
 	}
-	auto picture = std::make_unique<WindowPicture>();
-	if (is_busy() || !picture->ask()) {
-		return "Another picture was under way.";
+	auto shot = std::make_unique<Shot>();
+	if (!shot->picture.ask()) {
+		return "Too many other pictures were under way.";
 	}
-	targets_ = std::move(targets);
-	picture_ = std::move(picture);
+	shot->targets = std::move(targets);
+	shots_.push_back(std::move(shot));
 	return {};
 }
 
 std::optional<MarkPictures::Done> MarkPictures::look() {
-	if (!is_busy()) {
-		return std::nullopt;
-	}
 	godot::WorkerThreadPool *pool = godot::WorkerThreadPool::get_singleton();
-	if (!task_.has_value()) {
-		if (picture_->look()) {
-			task_ = pool->add_native_task(&MarkPictures::make_file, this, false, "godotGubbins picture");
+	for (const std::unique_ptr<Shot> &shot : shots_) {
+		if (!shot->task.has_value() && shot->picture.look()) {
+			shot->task = pool->add_native_task(&MarkPictures::make_file, shot.get(), false, "godotGubbins picture");
 		}
+	}
+	if (shots_.empty() || !shots_.front()->task.has_value() || !pool->is_task_completed(*shots_.front()->task)) {
 		return std::nullopt;
 	}
-	if (!pool->is_task_completed(*task_)) {
-		return std::nullopt;
-	}
-	// This forgets the task, and the file is then this thread's.
-	clear();
-	return Done{ std::move(targets_), std::move(file_) };
+	// The pool forgets a task only once it is waited for.
+	pool->wait_for_task_completion(*shots_.front()->task);
+	Done done{ std::move(shots_.front()->targets), std::move(shots_.front()->file) };
+	shots_.pop_front();
+	return done;
 }
 
 void MarkPictures::clear() {
-	if (task_.has_value()) {
-		godot::WorkerThreadPool::get_singleton()->wait_for_task_completion(*task_);
-		task_.reset();
+	for (const std::unique_ptr<Shot> &shot : shots_) {
+		if (shot->task.has_value()) {
+			godot::WorkerThreadPool::get_singleton()->wait_for_task_completion(*shot->task);
+		}
 	}
-	picture_.reset();
+	shots_.clear();
 }
 
-void MarkPictures::make_file(void *self) {
-	auto *pictures = static_cast<MarkPictures *>(self);
-	pictures->file_ = std::make_shared<const PictureFile>(pictures->picture_->file(MOST_SIDE));
+void MarkPictures::make_file(void *shot) {
+	auto *made = static_cast<Shot *>(shot);
+	made->file = std::make_shared<const PictureFile>(made->picture.file(MOST_SIDE));
 }
 
 } // namespace gubbins::remote

@@ -115,14 +115,18 @@ TEST_CASE("a watch on the person tells the agent and the person which key it is"
 
 TEST_CASE("the text of an event says what became of its picture") {
 	BoardTold board = board_with_event();
-	const auto told = [&board](EventPicture::State state, std::string problem = {}) {
-		board.events[0].picture = { state, nullptr, std::move(problem) };
+	const auto file = std::make_shared<PictureFile>();
+	const auto told = [&board, &file](EventPicture::State state, std::string problem = {}) {
+		board.events[0].picture = { state, file, std::move(problem) };
 		return event_text(board, board.events[0]).text;
 	};
 	CHECK_FALSE(has(told(EventPicture::State::NONE), "picture"));
 	CHECK(has(told(EventPicture::State::NOT_ALLOWED), "--allow-picture"));
 	CHECK(has(told(EventPicture::State::COMES), "Ask again"));
 	CHECK(has(told(EventPicture::State::HERE), "`picture`: true"));
+	CHECK_FALSE(has(told(EventPicture::State::HERE), "stopped the game"));
+	file->stopped_us = 11'200;
+	CHECK(has(told(EventPicture::State::HERE), "stopped the game for 12 ms"));
 	CHECK(has(told(EventPicture::State::FAILED, "Another picture was under way."), "It has no picture. Another picture was under way."));
 	CHECK(has(told(EventPicture::State::GONE), "`picture_kib`"));
 }
