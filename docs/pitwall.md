@@ -2,8 +2,8 @@
 
 Pitwall lets a coding agent look into a running Godot game. The agent's client talks to a small server program over the Model
 Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
-nodes, records values over time, uses keys, mouse, touch and gamepad, takes pictures, and tries other values for a while. It
-changes no file of the project.
+nodes, records values over time, uses keys, mouse, touch and gamepad, takes pictures, and tries other values. It
+changes no file.
 
 To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
 and its guides first.
@@ -17,7 +17,7 @@ and its guides first.
 | How do I record numbers over time? | [watch](#watch) |
 | How do I find what makes the game slow? | [performance](#performance) |
 | How do I read live figures, or wait for an event? | [figures](#figures) |
-| How do I try another value, and measure its cost? | [experiment](#experiment) |
+| How do I try a value or new code? | [experiment](#experiment) |
 | How do I press, click, drag or type? | [input](#input) |
 | How does an agent read these pages? | [guide](#guide) |
 | What does an error word mean? | [Errors](#errors) |
@@ -177,16 +177,17 @@ Reads live figures of the game, and keeps watches in it. The guide `figures` has
 
 ## `experiment`
 
-Measures what a value or a visual effect costs. Only with `--allow-change`. See its guide.
+Measures what a value, code or a visual effect costs. Only with `--allow-change`. See its guide.
 
 | Parameter | Meaning |
 |---|---|
-| `action` | `try`, `effects`, `status` or `undo`. Required |
+| `action` | `try`, `reload`, `effects`, `status` or `undo`. Required |
+| `files`, `accept` | `reload`: see its guide |
 | `effects`, `rows` | `effects`: which ones, and up to 16 parts of your own |
 | `changes` | `try`: 1 to 16 changes, each with `value`, `path` and `property`, or `global` with `back` |
-| `measure` | `try`: measure (default), or with false only keep them for `keep_s` |
-| `keep_s` | `try`: 1 to 300 seconds. Default 30 |
-| `hold`, `allow_connected` | `try`: write again before each frame, and change a network game |
+| `measure` | `try`, `reload`: measure (default), or with false only keep them for `keep_s` |
+| `keep_s` | `try`, `reload`: 1 to 300 seconds. Default 30 |
+| `hold`, `allow_connected` | See its guide |
 | `wait_s` | `try`, `status`: wait up to 50 seconds for the end. Default: 50 for a measurement, else 0 |
 | `game` | The id of a game |
 
@@ -217,7 +218,7 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `experiment`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `experiment`, `reload`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
 | `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors

@@ -19,8 +19,8 @@ You have no tool named `session`? Then the server is not set up. Show the user
 3. Read the faults: `logs` with `{}` gives errors and warnings, with the script's file and line. For a later fault,
    let time pass with `{"after": <last number>, "wait_s": 10}`.
 4. Look at the nodes: `inspect` with `{"view": "tree"}`, then `{"view": "node", "path": "…"}` for one of them.
-5. Change the files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game does not load
-   your change. Only `experiment` changes a value in it.
+5. Change the files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game loads
+   your change only by `experiment`.
 
 Pass a game's id as `game` only when several games run, or for the logs or the record of one that ended.
 
@@ -34,16 +34,17 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Why does nothing happen, though it runs? What does an `await` wait for? | `session` | [waits](guides/waits.md) |
 | Why did it end or crash? | `logs` | [crash](guides/crash.md) |
 | Is the node there? What is its value now? | `inspect`, `session` | [inspect](guides/inspect.md) |
-| Is a value wrong for a moment? | `watch` | [watch](guides/watch.md) |
-| In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
+| Is a value wrong briefly? | `watch` | [watch](guides/watch.md) |
+| In which step do two runs begin to differ? | `watch` | [compare](guides/compare.md) |
 | What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
 | Few findings? | `performance` | [short-list](guides/short-list.md) |
 | What does it measure now? Tell me when | `figures` | [figures](guides/figures.md) |
 | What does a value or an effect cost? | `experiment` | [experiment](guides/experiment.md) |
+| New code, no restart? | `experiment` | [reload](guides/reload.md) |
 | What happens after a key or a click? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
-| How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |
-| How do I touch, or use a gamepad? | `input` | [touch](guides/touch.md) |
+| How do I click a node of the world? | `input` | [world](guides/world.md) |
+| Touch, or a gamepad? | `input` | [touch](guides/touch.md) |
 | What does it look like? | `inspect` | [picture](guides/picture.md) |
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
 | What are all the parameters, states, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |

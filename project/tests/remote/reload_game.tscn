@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/remote/reload_game.gd" id="1"]
+[ext_resource type="Shader" path="res://tests/remote/reload/water.gdshader" id="2"]
+[ext_resource type="Script" path="res://tests/remote/reload/waiter.gd" id="3"]
+
+[sub_resource type="ShaderMaterial" id="4"]
+shader = ExtResource("2")
+
+[sub_resource type="PlaneMesh" id="5"]
+
+[node name="ReloadGame" type="Node3D"]
+script = ExtResource("1")
+metadata/waiter = ExtResource("3")
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+material_override = SubResource("4")
+mesh = SubResource("5")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 2, 0)
