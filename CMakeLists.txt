@@ -30,6 +30,7 @@ add_library(
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
+    src/core/logic/change_journal.h
     src/core/logic/child_engine.cpp
     src/core/logic/child_engine.h
     src/core/logic/clock_format.cpp
@@ -63,6 +64,8 @@ add_library(
     src/core/logic/probe_counts.h
     src/core/logic/quad_layers.h
     src/core/logic/quad_slots.h
+    src/core/logic/rank_statistics.cpp
+    src/core/logic/rank_statistics.h
     src/core/logic/rate_clock.h
     src/core/logic/redactor.cpp
     src/core/logic/redactor.h
@@ -83,6 +86,8 @@ add_library(
     src/core/logic/trigger_evaluator.cpp
     src/core/logic/trigger_evaluator.h
     src/core/logic/trigger_program.h
+    src/core/logic/turn_meter.cpp
+    src/core/logic/turn_meter.h
     src/core/logic/unused_limit.h
     src/core/logic/value_summary.cpp
     src/core/logic/value_summary.h
@@ -232,8 +237,6 @@ add_library(
     src/modules/benchmark/logic/message_list.cpp
     src/modules/benchmark/logic/message_list.h
     src/modules/benchmark/logic/pace_watch.h
-    src/modules/benchmark/logic/rank_statistics.cpp
-    src/modules/benchmark/logic/rank_statistics.h
 )
 target_include_directories(gubbins_benchmark_logic PUBLIC src)
 target_link_libraries(gubbins_benchmark_logic PUBLIC gubbins_logic)

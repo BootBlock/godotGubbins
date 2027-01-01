@@ -43,8 +43,8 @@ std::optional<Test> test_of(const Change &change, bool paired, ChangeJudgement &
 	}
 	const std::vector<double> &before = change.before.values;
 	const std::vector<double> &after = change.after.values;
-	judgement.before = median_of(before);
-	judgement.after = median_of(after);
+	judgement.before = logic::median_of(before);
+	judgement.after = logic::median_of(after);
 	if (paired && before.size() != after.size()) {
 		judgement.reason = REASON_NOT_MEASURED;
 		return std::nullopt;
@@ -52,13 +52,13 @@ std::optional<Test> test_of(const Change &change, bool paired, ChangeJudgement &
 	Test test;
 	if (paired) {
 		const std::vector<double> differences = differences_of(change);
-		judgement.interval = centre_of(differences);
-		test.p = signed_rank_p(differences);
-		test.least = least_signed_rank_p(differences.size());
+		judgement.interval = logic::centre_of(differences);
+		test.p = logic::signed_rank_p(differences);
+		test.least = logic::least_signed_rank_p(differences.size());
 	} else {
-		judgement.interval = shift_between(before, after);
-		test.p = rank_sum_p(before, after);
-		test.least = least_rank_sum_p(before.size(), after.size());
+		judgement.interval = logic::shift_between(before, after);
+		test.p = logic::rank_sum_p(before, after);
+		test.least = logic::least_rank_sum_p(before.size(), after.size());
 	}
 	if (!judgement.interval.has_value()) {
 		judgement.reason = REASON_TOO_FEW_RUNS;
@@ -78,7 +78,7 @@ LimitJudgement judge_limit(const RunValues &runs, double maximum) {
 	if (!judgement.reason.empty()) {
 		return judgement;
 	}
-	judgement.interval = centre_of(runs.values);
+	judgement.interval = logic::centre_of(runs.values);
 	if (!judgement.interval.has_value()) {
 		judgement.reason = REASON_TOO_FEW_RUNS;
 	} else if (judgement.interval->high <= maximum) {
@@ -115,7 +115,7 @@ std::vector<ChangeJudgement> judge_changes(std::span<const Change> changes, bool
 			p_values.push_back(test->p);
 		}
 	}
-	const std::vector<double> corrected = holm(p_values);
+	const std::vector<double> corrected = logic::holm(p_values);
 	for (std::size_t index = 0; index < tests.size(); ++index) {
 		const Test &test = tests[index];
 		ChangeJudgement &judgement = judgements[test.change];
@@ -124,9 +124,9 @@ std::vector<ChangeJudgement> judge_changes(std::span<const Change> changes, bool
 		const bool matters = !judgement.percent.has_value() || std::abs(*judgement.percent) >= LEAST_PERCENT;
 		if (!matters || estimate == 0.0) {
 			judgement.verdict = ChangeVerdict::NO_CHANGE;
-		} else if (corrected[index] <= SIGNIFICANCE) {
+		} else if (corrected[index] <= logic::SIGNIFICANCE) {
 			judgement.verdict = estimate < 0.0 ? ChangeVerdict::LOWER : ChangeVerdict::HIGHER;
-		} else if (test.p <= SIGNIFICANCE && test.least * static_cast<double>(tests.size()) > SIGNIFICANCE) {
+		} else if (test.p <= logic::SIGNIFICANCE && test.least * static_cast<double>(tests.size()) > logic::SIGNIFICANCE) {
 			// It stands out by itself, but so few runs could not show a change among so many figures.
 			judgement.reason = REASON_TOO_FEW_RUNS;
 		} else {

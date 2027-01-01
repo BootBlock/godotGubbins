@@ -23,6 +23,7 @@ add_executable(
     test_bound_by.cpp
     test_capture_export.cpp
     test_capture_record.cpp
+    test_change_journal.cpp
     test_child_engine.cpp
     test_clock_format.cpp
     test_counter_reading.cpp
@@ -105,6 +106,7 @@ add_executable(
     test_thread_places.cpp
     test_thread_scopes.cpp
     test_trigger_language.cpp
+    test_turn_meter.cpp
     test_value_summary.cpp
     test_log_matches.cpp
     test_watch_events.cpp

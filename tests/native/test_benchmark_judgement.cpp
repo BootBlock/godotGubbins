@@ -13,6 +13,7 @@
 #include "modules/benchmark/logic/judgement.h"
 
 using namespace gubbins::benchmark;
+using namespace gubbins::logic;
 
 namespace {
 

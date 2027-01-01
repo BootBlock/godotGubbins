@@ -1,11 +1,11 @@
-#include "modules/benchmark/logic/rank_statistics.h"
+#include "core/logic/rank_statistics.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <utility>
 
-namespace gubbins::benchmark {
+namespace gubbins::logic {
 
 namespace {
 
@@ -214,4 +214,4 @@ std::vector<double> holm(std::span<const double> p_values) {
 	return corrected;
 }
 
-} // namespace gubbins::benchmark
+} // namespace gubbins::logic

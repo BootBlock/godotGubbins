@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-namespace gubbins::benchmark {
+namespace gubbins::logic {
 
 /// The chance that a 95 % interval, or a verdict of a change, is wrong where nothing changed.
 inline constexpr double SIGNIFICANCE = 0.05;
@@ -52,4 +52,4 @@ std::vector<double> holm(std::span<const double> p_values);
 /// The median of `values` (the mean of the middle two of an even count), or 0 with none.
 double median_of(std::vector<double> values);
 
-} // namespace gubbins::benchmark
+} // namespace gubbins::logic

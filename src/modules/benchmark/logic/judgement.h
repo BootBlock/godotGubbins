@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-#include "modules/benchmark/logic/rank_statistics.h"
+#include "core/logic/rank_statistics.h"
 
 namespace gubbins::benchmark {
 
@@ -40,7 +40,7 @@ struct LimitJudgement {
 	Verdict verdict = Verdict::NO_RESULT;
 	std::string reason;
 	/// The middle of the runs, where there are enough of them.
-	std::optional<Interval> interval;
+	std::optional<logic::Interval> interval;
 };
 
 /// Judges `runs` by `maximum`: a pass where the whole 95 % interval is at or under it, a failure where the whole
@@ -70,7 +70,7 @@ struct ChangeJudgement {
 	std::optional<double> before;
 	std::optional<double> after;
 	/// The change and its 95 % interval, for this figure alone.
-	std::optional<Interval> interval;
+	std::optional<logic::Interval> interval;
 	/// The change in percent of the middle run before, where that is above 0.
 	std::optional<double> percent;
 	/// The p value corrected for the count of the changes judged together.

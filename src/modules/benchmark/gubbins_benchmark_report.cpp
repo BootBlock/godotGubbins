@@ -192,9 +192,9 @@ bool GubbinsBenchmarkReport::add_run(const godot::Dictionary &run, int64_t round
 	const std::vector<int64_t> rounds = rounds_of(condition);
 	ERR_FAIL_COND_V_MSG(std::find(rounds.begin(), rounds.end(), round) != rounds.end(), false,
 			godot::vformat("GubbinsBenchmarkReport: round %d has a run of %s already.", round, condition));
-	ERR_FAIL_COND_V_MSG(rounds.size() >= benchmark::MAX_RUNS, false,
+	ERR_FAIL_COND_V_MSG(rounds.size() >= logic::MAX_RUNS, false,
 			godot::vformat("GubbinsBenchmarkReport: a condition has %d runs at most.",
-					static_cast<int64_t>(benchmark::MAX_RUNS)));
+					static_cast<int64_t>(logic::MAX_RUNS)));
 	godot::Dictionary where;
 	for (const char *part : WHERE_PARTS) {
 		where[part] = benchmark_form::redacted(given[part], redactor(), part);
@@ -498,7 +498,7 @@ godot::String GubbinsBenchmarkReport::to_markdown() const {
 			for (const char *statistic : { "median", "p99" }) {
 				const benchmark::RunValues runs = values_of(condition, figure, statistic);
 				text += " | " +
-						(runs.reason.empty() ? benchmark_form::value_in("ms", benchmark::median_of(runs.values)) :
+						(runs.reason.empty() ? benchmark_form::value_in("ms", logic::median_of(runs.values)) :
 											   godot::String("-"));
 			}
 			text += " |\n";

@@ -311,7 +311,7 @@ int64_t GubbinsBenchmarkComparison::get_rounds_needed() const {
 					0;
 		}
 	}
-	return static_cast<int64_t>(benchmark::rounds_for(tests));
+	return static_cast<int64_t>(logic::rounds_for(tests));
 }
 
 int64_t GubbinsBenchmarkComparison::get_exit_code() const {
@@ -390,7 +390,7 @@ godot::String GubbinsBenchmarkComparison::to_markdown(bool all) const {
 					said = host->translate(is_higher ? "Higher (better)" : "Lower (better)");
 				}
 			} else if (verdict == "no_change") {
-				const bool is_certain = static_cast<double>(change["p"]) <= benchmark::SIGNIFICANCE;
+				const bool is_certain = static_cast<double>(change["p"]) <= logic::SIGNIFICANCE;
 				const bool moved_at_all = static_cast<double>(change["estimate"]) != 0.0;
 				said = host->translate(is_certain && moved_at_all ? "No change that matters" : "No significant change");
 			} else {

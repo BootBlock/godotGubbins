@@ -45,7 +45,7 @@ godot::String reason_text(const GubbinsHost &host, const godot::String &code);
 /// Writes `reason` and `reason_text` into `fields`, both null where `code` is empty.
 void write_reason(godot::Dictionary &fields, const GubbinsHost &host, const godot::String &code);
 /// Writes `estimate`, `low` and `high` into `fields`, each null without an interval.
-void write_interval(godot::Dictionary &fields, const std::optional<benchmark::Interval> &interval);
+void write_interval(godot::Dictionary &fields, const std::optional<logic::Interval> &interval);
 
 /// `value` of a figure in `unit` ("ms", "bytes", "percent", "count" or "number"), as a table shows it.
 godot::String value_in(const godot::String &unit, double value);
