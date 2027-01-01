@@ -44,9 +44,26 @@ either one (1 by default).
 
 ## The panel
 
-`GubbinsPanelView` shows one tab at a time; click a tab's title, or set `current_tab`. The scroll
-wheel scrolls a tab that is taller than the panel. Hover a row for what it measures. Right-click a
-row to pin it to the overlay, or to unpin it.
+`GubbinsPanelView` shows one tab at a time; click a tab's title, or set `current_tab`. A tab that is
+taller than the panel has a scroll bar at its right. Drag the bar, or use the scroll wheel. Hover a
+row for what it measures. Right-click a row to pin it to the overlay, or to unpin it.
+
+The keyboard reaches everything in the panel. A click on the panel gives it the focus, as a click on
+each control of Godot does. Then the panel takes these keys, which are the `ui_` actions of the project:
+
+| Key | What it does |
+|---|---|
+| Left, Right | Opens the tab before or after this one. |
+| Up, Down | Goes to the row above or below. A ring marks the row, and its tooltip shows. The panel scrolls to it. |
+| Page Up, Page Down | Scrolls the tab by its height. |
+| Enter | Pins or unpins the row. On the footer, it ends what the agents watch or change. |
+| Escape | Lets the focus go. |
+
+To keep all keys for the game, set `focus_mode` of the panel to `Control.FOCUS_NONE`.
+
+A figure that has a budget shows a bar, which is its share of the budget, and the budget under the bar
+(`max 16.67 ms`). A long frame gets a red mark on a graph, and the tooltip of the graph says from which
+time on a frame gets one.
 
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent

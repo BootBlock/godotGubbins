@@ -130,15 +130,21 @@ ends with an ellipsis, and its tooltip gives it whole, so no text makes the pane
 figure has one line.
 
 A value is in the `text` colour. It is in `warning` past the warning share of its budget, and in
-`bad` past its budget. A small bar beside a figure shows its share of its budget. When the
-figure is past its budget, a mark on the bar shows where the budget ends. A dot after a label shows
+`bad` past its budget. A small bar beside a figure shows its share of its budget, and the
+budget stands under it (`max 16.67 ms`). When the figure is past its budget, a mark on the bar shows where
+the budget ends. A dot after a label shows
 that the row is pinned to the overlay.
 
 A graph stacks its parts as soft areas. Its scale stands at the right of the plot. The line is the budget, and
 a quiet band fills the room above it. A graph draws at most three grid lines, at frame times that players know:
 100, 50, 33.3, 16.7, 8.3 and 4.2 ms, for 10, 20, 30, 60, 120 and 240 frames a second. Where fewer than two of
 these fit, it can use round values of its axis. A small pointer at the top marks each long frame that the
-suite recorded. A graph never uses a mean: each 4 px show the slowest frame in them, so a spike keeps its height.
+suite recorded, and the tooltip of the graph says from which time on a frame is long. A graph never uses a
+mean: each 4 px show the slowest frame in them, so a spike keeps its height. A frame far slower than its
+neighbours is one narrow column, and no slope widens it.
+
+A tab that is taller than the panel has a scroll bar in the space at the right of its cards. When the keyboard
+moves in the panel, a ring in `accent` marks the row, and the row's tooltip shows beside it.
 
 The panel and the overlay hide at once, because a hidden board does no work. A board that you
 show again within 150 ms, or a tab that you change within 150 ms of the last change, does not
