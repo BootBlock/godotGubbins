@@ -168,10 +168,11 @@ Reads live figures of the game, and keeps watches in it. The guide `figures` has
 
 | Parameter | Meaning |
 |---|---|
-| `action` | `figures`, `watch`, `events`, `unwatch` or `limits`. Required |
+| `action` | `figures`, `watch`, `events`, `before` (the last 30 seconds), `unwatch` or `limits`. Required |
 | `names`, `last_s` | `figures`: what to read, and for how long. `watch`: more figures for its record |
 | `name`, `on`, `run_s`, `after_s` | `watch`: its name, what it looks at, and its time |
 | `when`, `values`, `match`, `severity`, `over_ms` | `watch`: what an event is. Each of `values` has a `name`, a `path` and a `property` |
+| `long_frames` | `watch`: record the long frames too |
 | `number`, `wait_s` | `events`: one event with its record, or wait for the next |
 | `set` | `limits`: new values by name |
 | `game` | The id of a game |
@@ -218,7 +219,7 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `experiment`, `reload`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `moment`, `experiment`, `reload`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
 | `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors
@@ -235,13 +236,13 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `not_answering` | The game did not answer in time: it hangs, loads, or did not quit when it was asked |
 | `busy` | Too many calls at once, or another step, input or record is under way. The text says which. Ask again |
 | `not_allowed` | The user did not give this permission, or the value is private |
-| `not_found` | There is no such node, property, scene or log, or the game has no record |
+| `not_found` | No such node, property, scene or log, or no record |
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
 | `no_picture` | The game has no window, or no picture came |
-| `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |
-| `too_much_text` | The watches reached `chars_in_5_min` |
-| `too_long` | The request or the answer is too large. Ask for less |
-| `version_differs` | The server and the addon differ. Install the same version of both |
+| `cursor_expired` | The page is older than 60 seconds |
+| `too_much_text` | The limit `chars_in_5_min` of the watches is reached |
+| `too_long` | The request or the answer is too large |
+| `version_differs` | The server and the addon need the same version |
 
 ## Sizes
 

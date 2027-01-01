@@ -295,6 +295,8 @@ add_library(
     src/modules/remote/logic/moment.h
     src/modules/remote/logic/log_ring.cpp
     src/modules/remote/logic/log_ring.h
+    src/modules/remote/logic/long_frames.cpp
+    src/modules/remote/logic/long_frames.h
     src/modules/remote/logic/message.cpp
     src/modules/remote/logic/message.h
     src/modules/remote/logic/node_text.cpp
@@ -356,6 +358,7 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
     inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md short-list=${GUBBINS_SKILL}/guides/short-list.md figures=${GUBBINS_SKILL}/guides/figures.md reload=${GUBBINS_SKILL}/guides/reload.md
+    moment=${GUBBINS_SKILL}/guides/moment.md
     experiment=${GUBBINS_SKILL}/guides/experiment.md input=${GUBBINS_SKILL}/guides/input.md
     drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
@@ -967,6 +970,8 @@ gubbins_module(
         src/modules/remote/live_watch.h
         src/modules/remote/live_watches.cpp
         src/modules/remote/live_watches.h
+        src/modules/remote/long_frame_reader.cpp
+        src/modules/remote/long_frame_reader.h
         src/modules/remote/log_keeper.cpp
         src/modules/remote/log_keeper.h
         src/modules/remote/open_windows.cpp

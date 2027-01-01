@@ -8,7 +8,6 @@
 #include <godot_cpp/classes/time.hpp>
 
 #include "core/agent_findings.h"
-#include "core/hitch_marks.h"
 #include "core/text.h"
 #include "modules/remote/node_access.h"
 
@@ -58,8 +57,8 @@ std::string problem_of(const WatchPlan::NodeNumber &asked, NodeValue &value) {
 
 } // namespace
 
-std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, std::string &problem) {
-	std::unique_ptr<LiveWatch> watch(new LiveWatch(id, std::move(plan)));
+std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, LongFrameReader &long_frames, std::string &problem) {
+	std::unique_ptr<LiveWatch> watch(new LiveWatch(id, std::move(plan), long_frames));
 	const WatchPlan &asked = watch->plan_;
 	for (const WatchPlan::NodeNumber &number : asked.values) {
 		NodeNumber node{ number.column, NodeValue::named(number.path, number.property), 0 };
@@ -73,15 +72,13 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		problem = "This game has no findings, because its library or its project has no Diagnose or no Guide. Use `performance` with `action` findings for the reason.";
 		return nullptr;
 	}
-	if (asked.on == WatchOn::LONG_FRAME) {
-		HitchMarks *hitches = hitch_marks();
-		if (hitches == nullptr || !hitches->hold()) {
-			problem = "This game records no long frames, because its library or its project has no Capture, or the Project Setting `gubbins/capture/hitches` is off. Use `on` figure with frame.worst.";
+	if (asked.records_long_frames()) {
+		if (!long_frames.hold(asked.over_ms)) {
+			problem = "This game records no long frames, because its library or its project has no Capture, or the Project Setting `gubbins/capture/hitches` is off. " +
+					std::string(asked.on == WatchOn::LONG_FRAME ? "Use `on` figure with frame.worst." : "Leave `long_frames` out.");
 			return nullptr;
 		}
-		watch->holds_hitches_ = true;
-		hitches->add_limit(asked.over_ms);
-		watch->seen_ = hitches->frames().empty() ? 0 : hitches->frames().back();
+		watch->holds_long_frames_ = true;
 	}
 	for (std::size_t column = 0; column < asked.columns.size(); ++column) {
 		const std::string &name = asked.columns[column];
@@ -113,9 +110,13 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		watch->higher_is_worse_ = figures.figure(*watch->slots_[asked.worst_column]).higher_is_worse;
 	}
 	const std::int64_t now = static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+	watch->began_usec_ = now;
 	watch->starts_usec_ = now + usec_of(asked.after_s);
 	watch->until_usec_ = now + usec_of(asked.run_s);
 	watch->judged_usec_ = watch->starts_usec_;
+	if (asked.on == WatchOn::LONG_FRAME) {
+		watch->seen_ = long_frames.frames().last_number();
+	}
 	if (asked.on == WatchOn::FINDING) {
 		agent_findings_source()->hold();
 		watch->holds_findings_ = true;
@@ -129,9 +130,8 @@ LiveWatch::~LiveWatch() {
 }
 
 void LiveWatch::let_go() {
-	if (HitchMarks *hitches = hitch_marks(); std::exchange(holds_hitches_, false) && hitches != nullptr) {
-		hitches->drop_limit(plan_.over_ms);
-		hitches->release();
+	if (std::exchange(holds_long_frames_, false)) {
+		long_frames_.release(plan_.over_ms);
 	}
 	if (AgentFindingsSource *source = agent_findings_source(); std::exchange(holds_findings_, false) && source != nullptr) {
 		source->release();
@@ -243,24 +243,12 @@ void LiveWatch::look_at_findings(std::int64_t now_usec, WatchEvents &events) {
 }
 
 void LiveWatch::look_at_long_frames(std::int64_t now_usec, WatchEvents &events) {
-	const HitchMarks *hitches = hitch_marks();
-	if (hitches == nullptr) {
-		return;
-	}
-	for (const std::int64_t frame : hitches->frames()) {
-		if (frame <= seen_) {
-			continue;
-		}
-		seen_ = frame;
-		const HitchMarks::Note told = hitches->note(frame);
-		if (told.part.is_empty()) {
-			continue;
-		}
-		std::string text = "largest part " + utf8_of(told.part) + ", top scope " + (told.scope.is_empty() ? std::string("none") : utf8_of(told.scope));
-		if ((plan_.over_ms > 0.0 ? told.peak_ms >= plan_.over_ms : told.is_long_here) && text.find(plan_.match) != std::string::npos) {
-			note(events, now_usec, std::move(text), false, 1, told.peak_ms);
+	for (const LongFrame &frame : long_frames_.frames().kept()) {
+		if (frame.number > seen_ && (plan_.over_ms > 0.0 ? frame.peak_ms >= plan_.over_ms : frame.is_long_here) && frame.text.find(plan_.match) != std::string::npos) {
+			note(events, now_usec, frame.text, false, 1, frame.peak_ms);
 		}
 	}
+	seen_ = long_frames_.frames().last_number();
 }
 
 void LiveWatch::expect_record(std::int64_t number, std::int64_t now_usec) {

@@ -14,7 +14,9 @@
 #include "core/figures/live_figures.h"
 #include "core/logic/rate_clock.h"
 #include "modules/remote/live_watch.h"
+#include "modules/remote/long_frame_reader.h"
 #include "modules/remote/logic/log_matches.h"
+#include "modules/remote/logic/moment.h"
 #include "modules/remote/logic/watch_events.h"
 #include "modules/remote/logic/watch_limits.h"
 #include "modules/remote/logic/watch_plan.h"
@@ -52,6 +54,11 @@ public:
 	/// What the watches of `client` tell now: each, or only `name`, with the new events or only the event `number`. What it
 	/// tells is no longer new, unless `marks` is false.
 	BoardTold told(const std::string &client, const std::string &name, std::int64_t number, bool marks);
+	/// The rows of the watch `name` of `client` in the last 30 s, or of its only one that runs for no name, and what came in
+	/// that time. Nothing with the reason in `problem`.
+	std::optional<MomentTold> before(const std::string &client, const std::string &name, std::string &problem);
+	/// What came around the begin of the event `number`. Nothing where it is not kept.
+	std::optional<MomentTold> around(const std::string &client, std::int64_t number);
 	/// A line for each watch that runs, of every agent.
 	std::vector<std::string> lines();
 
@@ -108,9 +115,12 @@ private:
 	void finish(Board &board, LiveWatch &watch, WatchEnd end, std::int64_t now_usec);
 	void let_go(const std::vector<std::uint32_t> &slots);
 	void hand_out_log(std::int64_t now_usec);
+	/// What came from `from_usec` to `to_usec` as far as `watch` records it.
+	MomentTold moment_of(const Board &board, const LiveWatch &watch, std::int64_t from_usec, std::int64_t to_usec) const;
 	WatchTold described(const LiveWatch &watch, const Board &board, std::int64_t now_usec) const;
 
 	LiveFigures figures_;
+	LongFrameReader long_frames_;
 	LogMatches log_;
 	/// The messages that came, in room that is used again.
 	std::vector<LogMatches::Match> came_;

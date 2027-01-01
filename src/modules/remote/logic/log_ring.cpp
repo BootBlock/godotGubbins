@@ -14,6 +14,10 @@ std::size_t size_of(const LogEntry &entry) {
 /// What is read past the cut, so that a private value which begins before it is known.
 constexpr std::size_t READ_PAST_CUT = 1'024;
 
+std::chrono::seconds second_of(std::chrono::steady_clock::time_point time) {
+	return std::chrono::floor<std::chrono::seconds>(time.time_since_epoch());
+}
+
 /// Takes the end from `text` where it has more than `most` bytes.
 void shorten(std::string &text, std::size_t most) {
 	text.resize(start_of(text, most).size());
@@ -98,9 +102,30 @@ void LogRing::add(LogEntry entry) {
 	entries_.push_back(std::move(entry));
 	while (entries_.size() > MOST_ENTRIES || bytes_ > MOST_BYTES) {
 		bytes_ -= size_of(entries_.front());
-		let_go_ = entries_.front().came_last;
+		note_gone(entries_.front());
 		entries_.pop_front();
 	}
+}
+
+void LogRing::note_gone(const LogEntry &entry) {
+	const std::chrono::seconds second = second_of(entry.came_last);
+	if (!gone_.empty() && gone_.back().second == second) {
+		gone_.back().last = entry.last;
+		return;
+	}
+	if (gone_.size() == MOST_GONE_SECONDS) {
+		// The later one of each pair stays, and counts for both.
+		std::size_t place = 0;
+		std::erase_if(gone_, [&place](const Gone &) { return place++ % 2 == 0; });
+	}
+	gone_.push_back({ second, entry.last });
+}
+
+std::int64_t LogRing::gone_between(std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to) const {
+	const auto last_before = [this](auto place) { return place == gone_.begin() ? 0 : std::prev(place)->last; };
+	const auto begin = std::partition_point(gone_.begin(), gone_.end(), [second = second_of(from)](const Gone &gone) { return gone.second < second; });
+	const auto end = std::partition_point(begin, gone_.end(), [second = second_of(to)](const Gone &gone) { return gone.second <= second; });
+	return last_before(end) - last_before(begin);
 }
 
 LogPage LogRing::read(std::int64_t after, std::size_t most_bytes, const LogFilter &filter) const {
@@ -133,7 +158,7 @@ LogSpan LogRing::between(std::chrono::steady_clock::time_point from, std::chrono
 	const auto rank = [](const LogEntry *entry) { return entry->kind == LogKind::OUTPUT ? 2 : entry->kind == LogKind::WARNING ? 1 : 0; };
 	const std::lock_guard lock(mutex_);
 	LogSpan span;
-	span.has_lost = let_go_.has_value() && *let_go_ >= from;
+	span.lost = gone_between(from, to);
 	// The times come under the lock, so they stand in order.
 	const auto begin = std::partition_point(entries_.begin(), entries_.end(), [from](const LogEntry &entry) { return entry.came_last < from; });
 	const auto end = std::partition_point(begin, entries_.end(), [to](const LogEntry &entry) { return entry.came_last <= to; });

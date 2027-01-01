@@ -28,10 +28,10 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 
 | Question | Tool | Guide |
 |---|---|---|
-| How do I start a game, or read one that the user started? | `session` | [connect](guides/connect.md) |
-| What went wrong? What did the game print? | `logs` | [logs](guides/logs.md) |
+| How do I start a game, or reach a running one? | `session` | [connect](guides/connect.md) |
+| What did the game print? | `logs` | [logs](guides/logs.md) |
 | Why does it hang? | `session`, `logs` | [hang](guides/hang.md) |
-| Why does nothing happen, though it runs? What does an `await` wait for? | `session` | [waits](guides/waits.md) |
+| Why does nothing happen? What does an `await` wait for? | `session` | [waits](guides/waits.md) |
 | Why did it end or crash? | `logs` | [crash](guides/crash.md) |
 | Is the node there? What is its value now? | `inspect`, `session` | [inspect](guides/inspect.md) |
 | Is a value wrong briefly? | `watch` | [watch](guides/watch.md) |
@@ -39,6 +39,7 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
 | Few findings? | `performance` | [short-list](guides/short-list.md) |
 | What does it measure now? Tell me when | `figures` | [figures](guides/figures.md) |
+| What happened just now? | `figures` | [moment](guides/moment.md) |
 | What does a value or an effect cost? | `experiment` | [experiment](guides/experiment.md) |
 | New code, no restart? | `experiment` | [reload](guides/reload.md) |
 | What happens after a key or a click? | `input` | [input](guides/input.md) |
@@ -47,7 +48,7 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Touch, or a gamepad? | `input` | [touch](guides/touch.md) |
 | What does it look like? | `inspect` | [picture](guides/picture.md) |
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
-| What are all the parameters, states, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
+| All parameters, states, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
 
 If you cannot open these files, call `guide` with the name in the last column as its `topic`. Of the long reference, `topic`
 alone lists the sections, and `section` gives one.

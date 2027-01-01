@@ -660,6 +660,48 @@ def told_text(client: Client, game: str, name: str, number: str) -> str:
     return json.loads(line.split(f"{name} #{number} ", 1)[1])
 
 
+def check_moment(checks: Checks, client: Client, options: argparse.Namespace) -> None:
+    """What `before` tells of a game that makes an error, a long frame and a fall of a value again and again."""
+    def start(argument: str) -> str:
+        return client.call("session", action="start", scene=FIGURES_SCENE, headless=True, args=[argument])[1].split(":", 1)[0]
+
+    game, flood = start("--moment"), start("--flood=1000")
+    good, text = client.call("figures", action="before", game=game)
+    checks.expect(not good and "nothing was recorded" in text and '"long_frames": true' in text, "without a watch nothing is recorded", text)
+    client.call("figures", action="limits", game=game, set={"answer_chars": 20_000})
+    good, text = client.call("figures", action="watch", game=game, name="fall", when="value.power < 5",
+                             values=[{"name": "power", "path": "/root/FiguresGame", "property": "power"}], long_frames=True)
+    checks.expect(good, "a watch that records long frames begins", text)
+    client.call("figures", action="watch", game=flood, name="red", on="log", match="red", severity="info")
+    wait_for_flood(client, flood)
+    good, text = client.call("figures", action="before", game=flood)
+    checks.expect(good and re.search(r"About \d+ older messages of this time went", text) is not None and "Long frames were not recorded" in text,
+                  "the time before now says how many messages went", text)
+    client.call("session", action="stop", game=flood)
+    # Three moments, and the record of the first one.
+    time.sleep(9.0)
+    good, text = client.call("figures", action="before", game=game)
+    told = re.findall(r"^(-[\d.]+) output #\d+: .*?Moment (\d+): error, long frame and fall came ([\d.]+), ([\d.]+), ([\d.]+) s before", text, re.MULTILINE)
+    checks.expect(good and bool(told), "the time before now has the messages", text)
+    if not told:
+        return
+    at, number, *ago = told[-1]
+    wanted = [float(at) - float(one) for one in ago]
+    error = re.search(rf"^(-[\d.]+) [a-z ]+ #\d+: .*?Moment {number} broke", text, re.MULTILINE)
+    frames = [float(one) for one in re.findall(r"^(-[\d.]+) long frame .*slow_work", text, re.MULTILINE)]
+    falls = [float(one) for one in re.findall(r"^(-[\d.]+) event #\d+ of fall began, worst value\.power 0", text, re.MULTILINE)]
+    found = [float(error.group(1)) if error else 0.0, *(min(times, key=lambda time, one=one: abs(time - one), default=0.0) for times, one in zip((frames, falls), wanted[1:]))]
+    checks.expect(all(abs(one - other) <= 0.3 for one, other in zip(found, wanted)) and found == sorted(found),
+                  "an error, a long frame and a fall stand in their order, within 0.3 s", f"{found} instead of {wanted}\n{text}")
+    times = [float(one) for one in re.findall(r"^(-?[\d.]+) ", text.split("What happened.", 1)[-1], re.MULTILINE)]
+    checks.expect(times == sorted(times), "the whole list is in the order of time", text)
+    event = re.search(r"event #(\d+) of fall began", text)
+    good, text = client.call("figures", action="events", game=game, number=int(event.group(1)) if event else 1)
+    checks.expect(good and "| value.power" in text and "Time from its begin in s:" in text and re.search(r"^0\.00 event #\d+ of fall began", text, re.MULTILINE) is not None,
+                  "the record of an event has the list too", text)
+    client.call("session", action="stop", game=game)
+
+
 def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -> None:
     def start(*arguments: str) -> str:
         return client.call("session", action="start", scene=FIGURES_SCENE, headless=True, args=list(arguments))[1].split(":", 1)[0]
@@ -1973,7 +2015,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "moment": check_moment, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
 OWN_CLIENTS = {"experiment": check_experiment, "experiment-drawn": check_experiment_drawn, "modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "experiment", "modules-off", "alert", "window-input", "launcher", "late", "killed")

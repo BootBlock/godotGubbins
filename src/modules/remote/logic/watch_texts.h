@@ -43,6 +43,9 @@ struct WatchTold {
 	WatchEnd end = WatchEnd::RUNS;
 	/// No answer told yet that its time is over.
 	bool is_end_new = false;
+	std::int64_t began_usec = 0;
+	/// The long frames are known while it runs.
+	bool records_long_frames = false;
 	double left_s = 0.0;
 	/// What it takes of the main thread in a frame.
 	double cost_us = 0.0;
@@ -72,6 +75,8 @@ struct BoardTold {
 std::string number_text(double value, logic::ValueUnit unit, int precision);
 /// The line of a watch, without its events: `low_fps (fps < 30 for 1s): 3 events, 84 s left, 1.2 us a frame`.
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec);
+/// `value` as the worst one of an event of `watch`: "fps 12 fps", "48.0 ms".
+std::string worst_text(const WatchTold &watch, double value);
 /// The summary of each watch, then the new events.
 logic::TextEntries board_text(const BoardTold &board);
 /// The rows of `record`, each with its time from `zero_usec`. `zero` names that time: "its begin".

@@ -51,11 +51,8 @@ std::string told_event(const WatchEvent &event, const WatchTold &watch, std::int
 	} else if (event.count > 1) {
 		text += ", " + std::to_string(event.count) + " times, the last " + seconds_text(now_usec - event.ended_usec) + " ago";
 	}
-	if (watch.on == WatchOn::FIGURE) {
-		const WatchColumn &column = watch.columns[watch.worst_column];
-		text += ", worst " + column.name + " " + number_text(event.worst, column.unit, column.precision);
-	} else if (!std::isnan(event.worst)) {
-		text += ", worst " + number_text(event.worst, logic::ValueUnit::MILLISECONDS, 1);
+	if (watch.on == WatchOn::FIGURE || !std::isnan(event.worst)) {
+		text += ", worst " + worst_text(watch, event.worst);
 	}
 	if (!event.text.empty()) {
 		text += ": " + marked_string(event.text, event.is_cut);
@@ -79,14 +76,6 @@ std::string end_text(const WatchTold &watch) {
 	return "runs, " + seconds_text(static_cast<std::int64_t>(watch.left_s * 1e6)) + " left, " + decimals(watch.cost_us, 1) + " us a frame";
 }
 
-std::string held_worst_text(const WatchTold &watch) {
-	if (watch.on != WatchOn::FIGURE) {
-		return number_text(watch.tally.held_worst, logic::ValueUnit::MILLISECONDS, 1);
-	}
-	const WatchColumn &column = watch.columns[watch.worst_column];
-	return column.name + " " + number_text(watch.tally.held_worst, column.unit, column.precision);
-}
-
 /// What its limits kept back, and what to do.
 std::string losses(const WatchTold &watch, std::int64_t now_usec) {
 	const WatchTally &tally = watch.tally;
@@ -94,7 +83,7 @@ std::string losses(const WatchTold &watch, std::int64_t now_usec) {
 	if (tally.held_back > 0) {
 		const bool holds = tally.hold_until_usec > now_usec;
 		text += std::string("\n  ") + (holds ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "Too quickly to keep each, ") +
-				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + held_worst_text(watch)) + ". Use " + (watch.on == WatchOn::FIGURE ? "a longer `for`" : "`match` or a higher `severity`") + ", or a higher `events_a_minute`.";
+				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + worst_text(watch, tally.held_worst)) + ". Use " + (watch.on == WatchOn::FIGURE ? "a longer `for`" : "`match` or a higher `severity`") + ", or a higher `events_a_minute`.";
 	}
 	if (tally.dropped > 0 || tally.records_dropped > 0) {
 		text += "\n  The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";
@@ -114,6 +103,14 @@ std::string number_text(double value, logic::ValueUnit unit, int precision) {
 	std::array<char, logic::MAX_FORMATTED> text{};
 	const std::size_t size = logic::format(logic::quantise(value, unit, precision), unit, precision, text.data(), text.size());
 	return std::string(text.data(), size);
+}
+
+std::string worst_text(const WatchTold &watch, double value) {
+	if (watch.on != WatchOn::FIGURE) {
+		return number_text(value, logic::ValueUnit::MILLISECONDS, 1);
+	}
+	const WatchColumn &column = watch.columns[watch.worst_column];
+	return column.name + " " + number_text(value, column.unit, column.precision);
 }
 
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec) {

@@ -12,6 +12,8 @@
 #include "core/figures/live_figures.h"
 #include "core/text.h"
 #include "modules/remote/live_watches.h"
+#include "modules/remote/logic/log_ring.h"
+#include "modules/remote/logic/moment.h"
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_texts.h"
 #include "modules/remote/render_time.h"
@@ -220,8 +222,8 @@ private:
 /// Tells what the watches saw, or first waits for an event.
 class EventsWork : public Work {
 public:
-	EventsWork(std::string client, std::string name, std::int64_t number, std::int64_t wait_s, bool only_counts) :
-			client_(std::move(client)), name_(std::move(name)), number_(number), only_counts_(only_counts), until_(Clock::now() + std::chrono::seconds(wait_s)) {}
+	EventsWork(const LogRing &ring, std::string client, std::string name, std::int64_t number, std::int64_t wait_s, bool only_counts) :
+			ring_(ring), client_(std::move(client)), name_(std::move(name)), number_(number), only_counts_(only_counts), until_(Clock::now() + std::chrono::seconds(wait_s)) {}
 
 	Progress step() override {
 		const LiveWatches &watches = LiveWatches::shared();
@@ -234,6 +236,7 @@ public:
 			return Progress::NEXT_FRAME;
 		}
 		told_ = LiveWatches::shared().told(client_, name_, number_, !only_counts_);
+		moment_ = number_ == 0 ? std::nullopt : LiveWatches::shared().around(client_, number_);
 		return Progress::DONE;
 	}
 
@@ -261,10 +264,14 @@ public:
 			return Answer::refusal(code::NOT_FOUND, "There is no event " + std::to_string(number_) + " here. It never came, or it went because the memory was full.");
 		}
 		answer.long_text = event_text(told_, *event);
+		if (moment_.has_value()) {
+			answer.long_text.add(moment_text(*moment_, ring_, event->began_usec, "its begin"));
+		}
 		return answer;
 	}
 
 private:
+	const LogRing &ring_;
 	const std::string client_;
 	const std::string name_;
 	const std::int64_t number_;
@@ -273,6 +280,39 @@ private:
 	Clock::time_point until_;
 	bool has_news_ = false;
 	BoardTold told_;
+	/// What came around the event that is asked for.
+	std::optional<MomentTold> moment_;
+};
+
+/// Tells of the last 30 s, without an event.
+class BeforeWork : public Work {
+public:
+	BeforeWork(const LogRing &ring, std::string client, std::string name) : ring_(ring), client_(std::move(client)), name_(std::move(name)) {}
+
+	Progress step() override {
+		LiveWatches &watches = LiveWatches::shared();
+		told_ = watches.before(client_, name_, problem_);
+		limits_ = watches.limits_of(client_);
+		return Progress::DONE;
+	}
+
+	Answer answer() override {
+		if (!told_.has_value()) {
+			return Answer::refusal(code::NOT_FOUND, problem_);
+		}
+		Answer answer;
+		add_limits(answer, limits_);
+		answer.long_text = before_text(*told_, ring_);
+		return answer;
+	}
+
+private:
+	const LogRing &ring_;
+	const std::string client_;
+	const std::string name_;
+	std::optional<MomentTold> told_;
+	std::string problem_;
+	WatchLimits limits_;
 };
 
 class LimitsWork : public Work {
@@ -351,15 +391,18 @@ std::unique_ptr<Work> limits_work(const JsonObject &arguments, Answer &refusal) 
 
 } // namespace
 
-void add_figures_calls(std::vector<Call> &calls) {
+void add_figures_calls(std::vector<Call> &calls, const LogRing &ring) {
 	calls.push_back({ "figures", nullptr, &figures_work });
 	calls.push_back({ "watch_on", nullptr, &begin_watch_work });
 	calls.push_back({ "watch_off", nullptr, [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
 						 return std::make_unique<EndWatchWork>(client_of(arguments), std::string(arguments.text("name").value_or("")));
 					 } });
-	calls.push_back({ "watch_events", nullptr, [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
-						 return std::make_unique<EventsWork>(client_of(arguments), std::string(arguments.text("name").value_or("")), std::max<std::int64_t>(arguments.number("number").value_or(0), 0),
+	calls.push_back({ "watch_events", nullptr, [&ring](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
+						 return std::make_unique<EventsWork>(ring, client_of(arguments), std::string(arguments.text("name").value_or("")), std::max<std::int64_t>(arguments.number("number").value_or(0), 0),
 								 std::clamp(arguments.number("wait_s").value_or(0), std::int64_t{ 0 }, MOST_WAIT_S), arguments.flag("only_counts").value_or(false));
+					 } });
+	calls.push_back({ "watch_before", nullptr, [&ring](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
+						 return std::make_unique<BeforeWork>(ring, client_of(arguments), std::string(arguments.text("name").value_or("")));
 					 } });
 	calls.push_back({ "watch_limits", nullptr, &limits_work });
 }

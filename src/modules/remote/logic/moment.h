@@ -3,32 +3,51 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "core/logic/redactor.h"
 #include "modules/remote/logic/log_ring.h"
+#include "modules/remote/logic/long_frames.h"
+#include "modules/remote/logic/watch_events.h"
+#include "modules/remote/logic/watch_texts.h"
 
 namespace gubbins::remote {
+
+/// What the main thread tells of a span of time, as plain values. The messages come from the log ring, on another thread.
+struct MomentTold {
+	/// The same moment on the clock of the log and on that of the watches.
+	std::chrono::steady_clock::time_point now;
+	std::int64_t now_usec = 0;
+	std::int64_t from_usec = 0;
+	std::int64_t to_usec = 0;
+	/// The watch that recorded the span.
+	WatchTold watch;
+	/// All watches of the agent, and their events that touch the span.
+	std::vector<WatchTold> watches;
+	std::vector<WatchEvent> events;
+	LongFrameSpan long_frames;
+	/// The rows of the watch, where they are asked for and it has some.
+	std::shared_ptr<const WatchRecord> record;
+};
 
 /// What happened in the game around one moment: its messages, its long frames and the events of watches, in one list by
 /// time. The times are those of the watches, in microseconds.
 class Moment {
 public:
-	/// The most messages that it names. `logs` has the others.
+	/// The most messages and long frames that it names. `logs` has the other messages.
 	static constexpr std::size_t MOST_MESSAGES = 40;
+	static constexpr std::size_t MOST_LONG_FRAMES = 16;
 
 	/// `zero` names the time from which the list counts: "now".
 	Moment(std::int64_t zero_usec, std::string zero) : zero_usec_(zero_usec), zero_(std::move(zero)) {}
 
+	/// Adds the long frames and events of `told`, and what its watch cannot know.
+	void add_told(const MomentTold &told);
 	/// Adds the messages of `span`. `now` and `now_usec` are the same moment on the clock of the log and on that of the watches.
 	void add_messages(const LogSpan &span, std::chrono::steady_clock::time_point now, std::int64_t now_usec);
-	/// Adds a long frame or an event. `text` comes from the game, and can be empty.
-	void add(std::int64_t at_usec, std::string what, std::string text = {}, bool is_cut = false);
-	/// Nobody recorded long frames, so the list cannot tell of one.
-	void without_long_frames() { has_long_frames_ = false; }
 
 	logic::TextEntries text() const;
 
@@ -37,16 +56,24 @@ private:
 		std::int64_t at_usec = 0;
 		/// What it is, in our words.
 		std::string what;
+		/// What comes from the game. It can be empty.
 		std::string text;
 		bool is_cut = false;
 	};
 
+	void add(std::int64_t at_usec, std::string what, std::string text = {}, bool is_cut = false);
+	void add_event(const WatchEvent &event, const WatchTold &watch, const MomentTold &told);
+
 	std::int64_t zero_usec_;
 	std::string zero_;
 	std::vector<Line> lines_;
-	std::int64_t left_out_ = 0;
-	bool has_lost_ = false;
-	bool has_long_frames_ = true;
+	/// What the list does not have, each a sentence on its own line.
+	std::string gaps_;
 };
+
+/// The list of `told` with the messages of `ring`.
+logic::TextEntries moment_text(const MomentTold &told, const LogRing &ring, std::int64_t zero_usec, std::string zero);
+/// The rows and the list of the time before now.
+logic::TextEntries before_text(const MomentTold &told, const LogRing &ring);
 
 } // namespace gubbins::remote

@@ -227,7 +227,7 @@ bool RemoteLink::open(const std::string &asked, std::string &problem) {
 	add_watch_calls(options.calls);
 	add_input_calls(options.calls);
 	add_findings_calls(options.calls);
-	add_figures_calls(options.calls);
+	add_figures_calls(options.calls, log.ring());
 	add_experiment_calls(options.calls);
 	options.calls.push_back(waits_call());
 	options.calls.push_back(scripts_call());

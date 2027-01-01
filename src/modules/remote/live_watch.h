@@ -13,6 +13,7 @@
 #include "core/logic/sustain.h"
 #include "core/logic/trigger_evaluator.h"
 #include "modules/remote/logic/watch_events.h"
+#include "modules/remote/long_frame_reader.h"
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_ring.h"
 #include "modules/remote/logic/watch_texts.h"
@@ -34,7 +35,8 @@ public:
 	};
 
 	/// Nothing with the reason in `problem`, and then it has taken none of `figures`.
-	static std::unique_ptr<LiveWatch> make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, std::string &problem);
+	/// Both readers must live longer than the watch.
+	static std::unique_ptr<LiveWatch> make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, LongFrameReader &long_frames, std::string &problem);
 	~LiveWatch();
 	LiveWatch(const LiveWatch &) = delete;
 	LiveWatch &operator=(const LiveWatch &) = delete;
@@ -57,6 +59,9 @@ public:
 		++cost_frames_;
 	}
 	double cost_us() const { return cost_frames_ == 0 ? 0.0 : static_cast<double>(cost_nsec_) / static_cast<double>(cost_frames_) / 1e3; }
+	std::int64_t began_usec() const { return began_usec_; }
+	/// Its rows since `from_usec`, or null where it has none.
+	std::shared_ptr<const WatchRecord> record(std::int64_t from_usec) const { return ring_.has_value() ? ring_->record(from_usec) : nullptr; }
 	double left_s(std::int64_t now_usec) const { return static_cast<double>(until_usec_ - now_usec) / 1e6; }
 
 	/// A message, a finding or a long frame.
@@ -85,7 +90,7 @@ private:
 		std::int64_t gone_usec = 0;
 	};
 
-	LiveWatch(std::uint32_t id, WatchPlan plan) : id_(id), plan_(std::move(plan)) {}
+	LiveWatch(std::uint32_t id, WatchPlan plan, LongFrameReader &long_frames) : id_(id), plan_(std::move(plan)), long_frames_(long_frames) {}
 
 	void let_go();
 	void read_nodes(const Frame &frame);
@@ -98,6 +103,7 @@ private:
 
 	const std::uint32_t id_;
 	const WatchPlan plan_;
+	LongFrameReader &long_frames_;
 	std::vector<WatchColumn> columns_;
 	/// For each column its slot among the figures, or nothing for a value of a node.
 	std::vector<std::optional<std::uint32_t>> slots_;
@@ -108,6 +114,8 @@ private:
 	trigger::Sustain sustain_;
 	bool higher_is_worse_ = true;
 
+	std::int64_t began_usec_ = 0;
+	/// When its events begin to count.
 	std::int64_t starts_usec_ = 0;
 	std::int64_t until_usec_ = 0;
 	std::int64_t judged_usec_ = 0;
@@ -121,9 +129,9 @@ private:
 		std::int64_t usec = 0;
 	};
 	std::vector<Expected> expects_;
-	/// The last finding, or the last frame, that it looked at.
+	/// The number of the last finding, or of the last long frame, that it looked at.
 	std::int64_t seen_ = 0;
-	bool holds_hitches_ = false;
+	bool holds_long_frames_ = false;
 	bool holds_findings_ = false;
 
 	WatchEnd end_ = WatchEnd::RUNS;
