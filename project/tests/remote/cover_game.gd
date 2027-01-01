@@ -5,6 +5,7 @@
 ## --hdr: draws its windows with HDR 2D.
 ## --high-contrast: gives the suite its palette of high contrast.
 ## --load: has a shader over the whole window whose work is `loops`, and no longer reads its windows, which would take time.
+## --count-frames: draws each frame itself, also while it is paused, and its colour is the number of the frame (`counted`) instead of `back`. It does not read its windows.
 ## --hdr-on-key: turns HDR 2D on at the first key, also while it is paused. The engine then makes the picture of the window anew.
 ## --busy: keeps the graphics card busy with that shader all the time, also while its window is minimised.
 extends Control
@@ -14,6 +15,9 @@ const OWN_COLOUR := Color8(32, 64, 160)
 const COLUMNS: Array[float] = [0.02, 0.5, 0.98]
 const ROWS: Array[float] = [0.35, 0.6, 0.98]
 const MOST_KEPT := 8
+## The values that one part of the colour holds of `counted`, and the step between them. tools/pitwall_check.py reads them.
+const COUNTS_IN_A_PART := 64
+const COUNT_STEP := 4
 ## Rounding alone moves a value by one, and the cover rounds a second time.
 const MOST_FAULT := 2
 const BUSY_LOOPS := 20000
@@ -41,8 +45,13 @@ var changes := 0
 var frames_read := 0
 var flickers := PackedStringArray()
 
+## The number of the last frame that was drawn, and what it was as a key came.
+var counted := 0
+var counted_at_key := -1
+
 var _sheets: Array[ColorRect] = []
 var _windows: Array[Window] = []
+var _turns_hdr_on := false
 var _shown: Array[PackedByteArray] = []
 
 
@@ -50,7 +59,8 @@ func _ready() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	if arguments.has("--high-contrast"):
 		GubbinsHost.get_installed().colour_scheme = GubbinsHost.SCHEME_HIGH_CONTRAST
-	set_process_input(arguments.has("--hdr-on-key"))
+	_turns_hdr_on = arguments.has("--hdr-on-key")
+	set_process_input(_turns_hdr_on or arguments.has("--count-frames"))
 	process_mode = Node.PROCESS_MODE_ALWAYS if is_processing_input() else Node.PROCESS_MODE_INHERIT
 	_windows.append(get_window())
 	_sheets.append(%Back as ColorRect)
@@ -75,13 +85,17 @@ func _ready() -> void:
 		_sheets[0].material = _load(0)
 	elif arguments.has("--busy"):
 		_keep_busy()
+	elif arguments.has("--count-frames"):
+		get_tree().process_frame.connect(_count_frame)
 	else:
 		RenderingServer.frame_post_draw.connect(_read_windows)
 
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.is_pressed():
-		get_window().use_hdr_2d = true
+		counted_at_key = counted
+		if _turns_hdr_on:
+			get_window().use_hdr_2d = true
 
 
 func _load(loops: int) -> ShaderMaterial:
@@ -104,6 +118,18 @@ func _keep_busy() -> void:
 	add_child(view)
 	# The engine draws nothing for a minimised window.
 	get_tree().process_frame.connect(func() -> void: RenderingServer.force_draw(false))
+
+
+## The engine draws nothing for a minimised window. The step is wide, so rounding changes no number.
+func _count_frame() -> void:
+	counted += 1
+	# A node would be drawn anew only after this, and so show its number one frame late.
+	var sheet := _sheets[0].get_canvas_item()
+	RenderingServer.canvas_item_clear(sheet)
+	var low := counted % COUNTS_IN_A_PART
+	var high := counted / COUNTS_IN_A_PART % COUNTS_IN_A_PART
+	RenderingServer.canvas_item_add_rect(sheet, Rect2(Vector2.ZERO, _sheets[0].size), Color8(low * COUNT_STEP, high * COUNT_STEP, OWN_COLOUR.b8))
+	RenderingServer.force_draw(false)
 
 
 func _read_windows() -> void:

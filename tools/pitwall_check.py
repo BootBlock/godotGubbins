@@ -109,6 +109,9 @@ COLOUR_TICKS = 20
 VIEW = (1200, 800)
 # Rounding alone moves a value by one.
 MOST_COLOUR_FAULT = 1
+# How the scene tells the number of a frame in two parts of its colour, as `_count_frame` in cover_game.gd writes it.
+COUNTS_IN_A_PART = 64
+COUNT_STEP = 4
 # The work of the shader with a known load. A fast graphics card needs some tenths of a millisecond for it. In the Compatibility
 # renderer the time of the card hides about half a millisecond, so there the work is many times that.
 LOAD_LOOPS = 400
@@ -233,6 +236,11 @@ class Client:
     def event_picture(self, game: str, number: int) -> tuple[str, str, bytes]:
         """The text, the type and the file of the picture of an event, as `picture` gives them."""
         return self.picture_of("figures", action="events", game=game, number=number, picture=True)
+
+    def node_value(self, game: str, path: str, name: str) -> str:
+        """What the property `name` of the node `path` reads now, or "none" where it cannot be read."""
+        found = re.search(rf"^  {name} = (.*)$", self.call("inspect", game=game, view="node", path=path, properties=[name])[1], re.MULTILINE)
+        return found.group(1) if found else "none"
 
     def start(self, *arguments: str, headless: bool = True) -> str:
         """Starts the small game and gives its id."""
@@ -941,8 +949,7 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
             return by.call("experiment", action="try", game=game, measure=False, changes=[{"path": "/root/ChangeGame", **more}])
 
         def value(game: str, name: str) -> str:
-            found = re.search(rf"^  {name} = (.*)$", client.call("inspect", game=game, view="node", path="/root/ChangeGame", properties=[name])[1], re.MULTILINE)
-            return found.group(1) if found else "none"
+            return client.node_value(game, "/root/ChangeGame", name)
 
         game, panel, closes = start(), start("--panel"), start("--ask-close")
 
@@ -1127,12 +1134,13 @@ def check_person_drawn(checks: Checks, options: argparse.Namespace) -> None:
     The regressions it catches: a game that does not show that it is watched, a press that shows nothing, a card that
     stays as the watch ends, two cards that cover each other, a picture of the moment that misses or that shows a
     later frame, and one that is asked for only after the game had its picture made anew with the same key."""
-    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus"), ("compatibility", (), "gl_compatibility"), ("remade", ("--hdr-on-key",), "forward_plus"), ("remade compatibility", ("--hdr-on-key",), "gl_compatibility")):
+    for case, arguments, method in (("plain", (), "forward_plus"), ("hdr", ("--hdr",), "mobile"), ("contrast", ("--high-contrast",), "forward_plus"), ("compatibility", (), "gl_compatibility"), ("counted", ("--count-frames",), "forward_plus"), ("counted compatibility", ("--count-frames",), "gl_compatibility"), ("remade", ("--hdr-on-key",), "forward_plus"), ("remade compatibility", ("--hdr-on-key",), "gl_compatibility")):
         if options.case and case not in options.case:
             continue
         with Client(options, "--allow-picture", "--launcher", drawn_launcher(options, method)) as client:
             game = client.call("session", action="start", scene=COVER_SCENE, args=list(arguments))[1].split(":", 1)[0]
-            (check_press_remakes if "--hdr-on-key" in arguments else check_person_cards)(checks, client, game, case, options.keep)
+            own = check_press_remakes if "--hdr-on-key" in arguments else check_press_counts if "--count-frames" in arguments else check_person_cards
+            own(checks, client, game, case, options.keep)
             client.call("session", action="stop", game=game)
 
 
@@ -1146,6 +1154,23 @@ def marked_moment(client: Client, game: str, name: str, after: int) -> tuple[int
     while "is not ready yet" in (said := client.call("figures", action="events", game=game, number=number)[1]) and time.monotonic() < until:
         time.sleep(0.1)
     return number, said, *client.event_picture(game, number)
+
+
+def check_press_counts(checks: Checks, client: Client, game: str, case: str, keep: Path | None) -> None:
+    """A game whose colour tells the number of each frame: the picture is of the last frame before the key, and not of one after it."""
+    client.call("figures", action="watch", game=game, name="odd", on="person", key="F9")
+    client.call("session", action="pause", game=game)
+    client.call("input", game=game, do=[{"key": "F9"}])
+    _, _, text, _, taken = marked_moment(client, game, "odd", 0)
+    if keep is not None:
+        (keep / f"person-{case}-moment.png".replace(" ", "_")).write_bytes(taken)
+    wanted = client.node_value(game, "/root/CoverGame", "counted_at_key")
+    if not taken or not wanted.isdecimal():
+        checks.expect(False, f"{case}: the key gives a picture, and the game tells its frame", f"{len(taken)} bytes, and the key came after frame {wanted}. {text}")
+        return
+    low, high = (round(part / COUNT_STEP) for part in read_png(taken)[2][-1][:2])
+    shown = low + high * COUNTS_IN_A_PART
+    checks.expect(shown == int(wanted) % COUNTS_IN_A_PART**2, f"{case}: the picture of the moment is of the last frame before the key", f"frame {shown}, and the key came after frame {wanted}. {text}")
 
 
 def check_press_remakes(checks: Checks, client: Client, game: str, case: str, keep: Path | None) -> None:
@@ -1213,8 +1238,7 @@ def check_cover(checks: Checks, client: Client, case: str, arguments: list[str],
     game = client.call("session", action="start", scene=COVER_SCENE, args=arguments)[1].split(":", 1)[0]
 
     def seen(name: str) -> str:
-        found = re.search(rf"^  {name} = (.*)$", client.call("inspect", game=game, view="node", path="/root/CoverGame", properties=[name])[1], re.MULTILINE)
-        return found.group(1) if found else "none"
+        return client.node_value(game, "/root/CoverGame", name)
 
     time.sleep(0.5)
     before = int(seen("frames_read"))
