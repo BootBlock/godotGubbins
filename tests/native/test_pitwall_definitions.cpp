@@ -116,6 +116,8 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(false, "experiment", R"({"action":"try","changes":[{"path":"Player","property":"speed","value":3.5},{"global":"wind","value":[0,1],"back":[1,0]}],"measure":false,"keep_s":300})", changes).empty());
 	CHECK_FALSE(fault(false, "experiment", R"({"action":"try","changes":[{"path":"Player","property":"speed"}]})", changes).empty());
 	CHECK_FALSE(fault(false, "experiment", R"({"action":"try","changes":[],"keep_s":301})", changes).empty());
+	CHECK(fault(false, "experiment", R"({"action":"effects","effects":["ssao","compositor:Water"],"rows":[{"name":"Grass","path":"Grass","property":"visible","off":false}]})", changes).empty());
+	CHECK_FALSE(fault(false, "experiment", R"({"action":"effects","effects":"ssao"})", changes).empty());
 	CHECK(fault(false, "experiment", R"({"action":"undo"})") == "no such tool");
 	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
 	CHECK(fault(true, "figures", R"({"action":"figures","names":["fps","gpu*"],"last_s":10})").empty());

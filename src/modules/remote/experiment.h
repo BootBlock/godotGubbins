@@ -44,6 +44,8 @@ public:
 		std::vector<std::pair<std::unique_ptr<VariantPlace>, godot::Variant>> changes;
 		/// The frames until its time neither falls nor rises.
 		std::size_t settle_frames = logic::TurnMeter::STILL_FRAMES;
+		/// How an answer names its changes, for more than it can list. Empty: one line for each.
+		std::string changes_line{};
 	};
 	struct Plan {
 		/// Who began it, as the agent named itself in its `hello`.
@@ -51,6 +53,13 @@ public:
 		/// More than one only for a measurement.
 		std::vector<Candidate> candidates;
 		bool measures = true;
+		/// Each candidate turns an effect of the game off, so the result is what the game pays for that effect. One that
+		/// cannot be measured then ends only its own row.
+		bool are_effects = false;
+		/// The effects that are not measured, a line each.
+		std::vector<std::string> left_out{};
+		/// Pauses the game for the measurement, unless it is paused already.
+		bool holds_still = false;
 		/// Writes the values again before each draw, for a game that writes them itself in every frame.
 		bool renews = false;
 		std::int64_t keep_s = 30;
@@ -99,6 +108,9 @@ private:
 	void measure();
 	/// Gives the state `state` of the meter to the game. Answers false where the game wrote a value of the state before it.
 	bool show(std::size_t state);
+	/// Ends what the candidate `index` is measured for: its row, where each is an effect, or else the experiment. Answers
+	/// whether the experiment goes on.
+	bool give_up(std::size_t index, std::string reason);
 	/// Gives the candidate `index`. Answers false where the game did not take a value, and then it is over.
 	bool give(std::size_t index);
 	/// Takes the given candidate back, if there is one, and keeps what became of it in `ends_`.
@@ -132,6 +144,8 @@ private:
 	godot::Ref<GubbinsSampler> sampler_;
 	godot::RID viewport_;
 	OtherLoad others_;
+	/// Whether the measurement paused the game.
+	bool holds_game_ = false;
 	Journal pace_;
 	FrameDrawer drawer_;
 	TurnEnd turn_end_{ *this };

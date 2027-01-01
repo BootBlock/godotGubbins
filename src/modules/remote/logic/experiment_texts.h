@@ -35,12 +35,20 @@ struct ExperimentTold {
 		std::string name;
 		/// By figure. Empty without a measurement that came to its end.
 		std::vector<logic::TurnCost> costs;
+		/// Why it has none where the others have, or empty.
+		std::string problem;
 	};
 
 	ExperimentState state = ExperimentState::NONE;
 	/// Another agent began it.
 	bool is_foreign = false;
 	bool measures = false;
+	/// Each row turns an effect off. What the change saves is then what the effect costs.
+	bool are_effects = false;
+	/// The effects that are not measured, a line each.
+	std::vector<std::string> left_out;
+	/// Whether the game was paused as the measurement began.
+	bool stood_still = false;
 	std::int64_t left_s = 0;
 	/// A line for each change, with its strings of the game marked.
 	std::vector<std::string> changes;
@@ -59,6 +67,8 @@ struct ExperimentTold {
 std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures);
 /// The cost of a change in one figure.
 std::string cost_text(const logic::TurnCost &cost, TurnFigure figure);
+/// What the game pays for an effect, by `cost`, that of turning it off.
+std::string effect_cost_text(const logic::TurnCost &cost, TurnFigure figure);
 /// All of it.
 logic::TextEntries experiment_text(const ExperimentTold &told);
 

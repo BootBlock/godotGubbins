@@ -20,7 +20,10 @@ ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &intere
 		return problem;
 	}
 	const std::string_view action = arguments.text("action").value_or("status");
-	const bool begins = action == "try";
+	const bool begins = action == "try" || action == "effects";
+	ToolAnswer not_held;
+	// A game that the agent may pause stands still for the table, so that no scene moves between two turns.
+	const bool is_still = action == "effects" && may_hold(game->session, not_held);
 	const auto asked = [&](std::initializer_list<const char *> names) {
 		remote::JsonDraft draft;
 		yyjson_mut_val *object = remote::start_object(draft);
@@ -28,6 +31,9 @@ ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &intere
 			arguments.copy(name, draft, object);
 		}
 		remote::add_text(draft, object, "client", client_);
+		if (is_still) {
+			yyjson_mut_obj_add_bool(draft.get(), object, "still", true);
+		}
 		return remote::written(draft);
 	};
 	// A large resource can take the game seconds to load. What that takes is no longer there for the wait after it, so that the
@@ -35,7 +41,7 @@ ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &intere
 	const Clock::time_point began = Clock::now();
 	GameReply done;
 	if (action != "status") {
-		done = game->link->ask(begins ? "experiment_begin" : "experiment_end", asked({ "changes", "measure", "hold", "keep_s", "allow_connected" }), begins ? MOST_WAIT_MS : GameLink::ANSWER_MS, &interest);
+		done = game->link->ask(action == "effects" ? "experiment_effects" : begins ? "experiment_begin" : "experiment_end", asked({ "changes", "effects", "rows", "measure", "hold", "keep_s", "allow_connected" }), begins ? MOST_WAIT_MS : GameLink::ANSWER_MS, &interest);
 		if (!done.is_good()) {
 			return refusal_of(done);
 		}

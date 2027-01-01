@@ -71,3 +71,35 @@ TEST_CASE("the line for every answer counts the changes") {
 	CHECK(experiment_line(1, 12, false) == "1 value is changed by an experiment, 12 s left.");
 	CHECK(experiment_line(3, 7, true) == "3 values are changed by an experiment, in turns with the game's own, 7 s left.");
 }
+
+TEST_CASE("an effect costs what turning it off saves") {
+	const TurnCost saved{ Interval{ -1.25, -1.4, -1.1 }, true, 5.0 };
+	CHECK(effect_cost_text(saved, TurnFigure::GRAPHICS_CARD) == "Graphics card: +1.250 ms a frame (95 % sure: +1.100 ms to +1.400 ms), 25 % of the 5.000 ms of the whole game.");
+	const std::string slower = effect_cost_text({ Interval{ 2.0, 1.9, 2.1 }, true, 5.0 }, TurnFigure::GRAPHICS_CARD);
+	CHECK(has(slower, "-2.000 ms a frame"));
+	CHECK(has(slower, "slower without it"));
+	CHECK(has(effect_cost_text({ Interval{ -0.01, -0.05, 0.04 }, false, 5.0 }, TurnFigure::GRAPHICS_CARD), "no clear cost, +0.010 ms a frame"));
+	CHECK(has(effect_cost_text({ Interval{ -0.01, -0.05, 0.04 }, false, 5.0 }, TurnFigure::GRAPHICS_CARD), "A cost up to 0.050 ms is not excluded."));
+	CHECK(has(effect_cost_text({}, TurnFigure::GRAPHICS_CARD), "not measured"));
+}
+
+TEST_CASE("the table of the effects has the most expensive one first, and the one without a value last with its reason") {
+	ExperimentTold told;
+	told.state = ExperimentState::ENDED;
+	told.are_effects = true;
+	told.stood_still = true;
+	told.rows = { { "Fog", {}, "Not measured: the game writes it." },
+		{ "Glow", { { Interval{ -0.5, -0.6, -0.4 }, true, 5.0 }, {} }, {} },
+		{ "Shadows", { { Interval{ -2.0, -2.1, -1.9 }, true, 5.0 }, {} }, {} } };
+	told.left_out = { "Off, or not in use in this view: ssil." };
+	const std::string text = experiment_text(told).text;
+	const std::size_t shadows = text.find("Shadows:");
+	const std::size_t glow = text.find("Glow:");
+	const std::size_t fog = text.find("Fog:");
+	CHECK(shadows < glow);
+	CHECK(glow < fog);
+	CHECK(fog != std::string::npos);
+	CHECK(has(text, "the game writes it"));
+	CHECK(has(text, "ssil"));
+	CHECK(has(text, "stood still"));
+}

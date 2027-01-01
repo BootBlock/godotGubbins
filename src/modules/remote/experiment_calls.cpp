@@ -10,19 +10,16 @@
 #include <variant>
 #include <vector>
 
-#include <godot_cpp/classes/multiplayer_api.hpp>
-#include <godot_cpp/classes/multiplayer_peer.hpp>
 #include <godot_cpp/classes/node.hpp>
-#include <godot_cpp/classes/offline_multiplayer_peer.hpp>
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
-#include <godot_cpp/classes/scene_tree.hpp>
 
 #include "core/logic/secrets.h"
-#include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/remote/change_places.h"
+#include "modules/remote/effects_work.h"
 #include "modules/remote/experiment.h"
+#include "modules/remote/experiment_answer.h"
 #include "modules/remote/node_access.h"
 #include "modules/remote/value_text.h"
 
@@ -44,23 +41,6 @@ struct Asked {
 	AskedValue value;
 	AskedValue back;
 };
-
-Answer told_answer(const ExperimentTold &told) {
-	Answer answer;
-	answer.fields = { { "is_running", told.state == ExperimentState::KEEPS || told.state == ExperimentState::MEASURES }, { "left_s", told.left_s } };
-	answer.long_text = experiment_text(told);
-	return answer;
-}
-
-/// Whether `api` has other computers at its end.
-bool is_connected(const godot::Ref<godot::MultiplayerAPI> &api) {
-	if (api.is_null() || !api->has_multiplayer_peer()) {
-		return false;
-	}
-	const godot::Ref<godot::MultiplayerPeer> peer = api->get_multiplayer_peer();
-	return peer.is_valid() && godot::Object::cast_to<godot::OfflineMultiplayerPeer>(peer.ptr()) == nullptr &&
-			peer->get_connection_status() != godot::MultiplayerPeer::CONNECTION_DISCONNECTED;
-}
 
 /// The files that the values name, loaded on the engine's own threads, so that the change stops the game for none.
 class FilesAhead {
@@ -133,8 +113,7 @@ private:
 		Experiment::Candidate candidate;
 		std::set<std::string> names;
 		candidate.name = asked_.size() == 1 ? "the change" : "the changes together";
-		const godot::SceneTree *tree = running_tree();
-		bool is_shared = tree != nullptr && is_connected(tree->get_multiplayer());
+		bool is_shared = is_game_connected();
 		for (const Asked &one : asked_) {
 			std::unique_ptr<VariantPlace> place = one.global.empty() ? property_place(one.path, one.property, problem) : global_place(one, problem);
 			if (place == nullptr) {
@@ -153,7 +132,7 @@ private:
 			candidate.changes.emplace_back(std::move(place), std::move(wanted));
 		}
 		if (is_shared && !allows_connected_) {
-			return "This game is connected to other computers, and a changed value may go to them. Ask the user. With their consent, give `allow_connected`.";
+			return CONNECTED_REFUSAL;
 		}
 		plan_.candidates.push_back(std::move(candidate));
 		return Experiment::shared().begin(std::move(plan_));
@@ -267,6 +246,7 @@ std::unique_ptr<Work> begin_work(const JsonObject &arguments, Answer &refusal) {
 
 void add_experiment_calls(std::vector<Call> &calls) {
 	calls.push_back({ "experiment_begin", nullptr, &begin_work, true, &Rights::change });
+	calls.push_back({ "experiment_effects", nullptr, &effects_work, true, &Rights::change });
 	calls.push_back({ "experiment_status", nullptr, [](const JsonObject &arguments, Answer &) -> std::unique_ptr<Work> {
 						 return std::make_unique<StatusOfExperimentWork>(client_of(arguments), std::clamp(arguments.number("wait_s").value_or(0), std::int64_t{ 0 }, MOST_WAIT_S));
 					 },

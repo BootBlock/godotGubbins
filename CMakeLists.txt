@@ -553,6 +553,10 @@ gubbins_module(
         src/core/draw/text_cell.h
         src/core/draw/text_cut.cpp
         src/core/draw/text_cut.h
+        src/core/main_environment.cpp
+        src/core/main_environment.h
+        src/core/visual_effects.cpp
+        src/core/visual_effects.h
         src/core/figures/figure_catalogue.cpp
         src/core/figures/figure_catalogue.h
         src/core/figures/figure_family.h
@@ -878,6 +882,10 @@ gubbins_module(
         src/modules/remote/control_map.h
         src/modules/remote/experiment.cpp
         src/modules/remote/experiment.h
+        src/modules/remote/effects_work.cpp
+        src/modules/remote/effects_work.h
+        src/modules/remote/experiment_answer.cpp
+        src/modules/remote/experiment_answer.h
         src/modules/remote/experiment_calls.cpp
         src/modules/remote/experiment_calls.h
         src/modules/remote/experiment_guard.cpp

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 namespace gubbins::remote {
 
@@ -70,6 +71,60 @@ std::string cost_text(const logic::TurnCost &cost, TurnFigure figure) {
 	return text + ".";
 }
 
+std::string effect_cost_text(const logic::TurnCost &cost, TurnFigure figure) {
+	if (!cost.cost.has_value()) {
+		return cost_text(cost, figure);
+	}
+	std::string text = std::string(NAMES[static_cast<std::size_t>(figure)]) + ": ";
+	// What the change saves is the cost, so the range turns round.
+	const logic::Interval paid{ -cost.cost->estimate, -cost.cost->high, -cost.cost->low };
+	const std::string range = ms_text(paid.estimate, true) + " a frame (95 % sure: " + ms_text(paid.low, true) + " to " + ms_text(paid.high, true) + ")";
+	if (!cost.is_clear) {
+		return text + "no clear cost, " + range + ". A cost up to " + ms_text(std::max(paid.high, 0.0), false) + " is not excluded.";
+	}
+	text += range;
+	if (figure == TurnFigure::GRAPHICS_CARD && cost.original > 0.0) {
+		text += paid.estimate < 0.0 ? std::string(". The game is slower without it") : ", " + std::to_string(std::lround(paid.estimate / cost.original * 100.0)) + " % of the " + ms_text(cost.original, false) + " of the whole game";
+	}
+	return text + ".";
+}
+
+namespace {
+
+/// How much the graphics card saves without the row's effect. The rows without a value come last.
+double saved_ms(const ExperimentTold::Row &row) {
+	constexpr auto CARD = static_cast<std::size_t>(TurnFigure::GRAPHICS_CARD);
+	return row.costs.size() > CARD && row.costs[CARD].cost.has_value() ? -row.costs[CARD].cost->estimate : -std::numeric_limits<double>::infinity();
+}
+
+/// The rows of the effects, the most expensive one first. Answers whether one has a cost.
+bool add_effects(logic::TextEntries &text, const std::vector<ExperimentTold::Row> &rows) {
+	std::vector<const ExperimentTold::Row *> order;
+	for (const ExperimentTold::Row &row : rows) {
+		if (!row.costs.empty() || !row.problem.empty()) {
+			order.push_back(&row);
+		}
+	}
+	std::stable_sort(order.begin(), order.end(), [](const auto *left, const auto *right) { return saved_ms(*left) > saved_ms(*right); });
+	bool has_costs = false;
+	if (!order.empty()) {
+		text.add("\nWhat the game pays for each effect, the most for the graphics card first:");
+	}
+	for (const ExperimentTold::Row *row : order) {
+		text.add("\n  " + row->name + ":");
+		if (!row->problem.empty()) {
+			text.add("\n    " + row->problem);
+		}
+		for (std::size_t figure = 0; figure < row->costs.size(); ++figure) {
+			has_costs = true;
+			text.add("\n    " + effect_cost_text(row->costs[figure], static_cast<TurnFigure>(figure)));
+		}
+	}
+	return has_costs;
+}
+
+} // namespace
+
 logic::TextEntries experiment_text(const ExperimentTold &told) {
 	logic::TextEntries text;
 	text.add(state_text(told));
@@ -89,9 +144,15 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 	for (const std::string &line : told.changes) {
 		text.add("\n  " + line);
 	}
-	bool has_costs = false;
+	if (!told.left_out.empty()) {
+		text.add("\nNot measured:");
+		for (const std::string &line : told.left_out) {
+			text.add("\n  " + line);
+		}
+	}
+	bool has_costs = told.are_effects && add_effects(text, told.rows);
 	for (const ExperimentTold::Row &row : told.rows) {
-		if (row.costs.empty()) {
+		if (told.are_effects || row.costs.empty()) {
 			continue;
 		}
 		has_costs = true;
@@ -102,6 +163,7 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 	}
 	if (has_costs) {
 		text.add("\nMeasured in turns with the game's own values, without vertical sync and frame cap" + (told.card.empty() ? std::string(".") : ", on " + told.card + "."));
+		text.add(told.stood_still ? "\nThe game was paused, so the scene stood still." : "\nThe game was not paused, so the scene could move.");
 		if (!told.card.empty()) {
 			text.add("\n" + others_text(told.others));
 		}

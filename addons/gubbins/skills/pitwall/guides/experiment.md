@@ -51,6 +51,18 @@ Only values went back. What the game did because of them (a sound, a hit, a save
 [...]
 ```
 
+## Find what each visual effect costs
+
+`{"action": "effects"}` turns each visual effect off that is on in the main view, one after the other, in turns with the game as it is.
+The answer names the cost of each, the most expensive first, and of all together. The single costs do not add up to that.
+
+- With ten effects at 60 frames a second this takes about 2 minutes. Wait with `status` and `wait_s`. For less, name some: `"effects": ["ssao", "glow"]`.
+- The ids: `ssao`, `ssil`, `ssr`, `sdfgi`, `voxel_gi`, `glow`, `fog`, `volumetric_fog`, `depth_of_field`, `sun_shadows`, `lamp_shadows`, `msaa`,
+  `taa`, `screen_aa`, `upscaling`, `subsurface_scattering`, `decals`, `reflection_probes`, `particles`, `compositor`.
+- Add a part of your own: `"rows": [{"name": "Grass", "path": "World/Grass", "property": "visible", "off": false}]`, up to 16.
+- A game that you started stands still meanwhile, and so do its particles. Another game goes on, unless the user gave `--allow-hold`.
+- An effect that the game switches itself has no cost in the answer, but the reason.
+
 ## Name a value
 
 | What | How |

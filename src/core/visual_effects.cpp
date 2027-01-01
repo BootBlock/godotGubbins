@@ -1,0 +1,310 @@
+#include "core/visual_effects.h"
+
+#include <algorithm>
+#include <array>
+#include <optional>
+#include <utility>
+
+#include <godot_cpp/classes/base_material3d.hpp>
+#include <godot_cpp/classes/camera3d.hpp>
+#include <godot_cpp/classes/camera_attributes_physical.hpp>
+#include <godot_cpp/classes/camera_attributes_practical.hpp>
+#include <godot_cpp/classes/compositor.hpp>
+#include <godot_cpp/classes/compositor_effect.hpp>
+#include <godot_cpp/classes/cpu_particles3d.hpp>
+#include <godot_cpp/classes/decal.hpp>
+#include <godot_cpp/classes/directional_light3d.hpp>
+#include <godot_cpp/classes/geometry_instance3d.hpp>
+#include <godot_cpp/classes/gpu_particles3d.hpp>
+#include <godot_cpp/classes/light3d.hpp>
+#include <godot_cpp/classes/mesh.hpp>
+#include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
+#include <godot_cpp/classes/reflection_probe.hpp>
+#include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/script.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
+#include <godot_cpp/classes/voxel_gi.hpp>
+#include <godot_cpp/classes/window.hpp>
+#include <godot_cpp/classes/world3d.hpp>
+
+#include "core/main_environment.h"
+#include "core/running_tree.h"
+#include "core/text.h"
+
+namespace gubbins {
+
+namespace {
+
+constexpr auto EFFECTS = static_cast<std::size_t>(VisualEffect::COUNT);
+
+/// The last frames of the card's time come late, so that every effect needs some.
+constexpr std::size_t SETTLE = 10;
+/// For one that mixes each frame with those before it.
+constexpr std::size_t SETTLE_HISTORY = 20;
+/// Volumetric fog mixes more of them.
+constexpr std::size_t SETTLE_FOG = 30;
+/// SDFGI builds its cascades again.
+constexpr std::size_t SETTLE_SDFGI = 40;
+
+constexpr std::array<EffectFacts, EFFECTS> FACTS{ {
+		{ "ssao", "Ambient occlusion (SSAO)", SETTLE },
+		{ "ssil", "Indirect light (SSIL)", SETTLE_HISTORY },
+		{ "ssr", "Screen-space reflections (SSR)", SETTLE },
+		{ "sdfgi", "Global illumination (SDFGI)", SETTLE_SDFGI },
+		{ "voxel_gi", "Global illumination (VoxelGI)", SETTLE_HISTORY },
+		{ "glow", "Glow", SETTLE },
+		{ "fog", "Fog", SETTLE },
+		{ "volumetric_fog", "Volumetric fog", SETTLE_FOG },
+		{ "depth_of_field", "Depth of field", SETTLE },
+		{ "sun_shadows", "Shadows of the directional lights", SETTLE },
+		{ "lamp_shadows", "Shadows of the other lights", SETTLE },
+		{ "msaa", "MSAA", SETTLE },
+		{ "taa", "TAA", SETTLE_HISTORY },
+		{ "screen_aa", "FXAA or SMAA", SETTLE },
+		{ "upscaling", "3D scale other than full size", SETTLE_HISTORY },
+		{ "subsurface_scattering", "Subsurface scattering", SETTLE },
+		{ "decals", "Decals", SETTLE },
+		{ "reflection_probes", "Reflection probes", SETTLE },
+		{ "particles", "3D particles", SETTLE },
+		{ "compositor", "Compositor effect", SETTLE },
+} };
+
+const char *const SCATTER_SETTING = "rendering/environment/subsurface_scattering/subsurface_scattering_quality";
+/// What one step of the survey may cost: a node is 1, and one whose materials are read more.
+constexpr std::int64_t NODES_A_STEP = 4'000;
+constexpr std::int64_t MATERIAL_COST = 8;
+
+/// A property of an object, which the change keeps alive where the engine counts who holds it.
+class PropertyOfObject : public logic::ChangePlace<godot::Variant> {
+public:
+	PropertyOfObject(const EffectSwitch &at) :
+			at_(at), held_(godot::Object::cast_to<godot::RefCounted>(godot::ObjectDB::get_instance(at.owner))) {}
+
+	std::string name() const override { return at_.name; }
+	std::optional<godot::Variant> read() const override {
+		const godot::Object *owner = godot::ObjectDB::get_instance(at_.owner);
+		return owner != nullptr ? std::optional(owner->get(at_.property)) : std::nullopt;
+	}
+	void write(const godot::Variant &value) override { godot::ObjectDB::get_instance(at_.owner)->set(at_.property, value); }
+
+private:
+	const EffectSwitch at_;
+	const godot::Ref<godot::RefCounted> held_;
+};
+
+/// How well the renderer scatters light below surfaces. The engine tells nobody what it is, so it is taken to be what the
+/// project's settings gave it.
+class ScatterQuality : public logic::ChangePlace<godot::Variant> {
+public:
+	explicit ScatterQuality(std::string name) :
+			name_(std::move(name)), last_(godot::ProjectSettings::get_singleton()->get_setting_with_override(SCATTER_SETTING)) {}
+
+	std::string name() const override { return name_; }
+	std::optional<godot::Variant> read() const override { return last_; }
+	void write(const godot::Variant &value) override {
+		last_ = value;
+		godot::RenderingServer::get_singleton()->sub_surface_scattering_set_quality(static_cast<godot::RenderingServer::SubSurfaceScatteringQuality>(static_cast<std::int64_t>(value)));
+	}
+	bool is_readable() const override { return false; }
+
+private:
+	const std::string name_;
+	godot::Variant last_;
+};
+
+std::string name_of(const godot::Node &node, const char *property) {
+	return utf8_of(godot::String(node.get_path())) + ":" + property;
+}
+
+/// The class that a person gave a compositor effect: its script's name, else its file's, else the engine's class.
+std::string class_of(const godot::CompositorEffect &effect) {
+	const godot::Ref<godot::Script> script = effect.get_script();
+	if (script.is_null()) {
+		return utf8_of(effect.get_class());
+	}
+	const godot::String global = script->get_global_name();
+	return utf8_of(global.is_empty() ? script->get_path().get_file().get_basename() : global);
+}
+
+} // namespace
+
+const EffectFacts &facts_of(VisualEffect effect) {
+	return FACTS[static_cast<std::size_t>(effect)];
+}
+
+std::unique_ptr<logic::ChangePlace<godot::Variant>> place_of(const EffectSwitch &at) {
+	if (at.owner.is_null()) {
+		return std::make_unique<ScatterQuality>(at.name);
+	}
+	return std::make_unique<PropertyOfObject>(at);
+}
+
+void EffectSurvey::add(VisualEffect effect, godot::Object &owner, const char *property, const godot::Variant &off, std::string name) {
+	at(effect).switches.push_back({ godot::ObjectID(owner.get_instance_id()), property, off, std::move(name) });
+}
+
+void EffectSurvey::begin() {
+	readings_.clear();
+	shaders_.clear();
+	world_ = {};
+	for (std::size_t index = 0; index < EFFECTS; ++index) {
+		readings_.push_back({ static_cast<VisualEffect>(index), FACTS[index].id, FACTS[index].label, {}, {} });
+	}
+	read_view();
+	walk_.begin();
+}
+
+bool EffectSurvey::step() {
+	if (walk_.under_way() && !walk_.step(NODES_A_STEP, [this](const godot::Node &node) -> std::int64_t {
+			read_node(node);
+			return godot::Object::cast_to<godot::GeometryInstance3D>(&node) != nullptr ? MATERIAL_COST : 0;
+		})) {
+		return false;
+	}
+	return true;
+}
+
+void EffectSurvey::read_view() {
+	using godot::Viewport;
+	const godot::SceneTree *tree = running_tree();
+	godot::Window *window = tree != nullptr ? tree->get_root() : nullptr;
+	if (window == nullptr) {
+		return;
+	}
+	if (window->get_msaa_3d() != Viewport::MSAA_DISABLED) {
+		add(VisualEffect::MSAA, *window, "msaa_3d", Viewport::MSAA_DISABLED, name_of(*window, "msaa_3d"));
+	}
+	if (window->is_using_taa()) {
+		add(VisualEffect::TAA, *window, "use_taa", false, name_of(*window, "use_taa"));
+	}
+	if (window->get_screen_space_aa() != Viewport::SCREEN_SPACE_AA_DISABLED) {
+		add(VisualEffect::SCREEN_AA, *window, "screen_space_aa", Viewport::SCREEN_SPACE_AA_DISABLED, name_of(*window, "screen_space_aa"));
+	}
+	if (window->get_scaling_3d_scale() != 1.0) {
+		add(VisualEffect::UPSCALING, *window, "scaling_3d_scale", 1.0, name_of(*window, "scaling_3d_scale"));
+	}
+	godot::Camera3D *camera = window->get_camera_3d();
+	const godot::Ref<godot::World3D> world = window->find_world_3d();
+	if (camera == nullptr || world.is_null()) {
+		return;
+	}
+	world_ = godot::ObjectID(world->get_instance_id());
+	seen_layers_ = camera->get_cull_mask();
+	if (const godot::Ref<godot::Environment> environment = main_environment(*window); environment.is_valid()) {
+		constexpr std::array<std::pair<VisualEffect, const char *>, 7> SWITCHES{ {
+				{ VisualEffect::SSAO, "ssao_enabled" },
+				{ VisualEffect::SSIL, "ssil_enabled" },
+				{ VisualEffect::SSR, "ssr_enabled" },
+				{ VisualEffect::SDFGI, "sdfgi_enabled" },
+				{ VisualEffect::GLOW, "glow_enabled" },
+				{ VisualEffect::FOG, "fog_enabled" },
+				{ VisualEffect::VOLUMETRIC_FOG, "volumetric_fog_enabled" },
+		} };
+		for (const auto &[effect, property] : SWITCHES) {
+			if (environment->get(property)) {
+				add(effect, *environment.ptr(), property, false, std::string("the view's environment:") + property);
+			}
+		}
+	}
+	const godot::Ref<godot::CameraAttributes> own = camera->get_attributes();
+	const godot::Ref<godot::CameraAttributes> attributes = own.is_valid() ? own : world->get_camera_attributes();
+	if (godot::CameraAttributesPractical *practical = godot::Object::cast_to<godot::CameraAttributesPractical>(attributes.ptr())) {
+		for (const char *property : { "dof_blur_far_enabled", "dof_blur_near_enabled" }) {
+			if (practical->get(property)) {
+				add(VisualEffect::DEPTH_OF_FIELD, *practical, property, false, std::string("the view's camera attributes:") + property);
+			}
+		}
+	} else if (godot::Object::cast_to<godot::CameraAttributesPhysical>(attributes.ptr()) != nullptr) {
+		at(VisualEffect::DEPTH_OF_FIELD).note = "a physical camera has no switch for it";
+	}
+	const godot::Ref<godot::Compositor> of_camera = camera->get_compositor();
+	const godot::Ref<godot::Compositor> compositor = of_camera.is_valid() ? of_camera : world->get_compositor();
+	if (compositor.is_null()) {
+		return;
+	}
+	const godot::TypedArray<godot::CompositorEffect> effects = compositor->get_compositor_effects();
+	for (std::int64_t index = 0; index < effects.size(); ++index) {
+		auto *effect = godot::Object::cast_to<godot::CompositorEffect>(effects[index]);
+		if (effect == nullptr || !effect->get_enabled()) {
+			continue;
+		}
+		const std::string name = class_of(*effect);
+		const std::string id = std::string(facts_of(VisualEffect::COMPOSITOR).id) + ":" + name;
+		const auto same = std::find_if(readings_.begin(), readings_.end(), [&id](const EffectReading &reading) { return reading.id == id; });
+		EffectReading &reading = same != readings_.end() ? *same : readings_.emplace_back(EffectReading{ VisualEffect::COMPOSITOR, id, std::string(facts_of(VisualEffect::COMPOSITOR).label) + " " + name, {}, {} });
+		reading.switches.push_back({ godot::ObjectID(effect->get_instance_id()), "enabled", false, "compositor effect " + std::to_string(index) + " (" + name + "):enabled" });
+	}
+}
+
+void EffectSurvey::read_node(const godot::Node &node) {
+	const auto *drawn = godot::Object::cast_to<godot::VisualInstance3D>(&node);
+	if (drawn == nullptr || !drawn->is_inside_tree() || !drawn->is_visible_in_tree() || (drawn->get_layer_mask() & seen_layers_) == 0) {
+		return;
+	}
+	const godot::Ref<godot::World3D> world = drawn->get_world_3d();
+	if (world.is_null() || godot::ObjectID(world->get_instance_id()) != world_) {
+		return;
+	}
+	auto &owner = const_cast<godot::VisualInstance3D &>(*drawn);
+	if (const auto *light = godot::Object::cast_to<godot::Light3D>(drawn)) {
+		if (light->has_shadow()) {
+			const bool is_sun = godot::Object::cast_to<godot::DirectionalLight3D>(light) != nullptr;
+			add(is_sun ? VisualEffect::SUN_SHADOWS : VisualEffect::LAMP_SHADOWS, owner, "shadow_enabled", false, name_of(node, "shadow_enabled"));
+		}
+		return;
+	}
+	// Without a layer the renderer leaves a node out, as it does a hidden one. Its children stay, and no script is told.
+	const auto leave_out = [&](VisualEffect effect) { add(effect, owner, "layers", 0, name_of(node, "layers")); };
+	if (godot::Object::cast_to<godot::VoxelGI>(drawn) != nullptr) {
+		leave_out(VisualEffect::VOXEL_GI);
+	} else if (godot::Object::cast_to<godot::Decal>(drawn) != nullptr) {
+		leave_out(VisualEffect::DECALS);
+	} else if (godot::Object::cast_to<godot::ReflectionProbe>(drawn) != nullptr) {
+		leave_out(VisualEffect::REFLECTION_PROBES);
+	} else if (godot::Object::cast_to<godot::GPUParticles3D>(drawn) != nullptr || godot::Object::cast_to<godot::CPUParticles3D>(drawn) != nullptr) {
+		leave_out(VisualEffect::PARTICLES);
+	} else if (at(VisualEffect::SUBSURFACE_SCATTERING).switches.empty() && scatters(node)) {
+		const godot::Variant quality = godot::ProjectSettings::get_singleton()->get_setting_with_override(SCATTER_SETTING);
+		if (static_cast<std::int64_t>(quality) != godot::RenderingServer::SUB_SURFACE_SCATTERING_QUALITY_DISABLED) {
+			at(VisualEffect::SUBSURFACE_SCATTERING).switches.push_back({ {}, {}, godot::RenderingServer::SUB_SURFACE_SCATTERING_QUALITY_DISABLED, "the renderer's quality of subsurface scattering" });
+		}
+	}
+}
+
+bool EffectSurvey::scatters(const godot::Node &node) {
+	const auto *geometry = godot::Object::cast_to<godot::GeometryInstance3D>(&node);
+	if (geometry == nullptr) {
+		return false;
+	}
+	if (const godot::Ref<godot::Material> material = geometry->get_material_override(); material.is_valid()) {
+		return scatters(material);
+	}
+	const auto *instance = godot::Object::cast_to<godot::MeshInstance3D>(geometry);
+	const godot::Ref<godot::Mesh> mesh = instance != nullptr ? instance->get_mesh() : godot::Ref<godot::Mesh>();
+	for (std::int32_t surface = 0; mesh.is_valid() && surface < mesh->get_surface_count(); ++surface) {
+		if (scatters(instance->get_active_material(surface))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool EffectSurvey::scatters(const godot::Ref<godot::Material> &material) {
+	if (const auto *standard = godot::Object::cast_to<godot::BaseMaterial3D>(material.ptr())) {
+		return standard->get_feature(godot::BaseMaterial3D::FEATURE_SUBSURFACE_SCATTERING);
+	}
+	const auto *own = godot::Object::cast_to<godot::ShaderMaterial>(material.ptr());
+	const godot::Ref<godot::Shader> shader = own != nullptr ? own->get_shader() : godot::Ref<godot::Shader>();
+	if (shader.is_null()) {
+		return false;
+	}
+	const auto [found, is_new] = shaders_.try_emplace(shader->get_instance_id(), false);
+	if (is_new) {
+		found->second = shader->get_code().contains("SSS_STRENGTH");
+	}
+	return found->second;
+}
+
+} // namespace gubbins

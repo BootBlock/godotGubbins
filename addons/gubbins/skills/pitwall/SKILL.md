@@ -39,8 +39,8 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
 | Few findings? | `performance` | [short-list](guides/short-list.md) |
 | What does it measure now? Tell me when | `figures` | [figures](guides/figures.md) |
-| What does a value cost? | `experiment` | [experiment](guides/experiment.md) |
-| What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
+| What does a value or an effect cost? | `experiment` | [experiment](guides/experiment.md) |
+| What happens after a key or a click? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |
 | How do I touch, or use a gamepad? | `input` | [touch](guides/touch.md) |

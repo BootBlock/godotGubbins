@@ -9,15 +9,12 @@
 #include <utility>
 #include <vector>
 
-#include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/environment.hpp>
 #include <godot_cpp/classes/performance.hpp>
 #include <godot_cpp/classes/rendering_device.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/window.hpp>
-#include <godot_cpp/classes/world3d.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
@@ -25,6 +22,7 @@
 #include "core/gubbins_host.h"
 #include "core/gubbins_machine_memory.h"
 #include "core/logic/adapter_kind.h"
+#include "core/main_environment.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "core/variant_number.h"
@@ -510,22 +508,6 @@ std::optional<Figure> resolve_custom_monitor(std::string_view id) {
 const godot::Window *main_window() {
 	const godot::SceneTree *tree = running_tree();
 	return tree != nullptr ? tree->get_root() : nullptr;
-}
-
-/// The environment the main view draws with: its camera's own, else its world's, else its world's fallback; null where
-/// it has none (a 2D game), whose 3D settings then read as off.
-godot::Ref<godot::Environment> main_environment(const godot::Window &window) {
-	if (const godot::Camera3D *camera = window.get_camera_3d()) {
-		if (godot::Ref<godot::Environment> own = camera->get_environment(); own.is_valid()) {
-			return own;
-		}
-	}
-	const godot::Ref<godot::World3D> world = window.find_world_3d();
-	if (world.is_null()) {
-		return {};
-	}
-	const godot::Ref<godot::Environment> environment = world->get_environment();
-	return environment.is_valid() ? environment : world->get_fallback_environment();
 }
 
 double read_environment_fact(EngineFact fact) {

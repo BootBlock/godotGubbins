@@ -177,21 +177,22 @@ Reads live figures of the game, and keeps watches in it. The guide `figures` has
 
 ## `experiment`
 
-Changes values of a running game for a while, and measures what they cost. Only with `--allow-change`. See the guide `experiment`.
+Measures what a value or a visual effect costs. Only with `--allow-change`. See its guide.
 
 | Parameter | Meaning |
 |---|---|
-| `action` | `try`, `status` or `undo`. Required |
-| `changes` | `try`: 1 to 16 changes that go in together. Each has `value`, and `path` with `property`, or `global` with `back` |
-| `measure` | `try`: measure the cost (default), or with false only keep the values for `keep_s` |
+| `action` | `try`, `effects`, `status` or `undo`. Required |
+| `effects`, `rows` | `effects`: which ones, and up to 16 parts of your own |
+| `changes` | `try`: 1 to 16 changes, each with `value`, `path` and `property`, or `global` with `back` |
+| `measure` | `try`: measure (default), or with false only keep them for `keep_s` |
 | `keep_s` | `try`: 1 to 300 seconds. Default 30 |
-| `hold`, `allow_connected` | `try`: write the values again before each frame, and also change a network game |
+| `hold`, `allow_connected` | `try`: write again before each frame, and change a network game |
 | `wait_s` | `try`, `status`: wait up to 50 seconds for the end. Default: 50 for a measurement, else 0 |
 | `game` | The id of a game |
 
 ## `input`
 
-Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused. 
+Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent paused.
 
 | Parameter | Meaning |
 |---|---|
