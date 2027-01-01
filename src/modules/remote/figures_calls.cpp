@@ -156,7 +156,7 @@ private:
 
 class BeginWatchWork : public Work {
 public:
-	BeginWatchWork(std::string client, WatchPlan plan) : client_(std::move(client)), plan_(std::move(plan)), on_(plan_.on), reads_each_frame_(plan_.reads_each_frame()), run_s_(plan_.run_s) {}
+	BeginWatchWork(std::string client, WatchPlan plan) : client_(std::move(client)), plan_(std::move(plan)), name_(plan_.name), on_(plan_.on), reads_each_frame_(plan_.reads_each_frame()), run_s_(plan_.run_s) {}
 
 	Progress step() override {
 		if (AgentFindingsSource *source = agent_findings_source(); on_ == WatchOn::FINDING && source != nullptr) {
@@ -167,6 +167,7 @@ public:
 		no_render_time_ = why_no_render_time(plan_.columns);
 		LiveWatches &watches = LiveWatches::shared();
 		problem_ = watches.begin(client_, std::move(plan_));
+		key_ = watches.key_of(client_, name_);
 		limits_ = watches.limits_of(client_);
 		return Progress::DONE;
 	}
@@ -177,6 +178,9 @@ public:
 		}
 		Answer answer;
 		answer.fields = { { "run_s", run_s_ }, { "reads_each_frame", reads_each_frame_ } };
+		if (!key_.empty()) {
+			answer.fields.emplace_back("key", key_);
+		}
 		add_limits(answer, limits_);
 		answer.long_text.add(no_render_time_);
 		return answer;
@@ -185,10 +189,13 @@ public:
 private:
 	const std::string client_;
 	WatchPlan plan_;
+	const std::string name_;
 	const WatchOn on_;
 	const bool reads_each_frame_;
 	const std::int64_t run_s_;
 	std::string problem_;
+	/// The key that the person presses, for a watch on them.
+	std::string key_;
 	std::string no_render_time_;
 	WatchLimits limits_;
 };

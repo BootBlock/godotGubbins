@@ -99,3 +99,16 @@ TEST_CASE("a record has the rows before and after its event, with their own time
 	CHECK(has(text, "\n-2.75 | 169 fps"));
 	CHECK_FALSE(has(text, "\n-3.25 |"));
 }
+
+TEST_CASE("a watch on the person tells the agent and the person which key it is") {
+	WatchTold watch;
+	watch.name = "odd";
+	watch.on = WatchOn::PERSON;
+	watch.key = "F11";
+	watch.left_s = 84.0;
+	CHECK(watch_line(watch, 0).starts_with("odd (person, F11): "));
+	CHECK(line_for_person(watch, 0) == "odd: waits for you to press F11.");
+	watch.on = WatchOn::LOG;
+	watch.key.clear();
+	CHECK(line_for_person(watch, 0) == watch_line(watch, 0));
+}

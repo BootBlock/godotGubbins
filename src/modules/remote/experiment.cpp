@@ -129,7 +129,7 @@ std::string Experiment::begin(Plan plan) {
 		ends_usec_ = now_usec() + plan_.time.keep_s * USEC_A_SECOND;
 		hold_end([this] { give(0); });
 		if (is_running()) {
-			notice_.show(noticed, left_s());
+			notice_.show(std::move(noticed), left_s());
 		}
 	}
 	return {};

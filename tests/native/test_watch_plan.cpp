@@ -86,3 +86,18 @@ TEST_CASE("a log watch takes errors unless it is told, and a finding watch takes
 	CHECK(plan_of(R"({"name":"a","on":"finding"})", problem)->least == WatchSeverity::LEAST);
 	CHECK(plan_of(R"({"name":"a","on":"finding","severity":"critical"})", problem)->least == WatchSeverity::MOST);
 }
+
+TEST_CASE("a watch on the person records long frames unless the agent wants none, and takes no filter") {
+	std::string problem;
+	std::optional<WatchPlan> plan = plan_of(R"({"name":"odd","on":"person","key":"Ctrl+F9"})", problem);
+	REQUIRE_MESSAGE(plan.has_value(), problem);
+	CHECK(plan->key == "Ctrl+F9");
+	CHECK(plan->records_long_frames());
+	// Without the recorder there is a watch all the same, unless the agent asked for it.
+	CHECK_FALSE(plan->needs_long_frames());
+	CHECK_FALSE(plan_of(R"({"name":"odd","on":"person","long_frames":false})", problem)->records_long_frames());
+	CHECK(plan_of(R"({"name":"odd","on":"person","long_frames":true})", problem)->needs_long_frames());
+	CHECK_FALSE(plan_of(R"({"name":"odd","on":"person","match":"x"})", problem).has_value());
+	CHECK_FALSE(plan_of(R"({"name":"odd","on":"person","after_s":5})", problem).has_value());
+	CHECK_FALSE(plan_of(R"({"name":"odd","on":"log","key":"F9"})", problem).has_value());
+}

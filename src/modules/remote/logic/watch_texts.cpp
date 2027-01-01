@@ -70,6 +70,8 @@ std::string end_text(const WatchTold &watch) {
 			return "replaced by a newer one";
 		case WatchEnd::BY_PERSON:
 			return "ended by the person at the game";
+		case WatchEnd::HEADSET:
+			return "ended, because the game runs in a headset now, where nobody sees the key";
 		case WatchEnd::RUNS:
 			break;
 	}
@@ -83,7 +85,7 @@ std::string losses(const WatchTold &watch, std::int64_t now_usec) {
 	if (tally.held_back > 0) {
 		const bool holds = tally.hold_until_usec > now_usec;
 		text += std::string("\n  ") + (holds ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "Too quickly to keep each, ") +
-				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + worst_text(watch, tally.held_worst)) + ". Use " + (watch.on == WatchOn::FIGURE ? "a longer `for`" : "`match` or a higher `severity`") + ", or a higher `events_a_minute`.";
+				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + worst_text(watch, tally.held_worst)) + ". Use " + (watch.on == WatchOn::PERSON ? "" : watch.on == WatchOn::FIGURE ? "a longer `for`, or " : "`match` or a higher `severity`, or ") + "a higher `events_a_minute`.";
 	}
 	if (tally.dropped > 0 || tally.records_dropped > 0) {
 		text += "\n  The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";
@@ -114,9 +116,13 @@ std::string worst_text(const WatchTold &watch, double value) {
 }
 
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec) {
-	return watch.name + " (" + (watch.on == WatchOn::FIGURE ? watch.when : std::string(watch_on_name(watch.on))) + "): " +
+	return watch.name + " (" + (watch.on == WatchOn::FIGURE ? watch.when : std::string(watch_on_name(watch.on)) + (watch.key.empty() ? "" : ", " + watch.key)) + "): " +
 			count_of(watch.tally.events, "event", "events") + ", " + end_text(watch) +
 			(watch.tally.hold_until_usec > now_usec ? ", on hold" : "") + ".";
+}
+
+std::string line_for_person(const WatchTold &watch, std::int64_t now_usec) {
+	return watch.on == WatchOn::PERSON ? watch.name + ": waits for you to press " + watch.key + "." : watch_line(watch, now_usec);
 }
 
 logic::TextEntries board_text(const BoardTold &board) {

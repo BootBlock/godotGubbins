@@ -21,6 +21,7 @@
 #include "modules/remote/logic/watch_limits.h"
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_texts.h"
+#include "modules/remote/person_marks.h"
 
 namespace gubbins::remote {
 
@@ -51,6 +52,8 @@ public:
 	bool has_news(const std::string &client, const std::string &name) const;
 	/// Whether a watch of `client` runs, or one with `name`.
 	bool has_running(const std::string &client, const std::string &name) const;
+	/// The key that the person presses for the watch `name` of `client`, or empty.
+	std::string key_of(const std::string &client, const std::string &name) const;
 	/// What the watches of `client` tell now: each, or only `name`, with the new events or only the event `number`. What it
 	/// tells is no longer new, unless `marks` is false.
 	BoardTold told(const std::string &client, const std::string &name, std::int64_t number, bool marks);
@@ -59,8 +62,8 @@ public:
 	std::optional<MomentTold> before(const std::string &client, const std::string &name, std::string &problem);
 	/// What came around the begin of the event `number`. Nothing where it is not kept.
 	std::optional<MomentTold> around(const std::string &client, std::int64_t number);
-	/// A line for each watch that runs, of every agent.
-	std::vector<std::string> lines();
+	/// A line for each watch that runs, of every agent, as `line` writes it.
+	std::vector<std::string> lines(std::string (*line)(const WatchTold &, std::int64_t) = &watch_line);
 
 	/// Begins to read figures for one answer. Nothing with the unknown names in `unknown`.
 	std::optional<std::int64_t> begin_reading(const std::vector<std::string> &names, std::int64_t last_usec, std::vector<std::string> &unknown);
@@ -115,12 +118,17 @@ private:
 	void finish(Board &board, LiveWatch &watch, WatchEnd end, std::int64_t now_usec);
 	void let_go(const std::vector<std::uint32_t> &slots);
 	void hand_out_log(std::int64_t now_usec);
+	void hand_out_marks();
+	/// Calls `work` with each watch that runs, and its board.
+	template <typename Work>
+	void for_each_running(Work &&work);
 	/// What came from `from_usec` to `to_usec` as far as `watch` records it.
 	MomentTold moment_of(const Board &board, const LiveWatch &watch, std::int64_t from_usec, std::int64_t to_usec) const;
 	WatchTold described(const LiveWatch &watch, const Board &board, std::int64_t now_usec) const;
 
 	LiveFigures figures_;
 	LongFrameReader long_frames_;
+	PersonMarks marks_;
 	LogMatches log_;
 	/// The messages that came, in room that is used again.
 	std::vector<LogMatches::Match> came_;

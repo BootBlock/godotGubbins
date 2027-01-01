@@ -10,11 +10,12 @@ namespace gubbins::remote {
 
 namespace {
 
-constexpr std::array<std::string_view, static_cast<std::size_t>(WatchOn::COUNT)> ON_NAMES{ "figure", "log", "finding", "long_frame" };
+constexpr std::array<std::string_view, static_cast<std::size_t>(WatchOn::COUNT)> ON_NAMES{ "figure", "log", "finding", "long_frame", "person" };
 constexpr std::string_view VALUE_PREFIX = "value.";
 constexpr std::size_t MOST_NAME = 40;
 constexpr std::size_t MOST_WHEN = 500;
 constexpr std::size_t MOST_MATCH = 200;
+constexpr std::size_t MOST_KEY = 40;
 
 bool is_plain_name(std::string_view name) {
 	return !name.empty() && name.size() <= MOST_NAME && std::all_of(name.begin(), name.end(), [](char letter) {
@@ -134,7 +135,7 @@ bool read_condition(const JsonObject &arguments, WatchPlan &plan, std::string &p
 	plan.when = arguments.text("when").value_or("");
 	if (plan.on != WatchOn::FIGURE) {
 		if (!plan.when.empty()) {
-			problem = "Only a watch on figures takes `when`. For the others use `match`, `severity` or `over_ms`.";
+			problem = "Only a watch on figures takes `when`. For the others use `match`, `severity`, `over_ms` or `key`.";
 			return false;
 		}
 		return true;
@@ -164,8 +165,13 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 		problem = "`match` has at most " + std::to_string(MOST_MATCH) + " characters.";
 		return false;
 	}
-	if (!plan.match.empty() && plan.on == WatchOn::FIGURE) {
-		problem = "A watch on figures takes `when`, and no `match`.";
+	if (!plan.match.empty() && (plan.on == WatchOn::FIGURE || plan.on == WatchOn::PERSON)) {
+		problem = plan.on == WatchOn::FIGURE ? "A watch on figures takes `when`, and no `match`." : "A watch on the person takes `key`, and no `match`.";
+		return false;
+	}
+	plan.key = arguments.text("key").value_or("");
+	if (plan.key.size() > MOST_KEY || (!plan.key.empty() && plan.on != WatchOn::PERSON)) {
+		problem = "`key` is the name of a key, and only for a watch on person.";
 		return false;
 	}
 	// An agent wants the errors of a log, but each finding of the rules.
@@ -183,7 +189,9 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 		problem = "`over_ms` is above 0, and only for a watch on long_frame.";
 		return false;
 	}
-	plan.has_long_frames = arguments.flag("long_frames").value_or(false);
+	const std::optional<bool> long_frames = arguments.flag("long_frames");
+	plan.has_long_frames = long_frames.value_or(false);
+	plan.is_without_long_frames = !long_frames.value_or(true);
 	plan.run_s = arguments.number("run_s").value_or(WatchPlan::DEFAULT_RUN_S);
 	if (plan.run_s < 1 || plan.run_s > WatchPlan::MOST_RUN_S) {
 		problem = number_problem("run_s", 1, WatchPlan::MOST_RUN_S);
@@ -192,6 +200,10 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 	plan.after_s = arguments.number("after_s").value_or(0);
 	if (plan.after_s < 0 || plan.after_s >= plan.run_s) {
 		problem = "`after_s` is at least 0, and less than `run_s`.";
+		return false;
+	}
+	if (plan.after_s > 0 && plan.on == WatchOn::PERSON) {
+		problem = "A watch on the person takes no `after_s`, because the game shows the key at once.";
 		return false;
 	}
 	return true;
@@ -212,7 +224,7 @@ std::optional<WatchPlan> watch_plan(const JsonObject &arguments, std::string &pr
 	}
 	const auto on = std::find(ON_NAMES.begin(), ON_NAMES.end(), arguments.text("on").value_or(ON_NAMES.front()));
 	if (on == ON_NAMES.end()) {
-		problem = "`on` is figure, log, finding or long_frame.";
+		problem = "`on` is figure, log, finding, long_frame or person.";
 		return std::nullopt;
 	}
 	plan.on = static_cast<WatchOn>(on - ON_NAMES.begin());

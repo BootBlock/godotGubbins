@@ -63,6 +63,17 @@ std::size_t LiveWatches::Board::ring_bytes() const {
 	return sum;
 }
 
+template <typename Work>
+void LiveWatches::for_each_running(Work &&work) {
+	for (auto &[client, board] : boards_) {
+		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+			if (watch->runs()) {
+				work(board, *watch);
+			}
+		}
+	}
+}
+
 LiveWatches &LiveWatches::shared() {
 	static LiveWatches watches;
 	return watches;
@@ -122,7 +133,7 @@ std::string LiveWatches::begin(const std::string &client, WatchPlan plan) {
 				" are taken. Use fewer figures, end a watch, or set a higher `memory_kib`.";
 	}
 	std::string problem;
-	std::unique_ptr<LiveWatch> watch = LiveWatch::make(last_watch_ + 1, std::move(plan), figures_, long_frames_, problem);
+	std::unique_ptr<LiveWatch> watch = LiveWatch::make(last_watch_ + 1, std::move(plan), figures_, long_frames_, marks_, problem);
 	if (watch == nullptr) {
 		figures_.apply();
 		return problem;
@@ -212,19 +223,31 @@ bool LiveWatches::has_running(const std::string &client, const std::string &name
 	return board != boards_.end() && std::any_of(board->second.watches.begin(), board->second.watches.end(), [&name](const auto &watch) { return watch->runs() && is_named(*watch, name); });
 }
 
+std::string LiveWatches::key_of(const std::string &client, const std::string &name) const {
+	const auto board = boards_.find(client);
+	for (std::size_t index = 0; board != boards_.end() && index < board->second.watches.size(); ++index) {
+		const LiveWatch &watch = *board->second.watches[index];
+		if (watch.runs() && watch.plan().name == name && watch.key().has_value()) {
+			return watch.key()->name;
+		}
+	}
+	return {};
+}
+
 WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std::int64_t now) const {
 	WatchTold told;
 	told.id = watch.id();
 	told.name = watch.plan().name;
 	told.on = watch.plan().on;
 	told.when = watch.plan().when;
+	told.key = watch.key().has_value() ? watch.key()->name : std::string();
 	told.columns = watch.columns();
 	told.worst_column = watch.plan().worst_column;
 	told.reads_each_frame = watch.plan().reads_each_frame();
 	told.end = watch.end();
 	told.began_usec = watch.began_usec();
 	told.ended_usec = watch.ended_usec();
-	told.records_long_frames = watch.plan().records_long_frames();
+	told.records_long_frames = watch.records_long_frames();
 	told.long_frames_since_usec = watch.long_frames_since_usec();
 	told.left_s = watch.left_s(now);
 	told.cost_us = watch.cost_us();
@@ -342,13 +365,13 @@ std::optional<MomentTold> LiveWatches::around(const std::string &client, std::in
 	return moment_of(board, **watch, event->began_usec - WatchRing::BEFORE_USEC, event->began_usec + WatchRing::AFTER_USEC);
 }
 
-std::vector<std::string> LiveWatches::lines() {
+std::vector<std::string> LiveWatches::lines(std::string (*line)(const WatchTold &, std::int64_t)) {
 	std::vector<std::string> lines;
 	const std::int64_t now = now_usec();
 	for (const auto &[client, board] : boards_) {
 		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
 			if (watch->runs()) {
-				lines.push_back(watch_line(described(*watch, board, now), now));
+				lines.push_back(line(described(*watch, board, now), now));
 			}
 		}
 	}
@@ -414,7 +437,7 @@ void LiveWatches::clear() {
 }
 
 std::vector<std::string> LiveWatches::held_lines() {
-	return lines();
+	return lines(&line_for_person);
 }
 
 std::size_t LiveWatches::held_count() const {
@@ -426,13 +449,7 @@ std::size_t LiveWatches::held_count() const {
 }
 
 void LiveWatches::end_all() {
-	for (auto &[client, board] : boards_) {
-		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
-			if (watch->runs()) {
-				finish(board, *watch, WatchEnd::BY_PERSON, now_usec());
-			}
-		}
-	}
+	for_each_running([this](Board &board, LiveWatch &watch) { finish(board, watch, WatchEnd::BY_PERSON, now_usec()); });
 	update_hold();
 }
 
@@ -481,6 +498,17 @@ void LiveWatches::hand_out_log(std::int64_t now) {
 	}
 }
 
+void LiveWatches::hand_out_marks() {
+	for (const PersonMarks::Press &press : marks_.take()) {
+		bool is_kept = false;
+		for_each_running([&](Board &board, LiveWatch &watch) { is_kept = (watch.key() == press.key && watch.mark(board.events, press)) || is_kept; });
+		// The person is told so only where it is true.
+		if (is_kept) {
+			marks_.confirm(press);
+		}
+	}
+}
+
 void LiveWatches::on_frame() {
 	Clock::time_point began = Clock::now();
 	LiveWatch::Frame frame;
@@ -489,8 +517,10 @@ void LiveWatches::on_frame() {
 	frame.is_row = figures_.holding() ? figures_.on_frame(frame.now_usec) : rows_.due(frame.now_usec);
 	frame.figures = figures_.values();
 	hand_out_log(frame.now_usec);
+	hand_out_marks();
 	if (frame.is_row) {
 		long_frames_.look();
+		marks_.update(frame.now_usec);
 	}
 	bool is_one_over = false;
 	// What all of them need is a part of the cost of each.
@@ -499,24 +529,21 @@ void LiveWatches::on_frame() {
 		return std::chrono::duration_cast<std::chrono::nanoseconds>(now - std::exchange(began, now)).count();
 	};
 	const std::int64_t shared_nsec = passed_nsec() / static_cast<std::int64_t>(std::max<std::size_t>(held_count(), 1));
-	for (auto &[client, board] : boards_) {
-		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
-			if (!watch->runs()) {
-				continue;
+	for_each_running([&](Board &board, LiveWatch &watch) {
+		watch.on_frame(frame, board.events);
+		is_one_over = is_one_over || watch.is_over(frame.now_usec);
+		watch.add_cost(shared_nsec + passed_nsec());
+	});
+	const bool has_headset = frame.is_row && marks_.is_held() && PersonMarks::is_in_headset();
+	if (is_one_over || has_headset) {
+		for_each_running([&](Board &board, LiveWatch &watch) {
+			if (watch.is_over(frame.now_usec)) {
+				finish(board, watch, WatchEnd::TIME_OVER, frame.now_usec);
+			} else if (has_headset && watch.key().has_value()) {
+				finish(board, watch, WatchEnd::HEADSET, frame.now_usec);
+				is_one_over = true;
 			}
-			watch->on_frame(frame, board.events);
-			is_one_over = is_one_over || watch->is_over(frame.now_usec);
-			watch->add_cost(shared_nsec + passed_nsec());
-		}
-	}
-	if (is_one_over) {
-		for (auto &[client, board] : boards_) {
-			for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
-				if (watch->runs() && watch->is_over(frame.now_usec)) {
-					finish(board, *watch, WatchEnd::TIME_OVER, frame.now_usec);
-				}
-			}
-		}
+		});
 	}
 	for (std::size_t index = readings_.size(); index-- > 0;) {
 		if (frame.now_usec >= readings_[index].ready_usec + FETCH_USEC) {

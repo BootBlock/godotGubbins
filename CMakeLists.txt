@@ -291,6 +291,8 @@ add_library(
     src/modules/remote/logic/pad.h
     src/modules/remote/logic/log_matches.cpp
     src/modules/remote/logic/log_matches.h
+    src/modules/remote/logic/mark_key.cpp
+    src/modules/remote/logic/mark_key.h
     src/modules/remote/logic/moment.cpp
     src/modules/remote/logic/moment.h
     src/modules/remote/logic/log_ring.cpp
@@ -948,6 +950,10 @@ gubbins_module(
         src/modules/remote/top_canvas.h
         src/modules/remote/change_notice.cpp
         src/modules/remote/change_notice.h
+        src/modules/remote/notice_card.cpp
+        src/modules/remote/notice_card.h
+        src/modules/remote/person_marks.cpp
+        src/modules/remote/person_marks.h
         src/modules/remote/input_aim.cpp
         src/modules/remote/input_aim.h
         src/modules/remote/input_click.cpp

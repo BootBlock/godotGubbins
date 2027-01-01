@@ -60,12 +60,7 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 			return event.watch == watch && event.is_cut == is_cut && event.text == text;
 		});
 		if (equal != events_.rend()) {
-			equal->count += count;
-			equal->ended_usec = now_usec;
-			equal->worst = is_worse(watched, worst, equal->worst) ? worst : equal->worst;
-			equal->change = ++last_change_;
-			tally.changed = last_change_;
-			note_worst(watched, *equal);
+			count_again(watched, *equal, now_usec, count, worst);
 			return 0;
 		}
 	}
@@ -130,6 +125,26 @@ const WatchEvent *WatchEvents::find(std::int64_t number) const {
 
 WatchEvent *WatchEvents::known(std::int64_t number) {
 	return const_cast<WatchEvent *>(std::as_const(*this).find(number));
+}
+
+void WatchEvents::count_again(Watched &watched, WatchEvent &event, std::int64_t now_usec, std::int64_t count, double worst) {
+	event.count += count;
+	event.ended_usec = now_usec;
+	event.worst = is_worse(watched, worst, event.worst) ? worst : event.worst;
+	event.change = ++last_change_;
+	watched.tally.changed = last_change_;
+	note_worst(watched, event);
+}
+
+bool WatchEvents::repeat(std::int64_t number, std::int64_t now_usec) {
+	WatchEvent *event = known(number);
+	if (event == nullptr) {
+		return false;
+	}
+	Watched &watched = tallies_.at(event->watch);
+	++watched.tally.events;
+	count_again(watched, *event, now_usec, 1, event->worst);
+	return true;
 }
 
 void WatchEvents::hold_back(std::uint32_t watch, std::int64_t count) {

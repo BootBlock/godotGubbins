@@ -86,6 +86,8 @@ public:
 	/// An event of `watch` at `now_usec`. Gives its number, or 0 where it is only counted: the watch is on hold, or an equal
 	/// one is kept, which then counts one more. An equal one has the same watch and the same text, which is not empty.
 	std::int64_t begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text = {}, bool is_cut = false, std::int64_t count = 1);
+	/// The event `number` came once more. False where it is not kept.
+	bool repeat(std::int64_t number, std::int64_t now_usec);
 	/// Counts `count` events of `watch` that came too quickly to be looked at.
 	void hold_back(std::uint32_t watch, std::int64_t count);
 	/// An episode that began while the watch was on hold, at `began_usec`, and still goes on. Gives its number once the hold is
@@ -111,6 +113,7 @@ private:
 	};
 
 	WatchEvent *known(std::int64_t number);
+	void count_again(Watched &watched, WatchEvent &event, std::int64_t now_usec, std::int64_t count, double worst);
 	void note_held(Watched &watched, double value) const;
 	bool is_worse(const Watched &watched, double value, double than) const;
 	void note_worst(Watched &watched, const WatchEvent &event);

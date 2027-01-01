@@ -29,6 +29,7 @@ enum class WatchEnd : std::uint8_t {
 	BY_AGENT,
 	REPLACED, ///< By a watch with the same name.
 	BY_PERSON,
+	HEADSET, ///< The game began to run in a headset, where nobody sees the key.
 };
 
 /// What the main thread tells of one watch, as plain values.
@@ -37,6 +38,8 @@ struct WatchTold {
 	std::string name;
 	WatchOn on = WatchOn::FIGURE;
 	std::string when;
+	/// The key that the person presses, for a watch on them.
+	std::string key;
 	std::vector<WatchColumn> columns;
 	std::size_t worst_column = 0;
 	bool reads_each_frame = false;
@@ -78,6 +81,8 @@ struct BoardTold {
 std::string number_text(double value, logic::ValueUnit unit, int precision);
 /// The line of a watch, without its events: `low_fps (fps < 30 for 1s): 3 events, 84 s left, 1.2 us a frame`.
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec);
+/// The same for the person at the game.
+std::string line_for_person(const WatchTold &watch, std::int64_t now_usec);
 /// `value` as the worst one of an event of `watch`: "fps 12 fps", "48.0 ms".
 std::string worst_text(const WatchTold &watch, double value);
 /// The summary of each watch, then the new events.

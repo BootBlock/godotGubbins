@@ -18,6 +18,7 @@ enum class WatchOn : std::uint8_t {
 	LOG,
 	FINDING,
 	LONG_FRAME,
+	PERSON, ///< The person at the game presses a key.
 	COUNT,
 };
 /// The word that an agent gives for it.
@@ -65,11 +66,18 @@ struct WatchPlan {
 	double over_ms = 0.0;
 	/// The agent asked for the long frames around each event.
 	bool has_long_frames = false;
+	/// The agent wants none.
+	bool is_without_long_frames = false;
+	/// For a watch on the person: the key that it wants, or empty for a free one.
+	std::string key;
 	std::int64_t run_s = DEFAULT_RUN_S;
 	/// Nothing counts before this time of the watch.
 	std::int64_t after_s = 0;
 
-	bool records_long_frames() const { return has_long_frames || on == WatchOn::LONG_FRAME; }
+	/// What a person felt cannot be recorded again, and it has often been a long frame.
+	bool records_long_frames() const { return has_long_frames || on == WatchOn::LONG_FRAME || (on == WatchOn::PERSON && !is_without_long_frames); }
+	/// Whether there is no watch without them.
+	bool needs_long_frames() const { return has_long_frames || on == WatchOn::LONG_FRAME; }
 	/// Whether it reads its values in each frame, and not four times a second with the figures. A slope needs equal times
 	/// between its values.
 	bool reads_each_frame() const { return !values.empty() && program.slope_windows_usec.empty(); }

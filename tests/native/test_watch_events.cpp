@@ -44,6 +44,20 @@ TEST_CASE("a condition that stays true is one event with its worst value") {
 	CHECK(events.tally(1).held_back == 0);
 }
 
+TEST_CASE("an event that came once more stays one event, and is news again") {
+	WatchEvents events = events_with(1);
+	const std::int64_t number = events.begin(1, SECOND, NO_VALUE, "pressed");
+	const std::int64_t told = events.tally(1).changed;
+	CHECK(events.repeat(number, SECOND + SECOND / 2));
+	REQUIRE(events.kept().size() == 1);
+	CHECK(events.kept().front().count == 2);
+	CHECK(events.kept().front().ended_usec == SECOND + SECOND / 2);
+	CHECK(events.tally(1).events == 2);
+	CHECK(events.tally(1).held_back == 0);
+	CHECK(events.tally(1).changed > told);
+	CHECK_FALSE(events.repeat(number + 1, 2 * SECOND));
+}
+
 TEST_CASE("a watch that fires in every frame for a minute goes on hold and goes on to count") {
 	WatchEvents events = events_with(30);
 	for (std::int64_t frame = 0; frame < 3'600; ++frame) {

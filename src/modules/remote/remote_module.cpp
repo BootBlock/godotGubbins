@@ -7,6 +7,7 @@
 #include "modules/remote/experiment_guard.h"
 #include "modules/remote/gubbins_remote.h"
 #include "modules/remote/live_watches.h"
+#include "modules/remote/person_marks.h"
 #include "modules/remote/random_seed.h"
 #include "modules/remote/remote_link.h"
 
@@ -19,6 +20,7 @@ void register_remote_classes() {
 	GDREGISTER_INTERNAL_CLASS(gubbins::GubbinsRandomSeed);
 	GDREGISTER_INTERNAL_CLASS(gubbins::GubbinsExperimentGuard);
 	gubbins::remote::LiveWatches::declare_settings();
+	gubbins::remote::PersonMarks::declare_settings();
 }
 
 } // namespace

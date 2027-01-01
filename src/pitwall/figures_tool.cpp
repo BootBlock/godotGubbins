@@ -54,6 +54,10 @@ std::string note_of(std::string_view action, const JsonObject &arguments, const 
 	if (action == "watch") {
 		const std::string name(arguments.text("name").value_or(""));
 		const std::string_view on = arguments.text("on").value_or("figure");
+		if (const auto key = fields.text("key")) {
+			return " The watch " + name + " runs for " + std::to_string(number("run_s")) + " s. The game shows a card: press " + std::string(*key) +
+					" when something feels wrong. Tell the user so, and that their game gets the key too. Then use the action `events` with `wait_s`, and `number` for what came before the press.";
+		}
 		return " The watch " + name + " runs for " + std::to_string(number("run_s")) + " s" +
 				(on != "figure" ? "." : fields.flag("reads_each_frame").value_or(false) ? ". It judges each frame." : ". It judges 4 times a second, over the mean of that time.") +
 				" Use the action `events` with `wait_s` for what it sees.";
@@ -126,7 +130,7 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 	const std::string action(arguments.text("action").value_or(""));
 	remote::JsonDraft draft;
 	yyjson_mut_val *asked = remote::start_object(draft);
-	for (const char *name : { "names", "last_s", "name", "on", "when", "values", "match", "severity", "over_ms", "long_frames", "after_s", "run_s", "number", "wait_s", "set" }) {
+	for (const char *name : { "names", "last_s", "name", "on", "when", "values", "match", "severity", "over_ms", "key", "long_frames", "after_s", "run_s", "number", "wait_s", "set" }) {
 		arguments.copy(name, draft, asked);
 	}
 	remote::add_text(draft, asked, "client", client_);

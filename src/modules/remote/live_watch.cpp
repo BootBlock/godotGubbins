@@ -17,6 +17,8 @@ namespace {
 
 constexpr double NO_VALUE = std::numeric_limits<double>::quiet_NaN();
 constexpr int NODE_PLACES = 3;
+/// A press within this time of the last one belongs to the same event.
+constexpr std::int64_t SAME_MARK_USEC = 1'000'000;
 
 std::int64_t usec_of(std::int64_t seconds) {
 	return seconds * 1'000'000;
@@ -57,8 +59,8 @@ std::string problem_of(const WatchPlan::NodeNumber &asked, NodeValue &value) {
 
 } // namespace
 
-std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, LongFrameReader &long_frames, std::string &problem) {
-	std::unique_ptr<LiveWatch> watch(new LiveWatch(id, std::move(plan), long_frames));
+std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, LongFrameReader &long_frames, PersonMarks &marks, std::string &problem) {
+	std::unique_ptr<LiveWatch> watch(new LiveWatch(id, std::move(plan), long_frames, marks));
 	const WatchPlan &asked = watch->plan_;
 	for (const WatchPlan::NodeNumber &number : asked.values) {
 		NodeNumber node{ number.column, NodeValue::named(number.path, number.property), 0 };
@@ -73,12 +75,19 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		return nullptr;
 	}
 	if (asked.records_long_frames()) {
-		if (!long_frames.hold(asked.over_ms)) {
+		watch->holds_long_frames_ = watch->records_long_frames_ = long_frames.hold(asked.over_ms);
+		if (!watch->holds_long_frames_ && asked.needs_long_frames()) {
 			problem = "This game records no long frames, because its library or its project has no Capture, or the Project Setting `gubbins/capture/hitches` is off. " +
 					std::string(asked.on == WatchOn::LONG_FRAME ? "Use `on` figure with frame.worst." : "Leave `long_frames` out.");
 			return nullptr;
 		}
-		watch->holds_long_frames_ = true;
+	}
+	if (asked.on == WatchOn::PERSON) {
+		watch->key_ = marks.hold(asked.key, problem);
+		if (!watch->key_.has_value()) {
+			return nullptr;
+		}
+		watch->holds_key_ = true;
 	}
 	for (std::size_t column = 0; column < asked.columns.size(); ++column) {
 		const std::string &name = asked.columns[column];
@@ -134,6 +143,9 @@ LiveWatch::~LiveWatch() {
 void LiveWatch::let_go() {
 	if (std::exchange(holds_long_frames_, false)) {
 		long_frames_.release(plan_.over_ms);
+	}
+	if (std::exchange(holds_key_, false)) {
+		marks_.release(*key_);
 	}
 	if (AgentFindingsSource *source = agent_findings_source(); std::exchange(holds_findings_, false) && source != nullptr) {
 		source->release();
@@ -226,11 +238,23 @@ void LiveWatch::judge(const Frame &frame, WatchEvents &events) {
 	}
 }
 
-void LiveWatch::note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst) {
+std::int64_t LiveWatch::note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst) {
 	if (now_usec < starts_usec_) {
-		return;
+		return 0;
 	}
-	expect_record(events.begin(id_, now_usec, worst, std::move(text), is_cut, count), now_usec);
+	const std::int64_t number = events.begin(id_, now_usec, worst, std::move(text), is_cut, count);
+	expect_record(number, now_usec);
+	return number;
+}
+
+bool LiveWatch::mark(WatchEvents &events, const PersonMarks::Press &press) {
+	const bool is_soon = last_mark_ != 0 && press.at_usec - last_mark_usec_ < SAME_MARK_USEC;
+	last_mark_usec_ = press.at_usec;
+	if (is_soon && events.repeat(last_mark_, press.at_usec)) {
+		return true;
+	}
+	last_mark_ = note(events, press.at_usec, press.text, false, 1, NO_VALUE);
+	return last_mark_ != 0;
 }
 
 void LiveWatch::look_at_findings(std::int64_t now_usec, WatchEvents &events) {
@@ -281,7 +305,7 @@ void LiveWatch::finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events)
 	ring_.reset();
 	slots_.assign(slots_.size(), std::nullopt);
 	end_ = end;
-	is_end_new_ = end == WatchEnd::TIME_OVER;
+	is_end_new_ = end == WatchEnd::TIME_OVER || end == WatchEnd::HEADSET;
 	until_usec_ = now_usec;
 	let_go();
 }

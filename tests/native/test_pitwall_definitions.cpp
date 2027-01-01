@@ -110,6 +110,7 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(true, "performance", R"({"action":"findings","wait_s":0,"run_s":0})").empty());
 	CHECK(fault(true, "figures", R"({"action":"before","game":"a-1","name":"look"})").empty());
 	CHECK(fault(true, "figures", R"({"action":"watch","name":"look","on":"log","long_frames":true})").empty());
+	CHECK(fault(true, "figures", R"({"action":"watch","name":"odd","on":"person","key":"Ctrl+Shift+F9"})").empty());
 	CHECK(fault(true, "performance", R"({"action":"prompt","finding":"CPU-NODES-001","max_chars":40000})").empty());
 	CHECK(fault(true, "performance", R"({"action":"verdict","finding":"3"})").empty());
 	CHECK_FALSE(fault(true, "performance", R"({"action":"findings","run_s":3601})").empty());

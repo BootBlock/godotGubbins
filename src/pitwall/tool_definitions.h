@@ -108,7 +108,7 @@ inline constexpr const char *PERFORMANCE_TOOL =
 
 /// Live figures and watches. Its own tool, because `performance` has no room left for these arguments.
 inline constexpr const char *FIGURES_TOOL =
-		R"({"name":"figures","description":"Read live figures of a game (frame, GPU, memory, counts), or set a watch that tells when something happens: a condition on figures or node values, a log line, a finding, a long frame. before: what just happened. Answers stay within your limits. Guide topic figures.",)"
+		R"({"name":"figures","description":"Read live figures of a game (frame, GPU, memory, counts), or set a watch that tells when something happens: a condition on figures or node values, a log line, a finding, a long frame, a key that the person presses. before: what just happened. Answers stay within your limits. Guide topic figures.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["figures","watch","events","before","unwatch","limits"]},)"
@@ -116,12 +116,13 @@ inline constexpr const char *FIGURES_TOOL =
 		R"("names":{"type":"array","items":{"type":"string"},"description":"figures: read these. None: the groups. gpu*: find names. watch: record too."},)"
 		R"("last_s":{"type":"integer","minimum":1,"maximum":10,"default":2},)"
 		R"("name":{"type":"string"},)"
-		R"("on":{"enum":["figure","log","finding","long_frame"],"default":"figure"},)"
+		R"("on":{"enum":["figure","log","finding","long_frame","person"],"default":"figure"},)"
 		R"("when":{"type":"string","description":"frame.mean > 20 and value.hp < 9 for 2s"},)"
 		R"("values":{"type":"array","items":{"type":"object","required":["name","path","property"],"properties":{"name":{"type":"string"},"path":{"type":"string"},"property":{"type":"string"}}}},)"
 		R"("match":{"type":"string"},)"
 		R"("severity":{"enum":["info","warning","error"]},)"
 		R"("over_ms":{"type":"number"},)"
+		R"("key":{"type":"string","description":"person: presses it. Default: a free one."},)"
 		R"("long_frames":{"type":"boolean"},)"
 		R"("after_s":{"type":"integer"},)"
 		R"("run_s":{"type":"integer","default":120},)"

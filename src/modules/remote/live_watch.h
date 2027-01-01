@@ -18,6 +18,7 @@
 #include "modules/remote/logic/watch_ring.h"
 #include "modules/remote/logic/watch_texts.h"
 #include "modules/remote/node_value.h"
+#include "modules/remote/person_marks.h"
 
 namespace gubbins::remote {
 
@@ -35,8 +36,8 @@ public:
 	};
 
 	/// Nothing with the reason in `problem`, and then it has taken none of `figures`.
-	/// Both readers must live longer than the watch.
-	static std::unique_ptr<LiveWatch> make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, LongFrameReader &long_frames, std::string &problem);
+	/// The readers must live longer than the watch.
+	static std::unique_ptr<LiveWatch> make(std::uint32_t id, WatchPlan plan, LiveFigures &figures, LongFrameReader &long_frames, PersonMarks &marks, std::string &problem);
 	~LiveWatch();
 	LiveWatch(const LiveWatch &) = delete;
 	LiveWatch &operator=(const LiveWatch &) = delete;
@@ -62,14 +63,19 @@ public:
 	std::int64_t began_usec() const { return began_usec_; }
 	/// When it ended, or 0 while it runs.
 	std::int64_t ended_usec() const { return runs() ? 0 : until_usec_; }
+	bool records_long_frames() const { return records_long_frames_; }
 	/// Since when it knows of long frames, or 0 where it does not yet.
 	std::int64_t long_frames_since_usec() const { return long_frames_since_usec_; }
 	/// Its rows since `from_usec`, or null where it has none.
 	std::shared_ptr<const WatchRecord> record(std::int64_t from_usec) const { return ring_.has_value() ? ring_->record(from_usec) : nullptr; }
 	double left_s(std::int64_t now_usec) const { return static_cast<double>(until_usec_ - now_usec) / 1e6; }
 
-	/// A message, a finding or a long frame.
-	void note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst);
+	/// A message, a finding or a long frame. Gives the number of its event, or 0 where there is no new one.
+	std::int64_t note(WatchEvents &events, std::int64_t now_usec, std::string text, bool is_cut, std::int64_t count, double worst);
+	/// The key that the person presses for it, or nothing.
+	const std::optional<MarkKey> &key() const { return key_; }
+	/// The person pressed its key. One soon after the last belongs to the same event. False where it is not kept.
+	bool mark(WatchEvents &events, const PersonMarks::Press &press);
 	/// Messages that came too quickly to be looked at.
 	void note_uncounted(WatchEvents &events, std::int64_t now_usec, std::int64_t count) const {
 		if (now_usec >= starts_usec_) {
@@ -94,7 +100,7 @@ private:
 		std::int64_t gone_usec = 0;
 	};
 
-	LiveWatch(std::uint32_t id, WatchPlan plan, LongFrameReader &long_frames) : id_(id), plan_(std::move(plan)), long_frames_(long_frames) {}
+	LiveWatch(std::uint32_t id, WatchPlan plan, LongFrameReader &long_frames, PersonMarks &marks) : id_(id), plan_(std::move(plan)), long_frames_(long_frames), marks_(marks) {}
 
 	void let_go();
 	void read_nodes(const Frame &frame);
@@ -108,6 +114,7 @@ private:
 	const std::uint32_t id_;
 	const WatchPlan plan_;
 	LongFrameReader &long_frames_;
+	PersonMarks &marks_;
 	std::vector<WatchColumn> columns_;
 	/// For each column its slot among the figures, or nothing for a value of a node.
 	std::vector<std::optional<std::uint32_t>> slots_;
@@ -136,7 +143,13 @@ private:
 	std::vector<Expected> expects_;
 	/// The number of the last finding, or of the last long frame, that it looked at.
 	std::int64_t seen_ = 0;
+	bool records_long_frames_ = false;
 	bool holds_long_frames_ = false;
+	std::optional<MarkKey> key_;
+	bool holds_key_ = false;
+	/// The event of the last press, or 0, and when that came.
+	std::int64_t last_mark_ = 0;
+	std::int64_t last_mark_usec_ = 0;
 	bool holds_findings_ = false;
 
 	WatchEnd end_ = WatchEnd::RUNS;
