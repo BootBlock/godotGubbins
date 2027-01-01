@@ -113,7 +113,7 @@ void fragment() {
 	vec4 after = slowest((left + 1) * group - offset, group, width);
 	// How far the pixel is from the nearest marked group, in pixels.
 	float to_mark = min(before.w > 0.5 ? share * group_px : 1e6, after.w > 0.5 ? (1.0 - share) * group_px : 1e6);
-	bool any = (share < 0.5 ? before.z : after.z) >= 0.0;
+	bool has_frame = (share < 0.5 ? before.z : after.z) >= 0.0;
 	if (before.z < 0.0) {
 		before = after;
 	} else if (after.z < 0.0) {
@@ -134,7 +134,7 @@ void fragment() {
 		colour = over(colour, vec4(marker_colour.rgb, marker_colour.a * MARK_ALPHA));
 	}
 
-	if (any) {
+	if (has_frame) {
 		float foot = 0.0;
 		vec4 edges = vec4(0.0);
 		for (int s = 0; s < series_count; s++) {
