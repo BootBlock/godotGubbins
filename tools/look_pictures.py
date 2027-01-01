@@ -9,8 +9,11 @@ dark palette at 200 per cent and in a narrow width.
 The sample project must be staged (tools/stage_project.py) and imported first.
 
 Usage: look_pictures.py --godot <Godot 4.8 binary> --out <folder> [--project <folder>] [--jobs 2]
-                        [--only <part of a run's name> ...] [--documents]
+                        [--only <part of a run's name> ...] [--documents] [--gpu-index <n>]
 With --documents it takes the pictures of docs/images instead, and replaces them there when all runs went well.
+
+Each run prints the graphics card that drew it. --gpu-index chooses the card, by the number that Godot gives it at its
+start with --verbose. The pictures need no fast card.
 
 A run is named <state>-<scheme>, <state>-large or <state>-narrow, and its pictures are in a folder of that name. It
 exits with 0 when each picture was taken without an error of the engine.
@@ -42,6 +45,7 @@ DOCUMENT_PICTURES = {
 }
 LIMIT_S = 60.0
 ERROR = re.compile(r"ERROR|WARNING|^look: ")
+CARD = re.compile(r"Using Device #\d+: (.+)")
 
 
 def runs() -> dict[str, list[str]]:
@@ -65,21 +69,22 @@ def wanted_pictures(name: str) -> set[str]:
     return {"views.png", "keyboard.png", "last-row.png"} | ({"prompt.png"} if name.startswith("spikes") else set())
 
 
-def take(godot: str, project: Path, out: Path, run: tuple[str, list[str]]) -> tuple[str, list[str]]:
-    """Takes the pictures of `run`: its name, and what went wrong."""
+def take(godot: str, project: Path, out: Path, card: list[str], run: tuple[str, list[str]]) -> tuple[str, str, list[str]]:
+    """Takes the pictures of `run` with the engine's arguments `card`: its name, the card that drew it, and what went wrong."""
     name, arguments = run
     folder = out / name
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("*.png"):
         old.unlink()
-    command = [godot, "--xr-mode", "off", "--audio-driver", "Dummy", "--path", str(project), "--script", "res://bench/look.gd",
+    command = [godot, "--xr-mode", "off", "--audio-driver", "Dummy", *card, "--path", str(project), "--script", "res://bench/look.gd",
                "--", f"--out={folder.as_posix()}", *arguments]
     code, output = hidden_desktop.run(command, LIMIT_S)
     wrong = [line for line in output.splitlines() if ERROR.search(line)]
     if code != 0:
         wrong.append("the run was ended after its limit" if code is None else f"the exit code is {code}")
     wrong += [f"{missing} was not written" for missing in sorted(wanted_pictures(name) - {file.name for file in folder.glob('*.png')})]
-    return name, wrong
+    drawn_by = CARD.search(output)
+    return name, drawn_by[1].strip() if drawn_by else "a card that Godot did not name", wrong
 
 
 def main(arguments: list[str]) -> int:
@@ -90,15 +95,17 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--only", nargs="+", default=[""])
     parser.add_argument("--documents", action="store_true")
+    parser.add_argument("--gpu-index", type=int)
     options = parser.parse_args(arguments)
     offered = document_runs() if options.documents else runs()
     chosen = [run for run in offered.items() if any(part in run[0] for part in options.only)]
     if not chosen:
         parser.error(f"no run has such a name. The runs are: {', '.join(offered)}")
+    card = [] if options.gpu_index is None else ["--gpu-index", str(options.gpu_index)]
     failed = 0
     with ProcessPoolExecutor(options.jobs) as pool:
-        for name, wrong in pool.map(partial(take, options.godot, options.project, options.out.resolve()), chosen):
-            print(name, "FAILED" if wrong else "taken")
+        for name, drawn_by, wrong in pool.map(partial(take, options.godot, options.project, options.out.resolve(), card), chosen):
+            print(name, "FAILED" if wrong else "taken", "on", drawn_by)
             for line in wrong:
                 print("   ", line)
             failed += bool(wrong)

@@ -284,3 +284,4 @@ It draws a calm game and a game with spikes, in each palette, at 200 per cent an
 Each run has a picture of each tab, and two with the keyboard in the panel. No window appears on the
 screen. `--only <part of a name>` takes some of the runs.
 `--documents` takes the pictures of these documents again, and replaces them in `docs/images`.
+`--gpu-index <n>` chooses the graphics card. The pictures need no fast card, and each run prints the name of its card.

@@ -180,7 +180,20 @@ func _check_preview_theme(checks: Checks, view: GubbinsFindingsView, host: Gubbi
 	checks.expect(preview.visible and preview.theme == host.suite_theme(), "an open preview wears the host's theme")
 	host.colour_scheme = GubbinsHost.SCHEME_HIGH_CONTRAST
 	checks.expect(preview.theme == host.suite_theme(), "an open preview follows a changed host")
+	var buttons := preview.find_children("*", "Button", true, false)
+	checks.expect(buttons.size() >= 3, "the preview has its buttons (%d)" % buttons.size())
+	for button: Button in buttons:
+		_check_centred_text(checks, button)
 	preview.hide()
+
+
+## `button`, which has no icon, is as wide as its text and its margins: a gap for an icon would push the text aside.
+func _check_centred_text(checks: Checks, button: Button) -> void:
+	var text_width := button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			button.get_theme_font_size(&"font_size")).x
+	var margins := button.get_theme_stylebox(&"normal").get_minimum_size().x
+	var spare := button.get_minimum_size().x - text_width - margins
+	checks.expect(absf(spare) <= 1.0, "the text of the button '%s' is in its middle (%.1f px to spare)" % [button.text, spare])
 
 
 ## A host with the palette `scheme`.
