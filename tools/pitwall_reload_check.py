@@ -64,7 +64,8 @@ def undo(client: Client, game: str) -> str:
 
 
 def state(client: Client, game: str) -> str:
-    return client.call("inspect", game=game, view="node", path=NODE, properties=["said", "heard", "load_kg", "crew", "depth"])[1]
+    """The values of the game, without the line before them that names the frame."""
+    return client.call("inspect", game=game, view="node", path=NODE, properties=["said", "heard", "load_kg", "crew", "depth"])[1].partition("Properties:")[2]
 
 
 def check_live(checks: Checks, options: argparse.Namespace) -> None:
