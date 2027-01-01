@@ -54,8 +54,10 @@ public:
 	/// The advice on `reading`, by the budgets of `host`. A figure no rule and no vocabulary knows is reported.
 	godot::Ref<GubbinsAdvice> judge(const HotPathReading &reading, const GubbinsHost &host);
 
-	/// Begins to read the packs on other threads, for a judgement that comes later.
+	/// Begins to read the packs on other threads, for a judgement that comes soon.
 	void load_ahead();
+	/// Lets go of what was read, where no judgement comes. What nobody takes before the engine ends is reported as a leak.
+	void drop_ahead() { ahead_.clear(); }
 	/// Reads the packs, or its own rules, and the calibration again at the next judgement.
 	void reload() { loaded_ = false; }
 	/// The rules it judges by in place of the packs (none: the packs).

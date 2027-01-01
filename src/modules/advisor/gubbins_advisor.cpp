@@ -227,7 +227,6 @@ void GubbinsAdvisor::watch(const godot::Ref<GubbinsDiagnosis> &diagnosis) {
 		}
 	}
 	watches_.push_back(Watch{ diagnosis, 1 });
-	judge_.load_ahead();
 	listen(diagnosis, true);
 
 	// A case kept from an earlier watch stands on while its finding does; what no longer stands anywhere goes.
@@ -367,6 +366,7 @@ void GubbinsAdvisor::stop_work() {
 	index_.cancel();
 	gauge_.stop();
 	types_.cancel();
+	judge_.drop_ahead();
 	readings_.clear();
 	for (Case &held : cases_) {
 		held.reading = NO_READING;
@@ -410,6 +410,8 @@ void GubbinsAdvisor::measure() {
 		return;
 	}
 	phase_ = Phase::MEASURING;
+	// The judgement follows the measuring, so the rules are needed then.
+	judge_.load_ahead();
 	gauge_.start(std::move(candidates), GubbinsHost::get_installed(), now_usec());
 }
 
