@@ -36,6 +36,7 @@ const GROUPS := [
 	"res://tests/check_host.gd",
 	"res://tests/check_ui_theme.gd",
 	"res://tests/check_own_theme.gd",
+	"res://tests/check_panel_reach.gd",
 	"res://tests/check_source.gd",
 	"res://tests/check_redline.gd",
 	"res://tests/check_bound_by.gd",

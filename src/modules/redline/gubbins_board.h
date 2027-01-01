@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -20,6 +21,7 @@
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
 #include "core/draw/graph_strip.h"
+#include "core/draw/shaped_texts.h"
 #include "core/draw/text_cell.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/figures/figure_hold.h"
@@ -34,14 +36,18 @@
 #include "core/logic/self_time.h"
 #include "core/palettes.h"
 #include "core/ui_theme_slot.h"
+#include "modules/redline/bar_layer.h"
 #include "modules/redline/board_graph.h"
+#include "modules/redline/budget_meter.h"
+#include "modules/redline/frame_summary.h"
 #include "modules/redline/gubbins_pins.h"
+#include "modules/redline/row_dress.h"
 #include "modules/redline/table_cells.h"
 
 namespace gubbins {
 
-/// What the panel and the overlay share: a list of figures shown as rows (a value, a graph, a heading or a text such as
-/// "Bound by"), read at each figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
+/// What the panel and the overlay share: a list of figures shown as rows (the summary of the frame, a value, a graph, a
+/// heading or a text such as "Bound by"), each on one line or in a card (`RowDress`), read at each figure's own rate while the board is shown, and nothing at all while it is not. Its text is drawn in glyph batches
 /// (`draw::GlyphBatch`, a canvas item a glyph texture however many rows there are) and its graphs in an item each
 /// sharing one material (`draw::GraphMaterial`), so the engine draws a board in a few batches whatever its rows.
 ///
@@ -50,8 +56,9 @@ namespace gubbins {
 ///
 /// Its type sets in the theme: labels in `font`, section headings in `heading_font` at `heading_font_size`, figures in
 /// `figure_font` (tabular figures; their units in `font`), a graph's scale in `font` with tabular figures at
-/// `small_font_size`, the constants `row_pitch`, `graph_height` and `section_gap`, and its frame, the `panel` style
-/// box. A theme without one of them leaves the board its own (`default_rhythm`, and `font` with tabular figures for
+/// `small_font_size`, the figure of a card in `figure_font` at `card_figure_size`, the time of the frame in `display_font`
+/// at `display_font_size`, the constants `row_pitch`, `graph_height`, `section_gap` and `card_gap`, and its frame, the
+/// `panel` style box. A theme without one of them leaves the board its own (`default_rhythm`, and `font` with tabular figures for
 /// figures).
 ///
 /// It moves only when something changes, each change eased out (`motion`) by a tween of the board's that ends with the
@@ -64,7 +71,8 @@ namespace gubbins {
 /// sampler, polls no source and listens to no host: its only cost is its existence. Shown, each frame costs a clock
 /// comparison a rate; a due rate reads only its rows in view, a row writes its glyphs or graph only when what it
 /// shows changed, and the batches send their quads at the end of the frame only when one changed. The board times its
-/// own work (`get_self_time_mean_usec`, over the last 10 seconds).
+/// own work (`get_self_time_mean_usec`, over the last 10 seconds) in the processor time of its thread, so what other
+/// programs take from that thread is not counted.
 class GubbinsBoard : public godot::Control {
 	GDCLASS(GubbinsBoard, godot::Control)
 
@@ -87,10 +95,10 @@ public:
 	/// Whether it is shown and working.
 	bool is_active() const { return active_; }
 
-	/// Its own time a frame, in microseconds: the mean and the worst of the last 10 seconds.
+	/// Its own processor time a frame, in microseconds: the mean and the worst of the last 10 seconds.
 	double get_self_time_mean_usec() const;
 	int64_t get_self_time_worst_usec() const;
-	/// Its own time in the last frame it worked, in microseconds, for a harness that times every frame.
+	/// Its own processor time in the last frame it worked, in microseconds, for a harness that times every frame.
 	int64_t get_last_self_time_usec() const { return last_self_usec_; }
 	/// The texts it has written since it was made: none while the values it shows hold still.
 	int64_t get_text_writes() const { return text_writes_; }
@@ -122,6 +130,8 @@ public:
 
 protected:
 	/// The draw order of the items under a parent, above the background (-1) and the text (0, the default).
+	static constexpr std::int32_t DRAW_CARDS = -1;
+	static constexpr std::int32_t DRAW_BARS = 1;
 	static constexpr std::int32_t DRAW_GRAPHS = 1;
 	static constexpr std::int32_t DRAW_MARKERS = 2;
 
@@ -135,18 +145,22 @@ protected:
 		float section_gap;
 	};
 
-	/// A text in a board that keeps its width.
+	/// A text, and as much of it as its room shows, measured again only when one of the two changes.
 	struct FittedText {
 		godot::String whole;
-		/// As much of it as fits `room`.
-		godot::String shown;
+		godot::String fitted;
 		float room = -1.0f;
-		/// The widest one since the rows were built, so a verdict that changes never makes the rows jump back and forth.
-		float widest = 0.0f;
-		/// Whether it has a line of its own, below its label.
-		bool is_below = false;
 
-		bool is_cut() const { return shown != whole; }
+		/// Whether the last fit cut the text.
+		bool cut() const { return fitted != whole; }
+		const godot::String &fit(draw::ShapedTexts &texts, const godot::String &text, const draw::TextStyle &style, float width);
+	};
+
+	/// What stands under the bar of a figure with a budget.
+	enum class LimitNote : std::uint8_t {
+		BUDGET, ///< The budget.
+		AT_CAP, ///< The frame waits for a cap, which is no cost of the game.
+		WITH_WAIT, ///< Nobody can tell how much of the time is the wait for a cap.
 	};
 
 	/// One figure the board shows.
@@ -160,7 +174,24 @@ protected:
 		draw::TextCell value;
 		BoardGraph graph;
 		TableCells table;
+		/// The summary of the frame, for its row.
+		std::unique_ptr<FrameSummary> summary;
+		/// The label whole, and as it fits its room, and the text of a text row.
+		godot::String whole_label;
+		float whole_label_width = 0.0f;
+		FittedText label_fit;
 		FittedText text;
+		/// The widest text that a text row has told since the rows were built, so its card does not change its form back and forth.
+		float widest_text = 0.0f;
+		/// The bar of a figure with a budget, and the budget under it. Beside the name of a graph, the time that a frame gets
+		/// a mark over.
+		BudgetMeter meter;
+		draw::TextCell limit;
+		LimitNote limit_note = LimitNote::BUDGET;
+		/// The tenths of a millisecond that the graph tells as that time, 0 for none.
+		std::int64_t marks_over = 0;
+		/// How its card holds it, chosen by the board's subclass as it lays out.
+		CardForm form = CardForm::STACKED;
 		/// The tween that eases a graph's axis to its new top.
 		godot::Ref<godot::Tween> top_motion;
 		/// For a value that is one part of a graph of several series in its section (a part of a stacked frame): the
@@ -172,6 +203,8 @@ protected:
 		bool judges_frame = false;
 		/// Where it sits in its parent item, laid out by the board's subclass.
 		godot::Rect2 rect;
+		/// Whether its table waits for its texts to be shaped.
+		bool awaits_texts = false;
 		/// Whether it is in view: a row out of view reads and records nothing.
 		bool in_view = true;
 
@@ -204,6 +237,8 @@ protected:
 	virtual void read_own_theme() {}
 	/// The side it slides in from as it opens: 1 from the right, -1 from the left.
 	virtual float open_from() const { return 1.0f; }
+	/// Whether its figures stand in cards, or each on one line.
+	virtual bool wears_cards() const { return false; }
 	/// Whether it marks the rows pinned to the overlay (a board that shows only pinned rows has no need).
 	virtual bool marks_pins() const { return false; }
 	/// Drops every eased change of the board at its end state at once: when it stops working, and before what it eases
@@ -235,8 +270,7 @@ protected:
 	/// When the pins change while the board works (and once when it is given new pins while it works).
 	virtual void on_pins_changed() {}
 
-	/// Moves a row's cells to its `rect` (label at the left, after its swatch; value right-aligned to the rect's right
-	/// edge; a graph under its label's row) and shows or hides it; a row in view is read at once.
+	/// Moves a row's cells to their places in its `rect` (`RowDress`) and shows or hides it; a row in view is read at once.
 	void place_row(Row &row, bool in_view);
 	/// Reads and shows `row` now.
 	void refresh(Row &row);
@@ -266,23 +300,35 @@ protected:
 	float row_pitch() const { return row_pitch_; }
 	/// From the top of a row to the top of its text, so a line of `style` sits centred in the row.
 	float text_inset(const draw::TextStyle &style) const;
+	/// The budget of `row` as a card and a tooltip tell it. Only for a row with one.
+	godot::String budget_text(const Row &row) const { return budget_text(*row.figure, row.budget); }
+	godot::String budget_text(const Figure &figure, double budget) const;
+	/// Writes the limit of a figure with a budget, at the right edge under its bar.
+	void show_limit(Row &row);
+	/// Writes the time that a frame of the graph `row` gets a mark over, at the right edge beside the graph's name.
+	void show_marks_limit(Row &row);
+	/// From which frame time on a frame gets a mark on a graph now, as a tooltip tells it. Empty while none can.
+	godot::String marks_text() const;
+	/// What the row shows now, in words for a screen reader: its figure, its text, or the state of the frame.
+	godot::String told_value(const Row &row) const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
 	float space_above(const Row &row, bool first) const;
-	/// Whether the board keeps the width that it was given. A long text then goes below its label, and is cut where a whole
-	/// line is too short for it. Any other board grows with its texts.
-	virtual bool keeps_width() const { return false; }
-	/// Whether `row`'s text needs a line of its own in a row of `width`.
-	bool needs_text_below(const Row &row, float width) const;
-	/// The height `row` takes: a row's pitch, two for a text below its label, and as many as a table has lines; a heading's line and the space under it;
+	/// The height `row` takes: a row's pitch, and as many as a table has lines; a heading's line and the space under it;
 	/// or a label's row, its graph and the space under that.
 	float row_height(const Row &row) const;
-	/// Where `row`'s graph is drawn, in the rows' parent's coordinates: under its label's row, as wide as the row.
-	godot::Rect2 graph_rect(const Row &row) const;
 	/// Draws the board's background over `size`, or none when not `shown`.
 	void draw_background(const godot::Vector2 &size, bool shown);
 	/// Sizes the board to `size` from its own layout (a board that fits its rows), without laying it out again for the
 	/// resize that causes.
 	void resize_to(const godot::Vector2 &size);
+	/// The least width of a card that shows `row` whole: its label with its marks.
+	float card_width(const Row &row) const;
+	/// The least width of a card that shows `row` on one line, or 0 for a row that has no such form.
+	float line_card_width(const Row &row) const;
+	/// The height of a card on one line.
+	float line_card_height() const { return dress_.line_height(); }
+	/// The space between two cards, and under a card.
+	float card_gap() const { return dress_.card_gap; }
 	/// The widest label of the rows built, with its swatch.
 	float widest_label() const;
 	/// The width a value takes at most, in the board's style.
@@ -297,8 +343,13 @@ protected:
 	void count_text_write() { ++text_writes_; }
 	/// Draws the rows' swatches and, where the board marks them, the pins: after a lay out, and when the pins change.
 	void draw_row_marks();
+	/// Shapes the labels of the figures `ids` while the board works, a few in each frame, so that a board that shows them later
+	/// shapes none of them. Does nothing where it has done so for the same ids already.
+	void prepare_items(const godot::PackedStringArray &ids);
 	/// The glyph batch for a subclass's own text, under the board's own item (unclipped, unscrolled).
 	draw::GlyphBatch &own_text() { return own_text_; }
+	/// The texts that the board shaped, for a subclass's own text too.
+	draw::ShapedTexts &texts() { return texts_; }
 	/// The tooltip of the hitch marked on `row`'s graph at `position` (in the rows' parent's coordinates), within a few
 	/// pixels; empty where none is marked there.
 	godot::String mark_tooltip(const Row &row, const godot::Vector2 &position) const;
@@ -306,6 +357,9 @@ protected:
 private:
 	/// The time between two reads of the pace: the span that one "Bound by" verdict covers.
 	static constexpr std::int64_t PACE_INTERVAL_USEC = logic::BoundBy::WINDOW_USEC;
+
+	/// The time of a frame that the texts of later rows may take. One text can take a little longer.
+	static constexpr std::int64_t PREPARE_USEC = 50;
 
 	/// A rate the board reads at, and the rows and sources read at it.
 	/// Rows that share a refresh interval. Each due starts a pass over the rows in view, spread over the frames to the
@@ -319,6 +373,18 @@ private:
 		logic::RefreshSpread spread;
 		std::size_t cursor = 0;
 	};
+	/// A text that the board prepares, and the style it will stand in.
+	struct PendingText {
+		godot::String text;
+		const draw::TextStyle *style = nullptr;
+	};
+	/// Lists the texts of the row that the figure `id` will have, as far as they are known before it is read.
+	void list_texts(const godot::String &id);
+	/// Shapes the next texts of `prepare_items`, and those of the tables that wait for theirs, for about `PREPARE_USEC` each.
+	void prepare_texts();
+	/// Whether `figure` shows its share of `budget` as a bar with the budget under it.
+	bool has_meter(const Figure &figure, double budget) const;
+
 	/// Refreshes the next `count` rows in view of `group`, from its cursor on.
 	void refresh_next(RateGroup &group, std::size_t count, const FigureContext &reading);
 
@@ -328,6 +394,10 @@ private:
 	/// Reads the theme's fonts, sizes, constants and frame for the board's type, at its scale: at the first build, and
 	/// after its theme, its host or its scale changed (so a build for new rows alone shapes nothing again).
 	void read_theme();
+	/// Reads what the cards and the summary of the frame take from it: labels in `labels` and figures in `figures`.
+	void read_cards(const godot::Ref<godot::Font> &labels, const godot::Ref<godot::Font> &figures);
+	/// The style of a row's label as the board dresses it.
+	const draw::TextStyle &row_label_style() const;
 	/// `font` with tabular figures, made once a font: the figure font for a theme that gives none, and the font of a
 	/// graph's scale.
 	godot::Ref<godot::Font> tabular(const godot::Ref<godot::Font> &font);
@@ -336,12 +406,24 @@ private:
 	/// Holds what the rows read (`FigureHold`), the render time measured on the board's own viewport.
 	void hold_figures();
 	void on_host_changed();
+	/// The font was changed or its glyph cache was cleared, so every glyph that the board drew or kept is stale.
+	void on_font_changed();
 	void relay_pins_changed();
 	void refresh_value(Row &row, const FigureContext &context);
+	/// Shows `value` of `row` as its dress places it, and its share of its budget in its meter.
+	bool show_row_value(Row &row, double value, const godot::Color &shown, logic::Band band);
+	/// The room for the widest usual value of `row` in a card on one line.
+	float value_room(const Row &row) const;
+	/// Where the parts of `row` go in its rect.
+	RowDress::Places places_of(const Row &row) const;
+	/// Shows the label of `row`, cut to `room`.
+	void show_label(Row &row, float room);
+	/// Draws the card under each row that has one: after a lay out.
+	void draw_cards();
+	/// How the summary of the frame is worn now.
+	FrameSummary::Wear summary_wear() const;
 	/// Shows a text row's text (a family's verdict, such as "Bound by"), right-aligned in its row.
 	void refresh_text(Row &row);
-	/// The text of `row` as it is shown, `told` cut to the room that the row has. Asks for a new layout where it needs more.
-	const godot::String &fitted_text(Row &row, const godot::String &told);
 	/// How the graphs' labels are worn now.
 	BoardGraph::Wear graph_wear() const;
 	/// The colour a value in `band` is drawn in: `text`, unless it is past its budget's warning share (`warning`) or its
@@ -371,11 +453,23 @@ private:
 	// The batches and the graph material outlive the rows (and a subclass's cells) that write into them.
 	/// Under the board's own item, and over every other item the board makes.
 	draw::CanvasItem content_;
+	/// The shaped texts of every row that the board showed of late, and of those that it prepared.
+	draw::ShapedTexts texts_;
 	draw::GlyphBatch rows_text_;
 	draw::GlyphBatch own_text_;
 	draw::GraphMaterial graphs_;
+	BarLayer bars_;
 	std::vector<Row> rows_;
 	std::vector<RateGroup> groups_;
+
+	/// The figures whose labels the board prepares, the next of them, and the style and the catalogue that it prepared them for.
+	godot::PackedStringArray prepared_ids_;
+	std::int64_t next_prepared_ = 0;
+	std::uint64_t prepared_style_ = 0;
+	std::int64_t prepared_catalogue_ = -1;
+	std::vector<PendingText> pending_texts_;
+	/// Whether the table of some row waits for its texts.
+	bool tables_wait_ = false;
 
 	godot::Ref<GubbinsHost> host_;
 	mutable godot::Ref<GubbinsPins> pins_;
@@ -383,6 +477,8 @@ private:
 	draw::CanvasItem background_;
 	/// The rows' swatches and pin marks, over the rows' text.
 	draw::CanvasItem row_marks_;
+	/// The surfaces of the cards, under the rows' text.
+	draw::CanvasItem cards_;
 	/// What its rows read, held while it works.
 	FigureHold hold_;
 	/// The hitch recorder, while the board works and the project lets it hold one (else null).
@@ -399,6 +495,17 @@ private:
 	draw::TextStyle figure_style_;
 	/// A graph's guide labels: the labels' font at the small size, with tabular figures.
 	draw::TextStyle scale_style_;
+	/// The label and the figure of a card.
+	draw::TextStyle caption_style_;
+	draw::TextStyle card_figure_style_;
+	/// The time of the frame, its unit, and its state.
+	draw::TextStyle display_style_;
+	draw::TextStyle display_unit_style_;
+	draw::TextStyle badge_style_;
+	/// The badge of each state of the frame, by `logic::FrameState`.
+	std::array<FrameSummary::Badge, logic::FRAME_STATES> badges_;
+	/// The labels' font, whose changes the board hears. The fonts of its other texts are made from it.
+	godot::Ref<godot::Font> heard_font_;
 	/// The font `tabular` last made a tabular one of, and that one.
 	godot::Ref<godot::Font> tabular_base_;
 	godot::Ref<godot::Font> tabular_font_;
@@ -406,7 +513,10 @@ private:
 	double warning_share_ = GubbinsBudget::DEFAULT_WARNING_SHARE;
 	float ui_scale_ = 1.0f;
 	float row_pitch_ = 0.0f;
-	float graph_height_ = 0.0f;
+	RowDress dress_;
+	godot::Ref<godot::StyleBox> card_box_;
+	/// The room that the labels of a graph's scale take.
+	float gutter_ = 0.0f;
 	float section_gap_ = 0.0f;
 	/// Its type's `panel` style box in the theme, which draws its background (null: a flat background).
 	godot::Ref<godot::StyleBox> frame_;

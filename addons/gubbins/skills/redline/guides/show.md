@@ -47,11 +47,13 @@ func _run() -> void:
 
 ```console
 $ godot --headless --path . --script res://check_layer.gd
-rows: 17, active: true
+rows: 12, active: true
 ```
 
 The panel has the figures and graphs in tabs. The findings view lists the problems, what to do about each, and has **Copy prompt for an agent**.
 Both do no work while they are hidden.
+The arrow keys, Page Up, Page Down, Enter and Escape reach everything in the panel once it has the focus, which a click gives it.
+If the game needs all keys, set `_panel.focus_mode = Control.FOCUS_NONE`.
 
 - **Only a few figures:** add a `GubbinsOverlay` in place of the panel. It shows the pinned rows in a corner. A right-click on a row of
   the panel pins it.

@@ -25,20 +25,19 @@ class FigureFeed;
 class GubbinsHost;
 
 /// What a figure id names: a value a row shows, a graph, a heading over a block of rows, a text a row shows (a
-/// verdict such as "Bound by"), or a table (a family's, which its feed keeps: `FigureFeed::table`).
+/// verdict such as "Bound by"), a table (a family's, which its feed keeps: `FigureFeed::table`),
+/// or the summary of the frame (its time, its state in words, and its parts against the budget).
 enum class FigureKind : std::uint8_t {
 	VALUE,
 	GRAPH,
 	HEADING,
 	TEXT,
 	TABLE,
+	SUMMARY,
 };
 
-/// How a graph draws its series: each as a line, or stacked as filled areas (the parts of a frame).
-enum class GraphStyle : std::uint8_t {
-	LINE,
-	STACKED,
-};
+/// The id of the summary of the frame.
+inline constexpr std::string_view FRAME_SUMMARY_ID = "summary.frame";
 
 /// Which figure of a sampled part a value reads.
 enum class Statistic : std::uint8_t {
@@ -115,9 +114,8 @@ struct Figure {
 	godot::String label;
 	godot::String tooltip;
 
-	/// A graph's series, one bit a `GubbinsSampler::Part`, and how it draws them.
+	/// A graph's series, one bit a `GubbinsSampler::Part`, which it stacks.
 	std::uint32_t series = 0;
-	GraphStyle style = GraphStyle::LINE;
 
 	/// A table's lines, its headings' and its note's among them, and its columns of values.
 	std::int32_t table_lines = 0;
@@ -191,7 +189,7 @@ bool in_family(std::string_view id, std::string_view root);
 /// The figure `id` names, its text translated by `host`, or nothing for an id no one knows (or whose module does not
 /// run). A built-in id is a part and a statistic (`frame.mean`, `work.p99`, `draw.low_1`), a named figure (`fps`,
 /// `gpu`, `draw_calls`, `video_memory`), an engine setting (`physics_interpolation`, `physics_ticks`), a budget
-/// (`budget.frame_ms`, the host's at the tier in force), a graph (`graph.frame`, `graph.parts`) or a heading
+/// (`budget.frame_ms`, the host's at the tier in force), a graph (`graph.frame`, `graph.parts`), the summary of the frame (`summary.frame`) or a heading
 /// (`heading.timing`, and a module's, `heading.counters`, only while its family is registered); a module's family adds
 /// its own (Diagnose's "Bound by" verdict, `bound_by`, a text, and its causes, `bound_by.gpu`, and the messages the
 /// game prints, `log.per_second` and `log.per_frame`, with the functions that could print and do not,

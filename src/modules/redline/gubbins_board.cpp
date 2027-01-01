@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 #include <godot_cpp/classes/font.hpp>
@@ -21,11 +22,12 @@
 #include <godot_cpp/variant/transform2d.hpp>
 
 #include "core/changed_signal.h"
-#include "core/draw/text_cut.h"
 #include "core/figures/figure_band.h"
 #include "core/gubbins_modules.h"
+#include "core/gubbins_ui_theme.h"
 #include "core/logic/bands.h"
 #include "core/motion.h"
+#include "core/platform/thread_work.h"
 #include "core/text.h"
 
 namespace gubbins {
@@ -34,32 +36,45 @@ namespace {
 
 /// The widest value text a row writes, measured once a style to size the value column.
 constexpr const char *WIDEST_VALUE = "8,888,888 fps";
+/// The widest usual time, and the room for a text, in a card that holds its label and its figure on one line.
+constexpr std::string_view WIDEST_TIME = "888.88 ms";
+constexpr float TEXT_ROOM = 220.0f;
+/// The space between two parts of such a card.
+constexpr float PART_GAP = 12.0f;
 
 // The board's spacing and sizes, in its units before its scale, where the theme does not set them.
 /// The font sizes of a label, of a section's heading and of a graph's guide labels.
 constexpr std::int32_t LABEL_SIZE = 13;
 constexpr std::int32_t HEADING_SIZE = 12;
 constexpr std::int32_t SCALE_SIZE = 11;
-/// The space under a section's heading, and under a graph, to the next row's text.
-constexpr float HEADING_BELOW = 8.0f;
-constexpr float GRAPH_BELOW = 8.0f;
+constexpr std::int32_t CARD_FIGURE_SIZE = 17;
+constexpr std::int32_t DISPLAY_SIZE = 40;
+/// The space under a section's heading and under a graph, to the next row's text, and over a graph in a card.
+constexpr float BELOW = 8.0f;
+/// The space between two cards, and inside the edge of one where the theme gives it no style box.
+constexpr float CARD_GAP = 8.0f;
+constexpr float CARD_INSET_X = 12.0f;
+constexpr float CARD_INSET_Y = 8.0f;
+/// The bar beside a figure that has a budget, and its track as the alpha of the text's colour.
+constexpr float METER_WIDTH = 60.0f;
+constexpr float METER_HEIGHT = 4.0f;
+constexpr float TRACK_ALPHA = 0.1f;
+/// The places of the time that a frame gets a mark over.
+constexpr int MARKS_PRECISION = 1;
+/// The widest label of a graph's scale, and the space between it and the plot.
+constexpr std::string_view WIDEST_SCALE = "88.8 ms";
+constexpr float SCALE_GAP = 8.0f;
 /// The gap between a figure and its unit.
 constexpr float UNIT_GAP = 3.0f;
 /// A legend swatch before a label, and the gap after it.
 constexpr float SWATCH_WIDTH = 8.0f;
-constexpr float SWATCH_HEIGHT = 2.0f;
+constexpr float SWATCH_HEIGHT = 8.0f;
 constexpr float SWATCH_GAP = 4.0f;
 /// A pin's mark after a label: its radius, and its gap from the label.
 constexpr float PIN_RADIUS = 2.0f;
 constexpr float PIN_GAP = 6.0f;
-/// The room a graph keeps at its right end for its newest value's dot, which its guide labels end before.
-constexpr float DOT_ROOM = 10.0f;
 /// How far a board slides in from its edge as it opens.
 constexpr float OPEN_SLIDE = 12.0f;
-/// The share of the `bad` colour's alpha the band behind a marked sample takes, so the line stays the thing to read.
-constexpr float MARKER_ALPHA = 0.35f;
-/// The least space between a label and the text beside it.
-constexpr float TEXT_GAP = 12.0f;
 /// The OpenType tag of tabular figures (`tnum`).
 constexpr std::int64_t TABULAR_FIGURES = 1953396077;
 
@@ -105,7 +120,7 @@ GubbinsBoard::GubbinsBoard() {
 	// (the background and a board's cells, more than 16 of them in an overlay) can swap and lay the background over the
 	// text. A lower index keeps it under every sibling.
 	godot::RenderingServer::get_singleton()->canvas_item_set_draw_index(background_.rid(), -1);
-	own_text_.create(content_.rid());
+	own_text_.create(content_.rid(), texts_);
 }
 
 // Its `FigureHold` lets go of whatever it still holds.
@@ -227,6 +242,16 @@ void GubbinsBoard::on_host_changed() {
 	rebuild();
 }
 
+void GubbinsBoard::on_font_changed() {
+	if (restyle_) {
+		return;
+	}
+	restyle_ = true;
+	dirty_ = true;
+	// Later in the frame, when the fonts that are made from this one have heard of the change too.
+	callable_mp(this, &GubbinsBoard::rebuild).call_deferred();
+}
+
 void GubbinsBoard::relay_pins_changed() {
 	if (marks_pins()) {
 		draw_row_marks();
@@ -268,11 +293,10 @@ void GubbinsBoard::read_host() {
 	colours_ = host_->role_colours();
 	draw::GraphLook look;
 	look.series = { colours_[ROLE_GRAPH_LINE], colours_[ROLE_GRAPH_LINE_2], colours_[ROLE_GRAPH_LINE_3] };
-	look.fill = colours_[ROLE_GRAPH_FILL];
+	look.headroom = colours_[ROLE_GRAPH_FILL];
 	look.budget = colours_[ROLE_BUDGET_LINE];
 	look.grid = colours_[ROLE_GRAPH_GRID];
 	look.marker = colours_[ROLE_BAD];
-	look.marker.a *= MARKER_ALPHA;
 	look.scale = ui_scale_;
 	graphs_.set_look(look);
 	warning_share_ = host_->warning_share();
@@ -346,6 +370,8 @@ godot::Ref<godot::Font> GubbinsBoard::tabular(const godot::Ref<godot::Font> &fon
 
 void GubbinsBoard::read_theme() {
 	const godot::Ref<godot::Font> font = font_or("font", godot::ThemeDB::get_singleton()->get_fallback_font());
+	// Also while the board is hidden: what it drew and kept is of the old glyphs then too.
+	rebind_changed(heard_font_, font, callable_mp(this, &GubbinsBoard::on_font_changed), true);
 	const std::int32_t size = scaled_size(font_size_or("font_size", LABEL_SIZE));
 	label_style_.set(font, size);
 	heading_style_.set(font_or("heading_font", font), scaled_size(font_size_or("heading_font_size", HEADING_SIZE)));
@@ -359,14 +385,51 @@ void GubbinsBoard::read_theme() {
 	const Rhythm rhythm = default_rhythm();
 	// Never shorter than a line, whatever the theme says, so no row's text runs into the next.
 	row_pitch_ = std::max(constant_or("row_pitch", rhythm.row_pitch), label_style_.line_height());
-	graph_height_ = constant_or("graph_height", rhythm.graph_height);
 	section_gap_ = constant_or("section_gap", rhythm.section_gap);
 	frame_ = box_or_none("panel", get_class());
 	padding_ = frame_.is_valid() ? frame_->get_content_margin(godot::SIDE_LEFT) : default_padding();
+	read_cards(font, figures);
 	// Measured the way the values are drawn, so the column fits them exactly.
 	value_width_ = figure_style_.value_width(WIDEST_VALUE);
+	gutter_ = std::ceil(scale_style_.value_width(WIDEST_SCALE) + scaled(SCALE_GAP));
 	read_own_theme();
 	restyle_ = false;
+}
+
+void GubbinsBoard::read_cards(const godot::Ref<godot::Font> &labels, const godot::Ref<godot::Font> &figures) {
+	const std::int32_t small = scaled_size(font_size_or("heading_font_size", HEADING_SIZE));
+	const std::int32_t card_size = scaled_size(font_size_or("card_figure_size", CARD_FIGURE_SIZE));
+	caption_style_.set(labels, small);
+	card_figure_style_.set_figures(figures, card_size, labels, scaled(UNIT_GAP));
+	display_style_.set_figures(font_or("display_font", figures), scaled_size(font_size_or("display_font_size", DISPLAY_SIZE)), labels, 0.0f);
+	display_unit_style_.set(labels, card_size);
+	badge_style_.set(heading_style_.font, small);
+	const godot::Ref<godot::Theme> theme = suite_theme();
+	constexpr std::array<PaletteRole, 4> ROLE_OF_BAND{ ROLE_TEXT_MUTED, ROLE_GOOD, ROLE_WARNING, ROLE_BAD };
+	for (std::size_t state = 0; state < badges_.size(); ++state) {
+		const PaletteRole role = ROLE_OF_BAND[static_cast<std::size_t>(logic::band_of(static_cast<logic::FrameState>(state)))];
+		const godot::StringName type = GubbinsUiTheme::badge_type(role);
+		badges_[state].box = box_or_none("normal", type);
+		badges_[state].text = theme.is_valid() && theme->has_color("font_color", type) ? theme->get_color("font_color", type) : colours_[role];
+	}
+	card_box_ = box_or_none("panel", GubbinsUiTheme::TYPE_CARD);
+	const godot::Vector2 inset = card_box_.is_valid() ? card_box_->get_offset() : godot::Vector2(CARD_INSET_X, CARD_INSET_Y);
+	dress_ = RowDress{
+		.cards = wears_cards(),
+		.row_pitch = row_pitch_,
+		.graph_height = constant_or("graph_height", default_rhythm().graph_height),
+		.card_inset = (inset * ui_scale_).round(),
+		.card_gap = constant_or("card_gap", CARD_GAP),
+		.label_line = label_style_.line_height(),
+		.value_line = figure_style_.line_height(),
+		.card_label_line = std::ceil(caption_style_.line_height()),
+		.card_value_line = std::ceil(card_figure_style_.line_height()),
+		.heading_line = heading_style_.line_height(),
+		.below = scaled(BELOW),
+		.meter_height = std::round(scaled(METER_HEIGHT)),
+		.meter_width = scaled(METER_WIDTH),
+		.part_gap = scaled(PART_GAP),
+	};
 }
 
 float GubbinsBoard::text_inset(const draw::TextStyle &style) const {
@@ -378,26 +441,10 @@ float GubbinsBoard::space_above(const Row &row, bool first) const {
 }
 
 float GubbinsBoard::row_height(const Row &row) const {
-	// What follows a heading or a graph is a row whose text sits its inset into it: the space under them counts it.
-	const float next_inset = text_inset(label_style_);
-	switch (row.kind()) {
-		case FigureKind::HEADING:
-			return heading_style_.line_height() + std::max(0.0f, scaled(HEADING_BELOW) - next_inset);
-		case FigureKind::GRAPH:
-			return row_pitch_ + graph_height_ + std::max(0.0f, scaled(GRAPH_BELOW) - next_inset);
-		case FigureKind::TABLE:
-			return row_pitch_ * static_cast<float>(row.figure->table_lines);
-		default:
-			return row.text.is_below ? row_pitch_ * 2.0f : row_pitch_;
+	if (row.kind() == FigureKind::SUMMARY) {
+		return FrameSummary::height(summary_wear());
 	}
-}
-
-bool GubbinsBoard::needs_text_below(const Row &row, float width) const {
-	return row.kind() == FigureKind::TEXT && row.label.width() + scaled(TEXT_GAP) + row.text.widest > width;
-}
-
-godot::Rect2 GubbinsBoard::graph_rect(const Row &row) const {
-	return godot::Rect2(row.rect.position.x, row.rect.position.y + row_pitch_, row.rect.size.x, graph_height_);
+	return dress_.height(row.kind(), row.kind() == FigureKind::TABLE ? row.table.slots() : 0);
 }
 
 void GubbinsBoard::build() {
@@ -406,6 +453,7 @@ void GubbinsBoard::build() {
 		motion::stop(row.top_motion);
 	}
 	rows_.clear();
+	bars_.clear();
 	groups_.clear();
 	hold_.begin();
 	widest_text_ = 0.0f;
@@ -416,8 +464,11 @@ void GubbinsBoard::build() {
 	const godot::StringName tier = host_->tier_name();
 	const godot::RID parent = rows_parent();
 	if (!rows_text_.exists()) {
-		rows_text_.create(parent);
+		rows_text_.create(parent, texts_);
 		row_marks_.create(parent);
+		cards_.create(parent);
+		bars_.create(parent, DRAW_BARS);
+		godot::RenderingServer::get_singleton()->canvas_item_set_draw_index(cards_.rid(), DRAW_CARDS);
 		godot::RenderingServer::get_singleton()->canvas_item_set_draw_index(row_marks_.rid(), DRAW_MARKERS);
 	}
 	std::size_t graphs = 0;
@@ -451,6 +502,9 @@ void GubbinsBoard::build() {
 				++graphs;
 				// Its scale is drawn by its guides' labels, so its own row shows no value.
 				row.graph.create(rows_text_, row.budget);
+				if (dress_.cards) {
+					row.limit.create(rows_text_);
+				}
 			} else if (row.figure->kind == FigureKind::TABLE) {
 				row.table.create(rows_text_, static_cast<std::size_t>(row.figure->table_lines),
 						static_cast<std::size_t>(row.figure->table_columns));
@@ -459,16 +513,27 @@ void GubbinsBoard::build() {
 								TableCells::column_width(figure_style_) * static_cast<float>(row.figure->table_columns));
 				// Its headings are its label.
 				label_text = godot::String();
+			} else if (row.figure->kind == FigureKind::SUMMARY) {
+				row.summary = std::make_unique<FrameSummary>();
+				row.summary->create(rows_text_, bars_, parent, hold_, *host_.ptr());
+				// It writes its own label.
+				label_text = godot::String();
 			} else if (row.figure->kind != FigureKind::HEADING) {
 				row.value.create(rows_text_);
+				if (has_meter(*row.figure, row.budget)) {
+					row.meter.create(bars_);
+					row.limit.create(rows_text_);
+				}
 			}
 		}
 		// A heading is quiet, smaller and heavier than a label, never coloured: the figures carry the colour.
 		const bool heading = row.figure.has_value() && row.figure->kind == FigureKind::HEADING;
 		if (!label_text.is_empty() &&
-				row.label.show_text(label_text, label_colour, heading ? heading_style_ : label_style_)) {
+				row.label.show_text(label_text, label_colour, heading ? heading_style_ : row_label_style())) {
 			++text_writes_;
 		}
+		row.whole_label = label_text;
+		row.whole_label_width = row.label.width();
 		rows_.push_back(std::move(row));
 	}
 	// A layer of samples a graph, the array made again only when the count changed.
@@ -515,6 +580,58 @@ void GubbinsBoard::build() {
 	lay_out();
 }
 
+bool GubbinsBoard::has_meter(const Figure &figure, double budget) const {
+	return dress_.cards && figure.kind == FigureKind::VALUE && figure.higher_is_worse && budget > 0.0;
+}
+
+void GubbinsBoard::prepare_items(const godot::PackedStringArray &ids) {
+	const std::uint64_t style = row_label_style().revision;
+	if (prepared_style_ == style && prepared_catalogue_ == catalogue_revision_ && prepared_ids_ == ids) {
+		return;
+	}
+	prepared_ids_ = ids;
+	prepared_style_ = style;
+	prepared_catalogue_ = catalogue_revision_;
+	next_prepared_ = 0;
+	pending_texts_.clear();
+}
+
+void GubbinsBoard::list_texts(const godot::String &id) {
+	const std::optional<Figure> figure = resolve_figure(utf8_of(id), *host_.ptr());
+	if (!figure.has_value() || figure->kind == FigureKind::TABLE || figure->kind == FigureKind::SUMMARY) {
+		return;
+	}
+	pending_texts_.push_back({ figure->label, figure->kind == FigureKind::HEADING ? &heading_style_ : &row_label_style() });
+	const double budget = figure->budget.is_empty() ? 0.0 : host_->budget(figure->budget, host_->tier_name());
+	if (has_meter(*figure, budget)) {
+		pending_texts_.push_back({ budget_text(*figure, budget), &caption_style_ });
+	}
+}
+
+void GubbinsBoard::prepare_texts() {
+	const godot::Time *clock = godot::Time::get_singleton();
+	const std::uint64_t start = clock->get_ticks_usec();
+	const auto has_time = [clock, start] { return clock->get_ticks_usec() - start < static_cast<std::uint64_t>(PREPARE_USEC); };
+	if (tables_wait_) {
+		tables_wait_ = false;
+		for (Row &row : rows_) {
+			while (row.awaits_texts && row.in_view && has_time()) {
+				refresh_table(row);
+			}
+			tables_wait_ = tables_wait_ || (row.awaits_texts && row.in_view);
+		}
+		return;
+	}
+	while ((next_prepared_ < prepared_ids_.size() || !pending_texts_.empty()) && has_time()) {
+		if (pending_texts_.empty()) {
+			list_texts(prepared_ids_[next_prepared_++]);
+			continue;
+		}
+		texts_.shape(pending_texts_.back().text, *pending_texts_.back().style);
+		pending_texts_.pop_back();
+	}
+}
+
 void GubbinsBoard::assign_swatches() {
 	// A section runs from one heading to the next; a graph of several series there is the legend's graph for the parts
 	// its rows show.
@@ -550,8 +667,29 @@ void GubbinsBoard::assign_swatches() {
 
 void GubbinsBoard::lay_out() {
 	place_rows();
+	draw_cards();
 	draw_row_marks();
 	flush_text();
+}
+
+const draw::TextStyle &GubbinsBoard::row_label_style() const {
+	return dress_.cards ? caption_style_ : label_style_;
+}
+
+FrameSummary::Wear GubbinsBoard::summary_wear() const {
+	return { caption_style_, figure_style_, display_style_, display_unit_style_, badge_style_, colours_, badges_, ui_scale_ };
+}
+
+void GubbinsBoard::draw_cards() {
+	if (!cards_.exists()) {
+		return;
+	}
+	godot::RenderingServer::get_singleton()->canvas_item_clear(cards_.rid());
+	for (const Row &row : rows_) {
+		if (row.in_view && card_box_.is_valid() && dress_.in_card(row.kind())) {
+			card_box_->draw(cards_.rid(), row.rect);
+		}
+	}
 }
 
 void GubbinsBoard::draw_row_marks() {
@@ -561,19 +699,20 @@ void GubbinsBoard::draw_row_marks() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_clear(row_marks_.rid());
 	const godot::Ref<GubbinsPins> pins = marks_pins() ? get_pins() : godot::Ref<GubbinsPins>();
-	const float middle = std::floor(row_pitch_ * 0.5f);
 	for (const Row &row : rows_) {
 		if (!row.in_view) {
 			continue;
 		}
-		const godot::Vector2 &at = row.rect.position;
+		const godot::Vector2 at = places_of(row).label;
+		const float middle = std::round(row_label_style().line_height() * 0.5f);
 		if (row.swatch >= 0) {
 			const float height = scaled(SWATCH_HEIGHT);
 			server->canvas_item_add_rect(row_marks_.rid(),
 					godot::Rect2(at.x, at.y + middle - std::floor(height * 0.5f), scaled(SWATCH_WIDTH), height),
 					colours_[static_cast<std::size_t>(ROLE_GRAPH_LINE + row.swatch)]);
 		}
-		if (pins.is_valid() && row.figure.has_value() && row.kind() != FigureKind::HEADING && pins->has(row.id)) {
+		if (pins.is_valid() && row.figure.has_value() && row.kind() != FigureKind::HEADING &&
+				row.kind() != FigureKind::SUMMARY && pins->has(row.id)) {
 			// A quiet dot after the label: the row shows on the overlay too, as its tooltip says.
 			const float swatch = row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f;
 			const float radius = scaled(PIN_RADIUS);
@@ -587,15 +726,16 @@ void GubbinsBoard::draw_row_marks() {
 void GubbinsBoard::flush_text() {
 	rows_text_.flush();
 	own_text_.flush();
+	bars_.flush();
 }
 
 int64_t GubbinsBoard::get_draw_item_count() const {
-	// The content and the background, and the rows' marks once the rows are built.
-	auto count = static_cast<int64_t>(2 + (row_marks_.exists() ? 1 : 0) + rows_text_.item_count() +
+	// The content and the background, and the rows' cards, bars and marks once the rows are built.
+	auto count = static_cast<int64_t>(2 + (row_marks_.exists() ? 3 : 0) + rows_text_.item_count() +
 			own_text_.item_count());
 	for (const Row &row : rows_) {
 		count += (row.label.owns_item() ? 1 : 0) + (row.value.owns_item() ? 1 : 0) + row.graph.item_count() +
-				row.table.own_items();
+				row.table.own_items() + (row.summary != nullptr ? row.summary->item_count() : 0);
 	}
 	return count + own_draw_item_count();
 }
@@ -697,12 +837,11 @@ void GubbinsBoard::resize_to(const godot::Vector2 &size) {
 }
 
 void GubbinsBoard::_process(double p_delta) {
-	godot::Time *time = godot::Time::get_singleton();
-	const int64_t start = static_cast<int64_t>(time->get_ticks_usec());
-	work_at(start, static_cast<int64_t>(p_delta * 1'000'000.0));
-	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
-	last_self_usec_ = end - start;
-	self_time_.add(end, last_self_usec_);
+	const auto now = static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+	const thread_work::Mark start = thread_work::mark();
+	work_at(now, static_cast<int64_t>(p_delta * 1'000'000.0));
+	last_self_usec_ = thread_work::usec_since(start);
+	self_time_.add(now, last_self_usec_);
 }
 
 void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
@@ -718,7 +857,7 @@ void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
 	}
 	for (RateGroup &group : groups_) {
 		if (group.clock.due(now_usec)) {
-			pace_.mean_frame_ms = mean_frame_ms(reading);
+			time_frames(pace_, reading);
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
 				source->poll(now_usec);
 			}
@@ -731,6 +870,7 @@ void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
 		}
 		refresh_next(group, group.spread.take(now_usec, frame_usec), reading);
 	}
+	prepare_texts();
 	scroll_graphs();
 	on_worked(now_usec, frame_usec);
 	if (relayout_) {
@@ -781,19 +921,6 @@ const godot::Color &GubbinsBoard::band_colour(logic::Band band) const {
 	return colours_[ROLE_TEXT];
 }
 
-const godot::String &GubbinsBoard::fitted_text(Row &row, const godot::String &told) {
-	FittedText &text = row.text;
-	const float room = std::max(0.0f, row.rect.size.x - (text.is_below ? 0.0f : row.label.width() + scaled(TEXT_GAP)));
-	if (text.whole != told || text.room != room) {
-		text.whole = told;
-		text.room = room;
-		text.shown = draw::cut_to_width(told, figure_style_, room, draw::Cut::END);
-		text.widest = std::max(text.widest, draw::text_width(told, figure_style_));
-		relayout_ = relayout_ || text.is_below != needs_text_below(row, row.rect.size.x);
-	}
-	return text.shown;
-}
-
 void GubbinsBoard::refresh_text(Row &row) {
 	if (row.feed == nullptr) {
 		return;
@@ -805,13 +932,29 @@ void GubbinsBoard::refresh_text(Row &row) {
 	const bool waits = row.judges_frame && logic::within_cap(banded, pace_.cap_ms);
 	const logic::Band band = waits ? logic::Band::NONE : logic::band_of(banded, row.budget, warning_share_, true);
 	const godot::Color &shown = banded == banded ? band_colour(band) : colours_[ROLE_TEXT_MUTED];
+	const RowDress::Places places = places_of(row);
+	// A card keeps its width and cuts the text; on a line the column grows to hold it.
 	const godot::String &told = row.feed->text(*row.figure);
-	if (row.value.show_text(keeps_width() ? fitted_text(row, told) : told, shown, figure_style_)) {
+	if (dress_.cards && row.text.whole != told) {
+		// The card takes its two-line form for a text that its line is too short for, and keeps it: the width only grows.
+		const float width = texts_.shape(told, figure_style_).width;
+		if (width > row.widest_text) {
+			row.widest_text = width;
+			relayout_ = relayout_ || (row.form == CardForm::LINE && line_card_width(row) > row.rect.size.x);
+		}
+	}
+	const float beside = row.form == CardForm::LINE ? row.label.width() + dress_.part_gap : 0.0f;
+	const godot::String &text = dress_.cards ? row.text.fit(texts_, told, figure_style_, places.value_width - beside) : told;
+	if (row.value.show_text(text, shown, figure_style_)) {
 		++text_writes_;
 	}
-	row.value.move_to(row.rect.position + godot::Vector2(std::max(0.0f, row.rect.size.x - row.value.width()),
-												   (row.text.is_below ? row_pitch_ : 0.0f) + text_inset(figure_style_)));
-	if (!keeps_width() && row.value.width() > widest_text_) {
+	if (dress_.cards) {
+		const float across = places.value_at_right ? places.value_width - row.value.width() : 0.0f;
+		row.value.move_to(places.value + godot::Vector2(std::floor(across), std::floor((dress_.card_value_line - dress_.value_line) * 0.5f)));
+		return;
+	}
+	row.value.move_to(places.value + godot::Vector2(std::max(0.0f, places.value_width - row.value.width()), 0.0f));
+	if (row.value.width() > widest_text_) {
 		widest_text_ = row.value.width();
 		// A text wider than the column has been: the board lays out again for it (rarely: the width only grows).
 		if (widest_text_ > value_width_) {
@@ -826,13 +969,26 @@ void GubbinsBoard::refresh_table(Row &row) {
 	if (table == nullptr) {
 		return;
 	}
+	const TableCells::Styles styles{ label_style_, figure_style_ };
+	// The first texts of a table are many, so they are shaped over some frames, and the table then shows all at once.
+	row.awaits_texts = !row.table.prepare(*table, styles);
+	if (row.awaits_texts) {
+		tables_wait_ = true;
+		return;
+	}
 	const TableCells::Colours shown{ colours_[ROLE_TEXT_MUTED], colours_[ROLE_TEXT], colours_[ROLE_TEXT],
 		colours_[ROLE_TEXT_MUTED], colours_[ROLE_TEXT_MUTED] };
-	text_writes_ += row.table.show(*table, { label_style_, figure_style_ }, shown);
+	const std::int32_t slots = row.table.slots();
+	text_writes_ += row.table.show(*table, styles, shown);
+	relayout_ = relayout_ || row.table.slots() != slots;
 }
 
 void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {
 	const Figure &figure = *row.figure;
+	if (row.summary != nullptr) {
+		text_writes_ += row.summary->refresh(reading, { pace_, warning_share_ }, summary_wear());
+		return;
+	}
 	if (figure.kind == FigureKind::TABLE) {
 		refresh_table(row);
 		return;
@@ -842,11 +998,41 @@ void GubbinsBoard::refresh_value(Row &row, const FigureContext &reading) {
 		return;
 	}
 	const double value = read_figure(figure, reading);
-	const godot::Color &shown = band_colour(figure_band(figure, value, row.budget, warning_share_, pace_, reading));
-	if (row.value.show_value(value, figure.unit, figure.precision, shown, colours_[ROLE_TEXT_MUTED], figure_style_,
-				row.rect.size.x)) {
+	const logic::Band band = figure_band(figure, value, row.budget, warning_share_, pace_, reading);
+	if (show_row_value(row, value, band_colour(band), band)) {
 		++text_writes_;
 	}
+}
+
+bool GubbinsBoard::show_row_value(Row &row, double value, const godot::Color &shown, logic::Band band) {
+	const Figure &figure = *row.figure;
+	const godot::Color &muted = colours_[ROLE_TEXT_MUTED];
+	if (!dress_.cards) {
+		return row.value.show_value(value, figure.unit, figure.precision, shown, muted, figure_style_, row.rect.size.x);
+	}
+	const RowDress::Places places = places_of(row);
+	const float right = places.value_at_right ? places.value_width : 0.0f;
+	const bool wrote = row.value.show_value(value, figure.unit, figure.precision, shown, muted, card_figure_style_, right);
+	// A figure under its label starts at the left edge, whatever its width.
+	row.value.move_to(places.value + godot::Vector2(places.value_at_right ? 0.0f : row.value.width(), 0.0f));
+	if (row.meter.exists()) {
+		godot::Color track = colours_[ROLE_TEXT];
+		track.a *= TRACK_ALPHA;
+		// A value that nobody judges is no praise, so its bar is not in the colour of a good one.
+		const godot::Color &fill = band == logic::Band::GOOD ? colours_[ROLE_ACCENT] : band == logic::Band::NONE ? muted : shown;
+		row.meter.show(places.meter, value, row.budget, band == logic::Band::BAD, { track, fill, colours_[ROLE_TEXT], ui_scale_ });
+		const bool unjudged = band == logic::Band::NONE && std::isfinite(value);
+		const LimitNote note = unjudged && figure.is_frame_time() ? LimitNote::AT_CAP :
+				unjudged										  ? LimitNote::WITH_WAIT :
+																	LimitNote::BUDGET;
+		if (note != row.limit_note) {
+			row.limit_note = note;
+			show_limit(row);
+		}
+		// A value too long to stand beside its budget keeps the line. The tooltip tells the budget too.
+		row.limit.set_visible(row.value.width() + dress_.part_gap + row.limit.width() <= places.value_width);
+	}
+	return wrote;
 }
 
 void GubbinsBoard::refresh_graph(Row &row) {
@@ -860,12 +1046,18 @@ void GubbinsBoard::refresh_graph(Row &row) {
 		// A new top eases there from the top drawn now, even part way through easing to the last.
 		ease_top(row);
 	}
+	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
+	const std::int64_t marks_over = logic::quantise(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION);
+	if (dress_.cards && marks_over != row.marks_over) {
+		row.marks_over = marks_over;
+		show_marks_limit(row);
+	}
 }
 
 BoardGraph::Wear GubbinsBoard::graph_wear() const {
 	godot::Color budget = colours_[ROLE_BUDGET_LINE];
 	budget.a = 1.0f;
-	return { scale_style_, colours_[ROLE_TEXT_MUTED], budget, scaled(DOT_ROOM) };
+	return { scale_style_, colours_[ROLE_TEXT_MUTED], budget, gutter_ };
 }
 
 void GubbinsBoard::ease_top(Row &row) {
@@ -926,19 +1118,140 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 	row.label.set_visible(in_view);
 	row.value.set_visible(in_view);
 	row.table.set_visible(in_view);
+	const RowDress::Places places = places_of(row);
 	if (row.kind() == FigureKind::GRAPH) {
 		// A graph not drawn yet places its labels at its first top.
-		text_writes_ += row.graph.place(graph_rect(row), in_view, graph_wear());
+		text_writes_ += row.graph.place(places.graph, in_view, graph_wear());
+	}
+	if (row.summary != nullptr) {
+		text_writes_ += row.summary->place(row.rect, in_view, summary_wear());
 	}
 	if (!in_view) {
+		if (row.meter.exists()) {
+			row.meter.hide();
+			row.limit.set_visible(false);
+		} else if (row.kind() == FigureKind::GRAPH && dress_.cards) {
+			row.limit.set_visible(false);
+		}
 		return;
 	}
-	const bool heading = row.kind() == FigureKind::HEADING;
 	const float swatch = row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f;
-	row.label.move_to(row.rect.position + godot::Vector2(swatch, heading ? 0.0f : text_inset(label_style_)));
-	row.value.move_to(row.rect.position + godot::Vector2(0.0f, text_inset(figure_style_)));
-	row.table.place(row.rect, { row_pitch_, text_inset(label_style_), text_inset(figure_style_) });
+	if (dress_.cards) {
+		const float meter = row.meter.exists() ? places.meter.size.x + dress_.part_gap : 0.0f;
+		show_label(row, places.label_width - meter - swatch - scaled(PIN_GAP + PIN_RADIUS * 2.0f));
+	}
+	if (row.meter.exists()) {
+		show_limit(row);
+	}
+	row.label.move_to(places.label + godot::Vector2(swatch, 0.0f));
+	if (row.kind() == FigureKind::GRAPH && dress_.cards) {
+		show_marks_limit(row);
+	}
+	row.value.move_to(places.value);
+	row.table.place(places.table, { row_pitch_, text_inset(label_style_), text_inset(figure_style_) });
 	refresh(row);
+}
+
+void GubbinsBoard::show_label(Row &row, float room) {
+	if (row.whole_label.is_empty()) {
+		return;
+	}
+	const draw::TextStyle &style = row.kind() == FigureKind::HEADING ? heading_style_ : row_label_style();
+	// The whole label was measured when it was made, so one that fits is not measured again.
+	if (row.whole_label_width <= room) {
+		row.label_fit = { row.whole_label, row.whole_label, room };
+	}
+	if (row.label.show_text(row.label_fit.fit(texts_, row.whole_label, style, room), row.label.colour(), style)) {
+		++text_writes_;
+	}
+}
+
+const godot::String &GubbinsBoard::FittedText::fit(draw::ShapedTexts &texts, const godot::String &text, const draw::TextStyle &style, float width) {
+	if (whole != text || room != width) {
+		whole = text;
+		room = width;
+		fitted = texts.cut(text, style, width, draw::Cut::END);
+	}
+	return fitted;
+}
+
+float GubbinsBoard::card_width(const Row &row) const {
+	const float marks = scaled(PIN_GAP + PIN_RADIUS * 2.0f) + (row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f);
+	const float meter = row.meter.exists() ? dress_.meter_width + dress_.part_gap : 0.0f;
+	return std::ceil(row.whole_label_width + marks + meter) + dress_.card_inset.x * 2.0f;
+}
+
+float GubbinsBoard::line_card_width(const Row &row) const {
+	switch (row.kind()) {
+		case FigureKind::VALUE:
+			// A figure with a meter keeps two lines, so the cards of a narrow panel look alike.
+			return row.meter.exists() ? 0.0f : card_width(row) + dress_.part_gap + value_room(row);
+		case FigureKind::TEXT:
+			return card_width(row) + dress_.part_gap + std::max(scaled(TEXT_ROOM), row.widest_text);
+		default:
+			return 0.0f;
+	}
+}
+
+godot::String GubbinsBoard::budget_text(const Figure &figure, double budget) const {
+	return host_->translate_filled("max {budget}", { { "budget", value_text(budget, figure.unit, figure.precision) } });
+}
+
+void GubbinsBoard::show_limit(Row &row) {
+	const godot::String told = row.limit_note == LimitNote::AT_CAP ? host_->translate("at the cap") :
+			row.limit_note == LimitNote::WITH_WAIT				   ? host_->translate("includes a wait") :
+																	 budget_text(row);
+	text_writes_ += row.limit.show_text(told, colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
+	const RowDress::Places places = places_of(row);
+	const float down = std::round((dress_.card_value_line - caption_style_.line_height()) * 0.5f);
+	row.limit.move_to(places.value + godot::Vector2(std::floor(places.value_width - row.limit.width()), down));
+}
+
+void GubbinsBoard::show_marks_limit(Row &row) {
+	if (row.marks_over <= 0) {
+		row.limit.set_visible(false);
+		return;
+	}
+	const godot::String told = host_->translate_filled("marked over {time}",
+			{ { "time", value_text(hitches_ != nullptr ? hitches_->over_ms() : 0.0, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) } });
+	text_writes_ += row.limit.show_text(told, colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
+	const RowDress::Places places = places_of(row);
+	const float from = std::floor(places.label_width - row.limit.width());
+	row.limit.move_to(places.label + godot::Vector2(from, 0.0f));
+	// A graph with a name too long to stand beside it keeps the line. The tooltip tells the limit too.
+	row.limit.set_visible(row.label.width() + dress_.part_gap <= from);
+}
+
+godot::String GubbinsBoard::told_value(const Row &row) const {
+	if (row.summary != nullptr) {
+		return row.summary->state_text();
+	}
+	switch (row.kind()) {
+		case FigureKind::VALUE: {
+			const double value = read_figure(*row.figure, hold_.context());
+			return std::isnan(value) ? host_->translate("not measured") : value_text(value, row.figure->unit, row.figure->precision);
+		}
+		case FigureKind::TEXT:
+			return row.feed != nullptr ? row.feed->text(*row.figure) : godot::String();
+		default:
+			return godot::String();
+	}
+}
+
+godot::String GubbinsBoard::marks_text() const {
+	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
+	return over_ms > 0.0 ? host_->translate_filled("A frame longer than {time} gets a red mark. Of long frames in a row, the longest gets it.",
+								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) } })
+						 : godot::String();
+}
+
+float GubbinsBoard::value_room(const Row &row) const {
+	const bool time = row.figure.has_value() && row.figure->unit == logic::ValueUnit::MILLISECONDS;
+	return std::ceil(card_figure_style_.value_width(time ? WIDEST_TIME : std::string_view(WIDEST_VALUE)));
+}
+
+RowDress::Places GubbinsBoard::places_of(const Row &row) const {
+	return dress_.places(row.kind(), row.rect, row.form);
 }
 
 float GubbinsBoard::widest_label() const {

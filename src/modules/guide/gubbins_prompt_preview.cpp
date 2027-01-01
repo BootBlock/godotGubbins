@@ -50,6 +50,8 @@ constexpr int32_t OPEN_HEIGHT = 600;
 /// The smallest the text may be, so a short prompt still reads as a document.
 constexpr float TEXT_MIN_WIDTH = 560.0f;
 constexpr float TEXT_MIN_HEIGHT = 320.0f;
+/// The thickness of the bar that shows how much of its cap the prompt fills.
+constexpr float CAP_BAR_HEIGHT = 4.0f;
 /// How large the content starts as the dialog opens, so it grows into place rather than from nothing.
 constexpr float OPEN_SCALE = 0.97f;
 /// The names of the summary's facts, in the order of its lines.
@@ -157,6 +159,17 @@ void GubbinsPromptPreview::ensure_built() {
 		value->set_autowrap_mode(godot::TextServer::AUTOWRAP_WORD_SMART);
 		value->set_h_size_flags(godot::Control::SIZE_EXPAND_FILL);
 		facts->add_child(value);
+		if (value == size_) {
+			// Under the size, in the values' column.
+			godot::Control *below_name = memnew(godot::Control);
+			facts->add_child(below_name);
+			cap_bar_ = memnew(godot::ProgressBar);
+			cap_bar_->set_name("CapBar");
+			cap_bar_->set_show_percentage(false);
+			cap_bar_->set_custom_minimum_size(godot::Vector2(0.0f, CAP_BAR_HEIGHT));
+			cap_bar_->set_mouse_filter(godot::Control::MOUSE_FILTER_IGNORE);
+			facts->add_child(cap_bar_);
+		}
 	}
 	text_ = memnew(godot::TextEdit);
 	text_->set_name("Text");
@@ -312,6 +325,9 @@ void GubbinsPromptPreview::show_prompt() {
 			{ { "characters", count_text(prompt_->get_character_count()) },
 					{ "cap", count_text(prompt_->get_max_characters()) },
 					{ "tokens", count_text(prompt_->get_token_estimate()) } }));
+
+	cap_bar_->set_max(static_cast<double>(prompt_->get_max_characters()));
+	cap_bar_->set_value(static_cast<double>(prompt_->get_character_count()));
 
 	const godot::Dictionary counts = prompt_->get_redactions();
 	godot::String redacted;

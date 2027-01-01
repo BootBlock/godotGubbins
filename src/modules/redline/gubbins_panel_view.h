@@ -12,11 +12,14 @@
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
 #include "core/draw/text_cell.h"
+#include "core/logic/card_flow.h"
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
 #include "modules/redline/gubbins_board.h"
 #include "modules/redline/gubbins_layout.h"
+#include "modules/redline/body_scroll_bar.h"
 #include "modules/redline/gubbins_pins.h"
+#include "modules/redline/keyboard_tip.h"
 
 namespace gubbins {
 
@@ -34,7 +37,11 @@ namespace gubbins {
 /// hovering a title fades its hover in and out. Each is a tween of a transform, a modulate or the frame, which stops
 /// with its change.
 ///
-/// Click a tab title to show it; scroll the body with the wheel; right-click a row to pin it to the overlay or unpin
+/// The keyboard does all of it: left and right change the tab, up and down go from row to row (with the row's tooltip),
+/// page up and page down scroll, `ui_accept` pins the row or ends the measurements of agents, and `ui_cancel` lets the
+/// focus go.
+///
+/// Click a tab title to show it; scroll the body with the wheel or its bar; right-click a row to pin it to the overlay or unpin
 /// it (a pinned row shows a dot after its label). A row's tooltip says what the figure is, and a hitch's marker on a
 /// graph names the hitch's largest part and its costliest scope. While agents measure this game, the last line of the
 /// footer says so, its tooltip says what, and a click on it ends that.
@@ -74,10 +81,10 @@ protected:
 	godot::RID rows_parent() const override { return body_.rid(); }
 	void place_rows() override;
 	float default_padding() const override { return 16.0f; }
-	Rhythm default_rhythm() const override { return Rhythm{ 24.0f, 48.0f, 24.0f }; }
+	bool wears_cards() const override { return true; }
+	Rhythm default_rhythm() const override { return Rhythm{ 24.0f, 128.0f, 16.0f }; }
 	void read_own_theme() override;
 	bool marks_pins() const override { return true; }
-	bool keeps_width() const override { return true; }
 	void settle_motion() override;
 	bool own_motion_running() const override;
 	void on_activating() override;
@@ -103,10 +110,39 @@ private:
 	void on_layout_changed();
 	/// The row under `position` (in the panel's coordinates), or -1.
 	int64_t row_at(const godot::Vector2 &position) const;
+	/// Whether `row` is a figure, which the keyboard stops at and which can be pinned.
+	static bool is_stop(const Row &row) { return row.figure.has_value() && row.kind() != FigureKind::HEADING; }
+	/// What the tooltip of `row` says.
+	godot::String row_tooltip(const Row &row) const;
+	void toggle_pin(const Row &row);
+	void end_watches();
+	/// Scrolls the body to `scroll`, as far as the content goes.
+	void scroll_to(float scroll);
+	/// Scrolls as little as shows the whole of `row`.
+	void scroll_to_row(const Row &row);
+	/// The place of the line of the watches in the footer.
+	godot::Rect2 watches_rect() const;
+	/// The place of the footer's lines.
+	godot::Rect2 footer_rect() const;
+	/// The footer's texts that are cut, whole, what the agents watch, and what the costs count.
+	godot::String footer_about() const;
+
+	/// Does what a key asks for. Whether it was one of the panel's.
+	bool take_key(const godot::Ref<godot::InputEvent> &event);
+	/// Moves the keyboard by one stop in the direction `step` (1 or -1). False at the end, so the focus can leave.
+	bool move_cursor(int64_t step);
+	/// Draws the ring and the tooltip where the keyboard is, and tells a screen reader what is there.
+	void show_cursor();
+	/// The ring and the tooltip alone, or none without a focus that shows.
+	void place_tip();
+	/// Whether the rows, as they are now, have a stop where the keyboard is.
+	bool is_cursor_valid() const;
+	/// Moves the keyboard to the first stop in view, where a scroll left it on a row that is out of view.
+	void bring_cursor_into_view();
 	/// The tab title under `position`, or -1.
 	int32_t tab_at(const godot::Vector2 &position) const;
 	float body_top() const;
-	/// The footer's height: its separator, the space under it, and its line.
+	/// The footer's height: its separator, the space under it, and its lines.
 	float footer_height() const;
 	/// The thickness of a separator at the panel's scale.
 	float rule() const;
@@ -128,6 +164,12 @@ private:
 	void settle_tab_change();
 	/// Moves the frame's bottom (and the footer with it) to `bottom`: eased while a tab change runs, else at once.
 	void move_frame(float bottom);
+	/// Shows the footer's label and its link line, each cut to its room.
+	void fit_footer();
+	/// The width of one of the footer's costs, with the space before it.
+	float cost_width() const;
+	/// The room that both costs take beside the label.
+	float costs_width() const;
 
 	// The eased changes' steps, each one call to the rendering server (the frame's two: its background and the footer).
 	void step_indicator(double progress);
@@ -164,6 +206,15 @@ private:
 	std::vector<godot::Rect2> tab_rects_;
 	int32_t tab_lines_ = 0;
 	draw::TextCell footer_label_;
+	/// The footer's two texts whole, before they are cut to the panel's width.
+	godot::String footer_text_whole_;
+	bool footer_label_cut_ = false;
+	bool footer_link_cut_ = false;
+	/// Whether the costs stand under the label.
+	bool footer_stacked_ = false;
+	godot::String link_text_whole_;
+	/// Where each row goes, kept between two lay outs so that none allocates.
+	std::vector<logic::CardBlock> blocks_;
 	/// The sign of an open link for agents, on a line of its own under the costs. Empty without one.
 	draw::TextCell footer_link_;
 	/// How many measurements of agents that line tells, or -1 before its first text.
@@ -181,6 +232,11 @@ private:
 	/// it is pinned).
 	godot::String tooltip_at(const godot::Vector2 &position) const;
 
+	/// Where the keyboard is: a row's index, the count of the rows for the footer, or ON_TABS.
+	static constexpr int64_t ON_TABS = -1;
+	int64_t cursor_ = ON_TABS;
+	KeyboardTip tip_;
+	BodyScrollBar scroll_bar_;
 	float scroll_ = 0.0f;
 	float content_height_ = 0.0f;
 	float body_height_ = 0.0f;

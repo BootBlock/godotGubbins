@@ -10,6 +10,9 @@ namespace gubbins {
 
 namespace {
 
+/// How much higher than its budget an axis always reaches, so the budget and the room above it are in sight.
+constexpr float HEADROOM = 1.15f;
+
 /// The largest stacked sum of `frame`'s series over the samples they hold.
 float stacked_peak(const draw::GraphFrame &frame) {
 	if (frame.series_count == 0) {
@@ -32,23 +35,11 @@ float stacked_peak(const draw::GraphFrame &frame) {
 	return peak;
 }
 
-/// The highest value `frame` draws.
-float peak_of(const draw::GraphFrame &frame) {
-	if (frame.stacked) {
-		return stacked_peak(frame);
-	}
-	float peak = 0.0f;
-	for (std::size_t series = 0; series < frame.series_count; ++series) {
-		peak = std::max(peak, frame.series[series]->peak());
-	}
-	return peak;
-}
-
 } // namespace
 
 void BoardGraph::create(draw::GlyphBatch &text, double budget) {
 	budget_ = std::isfinite(budget) && budget > 0.0 ? static_cast<float>(budget) : 0.0f;
-	scale_.set_floor(budget_ > 0.0f ? budget_ : 1.0f);
+	scale_.set_floor(budget_ > 0.0f ? budget_ * HEADROOM : 1.0f);
 	for (draw::TextCell &label : labels_) {
 		label.create(text);
 	}
@@ -61,13 +52,12 @@ void BoardGraph::attach(const godot::RID &parent, std::int32_t draw_index, draw:
 
 bool BoardGraph::draw(const Figure &figure, const GubbinsSampler &sampler, const HitchMarks *hitches, bool smooth) {
 	draw::GraphFrame frame;
-	frame.stacked = figure.style == GraphStyle::STACKED;
 	for (std::uint32_t part = 0; part < GubbinsSampler::PART_MAX && frame.series_count < frame.series.size(); ++part) {
 		if ((figure.series & (1u << part)) != 0) {
 			frame.series[frame.series_count++] = &sampler.history(static_cast<GubbinsSampler::Part>(part));
 		}
 	}
-	const bool new_top = scale_.update(peak_of(frame)) != guides_top_;
+	const bool new_top = scale_.update(stacked_peak(frame)) != guides_top_;
 	mark_hitches(sampler, hitches, frame.series_count > 0 ? frame.series[0]->count() : 0);
 	frame.marks = mark_ago_;
 	frame.newest = sampler.frame_number();
@@ -84,6 +74,7 @@ void BoardGraph::choose_guides(logic::ValueUnit unit, const Wear &wear) {
 	const std::span<const float> preferred = unit == logic::ValueUnit::MILLISECONDS ?
 			std::span<const float>(draw::FRAME_TIME_GUIDES) :
 			std::span<const float>();
+	unit_ = unit;
 	guides_top_ = scale_.top();
 	guides_ = draw::choose_guides(guides_top_, budget_, area_.size.y, wear.scale.line_height(), preferred,
 			std::span<const float>(nice.data(), steps));
@@ -101,14 +92,14 @@ std::int64_t BoardGraph::place(const godot::Rect2 &area, bool in_view, const Wea
 	strip_.set_visible(in_view);
 	if (in_view) {
 		area_ = area;
-		strip_.move_to(area.position);
-		strip_.set_size(area.size);
+		plot_ = godot::Rect2(area.position, godot::Vector2(std::max(1.0f, area.size.x - wear.gutter), area.size.y));
+		strip_.move_to(plot_.position);
+		strip_.set_size(plot_.size);
 	}
 	return place_guides(wear);
 }
 
 std::int64_t BoardGraph::place_guides(const Wear &wear) {
-	const float right = std::max(0.0f, area_.size.x - wear.dot_room);
 	// The budget's line first, so where two labels would meet it keeps its label and the grid line loses its own.
 	constexpr std::size_t LINES = draw::GraphGuides::MAX_GRID + 1;
 	std::array<float, LINES> values{};
@@ -123,7 +114,7 @@ std::int64_t BoardGraph::place_guides(const Wear &wear) {
 		line_y[order] = at;
 		shown[order] = in_view_ && value > 0.0f && at >= 0.0f && at <= area_.size.y;
 	}
-	draw::place_guide_labels(line_y, label_y, shown, wear.scale.line_height());
+	draw::place_guide_labels(line_y, label_y, shown, area_.size.y, wear.scale.line_height());
 	std::int64_t written = 0;
 	for (std::size_t order = 0; order < LINES; ++order) {
 		// The labels are kept grid first, the budget's last.
@@ -132,9 +123,9 @@ std::int64_t BoardGraph::place_guides(const Wear &wear) {
 		if (!shown[order]) {
 			continue;
 		}
-		// The budget's label takes the colour of its line, so the two read as one.
-		if (label.show_value(values[order], logic::ValueUnit::NONE, draw::guide_precision(values[order]),
-					order == 0 ? wear.budget : wear.muted, wear.muted, wear.scale, right)) {
+		// The budget's label takes the colour of its line, so the two read as one, and tells the unit of the axis.
+		if (label.show_value(values[order], order == 0 ? unit_ : logic::ValueUnit::NONE, draw::guide_precision(values[order]),
+					order == 0 ? wear.budget : wear.muted, wear.muted, wear.scale, area_.size.x)) {
 			++written;
 		}
 		label.move_to(godot::Vector2(area_.position.x, area_.position.y + label_y[order]));
@@ -151,15 +142,22 @@ void BoardGraph::mark_hitches(const GubbinsSampler &sampler, const HitchMarks *h
 		return;
 	}
 	// Sized once for the most the recorder keeps, so a hitch recorded later allocates nothing here.
-	mark_ago_.reserve(hitches->most());
-	marks_.reserve(hitches->most());
+	mark_ago_.reserve(hitches->most() + 1);
+	marks_.reserve(hitches->most() + 1);
 	const auto samples = std::min<std::size_t>(held, static_cast<std::size_t>(draw::GraphMaterial::SAMPLES));
-	for (const std::int64_t frame : hitches->frames()) {
+	const auto mark = [&](std::int64_t frame) {
 		const std::int64_t ago = marks_newest_ - frame;
 		if (ago >= 0 && static_cast<std::size_t>(ago) < samples) {
 			mark_ago_.push_back(static_cast<std::uint32_t>(ago));
 			marks_.push_back(frame);
 		}
+	};
+	for (const std::int64_t frame : hitches->frames()) {
+		mark(frame);
+	}
+	// A hitch is marked as it happens, and not only once the frames after it are recorded.
+	if (const std::int64_t open = hitches->open_frame(); open >= 0) {
+		mark(open);
 	}
 }
 
@@ -172,7 +170,7 @@ std::int64_t BoardGraph::item_count() const {
 std::int64_t BoardGraph::mark_at(const godot::Vector2 &position, float ui_scale) const {
 	constexpr float REACH_PX = 3.0f;
 	constexpr auto SAMPLES = static_cast<float>(draw::GraphMaterial::SAMPLES);
-	const float width = area_.size.x;
+	const float width = plot_.size.x;
 	const float local_x = position.x - area_.position.x;
 	if (marks_.empty() || width <= 0.0f || local_x < 0.0f || local_x >= width || position.y < area_.position.y ||
 			position.y >= area_.get_end().y) {

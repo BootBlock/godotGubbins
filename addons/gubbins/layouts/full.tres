@@ -2,11 +2,11 @@
 
 [sub_resource type="GubbinsLayoutTab" id="overview"]
 title_key = &"Overview"
-items = PackedStringArray("heading.timing", "bound_by", "fps", "frame.mean", "frame.low_1", "frame.p99", "work.mean", "gpu", "graph.frame", "physics.mean", "process.mean", "draw.mean", "graph.parts", "heading.memory", "static_memory", "video_memory", "machine_physical_free")
+items = PackedStringArray("summary.frame", "graph.parts", "bound_by", "heading.timing", "frame.low_1", "frame.p99", "work.mean", "gpu", "heading.memory", "static_memory", "video_memory", "machine_physical_free")
 
 [sub_resource type="GubbinsLayoutTab" id="frames"]
 title_key = &"Frames"
-items = PackedStringArray("heading.timing", "frame.last", "frame.mean", "frame.p50", "frame.p95", "frame.p99", "frame.low_1", "frame.low_01", "frame.worst", "hitches", "work.mean", "work.p99", "work.low_1", "work.worst", "graph.work")
+items = PackedStringArray("graph.frame", "heading.timing", "fps", "frame.last", "frame.mean", "frame.p50", "frame.p95", "frame.p99", "frame.low_1", "frame.low_01", "frame.worst", "hitches", "work.mean", "work.p99", "work.low_1", "work.worst", "physics.mean", "process.mean", "draw.mean", "graph.work")
 
 [sub_resource type="GubbinsLayoutTab" id="rendering"]
 title_key = &"Rendering"

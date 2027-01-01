@@ -60,6 +60,8 @@ public:
 	/// The unit after a figure, quieter than the figure; `TYPE_FIGURE` holds the two a thin gap apart.
 	static constexpr const char *TYPE_UNIT = "GubbinsUnit";
 	static constexpr const char *TYPE_FIGURE = "GubbinsFigure";
+	/// The figure that a row of a list leads with at its right edge, larger than the row's text.
+	static constexpr const char *TYPE_COST = "GubbinsCost";
 	/// A section header of a detail, with the space above it that parts it from the section before.
 	static constexpr const char *TYPE_SECTION = "GubbinsSection";
 	/// Paragraph copy: a taller line pitch and a gap between paragraphs.

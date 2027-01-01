@@ -56,6 +56,8 @@ public:
 	/// Whether a finding never takes time of the frame, as a leak does not: its cost is written as 0. A cost that is
 	/// worked out can be 0 for a moment.
 	bool costs_no_frame_time() const { return cost_.strip_edges() == "0"; }
+	/// Whether the cost is what a value takes over its budget: its expression names one. Any other cost is a whole time.
+	bool costs_over_budget() const { return cost_.contains("budget."); }
 	void set_evidence(const godot::PackedStringArray &evidence) { evidence_ = evidence; }
 	godot::PackedStringArray get_evidence() const { return evidence_; }
 	void set_guidance_id(const godot::StringName &id) { guidance_id_ = id; }

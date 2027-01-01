@@ -189,6 +189,24 @@ TEST_CASE("the frames after a hitch open nothing until the next spike") {
 	CHECK(log.at(1).summary.serial == 2);
 }
 
+TEST_CASE("an open hitch tells its peak at once, and not only after its post-roll") {
+	HitchLog log(small_settings());
+	Feeder feed(log);
+	feed.normal(HitchDetector::WINDOW_FRAMES);
+	CHECK(log.unfinished() == nullptr);
+	feed.frame(SPIKE_MS);
+	REQUIRE(log.unfinished() != nullptr);
+	const std::int64_t first = log.unfinished()->summary.frame_number;
+	CHECK(first == static_cast<std::int64_t>(HitchDetector::WINDOW_FRAMES) + 1);
+	// A longer frame of the same run takes the peak.
+	feed.frame(SPIKE_MS * 2.0);
+	REQUIRE(log.unfinished() != nullptr);
+	CHECK(log.unfinished()->summary.frame_number == first + 1);
+	feed.normal(small_settings().post_roll);
+	CHECK(log.unfinished() == nullptr);
+	CHECK(log.at(log.count() - 1).summary.frame_number == first + 1);
+}
+
 TEST_CASE("consecutive hitch frames are one hitch, its peak the longest") {
 	HitchLog log(small_settings());
 	Feeder feed(log);

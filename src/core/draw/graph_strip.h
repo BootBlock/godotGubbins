@@ -22,13 +22,12 @@
 
 namespace gubbins::draw {
 
-/// How a view's graphs look: a colour a series, the area under a lone line (its alpha at the line, fading to none at
-/// the base), the budget line, the grid, and the band behind a marked sample; and the view's scale, which sizes the
-/// lines, the dashes and the latest value's dot.
+/// How a view's graphs look: a colour a series, the band over the room above the budget, the budget line, the grid, and
+/// the mark of a sample; and the view's scale, which sizes the lines and the marks.
 struct GraphLook {
 	static constexpr std::size_t MAX_SERIES = 3;
 	std::array<godot::Color, MAX_SERIES> series{};
-	godot::Color fill;
+	godot::Color headroom;
 	godot::Color budget;
 	godot::Color grid;
 	godot::Color marker;
@@ -37,13 +36,12 @@ struct GraphLook {
 	bool operator==(const GraphLook &other) const = default;
 };
 
-/// What a graph draws at each draw: its series (rings of samples, oldest first, NaN a gap), stacked or as lines, and a
-/// marker at each marked sample. Its axis and guides change far less often, and are set on their own
+/// What a graph draws at each draw: its series (rings of samples, oldest first, NaN a gap), stacked, and a
+/// mark at each marked sample. Its axis and guides change far less often, and are set on their own
 /// (`GraphStrip::set_top`, `GraphStrip::set_guides`).
 struct GraphFrame {
 	std::array<const logic::FixedRing *, GraphLook::MAX_SERIES> series{};
 	std::size_t series_count = 0;
-	bool stacked = false;
 	/// The samples marked, each by how many samples before the newest it is (0 the newest); one past what the graph
 	/// holds is not drawn.
 	std::span<const std::uint32_t> marks;
@@ -63,15 +61,15 @@ inline std::int32_t first_sample_of_column(float column, float width_px, std::in
 }
 
 /// The one material every graph of a view draws with, so the engine draws them in one batch: the samples of every
-/// graph in one float texture array (a layer a graph, a row a series and a last row of its marks, a texel a sample) and
+/// graph in one float texture array (a layer a graph, a texel a sample: the top of each stacked series, and its mark) and
 /// the view's graph look.
 /// A graph's own values (its layer, series, axis, guides and size) are instance parameters of its item.
 class GraphMaterial {
 public:
 	/// The samples a graph holds: the sampler's history.
 	static constexpr std::int32_t SAMPLES = static_cast<std::int32_t>(GubbinsSampler::HISTORY_FRAMES);
-	/// The row of a layer its marks are in (1 at a marked sample, else 0), after the series'.
-	static constexpr std::int32_t MARK_ROW = static_cast<std::int32_t>(GraphLook::MAX_SERIES);
+	/// The channel of a texel its mark is in (1 at a marked sample, else 0), after the series'.
+	static constexpr std::size_t MARK_CHANNEL = GraphLook::MAX_SERIES;
 
 	GraphMaterial() = default;
 	~GraphMaterial();
@@ -117,12 +115,10 @@ private:
 /// A graph in one canvas item of its own, redrawn only when its view asks (at the graph's rate, while it is shown).
 ///
 /// It writes the samples into its layer of the view's `GraphMaterial` and draws one untextured rect whose shader draws
-/// everything else: each series as a 1.5 pixel anti-aliased line over an area that fades from the fill colour at the
-/// line to nothing at the base (or stacked as translucent bands, each with a solid top edge and a pixel's gap above the
-/// band below), the least and the most sample of each pixel column (never smoothed: a spike is what a reader looks
-/// for), a dot at the newest value, the grid lines, the dashed budget line, and a band behind each marked sample. The
-/// CPU cost is a copy of the samples whatever the graph's size, and every graph of the view shares one material and is
-/// drawn in one batch.
+/// everything else (`GRAPH_SHADER`): the series stacked as soft areas, each with an anti-aliased edge of light, through
+/// the slowest frame of each few pixels (never a mean: a spike is what a reader looks for), the grid lines, the budget
+/// line with a quiet band above it, and a pointer over each marked sample. The CPU cost is a copy of the samples
+/// whatever the graph's size, and every graph of the view shares one material and is drawn in one batch.
 class GraphStrip {
 public:
 	/// Makes the graph's item under `parent`, at `draw_index` among its siblings, drawn with `material` from its
@@ -172,7 +168,6 @@ private:
 	// The instance parameters and the item's rect as last sent, so each sends only when it changed; each starts at a
 	// value no graph sends.
 	std::int64_t shown_series_count_ = -1;
-	std::int8_t shown_stacked_ = -1;
 	godot::Vector2 shown_size_{ -1.0f, -1.0f };
 	float shown_top_ = -1.0f;
 	GraphGuides shown_guides_{};

@@ -30,6 +30,7 @@ add_library(
     src/core/logic/bands.h
     src/core/logic/bound_by.cpp
     src/core/logic/bound_by.h
+    src/core/logic/card_flow.h
     src/core/logic/change_journal.h
     src/core/logic/child_engine.cpp
     src/core/logic/child_engine.h
@@ -69,6 +70,7 @@ add_library(
     src/core/logic/rank_statistics.cpp
     src/core/logic/rank_statistics.h
     src/core/logic/rate_clock.h
+    src/core/logic/recent_map.h
     src/core/logic/redactor.cpp
     src/core/logic/redactor.h
     src/core/logic/refresh_spread.h
@@ -535,6 +537,8 @@ gubbins_module(
         ${GUBBINS_CORE_PLATFORM}
         ${GUBBINS_MEMORY_PLATFORM}
         src/core/platform/machine_memory.h
+        src/core/platform/thread_work.cpp
+        src/core/platform/thread_work.h
         src/core/platform/unseen_process.h
         src/core/agent_link.h
         src/core/agent_findings.cpp
@@ -557,11 +561,15 @@ gubbins_module(
         src/core/draw/graph_lag.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
+        src/core/draw/shaped_texts.cpp
+        src/core/draw/shaped_texts.h
         src/core/draw/shared_state.h
         src/core/draw/text_cell.cpp
         src/core/draw/text_cell.h
         src/core/draw/text_cut.cpp
         src/core/draw/text_cut.h
+        src/core/draw/text_style.cpp
+        src/core/draw/text_style.h
         src/core/main_environment.cpp
         src/core/main_environment.h
         src/core/scattering_use.cpp
@@ -644,8 +652,16 @@ gubbins_module(
     redline
     DEPENDS core
     SOURCES
+        src/modules/redline/bar_layer.cpp
+        src/modules/redline/bar_layer.h
         src/modules/redline/board_graph.cpp
         src/modules/redline/board_graph.h
+        src/modules/redline/body_scroll_bar.cpp
+        src/modules/redline/body_scroll_bar.h
+        src/modules/redline/budget_meter.cpp
+        src/modules/redline/budget_meter.h
+        src/modules/redline/frame_summary.cpp
+        src/modules/redline/frame_summary.h
         src/modules/redline/gubbins_board.cpp
         src/modules/redline/gubbins_board.h
         src/modules/redline/gubbins_layout.cpp
@@ -657,6 +673,10 @@ gubbins_module(
         src/modules/redline/gubbins_pins.cpp
         src/modules/redline/gubbins_pins.h
         src/modules/redline/redline_module.cpp
+        src/modules/redline/keyboard_tip.cpp
+        src/modules/redline/keyboard_tip.h
+        src/modules/redline/row_dress.cpp
+        src/modules/redline/row_dress.h
         src/modules/redline/table_cells.cpp
         src/modules/redline/table_cells.h
 )
@@ -704,6 +724,10 @@ gubbins_module(
         src/modules/guide/clause_text.cpp
         src/modules/guide/clause_text.h
         src/modules/guide/finding_prompts.cpp
+        src/modules/guide/finding_row.cpp
+        src/modules/guide/finding_row.h
+        src/modules/guide/finding_controls.cpp
+        src/modules/guide/finding_controls.h
         src/modules/guide/finding_prompts.h
         src/modules/guide/guidance_text.cpp
         src/modules/guide/guidance_text.h

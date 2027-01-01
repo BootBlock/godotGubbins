@@ -5,6 +5,7 @@
 #include <godot_cpp/classes/button.hpp>
 #include <godot_cpp/classes/confirmation_dialog.hpp>
 #include <godot_cpp/classes/label.hpp>
+#include <godot_cpp/classes/progress_bar.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/system_font.hpp>
 #include <godot_cpp/classes/text_edit.hpp>
@@ -113,6 +114,8 @@ private:
 	/// The names of the summary's facts, in the order of `size_`, `redactions_` and `cut_`.
 	std::array<godot::Label *, 3> fact_names_{};
 	godot::Label *size_ = nullptr;
+	/// How much of its cap the prompt fills.
+	godot::ProgressBar *cap_bar_ = nullptr;
 	godot::Label *redactions_ = nullptr;
 	godot::Label *cut_ = nullptr;
 	godot::TextEdit *text_ = nullptr;

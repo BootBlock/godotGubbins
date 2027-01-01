@@ -29,6 +29,7 @@
 #include "modules/diagnose/gubbins_finding.h"
 #include "modules/guide/eased_layer.h"
 #include "modules/guide/finding_prompts.h"
+#include "modules/guide/finding_row.h"
 #include "modules/guide/gubbins_guidance.h"
 #include "modules/guide/gubbins_guidebook.h"
 #include "modules/guide/gubbins_prompt_builder.h"
@@ -130,46 +131,9 @@ public:
 	godot::String get_status() const;
 
 private:
-	/// A finding's place in the list: standing, then resolved, then verified.
-	enum State : std::uint8_t { STATE_STANDING, STATE_RESOLVED, STATE_VERIFIED, STATE_NONE };
-	/// The part of a row a tooltip is for.
-	enum HoverPart : std::uint8_t { HOVER_SELECT, HOVER_COPY, HOVER_REWRITE };
-
-	/// One row of the pool and what it shows now, so a row is written only when that changes.
-	struct Row {
-		/// The row's place in the list, whose height a new finding's row eases open.
-		godot::Control *slot = nullptr;
-		/// The row itself: its rest surface, the layers it eases in over it, and its lines.
-		godot::PanelContainer *box = nullptr;
-		EasedLayer hover;
-		EasedLayer selected;
-		/// The whole row, as one button: it selects the finding, and takes the keyboard's focus.
-		godot::Button *select = nullptr;
-		godot::Label *severity = nullptr;
-		godot::Label *title = nullptr;
-		/// The cost's figure and its unit, apart so the figure aligns and the unit stays quiet.
-		godot::Label *cost = nullptr;
-		godot::Label *unit = nullptr;
-		godot::Label *state = nullptr;
-		/// The finding's metadata: its rule, area, moments, evidence and verdict, on one line.
-		godot::Label *meta = nullptr;
-		godot::Button *copy = nullptr;
-		/// Shown only while the finding's rewrite advice is ready.
-		godot::Button *rewrite = nullptr;
-		EasedLayer copy_hover;
-		EasedLayer rewrite_hover;
-		godot::Ref<godot::Tween> severity_motion;
-		godot::Ref<godot::Tween> state_motion;
-		godot::Ref<godot::Tween> reveal_fade;
-		godot::Ref<godot::Tween> reveal_height;
-		/// How much of the row's height its slot shows: 1 at rest, from 0 while a new finding's row opens.
-		double reveal = 1.0;
-		godot::Ref<GubbinsFinding> shown;
-		State shown_state = STATE_NONE;
-		int64_t shown_cost = 0;
-		uint64_t shown_wording = 0;
-		uint64_t shown_advice = 0;
-	};
+	using State = FindingState;
+	using HoverPart = FindingPart;
+	using Row = FindingRow;
 
 	/// A list of the guidance: one line an item, its mark (a bullet or a number) hanging in a column of its own.
 	struct BulletList {
@@ -228,9 +192,6 @@ private:
 	/// Makes the labels of the rewrite advice in `parent`.
 	void build_advice(godot::VBoxContainer &parent);
 	Row &add_row();
-	/// Makes an action of the row at `index` in `parent`: a quiet button that calls `pressed`, whose hover is `hover`.
-	godot::Button *add_action(godot::Control &parent, EasedLayer &hover, const godot::String &name, HoverPart part,
-			const godot::Callable &pressed, int64_t index);
 	/// Writes `items` into `list`, each after its bullet or (when `numbered`) its number; "None given." for none.
 	void write_list(BulletList &list, const godot::PackedStringArray &items, bool numbered);
 	/// Colours the marks and texts that `list` has so far, as `write_list` colours a new one.
@@ -264,13 +225,15 @@ private:
 	bool themed(const godot::StringName &type) const;
 	/// When `finding` came to `state`: "raised at 0:05.1".
 	godot::String moment_text(const GubbinsFinding &finding, State state) const;
-	/// The second line of a finding's row: what limits the frame, or that the finding takes no time of it, its area, and
-	/// when it came to its state. The detail tells the rest.
+	/// What limits the frame while `finding` stands, or that it takes no time of the frame; empty where neither is known.
+	godot::String limit_text(const GubbinsFinding &finding) const;
+	/// The second line of a finding's row: its area, when it came to its state, and what limits the frame, in short.
+	/// The detail tells the rest.
 	godot::String summary_text(const GubbinsFinding &finding) const;
 	/// What the cost of `finding` means, for the tooltip of its row.
 	godot::String cost_help(const GubbinsFinding &finding) const;
-	/// The metadata line of `finding`: its rule and area, when it was raised, resolved and verified, and its
-	/// "Bound by" verdict.
+	/// The metadata of `finding`, in lines: its rule, its area and when it was raised; when it was resolved and verified;
+	/// and `limit_text`.
 	godot::String meta_text(const GubbinsFinding &finding) const;
 	/// Gives the suite's theme to the view; answers whether its theme changed.
 	bool apply_theme();
@@ -278,6 +241,8 @@ private:
 	void place_content();
 	/// Gives the view the host's theme again once a theme change has reached its children.
 	void retheme();
+	/// Asks for a selection while there is a finding to select.
+	void show_hint();
 	void show_detail();
 	/// Writes the metadata line of the finding the detail shows.
 	void write_detail_meta();
@@ -329,7 +294,7 @@ private:
 	godot::String selected_rule_;
 	godot::Ref<GubbinsFinding> detail_finding_;
 	/// The state `detail_finding_` had when its metadata line was written.
-	State detail_state_ = STATE_STANDING;
+	State detail_state_ = State::STANDING;
 	godot::Ref<GubbinsGuidance> shown_guidance_;
 
 	godot::VBoxContainer *content_ = nullptr;

@@ -165,10 +165,14 @@ public:
 	std::size_t spares() const { return spares_.size(); }
 
 	bool warmed_up() const { return detector_.warmed_up(); }
+	/// As `HitchDetector::over_ms`.
+	double over_ms() const { return detector_.over_ms(); }
 	/// As `HitchDetector::set_limit_ms`.
 	void set_limit_ms(double limit_ms) { detector_.set_limit_ms(limit_ms); }
 	/// Whether a hitch is open (in its run or post-roll).
 	bool is_open() const { return state_ != State::WATCHING; }
+	/// The hitch that is open, whose run or post-roll still goes on, or null. Its peak moves while its run goes on.
+	const Hitch *unfinished() const { return is_open() ? &slots_[next_] : nullptr; }
 
 	/// The hitches kept, recorded; `at(0)` the oldest.
 	std::size_t count() const { return count_; }

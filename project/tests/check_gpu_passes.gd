@@ -207,7 +207,9 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 			"a shown table reads the marks only where there is a device")
 	if RenderingServer.get_rendering_device() == null:
 		var now := Time.get_ticks_usec()
-		panel.work_at(now + 1_000_000, 16_667)
+		# The first texts of a table take some frames, and then it shows them all at once.
+		for frame in 60:
+			panel.work_at(now + 1_000_000 + frame * 16_667, 16_667)
 		var writes := panel.get_text_writes()
 		for frame in 60:
 			panel.work_at(now + 2_000_000 + frame * 16_667, 16_667)
@@ -219,8 +221,8 @@ func _check_figures(checks: Checks, tree: SceneTree) -> void:
 		await _check_table_tooltip(checks, tree, layout)
 
 
-## The tooltip over a line of the table follows what the line shows: the note that the narrow panel cuts is told whole,
-## and the wide panel, which cuts nothing, gives the table's own tooltip instead.
+## The note of the table shows whole at each width: a narrow panel gives the table more lines for it, and no tooltip has to
+## tell what a cut left out.
 func _check_table_tooltip(checks: Checks, tree: SceneTree, layout: GubbinsLayout) -> void:
 	var panel := GubbinsPanelView.new()
 	panel.layout = layout
@@ -233,25 +235,29 @@ func _check_table_tooltip(checks: Checks, tree: SceneTree, layout: GubbinsLayout
 	view.add_child(panel)
 	await Checks.frames(tree, 2)
 	var own: String = GubbinsFigures.describe("gpu_passes").get("tooltip", "")
-	var note := ""
-	var at := Vector2.ZERO
+	checks.expect(not own.is_empty(), "the table has a tooltip of its own")
 	# The table is written once in its interval, which is several frames where frames are short.
-	for frame in NOTE_FRAMES:
-		at = Vector2(100, 0)
-		while note.is_empty() and at.y < panel.size.y:
-			at.y += 4
-			var text := panel.get_tooltip(at)
-			if text.begins_with("This renderer gives no GPU timestamps."):
-				note = text
-		if not note.is_empty():
-			break
-		await tree.process_frame
-	checks.expect(not note.is_empty(), "the narrow table cuts its note, and its tooltip tells it whole")
-	checks.expect(not own.is_empty() and own != note, "the table has a tooltip of its own")
+	await Checks.frames(tree, NOTE_FRAMES)
+	checks.expect(not _tooltips(panel).has("This renderer gives no GPU timestamps."), "no tooltip has to tell a note that the table wraps")
+	var narrow := _table_height(panel, own)
 	panel.size = Vector2(2000, 640)
-	await Checks.frames(tree, 4)
-	checks.expect_eq(panel.get_tooltip(at), own, "and the table's own tooltip once the note fits")
+	await Checks.frames(tree, NOTE_FRAMES)
+	var wide := _table_height(panel, own)
+	checks.expect(wide > 0.0 and narrow > wide, "the narrow table is higher, for the lines of its note (%.0f px, %.0f px wide)" % [narrow, wide])
 	view.free()
+
+
+## The first line of each tooltip down the left of `panel`.
+static func _tooltips(panel: GubbinsPanelView) -> PackedStringArray:
+	var told := PackedStringArray()
+	for y in int(panel.size.y):
+		told.append(panel.get_tooltip(Vector2(100, y)).get_slice("\n", 0))
+	return told
+
+
+## How many pixels of `panel` down its left tell `tooltip`.
+static func _table_height(panel: GubbinsPanelView, tooltip: String) -> float:
+	return _tooltips(panel).count(tooltip.get_slice("\n", 0))
 
 
 ## A capture that asks for the GPU's passes records its frames where there are none to read.

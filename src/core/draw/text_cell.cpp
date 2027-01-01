@@ -7,53 +7,9 @@
 #include <string_view>
 
 #include <godot_cpp/classes/rendering_server.hpp>
-#include <godot_cpp/classes/text_server.hpp>
-#include <godot_cpp/classes/text_server_manager.hpp>
-#include <godot_cpp/variant/dictionary.hpp>
-#include <godot_cpp/variant/typed_array.hpp>
+#include <godot_cpp/core/error_macros.hpp>
 
 namespace gubbins::draw {
-
-namespace {
-
-/// A revision no style has had: every style's revisions come from one count, so a cell never takes one style's for
-/// another's.
-std::uint64_t next_style_revision() {
-	static std::uint64_t last = 0;
-	return ++last;
-}
-
-} // namespace
-
-void TextStyle::set(const godot::Ref<godot::Font> &next_font, std::int32_t next_size) {
-	font = next_font;
-	size = next_size;
-	glyphs.clear();
-	revision = next_style_revision();
-}
-
-void TextStyle::set_figures(const godot::Ref<godot::Font> &next_font, std::int32_t next_size,
-		const godot::Ref<godot::Font> &unit_font, float unit_gap) {
-	font = next_font;
-	size = next_size;
-	glyphs.build(font, unit_font, size, unit_gap);
-	revision = next_style_revision();
-}
-
-float TextStyle::line_height() const {
-	return font.is_valid() ? static_cast<float>(font->get_height(size)) : 0.0f;
-}
-
-float TextStyle::value_width(std::string_view text) const {
-	if (glyphs.complete()) {
-		return glyphs.width(text);
-	}
-	if (font.is_null()) {
-		return 0.0f;
-	}
-	const godot::String shown = godot::String::utf8(text.data(), static_cast<int64_t>(text.size()));
-	return static_cast<float>(font->get_string_size(shown, godot::HORIZONTAL_ALIGNMENT_LEFT, -1, size).x);
-}
 
 void TextCell::Reservation::release_all() {
 	if (batch != nullptr) {
@@ -100,7 +56,7 @@ bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t prec
 		shaped_ = true;
 		place_value(text, style);
 	} else {
-		shape(godot::String::utf8(written.data(), static_cast<int64_t>(length)), style);
+		shape_value(godot::String::utf8(written.data(), static_cast<int64_t>(length)), style);
 	}
 	colour_ = colour;
 	unit_colour_ = unit_colour;
@@ -110,17 +66,17 @@ bool TextCell::show_value(double value, logic::ValueUnit unit, std::int32_t prec
 }
 
 bool TextCell::show_text(const godot::String &text, const godot::Color &colour, const TextStyle &style) {
+	ERR_FAIL_COND_V(!created(), false);
 	const bool restyled = !shaped_ || style.revision != style_revision_;
 	const bool reshape = restyled || by_glyphs_ || text != text_;
 	if (reshape) {
-		key_ = NOTHING;
-		shape(text, style);
+		place_text(text, style);
 	}
 	if (reshape || colour != colour_ || x_ != 0.0f) {
 		colour_ = colour;
 		x_ = 0.0f;
 		if (reshape) {
-			draw_as(place_line(), false, restyled);
+			draw_as(line_.is_null(), false, restyled);
 		} else {
 			redraw();
 		}
@@ -162,12 +118,13 @@ void TextCell::set_visible(bool visible) {
 	}
 }
 
-void TextCell::shape(const godot::String &text, const TextStyle &style) {
-	if (line_.is_null()) {
-		line_.instantiate();
+void TextCell::shape_value(const godot::String &text, const TextStyle &style) {
+	if (value_line_.is_null()) {
+		value_line_.instantiate();
 	}
-	line_->clear();
-	line_->add_string(text, style.font, style.size);
+	value_line_->clear();
+	value_line_->add_string(text, style.font, style.size);
+	line_ = value_line_;
 	text_ = text;
 	by_glyphs_ = false;
 	width_ = line_->get_line_width();
@@ -185,46 +142,25 @@ void TextCell::place_value(std::string_view text, const TextStyle &style) {
 		const GlyphImage &glyph = style.glyphs.glyph(character);
 		if (glyph.texture.is_valid()) {
 			const godot::Vector2 at(pen + glyph.offset.x, style.glyphs.ascent() + glyph.offset.y);
-			placed_.push_back(Placed{ glyph.texture, 0, at, glyph.size, glyph.source, glyph.coloured, unit });
+			placed_.push_back(Placed{ { glyph.texture, at, glyph.size, glyph.source, glyph.coloured }, 0, unit });
 		}
 		pen += glyph.advance;
 	}
 }
 
-bool TextCell::place_line() {
+void TextCell::place_text(const godot::String &text, const TextStyle &style) {
+	const ShapedText &shaped = reservation_.batch->texts().shape(text, style);
 	placed_.clear();
-	const godot::Ref<godot::TextServer> server = godot::TextServerManager::get_singleton()->get_primary_interface();
-	const godot::TypedArray<godot::Dictionary> glyphs = server->shaped_text_get_glyphs(line_->get_rid());
-	// As `TextLine::draw` and the text server draw a line: the pen starts on the baseline and moves by each glyph's
-	// advance, each repeat of a glyph drawn again.
-	godot::Vector2 pen(0.0f, line_->get_line_ascent());
-	for (int64_t index = 0; index < glyphs.size(); ++index) {
-		const godot::Dictionary glyph = glyphs[index];
-		const godot::RID font = glyph["font_rid"];
-		const auto flags = static_cast<std::uint64_t>(glyph["flags"]);
-		const auto repeat = static_cast<int64_t>(glyph["repeat"]);
-		const auto advance = static_cast<float>(glyph["advance"]);
-		const godot::Vector2 offset = glyph["offset"];
-		GlyphImage image;
-		if (font.is_valid()) {
-			if (!look_up_glyph(server, font, static_cast<std::int32_t>(static_cast<int64_t>(glyph["font_size"])),
-						static_cast<int64_t>(glyph["index"]), image)) {
-				return false;
-			}
-		} else if ((flags & (godot::TextServer::GRAPHEME_IS_VIRTUAL | godot::TextServer::GRAPHEME_IS_EMBEDDED_OBJECT)) ==
-				0) {
-			// No font has it: the text server draws its code in a box, which only it can.
-			return false;
-		}
-		for (int64_t time = 0; time < repeat; ++time) {
-			if (image.texture.is_valid()) {
-				placed_.push_back(Placed{ image.texture, 0, pen + offset + image.offset, image.size, image.source,
-						image.coloured, false });
-			}
-			pen.x += advance;
-		}
+	for (const GlyphQuad &glyph : shaped.glyphs) {
+		placed_.push_back(Placed{ glyph });
 	}
-	return true;
+	line_ = shaped.line;
+	key_ = NOTHING;
+	text_ = text;
+	by_glyphs_ = false;
+	width_ = shaped.width;
+	style_revision_ = style.revision;
+	shaped_ = true;
 }
 
 void TextCell::draw_as(bool batched, bool value, bool restyled) {

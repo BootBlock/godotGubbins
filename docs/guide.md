@@ -145,8 +145,8 @@ add_child(view)
 view.prompt_copied.connect(func(finding, text, to_clipboard, previewed): print(finding.get_rule_id()))
 ```
 
-Each finding is a row: its severity, its rule's title, what it costs a frame, its state (standing,
-resolved or verified), and **Copy prompt for an agent**. A cost of `none` means that the problem takes
+Each finding is a row: its severity, its rule's title, what it costs a frame, its state where it is
+resolved or verified, and **Copy prompt for an agent**. A cost of `none` means that the problem takes
 no frame time, and `not measured` that nothing tells how much. The line of the state has the "Bound by"
 verdict as it was raised, the rule's area, and when the finding came to its state. The detail has the
 rule's id too, and each value of evidence with its name and its unit. Standing findings come first, then resolved ones, then verified ones; within each, the costliest first and a finding with

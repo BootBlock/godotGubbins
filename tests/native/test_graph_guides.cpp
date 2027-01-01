@@ -115,24 +115,26 @@ TEST_CASE("a guide's label shows whole numbers bare and frame times to a tenth")
 	CHECK(guide_precision(0.25f) == 2);
 }
 
-TEST_CASE("a guide label sits just above its line, or just below it where there is no room above") {
-	const std::array<float, 2> lines{ 40.0f, 4.0f };
-	std::array<float, 2> labels{};
-	std::array<bool, 2> shown{ true, true };
-	place_guide_labels(lines, labels, shown, LABEL);
-	CHECK(labels[0] == doctest::Approx(40.0f - LABEL));
-	CHECK(labels[1] == doctest::Approx(5.0f));
+TEST_CASE("a guide label is centred on its line, and stays inside the height of the graph") {
+	const std::array<float, 3> lines{ 24.0f, 2.0f, 47.0f };
+	std::array<float, 3> labels{};
+	std::array<bool, 3> shown{ true, true, true };
+	place_guide_labels(lines, labels, shown, HEIGHT, LABEL);
+	CHECK(labels[0] == doctest::Approx(24.0f - LABEL * 0.5f));
+	CHECK(labels[1] == doctest::Approx(0.0f));
+	CHECK(labels[2] == doctest::Approx(HEIGHT - LABEL));
 	CHECK(shown[0]);
 	CHECK(shown[1]);
+	CHECK(shown[2]);
 }
 
 TEST_CASE("two guide labels that would meet keep the first line's and hide the later one's") {
-	// The budget at 18 px from the top puts its label at 4; the grid line at 3 px has no room above, so its label
-	// goes below the line, at 4: the two would be drawn over each other, though their lines are a label apart.
+	// The budget at 18 px puts its label at 11; the grid line at 3 px has its label at the top, so the two would be drawn
+	// over each other, though their lines are a label apart.
 	const std::array<float, 2> lines{ 18.0f, 3.0f };
 	std::array<float, 2> labels{};
 	std::array<bool, 2> shown{ true, true };
-	place_guide_labels(lines, labels, shown, LABEL);
+	place_guide_labels(lines, labels, shown, HEIGHT, LABEL);
 	CHECK(shown[0]);
 	CHECK_FALSE(shown[1]);
 }
@@ -141,7 +143,7 @@ TEST_CASE("a guide line hidden on the way in takes no room from the lines after 
 	const std::array<float, 2> lines{ 18.0f, 18.0f };
 	std::array<float, 2> labels{};
 	std::array<bool, 2> shown{ false, true };
-	place_guide_labels(lines, labels, shown, LABEL);
+	place_guide_labels(lines, labels, shown, HEIGHT, LABEL);
 	CHECK_FALSE(shown[0]);
 	CHECK(shown[1]);
 }

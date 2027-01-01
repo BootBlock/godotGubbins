@@ -8,7 +8,7 @@
 
 namespace gubbins::draw {
 
-/// The reference lines a graph draws under its data, each labelled with its value at the graph's right edge: up to
+/// The reference lines a graph draws under its data, each labelled with its value beside the graph: up to
 /// `MAX_GRID` grid lines at round values, and the budget line. Values are in the graph's own unit.
 struct GraphGuides {
 	static constexpr std::size_t MAX_GRID = 3;
@@ -86,20 +86,18 @@ inline GraphGuides choose_guides(float top, float budget, float height_px, float
 	return guides;
 }
 
-/// Places the labels of a graph's guide lines, `label_px` tall, in a graph `height_px` tall (y down from its top):
-/// each just above its line (`line_y`), or just below it where there is no room above, and hidden (`shown` false)
-/// where it would overlap a label placed before it. Lines are placed in their order, so the first (the budget's) is
-/// never the one hidden; a line whose `shown` is false on the way in is skipped. Lines a label's height apart can
-/// still have labels that meet (one above its line, one below the line over it): this keeps them apart.
+/// Places the labels of a graph's guide lines, `label_px` tall, beside a graph `height_px` tall (y down from its top):
+/// each centred on its line (`line_y`) and inside the height, and hidden (`shown` false) where it would overlap a label
+/// placed before it. Lines are placed in their order, so the first (the budget's) is never the one hidden; a line whose
+/// `shown` is false on the way in is skipped.
 inline void place_guide_labels(std::span<const float> line_y, std::span<float> label_y, std::span<bool> shown,
-		float label_px) {
+		float height_px, float label_px) {
 	const std::size_t count = std::min({ line_y.size(), label_y.size(), shown.size() });
 	for (std::size_t index = 0; index < count; ++index) {
 		if (!shown[index]) {
 			continue;
 		}
-		const float above = line_y[index] - label_px;
-		const float y = above >= 0.0f ? above : line_y[index] + 1.0f;
+		const float y = std::clamp(line_y[index] - label_px * 0.5f, 0.0f, std::max(0.0f, height_px - label_px));
 		label_y[index] = y;
 		for (std::size_t before = 0; before < index; ++before) {
 			if (shown[before] && std::fabs(label_y[before] - y) < label_px) {

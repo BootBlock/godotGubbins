@@ -6,7 +6,7 @@
 ## refreshes a due group's rows all in one frame (the burst that broke the peak target) or skips one of them; pins the
 ## overlay does not follow; two boards that hide a source under each other; a board whose text takes a canvas item a
 ## row again instead of its glyph batch; a board whose glyph layers pile up as it is restyled (text that keeps a layer
-## of an old font size drawn); a font the batch cannot draw (MSDF) that leaves its rows undrawn; a panel whose
+## of an old font size drawn); text drawn from glyphs that its font no longer has; a font the batch cannot draw (MSDF) that leaves its rows undrawn; a panel whose
 ## minimum width leaves out its footer, so the footer's label runs into its costs; a graph that moves only when it
 ## is drawn (by every sample since its last draw at once), or whose lag grows by the frames it was hidden; a value
 ## within its budget drawn in a colour of its own (every value green), or one past it not in the bad colour; a board
@@ -180,8 +180,8 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	# Each stands alone, so several runs can share them.
 	for step: Callable in [_check_zero_while_hidden, _check_shared_source, _check_still, _check_measures,
 			_check_heap_measure, _check_soak, _check_spread, _check_pins, _check_draw_items, _check_restyle,
-			_check_msdf_fallback, _check_footer_fits, _check_graph_scroll, _check_value_colours, _check_open_motion,
-			_check_tab_motion]:
+			_check_cleared_font, _check_msdf_fallback, _check_footer_fits, _check_graph_scroll, _check_value_colours,
+			_check_open_motion, _check_tab_motion]:
 		if checks.is_mine():
 			await step.call(checks, tree)
 
@@ -331,7 +331,7 @@ func _check_presets(checks: Checks) -> void:
 				checks.expect(GubbinsFigures.has(id) or not GubbinsFigures.get_missing_module(id).is_empty(),
 						"%s names %s, a figure that exists (or one of a module that does not run)" % [path, id])
 	var pins: GubbinsPins = load(DEFAULT_PINS)
-	checks.expect(pins != null and pins.ids.size() == 8, "the shipped pins are eight figures")
+	checks.expect(pins != null and pins.ids.size() == 6, "the shipped pins are the summary of the frame and five figures")
 	for id in pins.ids if pins != null else PackedStringArray():
 		checks.expect(GubbinsFigures.has(id), "the shipped pins name %s, a figure that exists" % id)
 
@@ -669,6 +669,21 @@ func _check_restyle(checks: Checks, tree: SceneTree) -> void:
 	_hide_boards(boards, &"restyle")
 
 
+## A still overlay writes every text again when the glyph cache of its font is cleared: the glyphs that it kept are gone.
+func _check_cleared_font(checks: Checks, tree: SceneTree) -> void:
+	var boards := _show_boards(tree, &"cleared", TestSource.new())
+	var overlay := boards[1]
+	await Checks.frames(tree, WARM_UP_FRAMES)
+	var writes := overlay.get_text_writes()
+	# The boards write in a variation of the suite's own font file.
+	var font := GubbinsHost.get_installed().suite_theme().get_font(&"font", &"GubbinsBoard") as FontVariation
+	(font.base_font as FontFile).clear_cache()
+	await Checks.frames(tree, 2)
+	checks.expect(overlay.get_text_writes() >= writes + 2 * overlay.get_row_count(), "an overlay writes its texts again "
+			+ "after its font's glyphs went (%d texts, then %d)" % [writes, overlay.get_text_writes()])
+	_hide_boards(boards, &"cleared")
+
+
 ## An overlay in a multichannel signed distance field font, whose glyphs only the text server can draw: every row's
 ## label and value falls back to an item of its own, and the rows are still shown and written.
 func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
@@ -697,8 +712,8 @@ func _check_msdf_fallback(checks: Checks, tree: SceneTree) -> void:
 	GubbinsFigures.unregister_source(&"msdf")
 
 
-## A panel is never narrower than its footer: its minimum width holds the footer's label, which a host may translate
-## to anything, beside its two costs, so the label cannot run into them at any scale.
+## No text widens a panel that the game sized: a footer's label that a host translates to a long sentence is cut beside
+## the two costs, and the panel still holds both of them at any scale.
 func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
 	GubbinsHost.install(LongFooterHost.new())
 	var panel := GubbinsPanelView.new()
@@ -710,9 +725,15 @@ func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
 	var label := font.get_string_size(LONG_FOOTER, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var cost := font.get_string_size(FOOTER_COST, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var minimum := panel.get_combined_minimum_size().x
-	# Narrower than the label and both costs side by side, they would overlap however they were placed.
-	checks.expect(minimum > label + cost * 2.0, "a panel holds its footer's label beside both costs "
-			+ "(%.0f px; label %.0f px, a cost %.0f px)" % [minimum, label, cost])
+	checks.expect(minimum > cost * 2.0, "a panel holds both costs of its footer (%.0f px; a cost %.0f px)" % [minimum, cost])
+	checks.expect(minimum < label + cost * 2.0, "a long footer does not widen the panel (%.0f px; label %.0f px)" %
+			[minimum, label])
+	panel.size = Vector2(minimum, 600.0)
+	await Checks.frames(tree, 2)
+	var told := false
+	for y in range(0, int(panel.size.y), 4):
+		told = told or panel.get_tooltip(Vector2(panel.size.x * 0.5, y)).begins_with(LONG_FOOTER)
+	checks.expect(told, "the tooltip of a cut footer tells its label whole")
 	panel.free()
 	GubbinsHost.install(null)
 

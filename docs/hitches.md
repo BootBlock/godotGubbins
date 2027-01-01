@@ -78,7 +78,7 @@ The class has these (`GubbinsHitch`, and `to_dictionary()`):
 ## On the graphs
 
 Each board's graphs mark every hitch kept at its peak frame, with a line in the
-palette's `bad` colour behind the series. The marks are a row of the graph's own samples, written as
+palette's `bad` colour behind the series. A hitch has its mark at once, before its post-roll ends. The marks are a row of the graph's own samples, written as
 the graph draws at its rate, so they cost no draw call and no work between draws. In the panel, the
 tooltip over a marker names the hitch's frame time against the median, its largest part and its
 costliest scope.

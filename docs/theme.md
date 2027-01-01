@@ -28,17 +28,17 @@ Colors, JetBrains' Islands theme, Material 3 and Fluent 2 motion, and WCAG 2.2 f
   little darker. Lines mark only the outer edge of a frame and the edges of inputs.
 - **High contrast uses edges.** On the high-contrast palette, rows and inputs take no fill and a
   1 px edge in `text`; a selected row takes a 2 px edge. Shadows are off.
-- **Accent means interaction.** `accent` marks only the focus ring, the caret, the text
-  selection, the selected tab, the selected row's 2 px bar and the one primary button of a view.
-  Headers, titles and badges never take it. `good`, `warning` and `bad` mark state only.
+- **One accent.** `accent` marks the focus ring, the caret, the text selection, the selected tab,
+  the selected row's 2 px bar, the one primary button of a view, and the bar of a figure that is
+  within its budget. Headers, titles and badges never take it. `good`, `warning` and `bad` mark state only.
 - **Badges** are 11 px and 18 px tall, with 4 px corners: a fill of the role at 16 per cent
   (12 per cent on light) and text in the role, moved towards `text` so it reaches 4.5:1 on its
   fill. On high contrast a badge has an edge in the role and no fill.
 - **Spacing** keeps to a 4 px grid: 2, 4, 8, 12, 16, 24 and 32 px. Frames have 16 px inside their
   edge (the overlay 12 px). A row has 12 px across and 8 px down; rows are 4 px apart. A section
   header has 24 px above it and 8 px below it.
-- **Corners** are 4 px for badges and scroll grabbers, 6 px for buttons, inputs, rows and
-  tooltips, and 8 px for frames, popups and dialogs.
+- **Corners** are 4 px for badges and scroll grabbers, 6 px for buttons, inputs and tooltips,
+  8 px for cards, rows, popups and dialogs, and 12 px for frames.
 - **Focus** is a 2 px ring in `accent`, drawn 2 px outside the control, so the layout never
   moves. It shows when the keyboard moves the focus.
 - **Scroll bars** have no track. The grabber is 6 px wide and round, 8 px while the pointer is on
@@ -59,6 +59,9 @@ digits (`tnum`), so a column of milliseconds lines up and a changing value does 
 | --- | --- | --- | --- |
 | View title | 15 / 20 px | 600 | `HeaderMedium` |
 | Dialog title | 18 / 24 px | 600 | `HeaderLarge` |
+| Time of the frame (panel, overlay) | 40 px, 28 px, tabular | 600 | `GubbinsBoard/fonts/display_font` |
+| Figure of a card | 17 px, tabular | 500 | `GubbinsBoard/font_sizes/card_figure_size` |
+| Cost of a finding | 16 px, tabular | 500 | `GubbinsCost` |
 | Section header | 12 / 16 px, muted | 600 | `GubbinsSection`, `HeaderSmall` |
 | Body, label, button | 13 / 20 px | 450 | the default font |
 | Strong label, tab, row title | 13 / 20 px | 550 | `GubbinsTitle` |
@@ -115,15 +118,34 @@ section headings use `heading_font` at 12 px in `text_muted`, and figures use `f
 column of figures does not jitter, because `figure_font` has tabular digits. The panel's tab bar takes its hover fill and the inset of each title
 from `TabBar/styles/tab_hovered`. It takes its separators from `HSeparator/styles/separator`.
 
-A value is in the `text` colour. It is in `warning` past the warning share of its budget, and in
-`bad` past its budget. A colour bar before a label shows the colour of that part in the graph
-below. A dot after a label shows that the row is pinned to the overlay.
+The page answers from top to bottom. The time of the frame comes first, in large figures, with its state in
+words: on time, little time left, uneven or over budget. Under it, one bar shows the frame's budget. The
+parts of the work fill the bar, and the legend under it names each part and its time. Then comes the graph
+of the parts, and then the other figures.
 
-A graph draws at most three grid lines, at frame times that players know: 100, 50, 33.3, 16.7, 8.3
-and 4.2 ms, for 10, 20, 30, 60, 120 and 240 frames a second. Where fewer than two of these fit, it can
-use round values of its axis. The labels are in the muted label font, at the right edge. The dashed line
-is the budget. A graph never smooths its samples: each column of pixels shows the lowest and the
-highest sample in it, so a spike stays in sight.
+In the panel each figure has a card, with its label above it. Two cards share a line. A card takes the whole
+line when its label needs it, when no card follows it, or when the panel is narrow. Such a card has its label
+and its figure on one line where they fit and the figure has no bar. Sections are 16 px apart. A text that is too long
+ends with an ellipsis, and its tooltip gives it whole, so no text makes the panel wider. In the overlay each
+figure has one line. A table is as high as its content. Its note goes over as many lines as it needs, and in a
+narrow panel the values stand under the name.
+
+A value is in the `text` colour. It is in `warning` past the warning share of its budget, and in
+`bad` past its budget. A small bar beside a figure shows its share of its budget, and the
+budget stands under it (`max 16.67 ms`). When the figure is past its budget, a mark on the bar shows where
+the budget ends. A dot after a label shows
+that the row is pinned to the overlay.
+
+A graph stacks its parts as soft areas. Its scale stands at the right of the plot. The line is the budget, and
+a quiet band fills the room above it. A graph draws at most three grid lines, at frame times that players know:
+100, 50, 33.3, 16.7, 8.3 and 4.2 ms, for 10, 20, 30, 60, 120 and 240 frames a second. Where fewer than two of
+these fit, it can use round values of its axis. A small pointer at the top marks each long frame that the
+suite recorded, and the tooltip of the graph says from which time on a frame is long. A graph never uses a
+mean: each 4 px show the slowest frame in them, so a spike keeps its height. A frame far slower than its
+neighbours is one narrow column, and no slope widens it.
+
+A tab that is taller than the panel has a scroll bar in the space at the right of its cards. When the keyboard
+moves in the panel, a ring in `accent` marks the row, and the row's tooltip shows beside it.
 
 The panel and the overlay hide at once, because a hidden board does no work. A board that you
 show again within 150 ms, or a tab that you change within 150 ms of the last change, does not

@@ -18,6 +18,9 @@ struct HitchThresholds {
 	bool operator==(const HitchThresholds &other) const = default;
 };
 
+/// The frame time that a hitch is longer than, against the median `median_ms`.
+double hitch_over_ms(double median_ms, const HitchThresholds &thresholds);
+
 /// Whether a frame of `frame_ms` is a hitch against the median `median_ms`.
 bool is_hitch(double frame_ms, double median_ms, const HitchThresholds &thresholds);
 
@@ -45,6 +48,9 @@ public:
 
 	/// A frame of `limit_ms` or longer is a hitch too, whatever the median is. 0 for no such limit.
 	void set_limit_ms(double limit_ms) { limit_ms_ = limit_ms; }
+
+	/// The frame time that the next frame is a hitch over, or 0 while nothing can be one.
+	double over_ms() const;
 
 	/// Forgets every frame: the next `WINDOW_FRAMES` frames warm it up again.
 	void restart();

@@ -20,10 +20,16 @@ enum class FrameState : std::uint8_t {
 	OVER, ///< The mean frame is past its budget, or the work alone where a cap holds the frame.
 };
 
+/// How many states there are.
+inline constexpr std::size_t FRAME_STATES = static_cast<std::size_t>(FrameState::OVER) + 1;
+
+/// The share of the frames that count as the slowest.
+inline constexpr double SLOWEST_SHARE = 0.01;
+
 /// The times that the state is judged by, in milliseconds. NAN before the first frame.
 struct FrameTimes {
 	double mean_ms = 0.0;
-	/// The mean of the slowest 1 % of the frames.
+	/// The mean of the slowest frames (`SLOWEST_SHARE`).
 	double slowest_ms = 0.0;
 	/// The mean work of the main thread, and the part of it in the physics and the process step.
 	double work_ms = 0.0;
@@ -65,7 +71,7 @@ constexpr FrameState frame_state(const FrameTimes &times, const Pace &pace, doub
 
 /// The words of `state`, which a view translates.
 constexpr const char *words_of(FrameState state) {
-	constexpr std::array<const char *, 7> WORDS{ "Measuring", "No budget", "On time", "Held by a cap", "Little time left", "Uneven", "Over budget" };
+	constexpr std::array<const char *, FRAME_STATES> WORDS{ "Measuring", "No budget", "On time", "Held by a cap", "Little time left", "Uneven", "Over budget" };
 	return WORDS[static_cast<std::size_t>(state)];
 }
 

@@ -118,3 +118,19 @@ TEST_CASE("a limit makes a frame a hitch that the median lets pass, also in the 
 	detector.set_limit_ms(0.0);
 	CHECK_FALSE(detector.judge(frame_of(20.0)));
 }
+
+// The regression it catches: a tooltip that tells another limit than the one frames are judged by.
+TEST_CASE("the frame time told as the limit is the one that the next frame is judged by") {
+	HitchDetector detector(HitchThresholds{ .factor = 2.5, .min_ms = 8.0 });
+	CHECK(detector.over_ms() == 0.0);
+	for (std::size_t frame = 0; frame < HitchDetector::WINDOW_FRAMES; ++frame) {
+		detector.judge(frame_of(10.0, 5.0));
+	}
+	const double over = detector.over_ms();
+	CHECK(over == doctest::Approx(25.0).epsilon(0.02));
+	CHECK_FALSE(detector.judge(frame_of(over, 5.0)));
+	// Asked again, because the frame before moved the median a little.
+	CHECK(detector.judge(frame_of(detector.over_ms() + 0.01, 5.0)));
+	detector.set_limit_ms(12.0);
+	CHECK(detector.over_ms() == 12.0);
+}
