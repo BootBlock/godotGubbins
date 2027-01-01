@@ -62,8 +62,12 @@ each control of Godot does. Then the panel takes these keys, which are the `ui_`
 To keep all keys for the game, set `focus_mode` of the panel to `Control.FOCUS_NONE`.
 
 A figure that has a budget shows a bar, which is its share of the budget, and the budget under the bar
-(`max 16.67 ms`). A long frame gets a red mark on a graph, and the tooltip of the graph says from which
-time on a frame gets one.
+(`max 16.67 ms`). The bar takes the accent colour while the figure is well inside its budget. It is grey when
+the time is only the wait for a cap. The card then shows `at the cap`, or `includes a wait` when nobody can
+tell how long the wait is.
+
+A long frame gets a red mark on a graph at once. Beside the name of the graph, `marked over 41.7 ms` tells
+which frames get one. Of long frames in a row, the longest gets it. In a narrow panel, the tooltip tells the limit.
 
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
@@ -121,7 +125,8 @@ to `user://gubbins/pins.tres` when a pin changes, so the player's pins last betw
 
 A row's value takes the colour `warning` from `warning_share` of its budget (85 % by default), and
 `bad` past the budget. Below that share it stays in the colour of the text. The wait for the vertical sync
-or for a frame cap is no cost of the game, so a game that reaches its cap is not `bad`. Budgets are a
+or for a frame cap is no cost of the game, so a game that reaches its cap is not `bad`. When some frames come
+late, a time that is more than 1 % longer than the cap is judged against its budget. Budgets are a
 `GubbinsBudget` resource of tiers. The default,
 `addons/gubbins/budgets/default.tres`, aims at 60 frames a second. Give your own to the host:
 
