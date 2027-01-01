@@ -1,8 +1,12 @@
 #include "core/draw/text_cut.h"
 
+#include <algorithm>
 #include <cstdint>
 
 #include <godot_cpp/classes/font.hpp>
+#include <godot_cpp/classes/text_paragraph.hpp>
+#include <godot_cpp/classes/text_server.hpp>
+#include <godot_cpp/variant/vector2i.hpp>
 
 namespace gubbins::draw {
 
@@ -39,22 +43,24 @@ godot::String cut_to_width(const godot::String &text, const TextStyle &style, fl
 }
 
 std::vector<godot::String> wrap_to_width(const godot::String &text, const TextStyle &style, float width, std::size_t most) {
-	std::vector<godot::String> lines;
-	godot::String rest = text;
-	while (lines.size() + 1 < most && text_width(rest, style) > width) {
-		// The last space before which the line fits. A word wider than the line is left to the cut.
-		std::int64_t end = -1;
-		for (std::int64_t space = rest.find(" "); space >= 0 && text_width(rest.substr(0, space), style) <= width;
-				space = rest.find(" ", space + 1)) {
-			end = space;
-		}
-		if (end <= 0) {
-			break;
-		}
-		lines.push_back(rest.substr(0, end));
-		rest = rest.substr(end + 1);
+	if (style.font.is_null()) {
+		return { text };
 	}
-	lines.push_back(cut_to_width(rest, style, width, Cut::END));
+	// The text server finds every line in one measurement of the whole text. It breaks a word only where the word alone is
+	// wider than the line.
+	godot::Ref<godot::TextParagraph> paragraph;
+	paragraph.instantiate();
+	paragraph->set_break_flags(godot::TextServer::BREAK_MANDATORY | godot::TextServer::BREAK_WORD_BOUND | godot::TextServer::BREAK_ADAPTIVE);
+	paragraph->set_width(width);
+	paragraph->add_string(text, style.font, style.size);
+	const auto found = static_cast<std::size_t>(paragraph->get_line_count());
+	std::vector<godot::String> lines;
+	for (std::size_t index = 0; index < std::min(found, most); ++index) {
+		const godot::Vector2i range = paragraph->get_line_range(static_cast<std::int32_t>(index));
+		const bool cut = index + 1 == most && found > most;
+		const godot::String line = text.substr(range.x, cut ? -1 : range.y - range.x).strip_edges();
+		lines.push_back(cut ? cut_to_width(line, style, width, Cut::END) : line);
+	}
 	return lines;
 }
 

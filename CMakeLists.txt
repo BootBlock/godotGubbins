@@ -528,6 +528,8 @@ gubbins_module(
         ${GUBBINS_CORE_PLATFORM}
         ${GUBBINS_MEMORY_PLATFORM}
         src/core/platform/machine_memory.h
+        src/core/platform/thread_work.cpp
+        src/core/platform/thread_work.h
         src/core/platform/unseen_process.h
         src/core/agent_link.h
         src/core/agent_findings.cpp

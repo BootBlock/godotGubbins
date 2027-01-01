@@ -110,6 +110,7 @@ add_executable(
     test_static_read.cpp
     test_thread_places.cpp
     test_thread_scopes.cpp
+    test_thread_work.cpp
     test_trigger_language.cpp
     test_turn_meter.cpp
     test_turn_pace.cpp
@@ -126,9 +127,9 @@ add_executable(
     test_xr_frames.cpp
     test_xr_headset.cpp
 )
-# The readers of the platform: the counters', whose count of the heaps the tests read, and the memory's.
+# The readers of the platform: the counters', whose count of the heaps the tests read, the memory's and a thread's work.
 target_sources(gubbins_native_tests PRIVATE "${PROJECT_SOURCE_DIR}/${GUBBINS_COUNTERS_PLATFORM}"
-    "${PROJECT_SOURCE_DIR}/${GUBBINS_MEMORY_PLATFORM}")
+    "${PROJECT_SOURCE_DIR}/${GUBBINS_MEMORY_PLATFORM}" "${PROJECT_SOURCE_DIR}/src/core/platform/thread_work.cpp")
 target_include_directories(gubbins_native_tests SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/extern/doctest")
 target_link_libraries(
     gubbins_native_tests PRIVATE gubbins_logic gubbins_diagnose_logic gubbins_guide_logic gubbins_capture_logic

@@ -28,6 +28,7 @@
 #include "core/gubbins_ui_theme.h"
 #include "core/logic/bands.h"
 #include "core/motion.h"
+#include "core/platform/thread_work.h"
 #include "core/text.h"
 
 namespace gubbins {
@@ -774,12 +775,11 @@ void GubbinsBoard::resize_to(const godot::Vector2 &size) {
 }
 
 void GubbinsBoard::_process(double p_delta) {
-	godot::Time *time = godot::Time::get_singleton();
-	const int64_t start = static_cast<int64_t>(time->get_ticks_usec());
-	work_at(start, static_cast<int64_t>(p_delta * 1'000'000.0));
-	const int64_t end = static_cast<int64_t>(time->get_ticks_usec());
-	last_self_usec_ = end - start;
-	self_time_.add(end, last_self_usec_);
+	const auto now = static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+	const thread_work::Mark start = thread_work::mark();
+	work_at(now, static_cast<int64_t>(p_delta * 1'000'000.0));
+	last_self_usec_ = thread_work::usec_since(start);
+	self_time_.add(now, last_self_usec_);
 }
 
 void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {

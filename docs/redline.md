@@ -69,7 +69,8 @@ tell how long the wait is.
 A long frame gets a red mark on a graph at once. Beside the name of the graph, `marked over 41.7 ms` tells
 which frames get one. Of long frames in a row, the longest gets it. In a narrow panel, the tooltip tells the limit.
 
-The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. While a
+The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. It is
+processor time, so the time that other programs take from the game's main thread is not in it. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
 keeps [watches](pitwall.md#figures) in the game, that line says how many, its tooltip says which, and a click on it ends them.
 While an agent [changes values](pitwall.md#experiment) of the game, the line says so, and a click gives the game its own values back.

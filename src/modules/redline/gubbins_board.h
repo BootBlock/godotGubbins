@@ -70,7 +70,8 @@ namespace gubbins {
 /// sampler, polls no source and listens to no host: its only cost is its existence. Shown, each frame costs a clock
 /// comparison a rate; a due rate reads only its rows in view, a row writes its glyphs or graph only when what it
 /// shows changed, and the batches send their quads at the end of the frame only when one changed. The board times its
-/// own work (`get_self_time_mean_usec`, over the last 10 seconds).
+/// own work (`get_self_time_mean_usec`, over the last 10 seconds) in the processor time of its thread, so what other
+/// programs take from that thread is not counted.
 class GubbinsBoard : public godot::Control {
 	GDCLASS(GubbinsBoard, godot::Control)
 
@@ -93,10 +94,10 @@ public:
 	/// Whether it is shown and working.
 	bool is_active() const { return active_; }
 
-	/// Its own time a frame, in microseconds: the mean and the worst of the last 10 seconds.
+	/// Its own processor time a frame, in microseconds: the mean and the worst of the last 10 seconds.
 	double get_self_time_mean_usec() const;
 	int64_t get_self_time_worst_usec() const;
-	/// Its own time in the last frame it worked, in microseconds, for a harness that times every frame.
+	/// Its own processor time in the last frame it worked, in microseconds, for a harness that times every frame.
 	int64_t get_last_self_time_usec() const { return last_self_usec_; }
 	/// The texts it has written since it was made: none while the values it shows hold still.
 	int64_t get_text_writes() const { return text_writes_; }
