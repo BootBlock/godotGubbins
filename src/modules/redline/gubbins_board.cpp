@@ -801,7 +801,8 @@ void GubbinsBoard::refresh_text(Row &row) {
 	// Coloured by the value the feed bands its text by against the row's budget ("Bound by": the judged window's mean
 	// frame against the frame's budget), muted while it has none.
 	const double banded = row.feed->text_band_value(*row.figure);
-	const bool waits = row.judges_frame && pace_.may_be_wait(banded);
+	// The verdict has a window of its own, which can be held already while the mean of the sampler still has slow frames.
+	const bool waits = row.judges_frame && logic::within_cap(banded, pace_.cap_ms);
 	const logic::Band band = waits ? logic::Band::NONE : logic::band_of(banded, row.budget, warning_share_, true);
 	const godot::Color &shown = banded == banded ? band_colour(band) : colours_[ROLE_TEXT_MUTED];
 	const godot::String &told = row.feed->text(*row.figure);

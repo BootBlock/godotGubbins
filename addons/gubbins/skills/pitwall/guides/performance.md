@@ -20,7 +20,7 @@ The first call starts the diagnosis, waits 10 seconds and lists what the rules f
 on for two minutes, and each call without `run_s` begins them again.
 
 - **State of the frame** comes from the last 1,200 frames. Panel and answer use the same words. `Over budget`: most frames take
-  too long. `Uneven`: some take far longer than the others. `Little time left`: the work almost fills the frame. `Held by a
+  too long, or the work in them alone does. `Uneven`: some take far longer than the others. `Little time left`: the work almost fills the frame. `Held by a
   cap`: the game waits for the screen or a frame cap, which is no fault.
 - `wait_s` waits longer before the answer. Lost nodes and objects need about 40 seconds, and other memory that grows needs 100.
   A call waits at most 50 seconds, so call again.

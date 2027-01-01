@@ -17,7 +17,7 @@ logic::Pace read_pace(const FigureContext &reading, const GubbinsHost &host);
 
 /// How `value`, the value of `figure` now, stands against `budget`. A time of the frame that a cap can explain has no
 /// band, because the wait is no cost of the game. A longer time in a held game is judged by the work in it, against the
-/// same budget. Every other value is judged as it is.
+/// same budget. Of a work that can hold the wait, only the physics and the process step count. Every other value is judged as it is.
 logic::Band figure_band(const Figure &figure, double value, double budget, double warning_share, const logic::Pace &pace,
 		const FigureContext &reading);
 
