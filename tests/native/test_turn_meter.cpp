@@ -141,6 +141,14 @@ Wrong wrong_of(std::size_t changes, double cost, double follows) {
 
 } // namespace
 
+TEST_CASE("a time that is the same in every frame is an old one, and is not measured") {
+	TurnMeter meter({ { 10 }, 1, 1 });
+	play(meter, [](std::size_t, std::size_t) { return 0.265; });
+	CHECK(meter.is_done());
+	CHECK_FALSE(meter.costs()[0][0].cost.has_value());
+	CHECK_FALSE(meter.costs()[0][0].is_clear);
+}
+
 TEST_CASE("changes without an effect are told as costs no more often than one measurement in twenty") {
 	CHECK(wrong_of(4, 0.0, 0.8).clear <= MOST_WRONG);
 	// A single change, whose rounds lie side by side: with a whole original in both of them it was 7.5 %.

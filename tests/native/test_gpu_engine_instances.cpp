@@ -142,7 +142,7 @@ TEST_CASE("a GPU load read that gave no value says why from that read alone") {
 	put_gpu_load(EngineArrayRead{ EngineArrayStatus::NO_SPAN_YET, 0, true }, load, CounterId::GPU_LOAD, reading);
 	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::NOT_READ_YET);
 	GpuEngineLoad none;
-	none.begin(THEIRS);
+	none.begin(THEIRS, 10);
 	put_gpu_load(EngineArrayRead{}, none, CounterId::GPU_LOAD, reading);
 	CHECK(reading[CounterId::GPU_LOAD].reason == CounterReason::DRIVER_GIVES_NONE); // no instance of the adapter
 	put_gpu_load(EngineArrayRead{ EngineArrayStatus::READ, 0, false }, none, CounterId::GPU_LOAD, reading);

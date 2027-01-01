@@ -54,7 +54,7 @@ std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measu
 std::string cost_text(const logic::TurnCost &cost, TurnFigure figure) {
 	std::string text = std::string(NAMES[static_cast<std::size_t>(figure)]) + ": ";
 	if (!cost.cost.has_value()) {
-		return text + (figure == TurnFigure::GRAPHICS_CARD ? "not measured, because the renderer gave no time of the card." : "not measured.");
+		return text + (figure == TurnFigure::GRAPHICS_CARD ? "not measured, because the renderer gave no new time of the card." : "not measured.");
 	}
 	const logic::Interval &found = *cost.cost;
 	const std::string range = ms_text(found.estimate, true) + " a frame (95 % sure: " + ms_text(found.low, true) + " to " + ms_text(found.high, true) + ")";

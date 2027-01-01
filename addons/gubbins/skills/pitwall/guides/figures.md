@@ -33,7 +33,8 @@ New events:
 - The parts of the frame and `fps` come from **every frame**. Every other figure has 4 values a second, each the mean or the count of
   that time. The answer says which, and how many values there were.
 - `worst 1 %` comes only from 300 values or more. A few values cannot tell it. For one long frame, use a watch on `long_frame`.
-- `not measured` is not 0. A game without a window has no graphics time.
+- `not measured` is not 0. A game without a window, or with a minimised one, has no graphics time. `experiment` can still
+  measure what a change costs the graphics card, because it draws the frames of a minimised game itself.
 
 ## Set a watch
 

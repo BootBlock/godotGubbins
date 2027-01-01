@@ -25,7 +25,7 @@ quotes.
 | Parts of the frame | `frame`, `work`, `physics`, `process`, `draw` with `.mean` or `.last` | The mean over the diagnose window of every frame timed in it, never one frame's. |
 | Their statistics | the same parts with `.worst`, `.p50`, `.p95`, `.p99`, `.low_1`, `.low_01` | Over the last 1,200 frames, at the window's end. |
 | Frame rate | `fps` | From the window's mean frame. |
-| Render times | `gpu`, `render_cpu` | The main view's measured times, sampled four times a second and meaned over the window (unmeasured until the view's measurement has a reading: the engine reads 0 before, as it does headless). |
+| Render times | `gpu`, `render_cpu` | The main view's measured times, sampled four times a second and meaned over the window (unmeasured until the view's measurement has a reading: the engine reads 0 before, as it does headless, and it measures none while the window is minimised). |
 | Engine counters | `draw_calls`, `primitives`, `objects_drawn`, `objects`, `resources`, `nodes`, `orphan_nodes`, `static_memory`, `video_memory`, `texture_memory`, `buffer_memory`, `streaming_texture_memory`, `physics_3d_active`, `physics_3d_pairs`, `physics_3d_islands`, `physics_2d_active`, `physics_2d_pairs`, `physics_2d_islands`, `navigation_maps`, `navigation_agents`, `navigation_polygons`, `audio_latency` | At the window's end. |
 | Pipeline compilations | `compiles_canvas`, `compiles_mesh`, `compiles_surface`, `compiles_draw`, `compiles_specialisation` | Counts since the game started, at the window's end (`slope` gives a rate). |
 | Machine memory | `machine_physical_free` of `machine_physical`, `machine_commit_free` of `machine_commit_limit` | In bytes, read once a second on a worker thread ([counters.md](counters.md#the-machines-memory)). |

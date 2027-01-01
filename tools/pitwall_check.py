@@ -98,6 +98,8 @@ VIEW = (1200, 800)
 MOST_COLOUR_FAULT = 1
 # The work of the shader with a known load. A fast graphics card needs some tenths of a millisecond for it.
 LOAD_LOOPS = 400
+# In percent: above it, other programs make the times of a known load too uneven to judge.
+MOST_OTHER_LOAD = 10
 
 
 class Checks:
@@ -916,10 +918,13 @@ def check_experiment_drawn(checks: Checks, options: argparse.Namespace) -> None:
             launcher = f'"{options.godot}" --xr-mode off --rendering-method {method}'
             with Client(copy, "--allow-change", "--allow-picture", "--launcher", launcher) as client:
                 check_cover(checks, client, case, [one for one in arguments if one.startswith("--")], options.keep)
-        if not options.case or "load" in options.case:
-            (copy.project / "override.cfg").write_text("", encoding="utf-8")
-            with Client(copy, "--allow-change", "--launcher", f'"{options.godot}" --xr-mode off') as client:
-                check_known_load(checks, client)
+        (copy.project / "override.cfg").write_text("", encoding="utf-8")
+        for method in ("forward_plus", "mobile", "gl_compatibility"):
+            case = f"load {method}"
+            if options.case and case not in options.case:
+                continue
+            with Client(copy, "--allow-change", "--launcher", f'"{options.godot}" --xr-mode off --rendering-method {method}') as client:
+                check_known_load(checks, client, case)
 
 
 def check_cover(checks: Checks, client: Client, case: str, arguments: list[str], keep: Path | None) -> None:
@@ -940,7 +945,8 @@ def check_cover(checks: Checks, client: Client, case: str, arguments: list[str],
     if "game_ended" in begun + text:
         checks.expect(False, f"{case}: the game runs through the measurement", client.call("logs", game=game)[1])
         return
-    checks.expect("Cost of the change" in text and "Graphics card: not measured" not in text, f"{case}: a drawn game gives a time of the graphics card", begun + text)
+    # No time of the graphics card: this game reads its windows in each frame, and the engine then renews none (`check_known_load`).
+    checks.expect("Cost of the change" in text, f"{case}: the measurement comes to its end", begun + text)
     changes, read, flickers = int(seen("changes").replace(",", "")), int(seen("frames_read").replace(",", "")) - before, seen("flickers")
     # Each of the seven rounds changes the colour and changes it back, and the preparation does so once more.
     checks.expect(changes == 16 and read > 200, f"{case}: the game changed its colour behind the cover, and read what it showed", (changes, read))
@@ -948,16 +954,22 @@ def check_cover(checks: Checks, client: Client, case: str, arguments: list[str],
     client.call("session", action="stop", game=game, wait_s=50)
 
 
-def check_known_load(checks: Checks, client: Client) -> None:
-    """Twice the work of a shader costs twice the time."""
+def check_known_load(checks: Checks, client: Client, case: str) -> None:
+    """Twice the work of a shader costs twice the time, where no other program disturbs the graphics card."""
     game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
-    costs = []
+    costs, others = [], []
     for loops in (LOAD_LOOPS, 2 * LOAD_LOOPS):
         text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/CoverGame/Back", "property": "material:shader_parameter/loops", "value": loops}])[1]
-        print(f"load: {loops}: {text}")
+        print(f"{case}: {loops}: {text}")
         found = re.search(r"Graphics card: \+([\d.]+) ms", text)
         costs.append(float(found[1]) if found else 0.0)
-    checks.expect(costs[0] > 0.05 and 1.7 < costs[1] / costs[0] < 2.3, "twice the work of a shader costs the graphics card twice the time", costs)
+        used = re.search(r"graphics card then: (\d+) % on average", text)
+        others.append(int(used[1]) if used else None)
+    if None in others or max(others) > MOST_OTHER_LOAD:
+        print(f"{case}: NOT JUDGED: whether twice the work costs twice the time, because other programs used the graphics card: {others} %")
+        checks.expect(costs[1] > costs[0] > 0.05, f"{case}: the graphics card has a time, and more work costs more", costs)
+    else:
+        checks.expect(costs[0] > 0.05 and 1.7 < costs[1] / costs[0] < 2.3, f"{case}: twice the work of a shader costs the graphics card twice the time", costs)
     client.call("session", action="stop", game=game, wait_s=50)
 
 
@@ -1894,7 +1906,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
     parser.add_argument("--part", action="append", choices=PARTS, help="only this part (default: all but cost, not-built, picture, experiment-drawn and those on this desktop, which open a window)")
-    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load" (default: all)')
+    parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load mobile" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
     options = parser.parse_args(argv)

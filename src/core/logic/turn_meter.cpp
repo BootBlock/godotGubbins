@@ -155,6 +155,10 @@ std::vector<std::vector<TurnCost>> TurnMeter::costs() const {
 			TurnCost &cost = costs[change][figure];
 			cost.original = original(figure);
 			const std::vector<double> differences_now = differences(change, figure);
+			if (std::all_of(differences_now.begin(), differences_now.end(), [](double difference) { return difference == 0.0; })) {
+				// No clock gives the same time in every frame, so this is an old one that nobody renewed. Also without any.
+				continue;
+			}
 			cost.cost = centre_of(differences_now);
 			if (cost.cost.has_value()) {
 				chances.push_back(signed_rank_p(differences_now));

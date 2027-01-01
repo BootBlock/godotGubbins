@@ -640,10 +640,11 @@ double known_or_not_read(int64_t bytes) {
 	return bytes == GubbinsMachineMemory::UNKNOWN ? NOT_READ : static_cast<double>(bytes);
 }
 
-/// A view's measured render time, in milliseconds: the engine reads 0 until the view's measurement has a reading, so 0
-/// is unmeasured, never a time.
+/// The main view's measured render time, in milliseconds: the engine reads 0 until the view's measurement has a
+/// reading, so 0 is unmeasured, never a time. While the window cannot draw (minimised), the engine measures no new one
+/// and keeps the last, which would pass for the time of now.
 double measured_or_not_read(double ms) {
-	return ms > 0.0 ? ms : NOT_READ;
+	return ms > 0.0 && godot::DisplayServer::get_singleton()->window_can_draw() ? ms : NOT_READ;
 }
 
 } // namespace
