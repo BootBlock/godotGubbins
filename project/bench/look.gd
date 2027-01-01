@@ -34,7 +34,7 @@ const SECOND := 1_000_000
 const WINDOWS := 12
 ## The frames a view is given to show its last change.
 const SETTLE_FRAMES := 40
-const VERDICT_FRAMES := 150
+const VERDICT_FRAMES := 210
 ## What both states are judged against.
 const BUDGETS := {
 	"budget.process_ms": 4.0,
@@ -51,11 +51,11 @@ const BUDGETS := {
 ## What the findings of the state `spikes` come from. Each id is one of the core rules'.
 const COSTLY := {
 	"process.mean": 9.4, "process.p99": 21.0, "frame.worst": 61.0,
-	"draw_calls": 3400, "objects_drawn": 4100, "draw.mean": 6.2, 
+	"draw_calls": 3400, "objects_drawn": 4100, "draw.mean": 6.2,
 	"gpu": 16.0, "shadow_primitives": 300_000, "visible_primitives": 100_000,
 	"shadow_lights": 6, "shadow_draw_calls": 900, "render_pixels": 1920 * 1080, "log.per_second": 30.0, "log.per_frame": 0.5,
 	"physics.mean": 5.1, "physics_3d_active": 410, "physics_3d_pairs": 2900,
-	"physics_3d_islands": 12, "nodes_processing": 1500, 
+	"physics_3d_islands": 12, "nodes_processing": 1500,
 }
 
 
@@ -194,7 +194,7 @@ func _draw_views() -> void:
 		return
 	if spikes:
 		view.select_finding(findings[0])
-	# The verdict on what bounds the frame needs a second of frames while the panel is open.
+	# The verdict on what bounds the frame needs 2.5 seconds of frames while the panel is open.
 	for frame in VERDICT_FRAMES:
 		frames.mark_next()
 		await process_frame
