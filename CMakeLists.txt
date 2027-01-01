@@ -90,6 +90,7 @@ add_library(
     src/core/logic/trigger_program.h
     src/core/logic/turn_meter.cpp
     src/core/logic/turn_meter.h
+    src/core/logic/turn_pace.h
     src/core/logic/unused_limit.h
     src/core/logic/value_summary.cpp
     src/core/logic/value_summary.h

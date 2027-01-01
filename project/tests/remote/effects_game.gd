@@ -2,6 +2,9 @@
 ##
 ## --writes-glow: switches its glow on again in each frame, as a game does that fades it.
 ## --fsr2: its upscaler is FSR 2, which mixes frames in place of TAA.
+## --above-full-size: its 3D picture is larger than the window, for which the engine has no upscaler and keeps TAA.
+## --scatters-by=<grid, solid or shader>: only the cells of a grid map, a solid made from a mesh, or a shader that includes
+##   another file scatter light below their surface.
 ## --settle: for each effect alone, switches it off and on many times, and prints the time of the graphics card in each
 ##   frame after a switch. Then it quits.
 ## --leaves-out: for each effect that is a node, prints whether the picture without its layers is the one without the
@@ -13,6 +16,11 @@ const VIEW := Vector2i(1920, 1080)
 ## The effects that are nodes, which the tool leaves out by their layers.
 const NODES: Array[StringName] = [&"voxel_gi", &"decals", &"reflection_probes", &"particles"]
 const SCATTERING := &"subsurface_scattering"
+const SCATTERS_BY := "--scatters-by="
+## So many of each, because one alone costs a fast graphics card less than its time differs from frame to frame.
+const LAMPS := 6
+const DECALS_A_SIDE := 5
+const PROBES := 6
 const SWITCHES := 12
 const FRAMES := 100
 ## Until the pipelines of an effect are compiled, and all that it builds up is there.
@@ -56,6 +64,11 @@ func _ready() -> void:
 	_build_nodes()
 	var arguments := OS.get_cmdline_user_args()
 	set_process(arguments.has("--writes-glow"))
+	if is_processing():
+		# A measurement pauses the game, and this one writes its glow even then.
+		process_mode = Node.PROCESS_MODE_ALWAYS
+	if arguments.has("--above-full-size"):
+		get_window().scaling_3d_scale = 1.5
 	if arguments.has("--fsr2"):
 		get_window().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 	if arguments.has("--settle") or arguments.has("--leaves-out"):
@@ -107,7 +120,38 @@ func _build_scene() -> void:
 	var skin := _material(Color(0.9, 0.6, 0.5))
 	skin.subsurf_scatter_enabled = true
 	skin.subsurf_scatter_strength = 1.0
-	_solid(SphereMesh.new(), Vector3(1.5, 0.5, 0.0), skin)
+	_build_skin(skin)
+
+
+func _build_skin(skin: StandardMaterial3D) -> void:
+	var by := ""
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with(SCATTERS_BY):
+			by = argument.trim_prefix(SCATTERS_BY)
+	var place := Vector3(1.5, 0.5, 0.0)
+	var ball := SphereMesh.new()
+	match by:
+		"grid":
+			ball.material = skin
+			var cells := GridMap.new()
+			cells.mesh_library = MeshLibrary.new()
+			cells.mesh_library.create_item(0)
+			cells.mesh_library.set_item_mesh(0, ball)
+			cells.set_cell_item(Vector3i.ZERO, 0)
+			cells.position = place
+			add_child(cells)
+		"solid":
+			ball.material = skin
+			var solid := CSGMesh3D.new()
+			solid.mesh = ball
+			solid.position = place
+			add_child(solid)
+		"shader":
+			var own := ShaderMaterial.new()
+			own.shader = load("res://tests/remote/effects_skin.gdshader")
+			_solid(ball, place, own)
+		_:
+			_solid(ball, place, skin)
 
 
 func _build_view() -> void:
@@ -131,6 +175,7 @@ func _build_view() -> void:
 	_add(&"depth_of_field", attributes, &"dof_blur_far_enabled", false)
 	_add(&"depth_of_field", attributes, &"dof_blur_near_enabled", false)
 	var camera := Camera3D.new()
+	camera.name = "Camera3D"
 	camera.attributes = attributes
 	camera.position = Vector3(0.0, 2.0, 5.0)
 	camera.rotation_degrees.x = -15.0
@@ -151,18 +196,23 @@ func _build_nodes() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50.0, 30.0, 0.0)
 	_lamp(&"sun_shadows", sun)
-	var lamp := OmniLight3D.new()
-	lamp.position = Vector3(0.0, 2.5, 1.0)
-	_lamp(&"lamp_shadows", lamp)
+	for index: int in LAMPS:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(index - 0.5 * (LAMPS - 1), 2.5, 1.0)
+		lamp.light_energy = 1.0 / LAMPS
+		_lamp(&"lamp_shadows", lamp)
 
-	var decal := Decal.new()
-	decal.texture_albedo = _checks()
-	decal.position = Vector3(0.0, 0.0, 1.5)
-	_leave_out(&"decals", decal)
-	var probe := ReflectionProbe.new()
-	probe.size = Vector3(12.0, 6.0, 12.0)
-	probe.position.y = 1.5
-	_leave_out(&"reflection_probes", probe)
+	var picture := _checks()
+	for index: int in DECALS_A_SIDE * DECALS_A_SIDE:
+		var decal := Decal.new()
+		decal.texture_albedo = picture
+		decal.position = Vector3(index % DECALS_A_SIDE - 2.0, 0.0, floorf(float(index) / DECALS_A_SIDE) - 1.0)
+		_leave_out(&"decals", decal)
+	for index: int in PROBES:
+		var probe := ReflectionProbe.new()
+		probe.size = Vector3(12.0, 6.0, 12.0)
+		probe.position = Vector3(index - 0.5 * (PROBES - 1), 1.5, 0.0)
+		_leave_out(&"reflection_probes", probe)
 
 	var sparks := GPUParticles3D.new()
 	sparks.amount = 4000

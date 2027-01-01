@@ -30,7 +30,6 @@ namespace {
 const char *const SIGNAL_PROCESS = "process_frame";
 const char *const SIGNAL_PRE_DRAW = "frame_pre_draw";
 constexpr std::int64_t USEC_A_SECOND = 1'000'000;
-constexpr double MSEC_A_SECOND = 1'000.0;
 
 std::int64_t now_usec() {
 	return static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
@@ -262,9 +261,9 @@ std::int64_t Experiment::left_s() const {
 }
 
 std::int64_t Experiment::needed_for_frames_s() const {
-	// The sampler has no frame yet as the measurement begins. The engine's own count is there from the first second on.
-	const double mean_ms = sampler_->get_mean(GubbinsSampler::PART_FRAME);
-	const double frame_s = mean_ms > 0.0 ? mean_ms / MSEC_A_SECOND : 1.0 / std::max(godot::Engine::get_singleton()->get_frames_per_second(), 1.0);
+	// Before the first turn is over, only the engine's own count is there.
+	const double of_turns = turn_pace_.frame_s();
+	const double frame_s = of_turns > 0.0 ? of_turns : 1.0 / std::max(godot::Engine::get_singleton()->get_frames_per_second(), 1.0);
 	return static_cast<std::int64_t>(std::ceil(static_cast<double>(meter_->left_frames()) * frame_s));
 }
 
@@ -300,6 +299,7 @@ void Experiment::measure() {
 	// The renderer gives 0 as long as it has no time of the card, and always without a window.
 	const std::array<double, TURN_FIGURES> figures{ card_ms > 0.0 ? card_ms : std::numeric_limits<double>::quiet_NaN(), sampler_->get_last(GubbinsSampler::PART_WORK) };
 	others_.sample();
+	turn_pace_.on_frame(now_usec());
 	if (!others_.is_ready()) {
 		return;
 	}
@@ -310,6 +310,9 @@ void Experiment::measure() {
 	if (!meter_->problem().empty()) {
 		end(meter_->problem());
 		return;
+	}
+	if (is_turn_over) {
+		turn_pace_.on_turn_end();
 	}
 	if (!is_turn_over || !show(meter_->state())) {
 		return;
@@ -384,6 +387,7 @@ void Experiment::begin_measuring(godot::SceneTree &tree) {
 	viewport_ = tree.get_root()->get_viewport_rid();
 	const godot::Ref<GubbinsProbes> probes = GubbinsProbes::get_shared();
 	sampler_ = probes->acquire_sampler();
+	turn_pace_ = {};
 	probes->acquire_render_time(viewport_);
 	holds_game_ = plan_.holds_still && TimeControl::paused_by() == PausedBy::NOBODY;
 	if (holds_game_) {

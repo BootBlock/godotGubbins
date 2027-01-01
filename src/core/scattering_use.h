@@ -23,8 +23,8 @@ private:
 	bool is_used_by(const godot::Ref<godot::Material> &material);
 	bool is_used_by(const godot::Ref<godot::Mesh> &mesh);
 	bool is_used_by(const godot::Ref<godot::Shader> &shader);
-	/// Whether `code`, or a file that it includes, writes the strength of the scattering.
-	bool is_written_in(const godot::String &code);
+	/// Whether `code` of the file `path`, or a file that it includes, writes the strength of the scattering.
+	bool is_written_in(const godot::String &code, const godot::String &path);
 
 	/// By the id of a resource that was read already.
 	std::unordered_map<std::uint64_t, bool> seen_;

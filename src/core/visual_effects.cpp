@@ -14,9 +14,11 @@
 #include <godot_cpp/classes/decal.hpp>
 #include <godot_cpp/classes/directional_light3d.hpp>
 #include <godot_cpp/classes/gpu_particles3d.hpp>
+#include <godot_cpp/classes/grid_map.hpp>
 #include <godot_cpp/classes/light3d.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/reflection_probe.hpp>
+#include <godot_cpp/classes/rendering_device.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/script.hpp>
@@ -72,6 +74,8 @@ const char *const SCATTER_SETTING = "rendering/environment/subsurface_scattering
 /// What one step of the survey may cost: a node is 1, and one whose materials are read more.
 constexpr std::int64_t NODES_A_STEP = 4'000;
 constexpr std::int64_t MATERIAL_COST = 8;
+/// A grid map has no property for its layers, and the renderer puts what has none into the first.
+constexpr std::uint32_t GRID_MAP_LAYERS = 1;
 
 /// A property of an object, which the change keeps alive where the engine counts who holds it.
 class PropertyOfObject : public logic::ChangePlace<godot::Variant> {
@@ -120,12 +124,23 @@ std::string name_of(const godot::Node &node, const char *property) {
 	return utf8_of(godot::String(node.get_path())) + ":" + property;
 }
 
-/// Whether an upscaler that mixes each frame with those before it draws `window`. Godot runs one at full size too, and only in
-/// Forward+.
-bool upscales_in_time(const godot::Window &window) {
+/// Whether `window` asks for an upscaler that mixes each frame with those before it, where the renderer has one. Godot runs
+/// it at full size too.
+bool asks_for_temporal(const godot::Window &window) {
 	const godot::Viewport::Scaling3DMode mode = window.get_scaling_3d_mode();
 	return (mode == godot::Viewport::SCALING_3D_MODE_FSR2 || mode == godot::Viewport::SCALING_3D_MODE_METALFX_TEMPORAL) &&
 			godot::RenderingServer::get_singleton()->get_current_rendering_method() == "forward_plus";
+}
+
+/// Whether such an upscaler draws `window`. The engine takes another kind in its place for a picture above full size, and
+/// on a device that has only the other kind of MetalFX (RendererViewport::_configure_3d_render_buffers).
+bool upscales_in_time(const godot::Window &window) {
+	if (!asks_for_temporal(window) || window.get_scaling_3d_scale() > 1.0) {
+		return false;
+	}
+	const godot::RenderingDevice *device = godot::RenderingServer::get_singleton()->get_rendering_device();
+	return window.get_scaling_3d_mode() == godot::Viewport::SCALING_3D_MODE_FSR2 || device == nullptr ||
+			device->has_feature(godot::RenderingDevice::SUPPORTS_METALFX_TEMPORAL) || !device->has_feature(godot::RenderingDevice::SUPPORTS_METALFX_SPATIAL);
 }
 
 /// The compositor of a world. The engine has no call for it, but it takes that of the first node of this group
@@ -177,7 +192,7 @@ void EffectSurvey::begin() {
 bool EffectSurvey::step() {
 	if (walk_.under_way() && !walk_.step(NODES_A_STEP, [this](const godot::Node &node) -> std::int64_t {
 			read_node(node);
-			return godot::Object::cast_to<godot::GeometryInstance3D>(&node) != nullptr ? MATERIAL_COST : 0;
+			return godot::Object::cast_to<godot::GeometryInstance3D>(&node) != nullptr || godot::Object::cast_to<godot::GridMap>(&node) != nullptr ? MATERIAL_COST : 0;
 		})) {
 		return false;
 	}
@@ -216,12 +231,13 @@ void EffectSurvey::read_view() {
 	if (window->get_scaling_3d_scale() != 1.0) {
 		add(VisualEffect::UPSCALING, *window, "scaling_3d_scale", 1.0, name_of(*window, "scaling_3d_scale"));
 	}
-	if (is_temporal) {
+	if (asks_for_temporal(*window)) {
+		// Else it would begin its work at full size.
 		add(VisualEffect::UPSCALING, *window, "scaling_3d_mode", Viewport::SCALING_3D_MODE_BILINEAR, name_of(*window, "scaling_3d_mode"));
-		if (window->is_using_taa()) {
-			// Else it would take the place of the upscaler.
-			add(VisualEffect::UPSCALING, *window, "use_taa", false, name_of(*window, "use_taa"));
-		}
+	}
+	if (is_temporal && window->is_using_taa()) {
+		// Else it would take the place of the upscaler.
+		add(VisualEffect::UPSCALING, *window, "use_taa", false, name_of(*window, "use_taa"));
 	}
 	const godot::Ref<godot::Environment> environment = main_environment(*window);
 	godot::Camera3D *camera = window->get_camera_3d();
@@ -283,11 +299,17 @@ void EffectSurvey::read_view() {
 
 void EffectSurvey::read_node(const godot::Node &node) {
 	const auto *drawn = godot::Object::cast_to<godot::VisualInstance3D>(&node);
-	if (drawn == nullptr || !drawn->is_inside_tree() || !drawn->is_visible_in_tree() || (drawn->get_layer_mask() & seen_layers_) == 0) {
+	const auto *map = godot::Object::cast_to<godot::GridMap>(&node);
+	const godot::Node3D *placed = drawn != nullptr ? static_cast<const godot::Node3D *>(drawn) : map;
+	if (placed == nullptr || !placed->is_inside_tree() || !placed->is_visible_in_tree() || ((drawn != nullptr ? drawn->get_layer_mask() : GRID_MAP_LAYERS) & seen_layers_) == 0) {
 		return;
 	}
-	const godot::Ref<godot::World3D> world = drawn->get_world_3d();
+	const godot::Ref<godot::World3D> world = placed->get_world_3d();
 	if (world.is_null() || godot::ObjectID(world->get_instance_id()) != world_) {
+		return;
+	}
+	read_scattering(node);
+	if (drawn == nullptr) {
 		return;
 	}
 	auto &owner = const_cast<godot::VisualInstance3D &>(*drawn);
@@ -309,6 +331,9 @@ void EffectSurvey::read_node(const godot::Node &node) {
 	} else if (godot::Object::cast_to<godot::GPUParticles3D>(drawn) != nullptr || godot::Object::cast_to<godot::CPUParticles3D>(drawn) != nullptr) {
 		leave_out(VisualEffect::PARTICLES);
 	}
+}
+
+void EffectSurvey::read_scattering(const godot::Node &node) {
 	if (at(VisualEffect::SUBSURFACE_SCATTERING).switches.empty() && scattering_.is_used_by(node)) {
 		const godot::Variant quality = godot::ProjectSettings::get_singleton()->get_setting_with_override(SCATTER_SETTING);
 		if (static_cast<std::int64_t>(quality) != godot::RenderingServer::SUB_SURFACE_SCATTERING_QUALITY_DISABLED) {

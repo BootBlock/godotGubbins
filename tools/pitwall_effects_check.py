@@ -40,6 +40,10 @@ WINDOW = 10
 # A difference below this part of the effect's own cost, or below this time, is none.
 MOST_PART = 0.05
 LEAST_MS = 0.01
+# A switch does something where at least so many of the 12 pairs of turns differ in the same direction.
+SAME_PAIRS = 11
+# The one that can also save time: a 3D picture smaller than the window.
+SAVES = "upscaling"
 
 
 def settle_frames() -> dict[str, int]:
@@ -72,7 +76,7 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect(f"({SCATTERING})" not in text and f"{SCATTERING}: in use, but Godot tells nobody" in text, "the one whose own value nobody can read is only measured by its name", text)
         checks.expect("All of these together: " in text, "and the last row is all of them", text)
         text = client.call("experiment", action="undo", game=game)[1]
-        checks.expect("You ended it." in text and is_own(client, game), "undo gives the game all its own values", text)
+        checks.expect("You ended it" in text and is_own(client, game), "undo gives the game all its own values", text)
 
         good, text = effects(client, game, effects=["glow", "sun_shadows"], rows=[{"name": "The camera", "path": "Camera3D", "property": "fov", "off": 20}], wait_s=50)
         wanted = ("What the game pays for each effect", "Glow (glow):", "Shadows of the directional lights (sun_shadows):", "The camera:", "All of these together:", "The game was paused")
@@ -96,6 +100,12 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
             checks.expect(not good and word in text, f"{name} is refused", text)
         for one in (game, writes):
             client.call("session", action="stop", game=one)
+
+        for holder in ("grid", "solid", "shader"):
+            game = start(f"--scatters-by={holder}")
+            text = effects(client, game, wait_s=0)[1]
+            checks.expect(f"{SCATTERING}: in use, but Godot tells nobody" in text, f"scattering is found where only this has it: {holder}", text)
+            client.call("session", action="stop", game=game)
 
 
 def run_game(options: argparse.Namespace, argument: str, line: str) -> list[dict]:
@@ -129,7 +139,9 @@ def check_settle(checks: Checks, options: argparse.Namespace) -> None:
         on, off = (statistics.median(time for turn in one[state] for time in turn[-TAIL:]) for state in ("on", "off"))
         needed = [settled_after(one[state], abs(on - off)) for state in ("off", "on")]
         print(f"settle: {one['id']}: {on:.3f} ms on, {off:.3f} ms off, settled {needed[0]} frames after off and {needed[1]} after on, {left_out[one['id']]} do not count")
-        checks.expect(on - off > LEAST_MS, f"{one['id']}: it costs the graphics card time, so its switch does something", (on, off))
+        above = sum(statistics.median(with_it[-TAIL:]) > statistics.median(without[-TAIL:]) for with_it, without in zip(one["on"], one["off"]))
+        below = len(one["on"]) - above if one["id"] == SAVES else 0
+        checks.expect(max(above, below) >= SAME_PAIRS, f"{one['id']}: it changes the time of the graphics card, so its switch does something", (on, off, above))
         checks.expect(max(needed) <= left_out[one["id"]], f"{one['id']}: its time is steady in each frame that counts", needed)
 
 
@@ -161,6 +173,11 @@ def check_table(checks: Checks, options: argparse.Namespace) -> None:
         text = effects(client, game, effects=["taa", "upscaling"], wait_s=50)[1]
         print(text)
         checks.expect("taa (the upscaler does its work)" in text and "(upscaling): " in text and "scaling_3d_mode" in text, "an upscaler that mixes frames is turned off whole, and TAA has no row beside it", text)
+        client.call("session", action="stop", game=game)
+
+        game = client.call("session", action="start", scene=SCENE, args=["--fsr2", "--above-full-size"])[1].split(":", 1)[0]
+        text = effects(client, game, effects=["taa", "upscaling"], wait_s=0)[1]
+        checks.expect("(taa): " in text and "the upscaler does its work" not in text and "scaling_3d_mode" in text and text.count("use_taa") == 1, "above full size the engine keeps TAA, so it has a row of its own", text)
         client.call("session", action="stop", game=game)
 
 

@@ -16,6 +16,7 @@
 #include "core/gubbins_sampler.h"
 #include "core/logic/change_journal.h"
 #include "core/logic/turn_meter.h"
+#include "core/logic/turn_pace.h"
 #include "core/main_loop_hooks.h"
 #include "modules/remote/change_places.h"
 #include "modules/remote/experiment_guard.h"
@@ -147,6 +148,7 @@ private:
 	std::optional<std::string> held_end_;
 	std::optional<logic::TurnMeter> meter_;
 	std::int64_t ends_usec_ = 0;
+	logic::TurnPace turn_pace_;
 	/// What the measurement holds: the sampler, and the time of the graphics card for the main view.
 	godot::Ref<GubbinsSampler> sampler_;
 	godot::RID viewport_;

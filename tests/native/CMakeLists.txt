@@ -111,6 +111,7 @@ add_executable(
     test_thread_scopes.cpp
     test_trigger_language.cpp
     test_turn_meter.cpp
+    test_turn_pace.cpp
     test_value_summary.cpp
     test_log_matches.cpp
     test_watch_events.cpp

@@ -90,6 +90,7 @@ private:
 	void add(VisualEffect effect, godot::Object &owner, const char *property, const godot::Variant &off, std::string name);
 	void read_view();
 	void read_node(const godot::Node &node);
+	void read_scattering(const godot::Node &node);
 
 	std::vector<EffectReading> readings_;
 	TreeWalk walk_;
