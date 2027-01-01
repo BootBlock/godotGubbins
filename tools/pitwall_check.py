@@ -643,12 +643,13 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     # Figures.
     good, text = client.call("figures", action="figures", game=game)
     checks.expect(good and "frame (" in text and size_of_body(text) <= 4_000, "without names, the figures come in groups", text)
+    checks.expect("heading" not in text and "graph" not in text, "only figures with a number are among them", text)
     good, text = client.call("figures", action="figures", game=game, names=["draw*"])
     checks.expect(good and "\ndraw_calls" in text and "\nfps" not in text, "a part of a name finds figures", text)
-    good, text = client.call("figures", action="figures", game=game, names=["fps", "frame.mean", "gpu", "node_count", "work.p99"], last_s=3)
+    good, text = client.call("figures", action="figures", game=game, names=["fps", "frame.mean", "gpu", "nodes", "work.p99"], last_s=3)
     checks.expect(good and re.search(r"^fps: now \S+ fps, middle .* frames in 3\.\d s", text, re.MULTILINE) is not None, "a frame figure has every frame", text)
     checks.expect("gpu: now not measured." in text, "a figure without a value says so", text)
-    checks.expect(re.search(r"^(node_count|work\.p99): .*\d+ values in ", text, re.MULTILINE) is not None and "worst 1 %" not in "".join(
+    checks.expect(re.search(r"^(nodes|work\.p99): .*\d+ values in ", text, re.MULTILINE) is not None and "worst 1 %" not in "".join(
         line for line in text.splitlines() if " values in " in line), "another figure has few values, and no share of them", text)
     good, text = client.call("figures", action="figures", game=game, names=["no_such_figure"])
     checks.expect(not good and "no_such_figure" in text, "an unknown figure is refused", text)

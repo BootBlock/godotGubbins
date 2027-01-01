@@ -5,6 +5,7 @@
 
 #include "core/gubbins_host.h"
 #include "core/gubbins_sampler.h"
+#include "core/text.h"
 
 namespace gubbins {
 
@@ -16,6 +17,17 @@ constexpr auto WHOLE_FRAME = static_cast<std::size_t>(logic::SampledPart::FRAME)
 
 LiveFigures::LiveFigures() {
 	figures_.set_host(GubbinsHost::get_installed());
+}
+
+godot::PackedStringArray LiveFigures::known_ids() {
+	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
+	godot::PackedStringArray known;
+	for (const godot::String &id : figure_ids()) {
+		if (const std::optional<Figure> figure = resolve_figure(utf8_of(id), *host.ptr()); figure.has_value() && figure->kind == FigureKind::VALUE) {
+			known.push_back(id);
+		}
+	}
+	return known;
 }
 
 std::optional<std::size_t> LiveFigures::part_of(std::uint32_t slot) const {

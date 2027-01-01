@@ -236,7 +236,8 @@ BoardTold LiveWatches::told(const std::string &client, const std::string &name, 
 			continue;
 		}
 		told.watches.push_back(described(*watch, board, told.now_usec));
-		told.watches.back().is_end_new = watch->take_end_news();
+		// Who asks for one event does not see the end of a watch.
+		told.watches.back().is_end_new = number == 0 && watch->take_end_news();
 		const WatchTally &tally = told.watches.back().tally;
 		wanted.insert(wanted.end(), { tally.first, tally.worst, tally.last });
 	}

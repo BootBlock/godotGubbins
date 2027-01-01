@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "core/agent_findings.h"
-#include "core/figures/figure_catalogue.h"
+#include "core/figures/live_figures.h"
 #include "core/text.h"
 #include "modules/remote/live_watches.h"
 #include "modules/remote/logic/watch_plan.h"
@@ -45,7 +45,7 @@ public:
 	NamesWork(std::string client, std::vector<std::string> patterns) : client_(std::move(client)), patterns_(std::move(patterns)) {}
 
 	Progress step() override {
-		for (const godot::String &id : figure_ids()) {
+		for (const godot::String &id : LiveFigures::known_ids()) {
 			if (patterns_.empty() || std::any_of(patterns_.begin(), patterns_.end(), [&id](const std::string &pattern) { return id.matchn(string_of(pattern)); })) {
 				ids_.push_back(utf8_of(id));
 			}

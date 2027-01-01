@@ -26,6 +26,9 @@ public:
 
 	LiveFigures();
 
+	/// The ids that `take` knows: the figures with one number, and not the rows that only a board draws.
+	static godot::PackedStringArray known_ids();
+
 	/// The slot of the value `id`, or nothing where no value has that id. Each `take` needs one `let_go`. After the last
 	/// change of several, call `apply`.
 	std::optional<std::uint32_t> take(std::string_view id);

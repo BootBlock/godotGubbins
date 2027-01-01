@@ -41,7 +41,7 @@ GubbinsFigureReader::~GubbinsFigureReader() {
 }
 
 godot::PackedStringArray GubbinsFigureReader::get_known_ids() {
-	return figure_ids();
+	return LiveFigures::known_ids();
 }
 
 godot::PackedStringArray GubbinsFigureReader::set_ids(const godot::PackedStringArray &ids) {
