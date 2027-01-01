@@ -81,6 +81,7 @@ add_executable(
     test_pitwall_wait_loops.cpp
     test_pitwall_work_meter.cpp
     test_rate_clock.cpp
+    test_recent_map.cpp
     test_redactor.cpp
     test_refresh_spread.cpp
     test_secrets.cpp

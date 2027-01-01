@@ -116,6 +116,7 @@ private:
 	std::array<Entry, PARTS + 1> legend_;
 	draw::CanvasItem badge_;
 	BarLayer *bars_ = nullptr;
+	draw::ShapedTexts *texts_ = nullptr;
 	std::size_t track_ = 0;
 	std::array<std::size_t, PARTS> fills_{};
 	std::size_t budget_mark_ = 0;

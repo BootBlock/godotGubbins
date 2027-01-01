@@ -68,9 +68,11 @@ tell how long the wait is.
 
 A long frame gets a red mark on a graph at once. Beside the name of the graph, `marked over 41.7 ms` tells
 which frames get one. Of long frames in a row, the longest gets it. In a narrow panel, the tooltip tells the limit.
+`Hitches (last minute)` counts the same frames. A graph shows only the last 600 frames, so it can have fewer marks.
 
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. It is
-processor time, so the time that other programs take from the game's main thread is not in it. While a
+processor time, so the time that other programs take from the game's main thread is not in it. The time of a click or a
+key, for example to change the tab, is not in it either, nor is the time of the graphics card. Its tooltip says so. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
 keeps [watches](pitwall.md#figures) in the game, that line says how many, its tooltip says which, and a click on it ends them.
 While an agent [changes values](pitwall.md#experiment) of the game, the line says so, and a click gives the game its own values back.
@@ -212,7 +214,9 @@ of a board shares one material, so the engine draws them in one batch. Text the 
 texture, or a label with a character no font has) is drawn by Godot's text server instead.
 
 Text is shaped again only when a value's shown text changes; over a still scene a board writes no
-text at all.
+text at all. The panel keeps the text that it shaped, so a tab that you open again shapes none of it. After the panel
+opens, it shapes the labels of its other tabs, for about 0.05 ms in each frame until all are done. The first texts of a
+table are shaped in the same way, and the table shows when they are ready.
 
 An earlier version, which drew each piece of text in a canvas item of its own, did not meet the
 targets. Its A/B ran on 14 December 2026 on a desktop busy with other work (72 to 98 % of its

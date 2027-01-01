@@ -13,6 +13,8 @@
 
 namespace gubbins::draw {
 
+class ShapedTexts;
+
 /// The text of a view drawn as glyph quads: one canvas item a glyph texture (a layer), each drawing one 2D multimesh of
 /// a shared unit quad, whose instances are the glyphs (a transform that places and sizes the quad, the text's colour,
 /// and the glyph's rect in the texture as custom data), through one shared shader that maps the quad onto that rect.
@@ -42,11 +44,16 @@ public:
 	GlyphBatch(const GlyphBatch &) = delete;
 	GlyphBatch &operator=(const GlyphBatch &) = delete;
 
-	/// Makes its layers under `parent` from now on.
-	void create(const godot::RID &parent) { parent_ = parent; }
+	/// Makes its layers under `parent` from now on. Its writers take their labels from `texts`, which outlives it.
+	void create(const godot::RID &parent, ShapedTexts &texts) {
+		parent_ = parent;
+		texts_ = &texts;
+	}
 	bool exists() const { return parent_.is_valid(); }
 	/// The item its layers are made under, where a writer that cannot batch makes an item of its own.
 	const godot::RID &parent() const { return parent_; }
+	/// The shaped texts of its view.
+	ShapedTexts &texts() const { return *texts_; }
 
 	/// Reserves `count` slots, each holding an empty quad, in the layer of `texture`.
 	Span reserve(const godot::RID &texture, std::uint32_t count);
@@ -85,6 +92,7 @@ private:
 	void show_if_occupied(std::uint32_t layer);
 
 	godot::RID parent_;
+	ShapedTexts *texts_ = nullptr;
 	logic::QuadLayers<godot::RID, godot::PackedFloat32Array> layers_;
 	// One a layer, in the layers' order.
 	std::vector<Drawn> drawn_;

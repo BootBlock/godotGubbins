@@ -124,10 +124,8 @@ private:
 	godot::Rect2 watches_rect() const;
 	/// The place of the footer's lines.
 	godot::Rect2 footer_rect() const;
-	/// The footer's texts that are cut, whole, and what the agents watch. Empty where there is neither.
+	/// The footer's texts that are cut, whole, what the agents watch, and what the costs count.
 	godot::String footer_about() const;
-	/// Whether the keyboard stops at the footer: it has more to tell there, or something to end.
-	bool is_footer_stop() const;
 
 	/// Does what a key asks for. Whether it was one of the panel's.
 	bool take_key(const godot::Ref<godot::InputEvent> &event);

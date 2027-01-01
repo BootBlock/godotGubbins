@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/ref.hpp>
@@ -11,6 +12,7 @@
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/vector2.hpp>
+#include <godot_cpp/variant/vector2i.hpp>
 
 #include "core/logic/value_format.h"
 
@@ -27,12 +29,31 @@ struct GlyphImage {
 	bool coloured = false;
 };
 
+/// Which pages of the fonts' glyph caches hold glyphs in colours of their own. The engine tells it only by a copy of the
+/// whole page, and a page never changes it, so each page is asked for once.
+class GlyphPages {
+public:
+	/// Whether the page `texture`, which holds glyph `index` of `font` at `cache_size`, is one of colours.
+	bool is_coloured(const godot::Ref<godot::TextServer> &server, const godot::RID &font, const godot::Vector2i &cache_size,
+			std::int64_t index, const godot::RID &texture);
+
+private:
+	struct Page {
+		godot::RID texture;
+		bool coloured = false;
+	};
+	/// More pages than the fonts of a view have. Past it, the list starts again, so the pages of old fonts go.
+	static constexpr std::size_t MOST = 64;
+
+	std::vector<Page> pages_;
+};
+
 /// The one lookup of a glyph's image: glyph `index` of the font `font` at `size`, rendered into the font's glyph cache
 /// at the font's own oversampling (or the text server's), and read back as a texture rect, scaled to the font's pixels.
 /// Answers false when the glyph cannot be drawn as a plain textured quad: a multichannel signed distance field or
 /// subpixel (LCD) font, whose glyphs need the text server's own drawing, or a glyph with an image but no texture.
 bool look_up_glyph(const godot::Ref<godot::TextServer> &server, const godot::RID &font, std::int32_t size,
-		std::int64_t index, GlyphImage &out);
+		std::int64_t index, GlyphPages &pages, GlyphImage &out);
 
 /// The character that parts a value's number from its unit in the text `logic::format` writes ("16.67 ms").
 inline constexpr char UNIT_SEPARATOR = ' ';

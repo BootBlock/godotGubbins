@@ -21,6 +21,7 @@
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
 #include "core/draw/graph_strip.h"
+#include "core/draw/shaped_texts.h"
 #include "core/draw/text_cell.h"
 #include "core/figures/figure_catalogue.h"
 #include "core/figures/figure_hold.h"
@@ -152,7 +153,7 @@ protected:
 
 		/// Whether the last fit cut the text.
 		bool cut() const { return fitted != whole; }
-		const godot::String &fit(const godot::String &text, const draw::TextStyle &style, float width);
+		const godot::String &fit(draw::ShapedTexts &texts, const godot::String &text, const draw::TextStyle &style, float width);
 	};
 
 	/// What stands under the bar of a figure with a budget.
@@ -202,6 +203,8 @@ protected:
 		bool judges_frame = false;
 		/// Where it sits in its parent item, laid out by the board's subclass.
 		godot::Rect2 rect;
+		/// Whether its table waits for its texts to be shaped.
+		bool awaits_texts = false;
 		/// Whether it is in view: a row out of view reads and records nothing.
 		bool in_view = true;
 
@@ -298,7 +301,8 @@ protected:
 	/// From the top of a row to the top of its text, so a line of `style` sits centred in the row.
 	float text_inset(const draw::TextStyle &style) const;
 	/// The budget of `row` as a card and a tooltip tell it. Only for a row with one.
-	godot::String budget_text(const Row &row) const;
+	godot::String budget_text(const Row &row) const { return budget_text(*row.figure, row.budget); }
+	godot::String budget_text(const Figure &figure, double budget) const;
 	/// Writes the limit of a figure with a budget, at the right edge under its bar.
 	void show_limit(Row &row);
 	/// Writes the time that a frame of the graph `row` gets a mark over, at the right edge beside the graph's name.
@@ -339,8 +343,13 @@ protected:
 	void count_text_write() { ++text_writes_; }
 	/// Draws the rows' swatches and, where the board marks them, the pins: after a lay out, and when the pins change.
 	void draw_row_marks();
+	/// Shapes the labels of the figures `ids` while the board works, a few in each frame, so that a board that shows them later
+	/// shapes none of them. Does nothing where it has done so for the same ids already.
+	void prepare_items(const godot::PackedStringArray &ids);
 	/// The glyph batch for a subclass's own text, under the board's own item (unclipped, unscrolled).
 	draw::GlyphBatch &own_text() { return own_text_; }
+	/// The texts that the board shaped, for a subclass's own text too.
+	draw::ShapedTexts &texts() { return texts_; }
 	/// The tooltip of the hitch marked on `row`'s graph at `position` (in the rows' parent's coordinates), within a few
 	/// pixels; empty where none is marked there.
 	godot::String mark_tooltip(const Row &row, const godot::Vector2 &position) const;
@@ -348,6 +357,9 @@ protected:
 private:
 	/// The time between two reads of the pace: the span that one "Bound by" verdict covers.
 	static constexpr std::int64_t PACE_INTERVAL_USEC = logic::BoundBy::WINDOW_USEC;
+
+	/// The time of a frame that the texts of later rows may take. One text can take a little longer.
+	static constexpr std::int64_t PREPARE_USEC = 50;
 
 	/// A rate the board reads at, and the rows and sources read at it.
 	/// Rows that share a refresh interval. Each due starts a pass over the rows in view, spread over the frames to the
@@ -361,6 +373,18 @@ private:
 		logic::RefreshSpread spread;
 		std::size_t cursor = 0;
 	};
+	/// A text that the board prepares, and the style it will stand in.
+	struct PendingText {
+		godot::String text;
+		const draw::TextStyle *style = nullptr;
+	};
+	/// Lists the texts of the row that the figure `id` will have, as far as they are known before it is read.
+	void list_texts(const godot::String &id);
+	/// Shapes the next texts of `prepare_items`, and those of the tables that wait for theirs, for about `PREPARE_USEC` each.
+	void prepare_texts();
+	/// Whether `figure` shows its share of `budget` as a bar with the budget under it.
+	bool has_meter(const Figure &figure, double budget) const;
+
 	/// Refreshes the next `count` rows in view of `group`, from its cursor on.
 	void refresh_next(RateGroup &group, std::size_t count, const FigureContext &reading);
 
@@ -427,12 +451,23 @@ private:
 	// The batches and the graph material outlive the rows (and a subclass's cells) that write into them.
 	/// Under the board's own item, and over every other item the board makes.
 	draw::CanvasItem content_;
+	/// The shaped texts of every row that the board showed of late, and of those that it prepared.
+	draw::ShapedTexts texts_;
 	draw::GlyphBatch rows_text_;
 	draw::GlyphBatch own_text_;
 	draw::GraphMaterial graphs_;
 	BarLayer bars_;
 	std::vector<Row> rows_;
 	std::vector<RateGroup> groups_;
+
+	/// The figures whose labels the board prepares, the next of them, and the style and the catalogue that it prepared them for.
+	godot::PackedStringArray prepared_ids_;
+	std::int64_t next_prepared_ = 0;
+	std::uint64_t prepared_style_ = 0;
+	std::int64_t prepared_catalogue_ = -1;
+	std::vector<PendingText> pending_texts_;
+	/// Whether the table of some row waits for its texts.
+	bool tables_wait_ = false;
 
 	godot::Ref<GubbinsHost> host_;
 	mutable godot::Ref<GubbinsPins> pins_;

@@ -10,7 +10,7 @@
 
 #include "core/draw/glyph_batch.h"
 #include "core/draw/text_cell.h"
-#include "core/draw/text_cut.h"
+#include "core/draw/shaped_texts.h"
 #include "core/figures/figure_table.h"
 
 namespace gubbins {
@@ -54,6 +54,9 @@ public:
 	/// Places the table in `rect`, its lines in `rhythm`.
 	void place(const godot::Rect2 &rect, const Rhythm &rhythm);
 	void set_visible(bool visible);
+	/// Shapes one text of `table` that it will show and that is not shaped yet. Whether none is left, so that `show` shapes
+	/// nothing. A table that got a new width while it shows is not prepared, so that it follows the width at once.
+	bool prepare(const FigureTable &table, const Styles &styles);
 	/// Shows `table`, and answers the texts it wrote.
 	std::int64_t show(const FigureTable &table, const Styles &styles, const Colours &colours);
 
@@ -80,11 +83,25 @@ private:
 		bool used = false;
 	};
 
+	/// How a table stands in the width it has.
+	struct Measures {
+		std::size_t columns = 0;
+		std::size_t rows = 0;
+		/// The width of a column of values, and the room beside them all.
+		float column = 0.0f;
+		float beside = 0.0f;
+		/// How many heights of a line a row takes, and the room of a name.
+		std::size_t step = 1;
+		float names = 0.0f;
+	};
+	Measures measure(const FigureTable &table, const Styles &styles) const;
+
 	/// Shows `text` on `line`, cut to `width` where it is longer, and answers whether it wrote it.
-	static bool show_text(Line &line, const godot::String &text, const godot::Color &colour, const draw::TextStyle &style,
+	bool show_text(Line &line, const godot::String &text, const godot::Color &colour, const draw::TextStyle &style,
 			float width, draw::Cut cut);
 	void use(Line &line, bool used, bool with_values);
 
+	draw::ShapedTexts *texts_ = nullptr;
 	std::vector<Line> lines_;
 	std::vector<draw::TextCell> headings_;
 	godot::Rect2 rect_;

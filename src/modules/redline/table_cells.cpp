@@ -24,6 +24,7 @@ float TableCells::column_width(const draw::TextStyle &values) {
 }
 
 void TableCells::create(draw::GlyphBatch &batch, std::size_t lines, std::size_t columns) {
+	texts_ = &batch.texts();
 	lines_.clear();
 	lines_.resize(std::max<std::size_t>(lines, 1));
 	headings_.clear();
@@ -94,14 +95,49 @@ bool TableCells::show_text(Line &line, const godot::String &text, const godot::C
 	}
 	line.whole = text;
 	line.fitted_to = width;
-	line.fitted = text;
-	// Shown whole first: its cell measures it, so a text that fits is measured once.
-	bool wrote = line.name.show_text(text, colour, style);
-	if (line.name.width() > width) {
-		line.fitted = draw::cut_to_width(text, style, width, cut);
-		wrote = line.name.show_text(line.fitted, colour, style) || wrote;
+	line.fitted = texts_->cut(text, style, width, cut);
+	return line.name.show_text(line.fitted, colour, style);
+}
+
+TableCells::Measures TableCells::measure(const FigureTable &table, const Styles &styles) const {
+	Measures at;
+	at.columns = std::min(headings_.size(), table.columns.size());
+	at.column = column_width(styles.values);
+	at.beside = std::max(0.0f, rect_.size.x - at.column * static_cast<float>(at.columns));
+	// Where the values leave a name too little room, they stand under it.
+	at.step = at.beside < styles.text.value_width(LEAST_NAME) ? 2 : 1;
+	at.names = at.step > 1 ? rect_.size.x : at.beside;
+	// The last line is always the note's, so a full table still has room for it.
+	at.rows = std::min(table.rows.size(), lines_.size() > 2 ? lines_.size() - 2 : 0);
+	return at;
+}
+
+bool TableCells::prepare(const FigureTable &table, const Styles &styles) {
+	const bool resized = shown_width_ >= 0.0f && shown_width_ != rect_.size.x;
+	if (lines_.empty() || resized) {
+		return true;
 	}
-	return wrote;
+	const Measures at = measure(table, styles);
+	const auto ready = [&](const Line &line, const godot::String &text, draw::Cut cut) {
+		return (line.whole == text && line.fitted_to == at.names) || texts_->prepare(text, styles.text, at.names, cut);
+	};
+	if (!ready(lines_[0], table.name_heading, draw::Cut::END)) {
+		return false;
+	}
+	for (std::size_t index = 0; index < at.columns; ++index) {
+		if (const godot::String &heading = table.columns[index].heading; !texts_->holds(heading, styles.text)) {
+			texts_->shape(heading, styles.text);
+			return false;
+		}
+	}
+	for (std::size_t index = 0; index < at.rows; ++index) {
+		if (!ready(lines_[index + 1], table.rows[index].name, draw::Cut::START)) {
+			return false;
+		}
+	}
+	const std::size_t room = lines_.size() - std::min(lines_.size(), at.rows + 1);
+	return room == 0 || table.note.is_empty() || (note_ == table.note && note_room_ == room) ||
+			texts_->prepare_wrapped(table.note, styles.text, rect_.size.x, room);
 }
 
 std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, const Colours &colours) {
@@ -109,22 +145,17 @@ std::int64_t TableCells::show(const FigureTable &table, const Styles &styles, co
 		return 0;
 	}
 	std::int64_t written = 0;
-	const std::size_t columns = std::min(headings_.size(), table.columns.size());
-	const float column = column_width(styles.values);
-	const float beside = std::max(0.0f, rect_.size.x - column * static_cast<float>(columns));
-	const auto right_of = [&](std::size_t index) { return beside + column * static_cast<float>(index + 1); };
-	// Where the values leave a name too little room, they stand under it.
-	const std::size_t step = beside < styles.text.value_width(LEAST_NAME) ? 2 : 1;
-	const float names = step > 1 ? rect_.size.x : beside;
-	// The last line is always the note's, so a full table still has room for it.
-	const std::size_t rows = std::min(table.rows.size(), lines_.size() > 2 ? lines_.size() - 2 : 0);
+	const Measures at = measure(table, styles);
+	const std::size_t columns = at.columns;
+	const float names = at.names;
+	const auto right_of = [&at](std::size_t index) { return at.beside + at.column * static_cast<float>(index + 1); };
 	if (shown_width_ != rect_.size.x) {
 		shown_width_ = rect_.size.x;
 		slots_ = 0;
 	}
-	if (step != step_ || rows != rows_) {
-		step_ = step;
-		rows_ = rows;
+	if (at.step != step_ || at.rows != rows_) {
+		step_ = at.step;
+		rows_ = at.rows;
 		arrange();
 	}
 
@@ -165,7 +196,7 @@ std::int64_t TableCells::show_note(const godot::String &note, const godot::Color
 		note_ = note;
 		note_fitted_to_ = rect_.size.x;
 		note_room_ = room;
-		note_lines_ = note.is_empty() ? std::vector<godot::String>() : draw::wrap_to_width(note, style, rect_.size.x, room);
+		note_lines_ = note.is_empty() ? std::vector<godot::String>() : texts_->wrap(note, style, rect_.size.x, room);
 	}
 	std::int64_t written = 0;
 	for (std::size_t index = first; index < lines_.size(); ++index) {

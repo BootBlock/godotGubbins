@@ -11,7 +11,6 @@
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
-#include "core/draw/text_cut.h"
 #include "core/gubbins_host.h"
 
 namespace gubbins {
@@ -125,6 +124,7 @@ void FrameSummary::create(draw::GlyphBatch &text, BarLayer &bars, const godot::R
 	constexpr std::array<const char *, PARTS> PART_IDS{ "physics.mean", "process.mean", "draw.mean" };
 	constexpr std::array<const char *, PARTS + 1> NAMES{ "Physics", "Process", "Draw", "Budget" };
 	bars_ = &bars;
+	texts_ = &text.texts();
 	track_ = bars.add();
 	for (std::size_t part = 0; part < PARTS; ++part) {
 		parts_[part] = judged(PART_IDS[part], hold, host);
@@ -206,7 +206,7 @@ std::int64_t FrameSummary::place_legend(const Wear &wear) {
 	std::array<float, PARTS + 1> widths{};
 	float wanted = 0.0f;
 	for (std::size_t index = 0; index < legend_.size(); ++index) {
-		widths[index] = std::ceil(std::max(index < PARTS ? part : budget, indent + draw::text_width(legend_[index].name, wear.caption)));
+		widths[index] = std::ceil(std::max(index < PARTS ? part : budget, indent + texts_->shape(legend_[index].name, wear.caption).width));
 		wanted += widths[index];
 	}
 	const auto gaps = static_cast<float>(legend_.size() - 1);
@@ -230,7 +230,7 @@ std::int64_t FrameSummary::place_legend(const Wear &wear) {
 		entry.x = snapped(x);
 		x += widths[index] + gap;
 		const godot::Vector2 at = area_.position + godot::Vector2(entry.x, lines.names);
-		entry.shown_name = draw::cut_to_width(entry.name, wear.caption, widths[index] - indent, draw::Cut::END);
+		entry.shown_name = texts_->cut(entry.name, wear.caption, widths[index] - indent, draw::Cut::END);
 		written += entry.label.show_text(entry.shown_name, wear.colours[ROLE_TEXT_MUTED], wear.caption) ? 1 : 0;
 		entry.label.move_to(at + godot::Vector2(indent, 0.0f));
 		const float down = std::round((wear.caption.line_height() - swatch) * 0.5f);
@@ -332,12 +332,12 @@ std::int64_t FrameSummary::show_state(const Wear &wear) {
 	// The room for the widest time of as many digits, so a new figure seldom moves the state.
 	const float taken = wear.display.value_width(is_time_wide_ ? "888.88" : "88.88") + UNIT_GAP * wear.scale + wear.unit.value_width("ms") + STATE_GAP * wear.scale;
 	const float room = std::max(0.0f, area_.size.x - taken);
-	const godot::String words = draw::cut_to_width(states_[state], wear.badge, room - edges.x, draw::Cut::END);
+	const godot::String words = texts_->cut(states_[state], wear.badge, room - edges.x, draw::Cut::END);
 	std::int64_t written = state_.show_text(words, badge.text, wear.badge) ? 1 : 0;
 	const godot::Vector2 size = (godot::Vector2(state_.width(), wear.badge.line_height()) + edges).ceil();
 	const float detail_line = wear.caption.line_height();
 	const float below = BADGE_BELOW * wear.scale;
-	const bool told = !details_[state].is_empty() && draw::cut_to_width(details_[state], wear.caption, room, draw::Cut::END) == details_[state];
+	const bool told = !details_[state].is_empty() && texts_->cut(details_[state], wear.caption, room, draw::Cut::END) == details_[state];
 	is_state_cut_ = words != states_[state] || (!told && !details_[state].is_empty());
 	const float block = size.y + (told ? below + detail_line : 0.0f);
 	const float top = lines.time + std::round(std::max(0.0f, wear.display.line_height() - block) * 0.5f);

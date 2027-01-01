@@ -7,52 +7,26 @@
 #include <utility>
 #include <vector>
 
-#include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/text_line.hpp>
 #include <godot_cpp/variant/color.hpp>
-#include <godot_cpp/variant/rect2.hpp>
-#include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "core/draw/canvas_item.h"
 #include "core/draw/glyph_batch.h"
-#include "core/draw/glyph_set.h"
+#include "core/draw/shaped_texts.h"
+#include "core/draw/text_style.h"
 #include "core/logic/value_format.h"
 
 namespace gubbins::draw {
-
-/// A font a view writes in at one size, with its value glyphs where it shows values. `revision` is new whenever the
-/// font or its size changes (unique among every style), so a cell written in an older one writes again once, and a
-/// cell in the current one never does.
-struct TextStyle {
-	godot::Ref<godot::Font> font;
-	std::int32_t size = 16;
-	std::uint64_t revision = 0;
-	/// Built for `font` at `size` by `set_figures`; empty after `set`.
-	GlyphSet glyphs;
-
-	/// Takes `font` at `size` for text alone: no value glyphs, so a value shown in it is shaped.
-	void set(const godot::Ref<godot::Font> &next_font, std::int32_t next_size);
-	/// Takes `font` at `size` for values: looks up their glyphs, a unit's from `unit_font` after a gap of `unit_gap`
-	/// pixels (`GlyphSet::build`).
-	void set_figures(const godot::Ref<godot::Font> &next_font, std::int32_t next_size,
-			const godot::Ref<godot::Font> &unit_font, float unit_gap);
-	/// The width of the value text `text` as a `TextCell` writes it in this style: from the glyphs when the style has
-	/// them all, otherwise from the font (0 with no font).
-	float value_width(std::string_view text) const;
-	/// The height of a line of it (0 with no font).
-	float line_height() const;
-};
 
 /// One piece of text of a view: a value a row shows, or a label. It keeps what it shows (a value's quantised key, or
 /// the text), its colour and its place, and writes its glyphs only when one of those changes, so a value that holds
 /// still costs a comparison.
 ///
 /// It draws into its view's `GlyphBatch`: a value from the style's looked-up glyphs (no shaping), its unit in a colour
-/// of its own after the style's unit gap, and a label shaped once into a cached `TextLine` whose glyphs are looked up
-/// once a shaping. It reserves slots in the batch for its glyphs (a
+/// of its own after the style's unit gap, and a label with the glyphs that the batch's `ShapedTexts` keep for it. It reserves slots in the batch for its glyphs (a
 /// value the most a value's text can hold, a label its own glyph count) and rewrites only them: a new text, colour or
 /// place changes its own quads and nothing else. Text the batch cannot draw (a value in a font that lacks one of the
 /// value glyphs, a font whose glyphs need the text server's own drawing, a glyph with an image but no texture, or a
@@ -86,15 +60,9 @@ public:
 	bool owns_item() const { return item_.exists(); }
 
 private:
-	/// One glyph to draw: its texture's layer, its rect from the text's origin (the top left of its line, not yet
-	/// snapped to whole pixels) and in its texture, whether it keeps its own colours, and whether it is a value's unit.
-	struct Placed {
-		godot::RID texture;
+	/// One glyph to draw, the layer of its texture, and whether it is a value's unit.
+	struct Placed : GlyphQuad {
 		std::uint32_t layer = 0;
-		godot::Vector2 at;
-		godot::Vector2 size;
-		godot::Rect2 source;
-		bool coloured = false;
 		bool unit = false;
 	};
 
@@ -120,12 +88,12 @@ private:
 		void release_all();
 	};
 
-	/// Shapes `text` in `style`.
-	void shape(const godot::String &text, const TextStyle &style);
+	/// Shapes the value text `text` in `style`, which has no glyph for one of its characters.
+	void shape_value(const godot::String &text, const TextStyle &style);
 	/// Places the glyphs of the value text `text` from the style's glyph set.
 	void place_value(std::string_view text, const TextStyle &style);
-	/// Places the shaped line's glyphs; false when one cannot be drawn as a quad.
-	bool place_line();
+	/// Takes the glyphs of the label `text`, which the batch's texts shape at most once.
+	void place_text(const godot::String &text, const TextStyle &style);
 	/// Draws through the batch when `batched` (reserving the spans the placed glyphs need), else through an item of
 	/// the cell's own, and draws the text. `restyled` when the style changed since the text was last drawn.
 	void draw_as(bool batched, bool value, bool restyled);
@@ -143,7 +111,9 @@ private:
 	Reservation reservation_;
 	CanvasItem item_;
 	std::vector<Placed> placed_;
+	/// What the text server draws for the cell, and the line it shapes its values in.
 	godot::Ref<godot::TextLine> line_;
+	godot::Ref<godot::TextLine> value_line_;
 	std::int64_t key_ = NOTHING;
 	godot::String text_;
 	// Whether the text shown is a value drawn from the glyph set (no line shaped for it).

@@ -16,7 +16,6 @@
 
 #include "core/agent_link.h"
 #include "core/changed_signal.h"
-#include "core/draw/text_cut.h"
 #include "core/load_resource.h"
 #include "core/logic/card_flow.h"
 #include "core/motion.h"
@@ -57,6 +56,10 @@ constexpr float LEAST_HALF = 150.0f;
 constexpr float FOOTER_GAP = 8.0f;
 /// The widest cost that the footer makes room for.
 constexpr std::string_view WIDEST_COST = "88.888 ms";
+/// What the costs in the footer count, and what they leave out.
+constexpr const char *COST_TOOLTIP =
+		"The panel cost is the processor time of the panel in one frame: the mean and the worst of the last 10 seconds. "
+		"It does not include the time of a click or a key, for example to change the tab. It does not include the graphics card.";
 
 godot::Rect2 lerp_rect(const godot::Rect2 &from, const godot::Rect2 &to, float weight) {
 	return godot::Rect2(from.position.lerp(to.position, weight), from.size.lerp(to.size, weight));
@@ -95,7 +98,7 @@ GubbinsPanelView::GubbinsPanelView() {
 	indicator_.create(content);
 	body_.create(content);
 	footer_.create(content);
-	footer_text_.create(footer_.rid());
+	footer_text_.create(footer_.rid(), texts());
 	scroll_bar_.create(content);
 	tip_.create(*this, content);
 	tab_titles_.reserve(8);
@@ -230,6 +233,13 @@ void GubbinsPanelView::on_built() {
 	if (hovered_tab_ >= tabs) {
 		hovered_tab_ = -1;
 	}
+	godot::PackedStringArray later;
+	for (int32_t index = 0; index < tabs; ++index) {
+		if (const godot::Ref<GubbinsLayoutTab> tab = shown_layout_->get_tabs()[index]; tab.is_valid()) {
+			later.append_array(tab->get_items());
+		}
+	}
+	prepare_items(later);
 	footer_text_whole_ = host()->translate("Panel cost, mean and worst");
 	shown_watches_ = -1;
 	write_link();
@@ -255,12 +265,12 @@ void GubbinsPanelView::fit_footer() {
 	// Cut where the panel is narrower than the text, so no text widens the panel that the game sized.
 	const float width = get_size().x - padding() * 2.0f;
 	const godot::Color &muted = colour(ROLE_TEXT_MUTED);
-	const godot::String label = draw::cut_to_width(footer_text_whole_, label_style(), footer_stacked_ ? width : width - costs_width(), draw::Cut::END);
+	const godot::String label = texts().cut(footer_text_whole_, label_style(), footer_stacked_ ? width : width - costs_width(), draw::Cut::END);
 	footer_label_cut_ = label != footer_text_whole_;
 	if (footer_label_.show_text(label, muted, label_style())) {
 		count_text_write();
 	}
-	const godot::String link = draw::cut_to_width(link_text_whole_, label_style(), width, draw::Cut::END);
+	const godot::String link = texts().cut(link_text_whole_, label_style(), width, draw::Cut::END);
 	footer_link_cut_ = link != link_text_whole_;
 	if (footer_link_.show_text(link, shown_watches_ > 0 ? colour(ROLE_TEXT) : muted, label_style())) {
 		count_text_write();
@@ -291,11 +301,8 @@ godot::String GubbinsPanelView::footer_about() const {
 	for (const std::string &line : AgentLink::held_lines()) {
 		lines.push_back(string_of(line));
 	}
+	lines.push_back(host()->translate(COST_TOOLTIP));
 	return godot::String("\n").join(lines);
-}
-
-bool GubbinsPanelView::is_footer_stop() const {
-	return footer_label_cut_ || footer_link_cut_ || AgentLink::held_count() > 0;
 }
 
 godot::Rect2 GubbinsPanelView::watches_rect() const {
@@ -329,7 +336,7 @@ void GubbinsPanelView::place_rows() {
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	const godot::Vector2 size = get_size();
 	// The costs take a line of their own where the label has no room beside them.
-	footer_stacked_ = draw::text_width(footer_text_whole_, label_style()) > size.x - this->padding() * 2.0f - costs_width();
+	footer_stacked_ = texts().shape(footer_text_whole_, label_style()).width > size.x - this->padding() * 2.0f - costs_width();
 	place_tabs();
 
 	const float padding = this->padding();
@@ -813,7 +820,6 @@ bool GubbinsPanelView::take_key(const godot::Ref<godot::InputEvent> &event) {
 		}
 	} else if (AgentLink::held_count() > 0) {
 		end_watches();
-		cursor_ = is_footer_stop() ? cursor_ : ON_TABS;
 	}
 	show_cursor();
 	return true;
@@ -827,7 +833,7 @@ void GubbinsPanelView::scroll_to_row(const Row &row) {
 
 bool GubbinsPanelView::is_cursor_valid() const {
 	const auto count = static_cast<int64_t>(rows().size());
-	return cursor_ == ON_TABS || (cursor_ < count ? is_stop(rows()[static_cast<std::size_t>(cursor_)]) : cursor_ == count && is_footer_stop());
+	return cursor_ == ON_TABS || (cursor_ < count ? is_stop(rows()[static_cast<std::size_t>(cursor_)]) : cursor_ == count);
 }
 
 void GubbinsPanelView::bring_cursor_into_view() {
@@ -844,7 +850,6 @@ void GubbinsPanelView::bring_cursor_into_view() {
 
 bool GubbinsPanelView::move_cursor(int64_t step) {
 	const auto count = static_cast<int64_t>(rows().size());
-	const int64_t last = count - (is_footer_stop() ? 0 : 1);
 	int64_t next = cursor_ + step;
 	while (next >= 0 && next < count && !is_stop(rows()[static_cast<std::size_t>(next)])) {
 		next += step;

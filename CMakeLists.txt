@@ -70,6 +70,7 @@ add_library(
     src/core/logic/rank_statistics.cpp
     src/core/logic/rank_statistics.h
     src/core/logic/rate_clock.h
+    src/core/logic/recent_map.h
     src/core/logic/redactor.cpp
     src/core/logic/redactor.h
     src/core/logic/refresh_spread.h
@@ -552,11 +553,15 @@ gubbins_module(
         src/core/draw/graph_lag.h
         src/core/draw/graph_strip.cpp
         src/core/draw/graph_strip.h
+        src/core/draw/shaped_texts.cpp
+        src/core/draw/shaped_texts.h
         src/core/draw/shared_state.h
         src/core/draw/text_cell.cpp
         src/core/draw/text_cell.h
         src/core/draw/text_cut.cpp
         src/core/draw/text_cut.h
+        src/core/draw/text_style.cpp
+        src/core/draw/text_style.h
         src/core/main_environment.cpp
         src/core/main_environment.h
         src/core/scattering_use.cpp

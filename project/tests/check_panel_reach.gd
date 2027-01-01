@@ -132,6 +132,10 @@ func _check_keyboard(checks: Checks, tree: SceneTree) -> void:
 	for index in TALL_ROWS:
 		wanted.append(LONG_LABEL % index)
 	checks.expect_eq(heard.slice(0, TALL_ROWS), wanted, "the keyboard stops at each row in order")
+	checks.expect_eq(heard.size(), TALL_ROWS + 1, "and then at the footer")
+	checks.expect(panel.accessibility_description.contains("does not include the time of a click"),
+			"which tells what the costs in it leave out")
+	_press(panel, &"ui_up")
 	var last := LONG_LABEL % (TALL_ROWS - 1)
 	checks.expect(panel.accessibility_description.contains(last), "the keyboard gets the full form of a cut label")
 	checks.expect(_shows(panel, last), "the panel scrolls to the row that the keyboard is on")

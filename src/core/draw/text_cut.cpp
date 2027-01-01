@@ -12,34 +12,53 @@ namespace gubbins::draw {
 
 namespace {
 
-const char32_t *const ELLIPSIS = U"\u2026";
-
-} // namespace
+constexpr char32_t ELLIPSIS = U'\u2026';
 
 float text_width(const godot::String &text, const TextStyle &style) {
-	return style.font.is_null() ? 0.0f : static_cast<float>(style.font->get_string_size(text, godot::HORIZONTAL_ALIGNMENT_LEFT, -1, style.size).x);
+	return static_cast<float>(style.font->get_string_size(text, godot::HORIZONTAL_ALIGNMENT_LEFT, -1, style.size).x);
 }
+
+/// How many characters of `text` must go for the rest to fit `width`, from the widths of the characters alone, which costs no
+/// shaping. Kerning and joined letters can make it wrong by a few.
+int64_t guess_cut(const godot::String &text, const TextStyle &style, float width, Cut cut) {
+	const int64_t length = text.length();
+	const auto width_of = [&style](char32_t character) { return static_cast<float>(style.font->get_char_size(character, style.size).x); };
+	float taken = width_of(ELLIPSIS);
+	int64_t kept = 0;
+	while (kept < length - 1) {
+		taken += width_of(text[cut == Cut::START ? length - 1 - kept : kept]);
+		if (taken > width) {
+			break;
+		}
+		++kept;
+	}
+	return length - kept;
+}
+
+} // namespace
 
 godot::String cut_to_width(const godot::String &text, const TextStyle &style, float width, Cut cut) {
 	if (style.font.is_null() || text_width(text, style) <= width) {
 		return text;
 	}
+	const godot::String ellipsis = godot::String::chr(ELLIPSIS);
 	const auto without = [&](int64_t count) {
-		return cut == Cut::START ? godot::String(ELLIPSIS) + text.substr(count) :
-								   text.substr(0, text.length() - count) + godot::String(ELLIPSIS);
+		return cut == Cut::START ? ellipsis + text.substr(count) : text.substr(0, text.length() - count) + ellipsis;
 	};
-	// The fewest characters cut that make it fit.
-	int64_t low = 1;
-	int64_t high = text.length();
-	while (low < high) {
-		const int64_t middle = (low + high) / 2;
-		if (text_width(without(middle), style) <= width) {
-			high = middle;
-		} else {
-			low = middle + 1;
+	const auto fits = [&](int64_t count) { return text_width(without(count), style) <= width; };
+	// The fewest characters cut that make it fit, from the guess on.
+	const int64_t length = text.length();
+	int64_t count = guess_cut(text, style, width, cut);
+	if (fits(count)) {
+		while (count > 1 && fits(count - 1)) {
+			--count;
 		}
+	} else {
+		do {
+			++count;
+		} while (count < length && !fits(count));
 	}
-	return without(low);
+	return without(std::min(count, length));
 }
 
 std::vector<godot::String> wrap_to_width(const godot::String &text, const TextStyle &style, float width, std::size_t most) {

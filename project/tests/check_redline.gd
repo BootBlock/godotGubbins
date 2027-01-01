@@ -717,7 +717,7 @@ func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
 	await Checks.frames(tree, 2)
 	var told := false
 	for y in range(0, int(panel.size.y), 4):
-		told = told or panel.get_tooltip(Vector2(panel.size.x * 0.5, y)) == LONG_FOOTER
+		told = told or panel.get_tooltip(Vector2(panel.size.x * 0.5, y)).begins_with(LONG_FOOTER)
 	checks.expect(told, "the tooltip of a cut footer tells its label whole")
 	panel.free()
 	GubbinsHost.install(null)
