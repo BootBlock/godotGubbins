@@ -867,7 +867,10 @@ void GubbinsPanelView::show_cursor() {
 		return;
 	}
 	if (cursor_ == ON_TABS) {
-		const godot::Ref<GubbinsLayoutTab> tab = get_tab_count() > 0 ? godot::Ref<GubbinsLayoutTab>(shown_layout_->get_tabs()[current_tab_]) : godot::Ref<GubbinsLayoutTab>();
+		godot::Ref<GubbinsLayoutTab> tab;
+		if (get_tab_count() > 0) {
+			tab = shown_layout_->get_tabs()[current_tab_];
+		}
 		set_accessibility_name(tab.is_valid() ? host()->translate(tab->get_title_key()) : godot::String());
 		set_accessibility_description(godot::String());
 	} else if (cursor_ == count) {
