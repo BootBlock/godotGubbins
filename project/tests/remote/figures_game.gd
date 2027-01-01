@@ -3,14 +3,30 @@
 ## --flood=<n>: prints <n> lines in each frame, in three different texts.
 ## --slow: each 2 s, a frame takes 80 ms longer, in the cost scope `slow_work`.
 ## --player-goes: the player leaves for 3 s, again and again, and another one comes back.
+## --panel: shows Redline's panel.
 ## --secret: each second, prints an error with a private value.
 extends Node
 
 const SLOW_EACH_S := 2.0
 const SLOW_MS := 80
 const AWAY_S := 3.0
+const PANEL_SIZE := Vector2(360.0, 900.0)
 const PLAYER := preload("res://tests/remote/figures_player.gd")
 
+## What the panel tells of the watches where the mouse rests on their line, or empty where it has no such line.
+var watch_tip: String:
+	get:
+		return "" if watch_line.y < 0.0 else _panel.get_tooltip(watch_line)
+## A point on that line, for a click.
+var watch_line: Vector2:
+	get:
+		for y: int in int(PANEL_SIZE.y) if _panel != null else 0:
+			var at := Vector2(20.0, PANEL_SIZE.y - y)
+			if _panel.get_tooltip(at).contains(" us a frame"):
+				return at
+		return Vector2(-1.0, -1.0)
+
+var _panel: GubbinsPanelView = null
 var _lines := 0
 var _next_slow_s := INF
 var _age_s := 0.0
@@ -24,6 +40,10 @@ func _ready() -> void:
 			_next_slow_s = SLOW_EACH_S
 		elif argument == "--player-goes":
 			_come_and_go()
+		elif argument == "--panel":
+			_panel = GubbinsPanelView.new()
+			add_child(_panel)
+			_panel.size = PANEL_SIZE
 		elif argument == "--secret":
 			_tell_secrets()
 

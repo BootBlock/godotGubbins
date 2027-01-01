@@ -3,6 +3,19 @@
 The tool `figures` reads what the game measures now, and sets watches. A watch stays in the game and tells you later what happened,
 so you do not have to ask again and again.
 
+```console
+> session {"action": "start", "scene": "res://samples/harbour/harbour.tscn", "headless": true}
+[...]
+> figures {"action": "figures", "names": ["frame.mean", "nodes", "gpu"]}
+[...]
+> figures {"action": "watch", "name": "dark", "when": "value.lamp < 0.9", "values": [{"name": "lamp", "path": "Pier/Lantern", "property": "brightness"}], "names": ["frame.mean"]}
+[...]
+> figures {"action": "events", "wait_s": 20}
+[...]
+> session {"action": "stop"}
+[...]
+```
+
 ## Read figures
 
 - Without `names` you get the groups. A part of a name with `*`, such as `gpu*`, finds names.

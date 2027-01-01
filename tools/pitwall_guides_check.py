@@ -52,6 +52,9 @@ VARIES = ((PACE, ""), (SOMETIMES, ""), (CURSOR, "next=…"), (re.compile(r"\bfra
           (re.compile(r"(?:\d+(?: to \d+)? \(((?:worst )?[^()]*)\)(?:, |$))+", re.MULTILINE), r"… (\1)"), (re.compile(r"The record took .* us a step"), "The record took … us a step"), (re.compile(r"^(\d+), \d+ \| -?[\d.]+$", re.MULTILINE), r"\1, … | …"),
           (re.compile(r"the last number is #\d+"), "the last number is #…"), (re.compile(r" It ended during this call\."), ""),
           (re.compile(r"\d+ (path or private value was|paths or private values were) rewritten"), "… rewritten"),
+          # Live figures, and how many events a watch had by then.
+          (re.compile(r"\b(now|middle|worst|worst 1 % from|worst [\w.]+) -?[\d.]+( ms)?"), r"\1 …"), (re.compile(r"\(\d+ (frames|values) in"), r"(… \1 in"),
+          (re.compile(r"\b\d+\.\d+ (s|us)\b"), r"… \1"), (re.compile(r"\b\d+ ((?:new )?event)s?\b"), r"… \1s"), (re.compile(r"#\d+"), "#…"),
           # Which figures a machine gives depends on its system and its graphics driver.
           (re.compile(r"(These rules read a figure that has no value in this run, so they can miss a problem): .*"), r"\1: …"),
           (re.compile(r"\bread \d+ MB since the start"), "read … MB since the start"),

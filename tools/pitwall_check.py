@@ -639,6 +639,7 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
         return len(text.encode())
 
     game, flood, slow, goes = start("--secret"), start("--flood=1000"), start("--slow"), start("--player-goes")
+    panel = start("--panel")
 
     # Figures.
     good, text = client.call("figures", action="figures", game=game)
@@ -701,6 +702,17 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     status = client.call("session", action="status")[1]
     checks.expect("theirs" not in status and "low (value.hp < 10)" in status, "the watches of an agent end with it", status)
 
+    # The person at the game sees the watches in Redline's panel, and ends them there.
+    client.call("figures", action="watch", game=panel, name="hp", when="value.hp < 200", values=player("hp", "health"))
+    time.sleep(1.5)
+    seen = client.call("inspect", game=panel, view="node", path="/root/FiguresGame", properties=["watch_tip", "watch_line"])[1]
+    line = re.search(r"watch_line.*?\((-?[\d.]+), (-?[\d.]+)\)", seen)
+    checks.expect("hp (value.hp < 200)" in seen and line is not None, "the panel tells which watches run", seen)
+    client.call("session", action="pause", game=panel)
+    client.call("input", game=panel, do=[{"click": [float(part) for part in line.groups()] if line else [1, 1]}])
+    good, text = client.call("figures", action="events", game=panel, wait_s=5)
+    checks.expect(good and "ended by the person at the game" in text, "a click on the panel's line ends them", text)
+
     # 1,000 messages a frame.
     good, text = client.call("figures", action="watch", game=flood, name="red", on="log", match="red", severity="info")
     checks.expect(good, "a watch on the log begins", text)
@@ -744,7 +756,7 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
         if not good:
             break
     checks.expect(not good and "chars_in_5_min" in spent, "the text of 5 minutes has a limit", spent)
-    for one in (game, flood, slow, goes):
+    for one in (game, flood, slow, goes, panel):
         client.call("session", action="stop", game=one)
 
 
