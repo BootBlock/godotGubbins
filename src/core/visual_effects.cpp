@@ -229,7 +229,7 @@ void EffectSurvey::read_view() {
 		at(VisualEffect::DEPTH_OF_FIELD).note = "a physical camera has no switch for it";
 	}
 	const godot::Ref<godot::Compositor> of_camera = camera->get_compositor();
-	const godot::Ref<godot::Compositor> compositor = of_camera.is_valid() ? of_camera : compositor_of(*tree, *world);
+	const godot::Ref<godot::Compositor> compositor = of_camera.is_valid() ? of_camera : compositor_of(*tree, *world.ptr());
 	if (compositor.is_null()) {
 		return;
 	}
