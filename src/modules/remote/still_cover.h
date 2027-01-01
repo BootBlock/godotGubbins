@@ -6,12 +6,10 @@
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/ref.hpp>
-#include <godot_cpp/core/object_id.hpp>
-#include <godot_cpp/variant/rect2.hpp>
-#include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
 #include "core/draw/canvas_item.h"
+#include "modules/remote/top_canvas.h"
 
 namespace godot {
 class Window;
@@ -38,9 +36,8 @@ public:
 
 private:
 	struct Sheet {
-		godot::ObjectID window;
-		godot::RID viewport;
-		godot::RID canvas;
+		// Before its items, which are freed first.
+		TopCanvas canvas;
 		draw::CanvasItem picture;
 		draw::CanvasItem line;
 		godot::Ref<godot::ImageTexture> texture;

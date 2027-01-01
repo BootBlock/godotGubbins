@@ -107,6 +107,10 @@ add_executable(
     test_scope_notes.cpp
     test_scope_totals.cpp
     test_run_stats.cpp
+    test_load_order.cpp
+    test_change_time.cpp
+    test_reload_texts.cpp
+    test_script_parts.cpp
     test_self_time.cpp
     test_static_read.cpp
     test_thread_places.cpp

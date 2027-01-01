@@ -52,6 +52,8 @@ struct ExperimentTold {
 	std::int64_t left_s = 0;
 	/// A line for each change, with its strings of the game marked.
 	std::vector<std::string> changes;
+	/// What the agent must know of them besides their values, a line each.
+	std::vector<std::string> notes;
 	std::vector<Row> rows;
 	/// Why it ended early, or empty.
 	std::string problem;

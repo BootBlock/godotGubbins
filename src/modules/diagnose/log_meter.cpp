@@ -15,15 +15,8 @@ namespace {
 
 /// The innermost place of the scripts that run on this thread ("res://enemy.gd:41"), or empty where none does.
 std::string running_place() {
-	const godot::TypedArray<godot::ScriptBacktrace> traces =
-			godot::Engine::get_singleton()->capture_script_backtraces(false);
-	for (int64_t index = 0; index < traces.size(); ++index) {
-		const godot::Ref<godot::ScriptBacktrace> trace = traces[index];
-		if (trace.is_valid() && trace->get_frame_count() > 0) {
-			return utf8_of(trace->get_frame_file(0) + godot::String(":") + godot::String::num_int64(trace->get_frame_line(0)));
-		}
-	}
-	return {};
+	const godot::Ref<godot::ScriptBacktrace> trace = running_trace(godot::Engine::get_singleton()->capture_script_backtraces(false));
+	return trace.is_null() ? std::string() : utf8_of(trace->get_frame_file(0) + godot::String(":") + godot::String::num_int64(trace->get_frame_line(0)));
 }
 
 } // namespace

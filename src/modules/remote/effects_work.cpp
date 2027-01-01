@@ -236,6 +236,9 @@ std::unique_ptr<Work> effects_work(const JsonObject &arguments, Answer &refusal)
 	plan.are_effects = true;
 	plan.renews = arguments.flag("hold").value_or(false);
 	plan.holds_still = arguments.flag("still").value_or(false);
+	if (std::string problem = read_change_time(arguments, plan.time); !problem.empty()) {
+		return refuse(std::move(problem));
+	}
 	return std::make_unique<EffectsWork>(std::move(ids), std::move(rows), std::move(plan), arguments.flag("allow_connected").value_or(false));
 }
 

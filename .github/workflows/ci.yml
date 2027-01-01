@@ -209,6 +209,7 @@ jobs:
         timeout-minutes: 5
         run: |
           python tools/pitwall_effects_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
+          python tools/pitwall_reload_check.py --godot "$GODOT_BIN" --pitwall "$(echo project/addons/gubbins/bin/pitwall*)"
       - name: Check the guides for agents
         shell: bash
         timeout-minutes: 5

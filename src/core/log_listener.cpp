@@ -27,6 +27,15 @@ logic::LogKind log_kind_of(godot::Logger::ErrorType type) {
 	}
 }
 
+godot::Ref<godot::ScriptBacktrace> running_trace(const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> &traces) {
+	for (std::int64_t index = 0; index < traces.size(); ++index) {
+		if (const godot::Ref<godot::ScriptBacktrace> trace = traces[index]; trace.is_valid() && trace->get_frame_count() > 0) {
+			return trace;
+		}
+	}
+	return {};
+}
+
 godot::Ref<LogListener> LogListener::shared_;
 
 void LogListener::add(LogReader &reader) {

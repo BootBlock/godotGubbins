@@ -10,11 +10,12 @@ namespace gubbins::pitwall {
 
 inline constexpr const char *USAGE =
 		"Usage: pitwall [--project <folder>] [--godot <file>] [--launcher <command>] [--allow-picture] [--allow-hold]\n"
-		"               [--allow-change] [--read-only] [--version]\n"
+		"               [--allow-change] [--change-minutes <n>] [--read-only] [--version]\n"
 		"  --project   The Godot project. Default: the nearest folder with a project.godot, searching upwards.\n"
 		"  --godot     The Godot editor program that starts a game. Default: the environment variable GODOT.\n"
 		"  --launcher  A command that starts Godot, in place of --godot. The arguments for Godot follow it.\n"
 		"  --allow-change Lets the agent change values of a running game for a while. The game gets them back.\n"
+		"  --change-minutes The longest time that one change can stay, from 1 to 1440. Default: 30.\n"
 		"  --allow-picture Lets the agent take pictures of the game. A picture can show private things.\n"
 		"  --allow-hold Lets the agent pause, step, stop and play a game that it did not start.\n"
 		"  --read-only Lets the agent read games, but not start or control them.";

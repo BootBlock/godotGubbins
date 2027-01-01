@@ -2,11 +2,11 @@
 
 Pitwall lets a coding agent look into a running Godot game. The agent's client talks to a small server program over the Model
 Context Protocol (MCP), and the server talks to the addon inside the game. It starts and stops games, reads their logs and
-nodes, records values over time, uses keys, mouse, touch and gamepad, takes pictures, and tries other values for a while. It
-changes no file of the project.
+nodes, records values over time, uses keys, mouse, touch and gamepad, takes pictures, and tries other values. It
+changes no file.
 
-To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
-and its guides first.
+First read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
+and its guides.
 
 | Question | Section |
 |---|---|
@@ -17,7 +17,7 @@ and its guides first.
 | How do I record numbers over time? | [watch](#watch) |
 | How do I find what makes the game slow? | [performance](#performance) |
 | How do I read live figures, or wait for an event? | [figures](#figures) |
-| How do I try another value, and measure its cost? | [experiment](#experiment) |
+| How do I try a value or new code? | [experiment](#experiment) |
 | How do I press, click, drag or type? | [input](#input) |
 | How does an agent read these pages? | [guide](#guide) |
 | What does an error word mean? | [Errors](#errors) |
@@ -50,6 +50,7 @@ The program is not signed, so Windows may warn you. Check a release package with
 | `--launcher <command>` | A command that starts Godot, in place of `--godot`. The arguments for Godot follow it |
 | `--allow-picture` | The agent may take pictures of the game. A picture can show private things |
 | `--allow-change` | The agent may change values of a running game for a while. They go back, but what the game did because of them does not. Not with `--read-only` |
+| `--change-minutes` | The longest time of one change, 1 to 1440 minutes. Default: 30. The agent can only ask for less |
 | `--allow-hold` | The agent may pause, step, stop and play a game that it did not start |
 | `--read-only` | The agent may only read games. `session` has only `status`, and there is no `input` |
 | `--version` | Prints the version and ends |
@@ -177,16 +178,16 @@ Reads live figures of the game, and keeps watches in it. The guide `figures` has
 
 ## `experiment`
 
-Measures what a value or a visual effect costs. Only with `--allow-change`. See its guide.
+Measures what a value, code or an effect costs. Only with `--allow-change`. See its guide.
 
 | Parameter | Meaning |
 |---|---|
-| `action` | `try`, `effects`, `status` or `undo`. Required |
+| `action` | `try`, `reload`, `effects`, `status` or `undo`. Required |
 | `effects`, `rows` | `effects`: which ones, and up to 16 parts of your own |
 | `changes` | `try`: 1 to 16 changes, each with `value`, `path` and `property`, or `global` with `back` |
-| `measure` | `try`: measure (default), or with false only keep them for `keep_s` |
-| `keep_s` | `try`: 1 to 300 seconds. Default 30 |
-| `hold`, `allow_connected` | `try`: write again before each frame, and change a network game |
+| `measure` | `try`, `reload`: measure (default), or false: only keep for `keep_s` |
+| `keep_s` | `try`, `reload`: seconds. Default and most: `--change-minutes` |
+| `files`, `accept`, `hold`, `allow_connected` | See its guide |
 | `wait_s` | `try`, `status`: wait up to 50 seconds for the end. Default: 50 for a measurement, else 0 |
 | `game` | The id of a game |
 
@@ -198,7 +199,7 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
 |---|---|
 | `do` | 1 to 32 entries, each with one of `press`, `key`, `click`, `move`, `pad`, `text` and `wait`. Required. See the guide `input` |
 | `steps` | 1 to 600 physics steps to stay down. Default 1, for a drag 10. A call: at most 1,800 in all |
-| `wait` | Runs 1 to 600 physics steps without a new input, part of the 1,800 |
+| `wait` | 1 to 600 steps without a new input |
 | `with` | Begin together with the entry before it |
 | `button` | With `click`: `left` (default), `right`, `middle`, or a finger, `touch` or `touch2` |
 | `to` | With `click`: the end of a drag, a node or a point |
@@ -207,7 +208,7 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
 - **When:** each input goes down and up at the start of a physics step, before any node runs. `is_action_just_pressed` is true in one
   physics step and in one `_process`. The call runs at least two more steps, so the game sees the release.
 - **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
-  server is ended by force, the input runs to its end in the game. After 40 seconds the call ends the input.
+  server is killed, the input runs to its end. After 40 seconds the call ends it.
 - **The answer:** what each entry reached, what covers a part of it, and the new log.
 - **Not proved:** a captured mouse in a window.
 
@@ -217,12 +218,12 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `experiment`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `experiment`, `reload`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
 | `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
 
 ## Errors
 
-An error begins with one of these words. Its text says what to do next, and its last line names a guide that helps.
+An error begins with one of these words. Its text says what to do next, and its last line names a guide.
 
 | Word | Meaning |
 |---|---|
@@ -238,9 +239,9 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `bad_value` | A parameter is wrong, or does not fit the state of the game |
 | `no_picture` | The game has no window, or no picture came |
 | `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |
-| `too_much_text` | The limit `chars_in_5_min` of the watches is reached |
+| `too_much_text` | The watches reached `chars_in_5_min` |
 | `too_long` | The request or the answer is too large. Ask for less |
-| `version_differs` | The server and the addon have different versions. Install the same one of both |
+| `version_differs` | The server and the addon differ. Install the same version of both |
 
 ## Sizes
 
@@ -254,13 +255,14 @@ An error begins with one of these words. Its text says what to do next, and its 
 
 - The link is off until somebody starts the game with `GUBBINS_PITWALL=1` in its environment. The server does this for its own
   games. While it is open, Redline's panel says so. The editor, its Play button, settings and scripts open no link.
-- A release library of the addon has no link, so an exported release opens none.
+- A release library of the addon has no link, so an exported release has none.
 - The link is a local pipe or socket that only your user can open, and each game has a key of its own. Nothing goes over
   the network.
-- Without `--allow-change` no agent changes a value of a game. With it, every change ends after 300 seconds at the latest, and when the
-  agent's connection closes. Redline's panel shows it, and a click there ends it.
+- Without `--allow-change` no agent changes a game. With it, a change ends after `--change-minutes`, and when
+  the agent's connection closes. A card in the game shows the change and the time left. A click on its line in
+  Redline's panel ends it.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
-  game. No list is complete, and pictures are not checked, so read a log yourself before you share it.
+  game. No list is complete, and pictures are not checked. Read a log before you share it.
   [The guide on privacy](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/guides/privacy.md) has the details.
 - Records of ended games are files for your user only: numbers, and names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.

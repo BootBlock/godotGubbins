@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/viewport_texture.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include "core/gubbins_host.h"
@@ -17,9 +18,6 @@ namespace gubbins::remote {
 
 namespace {
 
-/// Above each layer that a game can give a CanvasLayer in the editor, and above the windows that the engine draws inside
-/// another one.
-constexpr std::int32_t LAYER = 1 << 20;
 constexpr std::int32_t FONT_SIZE = 20;
 /// Between the text and the edge of its plate, and between the plate and the top of the window.
 constexpr float MARGIN = 12.0F;
@@ -48,16 +46,11 @@ void StillCover::add(godot::Window &window) {
 		image->linear_to_srgb();
 	}
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	Sheet sheet;
-	sheet.window = godot::ObjectID(window.get_instance_id());
-	sheet.viewport = window.get_viewport_rid();
-	sheet.canvas = server->canvas_create();
+	Sheet sheet{ TopCanvas(window), {}, {}, {}, {} };
 	sheet.texture = godot::ImageTexture::create_from_image(image);
 	// In the units of the game's own controls, which a project can stretch.
 	sheet.size = window.get_visible_rect().size;
-	server->viewport_attach_canvas(sheet.viewport, sheet.canvas);
-	server->viewport_set_canvas_stacking(sheet.viewport, sheet.canvas, LAYER, 0);
-	sheet.picture.create(sheet.canvas);
+	sheet.picture.create(sheet.canvas.rid());
 	server->canvas_item_add_texture_rect(sheet.picture.rid(), godot::Rect2(godot::Vector2(), sheet.size), sheet.texture->get_rid());
 	sheet.line.create(sheet.picture.rid());
 	if (font_.is_null()) {
@@ -93,15 +86,6 @@ void StillCover::hide() {
 	if (sheets_.empty()) {
 		// Also as the library ends, when the engine has no renderer any more.
 		return;
-	}
-	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
-	for (Sheet &sheet : sheets_) {
-		if (godot::ObjectDB::get_instance(sheet.window) != nullptr) {
-			server->viewport_remove_canvas(sheet.viewport, sheet.canvas);
-		}
-		sheet.line.reset();
-		sheet.picture.reset();
-		server->free_rid(sheet.canvas);
 	}
 	sheets_.clear();
 	font_.unref();

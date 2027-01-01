@@ -18,9 +18,11 @@
 #include "core/logic/turn_meter.h"
 #include "core/logic/turn_pace.h"
 #include "core/main_loop_hooks.h"
+#include "modules/remote/change_notice.h"
 #include "modules/remote/change_places.h"
 #include "modules/remote/experiment_guard.h"
 #include "modules/remote/frame_drawer.h"
+#include "modules/remote/logic/change_time.h"
 #include "modules/remote/logic/experiment_texts.h"
 #include "modules/remote/other_load.h"
 #include "modules/remote/still_cover.h"
@@ -37,8 +39,6 @@ namespace gubbins::remote {
 /// thread's, and its time is the real clock's.
 class Experiment : public AgentLink::Holder {
 public:
-	static constexpr std::int64_t MOST_KEPT_S = 300;
-
 	/// Changes that the game gets together, as one state of the measurement.
 	struct Candidate {
 		std::string name;
@@ -62,11 +62,14 @@ public:
 		bool ends_with_all = false;
 		/// The effects that are not measured, a line each.
 		std::vector<std::string> left_out{};
+		/// What the agent must know of the changes besides their values, a line each.
+		std::vector<std::string> notes{};
 		/// Pauses the game for the measurement, unless it is paused already.
 		bool holds_still = false;
 		/// Writes the values again before each draw, for a game that writes them itself in every frame.
 		bool renews = false;
-		std::int64_t keep_s = 30;
+		/// How long the values stay, and the longest time of a measurement.
+		ChangeTime time{};
 	};
 
 	static Experiment &shared();
@@ -161,6 +164,7 @@ private:
 	FrameDrawer drawer_;
 	TurnEnd turn_end_{ *this };
 	StillCover cover_;
+	ChangeNotice notice_;
 	GubbinsExperimentGuard::Pair guards_;
 	godot::ObjectID tree_id_;
 };

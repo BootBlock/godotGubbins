@@ -147,32 +147,36 @@ inline constexpr const char *INPUT_TOOL =
 		R"("steps":{"type":"integer","minimum":1,"maximum":600,"default":1,"description":"Physics steps to hold it, or of a drag (default 10)."},)"
 		R"("with":{"type":"boolean","description":"Begin with the entry before."}}}}}}})";
 
-/// Only where the user allowed changes of a running game.
-inline constexpr const char *EXPERIMENT_TOOL =
-		R"({"name":"experiment","description":"Change the running game for a while and measure the cost. try: your values, in turns with its own, or kept for a look. effects: what each visual effect costs. All values go back; what they caused does not. Guide topic experiment.",)"
+/// Only where the user allowed changes of a running game, each for at most `most_s` seconds.
+inline std::string experiment_tool(std::int64_t most_s) {
+	return std::string(R"({"name":"experiment","description":"Change the running game for a while. try: your values, for cost or a look. reload: changed scripts and shaders. effects: cost of each effect. All goes back, not what it caused. Guide: experiment.",)"
 		R"("annotations":{"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
-		R"("action":{"enum":["try","effects","status","undo"]},)"
+		R"("action":{"enum":["try","reload","effects","status","undo"]},)"
 		R"("game":{"type":"string"},)"
-		R"("changes":{"type":"array","minItems":1,"maxItems":16,"description":"path and property, or global.","items":{"type":"object","additionalProperties":false,"required":["value"],"properties":{"path":{"type":"string"},"property":{"type":"string","description":"Also position:x, material_override:shader_parameter/speed."},"global":{"type":"string","description":"Shader parameter. Needs back."},"value":{"description":"Number, true, text, [x,y,z], \"#rrggbb\" or res:// path."},"back":{"description":"Value at the end."}}}},)"
-		R"("effects":{"type":"array","items":{"type":"string"},"description":"Only these. Default: all that are on."},)"
-		R"("rows":{"type":"array","description":"Your own: {name,path,property,off}.","items":{"type":"object"}},)"
-		R"("measure":{"type":"boolean","default":true,"description":"false: only keep."},)"
-		R"("keep_s":{"type":"integer","minimum":1,"maximum":300},)"
-		R"("hold":{"type":"boolean","description":"For values the game writes each frame."},)"
+		R"("changes":{"type":"array","minItems":1,"maxItems":16,"description":"path and property, or global.","items":{"type":"object","additionalProperties":false,"required":["value"],"properties":{"path":{"type":"string"},"property":{"type":"string","description":"Or material:shader_parameter/x."},"global":{"type":"string","description":"Shader parameter. Needs back."},"value":{"description":"Also [x,y,z], \"#rrggbb\", res:// path."},"back":{"description":"At the end."}}}},)"
+		R"("effects":{"type":"array","items":{"type":"string"},"description":"Default: all on."},)"
+		R"("rows":{"type":"array","description":"{name,path,property,off}","items":{"type":"object"}},)"
+		R"("files":{"type":"array","items":{"type":"string"},"description":"res:// paths"},)"
+		R"("accept":{"type":"array","items":{"type":"string"}},)"
+		R"("measure":{"type":"boolean","default":true,"description":"false: keep."},)"
+		R"("keep_s":{"type":"integer","minimum":1,"maximum":)") +
+		std::to_string(most_s) + R"(},)"
+		R"("hold":{"type":"boolean","description":"Written each frame."},)"
 		R"("allow_connected":{"type":"boolean","description":"Ask the user first."},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50}}}})";
+}
 
 /// The topics are those of `GUIDES`. It has no cursor: each answer is a short guide, or a part of a long one.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"How to do a task, with examples. Topic start says which tool answers what. Errors name the right part.",)"
+		R"({"name":"guide","description":"How to do a task, with examples. Topic start says which tool answers what. Errors name the part.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
-		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","experiment","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"Only this heading."}}}})";
+		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","experiment","reload","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"One heading."}}}})";
 
 /// The definitions as a JSON array.
 inline std::string tool_definitions(bool read_only, const remote::Rights &rights) {
-	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(rights.picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (rights.change ? std::string(EXPERIMENT_TOOL) + "," : "") + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
+	return std::string("[") + (read_only ? SESSION_STATUS_TOOL : SESSION_TOOL) + "," + inspect_tool(rights.picture) + "," + LOGS_TOOL + "," + WATCH_TOOL + "," + PERFORMANCE_TOOL + "," + FIGURES_TOOL + "," + (rights.change ? experiment_tool(rights.change_s) + "," : "") + (read_only ? "" : std::string(INPUT_TOOL) + ",") + GUIDE_TOOL + "]";
 }
 
 } // namespace gubbins::pitwall

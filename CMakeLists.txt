@@ -83,6 +83,10 @@ add_library(
     src/core/logic/sampled_frames.cpp
     src/core/logic/sampled_frames.h
     src/core/logic/self_time.cpp
+    src/core/logic/load_order.cpp
+    src/core/logic/load_order.h
+    src/core/logic/script_parts.cpp
+    src/core/logic/script_parts.h
     src/core/logic/self_time.h
     src/core/logic/sustain.h
     src/core/logic/trigger_compiler.cpp
@@ -301,6 +305,10 @@ add_library(
     src/modules/remote/logic/recorded_run.cpp
     src/modules/remote/logic/recorded_run.h
     src/modules/remote/logic/rights.h
+    src/modules/remote/logic/change_time.cpp
+    src/modules/remote/logic/change_time.h
+    src/modules/remote/logic/reload_texts.cpp
+    src/modules/remote/logic/reload_texts.h
     src/modules/remote/logic/script_hash.h
     src/modules/remote/logic/session_file.cpp
     src/modules/remote/logic/session_file.h
@@ -345,7 +353,7 @@ gubbins_embed_guides("${GUBBINS_PITWALL_GUIDES}" start=${GUBBINS_SKILL}/SKILL.md
     connect=${GUBBINS_SKILL}/guides/connect.md logs=${GUBBINS_SKILL}/guides/logs.md
     hang=${GUBBINS_SKILL}/guides/hang.md waits=${GUBBINS_SKILL}/guides/waits.md
     crash=${GUBBINS_SKILL}/guides/crash.md compare=${GUBBINS_SKILL}/guides/compare.md
-    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md short-list=${GUBBINS_SKILL}/guides/short-list.md figures=${GUBBINS_SKILL}/guides/figures.md
+    inspect=${GUBBINS_SKILL}/guides/inspect.md performance=${GUBBINS_SKILL}/guides/performance.md short-list=${GUBBINS_SKILL}/guides/short-list.md figures=${GUBBINS_SKILL}/guides/figures.md reload=${GUBBINS_SKILL}/guides/reload.md
     experiment=${GUBBINS_SKILL}/guides/experiment.md input=${GUBBINS_SKILL}/guides/input.md
     drag=${GUBBINS_SKILL}/guides/drag.md
     world=${GUBBINS_SKILL}/guides/world.md touch=${GUBBINS_SKILL}/guides/touch.md
@@ -909,6 +917,8 @@ gubbins_module(
         src/modules/remote/control_map.h
         src/modules/remote/experiment.cpp
         src/modules/remote/experiment.h
+        src/modules/remote/code_place.cpp
+        src/modules/remote/code_place.h
         src/modules/remote/effects_work.cpp
         src/modules/remote/effects_work.h
         src/modules/remote/experiment_answer.cpp
@@ -923,10 +933,16 @@ gubbins_module(
         src/modules/remote/frame_pace.h
         src/modules/remote/other_load.cpp
         src/modules/remote/other_load.h
+        src/modules/remote/reload_work.cpp
+        src/modules/remote/reload_work.h
         src/modules/remote/render_time.cpp
         src/modules/remote/render_time.h
         src/modules/remote/still_cover.cpp
         src/modules/remote/still_cover.h
+        src/modules/remote/top_canvas.cpp
+        src/modules/remote/top_canvas.h
+        src/modules/remote/change_notice.cpp
+        src/modules/remote/change_notice.h
         src/modules/remote/input_aim.cpp
         src/modules/remote/input_aim.h
         src/modules/remote/input_click.cpp

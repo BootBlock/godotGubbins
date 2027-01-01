@@ -28,6 +28,8 @@ public:
 	virtual bool is_in_use() const { return true; }
 	/// Whether the value there now is `value`, apart from what the game's own sums round.
 	virtual bool has(const Value &value) const { return read() == value; }
+	/// Why the last `write` did not change the value, for a place that knows it. Else empty.
+	virtual std::string problem() const { return {}; }
 
 protected:
 	ChangePlace() = default;

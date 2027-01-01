@@ -128,6 +128,20 @@ class Checks:
             print(f"FAIL: {what}. Seen: {seen}")
 
 
+def card_arguments(options: argparse.Namespace) -> list[str]:
+    """The arguments with which the engine draws on the card of `--gpu-index`."""
+    return [] if options.gpu_index is None else ["--gpu-index", str(options.gpu_index)]
+
+
+def add_card_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--gpu-index", type=int, help="the graphics card of the parts that draw, as the engine counts them (default: the engine chooses)")
+
+
+def drawn_launcher(options: argparse.Namespace, method: str, thread: str = "safe") -> str:
+    """How Pitwall starts a game that draws with the renderer `method`."""
+    return " ".join((f'"{options.godot}"', "--xr-mode off --rendering-method", method, "--render-thread", thread, *card_arguments(options)))
+
+
 class Client:
     """The pitwall program, as an agent's client starts it. It ends with the `with` block."""
 
@@ -785,7 +799,7 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
         tools = [tool["name"] for tool in reader.ask("tools/list")["result"]["tools"]]
         checks.expect("experiment" not in tools, "without the permission there is no tool that changes a game", tools)
 
-    with Client(options, "--allow-change") as client:
+    with Client(options, "--allow-change", "--change-minutes", "5") as client:
         def start(*arguments: str) -> str:
             return client.call("session", action="start", scene=CHANGE_SCENE, headless=True, args=list(arguments))[1].split(":", 1)[0]
 
@@ -803,6 +817,8 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
             {"path": "/root/ChangeGame", "property": "speed", "value": 7}, {"path": "/root/ChangeGame", "property": "place:y", "value": 9.5},
             {"path": "/root/ChangeGame", "property": "tint", "value": "#ff0000"}])
         checks.expect(good and "3 values are changed by an experiment" in text and "speed: 5.0 -> 7.0" in text, "values are given, and the answer shows both", text)
+        left = re.search(r"experiment, (\d+) s left", text)
+        checks.expect(left is not None and 290 <= int(left.group(1)) <= 300, "without `keep_s` they stay as long as the user allows", text)
         seen = [value(game, name) for name in ("speed", "place", "tint")]
         checks.expect(seen == ["7.0", "(1.0, 9.5, 3.0)", "(1.0, 0.0, 0.0, 1.0)"], "the game has them", seen)
         good, text = client.call("figures", action="figures", game=game, names=["fps"])
@@ -814,6 +830,8 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect("changed by" not in client.call("session", action="status", game=game)[1], "then no answer speaks of it")
 
         # Refusals, which change nothing.
+        good, text = client.call("experiment", action="try", game=game, measure=False, keep_s=301, changes=[{"path": "/root/ChangeGame", "property": "speed", "value": 7}])
+        checks.expect(not good and value(game, "speed") == "5.0", "a longer time than the user allows is refused", text)
         for name, more, word in (("a text for a number", {"property": "speed", "value": "fast"}, "does not fit"), ("an unknown property", {"property": "sped", "value": 1}, "no property sped"),
                                  ("a private name", {"property": "api_key", "value": "x"}, "is private"), ("half a whole number", {"property": "most", "value": 2.5}, "no fraction")):
             good, text = keep(game, **more)
@@ -864,6 +882,11 @@ def check_experiment(checks: Checks, options: argparse.Namespace) -> None:
                       "a measurement gives a cost, and none for a card that drew nothing", text)
         checks.expect(value(game, "speed") == "5.0", "and the value is back after it", value(game, "speed"))
 
+        # Else the second turn takes the changed value for the game's own, and the answer says that all went back.
+        good, text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/ChangeGame", "property": "wear", "value": 2}])
+        checks.expect("Not measured: the game did not take its own value of" in text and "did not take its own value again" in text and "and each value is back" not in text,
+                      "a measurement ends where the game does not take its own value again", text)
+
         # One at a time, and it ends with its agent.
         with Client(options, "--allow-change") as other:
             keep(game, other, property="speed", value=8)
@@ -906,7 +929,8 @@ def check_experiment_drawn(checks: Checks, options: argparse.Namespace) -> None:
     """What only a game with a picture shows: the cover keeps the picture still, and the cost is that of the shader's work.
 
     The regressions it catches: a frame of the changed game that comes through the cover, as the measurement begins, in its
-    turns or as it ends; a picture with other colours or in another size than the game's own; a window without a cover; and
+    turns or as it ends; a picture with other colours or in another size than the game's own; a window without a cover; a
+    change that stays without its card, or with one that covers the game or stays after the change; and
     a time of the graphics card that is not that of the change, such as in a minimised window that draws nothing."""
     cases = (("forward_plus", ()), ("forward_plus", ("--hdr", "--second-window")), ("mobile", ("--hdr",)), ("gl_compatibility", ("--second-window",)), ("forward_plus", ("stretched",)))
     with tempfile.TemporaryDirectory(prefix="pitwall-cover-") as folder:
@@ -919,16 +943,48 @@ def check_experiment_drawn(checks: Checks, options: argparse.Namespace) -> None:
                 continue
             stretch = '[display]\n\nwindow/stretch/mode="canvas_items"\nwindow/size/window_width_override=1400\nwindow/size/window_height_override=900\n'
             (copy.project / "override.cfg").write_text(stretch if "stretched" in arguments else "", encoding="utf-8")
-            launcher = f'"{options.godot}" --xr-mode off --rendering-method {method}'
-            with Client(copy, "--allow-change", "--allow-picture", "--launcher", launcher) as client:
+            with Client(copy, "--allow-change", "--allow-picture", "--launcher", drawn_launcher(options, method)) as client:
                 check_cover(checks, client, case, [one for one in arguments if one.startswith("--")], options.keep)
         (copy.project / "override.cfg").write_text("", encoding="utf-8")
         for kind, method in itertools.product(("load", "busy"), ("forward_plus", "mobile", "gl_compatibility")):
             case = f"{kind} {method}"
             if options.case and case not in options.case:
                 continue
-            with Client(copy, "--allow-change", "--launcher", f'"{options.godot}" --xr-mode off --rendering-method {method}') as client:
+            with Client(copy, "--allow-change", "--launcher", drawn_launcher(options, method)) as client:
                 (check_known_load if kind == "load" else check_busy_card)(checks, client, case)
+
+
+def other_part(file: bytes, colour: tuple[int, int, int]) -> tuple[float, float, float, float] | None:
+    """The part of a picture that holds all pixels of another colour: its left, top, right and bottom edge, as shares of the picture."""
+    width, height, rows = read_png(file)
+    plain = bytes(colour) * width
+    columns: set[int] = set()
+    lines = []
+    for y, row in enumerate(rows):
+        others = [] if row == plain else [x for x in range(width) if max(abs(row[x * 3 + part] - colour[part]) for part in range(3)) > MOST_COLOUR_FAULT]
+        if others:
+            lines.append(y)
+            columns.update((others[0], others[-1]))
+    return (min(columns) / width, lines[0] / height, (max(columns) + 1) / width, (lines[-1] + 1) / height) if lines else None
+
+
+def check_notice(checks: Checks, client: Client, game: str, case: str, keep: Path | None) -> None:
+    """The card in the game while a change stays."""
+    changes = [{"path": "/root/CoverGame", "property": "back", "value": "#ffe000"}]
+    for end in ("undo", "its time"):
+        client.call("experiment", action="try", game=game, measure=False, changes=changes, **({} if end == "undo" else {"keep_s": 2}))
+        picture = client.picture(game=game)[2]
+        if keep is not None:
+            (keep / f"notice-{case.replace(' ', '_')}-{end.replace(' ', '_')}.png").write_bytes(picture)
+        card = other_part(picture, (255, 224, 0))
+        is_right = card is not None and abs(card[0] + card[2] - 1) < 0.02 and 0.1 < card[2] - card[0] < 0.6 and 0 <= card[1] and card[3] < 0.3
+        checks.expect(is_right, f"{case}: a card stands at the top, in the middle, while a change stays", card)
+        if end == "undo":
+            client.call("experiment", action="undo", game=game)
+        else:
+            time.sleep(2.5)
+        rest = other_part(client.picture(game=game)[2], (32, 64, 160))
+        checks.expect(rest is None, f"{case}: after {end}, the game shows only its own picture", rest)
 
 
 def check_cover(checks: Checks, client: Client, case: str, arguments: list[str], keep: Path | None) -> None:
@@ -955,6 +1011,7 @@ def check_cover(checks: Checks, client: Client, case: str, arguments: list[str],
     # Each of the seven rounds changes the colour and changes it back, and the preparation does so once more.
     checks.expect(changes == 16 and read > 200, f"{case}: the game changed its colour behind the cover, and read what it showed", (changes, read))
     checks.expect(flickers == "[]", f"{case}: no frame shows anything else than the game's own colour, from before the start until after the end", flickers)
+    check_notice(checks, client, game, case, keep)
     client.call("session", action="stop", game=game, wait_s=50)
 
 
@@ -1861,8 +1918,7 @@ def check_picture(checks: Checks, options: argparse.Namespace) -> None:
             case = " ".join((method, thread, *arguments))
             if options.case and case not in options.case:
                 continue
-            launcher = f'"{options.godot}" --xr-mode off --rendering-method {method} --render-thread {thread}'
-            with Client(copy, "--allow-picture", "--launcher", launcher) as client:
+            with Client(copy, "--allow-picture", "--launcher", drawn_launcher(options, method, thread)) as client:
                 check_pictures_of(checks, client, case, options.keep)
 
 
@@ -1934,6 +1990,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--case", action="append", help='only this case of picture, such as "mobile safe --hdr", or of experiment-drawn, such as "load mobile" (default: all)')
     parser.add_argument("--late-s", type=int, default=5, help="how long the launcher of the part `late` waits (default: 5). Over 50, the start waits its full time")
     parser.add_argument("--keep", type=Path, help="a folder for the pictures")
+    add_card_option(parser)
     options = parser.parse_args(argv)
     parts = options.part or list(DEFAULT_PARTS)
     options.project = options.project.resolve()

@@ -36,6 +36,13 @@ TEST_CASE("the other arguments are read, and a wrong one is named") {
 	// A server that may only read changes nothing, in whatever order the person wrote the two.
 	CHECK_FALSE(read_options({ "--allow-change", "--read-only" }, "", problem)->rights.change);
 	CHECK_FALSE(read_options({ "--read-only", "--allow-change" }, "", problem)->rights.change);
+	// Without a value a change ends after half an hour, and no value means that it never ends.
+	CHECK(read_options({ "--allow-change" }, "", problem)->rights.change_s == 1800);
+	CHECK(read_options({ "--allow-change", "--change-minutes", "90" }, "", problem)->rights.change_s == 5400);
+	for (const std::string wrong : { "0", "-1", "1441", "5m", "1.5" }) {
+		CHECK_FALSE(read_options({ "--change-minutes", wrong }, "", problem).has_value());
+		CHECK(problem.find("from 1 to 1440") != std::string::npos);
+	}
 	CHECK_FALSE(options->allows_hold);
 	CHECK(read_options({ "--allow-hold" }, "", problem)->allows_hold);
 	CHECK(read_options({}, "", problem)->project == ".");

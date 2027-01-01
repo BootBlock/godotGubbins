@@ -29,6 +29,10 @@ struct LogError {
 /// The kind of an error that the engine reports as `type`.
 logic::LogKind log_kind_of(godot::Logger::ErrorType type);
 
+/// The stack of the scripts that run, or null where none does. Godot gives an entry for each script language, also for one
+/// that runs nothing, so `traces` with an entry does not say that a script runs.
+godot::Ref<godot::ScriptBacktrace> running_trace(const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> &traces);
+
 /// One that reads what the engine prints while it is added to the `LogListener`. It is called on the thread that prints,
 /// so also on several at once. What it prints itself is told to no reader.
 class LogReader {
@@ -66,8 +70,8 @@ public:
 			const godot::TypedArray<godot::Ref<godot::ScriptBacktrace>> &script_backtraces) override;
 
 private:
-	/// Diagnose's count, the link's log and a benchmark's run.
-	static constexpr std::size_t MOST_READERS = 3;
+	/// Diagnose's count, the link's log, a benchmark's run, and the errors of code that loads again.
+	static constexpr std::size_t MOST_READERS = 4;
 
 	template <typename Tell>
 	void tell_each(const Tell &tell);

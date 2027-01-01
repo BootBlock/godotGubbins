@@ -13,14 +13,11 @@ benchmark::RunMessage message_of(const LogError &error) {
 	benchmark::RunMessage message;
 	message.kind = log_kind_of(error.type);
 	message.text = utf8_of(error.rationale.is_empty() ? error.code : error.rationale);
-	for (int64_t index = 0; index < error.traces.size(); ++index) {
-		const godot::Ref<godot::ScriptBacktrace> trace = error.traces[index];
-		if (trace.is_valid() && trace->get_frame_count() > 0) {
-			message.file = utf8_of(trace->get_frame_file(0));
-			message.line = trace->get_frame_line(0);
-			message.function = utf8_of(trace->get_frame_function(0));
-			return message;
-		}
+	if (const godot::Ref<godot::ScriptBacktrace> trace = running_trace(error.traces); trace.is_valid()) {
+		message.file = utf8_of(trace->get_frame_file(0));
+		message.line = trace->get_frame_line(0);
+		message.function = utf8_of(trace->get_frame_function(0));
+		return message;
 	}
 	message.file = utf8_of(error.file);
 	message.line = error.line;

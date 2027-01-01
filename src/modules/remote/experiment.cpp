@@ -94,18 +94,23 @@ std::string Experiment::begin(Plan plan) {
 	told_.measures = plan_.measures;
 	told_.are_effects = plan_.are_effects;
 	told_.left_out = std::move(plan_.left_out);
+	told_.notes = std::move(plan_.notes);
 	journals_.clear();
 	journals_.resize(plan_.candidates.size());
 	ends_.assign(plan_.candidates.size(), {});
+	std::vector<std::string> noticed;
 	for (std::size_t index = 0; index < plan_.candidates.size(); ++index) {
 		Candidate &candidate = plan_.candidates[index];
 		told_.rows.push_back({ candidate.name, {}, {} });
 		if (!candidate.changes_line.empty()) {
 			told_.changes.push_back(candidate.changes_line);
+			noticed.push_back(candidate.changes_line);
 		}
 		for (auto &[place, value] : candidate.changes) {
 			if (candidate.changes_line.empty()) {
 				told_.changes.push_back(place->name() + ": " + value_text(place->read().value_or(godot::Variant())) + " -> " + value_text(value));
+				// Without the game's own value, which can be private, and a picture of the game shows the notice.
+				noticed.push_back(place->name() + " = " + value_text(value));
 			}
 			journals_[index].add(std::move(place), std::move(value));
 		}
@@ -116,13 +121,16 @@ std::string Experiment::begin(Plan plan) {
 	watch_frames(true);
 	if (plan_.measures) {
 		told_.state = ExperimentState::MEASURES;
-		ends_usec_ = now_usec() + MOST_KEPT_S * USEC_A_SECOND;
+		ends_usec_ = now_usec() + plan_.time.most_s * USEC_A_SECOND;
 		meter_ = std::move(meter);
 		begin_measuring(*tree);
 	} else {
 		told_.state = ExperimentState::KEEPS;
-		ends_usec_ = now_usec() + std::clamp<std::int64_t>(plan_.keep_s, 1, MOST_KEPT_S) * USEC_A_SECOND;
+		ends_usec_ = now_usec() + plan_.time.keep_s * USEC_A_SECOND;
 		hold_end([this] { give(0); });
+		if (is_running()) {
+			notice_.show(noticed, left_s());
+		}
 	}
 	return {};
 }
@@ -173,6 +181,9 @@ bool Experiment::give(std::size_t index) {
 			return give_up(index, change.place->name() + " is gone, so it cannot be changed.");
 		}
 		if (change.given == change.own) {
+			if (std::string why = change.place->problem(); !why.empty()) {
+				return give_up(index, std::move(why));
+			}
 			return give_up(index, "The game did not take the new value of " + change.place->name() + ", or it had that value already.");
 		}
 	}
@@ -191,8 +202,11 @@ void Experiment::take_back() {
 
 void Experiment::tell_ends(const Journal &journal, const std::vector<logic::ChangeEnd> &ends) {
 	for (std::size_t index = 0; index < ends.size(); ++index) {
-		if (ends[index] != logic::ChangeEnd::BACK) {
-			add_once(ends[index] == logic::ChangeEnd::UNCHECKED ? told_.unchecked : told_.not_back, journal.changes()[index].place->name() + end_text(ends[index]));
+		const logic::ChangePlace<godot::Variant> &place = *journal.changes()[index].place;
+		if (const std::string why = place.problem(); ends[index] == logic::ChangeEnd::REFUSED && !why.empty()) {
+			add_once(told_.not_back, why);
+		} else if (ends[index] != logic::ChangeEnd::BACK) {
+			add_once(ends[index] == logic::ChangeEnd::UNCHECKED ? told_.unchecked : told_.not_back, place.name() + end_text(ends[index]));
 		}
 	}
 }
@@ -215,6 +229,7 @@ void Experiment::end(std::string reason) {
 	}
 	watch_frames(false);
 	guards_.remove();
+	notice_.hide();
 	if (measured) {
 		end_measuring();
 	}
@@ -283,6 +298,13 @@ bool Experiment::show(std::size_t state) {
 				}
 				break;
 			}
+			// Else the next turn would take the changed value for the game's own, and the value of the game would be lost.
+			if (ends_[before][index] == logic::ChangeEnd::REFUSED) {
+				if (!give_up(before, "Not measured: the game did not take its own value of " + name + " again.")) {
+					return false;
+				}
+				break;
+			}
 			if (ends_[before][index] == logic::ChangeEnd::UNUSED) {
 				if (!give_up(before, "Not measured: the game put " + name + " out of use.")) {
 					return false;
@@ -323,7 +345,7 @@ void Experiment::measure() {
 	}
 	// Each state was drawn once by now, so the pace is known.
 	if (const std::int64_t needed_s = needed_for_frames_s(); was_preparing && !meter_->is_preparing() && needed_s * USEC_A_SECOND > ends_usec_ - now_usec()) {
-		end("This would take about " + std::to_string(needed_s) + " s more at the pace of this game, and at most " + std::to_string(MOST_KEPT_S) + " s are possible. Measure fewer changes.");
+		end("This would take about " + std::to_string(needed_s) + " s more at the pace of this game, and at most " + std::to_string(plan_.time.most_s) + " s are possible. Measure fewer changes.");
 		return;
 	}
 	// Only between turns, so that no turn has more of it than another.
@@ -332,11 +354,13 @@ void Experiment::measure() {
 
 void Experiment::on_frame() {
 	if (now_usec() >= ends_usec_) {
-		end(told_.state == ExperimentState::MEASURES ? "The measurement took longer than " + std::to_string(MOST_KEPT_S) + " s. Measure fewer changes." : std::string());
+		end(told_.state == ExperimentState::MEASURES ? "The measurement took longer than " + std::to_string(plan_.time.most_s) + " s. Measure fewer changes." : std::string());
 		return;
 	}
 	if (told_.state == ExperimentState::MEASURES) {
 		hold_end([this] { measure(); });
+	} else {
+		notice_.tell(left_s());
 	}
 }
 
