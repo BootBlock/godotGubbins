@@ -1,0 +1,134 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <limits>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace gubbins::remote {
+
+/// What the figures and values of a watch were around an event: rows at a fixed interval, each with one number a name.
+struct WatchRecord {
+	std::vector<std::string> names;
+	std::vector<float> values;
+	/// When the first row was read.
+	std::int64_t first_usec = 0;
+	std::int64_t interval_usec = 0;
+
+	std::size_t bytes() const;
+};
+
+/// One time at which a watch had something to tell: from the moment its condition became true until it was false again, or
+/// a log line, a finding or a long frame, with its equals after it.
+struct WatchEvent {
+	static constexpr std::int64_t STILL_OPEN = -1;
+
+	/// From 1, over all watches of the agent.
+	std::int64_t number = 0;
+	std::uint32_t watch = 0;
+	std::int64_t began_usec = 0;
+	/// The end of an episode, or the time of the last equal one.
+	std::int64_t ended_usec = STILL_OPEN;
+	std::int64_t count = 1;
+	/// The worst value of it, or NAN for an event that has none.
+	double worst = std::numeric_limits<double>::quiet_NaN();
+	/// What came, in the words of the game. Empty for a condition.
+	std::string text;
+	/// The text goes on in the game.
+	bool is_cut = false;
+	std::shared_ptr<const WatchRecord> record;
+
+	std::size_t bytes() const;
+};
+
+/// What a watch had, also of events that are no longer kept.
+struct WatchTally {
+	std::int64_t events = 0;
+	/// Those that came while the watch was on hold.
+	std::int64_t held_back = 0;
+	/// Those that went, and the records that went, because the memory was full.
+	std::int64_t dropped = 0;
+	std::int64_t records_dropped = 0;
+	/// Until when it is on hold, or 0.
+	std::int64_t hold_until_usec = 0;
+	/// The numbers of the events that always stay, or 0.
+	std::int64_t first = 0;
+	std::int64_t worst = 0;
+	std::int64_t last = 0;
+};
+
+/// The events of an agent's watches, within its limits. The main thread's. `copy` gives another thread what it needs.
+class WatchEvents {
+public:
+	/// The time in which `most_a_minute` counts.
+	static constexpr std::int64_t MINUTE_USEC = 60'000'000;
+
+	struct Limits {
+		std::int64_t most_a_minute = 0;
+		/// For the events and their records together.
+		std::size_t most_bytes = 0;
+	};
+	void set_limits(const Limits &limits);
+	/// The same watch keeps its number for its life, and a new one gets another.
+	void add_watch(std::uint32_t watch, bool higher_is_worse);
+
+	/// An event of `watch` at `now_usec`. Gives its number, or 0 where it is only counted: the watch is on hold, or an equal
+	/// one is kept, which then counts one more. An equal one has the same watch and the same text, which is not empty.
+	std::int64_t begin(std::uint32_t watch, std::int64_t now_usec, double worst, std::string text = {}, bool is_cut = false, std::int64_t count = 1);
+	/// The event goes on, now with `value`.
+	void go_on(std::int64_t number, double value);
+	void end(std::int64_t number, std::int64_t now_usec);
+	void add_record(std::int64_t number, std::shared_ptr<const WatchRecord> record);
+
+	const WatchTally &tally(std::uint32_t watch) const { return tallies_.at(watch).tally; }
+	const std::deque<WatchEvent> &kept() const { return events_; }
+	/// The event `number`, or null where it is not kept.
+	const WatchEvent *find(std::int64_t number) const;
+	std::int64_t last_number() const { return last_number_; }
+	std::size_t bytes() const { return bytes_; }
+
+private:
+	struct Watched {
+		WatchTally tally;
+		bool higher_is_worse = true;
+		std::int64_t minute_began_usec = 0;
+		std::int64_t in_minute = 0;
+	};
+
+	WatchEvent *known(std::int64_t number);
+	bool is_worse(const Watched &watched, double value, double than) const;
+	void note_worst(Watched &watched, const WatchEvent &event);
+	/// Whether the event is the first, the worst or the last of its watch.
+	bool always_stays(const WatchEvent &event) const;
+	/// Drops the oldest records, then the oldest events, until the rest fits.
+	void make_room();
+
+	Limits limits_;
+	std::map<std::uint32_t, Watched> tallies_;
+	/// In the order of their numbers.
+	std::deque<WatchEvent> events_;
+	std::int64_t last_number_ = 0;
+	std::size_t bytes_ = 0;
+};
+
+/// Counts the characters that an agent got in the last `WatchLimits::SPAN_USEC`. The link's worker's.
+class SpentCharacters {
+public:
+	/// How many of `most` are left at `now_usec`.
+	std::int64_t left(std::int64_t now_usec, std::int64_t most);
+	void spend(std::int64_t now_usec, std::int64_t characters);
+
+private:
+	struct Answer {
+		std::int64_t at_usec = 0;
+		std::int64_t characters = 0;
+	};
+	std::deque<Answer> answers_;
+	std::int64_t sum_ = 0;
+};
+
+} // namespace gubbins::remote

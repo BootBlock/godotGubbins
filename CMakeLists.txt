@@ -296,6 +296,10 @@ add_library(
     src/modules/remote/logic/valid_text.h
     src/modules/remote/logic/value_record.cpp
     src/modules/remote/logic/value_record.h
+    src/modules/remote/logic/watch_events.cpp
+    src/modules/remote/logic/watch_events.h
+    src/modules/remote/logic/watch_limits.cpp
+    src/modules/remote/logic/watch_limits.h
     src/modules/remote/platform/local_socket.h
     src/modules/remote/platform/system.h
     ${GUBBINS_REMOTE_PLATFORM}

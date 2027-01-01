@@ -106,6 +106,7 @@ add_executable(
     test_thread_scopes.cpp
     test_trigger_language.cpp
     test_value_summary.cpp
+    test_watch_events.cpp
     test_type_probe.cpp
     test_unused_limit.cpp
     test_value_format.cpp
