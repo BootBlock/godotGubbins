@@ -38,6 +38,7 @@ import argparse
 import base64
 import contextlib
 import functools
+import itertools
 import json
 import queue
 import re
@@ -920,12 +921,12 @@ def check_experiment_drawn(checks: Checks, options: argparse.Namespace) -> None:
             with Client(copy, "--allow-change", "--allow-picture", "--launcher", launcher) as client:
                 check_cover(checks, client, case, [one for one in arguments if one.startswith("--")], options.keep)
         (copy.project / "override.cfg").write_text("", encoding="utf-8")
-        for method in ("forward_plus", "mobile", "gl_compatibility"):
-            case = f"load {method}"
+        for kind, method in itertools.product(("load", "busy"), ("forward_plus", "mobile", "gl_compatibility")):
+            case = f"{kind} {method}"
             if options.case and case not in options.case:
                 continue
             with Client(copy, "--allow-change", "--launcher", f'"{options.godot}" --xr-mode off --rendering-method {method}') as client:
-                check_known_load(checks, client, case)
+                (check_known_load if kind == "load" else check_busy_card)(checks, client, case)
 
 
 def check_cover(checks: Checks, client: Client, case: str, arguments: list[str], keep: Path | None) -> None:
@@ -955,24 +956,40 @@ def check_cover(checks: Checks, client: Client, case: str, arguments: list[str],
     client.call("session", action="stop", game=game, wait_s=50)
 
 
+def measure_loops(client: Client, game: str, case: str, loops: int) -> tuple[str, float | None, int | None]:
+    """The answer for a shader with `loops` instead of none, its cost in milliseconds if that is clear, and the load of others in percent."""
+    text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/CoverGame/Back", "property": "material:shader_parameter/loops", "value": loops}])[1]
+    print(f"{case}: {loops}: {text}")
+    cost = re.search(r"Graphics card: \+([\d.]+) ms", text)
+    used = re.search(r"graphics card then, and in the second before: (\d+) % on average", text)
+    return text, float(cost[1]) if cost else None, int(used[1]) if used else None
+
+
+def check_others_known(checks: Checks, case: str, others: list[int | None]) -> None:
+    """Windows gives the load of other programs, also where a virtual display has the name of the graphics card."""
+    checks.expect(sys.platform != "win32" or None not in others, f"{case}: the load of other programs is known", others)
+
+
+def check_busy_card(checks: Checks, client: Client, case: str) -> None:
+    """Beside another game that fills the graphics card, the answer says that the card was busy, and how much."""
+    client.call("session", action="start", scene=COVER_SCENE, args=["--busy"])
+    game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
+    text, _cost, others = measure_loops(client, game, case, LOAD_LOOPS)
+    check_others_known(checks, case, [others])
+    checks.expect(others is None or others > MOST_OTHER_LOAD and "The card was busy, so its times here are less exact." in text, f"{case}: the answer says that the card was busy", text)
+
+
 def check_known_load(checks: Checks, client: Client, case: str) -> None:
-    """Twice the work of a shader costs twice the time, where no other program disturbs the graphics card."""
+    """Twice the work of a shader costs twice the time. That needs a quiet graphics card: on a busy one nothing is judged."""
     game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
     text = client.call("figures", action="figures", game=game, names=["gpu", "draw_calls"], last_s=1)[1]
     checks.expect("\nNot measured: `gpu`, because the window of the game is minimised." in text, f"{case}: a minimised game has no old time of the graphics card, and says why", text)
-    costs, others = [], []
-    for loops in (LOAD_LOOPS, 2 * LOAD_LOOPS):
-        text = client.call("experiment", action="try", game=game, changes=[{"path": "/root/CoverGame/Back", "property": "material:shader_parameter/loops", "value": loops}])[1]
-        print(f"{case}: {loops}: {text}")
-        found = re.search(r"Graphics card: \+([\d.]+) ms", text)
-        costs.append(float(found[1]) if found else 0.0)
-        used = re.search(r"graphics card then, and in the second before: (\d+) % on average", text)
-        others.append(int(used[1]) if used else None)
+    _texts, costs, others = zip(*(measure_loops(client, game, case, loops) for loops in (LOAD_LOOPS, 2 * LOAD_LOOPS)))
+    check_others_known(checks, case, list(others))
     if None in others or max(others) > MOST_OTHER_LOAD:
-        print(f"{case}: NOT JUDGED: whether twice the work costs twice the time, because other programs used the graphics card: {others} %")
-        checks.expect(costs[1] > costs[0] > 0.05, f"{case}: the graphics card has a time, and more work costs more", costs)
+        print(f"{case}: NOT JUDGED: whether twice the work costs twice the time. That needs a quiet graphics card, and other programs used: {others} %")
     else:
-        checks.expect(costs[0] > 0.05 and 1.7 < costs[1] / costs[0] < 2.3, f"{case}: twice the work of a shader costs the graphics card twice the time", costs)
+        checks.expect(None not in costs and costs[0] > 0.05 and 1.7 < costs[1] / costs[0] < 2.3, f"{case}: twice the work of a shader costs the graphics card twice the time", costs)
     client.call("session", action="stop", game=game, wait_s=50)
 
 

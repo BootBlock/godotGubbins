@@ -37,11 +37,15 @@ std::string percent_text(double percent) {
 	return std::to_string(std::lround(percent)) + " %";
 }
 
+/// In percent of the card: above it, the work of other programs makes the times of a small change uneven.
+constexpr double BUSY_CARD = 10.0;
+
 std::string others_text(const std::optional<CardLoad> &others) {
 	if (!others.has_value()) {
-		return "How much other programs used the graphics card then: not known. `counter.gpu_load_others` had no value, which it has only on Windows.";
+		return "How much other programs used the graphics card then: not known. `counter.gpu_load_others` had no value. It has one only on Windows, and not with two cards of one model.";
 	}
-	return "Other programs, with the desktop, used the graphics card then, and in the second before: " + percent_text(others->mean) + " on average, and up to " + percent_text(others->most) + " in one second.";
+	const std::string told = "Other programs, with the desktop, used the graphics card then, and in the second before: " + percent_text(others->mean) + " on average, and up to " + percent_text(others->most) + " in one second.";
+	return others->mean <= BUSY_CARD ? told : told + " The card was busy, so its times here are less exact. Measure again when it is quiet.";
 }
 
 } // namespace
