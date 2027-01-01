@@ -53,6 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
 FINDINGS_SCENE = "res://tests/remote/findings_game.tscn"
+FIGURES_SCENE = "res://tests/remote/figures_game.tscn"
 COMPARE_SCENE = "res://tests/remote/compare_game.tscn"
 INPUT_SCENE = "res://tests/remote/input_game.tscn"
 INPUT_WORLD_SCENE = "res://tests/remote/input_world.tscn"
@@ -625,6 +626,121 @@ def told_text(client: Client, game: str, name: str, number: str) -> str:
     """The text of finding `number` that the game itself printed: of its button or of its script."""
     line = next(line for line in client.output(game, f"{name} #{number} ").splitlines() if f"{name} #{number} " in line)
     return json.loads(line.split(f"{name} #{number} ", 1)[1])
+
+
+def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -> None:
+    def start(*arguments: str) -> str:
+        return client.call("session", action="start", scene=FIGURES_SCENE, headless=True, args=list(arguments))[1].split(":", 1)[0]
+
+    def player(name: str, property_name: str) -> list[dict[str, str]]:
+        return [{"name": name, "path": "Player", "property": property_name}]
+
+    def size_of_body(text: str) -> int:
+        return len(text.encode())
+
+    game, flood, slow, goes = start("--secret"), start("--flood=1000"), start("--slow"), start("--player-goes")
+
+    # Figures.
+    good, text = client.call("figures", action="figures", game=game)
+    checks.expect(good and "frame (" in text and size_of_body(text) <= 4_000, "without names, the figures come in groups", text)
+    good, text = client.call("figures", action="figures", game=game, names=["draw*"])
+    checks.expect(good and "\ndraw_calls" in text and "\nfps" not in text, "a part of a name finds figures", text)
+    good, text = client.call("figures", action="figures", game=game, names=["fps", "frame.mean", "gpu", "node_count", "work.p99"], last_s=3)
+    checks.expect(good and re.search(r"^fps: now \S+ fps, middle .* frames in 3\.\d s", text, re.MULTILINE) is not None, "a frame figure has every frame", text)
+    checks.expect("gpu: now not measured." in text, "a figure without a value says so", text)
+    checks.expect(re.search(r"^(node_count|work\.p99): .*\d+ values in ", text, re.MULTILINE) is not None and "worst 1 %" not in "".join(
+        line for line in text.splitlines() if " values in " in line), "another figure has few values, and no share of them", text)
+    good, text = client.call("figures", action="figures", game=game, names=["no_such_figure"])
+    checks.expect(not good and "no_such_figure" in text, "an unknown figure is refused", text)
+
+    # A condition over a node's value, and its record.
+    good, text = client.call("figures", action="watch", game=game, name="low", when="value.hp < 10", values=player("hp", "health"), names=["frame.mean"])
+    checks.expect(good and "It judges each frame" in text, "a watch on a node's value begins", text)
+    good, text = client.call("figures", action="events", game=game, wait_s=20)
+    found = re.search(r"#(\d+) low: ", text)
+    checks.expect(good and found is not None and "worst value.hp " in text, "its event comes", text)
+    client.call("figures", action="watch", game=game, name="always", when="value.one > 0", values=player("one", "always"))
+    client.call("figures", action="watch", game=game, name="flips", when="value.flip > 0", values=player("flip", "flip"))
+    client.call("figures", action="watch", game=game, name="errors", on="log", match="login")
+    client.call("figures", action="watch", game=game, name="short", when="fps < 1", run_s=2)
+    time.sleep(6.0)
+    good, text = client.call("figures", action="events", game=game, number=int(found.group(1)) if found else 1)
+    checks.expect(good and re.search(r"^0\.\d\d \| |^-0\.\d\d \| ", text, re.MULTILINE) is not None and "| value.hp | frame.mean" in text, "an event has its record", text)
+    good, text = client.call("figures", action="events", game=game)
+    checks.expect("always (value.one > 0): 1 event," in text and "still true" in text, "a condition that stays true is one event", text)
+    checks.expect(re.search(r"On hold for \S+ s: \d+ more came", text) is not None, "one that switches each frame is on hold, and counts on", text)
+    checks.expect("times, the last" in text and "hunter2" not in text, "equal messages are one event, and a private value is gone", text)
+    checks.expect("its time is over now" in text and size_of_body(text) <= 4_000, "the end of a watch is told", text)
+    good, again = client.call("figures", action="events", game=game)
+    checks.expect("its time is over now" not in again and "its time is over" in again, "and only once as new", again)
+
+    # Limits.
+    good, text = client.call("figures", action="limits", game=game, set={"answer_chars": 500})
+    checks.expect(good and "answer_chars = 500" in text, "a limit changes", text)
+    good, text = client.call("figures", action="events", game=game)
+    checks.expect(good and size_of_body(text) <= 1_000 and "next=" in text, "an answer then has that length", text)
+    client.call("figures", action="limits", game=game, set={"answer_chars": 4_000})
+    good, text = client.call("figures", action="limits", game=game, set={"answer_chars": 50_000})
+    checks.expect(not good and "from 500 to 20000" in text, "a limit outside its range is refused", text)
+    good, text = client.call("figures", action="limits", game=game, set={"no_limit": 1})
+    checks.expect(not good and "no limit no_limit" in text, "an unknown limit is refused", text)
+
+    # Another agent has its own watches, and they end with it.
+    with Client(options) as other:
+        good, text = other.call("figures", action="events", game=game)
+        checks.expect(not good and "You have no watch" in text, "another agent does not see them", text)
+        other.call("figures", action="watch", game=game, name="theirs", when="fps < 1")
+        status = client.call("session", action="status")[1]
+        checks.expect("theirs (fps < 1)" in status and "low (value.hp < 10)" in status and "us a frame" in status, "status lists the watches of every agent", status)
+    time.sleep(1.0)
+    status = client.call("session", action="status")[1]
+    checks.expect("theirs" not in status and "low (value.hp < 10)" in status, "the watches of an agent end with it", status)
+
+    # 1,000 messages a frame.
+    good, text = client.call("figures", action="watch", game=flood, name="red", on="log", match="red", severity="info")
+    checks.expect(good, "a watch on the log begins", text)
+    time.sleep(2.0)
+    good, text = client.call("figures", action="events", game=flood)
+    checks.expect(good and "flood red" in text and re.search(r", \d{3,} times", text) is not None and size_of_body(text) < 2_000, "a flood of messages is one event", text)
+
+    # Long frames.
+    good, text = client.call("figures", action="watch", game=slow, name="long", on="long_frame", over_ms=40, names=["frame.mean"])
+    checks.expect(good, "a watch on long frames begins", text)
+    good, text = client.call("figures", action="events", game=slow, wait_s=30)
+    checks.expect("slow_work" in text and " ms: " in text, "a long frame names its scope", text)
+
+    # A node that goes, and another one at its place.
+    good, text = client.call("figures", action="watch", game=goes, name="gone", when="value.hp < 200", values=player("hp", "health"))
+    checks.expect(good or "Player" in text, "a path without a node is refused with the nearest one", text)
+    while not good:
+        time.sleep(0.5)
+        good, text = client.call("figures", action="watch", game=goes, name="gone", when="value.hp < 200", values=player("hp", "health"))
+    seen = ""
+    for _ in range(20):
+        seen = client.call("figures", action="events", game=goes, name="gone")[1]
+        if "its node is gone for" in seen:
+            break
+        time.sleep(0.4)
+    checks.expect("its node is gone for" in seen, "the answer says that the node is gone", seen)
+    time.sleep(3.5)
+    good, text = client.call("figures", action="events", game=goes, name="gone")
+    checks.expect(re.search(r"gone \(value.hp < 200\): [2-9] events", text) is not None, "the watch finds the new node", text)
+
+    # The end.
+    good, text = client.call("figures", action="unwatch", game=game)
+    checks.expect(good and "ended" in text, "all watches end at once", text)
+    status = client.call("session", action="status")[1]
+    checks.expect("low (value.hp < 10)" not in status, "then status lists none", status)
+    good, text = client.call("figures", action="events", game=game, name="low")
+    checks.expect(good and "ended by you" in text, "their events stay", text)
+    spent = ""
+    for _ in range(60):
+        good, spent = client.call("figures", action="figures", game=game)
+        if not good:
+            break
+    checks.expect(not good and "chars_in_5_min" in spent, "the text of 5 minutes has a limit", spent)
+    for one in (game, flood, slow, goes):
+        client.call("session", action="stop", game=one)
 
 
 def check_performance(checks: Checks, client: Client, _: argparse.Namespace) -> None:
@@ -1527,7 +1643,7 @@ def check_pictures_of(checks: Checks, client: Client, case: str, keep: Path | No
     checks.expect(good and "ended, exit code 0" in stopped, f"{case}: the game ends", stopped)
 
 
-ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
+ONE_ENGINE = {"play": check_play, "inspect": check_inspect, "watch": check_watch, "compare": check_compare, "performance": check_performance, "figures": check_figures, "not-built": check_not_built, "held": check_held, "fixed": check_fixed, "silent": check_silent, "hang": check_hang, "crash": check_crash, "input": check_input, "input-world": check_input_world, "cost": check_cost, "alert-on-this-desktop": check_alert_here, "window-input-on-this-desktop": check_window_input_here}
 OWN_CLIENTS = {"modules-off": check_modules_off, "alert": check_alert, "window-input": check_window_input, "launcher": check_launcher, "late": check_late, "killed": check_killed, "input": check_input_of_two, "picture": check_picture}
 ASKED_PARTS = ("cost", "not-built", "alert-on-this-desktop", "window-input-on-this-desktop")
 DEFAULT_PARTS = (*(name for name in ONE_ENGINE if name not in ASKED_PARTS), "modules-off", "alert", "window-input", "launcher", "late", "killed")

@@ -151,18 +151,9 @@ A game has one record at a time. It keeps the last one until the next `start`. I
 - **When:** at the end of each physics step, after every `_physics_process`, its deferred calls, timers and tweens, and before
   the next `_process`. A body that the physics engine moves has the place with which the step began.
 - **What:** numbers, yes (1) and no (0), vectors with their length, colours and quaternions. The range of a vector applies to its
-  length. A colour or a quaternion needs one part for a range. Other values are refused.
-- **Not a number, and infinite:** always out of the range, and left out of the other figures.
-- **A node that ends:** the steps without it are counted. A new node with the same path is recorded from then on. A node that is
-  renamed or moved is followed.
+  length. A colour or a quaternion needs one part for a range. Other values are refused. The guide `watch` tells more.
 - **`compare`:** the first step where the records of two games differ, for each value. It needs the same values and physics
   steps a second. Whole numbers, yes and no have no tolerance.
-- **After the game ends:** `compare` can use its last record until it is a day old. Records take at most 64 MiB, and the oldest go
-  first. A crash loses a record that still runs.
-- **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
-  answer says how many. The figures cover every step.
-- **Cost:** a game without a record does no work for it. In a headless game on a desktop,
-  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time in your game.
 
 ## `performance`
 
