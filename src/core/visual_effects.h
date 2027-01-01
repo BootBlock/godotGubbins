@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <godot_cpp/classes/material.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/core/object_id.hpp>

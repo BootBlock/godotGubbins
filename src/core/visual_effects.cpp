@@ -28,6 +28,7 @@
 #include <godot_cpp/classes/voxel_gi.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/classes/world3d.hpp>
+#include <godot_cpp/classes/world_environment.hpp>
 
 #include "core/main_environment.h"
 #include "core/running_tree.h"
@@ -118,6 +119,14 @@ std::string name_of(const godot::Node &node, const char *property) {
 	return utf8_of(godot::String(node.get_path())) + ":" + property;
 }
 
+/// The compositor of a world. The engine has no call for it, but it takes that of the first node of this group
+/// (WorldEnvironment::_update_current_compositor).
+godot::Ref<godot::Compositor> compositor_of(const godot::SceneTree &tree, const godot::World3D &world) {
+	const godot::String group = "_world_compositor_" + godot::String::num_uint64(world.get_scenario().get_id());
+	const auto *first = godot::Object::cast_to<godot::WorldEnvironment>(const_cast<godot::SceneTree &>(tree).get_first_node_in_group(group));
+	return first != nullptr ? first->get_compositor() : godot::Ref<godot::Compositor>();
+}
+
 /// The class that a person gave a compositor effect: its script's name, else its file's, else the engine's class.
 std::string class_of(const godot::CompositorEffect &effect) {
 	const godot::Ref<godot::Script> script = effect.get_script();
@@ -148,7 +157,7 @@ void EffectSurvey::add(VisualEffect effect, godot::Object &owner, const char *pr
 void EffectSurvey::begin() {
 	readings_.clear();
 	shaders_.clear();
-	world_ = {};
+	world_ = godot::ObjectID();
 	for (std::size_t index = 0; index < EFFECTS; ++index) {
 		readings_.push_back({ static_cast<VisualEffect>(index), FACTS[index].id, FACTS[index].label, {}, {} });
 	}
@@ -220,7 +229,7 @@ void EffectSurvey::read_view() {
 		at(VisualEffect::DEPTH_OF_FIELD).note = "a physical camera has no switch for it";
 	}
 	const godot::Ref<godot::Compositor> of_camera = camera->get_compositor();
-	const godot::Ref<godot::Compositor> compositor = of_camera.is_valid() ? of_camera : world->get_compositor();
+	const godot::Ref<godot::Compositor> compositor = of_camera.is_valid() ? of_camera : compositor_of(*tree, *world);
 	if (compositor.is_null()) {
 		return;
 	}
