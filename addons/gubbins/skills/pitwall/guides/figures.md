@@ -1,0 +1,66 @@
+# Read live figures, and watch for something
+
+The tool `figures` reads what the game measures now, and sets watches. A watch stays in the game and tells you later what happened,
+so you do not have to ask again and again.
+
+## Read figures
+
+- Without `names` you get the groups. A part of a name with `*`, such as `gpu*`, finds names.
+- `last_s` is how long the call measures: 2 seconds if you do not say it, and at most 10.
+- The parts of the frame and `fps` come from **every frame**. Every other figure has 4 values a second, each the mean or the count of
+  that time. The answer says which, and how many values there were.
+- `worst 1 %` comes only from 300 values or more. A few values cannot tell it. For one long frame, use a watch on `long_frame`.
+- `not measured` is not 0. A game without a window has no graphics time.
+
+## Set a watch
+
+`on` says what the watch looks at:
+
+| `on` | An event is | Filters |
+|---|---|---|
+| `figure` | the time in which `when` is true: one event, however long | `when` |
+| `log` | a message. Equal ones are one event with a count | `match` in the message or its stack, `severity` (`error` if you do not say it) |
+| `finding` | a new finding of Redline's rules. The watch starts the diagnosis | `match`, `severity` |
+| `long_frame` | a frame far longer than the others, or at least `over_ms` long | `match` in its largest part and its top scope, `over_ms` |
+
+- **`when`** compares figures: `frame.mean > 20 and draw_calls > 3000 for 2s`. It has `and`, `or`, `not`, `+ - * /`, `min`, `max`,
+  `slope(x, 5s)` (the change a second) and `changed(x)`. With `for 2s` it must be true for 2 seconds, and false for 2 seconds to end.
+- **`values`** gives a name to a number of a node: `{"name": "hp", "path": "Main/Player", "property": "health"}`. Then write
+  `value.hp < 10`. At most 4. Such a watch judges each frame. All others judge 4 times a second. A read calls the getter of the
+  game's script, so a getter with side effects has them in each frame.
+- If the node is gone, the value is not measured and the condition is not true. The answer says since when. The watch finds a new
+  node at the same path.
+- `names` records more figures around each event.
+- `run_s` ends the watch: after 120 seconds if you do not say it, and at most 3,600. `after_s` lets the start of a scene pass.
+- All times are those of a real clock, also while the game is paused, slowed or has fixed time.
+- A watch with the same name replaces the old one.
+
+## Ask what came
+
+`events` gives a line for each watch, with the first, the worst and the last event, and then the events that are new to you. `wait_s`
+waits for the next one, and then 2 seconds more for those that follow it. With `number` you get one event with its record: the figures
+from 30 seconds before it to 5 seconds after it. The record has 4 rows a second, so a peak between two rows shows only as the worst value.
+
+The events stay after the end of a watch, until the game or this server ends. Your watches are your own: another agent on the same game does
+not see them, and has its own limits.
+
+## Limits
+
+The limits keep the answers short and the game's memory small. `limits` lists them, and `set` changes them within their ranges.
+
+| Limit | Usual | Range |
+|---|---|---|
+| `answer_chars`: characters of one answer | 4,000 | 500 to 20,000 |
+| `chars_in_5_min`: characters of all answers in 5 minutes | 20,000 | 2,000 to 100,000 |
+| `answer_events`: new events in one answer | 10 | 1 to 100 |
+| `events_a_minute`: new events that a watch keeps in a minute | 30 | 1 to 600 |
+| `watches` at once | 8 | 1 to 16 |
+| `memory_kib`: for the rows, events and records | 1,024 | 64 to 8,192 |
+
+- If an answer says **on hold**, the condition switches too often. Use a longer `for`, a stricter condition or `match`.
+- The project can set lower highest values in the Project Settings, under `gubbins/remote/limits`. You cannot pass those.
+- A watch takes up to 9 KB for its last 35 seconds, and as much for each record. If the memory is full, old records go first, then old events.
+  The first, the worst and the last event always stay. The recorder of long frames has its own memory, which the Project Settings
+  of Capture set.
+- A log line shows at most 400 characters. A cut one says so. Private values are removed as in every answer.
+- The user sees in Redline's panel what you watch, and can end it there.

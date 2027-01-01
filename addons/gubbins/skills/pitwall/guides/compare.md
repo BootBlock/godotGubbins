@@ -44,3 +44,6 @@ harbour-9c1e: ended, exit code 0. To read its logs, pass this id as `game`.
 `tolerance` (0.001) is for numbers with a fraction. Whole numbers, yes and no are equal or not. Several values can differ first
 in the same step. Their order says nothing about the cause. The answer tells you of different `input` calls. It does not
 compare what a user presses.
+
+- **After the game ends:** `compare` can use its last record until it is a day old. Records take at most 64 MiB, and the oldest go
+  first. A crash loses a record that still runs.

@@ -37,6 +37,7 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Is a value wrong for a moment? | `watch` | [watch](guides/watch.md) |
 | In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
 | What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
+| What is a figure now? When does something happen? | `figures` | [figures](guides/figures.md) |
 | What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |

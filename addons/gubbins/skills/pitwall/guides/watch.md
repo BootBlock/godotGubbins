@@ -74,3 +74,13 @@ before the next `_process`.
 | `another node with this path from step 35` | The first one ended, and a new one took its place |
 | `the node is now /root/...` | It was renamed or moved. The record followed it |
 | `The lines of the first 120 steps are dropped` | A record keeps 500,000 numbers. The figures still cover every step |
+
+## What a record does not hide
+
+- **Not a number, and infinite:** always out of the range, and left out of the other figures.
+- **A node that ends:** the steps without it are counted. A new node with the same path is recorded from then on. A node that is
+  renamed or moved is followed.
+- **Memory:** 500,000 numbers for the lines of single steps. If a record needs more, the oldest lines are dropped, and the
+  answer says how many. The figures cover every step.
+- **Cost:** a game without a record does no work for it. In a headless game on a desktop,
+  1 value made each step about 25 us longer, and 16 values 25 to 45 us. The answer gives the time in your game.
