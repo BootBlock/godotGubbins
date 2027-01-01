@@ -218,6 +218,19 @@ text at all. The panel keeps the text that it shaped, so a tab that you open aga
 opens, it shapes the labels of its other tabs, for about 0.05 ms in each frame until all are done. The first texts of a
 table are shaped in the same way, and the table shows when they are ready.
 
+A click on a tab costs less than in the version before this one. This was measured on 1 January 2027 on Windows, in
+the release template without a window, with the shipped layout. The two versions ran in turn, three times each:
+
+| Time of one click, the medians of each tab in each run | This version | The version before |
+|---|---|---|
+| Panel 440 px wide | 0.4 to 1.7 ms | 0.7 to 3.5 ms |
+| Panel 280 px wide | 0.4 to 1.6 ms | 0.7 to 3.3 ms |
+
+These are elapsed times, so the time that other programs took from the game is in them. The frames after a click also have
+some work, above all when a tab with a table opens for the first time. The two versions count those frames in different
+ways: this version counts processor time, and the version before counted elapsed time. Their values for those frames are
+therefore not comparable.
+
 An earlier version, which drew each piece of text in a canvas item of its own, did not meet the
 targets. Its A/B ran on 14 December 2026 on a desktop busy with other work (72 to 98 % of its
 memory and 83 to 100 % of its processor in use, read while it ran). Taking each round's runs as a
