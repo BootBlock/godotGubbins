@@ -191,7 +191,17 @@ godot::Ref<godot::Theme> GubbinsHost::get_default_ui_theme() const {
 	return suite_theme();
 }
 
+godot::Ref<GubbinsHost> GubbinsHost::in_source_language() {
+	godot::Ref<GubbinsHost> host;
+	host.instantiate();
+	host->is_translating_ = false;
+	return host;
+}
+
 godot::String GubbinsHost::translate(const godot::StringName &key) const {
+	if (!is_translating_) {
+		return key;
+	}
 	godot::String result;
 	if (GDVIRTUAL_CALL(_translate, key, result)) {
 		return result;

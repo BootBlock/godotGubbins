@@ -269,7 +269,7 @@ AgentPrompt LinkedFindings::prompt(const std::string &which, AgentPromptKind kin
 	const godot::Ref<GubbinsFinding> &finding = found.front();
 	prompt.finding = described(finding, now_usec());
 	if (kind == AgentPromptKind::VERDICT) {
-		prompt.write = [form = utf8_of(guide::verdict_form(**finding, **GubbinsHost::get_installed()))] {
+		prompt.write = [form = utf8_of(guide::verdict_form(**finding, **diagnosis_))] {
 			AgentPrompt::Text text;
 			text.text = form;
 			return text;
