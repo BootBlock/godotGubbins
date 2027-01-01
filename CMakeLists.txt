@@ -915,6 +915,10 @@ gubbins_module(
         src/modules/remote/render_time.h
         src/modules/remote/still_cover.cpp
         src/modules/remote/still_cover.h
+        src/modules/remote/top_canvas.cpp
+        src/modules/remote/top_canvas.h
+        src/modules/remote/change_notice.cpp
+        src/modules/remote/change_notice.h
         src/modules/remote/input_aim.cpp
         src/modules/remote/input_aim.h
         src/modules/remote/input_click.cpp

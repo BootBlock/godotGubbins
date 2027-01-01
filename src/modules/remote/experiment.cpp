@@ -98,15 +98,19 @@ std::string Experiment::begin(Plan plan) {
 	journals_.clear();
 	journals_.resize(plan_.candidates.size());
 	ends_.assign(plan_.candidates.size(), {});
+	std::vector<std::string> noticed;
 	for (std::size_t index = 0; index < plan_.candidates.size(); ++index) {
 		Candidate &candidate = plan_.candidates[index];
 		told_.rows.push_back({ candidate.name, {}, {} });
 		if (!candidate.changes_line.empty()) {
 			told_.changes.push_back(candidate.changes_line);
+			noticed.push_back(candidate.changes_line);
 		}
 		for (auto &[place, value] : candidate.changes) {
 			if (candidate.changes_line.empty()) {
 				told_.changes.push_back(place->name() + ": " + value_text(place->read().value_or(godot::Variant())) + " -> " + value_text(value));
+				// Without the game's own value, which can be private, and a picture of the game shows the notice.
+				noticed.push_back(place->name() + " = " + value_text(value));
 			}
 			journals_[index].add(std::move(place), std::move(value));
 		}
@@ -124,6 +128,9 @@ std::string Experiment::begin(Plan plan) {
 		told_.state = ExperimentState::KEEPS;
 		ends_usec_ = now_usec() + plan_.time.keep_s * USEC_A_SECOND;
 		hold_end([this] { give(0); });
+		if (is_running()) {
+			notice_.show(noticed, left_s());
+		}
 	}
 	return {};
 }
@@ -222,6 +229,7 @@ void Experiment::end(std::string reason) {
 	}
 	watch_frames(false);
 	guards_.remove();
+	notice_.hide();
 	if (measured) {
 		end_measuring();
 	}
@@ -344,6 +352,8 @@ void Experiment::on_frame() {
 	}
 	if (told_.state == ExperimentState::MEASURES) {
 		hold_end([this] { measure(); });
+	} else {
+		notice_.tell(left_s());
 	}
 }
 

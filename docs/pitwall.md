@@ -5,8 +5,8 @@ Context Protocol (MCP), and the server talks to the addon inside the game. It st
 nodes, records values over time, uses keys, mouse, touch and gamepad, takes pictures, and tries other values. It
 changes no file.
 
-To learn a task, read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
-and its guides first.
+First read [the skill](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/SKILL.md)
+and its guides.
 
 | Question | Section |
 |---|---|
@@ -241,7 +241,7 @@ An error begins with one of these words. Its text says what to do next, and its 
 | `cursor_expired` | The page is older than 60 seconds. Ask again without `cursor` |
 | `too_much_text` | The limit `chars_in_5_min` of the watches is reached |
 | `too_long` | The request or the answer is too large. Ask for less |
-| `version_differs` | The server and the addon have different versions. Install the same one of both |
+| `version_differs` | The server and the addon differ. Install the same version of both |
 
 ## Sizes
 
@@ -255,13 +255,14 @@ An error begins with one of these words. Its text says what to do next, and its 
 
 - The link is off until somebody starts the game with `GUBBINS_PITWALL=1` in its environment. The server does this for its own
   games. While it is open, Redline's panel says so. The editor, its Play button, settings and scripts open no link.
-- A release library of the addon has no link, so an exported release opens none.
+- A release library of the addon has no link, so an exported release has none.
 - The link is a local pipe or socket that only your user can open, and each game has a key of its own. Nothing goes over
   the network.
 - Without `--allow-change` no agent changes a game. With it, a change ends after `--change-minutes`, and when
-  the agent's connection closes. Redline's panel shows it, and a click there ends it.
+  the agent's connection closes. A card in the game shows the change and the time left. A click on its line in
+  Redline's panel ends it.
 - Paths outside the project, user and computer names, addresses, keys and passwords are removed from text before it leaves the
-  game. No list is complete, and pictures are not checked, so read a log before you share it.
+  game. No list is complete, and pictures are not checked. Read a log before you share it.
   [The guide on privacy](https://github.com/BootBlock/godotGubbins/blob/main/addons/gubbins/skills/pitwall/guides/privacy.md) has the details.
 - Records of ended games are files for your user only: numbers, and names of nodes and properties.
 - A game that the server started ends with the server, also when the server is ended by force.

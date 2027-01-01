@@ -18,6 +18,7 @@
 #include "core/logic/turn_meter.h"
 #include "core/logic/turn_pace.h"
 #include "core/main_loop_hooks.h"
+#include "modules/remote/change_notice.h"
 #include "modules/remote/change_places.h"
 #include "modules/remote/experiment_guard.h"
 #include "modules/remote/frame_drawer.h"
@@ -163,6 +164,7 @@ private:
 	FrameDrawer drawer_;
 	TurnEnd turn_end_{ *this };
 	StillCover cover_;
+	ChangeNotice notice_;
 	GubbinsExperimentGuard::Pair guards_;
 	godot::ObjectID tree_id_;
 };
