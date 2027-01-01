@@ -179,3 +179,17 @@ TEST_CASE("a place that does not take its own value again, or that the game does
 	CHECK(journal.take_back() == std::vector{ ChangeEnd::REFUSED, ChangeEnd::UNUSED });
 	CHECK(game == Game{ { "fog", 2 }, { "glow", 5 } });
 }
+
+TEST_CASE("a change that is left out is neither given nor taken back, and the others are") {
+	Game game{ { "fog", 5 }, { "glow", 5 } };
+	ChangeJournal<int> failed;
+	failed.add(std::make_unique<Place>(game, "glow"), 0);
+	ChangeJournal<int> all;
+	all.add(std::make_unique<Place>(game, "glow"), 0);
+	all.add(std::make_unique<Place>(game, "fog"), 0);
+	all.leave_out(failed);
+	all.give();
+	CHECK(game == Game{ { "fog", 0 }, { "glow", 5 } });
+	CHECK(all.take_back() == std::vector{ ChangeEnd::BACK });
+	CHECK(game == Game{ { "fog", 5 }, { "glow", 5 } });
+}

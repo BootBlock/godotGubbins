@@ -126,6 +126,10 @@ private:
 			if (!is_asked(reading)) {
 				continue;
 			}
+			if (reading.effect == VisualEffect::SUBSURFACE_SCATTERING && ids_.empty() && !reading.switches.empty()) {
+				plan_.left_out.push_back(reading.id + ": in use, but Godot tells nobody its quality. Name it in `effects` to measure it. It then ends with the quality of the project's settings.");
+				continue;
+			}
 			if (reading.switches.empty()) {
 				off += (off.empty() ? "" : ", ") + reading.id + (reading.note.empty() ? "" : " (" + reading.note + ")");
 				continue;
@@ -147,12 +151,19 @@ private:
 			plan_.left_out.push_back("Off, or not in use in this view: " + off + ".");
 		}
 		if (plan_.candidates.empty()) {
-			return "None of these effects is on in the main view: " + off + ".";
+			std::string reason = "None of these effects can be measured.";
+			for (const std::string &line : plan_.left_out) {
+				reason += "\n" + line;
+			}
+			return reason;
 		}
 		if (plan_.candidates.size() > 1) {
-			all.changes_line = all.name + ": " + std::to_string(all.changes.size()) + " values";
+			all.changes_line = count_line(all.name, all.changes.size());
+			plan_.ends_with_all = true;
 			plan_.candidates.push_back(std::move(all));
 		}
+		// A pause would stop the other players too.
+		plan_.holds_still = plan_.holds_still && (allows_connected_ || !is_game_connected());
 		return Experiment::shared().begin(std::move(plan_));
 	}
 

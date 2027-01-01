@@ -34,9 +34,9 @@ struct ExperimentTold {
 	struct Row {
 		std::string name;
 		/// By figure. Empty without a measurement that came to its end.
-		std::vector<logic::TurnCost> costs;
+		std::vector<logic::TurnCost> costs{};
 		/// Why it has none where the others have, or empty.
-		std::string problem;
+		std::string problem{};
 	};
 
 	ExperimentState state = ExperimentState::NONE;
@@ -47,7 +47,7 @@ struct ExperimentTold {
 	bool are_effects = false;
 	/// The effects that are not measured, a line each.
 	std::vector<std::string> left_out;
-	/// Whether the game was paused as the measurement began.
+	/// Whether the game was paused in the whole measurement.
 	bool stood_still = false;
 	std::int64_t left_s = 0;
 	/// A line for each change, with its strings of the game marked.
@@ -57,6 +57,8 @@ struct ExperimentTold {
 	std::string problem;
 	/// What did not go back to the value that the game had, a line each.
 	std::vector<std::string> not_back;
+	/// What has the value for the end, but tells nobody whether it took it, a line each.
+	std::vector<std::string> unchecked;
 	/// The graphics card that drew the game, or empty where it draws nothing.
 	std::string card;
 	/// Whether the time of the card also holds waits for the processor, as in the Compatibility renderer. OpenGL times from
@@ -68,6 +70,8 @@ struct ExperimentTold {
 
 /// One line of it for the first line of every answer, and for the person at the game.
 std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures);
+/// The line of what `row` changes, where its values are too many to name.
+std::string count_line(const std::string &row, std::size_t values);
 /// The cost of a change in one figure.
 std::string cost_text(const logic::TurnCost &cost, TurnFigure figure);
 /// What the game pays for an effect, by `cost`, that of turning it off.

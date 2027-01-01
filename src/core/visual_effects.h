@@ -4,17 +4,15 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
-#include <godot_cpp/classes/material.hpp>
 #include <godot_cpp/classes/node.hpp>
-#include <godot_cpp/classes/shader.hpp>
 #include <godot_cpp/core/object_id.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/variant.hpp>
 
 #include "core/logic/change_journal.h"
+#include "core/scattering_use.h"
 #include "core/tree_walk.h"
 
 namespace gubbins {
@@ -85,22 +83,19 @@ public:
 	/// Goes on. Answers whether it is through.
 	bool step();
 	/// One for each effect, in the order of `VisualEffect`, and one for each class of compositor effect. Once it is through.
-	std::vector<EffectReading> take() { return std::move(readings_); }
+	std::vector<EffectReading> take();
 
 private:
 	EffectReading &at(VisualEffect effect) { return readings_[static_cast<std::size_t>(effect)]; }
 	void add(VisualEffect effect, godot::Object &owner, const char *property, const godot::Variant &off, std::string name);
 	void read_view();
 	void read_node(const godot::Node &node);
-	bool scatters(const godot::Node &node);
-	bool scatters(const godot::Ref<godot::Material> &material);
 
 	std::vector<EffectReading> readings_;
 	TreeWalk walk_;
 	godot::ObjectID world_;
 	std::uint32_t seen_layers_ = 0;
-	/// The shaders that were read already, by whether they scatter light below the surface.
-	std::unordered_map<std::uint64_t, bool> shaders_;
+	ScatteringUse scattering_;
 };
 
 } // namespace gubbins

@@ -32,6 +32,7 @@ SCENE = "res://tests/remote/effects_game.tscn"
 NODE = "/root/EffectsGame"
 TABLE = ROOT / "src" / "core" / "visual_effects.cpp"
 LIMIT_S = 240
+SCATTERING = "subsurface_scattering"
 # The last frames of a turn, which are taken to be settled.
 TAIL = 30
 # The mean of so many frames is compared with that of the tail: half of what a turn counts.
@@ -66,8 +67,9 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect(is_own(client, game), "the game begins with its own values")
 
         good, text = effects(client, game, wait_s=0)
-        missed = [one for one in known if f"({one})" not in text and f"({one}:effects_work)" not in text]
-        checks.expect(good and not missed, "every effect of the game is found", (missed, text))
+        missed = [one for one in known if one != SCATTERING and f"({one})" not in text and f"({one}:effects_work)" not in text]
+        checks.expect(good and not missed and "Off, or not in use" not in text, "every effect of the game is found, and none is called off", (missed, text))
+        checks.expect(f"({SCATTERING})" not in text and f"{SCATTERING}: in use, but Godot tells nobody" in text, "the one whose own value nobody can read is only measured by its name", text)
         checks.expect("All of these together: " in text, "and the last row is all of them", text)
         text = client.call("experiment", action="undo", game=game)[1]
         checks.expect("You ended it." in text and is_own(client, game), "undo gives the game all its own values", text)
@@ -78,9 +80,14 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect(text.count("Main thread: ") == 4 and "Graphics card: not measured" in text, "each row has a cost of the main thread, and none of a card that drew nothing", text)
         checks.expect(is_own(client, game), "and the game has its own values after it", text)
 
+        good, text = effects(client, game, effects=[SCATTERING], wait_s=50)
+        checks.expect(good and "each value that can be read is back.\nNot checked:\n  the renderer's quality" in text and "Main thread: " in text, "by its name it is, and the answer says what nobody checked", text)
+
         good, text = effects(client, writes, effects=["glow", "fog"], wait_s=50)
         rows = dict(re.findall(r"^  (\S.*):\n    (.*)$", text, re.MULTILINE))
         checks.expect("Not measured: the game writes" in rows.get("Glow (glow)", "") and "Main thread: " in text.split("Fog (fog):")[-1], "an effect that the game writes itself ends only its own row", text)
+        together = text.split("All of these together, without Glow (glow):")[-1]
+        checks.expect(together != text and together.startswith("\n    Graphics card: "), "and the row of all goes on without it", text)
         checks.expect(is_own(client, writes), "and the game keeps what it wrote", text)
 
         for name, more, word in (("an unknown effect", {"effects": ["bloom"]}, "The effects are: ssao, "), ("a row without a property", {"rows": [{"name": "x", "path": "Camera3D", "off": 1}]}, "needs `name`"),
@@ -143,11 +150,17 @@ def check_table(checks: Checks, options: argparse.Namespace) -> None:
             text = client.call("experiment", action="status", game=game, wait_s=50)[1]
         print(text)
         table = text.split("What the game pays for each effect", 1)[-1]
-        missed = [one for one in settle_frames() if not re.search(rf"\({one}(?::effects_work)?\):\n    Graphics card: (?:no clear cost, )?[+-]", table)]
+        missed = [one for one in settle_frames() if one != SCATTERING and not re.search(rf"\({one}(?::effects_work)?\):\n    Graphics card: (?:no clear cost, )?[+-]", table)]
         checks.expect(not missed, "every effect has a cost of the graphics card", missed)
         checks.expect(is_own(client, game), "the game has its own values after it", client.call("inspect", game=game, view="node", path=NODE, properties=["changed"])[1])
         errors = client.call("logs", game=game, kinds=["error"])[1]
         checks.expect("ERROR" not in errors and "error: " not in errors, "no switch makes an error of the engine", errors)
+        client.call("session", action="stop", game=game)
+
+        game = client.call("session", action="start", scene=SCENE, args=["--fsr2"])[1].split(":", 1)[0]
+        text = effects(client, game, effects=["taa", "upscaling"], wait_s=50)[1]
+        print(text)
+        checks.expect("taa (the upscaler does its work)" in text and "(upscaling): " in text and "scaling_3d_mode" in text, "an upscaler that mixes frames is turned off whole, and TAA has no row beside it", text)
         client.call("session", action="stop", game=game)
 
 

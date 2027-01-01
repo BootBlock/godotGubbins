@@ -31,7 +31,10 @@ std::string state_text(const ExperimentTold &told) {
 		case ExperimentState::ENDED:
 			break;
 	}
-	return told.not_back.empty() ? "The experiment is over, and each value is back." : "The experiment is over. Not each value is back:";
+	if (!told.not_back.empty()) {
+		return "The experiment is over. Not each value is back:";
+	}
+	return told.unchecked.empty() ? "The experiment is over, and each value is back." : "The experiment is over, and each value that can be read is back.";
 }
 
 std::string percent_text(double percent) {
@@ -66,6 +69,10 @@ std::string hidden_text(const std::vector<ExperimentTold::Row> &rows) {
 std::string experiment_line(std::size_t changes, std::int64_t left_s, bool measures) {
 	return std::to_string(changes) + (changes == 1 ? " value is" : " values are") + " changed by an experiment" + (measures ? ", in turns with the game's own" : "") + ", " +
 			std::to_string(left_s) + " s left.";
+}
+
+std::string count_line(const std::string &row, std::size_t values) {
+	return row + ": " + std::to_string(values) + (values == 1 ? " value" : " values");
 }
 
 std::string cost_text(const logic::TurnCost &cost, TurnFigure figure) {
@@ -146,6 +153,12 @@ logic::TextEntries experiment_text(const ExperimentTold &told) {
 	text.add(state_text(told));
 	for (const std::string &line : told.not_back) {
 		text.add("\n  " + line);
+	}
+	if (!told.unchecked.empty()) {
+		text.add("\nNot checked:");
+		for (const std::string &line : told.unchecked) {
+			text.add("\n  " + line);
+		}
 	}
 	if (told.state == ExperimentState::NONE) {
 		return text;

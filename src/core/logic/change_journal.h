@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -63,6 +64,12 @@ public:
 
 	void add(std::unique_ptr<ChangePlace<Value>> place, Value wanted) { changes_.push_back({ std::move(place), std::move(wanted) }); }
 	const std::vector<Change> &changes() const { return changes_; }
+	/// Leaves out each change whose place has the name of one in `other`. Only while the places have the values of the game.
+	void leave_out(const ChangeJournal &other) {
+		std::erase_if(changes_, [&other](const Change &change) {
+			return std::any_of(other.changes_.begin(), other.changes_.end(), [&change](const Change &one) { return one.place->name() == change.place->name(); });
+		});
+	}
 	/// Whether the places have the changed values now.
 	bool is_given() const { return is_given_; }
 

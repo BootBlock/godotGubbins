@@ -1,6 +1,7 @@
 ## A game for the checks of `experiment` with the action `effects`: it has every effect that the tool can switch, all on.
 ##
 ## --writes-glow: switches its glow on again in each frame, as a game does that fades it.
+## --fsr2: its upscaler is FSR 2, which mixes frames in place of TAA.
 ## --settle: for each effect alone, switches it off and on many times, and prints the time of the graphics card in each
 ##   frame after a switch. Then it quits.
 ## --leaves-out: for each effect that is a node, prints whether the picture without its layers is the one without the
@@ -55,6 +56,8 @@ func _ready() -> void:
 	_build_nodes()
 	var arguments := OS.get_cmdline_user_args()
 	set_process(arguments.has("--writes-glow"))
+	if arguments.has("--fsr2"):
+		get_window().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 	if arguments.has("--settle") or arguments.has("--leaves-out"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		get_window().size = VIEW
@@ -227,18 +230,26 @@ func _print_settling() -> void:
 	var ids: Array[StringName] = _places.keys()
 	ids.append(SCATTERING)
 	for id: StringName in ids:
-		_switch(id, true)
-		await _frames(WARM_FRAMES)
-		var times: Array[Array] = [[], []]
-		for turn: int in 2 * SWITCHES:
-			_switch(id, turn % 2 == 1)
-			var of_turn := PackedFloat64Array()
-			for _frame: int in FRAMES:
-				await get_tree().process_frame
-				of_turn.append(snappedf(RenderingServer.viewport_get_measured_render_time_gpu(view), 0.0001))
-			times[turn % 2].append(of_turn)
-		_switch(id, false)
-		print("settle: ", JSON.stringify({"id": id, "off": times[0], "on": times[1]}))
+		await _print_settling_of(id, view)
+	# The other kind of upscaler, which keeps something from frame to frame.
+	get_window().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+	_add(&"upscaling", get_window(), &"scaling_3d_mode", Viewport.SCALING_3D_MODE_BILINEAR)
+	await _print_settling_of(&"upscaling", view)
+
+
+func _print_settling_of(id: StringName, view: RID) -> void:
+	_switch(id, true)
+	await _frames(WARM_FRAMES)
+	var times: Array[Array] = [[], []]
+	for turn: int in 2 * SWITCHES:
+		_switch(id, turn % 2 == 1)
+		var of_turn := PackedFloat64Array()
+		for _frame: int in FRAMES:
+			await get_tree().process_frame
+			of_turn.append(snappedf(RenderingServer.viewport_get_measured_render_time_gpu(view), 0.0001))
+		times[turn % 2].append(of_turn)
+	_switch(id, false)
+	print("settle: ", JSON.stringify({"id": id, "off": times[0], "on": times[1]}))
 
 
 func _print_left_out() -> void:

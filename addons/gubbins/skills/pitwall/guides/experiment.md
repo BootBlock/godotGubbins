@@ -11,24 +11,20 @@ Your tools have no `experiment`? Then the user has not allowed changes. Ask them
 
 The game gets your value and its own in turns, seven times each. So heat, another program and a scene that moves reach both sides alike.
 This takes about 9 seconds at 60 frames a second, and the first 2 are only for the load of other programs. The answer gives the cost in milliseconds a frame, for the graphics card and
-for the main thread, with the range in which the true cost lies.
+for the main thread, with the range in which the true cost lies (95 % sure).
 
 - **No clear difference** does not mean that the change costs nothing. The answer says how large a cost it cannot exclude.
 - `not measured` is not 0. Without a window there is no time of the graphics card, so start the game without `headless`. A game that
   reads its own picture in each frame has none either, because Godot then no longer renews that time.
 - In the Compatibility renderer, the time of the graphics card also holds waits for the processor. They hide small costs, and the
   answer says how large such a cost can be. To see it, use Forward+ or Mobile, or make the work larger.
-- The user sees a still picture with the time that is left, because the game would flicker. The game goes on behind it, and still
-  takes input.
+- The user sees a still picture with the time that is left, because the game would flicker. The game behind it still takes input.
 - Vertical sync and the frame cap are off during the measurement.
 - For a steady result, hold the game first with `session` and `pause`. Its scripts then do not run, so read only the time of the
   graphics card.
-- A turn has 10 frames that do not count and 20 that do. If the renderer compiles a shader in a turn, the turn is repeated. The range
-  is the 95 % interval.
+- A turn has 10 frames that do not count and 20 that do. If the renderer compiles a shader in a turn, the turn is repeated.
 - After 300 seconds a measurement ends without a result. While a headset shows the game, only `"measure": false` is possible.
-- If another session measures on the same computer, wait for it. The answer says how much other programs used
-  the graphics card in the meantime, and whether the card was too busy for exact times. Then measure again on a quiet card. Only
-  Windows can say it.
+- Other programs on the graphics card spoil its times. On Windows, the answer says how much they used it, and when to measure again.
 
 ## Keep a change for a look
 
@@ -64,7 +60,8 @@ The answer names the cost of each, the most expensive first, and of all together
   `taa`, `screen_aa`, `upscaling`, `subsurface_scattering`, `decals`, `reflection_probes`, `particles`, `compositor`.
 - Add a part of your own: `"rows": [{"name": "Grass", "path": "World/Grass", "property": "visible", "off": false}]`, up to 16.
 - A game that you started stands still meanwhile, and so do its particles. Another game goes on, unless the user gave `--allow-hold`.
-- An effect that the game switches itself has no cost in the answer, but the reason.
+- An effect that the game switches itself has no cost in the answer, but the reason. The row of all goes on without it.
+- `subsurface_scattering` is measured only by its name, because nobody can read its quality. It ends as the project's setting.
 
 ## Name a value
 

@@ -56,6 +56,9 @@ public:
 		/// Each candidate turns an effect of the game off, so the result is what the game pays for that effect. One that
 		/// cannot be measured then ends only its own row.
 		bool are_effects = false;
+		/// The last candidate has the changes of all others together. It goes on without those of a candidate that cannot be
+		/// measured.
+		bool ends_with_all = false;
 		/// The effects that are not measured, a line each.
 		std::vector<std::string> left_out{};
 		/// Pauses the game for the measurement, unless it is paused already.
@@ -71,6 +74,8 @@ public:
 	std::string begin(Plan plan);
 	/// Puts all back and ends it, with the reason for the result.
 	void end(std::string reason);
+	/// An agent paused the game itself, so it stays paused after the measurement.
+	void leave_paused() { holds_game_ = false; }
 	/// Ends it where `client` began it, whose last connection closed.
 	void forget(const std::string &client);
 
@@ -100,6 +105,8 @@ private:
 		Experiment &experiment_;
 	};
 
+	/// How many seconds the frames that the measurement still needs take at the pace of now.
+	std::int64_t needed_for_frames_s() const;
 	/// How many seconds are left: of its time, or as many as the measurement is expected to need at the pace of now.
 	std::int64_t left_s() const;
 	static void on_shared_frame();
@@ -144,6 +151,8 @@ private:
 	godot::Ref<GubbinsSampler> sampler_;
 	godot::RID viewport_;
 	OtherLoad others_;
+	/// How many candidates the last one goes on without.
+	std::size_t without_ = 0;
 	/// Whether the measurement paused the game.
 	bool holds_game_ = false;
 	Journal pace_;

@@ -5,7 +5,6 @@
 #include <optional>
 #include <utility>
 
-#include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/camera_attributes_physical.hpp>
 #include <godot_cpp/classes/camera_attributes_practical.hpp>
@@ -14,17 +13,13 @@
 #include <godot_cpp/classes/cpu_particles3d.hpp>
 #include <godot_cpp/classes/decal.hpp>
 #include <godot_cpp/classes/directional_light3d.hpp>
-#include <godot_cpp/classes/geometry_instance3d.hpp>
 #include <godot_cpp/classes/gpu_particles3d.hpp>
 #include <godot_cpp/classes/light3d.hpp>
-#include <godot_cpp/classes/mesh.hpp>
-#include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/reflection_probe.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/script.hpp>
-#include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/voxel_gi.hpp>
 #include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/classes/world3d.hpp>
@@ -72,6 +67,7 @@ constexpr std::array<EffectFacts, EFFECTS> FACTS{ {
 		{ "compositor", "Compositor effect", SETTLE },
 } };
 
+const char *const ENVIRONMENT = "the view's environment:";
 const char *const SCATTER_SETTING = "rendering/environment/subsurface_scattering/subsurface_scattering_quality";
 /// What one step of the survey may cost: a node is 1, and one whose materials are read more.
 constexpr std::int64_t NODES_A_STEP = 4'000;
@@ -88,7 +84,12 @@ public:
 		const godot::Object *owner = godot::ObjectDB::get_instance(at_.owner);
 		return owner != nullptr ? std::optional(owner->get(at_.property)) : std::nullopt;
 	}
-	void write(const godot::Variant &value) override { godot::ObjectDB::get_instance(at_.owner)->set(at_.property, value); }
+	void write(const godot::Variant &value) override {
+		// A handler of the value before this one can have freed it.
+		if (godot::Object *owner = godot::ObjectDB::get_instance(at_.owner)) {
+			owner->set(at_.property, value);
+		}
+	}
 
 private:
 	const EffectSwitch at_;
@@ -117,6 +118,14 @@ private:
 
 std::string name_of(const godot::Node &node, const char *property) {
 	return utf8_of(godot::String(node.get_path())) + ":" + property;
+}
+
+/// Whether an upscaler that mixes each frame with those before it draws `window`. Godot runs one at full size too, and only in
+/// Forward+.
+bool upscales_in_time(const godot::Window &window) {
+	const godot::Viewport::Scaling3DMode mode = window.get_scaling_3d_mode();
+	return (mode == godot::Viewport::SCALING_3D_MODE_FSR2 || mode == godot::Viewport::SCALING_3D_MODE_METALFX_TEMPORAL) &&
+			godot::RenderingServer::get_singleton()->get_current_rendering_method() == "forward_plus";
 }
 
 /// The compositor of a world. The engine has no call for it, but it takes that of the first node of this group
@@ -156,7 +165,7 @@ void EffectSurvey::add(VisualEffect effect, godot::Object &owner, const char *pr
 
 void EffectSurvey::begin() {
 	readings_.clear();
-	shaders_.clear();
+	scattering_.clear();
 	world_ = godot::ObjectID();
 	for (std::size_t index = 0; index < EFFECTS; ++index) {
 		readings_.push_back({ static_cast<VisualEffect>(index), FACTS[index].id, FACTS[index].label, {}, {} });
@@ -175,6 +184,15 @@ bool EffectSurvey::step() {
 	return true;
 }
 
+std::vector<EffectReading> EffectSurvey::take() {
+	// An effect of a compositor has a reading of its own, which says more than the one for all of them.
+	const bool has_own = std::any_of(readings_.begin() + EFFECTS, readings_.end(), [](const EffectReading &reading) { return reading.effect == VisualEffect::COMPOSITOR; });
+	if (has_own) {
+		readings_.erase(readings_.begin() + static_cast<std::ptrdiff_t>(VisualEffect::COMPOSITOR));
+	}
+	return std::move(readings_);
+}
+
 void EffectSurvey::read_view() {
 	using godot::Viewport;
 	const godot::SceneTree *tree = running_tree();
@@ -185,7 +203,11 @@ void EffectSurvey::read_view() {
 	if (window->get_msaa_3d() != Viewport::MSAA_DISABLED) {
 		add(VisualEffect::MSAA, *window, "msaa_3d", Viewport::MSAA_DISABLED, name_of(*window, "msaa_3d"));
 	}
-	if (window->is_using_taa()) {
+	// A temporal upscaler mixes the frames itself, and the engine then does without TAA.
+	const bool is_temporal = upscales_in_time(*window);
+	if (window->is_using_taa() && is_temporal) {
+		at(VisualEffect::TAA).note = "the upscaler does its work";
+	} else if (window->is_using_taa()) {
 		add(VisualEffect::TAA, *window, "use_taa", false, name_of(*window, "use_taa"));
 	}
 	if (window->get_screen_space_aa() != Viewport::SCREEN_SPACE_AA_DISABLED) {
@@ -194,14 +216,26 @@ void EffectSurvey::read_view() {
 	if (window->get_scaling_3d_scale() != 1.0) {
 		add(VisualEffect::UPSCALING, *window, "scaling_3d_scale", 1.0, name_of(*window, "scaling_3d_scale"));
 	}
+	if (is_temporal) {
+		add(VisualEffect::UPSCALING, *window, "scaling_3d_mode", Viewport::SCALING_3D_MODE_BILINEAR, name_of(*window, "scaling_3d_mode"));
+		if (window->is_using_taa()) {
+			// Else it would take the place of the upscaler.
+			add(VisualEffect::UPSCALING, *window, "use_taa", false, name_of(*window, "use_taa"));
+		}
+	}
+	const godot::Ref<godot::Environment> environment = main_environment(*window);
 	godot::Camera3D *camera = window->get_camera_3d();
 	const godot::Ref<godot::World3D> world = window->find_world_3d();
 	if (camera == nullptr || world.is_null()) {
+		// A 2D game draws nothing of an environment but the glow over its canvas.
+		if (environment.is_valid() && environment->get_background() == godot::Environment::BG_CANVAS && environment->is_glow_enabled()) {
+			add(VisualEffect::GLOW, *environment.ptr(), "glow_enabled", false, std::string(ENVIRONMENT) + "glow_enabled");
+		}
 		return;
 	}
 	world_ = godot::ObjectID(world->get_instance_id());
 	seen_layers_ = camera->get_cull_mask();
-	if (const godot::Ref<godot::Environment> environment = main_environment(*window); environment.is_valid()) {
+	if (environment.is_valid()) {
 		constexpr std::array<std::pair<VisualEffect, const char *>, 7> SWITCHES{ {
 				{ VisualEffect::SSAO, "ssao_enabled" },
 				{ VisualEffect::SSIL, "ssil_enabled" },
@@ -213,7 +247,7 @@ void EffectSurvey::read_view() {
 		} };
 		for (const auto &[effect, property] : SWITCHES) {
 			if (environment->get(property)) {
-				add(effect, *environment.ptr(), property, false, std::string("the view's environment:") + property);
+				add(effect, *environment.ptr(), property, false, std::string(ENVIRONMENT) + property);
 			}
 		}
 	}
@@ -274,46 +308,13 @@ void EffectSurvey::read_node(const godot::Node &node) {
 		leave_out(VisualEffect::REFLECTION_PROBES);
 	} else if (godot::Object::cast_to<godot::GPUParticles3D>(drawn) != nullptr || godot::Object::cast_to<godot::CPUParticles3D>(drawn) != nullptr) {
 		leave_out(VisualEffect::PARTICLES);
-	} else if (at(VisualEffect::SUBSURFACE_SCATTERING).switches.empty() && scatters(node)) {
+	}
+	if (at(VisualEffect::SUBSURFACE_SCATTERING).switches.empty() && scattering_.is_used_by(node)) {
 		const godot::Variant quality = godot::ProjectSettings::get_singleton()->get_setting_with_override(SCATTER_SETTING);
 		if (static_cast<std::int64_t>(quality) != godot::RenderingServer::SUB_SURFACE_SCATTERING_QUALITY_DISABLED) {
-			at(VisualEffect::SUBSURFACE_SCATTERING).switches.push_back({ {}, {}, godot::RenderingServer::SUB_SURFACE_SCATTERING_QUALITY_DISABLED, "the renderer's quality of subsurface scattering" });
+			at(VisualEffect::SUBSURFACE_SCATTERING).switches.push_back({ {}, {}, godot::RenderingServer::SUB_SURFACE_SCATTERING_QUALITY_DISABLED, "the renderer's quality of subsurface scattering, which ends as the project's setting" });
 		}
 	}
-}
-
-bool EffectSurvey::scatters(const godot::Node &node) {
-	const auto *geometry = godot::Object::cast_to<godot::GeometryInstance3D>(&node);
-	if (geometry == nullptr) {
-		return false;
-	}
-	if (const godot::Ref<godot::Material> material = geometry->get_material_override(); material.is_valid()) {
-		return scatters(material);
-	}
-	const auto *instance = godot::Object::cast_to<godot::MeshInstance3D>(geometry);
-	const godot::Ref<godot::Mesh> mesh = instance != nullptr ? instance->get_mesh() : godot::Ref<godot::Mesh>();
-	for (std::int32_t surface = 0; mesh.is_valid() && surface < mesh->get_surface_count(); ++surface) {
-		if (scatters(instance->get_active_material(surface))) {
-			return true;
-		}
-	}
-	return false;
-}
-
-bool EffectSurvey::scatters(const godot::Ref<godot::Material> &material) {
-	if (const auto *standard = godot::Object::cast_to<godot::BaseMaterial3D>(material.ptr())) {
-		return standard->get_feature(godot::BaseMaterial3D::FEATURE_SUBSURFACE_SCATTERING);
-	}
-	const auto *own = godot::Object::cast_to<godot::ShaderMaterial>(material.ptr());
-	const godot::Ref<godot::Shader> shader = own != nullptr ? own->get_shader() : godot::Ref<godot::Shader>();
-	if (shader.is_null()) {
-		return false;
-	}
-	const auto [found, is_new] = shaders_.try_emplace(shader->get_instance_id(), false);
-	if (is_new) {
-		found->second = shader->get_code().contains("SSS_STRENGTH");
-	}
-	return found->second;
 }
 
 } // namespace gubbins

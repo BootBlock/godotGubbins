@@ -16,9 +16,7 @@
 #include <godot_cpp/classes/xr_server.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
-#include "core/gubbins_host.h"
 #include "core/gubbins_probes.h"
-#include "core/logic/pace.h"
 #include "core/running_tree.h"
 #include "core/text.h"
 #include "modules/remote/frame_pace.h"
@@ -57,16 +55,11 @@ const char *end_text(logic::ChangeEnd end) {
 	return " is back.";
 }
 
-/// Why a measurement of `frames` frames would take too long at the pace of now, or empty. A game that a cap holds can run
-/// faster without it, so nobody knows.
-std::string too_long(std::size_t frames) {
-	const double rate = godot::Engine::get_singleton()->get_frames_per_second();
-	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	if (rate <= 0.0 || (host.is_valid() && logic::within_cap(MSEC_A_SECOND / rate, host->frame_cap_ms()))) {
-		return {};
+/// Adds `line` where it is not there yet: a value can be in two rows.
+void add_once(std::vector<std::string> &lines, std::string line) {
+	if (std::find(lines.begin(), lines.end(), line) == lines.end()) {
+		lines.push_back(std::move(line));
 	}
-	const auto needed_s = static_cast<std::int64_t>(static_cast<double>(frames) / rate);
-	return needed_s <= Experiment::MOST_KEPT_S ? std::string() : "This would take about " + std::to_string(needed_s) + " s at the " + std::to_string(std::lround(rate)) + " FPS of now, and at most " + std::to_string(Experiment::MOST_KEPT_S) + " s are possible. Name fewer.";
 }
 
 } // namespace
@@ -95,12 +88,10 @@ std::string Experiment::begin(Plan plan) {
 	std::optional<logic::TurnMeter> meter;
 	if (plan.measures) {
 		meter.emplace(logic::TurnMeter::Plan{ std::move(settle_frames), TURN_FIGURES, static_cast<std::uint32_t>(now_usec()) });
-		if (std::string problem = too_long(meter->expected_frames()); !problem.empty()) {
-			return problem;
-		}
 	}
 	plan_ = std::move(plan);
 	told_ = {};
+	without_ = 0;
 	told_.measures = plan_.measures;
 	told_.are_effects = plan_.are_effects;
 	told_.left_out = std::move(plan_.left_out);
@@ -153,6 +144,18 @@ bool Experiment::give_up(std::size_t index, std::string reason) {
 	}
 	take_back();
 	told_.rows[index].problem = std::move(reason);
+	const std::size_t all = told_.rows.size() - 1;
+	if (plan_.ends_with_all && index != all && meter_->is_preparing()) {
+		// The row of all of them goes on without this one. No round has counted it yet.
+		journals_[all].leave_out(journals_[index]);
+		ExperimentTold::Row &row = told_.rows[all];
+		row.name += (without_ == 0 ? ", without " : " and ") + told_.rows[index].name;
+		++without_;
+		told_.changes[all] = count_line(row.name, journals_[all].changes().size());
+		if (journals_[all].changes().empty()) {
+			row.problem = "Not measured, because none of them could be measured.";
+		}
+	}
 	return true;
 }
 
@@ -160,8 +163,14 @@ bool Experiment::give(std::size_t index) {
 	Journal &journal = journals_[index];
 	given_ = index;
 	const std::optional<std::size_t> altered = journal.give();
+	const auto is_gone = [](const Journal::Change &change) { return !change.own.has_value() || !change.given.has_value(); };
+	// A particle system that the game freed costs nothing in any turn, so the others of its effect are still measured.
+	const bool goes_on_without = plan_.are_effects && !std::all_of(journal.changes().begin(), journal.changes().end(), is_gone);
 	for (const Journal::Change &change : journal.changes()) {
-		if (!change.own.has_value() || !change.given.has_value()) {
+		if (is_gone(change)) {
+			if (goes_on_without) {
+				continue;
+			}
 			return give_up(index, change.place->name() + " is gone, so it cannot be changed.");
 		}
 		if (change.given == change.own) {
@@ -184,7 +193,7 @@ void Experiment::take_back() {
 void Experiment::tell_ends(const Journal &journal, const std::vector<logic::ChangeEnd> &ends) {
 	for (std::size_t index = 0; index < ends.size(); ++index) {
 		if (ends[index] != logic::ChangeEnd::BACK) {
-			told_.not_back.push_back(journal.changes()[index].place->name() + end_text(ends[index]));
+			add_once(ends[index] == logic::ChangeEnd::UNCHECKED ? told_.unchecked : told_.not_back, journal.changes()[index].place->name() + end_text(ends[index]));
 		}
 	}
 }
@@ -249,11 +258,14 @@ std::int64_t Experiment::left_s() const {
 	if (!meter_.has_value() || sampler_.is_null()) {
 		return of_time;
 	}
+	return std::min(of_time, needed_for_frames_s());
+}
+
+std::int64_t Experiment::needed_for_frames_s() const {
 	// The sampler has no frame yet as the measurement begins. The engine's own count is there from the first second on.
 	const double mean_ms = sampler_->get_mean(GubbinsSampler::PART_FRAME);
 	const double frame_s = mean_ms > 0.0 ? mean_ms / MSEC_A_SECOND : 1.0 / std::max(godot::Engine::get_singleton()->get_frames_per_second(), 1.0);
-	const double frames_s = static_cast<double>(meter_->left_frames()) * frame_s;
-	return std::min(of_time, static_cast<std::int64_t>(std::ceil(frames_s)));
+	return static_cast<std::int64_t>(std::ceil(static_cast<double>(meter_->left_frames()) * frame_s));
 }
 
 bool Experiment::show(std::size_t state) {
@@ -291,6 +303,9 @@ void Experiment::measure() {
 	if (!others_.is_ready()) {
 		return;
 	}
+	// The agent can let a held game go on, or step it.
+	told_.stood_still = told_.stood_still && TimeControl::paused_by() != PausedBy::NOBODY && !TimeControl::is_stepping();
+	const bool was_preparing = meter_->is_preparing();
 	const bool is_turn_over = meter_->on_frame(figures, compilations());
 	if (!meter_->problem().empty()) {
 		end(meter_->problem());
@@ -301,6 +316,11 @@ void Experiment::measure() {
 	}
 	if (meter_->is_done()) {
 		end({});
+		return;
+	}
+	// Each state was drawn once by now, so the pace is known.
+	if (const std::int64_t needed_s = needed_for_frames_s(); was_preparing && !meter_->is_preparing() && needed_s * USEC_A_SECOND > ends_usec_ - now_usec()) {
+		end("This would take about " + std::to_string(needed_s) + " s more at the pace of this game, and at most " + std::to_string(MOST_KEPT_S) + " s are possible. Measure fewer changes.");
 		return;
 	}
 	// Only between turns, so that no turn has more of it than another.

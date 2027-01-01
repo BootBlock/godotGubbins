@@ -56,6 +56,15 @@ TEST_CASE("the end names why it came, and each value that is not back") {
 	CHECK_FALSE(has(text, "each value is back.\n"));
 }
 
+TEST_CASE("a value that nobody can check is no value that stayed changed") {
+	ExperimentTold told;
+	told.state = ExperimentState::ENDED;
+	told.unchecked = { "wind was set to the value for the end." };
+	const std::string text = experiment_text(told).text;
+	CHECK(has(text, "each value that can be read is back.\nNot checked:\n  wind was set"));
+	CHECK_FALSE(has(text, "Not each value is back"));
+}
+
 TEST_CASE("a measurement on a graphics card says what other programs used of it, or that it is not known") {
 	ExperimentTold told;
 	told.state = ExperimentState::ENDED;

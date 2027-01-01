@@ -183,6 +183,7 @@ public:
 		if (!has_begun_) {
 			has_begun_ = true;
 			TimeControl::pause();
+			Experiment::shared().leave_paused();
 			walk_.begin();
 		}
 		const bool is_done = walk_.step(NODES_A_STEP, [this](const godot::Node &node) {

@@ -555,6 +555,8 @@ gubbins_module(
         src/core/draw/text_cut.h
         src/core/main_environment.cpp
         src/core/main_environment.h
+        src/core/scattering_use.cpp
+        src/core/scattering_use.h
         src/core/visual_effects.cpp
         src/core/visual_effects.h
         src/core/figures/figure_catalogue.cpp

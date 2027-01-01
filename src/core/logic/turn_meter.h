@@ -72,8 +72,10 @@ public:
 	/// The costs once it is done: for each change, each figure.
 	std::vector<std::vector<TurnCost>> costs() const;
 
-private:
+	/// Whether the rounds are still to come.
 	bool is_preparing() const { return turn_ < states_; }
+
+private:
 	std::size_t settle_of(std::size_t state) const;
 	bool prepare(bool has_compiled);
 	void begin_turn();
