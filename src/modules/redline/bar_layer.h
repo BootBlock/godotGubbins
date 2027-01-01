@@ -5,7 +5,7 @@
 #include <vector>
 
 #include <godot_cpp/classes/ref.hpp>
-#include <godot_cpp/classes/style_box_flat.hpp>
+#include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
@@ -15,7 +15,8 @@
 namespace gubbins {
 
 /// The small bars of a board, all in one canvas item: the fill of each budget, its track, and the swatches of a legend.
-/// It records them again only in a frame where one changed by a pixel or a colour.
+/// It records them again only in a frame where one changed by a pixel or a colour, one command a bar: each is a patch of a
+/// small picture of a rounded square, made once a radius, so bars of one radius batch.
 class BarLayer {
 public:
 	/// Makes its item under `parent`, at `draw_index` among its siblings.
@@ -37,8 +38,15 @@ private:
 		godot::Color colour;
 	};
 
+	/// The picture of a square with corners of `radius` pixels.
+	struct Shape {
+		std::int32_t radius = 0;
+		godot::Ref<godot::Texture2D> picture;
+	};
+	const Shape &shape_of(std::int32_t radius);
+
 	draw::CanvasItem item_;
-	godot::Ref<godot::StyleBoxFlat> box_;
+	std::vector<Shape> shapes_;
 	std::vector<Bar> bars_;
 	bool dirty_ = false;
 };
