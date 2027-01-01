@@ -974,11 +974,13 @@ def check_others_known(checks: Checks, case: str, others: list[int | None]) -> N
 
 def check_busy_card(checks: Checks, client: Client, case: str) -> None:
     """Beside another game that fills the graphics card, the answer says that the card was busy, and how much."""
-    client.call("session", action="start", scene=COVER_SCENE, args=["--busy"])
+    other = client.call("session", action="start", scene=COVER_SCENE, args=["--busy"])[1].split(":", 1)[0]
     game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
     text, _cost, others = measure_loops(client, game, case, LOAD_LOOPS)
     check_others_known(checks, case, [others])
     checks.expect(others is None or others > MOST_OTHER_LOAD and "The card was busy, so its times here are less exact." in text, f"{case}: the answer says that the card was busy", text)
+    for one in (game, other):
+        client.call("session", action="stop", game=one, wait_s=50)
 
 
 def check_known_load(checks: Checks, client: Client, case: str) -> None:
