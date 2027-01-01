@@ -32,17 +32,13 @@ std::string kib_text(std::size_t bytes) {
 	return std::to_string((bytes + KIB - 1) / KIB) + " KiB";
 }
 
-godot::String setting_of(const WatchLimits::Range &range) {
-	return string_of("gubbins/remote/limits/" + std::string(range.name));
-}
-
 /// Starts with the highest values that the project allows.
 WatchLimits limits_of_project() {
 	WatchLimits limits;
 	for (std::size_t index = 0; index < WatchLimits::RANGES.size(); ++index) {
 		const auto limit = static_cast<WatchLimit>(index);
 		const WatchLimits::Range &range = WatchLimits::range(limit);
-		limits.set_ceiling(limit, read_setting<std::int64_t>(setting_of(range), range.highest));
+		limits.set_ceiling(limit, read_setting<std::int64_t>(range.setting, range.highest));
 	}
 	return limits;
 }
@@ -68,7 +64,7 @@ LiveWatches &LiveWatches::shared() {
 
 void LiveWatches::declare_settings() {
 	for (const WatchLimits::Range &range : WatchLimits::RANGES) {
-		declare_setting(setting_of(range), range.highest, false, godot::PROPERTY_HINT_RANGE, string_of(std::to_string(range.lowest) + "," + std::to_string(range.highest)));
+		declare_setting(range.setting, range.highest, false, godot::PROPERTY_HINT_RANGE, string_of(std::to_string(range.lowest) + "," + std::to_string(range.highest)));
 	}
 }
 

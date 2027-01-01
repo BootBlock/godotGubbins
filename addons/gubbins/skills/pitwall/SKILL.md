@@ -37,7 +37,7 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Is a value wrong for a moment? | `watch` | [watch](guides/watch.md) |
 | In which step do two runs of a game begin to differ? | `watch` | [compare](guides/compare.md) |
 | What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
-| What is a figure now? When does something happen? | `figures` | [figures](guides/figures.md) |
+| What does it measure now? Tell me when | `figures` | [figures](guides/figures.md) |
 | What happens after a key, a click or a mouse movement? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
 | How do I click a node of the 2D or 3D world? | `input` | [world](guides/world.md) |
@@ -46,20 +46,20 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
 | What are all the parameters, states, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
 
-If you cannot open these files, call `guide` with the name in the last column as its `topic`. The reference is long: with
-`topic` alone you get its list of sections, and with `section` one of them.
+If you cannot open these files, call `guide` with the name in the last column as its `topic`. Of the long reference, `topic`
+alone lists the sections, and `section` gives one.
 
 ## Long answers
 
-An answer stops at 8,000 characters. If more is there, its first line ends with `next=` and a word. Pass it as
-`cursor` within 60 seconds for the next page. Ask for less with `match`, `find`, `path`, `depth` or `properties`.
+An answer stops at 8,000 characters. Where its first line ends with `next=` and a word, pass that as `cursor` within
+60 seconds for more. Ask for less with `match`, `find`, `path`, `depth` or `properties`.
 
 ## If something looks wrong
 
 - **My change has no effect.** Stop the game and start it.
 - **A property is missing.** It has its default value, or Godot does not store it, as with `global_position`. Ask for it by
   name in `properties`.
-- **The logs are empty.** Ask for `"kinds": ["output"]` to get more than errors and warnings.
+- **The logs are empty.** `"kinds": ["output"]` gives the rest.
 - **A paused game still changes.** Some nodes keep running during a pause. The answer to `pause` names them.
 
 ## Rules

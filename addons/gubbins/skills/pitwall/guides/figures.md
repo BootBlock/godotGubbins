@@ -58,7 +58,9 @@ The limits keep the answers short and the game's memory small. `limits` lists th
 | `memory_kib`: for the rows, events and records | 1,024 | 64 to 8,192 |
 
 - If an answer says **on hold**, the condition switches too often. Use a longer `for`, a stricter condition or `match`.
-- The project can set lower highest values in the Project Settings, under `gubbins/remote/limits`. You cannot pass those.
+- The user can set lower highest values, which you cannot pass, in the Project Settings `gubbins/remote/limits/answer_chars`,
+  `gubbins/remote/limits/chars_in_five_min`, `gubbins/remote/limits/answer_events`, `gubbins/remote/limits/events_a_minute`,
+  `gubbins/remote/limits/watches` and `gubbins/remote/limits/memory_kib`.
 - A watch takes up to 9 KB for its last 35 seconds, and as much for each record. If the memory is full, old records go first, then old events.
   The first, the worst and the last event always stay. The recorder of long frames has its own memory, which the Project Settings
   of Capture set.
