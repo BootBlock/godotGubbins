@@ -12,6 +12,7 @@
 
 #include "core/gubbins_host.h"
 #include "core/gubbins_probes.h"
+#include "core/logic/frame_state.h"
 #include "core/logic/probe_counts.h"
 #include "core/logic/rate_clock.h"
 #include "modules/diagnose/ended_findings.h"
@@ -100,6 +101,9 @@ public:
 	std::vector<RuleGap> rule_gaps();
 	/// Native: the sampler of the frames while a rule reads them, else null.
 	const GubbinsSampler *sampler() { return feed().sampler(); }
+	/// Native: the state of the frame at the last evaluation, by the rule that Redline's overview has too. It stays
+	/// `MEASURING` while no rule reads the frames. `frame_state_changed` tells of another one.
+	logic::FrameState frame_state() const { return frame_state_; }
 	/// Native: the rules left out, and whether each is off or does not apply here.
 	const std::vector<diagnose::SkippedRule> &skipped_rules();
 	/// Native: the last findings that ended.
@@ -170,6 +174,7 @@ private:
 	/// `AgentLink::change_steps` at the last evaluation.
 	int64_t seen_change_steps_ = 0;
 	int64_t window_count_ = 0;
+	logic::FrameState frame_state_ = logic::FrameState::MEASURING;
 	int64_t started_usec_ = -1;
 	int64_t stopped_usec_ = -1;
 	diagnose::JudgedTime judged_;

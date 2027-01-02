@@ -264,6 +264,8 @@ private:
 
 	void on_finding(const godot::Ref<GubbinsFinding> &finding);
 	void on_costs_changed();
+	/// Says in the empty list whether the frames are well, as the overview does.
+	void word_empty();
 	void on_host_changed();
 	void on_select_pressed(int64_t row);
 	void on_copy_pressed(int64_t row);

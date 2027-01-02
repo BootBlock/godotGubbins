@@ -75,6 +75,13 @@ constexpr const char *words_of(FrameState state) {
 	return WORDS[static_cast<std::size_t>(state)];
 }
 
+/// What `state` means, as a sentence that a view translates. Empty where its words say it all.
+constexpr const char *meaning_of(FrameState state) {
+	constexpr std::array<const char *, FRAME_STATES> MEANINGS{ "", "", "The game has time to spare.", "Each frame is on time.",
+		"The work almost fills the frame.", "Some frames take much longer.", "The mean frame takes too long." };
+	return MEANINGS[static_cast<std::size_t>(state)];
+}
+
 /// The colour that `state` is shown in, as a band.
 constexpr Band band_of(FrameState state) {
 	switch (state) {

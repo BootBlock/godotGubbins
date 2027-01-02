@@ -67,6 +67,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _check_evidence(checks, tree)
 	await _check_clauses(checks, tree)
 	await _check_hidden(checks, tree)
+	await _check_empty_list(checks, tree)
 	await _check_guidance(checks, tree)
 	await _check_preview(checks, tree)
 	await _check_preview_off(checks, tree)
@@ -242,6 +243,42 @@ func _evaluate(diagnosis: GubbinsDiagnosis, values: Dictionary = {}) -> void:
 	diagnosis.evaluate(_now)
 
 
+## An empty list does not say that all is well while the overview shows that the frames are not: it reads the same state.
+func _check_empty_list(checks: Checks, tree: SceneTree) -> void:
+	const WELL := "No findings. The tool found no problem so far."
+	var host := GubbinsHost.new()
+	GubbinsHost.install(host)
+	host.budgets = _frame_budget(1e6)
+	var diagnosis := GubbinsDiagnosis.new()
+	diagnosis.rules = [_rule("TEST-FRAME-001", "frame.mean > 1000000", "", &"test.none")] as Array[GubbinsRule]
+	var view := _shown_view(tree, diagnosis, _guidebook())
+	var empty := view.find_child("Empty", true, false) as Label
+	await Checks.frames(tree, 5)
+	diagnosis.evaluate(Time.get_ticks_usec())
+	checks.expect_eq(empty.text, WELL, "a game within its budget has no findings")
+	# One long frame among short ones.
+	OS.delay_msec(400)
+	await Checks.frames(tree, 30)
+	host.budgets = _frame_budget(100.0)
+	diagnosis.evaluate(Time.get_ticks_usec())
+	checks.expect_eq(empty.text, "No cause found yet. Some frames take much longer.", "uneven frames without a finding are told")
+	host.budgets = _frame_budget(0.0001)
+	diagnosis.evaluate(Time.get_ticks_usec())
+	checks.expect_eq(empty.text, "No cause found yet. The mean frame takes too long.", "and so are frames over their budget")
+	host.budgets = _frame_budget(1e6)
+	diagnosis.evaluate(Time.get_ticks_usec())
+	checks.expect_eq(empty.text, WELL, "and it goes when they are well again")
+	view.free()
+	GubbinsHost.install(null)
+	await tree.process_frame
+
+
+static func _frame_budget(frame_ms: float) -> GubbinsBudget:
+	var budgets := GubbinsBudget.new()
+	budgets.tiers = {&"default": {&"frame_ms": frame_ms}}
+	return budgets
+
+
 ## A view of `diagnosis` shown in the tree.
 static func _shown_view(tree: SceneTree, diagnosis: GubbinsDiagnosis, guidebook: GubbinsGuidebook) -> GubbinsFindingsView:
 	var view := GubbinsFindingsView.new()
@@ -332,7 +369,8 @@ func _check_hidden(checks: Checks, tree: SceneTree) -> void:
 	var refreshes := view.get_refresh_count()
 	checks.expect(not view.is_active() and not diagnosis.is_held(), "a hidden view lets go of its diagnosis")
 	checks.expect(diagnosis.finding_raised.get_connections().is_empty() and
-			diagnosis.costs_changed.get_connections().is_empty(), "a hidden view listens to nothing")
+			diagnosis.costs_changed.get_connections().is_empty() and
+			diagnosis.frame_state_changed.get_connections().is_empty(), "a hidden view listens to nothing")
 	checks.expect_eq(Checks.frame_connections(tree), before, "a hidden view leaves no frame connection")
 	_evaluate(diagnosis, {"gpu": 15.0})
 	_evaluate(diagnosis, {"gpu": 16.0})

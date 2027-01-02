@@ -40,6 +40,7 @@ const char *const SIGNAL_COPIED = "prompt_copied";
 const char *const SIGNAL_REWRITE_COPIED = "rewrite_prompt_copied";
 const char *const SIGNALS_OF_A_FINDING[] = { "finding_raised", "finding_resolved", "finding_verified" };
 const char *const SIGNAL_COSTS = "costs_changed";
+const char *const SIGNAL_FRAME_STATE = "frame_state_changed";
 const char *const SIGNAL_ADVICE = "advice_changed";
 
 /// What joins the parts of a metadata line: the line breaks only here, never inside a part.
@@ -255,7 +256,9 @@ void GubbinsFindingsView::start() {
 		shown_->connect(signal, callable_mp(this, &GubbinsFindingsView::on_finding));
 	}
 	shown_->connect(SIGNAL_COSTS, callable_mp(this, &GubbinsFindingsView::on_costs_changed));
+	shown_->connect(SIGNAL_FRAME_STATE, callable_mp(this, &GubbinsFindingsView::word_empty));
 	holding_ = shown_->acquire();
+	word_empty();
 	// What advises now watches the findings from here on, and the rows read its advice afresh.
 	rewrites_ = GubbinsRewriteSource::get_installed();
 	if (rewrites_.is_valid() && !rewrites_->serves()) {
@@ -280,6 +283,7 @@ void GubbinsFindingsView::stop() {
 			shown_->disconnect(signal, callable_mp(this, &GubbinsFindingsView::on_finding));
 		}
 		shown_->disconnect(SIGNAL_COSTS, callable_mp(this, &GubbinsFindingsView::on_costs_changed));
+		shown_->disconnect(SIGNAL_FRAME_STATE, callable_mp(this, &GubbinsFindingsView::word_empty));
 		if (holding_) {
 			shown_->release();
 		}
@@ -531,13 +535,21 @@ void GubbinsFindingsView::place_content() {
 	update_minimum_size();
 }
 
+void GubbinsFindingsView::word_empty() {
+	// Before its first `start` it has no diagnosis, and then `start` words it.
+	const logic::FrameState state = shown_.is_valid() ? shown_->frame_state() : logic::FrameState::MEASURING;
+	const bool is_slow = state == logic::FrameState::UNEVEN || state == logic::FrameState::OVER;
+	empty_->set_text(is_slow ? host_->translate("No cause found yet.") + " " + host_->translate(logic::meaning_of(state)) :
+							   host_->translate("No findings. The tool found no problem so far."));
+}
+
 void GubbinsFindingsView::reword() {
 	reword_due_ = false;
 	place_content();
 	colours_ = host_->role_colours();
 	++wording_;
 	const GubbinsHost &host = *host_.ptr();
-	empty_->set_text(host.translate("No findings. The tool found no problem so far."));
+	word_empty();
 	detail_.hint->set_text(host.translate("Select a finding to see what it means and how to fix it."));
 	for (godot::Label *muted : { empty_, detail_.hint }) {
 		colour_text(*muted, TYPE_HINT, ROLE_TEXT_MUTED);

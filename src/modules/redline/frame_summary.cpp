@@ -54,11 +54,6 @@ constexpr double WIDE_TIME_MS = 99.995;
 
 constexpr double NOT_READ = std::numeric_limits<double>::quiet_NaN();
 
-/// What each state means, by `logic::FrameState`. Empty where its words say it all.
-constexpr std::array<const char *, logic::FRAME_STATES> DETAILS{ "", "", "The game has time to spare.",
-	"Each frame is on time.", "The work almost fills the frame.", "Some frames take much longer.",
-	"The mean frame takes too long." };
-
 float ascent_of(const draw::TextStyle &style) {
 	return style.font.is_valid() ? static_cast<float>(style.font->get_ascent(style.size)) : 0.0f;
 }
@@ -141,7 +136,8 @@ void FrameSummary::create(draw::GlyphBatch &text, BarLayer &bars, const godot::R
 	}
 	for (std::size_t state = 0; state < states_.size(); ++state) {
 		states_[state] = host.translate(logic::words_of(static_cast<logic::FrameState>(state)));
-		details_[state] = DETAILS[state][0] == '\0' ? godot::String() : host.translate(DETAILS[state]);
+		const char *const meaning = logic::meaning_of(static_cast<logic::FrameState>(state));
+		details_[state] = *meaning == '\0' ? godot::String() : host.translate(meaning);
 	}
 	caption_text_ = host.translate("Frame time");
 	for (draw::TextCell *cell : { &caption_, &rate_value_, &time_, &time_unit_, &state_, &state_detail_ }) {

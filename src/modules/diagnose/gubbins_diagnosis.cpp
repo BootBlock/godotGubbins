@@ -16,6 +16,7 @@
 #include "core/agent_link.h"
 #include "core/changed_signal.h"
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/frame_reading.h"
 #include "core/gubbins_modules.h"
 #include "core/logic/headset_state.h"
 #include "core/running_tree.h"
@@ -30,6 +31,7 @@ const char *const SIGNAL_RAISED = "finding_raised";
 const char *const SIGNAL_RESOLVED = "finding_resolved";
 const char *const SIGNAL_VERIFIED = "finding_verified";
 const char *const SIGNAL_COSTS = "costs_changed";
+const char *const SIGNAL_FRAME_STATE = "frame_state_changed";
 const char *const SIGNAL_PROCESS = "process_frame";
 
 int64_t now_usec() {
@@ -96,6 +98,7 @@ void GubbinsDiagnosis::_bind_methods() {
 	ADD_SIGNAL(godot::MethodInfo(SIGNAL_VERIFIED,
 			PropertyInfo(Variant::OBJECT, "finding", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsFinding")));
 	ADD_SIGNAL(godot::MethodInfo(SIGNAL_COSTS));
+	ADD_SIGNAL(godot::MethodInfo(SIGNAL_FRAME_STATE));
 	BIND_CONSTANT(INTERVAL_USEC);
 }
 
@@ -163,6 +166,7 @@ void GubbinsDiagnosis::start() {
 	seen_change_steps_ = AgentLink::change_steps();
 	judged_.start();
 	window_count_ = 0;
+	frame_state_ = logic::FrameState::MEASURING;
 	// Primed at the start, so the first evaluation is due a whole window later.
 	schedule_.reset();
 	schedule_.due(now);
@@ -349,6 +353,10 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 		window_start_usec_ = now;
 		return;
 	}
+	const logic::FrameState frame_before = frame_state_;
+	if (const GubbinsSampler *frames = metrics.sampler()) {
+		frame_state_ = read_frame(*frames, *host_.ptr()).state;
+	}
 	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
 	judged_.add(now - window_start_usec_);
 	window_start_usec_ = now;
@@ -398,6 +406,9 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 	}
 	if (costs_changed) {
 		emit_signal(SIGNAL_COSTS);
+	}
+	if (frame_state_ != frame_before) {
+		emit_signal(SIGNAL_FRAME_STATE);
 	}
 }
 
