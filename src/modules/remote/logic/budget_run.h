@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "modules/remote/logic/budget_row.h"
@@ -24,7 +25,7 @@ struct BudgetTold {
 	/// Both times are the least, because a row counts for no more than `BudgetJudge::MOST_ROW_USEC`.
 	bool has_cut_row = false;
 	/// Of the time over the budget, or NAN.
-	double worst = 0.0;
+	double worst = std::numeric_limits<double>::quiet_NaN();
 	/// Where the verdict is `NOT_MEASURED`.
 	NotJudged why = NotJudged::NO_VALUE;
 };
