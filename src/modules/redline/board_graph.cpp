@@ -13,7 +13,7 @@ namespace {
 /// How much higher than its budget an axis always reaches, so the budget and the room above it are in sight.
 constexpr float HEADROOM = 1.15f;
 
-/// The largest stacked sum of `frame`'s series over the samples they hold.
+/// The largest stacked sum of `frame`'s series over the samples they hold, and the largest whole time of a marked frame.
 float stacked_peak(const draw::GraphFrame &frame) {
 	if (frame.series_count == 0) {
 		return 0.0f;
@@ -31,6 +31,9 @@ float stacked_peak(const draw::GraphFrame &frame) {
 			sum += std::isnan(value) ? 0.0f : value;
 		}
 		peak = std::max(peak, sum);
+	}
+	for (const std::uint32_t ago : frame.marks) {
+		peak = std::max(peak, draw::whole_of(frame, ago));
 	}
 	return peak;
 }
@@ -57,9 +60,10 @@ bool BoardGraph::draw(const Figure &figure, const GubbinsSampler &sampler, const
 			frame.series[frame.series_count++] = &sampler.history(static_cast<GubbinsSampler::Part>(part));
 		}
 	}
-	const bool new_top = scale_.update(stacked_peak(frame)) != guides_top_;
 	mark_hitches(sampler, hitches, frame.series_count > 0 ? frame.series[0]->count() : 0);
 	frame.marks = mark_ago_;
+	frame.whole = &sampler.history(GubbinsSampler::PART_FRAME);
+	const bool new_top = scale_.update(stacked_peak(frame)) != guides_top_;
 	frame.newest = sampler.frame_number();
 	frame.smooth = smooth;
 	strip_.draw(frame);

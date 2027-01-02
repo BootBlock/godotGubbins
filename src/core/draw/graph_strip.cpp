@@ -17,7 +17,7 @@ namespace gubbins::draw {
 namespace {
 
 /// The graphs' one shader. Each fragment reads the samples of the two groups of frames that its pixel lies between in
-/// its graph's layer (a texture array of a layer a graph, a texel a frame: the top of each stacked part, and a mark) and
+/// its graph's layer (a texture array of a layer a graph, a texel a frame: the top of each stacked part, and the whole time of a marked frame) and
 /// draws, from the bottom up: a quiet band over the room above the budget, the grid lines and the budget line, the parts
 /// as soft areas with an edge of light on each, and the marks of the hitches with a pointer at the top.
 /// A group is drawn by its slowest frame, never by a mean, so a spike keeps its height; a spike is a column as narrow as its
@@ -53,6 +53,9 @@ const float AREA_ALPHA = 0.5;
 const float AREA_FOOT_ALPHA = 0.22;
 const float POINTER_PX = 5.0;
 const float MARK_ALPHA = 0.3;
+// The column of a mark, from the parts up to the time of the whole frame.
+const float MARK_COLUMN_ALPHA = 0.75;
+const float MARK_COLUMN_PX = 3.0;
 // From how much on, in pixels and as a share of the lower group, two groups are a step and no slope.
 const float STEP_PX = 8.0;
 const float STEP_SHARE = 0.5;
@@ -79,7 +82,7 @@ bool on_grid(float y, float value, float px_per_unit, float thick) {
 }
 
 // The slowest frame of the `count` texels from `from`: the top of each part, below 0 where no frame is, and in `w`
-// whether one of the frames is marked.
+// the longest whole time of its marked frames, or 0.
 vec4 slowest(int from, int count, int width) {
 	vec4 found = vec4(-1.0, -1.0, -1.0, 0.0);
 	float marked = 0.0;
@@ -116,7 +119,10 @@ void fragment() {
 	vec4 before = slowest(left * group - offset, group, width);
 	vec4 after = slowest((left + 1) * group - offset, group, width);
 	// How far the pixel is from the nearest marked group, in pixels.
-	float to_mark = min(before.w > 0.5 ? share * group_px : 1e6, after.w > 0.5 ? (1.0 - share) * group_px : 1e6);
+	float to_before = before.w > 0.0 ? share * group_px : 1e6;
+	float to_after = after.w > 0.0 ? (1.0 - share) * group_px : 1e6;
+	float to_mark = min(to_before, to_after);
+	float marked_ms = to_before < to_after ? before.w : after.w;
 	bool has_frame = (share < 0.5 ? before.z : after.z) >= 0.0;
 	if (before.z < 0.0) {
 		before = after;
@@ -177,6 +183,10 @@ void fragment() {
 			float on_edge = clamp(half_line + 0.5 - abs(off), 0.0, 1.0) * step(0.01, top_px - foot);
 			edges = over(edges, vec4(series_colours[s].rgb, series_colours[s].a * on_edge * cover));
 			foot = top_px;
+		}
+		if (y_px >= foot && y_px < marked_ms * px_per_unit) {
+			float on_column = clamp(MARK_COLUMN_PX * px_scale * 0.5 - to_mark + 0.5, 0.0, 1.0);
+			colour = over(colour, vec4(marker_colour.rgb, marker_colour.a * MARK_COLUMN_ALPHA * on_column));
 		}
 		colour = over(colour, edges);
 	}
@@ -377,6 +387,13 @@ void GraphStrip::set_guides(const GraphGuides &guides) {
 	guides_sent_ = true;
 }
 
+float whole_of(const GraphFrame &frame, std::uint32_t ago) {
+	// Above 0, so that the mark shows also where its time is not known.
+	constexpr float MARK_ONLY = 1e-6f;
+	const bool is_held = frame.whole != nullptr && ago < frame.whole->count();
+	return is_held ? std::max(frame.whole->at(frame.whole->count() - 1 - ago), MARK_ONLY) : MARK_ONLY;
+}
+
 void GraphStrip::draw(const GraphFrame &frame) {
 	if (!item_.exists() || size_.x <= 0.0f || size_.y <= 0.0f) {
 		return;
@@ -405,7 +422,7 @@ void GraphStrip::draw(const GraphFrame &frame) {
 	}
 	for (const std::uint32_t ago : frame.marks) {
 		if (ago < SAMPLES) {
-			texels[(SAMPLES - 1 - ago) * CHANNELS + GraphMaterial::MARK_CHANNEL] = 1.0f;
+			texels[(SAMPLES - 1 - ago) * CHANNELS + GraphMaterial::MARK_CHANNEL] = whole_of(frame, ago);
 		}
 	}
 	material_->upload(layer_);

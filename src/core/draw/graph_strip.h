@@ -45,12 +45,18 @@ struct GraphFrame {
 	/// The samples marked, each by how many samples before the newest it is (0 the newest); one past what the graph
 	/// holds is not drawn.
 	std::span<const std::uint32_t> marks;
+	/// The times of the whole frames, as long as each series. A mark is a column up to the time of its frame, so the time that
+	/// is in no series, such as a wait, is in sight there.
+	const logic::FixedRing *whole = nullptr;
 	/// How many samples the series had taken when these were read (the sampler's frame count), so the graph can
 	/// scroll on by one each frame until it is drawn again.
 	std::int64_t newest = 0;
 	/// Whether the graph scrolls on between its draws (full motion), or steps once a draw (reduced motion: no lag).
 	bool smooth = true;
 };
+
+/// The time of the whole frame of the sample `ago` before the newest, and never 0.
+float whole_of(const GraphFrame &frame, std::uint32_t ago);
 
 /// The first sample the pixel column `column` of a graph `width_px` wide reads, of the `shown` samples it spreads
 /// across its width, `shift` of its held-back samples in: as the graph's shader reads them, so a hit test finds the

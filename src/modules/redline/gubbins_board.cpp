@@ -1236,8 +1236,8 @@ godot::String GubbinsBoard::told_value(const Row &row) const {
 
 godot::String GubbinsBoard::marks_text() const {
 	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
-	return over_ms > 0.0 ? host_->translate_filled("A frame longer than {time} gets a red mark. Of long frames in a row, the longest gets it.",
-								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) } })
+	return over_ms > 0.0 ? host_->translate_filled("A frame longer than {time} gets a red mark, as high as its whole time. Time above the parts is a wait. The limit follows the frames before. Of long frames in a row, the longest gets the mark, and only the last {count} marks stay.",
+								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) }, { "count", godot::String::num_int64(static_cast<std::int64_t>(hitches_->most())) } })
 						 : godot::String();
 }
 

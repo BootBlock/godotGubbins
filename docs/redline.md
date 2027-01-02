@@ -68,6 +68,8 @@ tell how long the wait is.
 
 A long frame gets a red mark on a graph at once. Beside the name of the graph, `marked over 41.7 ms` tells
 which frames get one. Of long frames in a row, the longest gets it. In a narrow panel, the tooltip tells the limit.
+The mark has a column as high as the time of its whole frame. Where the column is above the parts, the frame waited, and no part
+has that time. The limit follows the frames before, so a high curve without a mark was not long at that time.
 `Hitches (last minute)` counts the same frames. A graph shows only the last 600 frames, so it can have fewer marks.
 
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. It is
