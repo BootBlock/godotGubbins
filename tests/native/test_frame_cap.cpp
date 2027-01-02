@@ -50,4 +50,8 @@ TEST_CASE("the rate of the screen is kept, and a new one is known after the inte
 	CHECK(asked == 1);
 	CHECK(rate.at(BEGIN + KeptScreenRate::INTERVAL_USEC, ask) == 30.0);
 	CHECK(asked == 2);
+	screen_hz = 60.0;
+	rate.forget();
+	CHECK(rate.at(BEGIN + KeptScreenRate::INTERVAL_USEC + 1, ask) == 60.0);
+	CHECK(asked == 3);
 }

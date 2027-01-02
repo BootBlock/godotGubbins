@@ -12,7 +12,6 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/gubbins_host.h"
-#include "core/logic/frame_cap.h"
 #include "core/logic/pace.h"
 #include "modules/remote/budget_choice.h"
 #include "modules/remote/experiment.h"
@@ -25,7 +24,6 @@ namespace gubbins::remote {
 namespace {
 
 constexpr double NO_VALUE = std::numeric_limits<double>::quiet_NaN();
-static_assert(logic::KeptScreenRate::INTERVAL_USEC < BudgetJudge::SUSTAIN_USEC, "A game that moves to a slower screen breaks no budget before its new rate is known.");
 
 /// Counts each change that a host tells of.
 std::uint64_t revision = 1;
@@ -167,6 +165,7 @@ std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, st
 		pace = host->pace();
 		pace.mean_frame_ms = row[mean];
 	}
+	bool is_screen_asked = false;
 	begun_.clear();
 	for (std::size_t index = 0; index < figures_.size(); ++index) {
 		Judged &judged = figures_[index];
@@ -176,7 +175,16 @@ std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, st
 		}
 		BudgetRow told{ .why = reasons.of(judged.need).value_or(NotJudged::NO_VALUE) };
 		if (!reasons.of(judged.need).has_value()) {
-			told = budget_row(judged.kind, row[judged.column], budget, judged.figure.higher_is_worse, frame, pace);
+			const auto judge_now = [&] { return budget_row(judged.kind, row[judged.column], budget, judged.figure.higher_is_worse, frame, pace); };
+			told = judge_now();
+			// The game may have just come to a slower screen, whose wait is no cost. An open break needs no such proof.
+			if (told.row == BudgetJudge::Row::OVER && judged.kind != BudgetKind::PLAIN && !is_screen_asked && !run_.judge(index).is_open()) {
+				is_screen_asked = true;
+				GubbinsHost::forget_screen_rate();
+				pace = host->pace();
+				pace.mean_frame_ms = frame.mean_ms;
+				told = judge_now();
+			}
 		}
 		if (const std::int64_t number = note(index, told, now_usec, watch, events); number != 0) {
 			begun_.push_back(number);

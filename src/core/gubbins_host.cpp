@@ -315,6 +315,9 @@ godot::Dictionary GubbinsHost::memory_pressure() const {
 
 namespace {
 
+/// Only the main thread asks, as the display server wants it.
+logic::KeptScreenRate screen_rate;
+
 /// The engine's own caps. The screen is asked for nothing while a headset shows the game.
 logic::FrameCaps engine_caps() {
 	return logic::caps_in_force(godot::Engine::get_singleton()->get_max_fps(), [] {
@@ -322,9 +325,7 @@ logic::FrameCaps engine_caps() {
 		if (display->window_get_vsync_mode() == godot::DisplayServer::VSYNC_DISABLED) {
 			return 0.0;
 		}
-		// Only the main thread asks, as the display server wants it.
-		static logic::KeptScreenRate rate;
-		return rate.at(static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec()), [display] { return static_cast<double>(display->screen_get_refresh_rate()); });
+		return screen_rate.at(static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec()), [display] { return static_cast<double>(display->screen_get_refresh_rate()); });
 	});
 }
 
@@ -353,6 +354,10 @@ logic::Pace GubbinsHost::pace() const {
 	const bool is_drawn_wait = logic::frame_holder(caps) != logic::FrameHolder::FPS_CAP && logic::within_cap(cap_ms, engine_ms);
 	constexpr double NOT_TIMED = std::numeric_limits<double>::quiet_NaN();
 	return { .mean_frame_ms = NOT_TIMED, .cap_ms = cap_ms, .slowest_ms = NOT_TIMED, .waits_in_draw = is_drawn_wait };
+}
+
+void GubbinsHost::forget_screen_rate() {
+	screen_rate.forget();
 }
 
 godot::String GubbinsHost::frame_cap_name() const {

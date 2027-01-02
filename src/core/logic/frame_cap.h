@@ -50,6 +50,8 @@ public:
 		}
 		return hz_;
 	}
+	/// Makes the next `at` ask, for a judgement that an old rate would make wrong.
+	void forget() { clock_.reset(); }
 
 private:
 	RateClock clock_{ INTERVAL_USEC };
