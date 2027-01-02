@@ -31,7 +31,7 @@ that cannot be read is never shown as 0 or guessed.
 | Time a GPU pass | **GPU passes** | [gpu_passes.md](docs/gpu_passes.md) |
 | Prove that a change made the game faster, also on a build server | **Benchmark** | [benchmark.md](docs/benchmark.md) |
 | Know whether a script needs C++, threads or a shader | **Advisor** | [advisor.md](docs/advisor.md) |
-| Let a coding agent start, read and play my game | **Pitwall** | [pitwall.md](docs/pitwall.md) |
+| Let a coding agent start, read and play my game | **Pitwall** | [pitwall.md](docs/pitwall.md), [budget_watch.md](docs/budget_watch.md) (its cost) |
 | Measure a game on a headset (not yet tried with one) | **XR** | [xr.md](docs/xr.md) |
 | Choose the light or the high-contrast look | | [theme.md](docs/theme.md) |
 
