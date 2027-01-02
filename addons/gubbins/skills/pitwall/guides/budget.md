@@ -32,14 +32,14 @@ start of the line.
 
 ## For each run
 
-Give the watch once, at the start of your work, with `each_run`. It needs no running game:
+Give the watch once, with `each_run`. It needs no running game:
 
 ```text
 figures {"action": "watch", "name": "budget", "on": "budget", "each_run": true}
 ```
 
 Pitwall then begins it in each game of this project that it starts or finds. Each answer of `session` `start`, `status` and `stop` has a
-line such as this one, and you do not need to ask:
+line such as this:
 
 ```text
 Budgets in this run (42 s judged): 1 broken: nodes_processing worst 1,104 (budget 1,000). 8 held. 3 not measured (the game has no window). Kept watch "budget", `each_run`: end it with `unwatch`.
