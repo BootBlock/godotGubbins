@@ -38,13 +38,27 @@ godot::Callable host_listener() {
 
 } // namespace
 
-BudgetWatch::BudgetWatch(const WatchPlan &plan) : is_all_(plan.judges_all) {
+BudgetWatch::BudgetWatch(const WatchPlan &plan, std::span<const WatchColumn> columns) : is_all_(plan.judges_all) {
 	// `LiveWatch::make` took each of them before, so each is there.
 	for (std::size_t column = 0; column < plan.columns.size() - plan.helpers; ++column) {
 		add(column, plan.columns[column]);
 	}
+	find_frame_figures(columns);
+}
+
+bool BudgetWatch::needs_frame_figures_for(const std::string &id) {
+	const std::optional<Figure> figure = resolve_figure(id, *GubbinsHost::get_installed().ptr());
+	return figure.has_value() && needs_frame_figures(*figure);
+}
+
+void BudgetWatch::find_frame_figures(std::span<const WatchColumn> columns) {
+	if (std::none_of(figures_.begin(), figures_.end(), [](const Judged &judged) { return judged.kind != BudgetKind::PLAIN; })) {
+		return;
+	}
+	frame_columns_.emplace();
 	for (std::size_t index = 0; index < FRAME_FIGURES.size(); ++index) {
-		frame_columns_[index] = static_cast<std::size_t>(std::find(plan.columns.begin(), plan.columns.end(), FRAME_FIGURES[index]) - plan.columns.begin());
+		const auto is_it = [index](const WatchColumn &column) { return column.name == FRAME_FIGURES[index]; };
+		(*frame_columns_)[index] = static_cast<std::size_t>(std::find_if(columns.begin(), columns.end(), is_it) - columns.begin());
 	}
 }
 
@@ -141,15 +155,18 @@ BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) {
 std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events) {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
 	read_budgets(*host.ptr(), events);
-	if (now_usec - pace_read_usec_ >= PACE_USEC) {
+	if (frame_columns_.has_value() && now_usec - pace_read_usec_ >= PACE_USEC) {
 		read_pace(*host.ptr(), now_usec);
 	}
 	const Reasons reasons = reasons_of(*host.ptr());
 	run_.add_time(reasons.all == NotJudged::GAME_SAYS_NO, now_usec);
 
-	const auto [mean, work, physics, process] = frame_columns_;
-	const logic::FrameTimes frame{ .mean_ms = row[mean], .slowest_ms = NO_VALUE, .work_ms = row[work], .scripts_ms = row[physics] + row[process] };
-	pace_.mean_frame_ms = row[mean];
+	logic::FrameTimes frame;
+	if (frame_columns_.has_value()) {
+		const auto [mean, work, physics, process] = *frame_columns_;
+		frame = { .mean_ms = row[mean], .slowest_ms = NO_VALUE, .work_ms = row[work], .scripts_ms = row[physics] + row[process] };
+		pace_.mean_frame_ms = row[mean];
+	}
 	begun_.clear();
 	for (std::size_t index = 0; index < figures_.size(); ++index) {
 		Judged &judged = figures_[index];

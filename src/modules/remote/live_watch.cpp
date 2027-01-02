@@ -107,7 +107,7 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		watch->columns_.push_back({ name, figure.unit, figure.precision });
 	}
 	if (asked.on == WatchOn::BUDGET) {
-		watch->budgets_ = std::make_unique<BudgetWatch>(asked);
+		watch->budgets_ = std::make_unique<BudgetWatch>(asked, watch->columns_);
 	}
 	if (!asked.columns.empty()) {
 		watch->row_.assign(asked.columns.size(), NO_VALUE);
@@ -143,25 +143,37 @@ LiveWatch::~LiveWatch() {
 
 void LiveWatch::take_figures(LiveFigures &figures, std::size_t most_bytes) {
 	const std::size_t had = ring_bytes();
+	const auto column_of = [this](const std::string &id) {
+		return static_cast<std::size_t>(std::find_if(columns_.begin(), columns_.end(), [&id](const WatchColumn &column) { return column.name == id; }) - columns_.begin());
+	};
 	std::size_t left_out = 0;
 	for (const std::string &id : budgets_->missing()) {
-		const auto known = std::find_if(columns_.begin(), columns_.end(), [&id](const WatchColumn &column) { return column.name == id; });
-		const auto column = static_cast<std::size_t>(known - columns_.begin());
-		if (known == columns_.end()) {
-			if (2 * (WatchRing::bytes_of(columns_.size() + 1) - had) > most_bytes) {
-				++left_out;
-				continue;
+		std::vector<std::string> wanted;
+		const auto want = [&](const std::string &one) {
+			if (column_of(one) == columns_.size() && std::find(wanted.begin(), wanted.end(), one) == wanted.end()) {
+				wanted.push_back(one);
 			}
-			const std::optional<std::uint32_t> slot = figures.take(id);
-			if (!slot.has_value()) {
-				continue;
-			}
-			slots_.push_back(slot);
-			columns_.push_back({ id, figures.figure(*slot).unit, figures.figure(*slot).precision });
+		};
+		want(id);
+		if (BudgetWatch::needs_frame_figures_for(id)) {
+			std::for_each(FRAME_FIGURES.begin(), FRAME_FIGURES.end(), want);
 		}
-		budgets_->add(column, id);
+		if (2 * (WatchRing::bytes_of(columns_.size() + wanted.size()) - had) > most_bytes) {
+			++left_out;
+			continue;
+		}
+		for (const std::string &one : wanted) {
+			if (const std::optional<std::uint32_t> slot = figures.take(one)) {
+				slots_.push_back(slot);
+				columns_.push_back({ one, figures.figure(*slot).unit, figures.figure(*slot).precision });
+			}
+		}
+		if (const std::size_t column = column_of(id); column < columns_.size()) {
+			budgets_->add(column, id);
+		}
 	}
 	budgets_->forget_missing(left_out);
+	budgets_->find_frame_figures(columns_);
 	row_.resize(columns_.size(), NO_VALUE);
 	ring_->widen(columns_.size());
 }

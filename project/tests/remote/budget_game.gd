@@ -3,7 +3,7 @@
 ##
 ## Once, it changes its graphics tier. The key N makes the host say that the game is not to be judged, and S slows the game.
 ##
-## --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame.
+## --tier=<name>: it begins with this tier. --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame.
 extends Node
 
 const FRAMES_A_SECOND := 60
@@ -14,6 +14,9 @@ const TIER_CHANGES_S := 12.0
 
 ## What the host tells of the budgets. No tier is `default`, so a figure that only one tier has loses its budget with it.
 const TIERS: Dictionary = {
+	&"counts": {
+		&"nodes": 1,
+	},
 	&"small": {
 		&"static_memory_bytes": 1000,
 		&"objects": 1,
@@ -87,6 +90,8 @@ func _ready() -> void:
 	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--cap="):
 			Engine.max_fps = argument.get_slice("=", 1).to_int()
+		elif argument.begins_with("--tier="):
+			_host.tier = StringName(argument.get_slice("=", 1))
 		elif argument.begins_with("--work="):
 			_work_ms = argument.get_slice("=", 1).to_int()
 	_host.budgets = GubbinsBudget.new()

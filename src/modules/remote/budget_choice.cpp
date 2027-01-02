@@ -83,7 +83,7 @@ BudgetKind budget_kind_of(const Figure &figure) {
 }
 
 FigureNeed need_of(const Figure &figure) {
-	if (budget_kind_of(figure) != BudgetKind::PLAIN || figure.needs_render_time() || figure.source == FigureSource::RENDER_INFO) {
+	if (needs_frame_figures(figure) || figure.needs_render_time() || figure.source == FigureSource::RENDER_INFO) {
 		return FigureNeed::PICTURE;
 	}
 	if (figure.source != FigureSource::MONITOR) {
@@ -141,6 +141,9 @@ std::string choose_budgets(WatchPlan &plan) {
 		if (std::find(all.begin(), all.end(), name) == all.end()) {
 			return name + " is none of the figures that a watch on the budgets judges, one for each budget. These are: " + listed(all) + ".";
 		}
+	}
+	if (std::none_of(plan.columns.begin(), plan.columns.end(), [&host](const std::string &id) { return needs_frame_figures(*resolve_figure(id, *host.ptr())); })) {
+		return {};
 	}
 	for (const char *needed : FRAME_FIGURES) {
 		if (std::find(plan.columns.begin(), plan.columns.end(), needed) == plan.columns.end()) {

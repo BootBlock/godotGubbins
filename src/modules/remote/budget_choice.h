@@ -23,10 +23,14 @@ enum class FigureNeed : std::uint8_t {
 	PICTURE, ///< Without a drawn frame, it is of none or of an old one.
 };
 
-/// The figures that judging the others needs: the mean frame, its work, its physics and its process step.
+/// The figures that judging a part of the frame needs: the mean frame, its work, its physics and its process step.
 inline constexpr std::array<const char *, 4> FRAME_FIGURES{ "frame.mean", "work.mean", "physics.mean", "process.mean" };
 
 BudgetKind budget_kind_of(const Figure &figure);
+/// Whether judging `figure` needs `FRAME_FIGURES`. They are read for nothing else.
+inline bool needs_frame_figures(const Figure &figure) {
+	return budget_kind_of(figure) != BudgetKind::PLAIN;
+}
 FigureNeed need_of(const Figure &figure);
 /// How long the budget must be broken until that is told: longer where one reading stands for a long time.
 std::int64_t sustain_of(const Figure &figure);
@@ -38,7 +42,7 @@ std::vector<std::string> budgeted_figures(const GubbinsHost &host);
 bool is_told_by_frame(const Figure &figure, const GubbinsHost &host);
 
 /// Puts the figures that have a budget into the columns of `plan`, or only those that it names, and after them
-/// `FRAME_FIGURES`. Answers the reason where there is none.
+/// `FRAME_FIGURES` where one of them needs those. Answers the reason where there is none.
 std::string choose_budgets(WatchPlan &plan);
 
 } // namespace gubbins::remote

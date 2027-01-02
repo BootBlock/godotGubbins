@@ -98,11 +98,15 @@ def check_verdicts(checks: Checks, game: Game) -> None:
     checks.expect("does not judge yet" not in late and "not judged for long enough" in late, "after the first seconds the game is judged", late)
 
 
-def check_new_budgets(checks: Checks, game: Game) -> None:
+def wait_for_large_tier(game: Game) -> None:
     deadline = time.monotonic() + LARGE_TIER_S
     while game.client.node_value(game.id, NODE, "tier") != '"large"' and time.monotonic() < deadline:
         time.sleep(0.25)
     time.sleep(JUDGED_S)
+
+
+def check_new_budgets(checks: Checks, game: Game) -> None:
+    wait_for_large_tier(game)
     text, line = game.events(), game.line("all")
     checks.expect(re.search(r"objects worst \S+ \(budget 1, judged for \d+ s\)", line) is not None and re.search(r"held \([^)]*objects at 1,000,000,000 only for \d s", line) is not None,
                   "each budget of a figure has its own verdict", line)
@@ -152,6 +156,19 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
         for part in (check_choice, check_verdicts, check_new_budgets, check_not_judged, check_end):
             part(checks, game)
         client.stop()
+        check_least_figures(checks, Game(client, "--tier=counts"))
+        client.stop()
+
+
+def check_least_figures(checks: Checks, game: Game) -> None:
+    game.watch("all", after_s=0)
+    # The record of an event goes on for 5 s after its begin, and the watch notes it after 2 s.
+    time.sleep(8)
+    record = game.call("figures", action="events", number=1)[1]
+    checks.expect("| nodes" in record and "work.mean" not in record, "no figure is read that no budget needs", record)
+    wait_for_large_tier(game)
+    line = game.line("all")
+    checks.expect("frame.mean" in line and "1 broken: nodes worst" in line, "a budget for the frame that comes later has its figures", line)
 
 
 def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
@@ -166,6 +183,13 @@ def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
         line = line_of(f"--work={WORK_MS}")
         worst = re.search(r"1 broken: frame\.mean worst ([\d.]+) ms \(budget 16\.67 ms\)", line)
         checks.expect(worst is not None and WORK_MS <= float(worst[1]) < 1000 / CAP_FPS, "the work in such a frame is judged, without the wait", line)
+        game = Game(client, "--tier=counts", f"--cap={CAP_FPS}", f"--work={WORK_MS}", in_front=True)
+        game.watch("all", after_s=0)
+        wait_for_large_tier(game)
+        line = game.line("all")
+        client.stop()
+        worst = re.search(r"frame\.mean worst ([\d.]+) ms \(budget 16\.67 ms", line)
+        checks.expect(worst is not None and WORK_MS <= float(worst[1]) < 1000 / CAP_FPS, "also where the budget for the frame comes later", line)
         line = line_of(in_front=False)
         checks.expect("1 held" in line and "frame.mean (the window is minimised)" in line, "without its picture only the frame is not judged", line)
 

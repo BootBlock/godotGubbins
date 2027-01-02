@@ -16,6 +16,7 @@
 #include "modules/remote/logic/budget_run.h"
 #include "modules/remote/logic/watch_episode.h"
 #include "modules/remote/logic/watch_plan.h"
+#include "modules/remote/logic/watch_texts.h"
 
 namespace gubbins {
 class GubbinsHost;
@@ -27,8 +28,8 @@ namespace gubbins::remote {
 /// The main thread's.
 class BudgetWatch {
 public:
-	/// For a plan that `choose_budgets` made.
-	explicit BudgetWatch(const WatchPlan &plan);
+	/// For a plan that `choose_budgets` made, with its columns.
+	BudgetWatch(const WatchPlan &plan, std::span<const WatchColumn> columns);
 	~BudgetWatch();
 	BudgetWatch(const BudgetWatch &) = delete;
 	BudgetWatch &operator=(const BudgetWatch &) = delete;
@@ -44,8 +45,12 @@ public:
 		missing_.clear();
 		left_out_ += left_out;
 	}
-	/// Judges the figure `id` too, which is in `column`.
+	/// Judges the figure `id` too, which is in `column`. After the last one, call `find_frame_figures`.
 	void add(std::size_t column, const std::string &id);
+	/// Whether the figure `id` is judged with `FRAME_FIGURES`.
+	static bool needs_frame_figures_for(const std::string &id);
+	/// Finds `FRAME_FIGURES` among `columns`, which has all of them or needs none.
+	void find_frame_figures(std::span<const WatchColumn> columns);
 
 private:
 	struct Judged {
@@ -81,8 +86,8 @@ private:
 	bool is_all_ = false;
 	std::vector<Judged> figures_;
 	BudgetRun run_;
-	/// The columns of the mean frame, its work, its physics and its process step.
-	std::array<std::size_t, 4> frame_columns_{};
+	/// The columns of `FRAME_FIGURES`, or nothing where no figure needs them.
+	std::optional<std::array<std::size_t, FRAME_FIGURES.size()>> frame_columns_;
 	logic::Pace pace_;
 	std::int64_t pace_read_usec_ = 0;
 	godot::ObjectID host_id_;
