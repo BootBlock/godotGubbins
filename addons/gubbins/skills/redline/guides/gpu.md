@@ -3,7 +3,8 @@
 A pass is one step in which the GPU draws a frame, such as shadows or transparent objects. This needs a window and the Forward+ or
 Mobile renderer. Ask the user before you open a window on their screen.
 On Windows, a window on a desktop that no screen shows also draws and gives GPU times. The function `run` of
-[hidden_desktop.py](https://github.com/BootBlock/godotGubbins/blob/main/tools/hidden_desktop.py) starts a program there.
+[hidden_desktop.py](https://github.com/BootBlock/godotGubbins/blob/main/tools/hidden_desktop.py) starts a program there. It needs
+`time_limit.py` from the same folder. It never stops the program, so your script must end the game.
 
 ```gdscript res://gpu_passes.gd
 extends SceneTree

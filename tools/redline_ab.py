@@ -44,11 +44,12 @@ import argparse
 import ctypes
 import json
 import statistics
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import time_limit
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "project"
@@ -178,8 +179,9 @@ def run_once(godot: Path, condition: Condition, options: argparse.Namespace, rep
                f"--duration={options.duration}", f"--warm-up={options.warm_up}", f"--report={report}",
                f"--max-fps={options.max_fps}", *condition.arguments]
     before = cpu_times()
-    subprocess.run(command, check=True, timeout=options.duration + options.warm_up + 120,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    code, output = time_limit.run(command, options.duration + options.warm_up + 120)
+    if code != 0:
+        raise SystemExit(f"a run of {condition.name} failed with the exit code {code}:\n{output[-2000:]}")
     busy = busy_percent(before, cpu_times())
     result = json.loads(report.read_text(encoding="utf-8"))
     if busy is not None:

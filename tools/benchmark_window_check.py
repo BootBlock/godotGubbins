@@ -20,14 +20,15 @@ from ctypes import wintypes
 from pathlib import Path
 
 import hidden_desktop
+import time_limit
 
 SCRIPT = "res://addons/gubbins/benchmark/run.gd"
 BENCHMARK = "--benchmark=res://tests/benchmark_window.tres"
+ENDLESS = "res://tests/endless.gd"
 DESKTOP_OF_RUNS = "godotGubbins"
 LIMIT_S = 180.0
 ENDS_WITHIN_S = 10.0
 LOOK_S = 0.1
-CREATE_NO_WINDOW = 0x08000000
 PROCESSES = 0x2
 # DESKTOP_READOBJECTS and DESKTOP_ENUMERATE.
 READ_DESKTOP = 0x41
@@ -125,6 +126,21 @@ def wait_until(condition) -> bool:
     return condition()
 
 
+def check_forced_end(options: argparse.Namespace, expect) -> None:
+    """Neither program draws: one that draws must not be ended from outside."""
+    script = subprocess.Popen([options.godot, "--headless", "--xr-mode", "off", "--path", str(options.project), "--script", ENDLESS, "--", "--starts-one"],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", env=time_limit.environment(LIMIT_S),
+                              creationflags=time_limit.CREATE_NO_WINDOW)
+    try:
+        run = next((int(line.split()[1]) for line in script.stdout if line.startswith("started ")), 0)
+        began = run in processes()
+    finally:
+        # The engine ends with the console program that started it, and only the library ends the run.
+        script.kill()
+        script.wait()
+    expect(began and wait_until(lambda: run not in processes()), "a run ends with a script that is ended by force", run)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--godot", required=True)
@@ -163,16 +179,7 @@ def main(argv: list[str]) -> int:
                 expect(where["settings"]["window_shown"] is False, f"{condition}: the report says that nobody saw the window")
             print("      drawn by", where["host_settings"]["card"])
 
-    script = subprocess.Popen([*command, "--runs=1", "--conditions=plain"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              creationflags=CREATE_NO_WINDOW)
-    try:
-        # Its window is the proof that the run itself started, and not only the script.
-        began = wait_until(lambda: bool(descendants(script.pid) & visible_windows(DESKTOP_OF_RUNS)))
-        runs = descendants(script.pid)
-    finally:
-        script.kill()
-        script.wait()
-    expect(began and wait_until(lambda: not runs & processes().keys()), "a run ends with a script that is ended by force", runs)
+    check_forced_end(options, expect)
     return 1 if failures else 0
 
 

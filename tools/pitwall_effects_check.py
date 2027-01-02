@@ -22,10 +22,10 @@ import argparse
 import json
 import re
 import statistics
-import subprocess
 import sys
 from pathlib import Path
 
+import time_limit
 from pitwall_check import ROOT, Checks, Client, add_card_option, card_arguments, drawn_launcher
 
 SCENE = "res://tests/remote/effects_game.tscn"
@@ -111,9 +111,9 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
 def run_game(options: argparse.Namespace, argument: str, line: str) -> list[dict]:
     """Runs the game by itself with `argument`, and gives what it printed in the lines that begin with `line`."""
     command = [options.godot, "--path", str(options.project), "--xr-mode", "off", "--rendering-method", "forward_plus", *card_arguments(options), SCENE, "--", argument]
-    done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", timeout=LIMIT_S)
-    lines = done.stdout.splitlines()
-    print("\n".join(one for one in lines if one.startswith("card: ") or "ERROR" in one) + done.stderr[:2000])
+    code, output = time_limit.run(command, LIMIT_S)
+    lines = output.splitlines()
+    print("\n".join(one for one in lines if one.startswith("card: ") or "ERROR" in one) + ("" if code == 0 else f"\nexit code {code}: {output[-2000:]}"))
     return [json.loads(one.removeprefix(line)) for one in lines if one.startswith(line)]
 
 

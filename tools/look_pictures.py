@@ -81,7 +81,7 @@ def take(godot: str, project: Path, out: Path, card: list[str], run: tuple[str, 
     code, output = hidden_desktop.run(command, LIMIT_S)
     wrong = [line for line in output.splitlines() if ERROR.search(line)]
     if code != 0:
-        wrong.append("the run was ended after its limit" if code is None else f"the exit code is {code}")
+        wrong.append(output.splitlines()[-1] if code is None else f"the exit code is {code}")
     wrong += [f"{missing} was not written" for missing in sorted(wanted_pictures(name) - {file.name for file in folder.glob('*.png')})]
     drawn_by = CARD.search(output)
     return name, drawn_by[1].strip() if drawn_by else "a card that Godot did not name", wrong

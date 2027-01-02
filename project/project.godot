@@ -10,6 +10,10 @@ config/name="godotGubbins sample"
 run/main_scene="res://demo/demo.tscn"
 config/features=PackedStringArray("4.8")
 
+[autoload]
+
+TimeLimit="*res://tests/time_limit.gd"
+
 [rendering]
 
 renderer/rendering_method="forward_plus"

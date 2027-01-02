@@ -12,9 +12,11 @@ import subprocess
 import tempfile
 from ctypes import wintypes
 
+import time_limit
+
 GENERIC_ALL = 0x10000000
 STARTF_USESTDHANDLES = 0x100
-CREATE_NO_WINDOW = 0x08000000
+CREATE_UNICODE_ENVIRONMENT = 0x400
 WAIT_TIMEOUT = 0x102
 
 
@@ -30,7 +32,8 @@ class ProcessInformation(ctypes.Structure):
 
 
 def run(command: list[str], limit_s: float) -> tuple[int | None, str]:
-    """The exit code and the output of `command`. The code is None where it was ended after `limit_s` seconds."""
+    """The exit code and the output of `command`, whose games end themselves after `limit_s` seconds (see time_limit.py). The code
+    is None where it still runs after that."""
     user = ctypes.WinDLL("user32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     user.CreateDesktopW.restype = wintypes.HANDLE
@@ -51,19 +54,20 @@ def run(command: list[str], limit_s: float) -> tuple[int | None, str]:
             start = StartupInfo(cb=ctypes.sizeof(StartupInfo), lpDesktop=name, dwFlags=STARTF_USESTDHANDLES,
                                 hStdInput=handles[0], hStdOutput=handles[1], hStdError=handles[1])
             process = ProcessInformation()
+            environment = ctypes.create_unicode_buffer("".join(f"{name}={value}\0" for name, value in time_limit.environment(limit_s).items()))
             line = ctypes.create_unicode_buffer(subprocess.list2cmdline(command))
-            if not kernel.CreateProcessW(None, line, None, None, True, CREATE_NO_WINDOW, None, None, ctypes.byref(start), ctypes.byref(process)):
+            if not kernel.CreateProcessW(None, line, None, None, True, time_limit.CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, environment, None,
+                                         ctypes.byref(start), ctypes.byref(process)):
                 raise ctypes.WinError(ctypes.get_last_error())
             try:
                 code = wintypes.DWORD()
-                ended = kernel.WaitForSingleObject(process.hProcess, int(limit_s * 1000)) != WAIT_TIMEOUT
-                if not ended:
-                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.dwProcessId)], capture_output=True, creationflags=CREATE_NO_WINDOW)
+                ended = kernel.WaitForSingleObject(process.hProcess, int((limit_s + time_limit.MARGIN_S) * 1000)) != WAIT_TIMEOUT
                 kernel.GetExitCodeProcess(process.hProcess, ctypes.byref(code))
             finally:
                 kernel.CloseHandle(process.hThread)
                 kernel.CloseHandle(process.hProcess)
             output.seek(0)
-            return code.value if ended else None, output.read().decode("utf-8", errors="replace")
+            text = output.read().decode("utf-8", errors="replace")
+            return (code.value, text) if ended else (None, text + time_limit.still_runs(process.dwProcessId, limit_s))
     finally:
         user.CloseDesktop(desktop)
