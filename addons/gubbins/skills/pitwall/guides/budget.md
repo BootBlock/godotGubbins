@@ -51,7 +51,7 @@ start of the line.
   the video memory is not measured either. Other memory and counts still are.
 - Nothing is judged while an experiment changes the game, while the game does not run at its own speed, while you pause it, or while the game itself
   asks for it, as in a film or on a loading screen. If the game asks for 10 % of the time or more, the line says so.
-- The judge takes less than 2 us of each frame.
+- The judge takes about 20 us, four times a second.
 - If the graphics tier changes, each budget has its own verdict. A figure that gets its first budget later is judged from then on.
 
 ## Where the budgets are

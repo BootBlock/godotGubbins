@@ -12,6 +12,9 @@ kept 96 to 100 % busy:
 - Each number is the mean of all frames. The judge works in the four frames a second that have a row, and the others count too.
 - The limit is for a run with one timer around the judge and none inside it. A pair of timers costs 0.9 us there, so ten pairs in
   a row would cost as much as the largest part that they measure.
-- On Windows, a worker thread asks the system for the refresh rate of the screen, because the answer takes 70 to 170 us. On Linux the main
-  thread asks, because the engine shares its connection to the screen with no other thread. It asks no more than once each 1.5 s, and
-  only while a watch or a board needs the rate.
+- The judge works four times a second at every frame rate. So at 30 frames a second it costs about twice as much for each frame.
+- The refresh rate of the screen takes the system 70 to 170 us. On Windows a worker thread asks for it. The main thread asks only for the
+  first one, and after a pause of more than 1.5 s. On Linux the main thread always asks, because the engine shares its connection to the
+  screen with no other thread.
+- While a watch or a board needs the rate, it is asked for once each 1.5 s. A row over the budget for the time of a frame needs a newer
+  one, until its break has begun, so such rows ask up to four times a second.
