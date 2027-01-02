@@ -1282,6 +1282,10 @@ float GubbinsBoard::widest_label() const {
 	return widest;
 }
 
+logic::SelfTime::Costs GubbinsBoard::self_costs() const {
+	return self_time_.costs(static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec()));
+}
+
 double GubbinsBoard::get_self_time_mean_usec() const {
 	return self_time_.mean_usec(static_cast<int64_t>(godot::Time::get_singleton()->get_ticks_usec()));
 }

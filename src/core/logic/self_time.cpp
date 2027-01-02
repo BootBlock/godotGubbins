@@ -52,6 +52,13 @@ std::int64_t SelfTime::worst_usec(std::int64_t now_usec) const {
 	return worst;
 }
 
+SelfTime::Costs SelfTime::costs(std::int64_t now_usec) const {
+	if (frames(now_usec) == 0) {
+		return {};
+	}
+	return { mean_usec(now_usec), static_cast<double>(worst_usec(now_usec)) };
+}
+
 std::int64_t SelfTime::frames(std::int64_t now_usec) const {
 	const std::int64_t now_second = second_of(now_usec);
 	std::int64_t count = 0;

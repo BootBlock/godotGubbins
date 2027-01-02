@@ -76,7 +76,7 @@ it is in none of the parts.
 The limit follows the frames before, so a high curve without a mark was not long at that time.
 `Hitches (last minute)` counts the same frames. A graph shows only the last 600 frames, so it can have fewer marks.
 
-The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds. It is
+The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds, and `---` until they are measured. It is
 processor time, so the time that other programs take from the game's main thread is not in it. The time of a click or a
 key, for example to change the tab, is not in it either, nor is the time of the graphics card. Its tooltip says so. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent

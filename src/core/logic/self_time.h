@@ -27,6 +27,13 @@ public:
 	/// The worst cost of a frame inside the window at `now_usec`, or 0 with none.
 	std::int64_t worst_usec(std::int64_t now_usec) const;
 
+	/// The mean and the worst cost of one window, so the worst is never below the mean. NAN with no frame in it.
+	struct Costs {
+		double mean_usec = std::numeric_limits<double>::quiet_NaN();
+		double worst_usec = std::numeric_limits<double>::quiet_NaN();
+	};
+	Costs costs(std::int64_t now_usec) const;
+
 	/// How many frames are inside the window at `now_usec`.
 	std::int64_t frames(std::int64_t now_usec) const;
 

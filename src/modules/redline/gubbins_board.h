@@ -97,6 +97,8 @@ public:
 	/// Its own processor time a frame, in microseconds: the mean and the worst of the last 10 seconds.
 	double get_self_time_mean_usec() const;
 	int64_t get_self_time_worst_usec() const;
+	/// Native: both of one moment, NAN with no frame measured.
+	logic::SelfTime::Costs self_costs() const;
 	/// Its own processor time in the last frame it worked, in microseconds, for a harness that times every frame.
 	int64_t get_last_self_time_usec() const { return last_self_usec_; }
 	/// The texts it has written since it was made: none while the values it shows hold still.

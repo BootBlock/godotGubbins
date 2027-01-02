@@ -72,6 +72,8 @@ const FOOTER_KEY := &"Panel cost, mean and worst"
 const LONG_FOOTER := "The panel's own cost a frame, its mean and its worst over the last ten seconds"
 ## A footer cost as wide as a slow frame's: the footer shows each cost in milliseconds to three places.
 const FOOTER_COST := "88.888 ms"
+## Longer than two turns of the footer, which reads its costs once a second.
+const FOOTER_WATCHED_MSEC := 2_500
 ## The frame rate the graph scroll check runs at, so a graph's draws are some frames apart; the frames it watches the
 ## scroll over; and the frames it hides the panel for, more than any lag a graph may hold (a quarter of its samples).
 const SCROLL_FPS := 60
@@ -180,7 +182,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	# Each stands alone, so several runs can share them.
 	for step: Callable in [_check_zero_while_hidden, _check_shared_source, _check_still, _check_measures,
 			_check_heap_measure, _check_soak, _check_spread, _check_pins, _check_draw_items, _check_restyle,
-			_check_cleared_font, _check_msdf_fallback, _check_footer_fits, _check_graph_scroll, _check_value_colours,
+			_check_cleared_font, _check_msdf_fallback, _check_footer_fits, _check_footer_costs, _check_graph_scroll, _check_value_colours,
 			_check_open_motion, _check_tab_motion]:
 		if checks.is_mine():
 			await step.call(checks, tree)
@@ -395,7 +397,7 @@ func _check_shared_source(checks: Checks, tree: SceneTree) -> void:
 
 
 ## A panel and an overlay whose values hold still: after their first sample the overlay shapes no text, the panel
-## writes no more than its footer's own cost (one value a frame), and neither makes an object or allocates.
+## writes no more than its footer's own cost (two values a second), and neither makes an object or allocates.
 func _check_still(checks: Checks, tree: SceneTree) -> void:
 	var source := TestSource.new()
 	var no_heap := _no_heap_reason()
@@ -736,6 +738,25 @@ func _check_footer_fits(checks: Checks, tree: SceneTree) -> void:
 	checks.expect(told, "the tooltip of a cut footer tells its label whole")
 	panel.free()
 	GubbinsHost.install(null)
+
+
+## The footer never shows a worst cost below the mean, and no cost before one was measured.
+func _check_footer_costs(checks: Checks, tree: SceneTree) -> void:
+	var panel := GubbinsPanelView.new()
+	tree.root.add_child(panel)
+	await tree.process_frame
+	var first := panel.get_shown_costs_usec()
+	checks.expect(is_nan(first[0]) and is_nan(first[1]), "the footer of a new panel shows that it measured no cost (%s)" % [first])
+	var wrong := PackedFloat64Array()
+	var until := Time.get_ticks_msec() + FOOTER_WATCHED_MSEC
+	while Time.get_ticks_msec() < until:
+		await tree.process_frame
+		var costs := panel.get_shown_costs_usec()
+		if costs[1] < costs[0]:
+			wrong = costs
+	checks.expect(wrong.is_empty(), "the worst cost in the footer is never below the mean (%s)" % [wrong])
+	checks.expect(panel.get_shown_costs_usec()[1] > 0.0, "and the footer shows a cost in the end")
+	panel.free()
 
 
 ## The first `count` row ids of a `WideSource` registered as `key`.

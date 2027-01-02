@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <random>
 #include <utility>
@@ -25,6 +26,18 @@ TEST_CASE("an empty record reads 0") {
 	CHECK(self.mean_usec(0) == 0.0);
 	CHECK(self.worst_usec(0) == 0);
 	CHECK(self.frames(0) == 0);
+}
+
+TEST_CASE("the costs of no frame are not known, and the worst is never below the mean") {
+	SelfTime time;
+	CHECK(std::isnan(time.costs(0).mean_usec));
+	CHECK(std::isnan(time.costs(0).worst_usec));
+	time.add(0, 40);
+	time.add(1, 100);
+	CHECK(time.costs(2).mean_usec == doctest::Approx(70.0));
+	CHECK(time.costs(2).worst_usec == doctest::Approx(100.0));
+	// Long after the last frame nothing is known again.
+	CHECK(std::isnan(time.costs(60'000'000).worst_usec));
 }
 
 TEST_CASE("a frame leaves the window exactly at the tenth whole second after its own") {

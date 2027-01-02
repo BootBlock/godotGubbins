@@ -82,6 +82,7 @@ void GubbinsPanelView::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_show_background", "show"), &GubbinsPanelView::set_show_background);
 	ClassDB::bind_method(D_METHOD("get_show_background"), &GubbinsPanelView::get_show_background);
 	ClassDB::bind_method(D_METHOD("get_indicator_rect"), &GubbinsPanelView::get_indicator_rect);
+	ClassDB::bind_method(D_METHOD("get_shown_costs_usec"), &GubbinsPanelView::get_shown_costs_usec);
 
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "layout", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsLayout"),
 			"set_layout", "get_layout");
@@ -613,38 +614,38 @@ void GubbinsPanelView::place_footer() {
 	footer_link_.move_to(godot::Vector2(padding, costs + row_pitch() + text_inset(label_style())));
 	footer_worst_.move_to(godot::Vector2(padding, costs + text_inset(figure_style())));
 	footer_mean_.move_to(godot::Vector2(padding, costs + text_inset(figure_style())));
-	// A placement shows the whole footer at once: it redraws everything anyway.
-	write_footer(FOOTER_WORST);
-	write_footer(FOOTER_MEAN);
+	write_costs();
 	footer_text_.flush();
 }
 
-void GubbinsPanelView::on_worked(int64_t now_usec, int64_t frame_usec) {
+godot::PackedFloat64Array GubbinsPanelView::get_shown_costs_usec() const {
+	return { shown_costs_.mean_usec, shown_costs_.worst_usec };
+}
+
+void GubbinsPanelView::on_worked(int64_t now_usec, int64_t /*frame_usec*/) {
 	if (footer_clock_.due(now_usec)) {
-		footer_spread_.start(FOOTER_CELLS, now_usec, footer_clock_.interval());
+		write_costs();
 		write_link();
 		// What the tooltip of the keyboard tells can change with the frames and the pins.
 		place_tip();
 	}
-	for (std::size_t count = footer_spread_.take(now_usec, frame_usec); count > 0; --count) {
-		write_footer(footer_cursor_);
-		footer_cursor_ = static_cast<FooterCell>((footer_cursor_ + 1) % FOOTER_CELLS);
-	}
 	footer_text_.flush();
 }
 
-void GubbinsPanelView::write_footer(FooterCell cell) {
+void GubbinsPanelView::write_costs() {
+	constexpr double USEC_PER_MS = 1000.0;
+	constexpr int PLACES = 3;
+	shown_costs_ = self_costs();
 	const float right = std::max(0.0f, get_size().x - padding() * 2.0f);
 	// A quiet line: the costs in the muted colour, their units too.
 	const godot::Color &shown = colour(ROLE_TEXT_MUTED);
-	const bool wrote = cell == FOOTER_WORST
-			? footer_worst_.show_value(static_cast<double>(get_self_time_worst_usec()) / 1000.0,
-					  logic::ValueUnit::MILLISECONDS, 3, shown, shown, figure_style(), right)
-			: footer_mean_.show_value(get_self_time_mean_usec() / 1000.0, logic::ValueUnit::MILLISECONDS, 3, shown,
-					  shown, figure_style(), right - cost_width());
-	if (wrote) {
-		count_text_write();
-	}
+	const auto write = [&](draw::TextCell &cell, double usec, float until) {
+		if (cell.show_value(usec / USEC_PER_MS, logic::ValueUnit::MILLISECONDS, PLACES, shown, shown, figure_style(), until)) {
+			count_text_write();
+		}
+	};
+	write(footer_worst_, shown_costs_.worst_usec, right);
+	write(footer_mean_, shown_costs_.mean_usec, right - cost_width());
 }
 
 int64_t GubbinsPanelView::row_at(const godot::Vector2 &position) const {

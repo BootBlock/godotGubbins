@@ -14,7 +14,6 @@
 #include "core/draw/text_cell.h"
 #include "core/logic/card_flow.h"
 #include "core/logic/rate_clock.h"
-#include "core/logic/refresh_spread.h"
 #include "modules/redline/gubbins_board.h"
 #include "modules/redline/gubbins_layout.h"
 #include "modules/redline/body_scroll_bar.h"
@@ -76,6 +75,9 @@ public:
 	/// A diagnostic: where the selected tab's indicator is drawn now, in the panel's coordinates (part way to its tab
 	/// while it slides there).
 	godot::Rect2 get_indicator_rect() const;
+	/// A diagnostic: the mean and the worst cost that the footer shows now, in microseconds. NAN where it shows that no
+	/// frame was measured.
+	godot::PackedFloat64Array get_shown_costs_usec() const;
 
 protected:
 	godot::RID rows_parent() const override { return body_.rid(); }
@@ -94,9 +96,6 @@ protected:
 	int64_t own_draw_item_count() const override;
 
 private:
-	/// The footer's values, written in this order.
-	enum FooterCell : std::uint8_t { FOOTER_WORST, FOOTER_MEAN, FOOTER_CELLS };
-
 	void show_tab();
 	void place_tabs();
 	/// Lays the footer's text out across the panel's width (its place down the panel is its item's transform).
@@ -105,8 +104,8 @@ private:
 	void write_link();
 	/// Whether `position` is on that line while agents measure this game.
 	bool is_on_watches(const godot::Vector2 &position) const;
-	/// Shows the footer's `cell` (an unchanged value writes no text).
-	void write_footer(FooterCell cell);
+	/// Shows the two costs in the footer, both of one moment (an unchanged value writes no text).
+	void write_costs();
 	void on_layout_changed();
 	/// The row under `position` (in the panel's coordinates), or -1.
 	int64_t row_at(const godot::Vector2 &position) const;
@@ -223,10 +222,7 @@ private:
 	draw::TextCell footer_mean_;
 	draw::TextCell footer_worst_;
 	logic::RateClock footer_clock_{ 1'000'000 };
-	/// A due's footer values are spread over the frames to the next due, like the rows: one a frame
-	/// while a frame is shorter than half the interval.
-	logic::RefreshSpread footer_spread_;
-	FooterCell footer_cursor_ = FOOTER_WORST;
+	logic::SelfTime::Costs shown_costs_;
 
 	/// The tooltip `position` (in the panel's coordinates) shows: a marked hitch's, else its row's figure's (and whether
 	/// it is pinned).
