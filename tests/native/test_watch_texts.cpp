@@ -70,6 +70,17 @@ TEST_CASE("a watch for the whole run has no time left, and tells what its run wa
 	CHECK(run_text(watch, 0) == "Budgets in this run (9 s judged): 1 held. The watch began 300.0 s after the start of the game. The watch is over: ended by the person at the game.");
 }
 
+TEST_CASE("the line of a run tells what the watch did not see") {
+	WatchTold watch = board_with_event().watches.front();
+	watch.is_whole_run = true;
+	watch.end = WatchEnd::GAME_ENDED;
+	watch.tally.held_back = 5;
+	watch.tally.held_worst = 9.0;
+	watch.tally.hold_until_usec = 200 * SECOND;
+	watch.gone = { { "Hero:speed", 12.0 } };
+	CHECK(run_text(watch, 100 * SECOND) == "slow (fps < 30): 1 event, ran until the end of the game. Too quickly to keep each, 5 more came, worst fps 9 fps. Use a longer `for`, or a higher `events_a_minute`. Hero:speed had no value at the end of the watch: its node was gone for 12.0 s.");
+}
+
 TEST_CASE("the summary tells what the limits kept back") {
 	BoardTold board = board_with_event();
 	WatchTally &tally = board.watches[0].tally;

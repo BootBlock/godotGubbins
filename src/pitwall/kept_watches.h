@@ -5,13 +5,16 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "modules/remote/logic/session_file.h"
+#include "modules/remote/logic/watch_limits.h"
 #include "pitwall/game_link.h"
 #include "pitwall/held_links.h"
+#include "pitwall/watch_runs.h"
 #include "pitwall/mcp_server.h"
 
 namespace gubbins::pitwall {
@@ -21,13 +24,15 @@ namespace gubbins::pitwall {
 /// Several calls use it at once.
 class KeptWatches {
 public:
-	/// As many as one game can have for an agent.
-	static constexpr std::size_t MOST = 16;
+	/// As many as a game that nobody set otherwise takes from an agent.
+	static constexpr auto MOST = static_cast<std::size_t>(remote::WatchLimits::range(remote::WatchLimit::WATCHES).usual);
 	/// How long a game may take to tell its verdict before it is asked to quit.
 	static constexpr std::int64_t VERDICT_MS = 1'000;
+	/// How soon a game that did not begin a watch is asked again. Its own figures can come after its first frame.
+	static constexpr std::chrono::milliseconds TRY_AGAIN{ 5'000 };
 
 	/// `client` names this program.
-	KeptWatches(std::string client, HeldLinks &links) : client_(std::move(client)), links_(links) {}
+	KeptWatches(std::string client, HeldLinks &links, std::chrono::milliseconds try_again = TRY_AGAIN) : client_(std::move(client)), links_(links), runs_(try_again) {}
 
 	/// How a watch began in one game.
 	struct Begun {
@@ -44,57 +49,55 @@ public:
 	bool has(std::string_view name) const;
 	bool is_empty() const;
 	bool is_full() const;
-	/// Forgets the watch `name`, or each one for no name, and ends the watches of that name in every game. Answers how many ended there.
-	std::int64_t end(const std::string &name, const Interest &interest);
 
-	/// Begins in a running game each watch that it does not have yet. One that it refused is tried again, but not at once.
-	void begin_in(const remote::Session &game, const Interest &interest);
-	/// The arguments with which the call `status` of a game also tells of these watches.
-	std::string question() const;
+	struct Ended {
+		std::int64_t count = 0;
+		/// The ids of the games that did not answer. There the kept ones end with a later call.
+		std::vector<std::string> silent;
+	};
+	/// Forgets the watch `name`, or each one for no name, and ends the watches of that name in every game.
+	Ended end(const std::string &name, const Interest &interest);
+	/// Whether an ended watch `name` may still run in the game `id`, which did not answer.
+	bool still_ends(const std::string &id, const std::string &name) const;
+
+	/// Begins in each of these running games the watches that it does not have yet, and ends there what the agent ended. All games are
+	/// asked at once, so several that hang take no longer than one.
+	void begin_in(const std::vector<remote::Session> &games, const Interest &interest);
+	/// What the call `status` of a game is asked, so that it also tells of these watches.
+	KeptQuestion question() const;
 	/// A line for each watch, from the answer of a running game to `question`. Each begins with a line end.
-	std::string lines(const remote::Session &game, const GameReply &state);
-	/// Asks a game for its verdicts before its end. It may end by force, and then it writes none.
-	void ask_before_end(const remote::Session &game, const Interest &interest);
+	std::string lines(const remote::Session &game, const KeptQuestion &question, const GameReply &answer);
+
+	/// What a game said just before it was asked to quit.
+	struct Last {
+		KeptQuestion question;
+		GameReply answer;
+	};
+	/// Asks a game for its verdicts before its end. It may end by force, and then it writes none. Nothing where no watch is for it.
+	std::optional<Last> ask_before_end(const remote::Session &game, const Interest &interest) const;
+	/// The game ended after it said `last`.
+	void set_last(const remote::Session &game, const Last &last);
 	/// A line for each watch that was for the game, which ended.
 	std::string ended_lines(const remote::Session &game) const;
 
 private:
-	using Clock = std::chrono::steady_clock;
-
-	struct Watch {
-		std::string name;
-		std::string arguments;
-		/// Another one for each call of the agent.
-		std::int64_t number = 0;
-	};
-	/// A watch in one game.
-	struct Run {
-		std::string name;
-		std::int64_t number = 0;
-		Clock::time_point tried;
-		bool has_begun = false;
-		std::string problem;
-		/// What it said just before the end of the game, and whether the game was asked and did not answer.
-		std::string last;
-		bool was_silent = false;
-	};
-	struct Game {
-		remote::Session session;
-		std::vector<Run> runs;
-	};
-
-	/// Begins `watch` through the connection that is held to `game`.
-	Begun begin(const Watch &watch, const remote::Session &game, const Interest &interest);
-	/// Under the mutex.
-	void set_run(const remote::Session &game, const Watch &watch, const Begun &begun);
-	Run &run_of(const remote::Session &game, const Watch &watch);
+	/// Brings a game to what the agent wants. Under `orders_`, which may be shared.
+	void settle(const remote::Session &game, const Interest &interest);
+	/// Whether `settle` has something to ask of the game.
+	bool has_work(const std::string &id) const;
+	std::vector<KeptWatch> due_in(const std::string &id) const;
+	/// Ends the watches `name`, or all for no name, in a game whose connection this call has.
+	GameReply end_in(HeldLinks::Held &held, const std::string &name, const Interest &interest);
 
 	const std::string client_;
 	HeldLinks &links_;
+	/// Alone for a new order of the agent, and shared by the calls that carry out the orders. So none of them begins a watch that the agent
+	/// ends or replaces at that time. Taken before the mutex of a connection.
+	std::shared_mutex orders_;
+	/// For what follows. Nobody asks a game under it.
 	mutable std::mutex mutex_;
-	std::vector<Watch> watches_;
-	/// The oldest first.
-	std::vector<Game> games_;
+	std::vector<KeptWatch> watches_;
+	WatchRuns runs_;
 	std::int64_t last_number_ = 0;
 };
 

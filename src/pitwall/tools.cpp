@@ -114,7 +114,7 @@ Tools::Tools(Options options) :
 		client_(client_name()),
 		held_links_(client_),
 		kept_(client_, held_links_),
-		started_(finder_, options.folder, client_, std::move(options.engine), [this](const Session &session, const Interest &interest) { kept_.begin_in(session, interest); }),
+		started_(finder_, options.folder, client_, std::move(options.engine), [this](const Session &session, const Interest &interest) { kept_.begin_in({ session }, interest); }),
 		scripts_(finder_.project().folder),
 		quit_ms_(options.quit_ms),
 		rights_(options.rights),
@@ -157,7 +157,7 @@ std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &prob
 		problem = refusal_of(refused);
 		return std::nullopt;
 	}
-	kept_.begin_in(*session, interest);
+	begin_kept({ *session }, interest);
 	return Reached{ std::move(*session), std::move(link) };
 }
 

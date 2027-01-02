@@ -125,6 +125,8 @@ func _process(_delta: float) -> void:
 func _end(how: String) -> void:
 	match how:
 		"quit":
+			# No frame comes after this line of the log.
+			push_error("The last words.")
 			get_tree().quit()
 		"crash":
 			OS.crash("A planned crash.")

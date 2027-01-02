@@ -60,7 +60,7 @@ struct WatchTold {
 	/// What it takes of the main thread in a frame.
 	double cost_us = 0.0;
 	WatchTally tally;
-	/// The node values that have no node now, and for how long.
+	/// The node values that have no node now, or had none at the end of the watch, and for how long.
 	struct Gone {
 		std::string name;
 		double seconds = 0.0;

@@ -20,6 +20,16 @@ namespace {
 using remote::JsonObject;
 using remote::Session;
 
+/// The sessions of the games that `status` asks.
+template <typename Games>
+std::vector<Session> sessions_of(const Games &games) {
+	std::vector<Session> sessions;
+	for (const auto &game : games) {
+		sessions.push_back(game.session);
+	}
+	return sessions;
+}
+
 /// How often `status` asks the main thread of a game while it waits.
 constexpr std::int64_t STATUS_LOOK_MS = 1'000;
 /// The games that ended that `status` names.
@@ -97,7 +107,15 @@ std::string Tools::ended_head(const Session &session) const {
 	return head + ".";
 }
 
-std::string Tools::described(const Session &session, const GameReply &state) {
+void Tools::begin_kept(std::vector<Session> games, const Interest &interest) {
+	const std::vector<std::shared_ptr<StartedGame>> starting = started_.starting();
+	std::erase_if(games, [&starting](const Session &game) {
+		return game.ended != 0 || std::any_of(starting.begin(), starting.end(), [&game](const auto &own) { return own->value() == game.starter; });
+	});
+	kept_.begin_in(games, interest);
+}
+
+std::string Tools::described(const Session &session, const KeptQuestion &question, const GameReply &state) {
 	std::string line = head_of(session, state);
 	const std::string file = state.is_good() ? text_field(state, "scene_file") : std::string();
 	const std::string name = state.is_good() ? text_field(state, "scene") : std::string();
@@ -114,7 +132,7 @@ std::string Tools::described(const Session &session, const GameReply &state) {
 		line += own->work_text();
 	}
 	if (!state.is_good()) {
-		return line + kept_.lines(session, state);
+		return line + kept_.lines(session, question, state);
 	}
 	if (state.fields().number("silent_ms").has_value()) {
 		line += "\n  Open windows of the game: not known, because the main thread does not answer.";
@@ -131,7 +149,7 @@ std::string Tools::described(const Session &session, const GameReply &state) {
 			at = end + 1;
 		}
 	}
-	return line + kept_.lines(session, state) + state.block;
+	return line + kept_.lines(session, question, state) + state.block;
 }
 
 std::string Tools::kept_lines_of_ended(const Session &session) const {
@@ -286,7 +304,10 @@ ToolAnswer Tools::status(std::string_view asked_id, bool with_waits, std::int64_
 	const Clock::time_point began = Clock::now();
 	StepsBefore steps_before;
 	if (wait_s > 0) {
-		steps_before = wait_while_all_run(known_id(asked_id), wait_s, interest);
+		// The wait is a part of the run that they judge.
+		begin_kept(sessions_of(games_of(known_id(asked_id))), interest);
+		const std::int64_t begun_s = std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count();
+		steps_before = wait_while_all_run(known_id(asked_id), std::max<std::int64_t>(wait_s - begun_s, 0), interest);
 	}
 	// It may have its own id only since the wait.
 	const std::string id = known_id(asked_id);
@@ -303,12 +324,9 @@ ToolAnswer Tools::status(std::string_view asked_id, bool with_waits, std::int64_
 		pick(id, true, problem);
 		return problem;
 	}
-	for (const Asked &game : games) {
-		if (game.session.ended == 0) {
-			kept_.begin_in(game.session, interest);
-		}
-	}
-	ask_states(games, kept_.question(), interest);
+	begin_kept(sessions_of(games), interest);
+	const KeptQuestion question = kept_.question();
+	ask_states(games, question.arguments, interest);
 	for (Asked &game : games) {
 		// It closed its link instead of an answer, a moment before its process is gone.
 		if (game.state.code == code::GAME_ENDED && game.session.ended == 0) {
@@ -332,7 +350,7 @@ ToolAnswer Tools::status(std::string_view asked_id, bool with_waits, std::int64_
 			continue;
 		}
 		++running_count;
-		running += "\n" + described(session, game.state);
+		running += "\n" + described(session, question, game.state);
 		if (const auto before = steps_before.find(session.id); before != steps_before.end() && before->second.has_value() && game.state.is_good() && text_field(game.state, "state") == "running" &&
 				game.state.fields().number("fixed_frames").has_value()) {
 			const std::int64_t steps = game.state.fields().number("physics_frame").value_or(*before->second) - *before->second;
@@ -449,13 +467,14 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	}
 	const Session &session = *result.game->session();
 	GameReply state;
+	const KeptQuestion question = kept_.question();
 	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state)) {
-		state = link->ask("status", kept_.question(), GameLink::ANSWER_MS, &interest);
+		state = link->ask("status", question.arguments, GameLink::ANSWER_MS, &interest);
 	}
 	if (state.code == code::GAME_ENDED) {
 		return refusal(code::GAME_ENDED, session.id + " ended soon after its start. Read its logs.");
 	}
-	return pages_.first({ described(session, state) + (request.held ? hold_note(state) : std::string()) + (request.seed.has_value() ? seed_note(state, *request.seed) : std::string()) + view_note(state), {} }, Pages::DEFAULT_CHARACTERS);
+	return pages_.first({ described(session, question, state) + (request.held ? hold_note(state) : std::string()) + (request.seed.has_value() ? seed_note(state, *request.seed) : std::string()) + view_note(state), {} }, Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, const Interest &interest) {
@@ -486,7 +505,7 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 		return duration_text(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count());
 	};
 	// Its own time, so that a game has all of the time to quit that the call gives it.
-	kept_.ask_before_end(*session, interest);
+	const std::optional<KeptWatches::Last> last = kept_.ask_before_end(*session, interest);
 	GameReply asked;
 	if (own != nullptr) {
 		asked = own->lifeline().ask_to_stop(wait_ms, interest);
@@ -526,6 +545,9 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 		} else if (own->was_starter_forced() && !own->was_forced()) {
 			text += ". Its exit code is not known, because the program that started it did not end and was ended by force";
 		}
+	}
+	if (last.has_value()) {
+		kept_.set_last(*session, *last);
 	}
 	std::string kept = kept_lines_of_ended(session_of_ended(*session));
 	kept.erase(0, kept.starts_with('\n') ? 1 : 0);

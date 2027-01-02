@@ -157,6 +157,20 @@ ToolAnswer Tools::keep_watch(const JsonObject &arguments, const Interest &intere
 			Pages::DEFAULT_CHARACTERS);
 }
 
+ToolAnswer Tools::end_kept(const JsonObject &arguments, const Interest &interest) {
+	const std::string name(arguments.text("name").value_or(""));
+	if (arguments.has("game")) {
+		return refusal(remote::code::BAD_VALUE, name.empty() ? "You have watches with `each_run`, which are for every game. Give the `name` of one watch to end it in this game, or leave `game` out to end every watch in every game."
+															 : "The watch " + name + " is for every game (`each_run`), so `unwatch` takes no `game` for it.");
+	}
+	const KeptWatches::Ended ended = kept_.end(name, interest);
+	std::string text = (name.empty() ? "Every watch" : "The watch " + name) + " is over, and begins in no other game. " + count_text(ended.count, "watch", "watches") + " ended in the games that run.";
+	for (const std::string &game : ended.silent) {
+		text += " " + game + " did not answer, so a watch may still run there. Use `unwatch` again when it answers.";
+	}
+	return pages_.first({ std::move(text), {} }, Pages::DEFAULT_CHARACTERS);
+}
+
 ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest) {
 	if (const auto cursor = arguments.text("cursor")) {
 		return within_limits([&](std::size_t most) { return pages_.next(*cursor, most); });
@@ -170,8 +184,7 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 		return refusal(remote::code::BAD_VALUE, "The watch " + name + " is kept for each run. Use another `name`, or end it with `unwatch` first.");
 	}
 	if (action == "unwatch" && (name.empty() ? !kept_.is_empty() : kept_.has(name))) {
-		const std::int64_t ended = kept_.end(name, interest);
-		return pages_.first({ (name.empty() ? "Every watch" : "The watch " + name) + " is over, and begins in no other game. " + count_text(ended, "watch", "watches") + " ended in the games that run.", {} }, Pages::DEFAULT_CHARACTERS);
+		return end_kept(arguments, interest);
 	}
 	ToolAnswer problem;
 	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
@@ -180,6 +193,9 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 	}
 	if (GameReply refused; held_links_.hold(game->session, refused, &interest) == nullptr) {
 		return refusal_of(refused);
+	}
+	if (action == "watch" && kept_.still_ends(game->session.id, name)) {
+		return refusal(remote::code::NOT_ANSWERING, "The kept watch " + name + " is over, but may still run in " + game->session.id + ", which did not answer. Try again, or use another `name`.");
 	}
 	const bool wants_picture = arguments.flag("picture").value_or(false);
 	if (wants_picture && (action != "events" || !arguments.number("number").has_value())) {

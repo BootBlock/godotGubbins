@@ -97,20 +97,24 @@ std::string advice_of(WatchOn on) {
 	}
 }
 
-/// What its limits kept back, and what to do.
-std::string losses(const WatchTold &watch, std::int64_t now_usec) {
+bool is_on_hold(const WatchTold &watch, std::int64_t now_usec) {
+	return watch.end == WatchEnd::RUNS && watch.tally.hold_until_usec > now_usec;
+}
+
+/// What its limits kept back or it could not read, and what to do. `separator` comes before each.
+std::string losses(const WatchTold &watch, std::int64_t now_usec, const std::string &separator) {
 	const WatchTally &tally = watch.tally;
 	std::string text;
 	if (tally.held_back > 0) {
-		const bool holds = tally.hold_until_usec > now_usec;
-		text += std::string("\n  ") + (holds ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "Too quickly to keep each, ") +
+		text += separator + (is_on_hold(watch, now_usec) ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "Too quickly to keep each, ") +
 				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + worst_text(watch, tally.held_worst)) + ". Use " + advice_of(watch.on) + "a higher `events_a_minute`.";
 	}
 	if (tally.dropped > 0 || tally.records_dropped > 0) {
-		text += "\n  The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";
+		text += separator + "The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";
 	}
 	for (const WatchTold::Gone &gone : watch.gone) {
-		text += "\n  " + gone.name + " has no value now: its node is gone for " + seconds_text(static_cast<std::int64_t>(gone.seconds * 1e6)) + ". The watch looks for it at the same path.";
+		const std::string time = seconds_text(static_cast<std::int64_t>(gone.seconds * 1e6));
+		text += separator + gone.name + (watch.end == WatchEnd::RUNS ? " has no value now: its node is gone for " + time + ". The watch looks for it at the same path." : " had no value at the end of the watch: its node was gone for " + time + ".");
 	}
 	return text;
 }
@@ -145,11 +149,11 @@ std::string worst_text(const WatchTold &watch, const WatchEvent &event) {
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec) {
 	return watch.name + " (" + (watch.on == WatchOn::FIGURE ? watch.when : std::string(watch_on_name(watch.on)) + (watch.key.empty() ? "" : ", " + watch.key)) + "): " +
 			count_of(watch.tally.events, "event", "events") + ", " + end_text(watch) +
-			(watch.tally.hold_until_usec > now_usec ? ", on hold" : "") + ".";
+			(is_on_hold(watch, now_usec) ? ", on hold" : "") + ".";
 }
 
 std::string run_text(const WatchTold &watch, std::int64_t now_usec) {
-	std::string text = watch.budgets.has_value() ? run_budgets_text(*watch.budgets, watch.columns) : watch_line(watch, now_usec);
+	std::string text = watch.budgets.has_value() ? run_budgets_text(*watch.budgets, watch.columns) : watch_line(watch, now_usec) + losses(watch, now_usec, " ");
 	if (watch.began_usec >= LATE_USEC) {
 		text += " The watch began " + seconds_text(watch.began_usec) + " after the start of the game.";
 	}
@@ -167,7 +171,7 @@ std::string line_for_person(const WatchTold &watch, std::int64_t now_usec) {
 logic::TextEntries board_text(const BoardTold &board) {
 	logic::TextEntries text;
 	for (const WatchTold &watch : board.watches) {
-		text.add("\n" + watch_line(watch, board.now_usec) + losses(watch, board.now_usec));
+		text.add("\n" + watch_line(watch, board.now_usec) + losses(watch, board.now_usec, "\n  "));
 		if (watch.budgets.has_value()) {
 			text.add("\n  " + budgets_text(*watch.budgets, watch.columns));
 		}

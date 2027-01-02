@@ -365,9 +365,10 @@ void LiveWatch::finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events)
 
 std::vector<WatchTold::Gone> LiveWatch::gone(std::int64_t now_usec) const {
 	std::vector<WatchTold::Gone> gone;
+	const std::int64_t until_usec = runs() ? now_usec : until_usec_;
 	for (const NodeNumber &number : nodes_) {
-		if (runs() && number.gone_usec != 0) {
-			gone.push_back({ columns_[number.column].name, static_cast<double>(now_usec - number.gone_usec) / 1e6 });
+		if (number.gone_usec != 0) {
+			gone.push_back({ columns_[number.column].name, static_cast<double>(until_usec - number.gone_usec) / 1e6 });
 		}
 	}
 	return gone;

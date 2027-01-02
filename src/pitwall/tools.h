@@ -116,6 +116,11 @@ private:
 	ToolAnswer within_limits(const std::function<ToolAnswer(std::size_t most_characters)> &page);
 	/// The arguments of `watch` as the game takes them. With `is_whole_run`, the watch ends with the game.
 	std::string watch_arguments(const remote::JsonObject &arguments, bool is_whole_run) const;
+	/// Gives each of these running games the kept watches that it does not have yet. One that this program starts gets them at its first
+	/// frame, and is not asked before it.
+	void begin_kept(std::vector<remote::Session> games, const Interest &interest);
+	/// Ends kept watches, and those with the same name in every game.
+	ToolAnswer end_kept(const remote::JsonObject &arguments, const Interest &interest);
 	/// Keeps a watch for each game (`each_run`), and begins it in those that run.
 	ToolAnswer keep_watch(const remote::JsonObject &arguments, const Interest &interest);
 	/// The lines of the kept watches for a game that ended, without what is private.
@@ -159,8 +164,8 @@ private:
 	std::string head_of(const remote::Session &session, const GameReply &state) const;
 	/// The first line for a game that ended.
 	std::string ended_head(const remote::Session &session) const;
-	/// What `status` says of a running game. `state` is its answer to `KeptWatches::question`.
-	std::string described(const remote::Session &session, const GameReply &state);
+	/// What `status` says of a running game. `state` is its answer to `question`.
+	std::string described(const remote::Session &session, const KeptQuestion &question, const GameReply &state);
 
 	/// The lines of `status` for the loops that can wait for the frame that something in the game waits for. `waits` is the game's answer
 	/// to that call. Empty where nothing waits for a frame, or nobody waits for the answer.

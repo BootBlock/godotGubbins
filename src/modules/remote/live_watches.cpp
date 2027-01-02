@@ -414,6 +414,8 @@ std::vector<WatchTold> LiveWatches::runs(const KeptNames &kept) const {
 std::vector<RunVerdict> LiveWatches::end_runs() {
 	std::vector<RunVerdict> verdicts;
 	const std::int64_t now = now_usec();
+	// What the log got since the last frame, such as the errors of the end itself.
+	hand_out_log(now);
 	for (auto &[client, board] : boards_) {
 		KeptNames kept{ client, {} };
 		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
