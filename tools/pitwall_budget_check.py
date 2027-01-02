@@ -84,11 +84,12 @@ def check_choice(checks: Checks, game: Game) -> None:
 def check_verdicts(checks: Checks, game: Game) -> None:
     time.sleep(SPELLS_S)
     line, late = game.line("all"), game.line("late")
-    checks.expect(re.search(r"2 broken: [^.]*objects worst \S+ \(budget 1\)", line) is not None and "static_memory worst" in line, "what is over its budget is broken, with its worst value", line)
+    checks.expect(re.search(r"3 broken: .*objects worst \S+ \(budget 1\)", line) is not None and "static_memory worst" in line, "what is over its budget is broken, with its worst value", line)
     spells = re.search(r"1 over in short spells: orphan_nodes (\d+) % of the time, longest (\S+) s, worst \S+ \(budget 500\)", line)
     checks.expect(spells is not None and 20 <= int(spells[1]) <= 80 and float(spells[2]) < 2, "what is over it again and again is not held", line)
-    # The project names two of them, and each project has one for the free memory of the computer, twice.
-    checks.expect(" 4 held" in line, "the others are held", line)
+    # The project names three of them, and each project has two for the free memory of the computer.
+    checks.expect("ai/think worst 9.0 ms (budget 2.0 ms)" in line, "each row of the game's own that shares a budget is judged", line)
+    checks.expect(" 5 held" in line, "the others are held", line)
     checks.expect("3 not measured: frame.mean, gpu, video_memory (the game has no window)" in line, "what needs a picture or a renderer is not measured without a window", line)
     checks.expect("fps" not in line, "the time of the frame is not judged twice", line)
     checks.expect("does not judge yet" not in late and "not judged for long enough" in late, "after the first seconds the game is judged", late)

@@ -19,6 +19,7 @@ const TIERS: Dictionary = {
 		&"objects": 1,
 		&"resources": 1_000_000,
 		&"nodes": 1_000_000,
+		&"ai_ms": 2.0,
 		&"orphan_nodes": 500,
 		&"frame_ms": 16.67,
 		&"fps": 60.0,
@@ -30,6 +31,7 @@ const TIERS: Dictionary = {
 		&"static_memory_bytes": 1000,
 		&"objects": 1_000_000_000,
 		&"nodes": 1_000_000,
+		&"ai_ms": 2.0,
 		&"orphan_nodes": 500,
 		&"frame_ms": 16.67,
 		&"fps": 60.0,
@@ -53,6 +55,25 @@ class Host extends GubbinsHost:
 var tier: StringName:
 	get:
 		return _host.tier
+## Two rows of the game's own with one budget, and only the second one is over it.
+class AiSource extends GubbinsSource:
+	const TIMES: Dictionary = { &"path": 1.0, &"think": 9.0 }
+
+	func _get_rows() -> Array[GubbinsRowSpec]:
+		var rows: Array[GubbinsRowSpec] = []
+		for id: StringName in TIMES:
+			var row := GubbinsRowSpec.new()
+			row.id = id
+			row.label_key = id
+			row.unit = GubbinsRowSpec.UNIT_MILLISECONDS
+			row.budget_figure = &"ai_ms"
+			rows.push_back(row)
+		return rows
+
+	func _sample(_now_usec: int) -> PackedFloat64Array:
+		return PackedFloat64Array(TIMES.values())
+
+
 ## For the changes of an experiment.
 var speed := 5.0
 
@@ -71,6 +92,7 @@ func _ready() -> void:
 	_host.budgets = GubbinsBudget.new()
 	_host.budgets.tiers = TIERS
 	GubbinsHost.install(_host)
+	GubbinsFigures.register_source(&"ai", AiSource.new())
 	_come_in_spells()
 	await get_tree().create_timer(TIER_CHANGES_S).timeout
 	_host.tier = &"large"
@@ -84,6 +106,7 @@ func _process(_delta: float) -> void:
 
 func _exit_tree() -> void:
 	_free_orphans()
+	GubbinsFigures.unregister_source(&"ai")
 	GubbinsHost.install(null)
 
 
