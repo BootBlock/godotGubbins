@@ -131,8 +131,8 @@ TEST_CASE("a figure that is held tells of the moment that it was over its budget
 	CHECK(told.budgets[1].over_usec == ROW_USEC);
 	CHECK(told.budgets[1].worst == 1180.0);
 	CHECK(told.budgets[0].over_usec == 0);
-	run.give_row({ BudgetRow{ Row::OVER, 3000.0 }, WITHIN, WITHIN }, 3 * SECOND);
-	CHECK(run.says("frame.mean over its budget for at least 0.50 s in all, worst 3,000.0 ms (budget 16.0 ms), nodes over its budget for 0.25 s"));
+	run.give_row({ BudgetRow{ Row::OVER, 300.0 }, WITHIN, WITHIN }, 3 * SECOND);
+	CHECK(run.says("frame.mean over its budget for at least 0.50 s in all, worst 300.0 ms (budget 16.0 ms), nodes over its budget for 0.25 s"));
 }
 
 TEST_CASE("a first row over the budget is told, although nobody knows its length") {
