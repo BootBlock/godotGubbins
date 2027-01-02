@@ -170,15 +170,17 @@ def check_least_figures(checks: Checks, game: Game) -> None:
     record = game.call("figures", action="events", number=1)[1]
     checks.expect("| nodes" in record and "work.mean" not in record, "no figure is read that no budget needs", record)
     game.press("T")
-    game.press("R")
     time.sleep(JUDGED_S)
     line = game.line("all")
-    checks.expect("late/think worst 9.0 ms (budget 2.0 ms" in line, "a figure that the game adds later is judged", line)
     checks.expect("frame.mean, gpu (the game has no window)" in line, "a budget for the frame that comes later is known", line)
     number = re.search(r"\blast #(\d+)", game.events())
+    # Alone, because a change of the budgets makes the watch look for new figures too.
+    game.press("R")
     time.sleep(RECORD_S - JUDGED_S)
     record = game.call("figures", action="events", number=int(number[1]) if number else 0)[1]
     checks.expect("work.mean" in record, "and then the figures that it needs are read", record)
+    line = game.line("all")
+    checks.expect("late/think worst 9.0 ms (budget 2.0 ms" in line, "a figure that the game adds later is judged", line)
 
 
 def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
