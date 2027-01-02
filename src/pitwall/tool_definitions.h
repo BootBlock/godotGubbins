@@ -173,7 +173,7 @@ inline std::string experiment_tool(std::int64_t most_s) {
 
 /// The topics are those of `GUIDES`. It has no cursor: each answer is a short guide, or a part of a long one.
 inline constexpr const char *GUIDE_TOOL =
-		R"({"name":"guide","description":"How to do a task, with examples. Topic start says which tool answers what. Errors name the part.",)"
+		R"({"name":"guide","description":"How to do a task, with examples. Topic start says which tool answers what.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["topic"],"properties":{)"
 		R"("topic":{"enum":["start","connect","logs","hang","waits","crash","inspect","performance","short-list","figures","budget","moment","experiment","reload","watch","compare","input","drag","world","touch","picture","privacy","reference"]},"section":{"type":"string","description":"One heading."}}}})";

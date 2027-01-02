@@ -660,7 +660,7 @@ TEST_CASE("a watch for each run begins in every game that is found, and each sta
 	CHECK(has(run(tools, "session", status).text, "\n  1 broken of budget. Kept watch \"budget\", `each_run`: end it with `unwatch`."));
 	// A game that an agent reaches with another tool has it too, and only once.
 	FakeGame two(world, "main-0002");
-	run(tools, "logs", R"({"game":"main-0002"})");
+	run(tools, "inspect", R"({"view":"tree","game":"main-0002"})");
 	CHECK_FALSE(two.client_of("budget").empty());
 	CHECK(has(run(tools, "session", status).text, "main-0002: running"));
 	CHECK(one.begins == 1);
