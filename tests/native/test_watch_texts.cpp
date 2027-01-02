@@ -1,7 +1,7 @@
-#include <cmath>
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <string>
@@ -67,6 +67,9 @@ TEST_CASE("the summary tells what the limits kept back") {
 	CHECK(has(text, "On hold for 20.0 s: 3412 more came"));
 	CHECK(has(text, "2 events and 0 records went"));
 	CHECK(has(text, "7 older new events are not shown"));
+	// A watch on the budgets refuses a `match`.
+	board.watches[0].on = WatchOn::BUDGET;
+	CHECK(has(board_text(board).text, "Use fewer `names`, or a higher `events_a_minute`"));
 }
 
 TEST_CASE("a figure without a value is not measured, never 0") {
