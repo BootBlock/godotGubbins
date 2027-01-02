@@ -23,8 +23,8 @@ Leave `names` out to judge every figure that has a budget. The line `budgets` of
 | Group | It means |
 |---|---|
 | `broken` | Over its budget for 2 s without a pause, at least once. Each time is an event, with what happened around it |
-| `over in short spells` | Over it again and again, for more than 1 % of the time, and never long enough to be `broken` |
-| `held` | Judged for long enough, and neither of the two |
+| `over in short spells` | Over it for more than 1 % of the time and for more than 0.5 s in all, and never long enough to be `broken` |
+| `held` | Judged for long enough, and neither of the two. If it was over its budget for a moment, the line says for how long, and the worst value |
 | `not measured` | Nobody knows, and the reason is in brackets. **It is not held** |
 
 A time such as `only for 10 s` or `judged for 10 s` says that this figure was judged for that time only, and not for all the time at the
@@ -38,7 +38,12 @@ start of the line.
   slower than the budget.
 - With vertical sync, the wait for the screen can be inside the time of the drawing. Then nobody knows how long the drawing itself worked.
   Pitwall does not judge such time, and a share is then `at least`.
-- A row is the mean of 0.25 s. One long load is no break: use a watch on `long_frame` for it.
+- A row is the mean of 0.25 s, and counts for 0.5 s at most. One long load is no break: use a watch on `long_frame` for it. A time in
+  the line is then `at least`.
+- The 1 % comes from two scenes of real games, with 300 s for each of four runs, on a computer whose processor was 88 to 98 % busy. With
+  30 % of the budget free, no more than 0.5 % of the rows were over it. With 15 % free, one of the scenes was over it for up to 11 % of the
+  time, and that was its own work. In a run of 10 s, one row is 2.5 % of the time. So 0.5 s in all is never a spell. Judge for a minute
+  or longer if you want a share that you can trust.
 - `nodes_processing` is `broken` only after 4 s, not after 2 s. The addon counts the nodes only every 2 s, and one high count does not
   prove that there were too many nodes for 2 s.
 - The first 5 s are not judged, because a scene loads then. `after_s` changes that.

@@ -18,7 +18,12 @@ struct BudgetTold {
 	double over_share = 0.0;
 	/// A wait for the frame cap hid the figure for a part of the time, so the share is the least.
 	bool has_hidden = false;
+	/// How long the figure was over its budget, in all and at the longest. Also one that is held can have been for a moment.
+	std::int64_t over_usec = 0;
 	std::int64_t longest_usec = 0;
+	/// Both are the least, because a row counts for no more than `BudgetJudge::MOST_ROW_USEC`.
+	bool has_cut_row = false;
+	/// Of the time over the budget, or NAN.
 	double worst = 0.0;
 	/// Where the verdict is `NOT_MEASURED`.
 	NotJudged why = NotJudged::NO_VALUE;

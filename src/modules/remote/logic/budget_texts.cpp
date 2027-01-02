@@ -40,8 +40,8 @@ std::string percent_text(double share) {
 	return std::to_string(std::max<std::int64_t>(std::llround(share * 100.0), 1)) + " %";
 }
 
-std::string spell_text(std::int64_t usec) {
-	return number_text(static_cast<double>(usec) / 1e6, logic::ValueUnit::NONE, 2) + " s";
+std::string spell_text(std::int64_t usec, bool is_least) {
+	return (is_least ? "at least " : "") + number_text(static_cast<double>(usec) / 1e6, logic::ValueUnit::NONE, 2) + " s";
 }
 
 /// Writes the parts of the line.
@@ -61,9 +61,10 @@ public:
 			return name(one) + " worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
 		}));
 		add(group(Verdict::IN_SPELLS, "over in short spells", [this](const BudgetTold &one) {
-			return name(one) + (one.has_hidden ? " at least " : " ") + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
+			return name(one) + (one.has_hidden ? " at least " : " ") + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec, one.has_cut_row) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
 		}));
 		add(held());
+		add(held_with_noise());
 		add(not_measured());
 		if (told_.refused_share >= REFUSED_SHARE) {
 			add("The game asked not to be judged for " + percent_text(told_.refused_share) + " of the time");
@@ -114,6 +115,17 @@ private:
 			}
 		}
 		return count == 0 ? std::string() : std::to_string(count) + " held" + (parts.empty() ? "" : " (" + parts + ")");
+	}
+
+	/// Nobody takes a figure that is held for one that was never over its budget.
+	std::string held_with_noise() const {
+		std::string parts;
+		for (const BudgetTold &one : told_.budgets) {
+			if (one.verdict == Verdict::HELD && one.over_usec > 0) {
+				parts += (parts.empty() ? "" : ", ") + name(one) + " for " + spell_text(one.over_usec, one.has_cut_row || one.has_hidden) + " in all, worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + ")";
+			}
+		}
+		return parts.empty() ? std::string() : "Held, but over it for a moment: " + parts;
 	}
 
 	/// Each reason once, after the names that have it.

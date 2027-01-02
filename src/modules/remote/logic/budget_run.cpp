@@ -57,7 +57,7 @@ BudgetsTold BudgetRun::told() const {
 	BudgetsTold told;
 	for (const Figure &figure : figures_) {
 		for (const Judged &one : figure.judged) {
-			told.budgets.push_back({ figure.column, one.budget, one.judge.verdict(), one.judge.measured_usec(), one.judge.over_share(), one.judge.has_hidden(), one.judge.longest_usec(), one.judge.worst(), figure.why });
+			told.budgets.push_back({ figure.column, one.budget, one.judge.verdict(), one.judge.measured_usec(), one.judge.over_share(), one.judge.has_hidden(), one.judge.over_usec(), one.judge.longest_usec(), one.judge.has_cut_row(), one.judge.worst(), figure.why });
 		}
 		if (figure.why == NotJudged::MANY_BUDGETS) {
 			told.budgets.push_back({ .column = figure.column, .budget = std::numeric_limits<double>::quiet_NaN(), .why = figure.why });

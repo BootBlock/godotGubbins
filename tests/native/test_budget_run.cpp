@@ -42,11 +42,15 @@ public:
 	/// `seconds` in which each figure has the row that it has in `rows`.
 	void give(int seconds, const std::array<BudgetRow, 3> &rows, bool is_refused = false) {
 		for (const std::int64_t end = now_usec_ + seconds * SECOND; now_usec_ < end;) {
-			now_usec_ += ROW_USEC;
-			run.add_time(is_refused, now_usec_);
-			for (std::size_t index = 0; index < rows.size(); ++index) {
-				run.add_row(index, rows[index], now_usec_);
-			}
+			give_row(rows, ROW_USEC, is_refused);
+		}
+	}
+	/// One row that takes `length_usec`.
+	void give_row(const std::array<BudgetRow, 3> &rows, std::int64_t length_usec = ROW_USEC, bool is_refused = false) {
+		now_usec_ += length_usec;
+		run.add_time(is_refused, now_usec_);
+		for (std::size_t index = 0; index < rows.size(); ++index) {
+			run.add_row(index, rows[index], now_usec_);
 		}
 	}
 	std::string text() const { return budgets_text(run.told(), COLUMNS); }
@@ -115,6 +119,20 @@ TEST_CASE("the line names what is broken, what was over in short spells, and wha
 	CHECK(run.text() == "budgets (43 s judged): 1 broken: frame.mean worst 21.3 ms (budget 16.0 ms). 1 over in short spells: nodes 23 % of the time, longest 1.00 s, worst 1,180 (budget 1,000). "
 						"1 not measured: gpu (the game has no window).");
 	CHECK_FALSE(run.says("held"));
+}
+
+TEST_CASE("a figure that is held tells of the moment that it was over its budget") {
+	Run run;
+	run.give(4, { WITHIN, WITHIN, WITHIN });
+	run.give_row({ WITHIN, BudgetRow{ Row::OVER, 1180.0 }, WITHIN });
+	run.give(5, { WITHIN, WITHIN, WITHIN });
+	CHECK(run.text() == "budgets (9 s judged): 3 held. Held, but over it for a moment: nodes for 0.25 s in all, worst 1,180 (budget 1,000).");
+	const BudgetsTold told = run.run.told();
+	CHECK(told.budgets[1].over_usec == ROW_USEC);
+	CHECK(told.budgets[1].worst == 1180.0);
+	CHECK(told.budgets[0].over_usec == 0);
+	run.give_row({ BudgetRow{ Row::OVER, 3000.0 }, WITHIN, WITHIN }, 3 * SECOND);
+	CHECK(run.says("frame.mean for at least 0.50 s in all, worst 3,000.0 ms (budget 16.0 ms), nodes for 0.25 s"));
 }
 
 TEST_CASE("a figure that was judged for a part of the run gives its own time") {

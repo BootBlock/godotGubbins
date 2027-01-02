@@ -114,6 +114,36 @@ TEST_CASE("one row over the budget in a long run is noise") {
 	CHECK(rows.judge.verdict() == Verdict::HELD);
 }
 
+TEST_CASE("half a second over the budget is noise in a short run, and a row more is not") {
+	Rows rows;
+	rows.give(Row::WITHIN, 20);
+	for (int row = 0; row < 2; ++row) {
+		rows.give(Row::OVER, 1, 7.0);
+		rows.give(Row::WITHIN, 9);
+	}
+	CHECK(rows.judge.over_usec() == BudgetJudge::MOST_ROW_USEC);
+	CHECK(rows.judge.verdict() == Verdict::HELD);
+	CHECK(rows.judge.worst() == 7.0);
+	CHECK_FALSE(rows.judge.has_cut_row());
+	rows.give(Row::OVER, 1);
+	CHECK(rows.judge.verdict() == Verdict::IN_SPELLS);
+	// And in a run that is long enough, the same time is less than the share.
+	rows.give(Row::WITHIN, 300);
+	CHECK(rows.judge.verdict() == Verdict::HELD);
+}
+
+TEST_CASE("one long row is noise and tells that it was longer, and two of them are not noise") {
+	Rows rows;
+	rows.give(Row::WITHIN, 20);
+	rows.give_long(Row::OVER, 3'000'000);
+	rows.give(Row::WITHIN, 1);
+	CHECK(rows.judge.verdict() == Verdict::HELD);
+	CHECK(rows.judge.over_usec() == BudgetJudge::MOST_ROW_USEC);
+	CHECK(rows.judge.has_cut_row());
+	rows.give_long(Row::OVER, 3'000'000);
+	CHECK(rows.judge.verdict() == Verdict::IN_SPELLS);
+}
+
 TEST_CASE("the worst value of a figure that may not fall is its lowest") {
 	Rows rows(false);
 	for (const double value : { 50.0, 41.0, 48.0 }) {
