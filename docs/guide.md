@@ -186,7 +186,8 @@ window); every text passes the host's `translate`.
 It updates only on the diagnosis's signals: `finding_raised`, `finding_resolved`,
 `finding_verified`, and `costs_changed`, which a diagnosis emits after an evaluation that changed a
 standing finding's cost, so the order and the costs shown stay current; on `frame_state_changed`, so that the empty list
-says when the frames are uneven or over their budget and no rule knows the cause; and on `advice_changed`,
+says when the frames are uneven or over their budget and no rule knows the cause (the rule `CPU-SCRIPT-001` reads the
+frames; with own rules of which none reads them, the empty list cannot tell that); and on `advice_changed`,
 which the rewrite source emits, for that finding's advice alone. It never processes a frame.
 Its rows are a pool, made as the list first grows and reused, never freed; a row whose finding,
 state, cost and wording are as shown is not written again. Hidden, out of the tree, or with Guide

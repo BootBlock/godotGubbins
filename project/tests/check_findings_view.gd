@@ -249,6 +249,8 @@ func _check_empty_list(checks: Checks, tree: SceneTree) -> void:
 	var host := GubbinsHost.new()
 	GubbinsHost.install(host)
 	host.budgets = _frame_budget(1e6)
+	# Held as an open overview holds it, so a change of the budgets does not clear the frames.
+	GubbinsProbes.get_shared().acquire_sampler()
 	var diagnosis := GubbinsDiagnosis.new()
 	diagnosis.rules = [_rule("TEST-FRAME-001", "frame.mean > 1000000", "", &"test.none")] as Array[GubbinsRule]
 	var view := _shown_view(tree, diagnosis, _guidebook())
@@ -268,7 +270,18 @@ func _check_empty_list(checks: Checks, tree: SceneTree) -> void:
 	host.budgets = _frame_budget(1e6)
 	diagnosis.evaluate(Time.get_ticks_usec())
 	checks.expect_eq(empty.text, WELL, "and it goes when they are well again")
+	# The normal rules read the frames. Where no rule does, the state of earlier rules does not stay.
+	host.budgets = _frame_budget(0.0001)
+	diagnosis.rules = [load(CORE_RULES + "01_cpu_script.tres")] as Array[GubbinsRule]
+	diagnosis.evaluate(Time.get_ticks_usec())
+	await Checks.frames(tree, 5)
+	diagnosis.evaluate(Time.get_ticks_usec())
+	checks.expect_eq(empty.text, "No cause found yet. The mean frame takes too long.", "a rule of the core pack reads the frames")
+	diagnosis.rules = [_rule("TEST-NODES-001", "nodes > 1000000", "", &"test.none")] as Array[GubbinsRule]
+	diagnosis.evaluate(Time.get_ticks_usec())
+	checks.expect_eq(empty.text, WELL, "rules that read no frames do not keep the state of the rules before")
 	view.free()
+	GubbinsProbes.get_shared().release_sampler()
 	GubbinsHost.install(null)
 	await tree.process_frame
 

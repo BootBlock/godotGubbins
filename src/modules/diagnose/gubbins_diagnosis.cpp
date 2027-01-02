@@ -354,9 +354,8 @@ void GubbinsDiagnosis::evaluate(int64_t now) {
 		return;
 	}
 	const logic::FrameState frame_before = frame_state_;
-	if (const GubbinsSampler *frames = metrics.sampler()) {
-		frame_state_ = read_frame(*frames, *host_.ptr()).state;
-	}
+	const GubbinsSampler *frames = metrics.sampler();
+	frame_state_ = frames != nullptr ? read_frame(*frames, *host_.ptr()).state : logic::FrameState::MEASURING;
 	const std::span<const diagnose::RuleEvent> events = engine_.evaluate(values_, window_start_usec_, now);
 	judged_.add(now - window_start_usec_);
 	window_start_usec_ = now;
