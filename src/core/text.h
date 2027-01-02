@@ -49,6 +49,13 @@ inline godot::String value_text(double value, logic::ValueUnit unit, int precisi
 	return godot::String::utf8(text.data(), static_cast<int64_t>(length));
 }
 
+/// A time of `ms` milliseconds, in seconds from one second on.
+inline godot::String time_text(double ms, int precision) {
+	constexpr double SECOND_MS = 1000.0;
+	return ms < SECOND_MS ? value_text(ms, logic::ValueUnit::MILLISECONDS, precision) :
+							value_text(ms / SECOND_MS, logic::ValueUnit::NONE, precision) + " s";
+}
+
 /// `value` as `value_text` writes it, but never rounded to nothing: a value above 0 that is too small for `precision`
 /// reads "< 0.01 ms", and a count that is not whole (a mean, or a change a second) keeps two decimal places.
 inline godot::String measured_text(double value, logic::ValueUnit unit, int precision) {

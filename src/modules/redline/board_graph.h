@@ -38,7 +38,8 @@ public:
 	/// Makes its strip under `parent`, on the layer `layer` of `material`.
 	void attach(const godot::RID &parent, std::int32_t draw_index, draw::GraphMaterial &material, std::uint32_t layer);
 
-	/// Draws the samples that `figure` names, with the hitches of `hitches` (null for none) marked. Whether the axis has a new top (`target_top`),
+	/// Draws the samples that `figure` names, with the hitches of `hitches` (null for none) marked. The axis follows the series
+	/// alone, so one long wait does not make them flat. Whether the axis has a new top (`target_top`),
 	/// which the board eases to with `show_top`.
 	bool draw(const Figure &figure, const GubbinsSampler &sampler, const HitchMarks *hitches, bool smooth);
 	/// Chooses the guides for the new top.
@@ -47,6 +48,8 @@ public:
 	std::int64_t show_top(float top, const Wear &wear);
 	float shown_top() const { return shown_top_; }
 	float target_top() const { return scale_.top(); }
+	/// The whole time of the longest marked frame as last drawn, in milliseconds. 0 for none.
+	float longest_mark_ms() const { return longest_mark_ms_; }
 
 	/// Moves it to `area`, or hides it. How many texts it wrote.
 	std::int64_t place(const godot::Rect2 &area, bool in_view, const Wear &wear);
@@ -83,6 +86,7 @@ private:
 	std::vector<std::int64_t> marks_;
 	std::vector<std::uint32_t> mark_ago_;
 	std::int64_t marks_newest_ = 0;
+	float longest_mark_ms_ = 0.0f;
 };
 
 } // namespace gubbins

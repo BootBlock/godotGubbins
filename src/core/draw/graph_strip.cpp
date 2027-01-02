@@ -53,7 +53,7 @@ const float AREA_ALPHA = 0.5;
 const float AREA_FOOT_ALPHA = 0.22;
 const float POINTER_PX = 5.0;
 const float MARK_ALPHA = 0.3;
-// The column of a mark, from the parts up to the time of the whole frame.
+// The column of a mark, from the parts up to the time of the whole frame or to the top of the graph.
 const float MARK_COLUMN_ALPHA = 0.75;
 const float MARK_COLUMN_PX = 3.0;
 // From how much on, in pixels and as a share of the lower group, two groups are a step and no slope.
@@ -97,6 +97,13 @@ vec4 slowest(int from, int count, int width) {
 	return found;
 }
 
+// How far `x_px` is from the mark of a group whose middle is at `middle_px`. The middle of the newest group can be past the
+// edge, and its mark is then at the edge.
+float to_mark_at(float x_px, float middle_px) {
+	float half_column = MARK_COLUMN_PX * px_scale * 0.5;
+	return abs(x_px - clamp(middle_px, half_column, size_px.x - half_column));
+}
+
 void fragment() {
 	// The graph shows `width - lag` samples, scrolled into the held-back newest ones by the samples taken since its
 	// draw: one more each frame between two draws, so it moves on smoothly rather than by every sample at once.
@@ -119,8 +126,9 @@ void fragment() {
 	vec4 before = slowest(left * group - offset, group, width);
 	vec4 after = slowest((left + 1) * group - offset, group, width);
 	// How far the pixel is from the nearest marked group, in pixels.
-	float to_before = before.w > 0.0 ? share * group_px : 1e6;
-	float to_after = after.w > 0.0 ? (1.0 - share) * group_px : 1e6;
+	float before_px = x_px - share * group_px;
+	float to_before = before.w > 0.0 ? to_mark_at(x_px, before_px) : 1e6;
+	float to_after = after.w > 0.0 ? to_mark_at(x_px, before_px + group_px) : 1e6;
 	float to_mark = min(to_before, to_after);
 	float marked_ms = to_before < to_after ? before.w : after.w;
 	bool has_frame = (share < 0.5 ? before.z : after.z) >= 0.0;
@@ -388,10 +396,10 @@ void GraphStrip::set_guides(const GraphGuides &guides) {
 }
 
 float whole_of(const GraphFrame &frame, std::uint32_t ago) {
-	// Above 0, so that the mark shows also where its time is not known.
+	// Above 0, so that the mark shows also where its time is not known. It is the first operand of `max`, which then drops a NAN.
 	constexpr float MARK_ONLY = 1e-6f;
 	const bool is_held = frame.whole != nullptr && ago < frame.whole->count();
-	return is_held ? std::max(frame.whole->at(frame.whole->count() - 1 - ago), MARK_ONLY) : MARK_ONLY;
+	return is_held ? std::max(MARK_ONLY, frame.whole->at(frame.whole->count() - 1 - ago)) : MARK_ONLY;
 }
 
 void GraphStrip::draw(const GraphFrame &frame) {

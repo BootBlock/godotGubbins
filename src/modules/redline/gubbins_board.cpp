@@ -503,6 +503,7 @@ void GubbinsBoard::build() {
 				row.graph.create(rows_text_, row.budget);
 				if (dress_.cards) {
 					row.limit.create(rows_text_);
+					row.longest.create(rows_text_);
 				}
 			} else if (row.figure->kind == FigureKind::TABLE) {
 				row.table.create(rows_text_, static_cast<std::size_t>(row.figure->table_lines),
@@ -1044,8 +1045,10 @@ void GubbinsBoard::refresh_graph(Row &row) {
 	}
 	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
 	const std::int64_t marks_over = logic::quantise(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION);
-	if (dress_.cards && marks_over != row.marks_over) {
+	const std::int64_t marks_longest = logic::quantise(row.graph.longest_mark_ms(), logic::ValueUnit::MILLISECONDS, MARKS_PRECISION);
+	if (dress_.cards && (marks_over != row.marks_over || marks_longest != row.marks_longest)) {
 		row.marks_over = marks_over;
+		row.marks_longest = marks_longest;
 		show_marks_limit(row);
 	}
 }
@@ -1128,6 +1131,7 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 			row.limit.set_visible(false);
 		} else if (row.kind() == FigureKind::GRAPH && dress_.cards) {
 			row.limit.set_visible(false);
+			row.longest.set_visible(false);
 		}
 		return;
 	}
@@ -1206,16 +1210,30 @@ void GubbinsBoard::show_limit(Row &row) {
 void GubbinsBoard::show_marks_limit(Row &row) {
 	if (row.marks_over <= 0) {
 		row.limit.set_visible(false);
+		row.longest.set_visible(false);
 		return;
 	}
-	const godot::String told = host_->translate_filled("marked over {time}",
-			{ { "time", value_text(hitches_ != nullptr ? hitches_->over_ms() : 0.0, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) } });
-	text_writes_ += row.limit.show_text(told, colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
+	const godot::String over = time_text(hitches_ != nullptr ? hitches_->over_ms() : 0.0, MARKS_PRECISION);
+	text_writes_ += row.limit.show_text(host_->translate_filled("marked over {time}", { { "time", over } }), colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
 	const RowDress::Places places = places_of(row);
-	const float from = std::floor(places.label_width - row.limit.width());
-	row.limit.move_to(places.label + godot::Vector2(from, 0.0f));
-	// A graph with a name too long to stand beside it keeps the line. The tooltip tells the limit too.
-	row.limit.set_visible(row.label.width() + dress_.part_gap <= from);
+	const float least = row.label.width() + dress_.part_gap;
+	const float limit_from = std::floor(places.label_width - row.limit.width());
+	row.limit.move_to(places.label + godot::Vector2(limit_from, 0.0f));
+	// What has no room beside the name is left out, first the longest frame and then the limit. The tooltip tells both.
+	row.limit.set_visible(least <= limit_from);
+	if (row.marks_longest <= 0) {
+		row.longest.set_visible(false);
+		return;
+	}
+	// In the colour of the marks.
+	text_writes_ += row.longest.show_text(host_->translate_filled("longest {time}", { { "time", longest_mark_text(row) } }), colours_[ROLE_BAD], caption_style_) ? 1 : 0;
+	const float longest_from = std::floor(limit_from - dress_.part_gap - row.longest.width());
+	row.longest.move_to(places.label + godot::Vector2(longest_from, 0.0f));
+	row.longest.set_visible(least <= longest_from);
+}
+
+godot::String GubbinsBoard::longest_mark_text(const Row &row) const {
+	return time_text(row.graph.longest_mark_ms(), MARKS_PRECISION);
 }
 
 godot::String GubbinsBoard::told_value(const Row &row) const {
@@ -1234,11 +1252,17 @@ godot::String GubbinsBoard::told_value(const Row &row) const {
 	}
 }
 
-godot::String GubbinsBoard::marks_text() const {
+godot::String GubbinsBoard::marks_text(const Row &row) const {
 	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
-	return over_ms > 0.0 ? host_->translate_filled("A frame longer than {time} gets a red mark, as high as its whole time. Time above the parts is a wait. The limit follows the frames before. Of long frames in a row, the longest gets the mark, and only the last {count} marks stay.",
-								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) }, { "count", godot::String::num_int64(static_cast<std::int64_t>(hitches_->most())) } })
-						 : godot::String();
+	if (!(over_ms > 0.0)) {
+		return {};
+	}
+	const godot::String longest = row.marks_longest > 0 ?
+			godot::String("\n\n") + host_->translate_filled("The longest marked frame in this graph took {time}.", { { "time", longest_mark_text(row) } }) :
+			godot::String();
+	return host_->translate_filled("A frame longer than {time} gets a red mark, with a column up to its whole time or to the top of the graph. Time above the parts is in none of them, for example a wait. The limit follows the frames before. Of long frames in a row, the longest gets the mark, and only the last {count} marks stay.",
+								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) }, { "count", godot::String::num_int64(static_cast<std::int64_t>(hitches_->most())) } }) +
+			longest;
 }
 
 float GubbinsBoard::value_room(const Row &row) const {

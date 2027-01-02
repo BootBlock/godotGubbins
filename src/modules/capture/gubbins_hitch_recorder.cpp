@@ -232,9 +232,10 @@ godot::String GubbinsHitchRecorder::tooltip_of(std::int64_t frame) const {
 			godot::String(recorder->name_of(summary.top_scopes[0].id)) :
 			host->translate("none");
 	return host->translate_filled(
-			"Hitch: {frame}, against a median of {median}. Largest part: {part}. Top scope: {scope}.",
-			{ { "frame", value_text(peak.parts.frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
+			"Hitch: {frame}, against a median of {median}. In none of its parts: {rest}. Largest part: {part}. Top scope: {scope}.",
+			{ { "frame", time_text(peak.parts.frame_ms, TOOLTIP_PLACES) },
 					{ "median", value_text(summary.median_frame_ms, logic::ValueUnit::MILLISECONDS, TOOLTIP_PLACES) },
+					{ "rest", time_text(std::max(0.0, peak.parts.frame_ms - peak.parts.work_ms), TOOLTIP_PLACES) },
 					{ "part", host->translate(capture::hitch_part_name(capture::largest_part(peak.parts))) },
 					{ "scope", scope } });
 }

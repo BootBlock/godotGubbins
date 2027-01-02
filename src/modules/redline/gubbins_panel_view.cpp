@@ -938,7 +938,7 @@ godot::String GubbinsPanelView::row_tooltip(const Row &hovered) const {
 	if (hovered.summary != nullptr && hovered.summary->has_wait()) {
 		about += godot::String("\n\n") + host()->translate("The draw time includes the wait for the screen.");
 	}
-	if (const godot::String marks = hovered.kind() == FigureKind::GRAPH ? marks_text() : godot::String(); !marks.is_empty()) {
+	if (const godot::String marks = hovered.kind() == FigureKind::GRAPH ? marks_text(hovered) : godot::String(); !marks.is_empty()) {
 		about += godot::String("\n\n") + marks;
 	}
 	if (hovered.kind() == FigureKind::VALUE && hovered.budget > 0.0) {

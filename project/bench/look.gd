@@ -123,10 +123,14 @@ class ScriptedFrames:
 			draw = _random.randi_range(4_700, 6_400)
 			if _frame >= HITCH_FIRST and (_frame - HITCH_FIRST) % HITCH_EVERY == 0:
 				process += _random.randi_range(24_000, 42_000)
+		mark(physics, process, draw, maxi(physics + process + draw, FRAME_USEC + _random.randi_range(-60, 60)))
+
+	## Gives the sampler one frame of these times, in microseconds.
+	func mark(physics: int, process: int, draw: int, whole: int) -> void:
 		_sampler.mark(GubbinsSampler.MARK_PROCESS, _now + physics)
 		_sampler.mark(GubbinsSampler.MARK_PRE_DRAW, _now + physics + process)
 		_sampler.mark(GubbinsSampler.MARK_POST_DRAW, _now + physics + process + draw)
-		_now += maxi(physics + process + draw, FRAME_USEC + _random.randi_range(-60, 60))
+		_now += whole
 		_sampler.mark(GubbinsSampler.MARK_PHYSICS, _now)
 		_frame += 1
 

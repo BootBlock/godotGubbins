@@ -45,8 +45,8 @@ struct GraphFrame {
 	/// The samples marked, each by how many samples before the newest it is (0 the newest); one past what the graph
 	/// holds is not drawn.
 	std::span<const std::uint32_t> marks;
-	/// The times of the whole frames, as long as each series. A mark is a column up to the time of its frame, so the time that
-	/// is in no series, such as a wait, is in sight there.
+	/// The times of the whole frames, as long as each series. A mark is a column up to the time of its frame, or to
+	/// the top of the graph, so the time that is in no series, such as a wait, is in sight there.
 	const logic::FixedRing *whole = nullptr;
 	/// How many samples the series had taken when these were read (the sampler's frame count), so the graph can
 	/// scroll on by one each frame until it is drawn again.

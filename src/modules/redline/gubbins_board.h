@@ -183,12 +183,14 @@ protected:
 		/// The widest text that a text row has told since the rows were built, so its card does not change its form back and forth.
 		float widest_text = 0.0f;
 		/// The bar of a figure with a budget, and the budget under it. Beside the name of a graph, the time that a frame gets
-		/// a mark over.
+		/// a mark over, and the longest marked frame in the graph.
 		BudgetMeter meter;
 		draw::TextCell limit;
+		draw::TextCell longest;
 		LimitNote limit_note = LimitNote::BUDGET;
-		/// The tenths of a millisecond that the graph tells as that time, 0 for none.
+		/// The tenths of a millisecond that the graph tells as these times, 0 for none.
 		std::int64_t marks_over = 0;
+		std::int64_t marks_longest = 0;
 		/// How its card holds it, chosen by the board's subclass as it lays out.
 		CardForm form = CardForm::STACKED;
 		/// The tween that eases a graph's axis to its new top.
@@ -307,7 +309,9 @@ protected:
 	/// Writes the time that a frame of the graph `row` gets a mark over, at the right edge beside the graph's name.
 	void show_marks_limit(Row &row);
 	/// From which frame time on a frame gets a mark on a graph now, as a tooltip tells it. Empty while none can.
-	godot::String marks_text() const;
+	godot::String marks_text(const Row &row) const;
+	/// The whole time of the longest marked frame in the graph of `row`.
+	godot::String longest_mark_text(const Row &row) const;
 	/// What the row shows now, in words for a screen reader: its figure, its text, or the state of the frame.
 	godot::String told_value(const Row &row) const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
