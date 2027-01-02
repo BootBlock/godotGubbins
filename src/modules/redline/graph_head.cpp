@@ -119,7 +119,7 @@ godot::String GraphHead::marks_text(const GubbinsHost &host, std::int64_t most) 
 		return {};
 	}
 	const godot::String limit = host.translate_filled("A frame longer than {time} gets a red mark, with a column up to its whole time or to the top of the graph. Time above the parts is in none of them, for example a wait. The limit follows the frames before. Of long frames in a row, the longest gets the mark, and only the last {count} marks stay.",
-			{ { "time", value_text(over_ms_, logic::ValueUnit::MILLISECONDS, PRECISION) }, { "count", godot::String::num_int64(most) } });
+			{ { "time", time_text(over_ms_, PRECISION) }, { "count", godot::String::num_int64(most) } });
 	if (longest_told_ <= 0) {
 		return limit;
 	}

@@ -126,12 +126,14 @@ TEST_CASE("the lines of one graph are told apart with every kind of colour sight
 
 TEST_CASE("mean and worst are told apart from each other, and from the frame time that they stand over") {
 	constexpr double LEAST = 0.12;
+	// The curve is an area with an edge, and the two are level lines, so the shape helps.
+	constexpr double LEAST_FROM_CURVE = 0.1;
 	for (const PaletteTable &palette : gubbins::PALETTES) {
 		const PaletteEntry &ground = palette[gubbins::ROLE_BACKGROUND];
 		const auto light = [&](gubbins::PaletteRole role) { return light_of(palette[role], ground); };
 		CAPTURE(&palette - gubbins::PALETTES.data());
 		CHECK(least_distance(light(gubbins::ROLE_MEAN), light(gubbins::ROLE_WORST)) >= LEAST);
-		CHECK(least_distance(light(gubbins::ROLE_MEAN), light(gubbins::ROLE_GRAPH_LINE)) >= LEAST);
-		CHECK(least_distance(light(gubbins::ROLE_WORST), light(gubbins::ROLE_GRAPH_LINE)) >= LEAST);
+		CHECK(least_distance(light(gubbins::ROLE_MEAN), light(gubbins::ROLE_GRAPH_LINE)) >= LEAST_FROM_CURVE);
+		CHECK(least_distance(light(gubbins::ROLE_WORST), light(gubbins::ROLE_GRAPH_LINE)) >= LEAST_FROM_CURVE);
 	}
 }

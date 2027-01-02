@@ -46,7 +46,7 @@ inline constexpr std::array<PaletteTable, 3> PALETTES{ {
 				{ "budget_line", 0.757f, 0.799f, 0.845f, 0.75f },
 				{ "accent", 0.353f, 0.833f, 0.795f, 1.0f },
 				{ "mean", 0.891f, 0.757f, 0.995f, 1.0f },
-				{ "worst", 0.896f, 0.627f, 0.402f, 1.0f },
+				{ "worst", 0.994f, 0.601f, 0.463f, 1.0f },
 		} },
 		// Light.
 		{ {
@@ -63,8 +63,8 @@ inline constexpr std::array<PaletteTable, 3> PALETTES{ {
 				{ "graph_grid", 0.094f, 0.126f, 0.159f, 0.09f },
 				{ "budget_line", 0.254f, 0.308f, 0.365f, 0.8f },
 				{ "accent", 0.0f, 0.474f, 0.464f, 1.0f },
-				{ "mean", 0.437f, 0.014f, 0.624f, 1.0f },
-				{ "worst", 0.486f, 0.208f, 0.055f, 1.0f },
+				{ "mean", 0.345f, 0.081f, 0.598f, 1.0f },
+				{ "worst", 0.387f, 0.144f, 0.0f, 1.0f },
 		} },
 		// High contrast.
 		{ {
