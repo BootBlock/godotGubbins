@@ -60,8 +60,10 @@ private:
 
 	/// Hears of the changes of `host`, and no longer of those of the last one.
 	void listen_to(godot::ObjectID host);
-	/// Reads the budgets again where the host or its budgets changed.
-	void read_host(const GubbinsHost &host, std::int64_t now_usec, WatchEvents &events);
+	/// Reads the budgets again where the host or its budgets changed. `on_lost` gets each figure whose open break ends so.
+	template <typename OnLost>
+	void read_budgets(const GubbinsHost &host, const OnLost &on_lost);
+	void read_pace(const GubbinsHost &host, std::int64_t now_usec);
 	static Reasons reasons_of(const GubbinsHost &host);
 
 	std::vector<Judged> figures_;

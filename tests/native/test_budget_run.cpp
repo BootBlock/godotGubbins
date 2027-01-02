@@ -145,9 +145,19 @@ TEST_CASE("a game that asked not to be judged is named with its share") {
 	CHECK(run.says("The game asked not to be judged for 76 % of the time."));
 }
 
+TEST_CASE("a watch that does not judge yet says so for each figure") {
+	CHECK(Run().text() == "budgets (0 s judged): 3 not measured: frame.mean, nodes, gpu (the watch does not judge yet, see `after_s`).");
+}
+
 TEST_CASE("a run of one second says nothing of its budgets") {
 	Run run;
 	run.give(1, { WITHIN, WITHIN, WITHIN });
 	CHECK_FALSE(run.says("held"));
 	CHECK(run.says("judged for less than 2 s"));
+}
+
+TEST_CASE("figures that are not measured for one reason have it once") {
+	Run run;
+	run.give(4, { NO_WINDOW, BudgetRow{ .why = NotJudged::CAP }, NO_WINDOW });
+	CHECK(run.says("3 not measured: frame.mean, gpu (the game has no window); nodes (the wait for the frame cap hides it)."));
 }

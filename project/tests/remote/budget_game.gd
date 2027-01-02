@@ -1,0 +1,98 @@
+## A game for the checks of a watch on the budgets: it has figures that are over their budget all the time, in short spells,
+## and never.
+##
+## Once, it changes its graphics tier. The key N makes the host say that the game is not to be judged, and S slows the game.
+extends Node
+
+const FRAMES_A_SECOND := 60
+## Long enough for a row of the watch, and too short for a break.
+const SPELL_S := 0.9
+const SPELL_ORPHANS := 600
+const TIER_CHANGES_S := 12.0
+
+## What the host tells of the budgets. No tier is `default`, so a figure that only one tier has loses its budget with it.
+const TIERS: Dictionary = {
+	&"small": {
+		&"static_memory_bytes": 1000,
+		&"objects": 1,
+		&"resources": 1_000_000,
+		&"nodes": 1_000_000,
+		&"orphan_nodes": 500,
+		&"frame_ms": 16.67,
+		&"fps": 60.0,
+		&"gpu_ms": 4.0,
+	},
+	&"large": {
+		&"static_memory_bytes": 1000,
+		&"objects": 1_000_000_000,
+		&"nodes": 1_000_000,
+		&"orphan_nodes": 500,
+		&"frame_ms": 16.67,
+		&"fps": 60.0,
+		&"gpu_ms": 4.0,
+	},
+}
+
+
+class Host extends GubbinsHost:
+	var tier := &"small"
+	var is_film := false
+
+	func _tier_name() -> StringName:
+		return tier
+
+	func _measures_play() -> bool:
+		return not is_film
+
+
+## The tier that the host names now.
+var tier: StringName:
+	get:
+		return _host.tier
+## For the changes of an experiment.
+var speed := 5.0
+
+var _host := Host.new()
+var _orphans: Array[Node] = []
+
+
+func _ready() -> void:
+	Engine.max_fps = FRAMES_A_SECOND
+	_host.budgets = GubbinsBudget.new()
+	_host.budgets.tiers = TIERS
+	GubbinsHost.install(_host)
+	_come_in_spells()
+	await get_tree().create_timer(TIER_CHANGES_S).timeout
+	_host.tier = &"large"
+	_host.notify_changed()
+
+
+func _exit_tree() -> void:
+	_free_orphans()
+	GubbinsHost.install(null)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if not key.pressed:
+		return
+	match key.physical_keycode:
+		KEY_N:
+			_host.is_film = not _host.is_film
+		KEY_S:
+			Engine.time_scale = 0.5 if Engine.time_scale == 1.0 else 1.0
+
+
+func _come_in_spells() -> void:
+	while true:
+		await get_tree().create_timer(SPELL_S).timeout
+		for index: int in SPELL_ORPHANS:
+			_orphans.push_back(Node.new())
+		await get_tree().create_timer(SPELL_S).timeout
+		_free_orphans()
+
+
+func _free_orphans() -> void:
+	for orphan: Node in _orphans:
+		orphan.free()
+	_orphans.clear()

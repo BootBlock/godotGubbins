@@ -64,7 +64,7 @@ public:
 			return name(one) + " " + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
 		}));
 		add(held());
-		add(group(Verdict::NOT_MEASURED, "not measured", [this](const BudgetTold &one) { return label(one) + " (" + REASONS[static_cast<std::size_t>(one.why)] + ")"; }));
+		add(not_measured());
 		if (told_.refused_share >= REFUSED_SHARE) {
 			add("The game asked not to be judged for " + percent_text(told_.refused_share) + " of the time");
 		}
@@ -111,6 +111,26 @@ private:
 			}
 		}
 		return count == 0 ? std::string() : std::to_string(count) + " held" + (parts.empty() ? "" : " (" + parts + ")");
+	}
+
+	/// Each reason once, after the names that have it.
+	std::string not_measured() const {
+		std::array<std::string, REASONS.size()> names;
+		std::size_t count = 0;
+		for (const BudgetTold &one : told_.budgets) {
+			if (one.verdict == Verdict::NOT_MEASURED) {
+				std::string &same = names[static_cast<std::size_t>(one.why)];
+				same += (same.empty() ? "" : ", ") + label(one);
+				++count;
+			}
+		}
+		std::string parts;
+		for (std::size_t why = 0; why < names.size(); ++why) {
+			if (!names[why].empty()) {
+				parts += (parts.empty() ? "" : "; ") + names[why] + " (" + REASONS[why] + ")";
+			}
+		}
+		return count == 0 ? std::string() : std::to_string(count) + " not measured: " + parts;
 	}
 
 	const BudgetsTold &told_;

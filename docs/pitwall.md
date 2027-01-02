@@ -164,7 +164,7 @@ Lets the rules of Redline judge the running game, and gives their findings, prom
 
 ## `figures`
 
-Reads live figures, and keeps watches. The guide `figures` has the conditions and the limits.
+Reads live figures, and keeps watches. Guides: `figures`, `moment` and `budget`.
 
 | Parameter | Meaning |
 |---|---|
@@ -219,8 +219,8 @@ Gives a page of the skill, or this one.
 
 | Parameter | Meaning |
 |---|---|
-| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `moment`, `experiment`, `reload`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
-| `section` | A heading of that page, to get only this part. Of `reference`, the topic alone gives the list of its sections |
+| `topic` | `start`, `connect`, `logs`, `hang`, `waits`, `crash`, `inspect`, `performance`, `short-list`, `figures`, `budget`, `moment`, `experiment`, `reload`, `watch`, `compare`, `input`, `drag`, `world`, `touch`, `picture`, `privacy` or `reference`. Required |
+| `section` | A heading of that page, to get only this part. Of `reference`, the topic alone lists its sections |
 
 ## Errors
 

@@ -14,9 +14,9 @@ You have no tool named `session`? Then the server is not set up. Show the user
 ## Start here
 
 1. See the running games: `session` with `{"action": "status"}`.
-2. Start the scene you care about: `session` with `{"action": "start", "scene": "res://…", "headless": true}`. Leave out
+2. Start a scene: `session` with `{"action": "start", "scene": "res://…", "headless": true}`. Leave out
    `headless` when you need a picture. The game ends when your client closes.
-3. Read the faults: `logs` with `{}` gives errors and warnings, with the script's file and line. For a later fault,
+3. Read the faults: `logs` with `{}` gives errors and warnings, with file and line. For a later fault,
    let time pass with `{"after": <last number>, "wait_s": 10}`.
 4. Look at the nodes: `inspect` with `{"view": "tree"}`, then `{"view": "node", "path": "…"}` for one of them.
 5. Change the files, stop the game with `{"action": "stop"}`, and go back to step 2. A running game loads
@@ -39,8 +39,9 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | What makes it slow or fills memory? | `performance` | [performance](guides/performance.md) |
 | Few findings? | `performance` | [short-list](guides/short-list.md) |
 | What does it measure now? Tell me when | `figures` | [figures](guides/figures.md) |
+| Within budget? | `figures` | [budget](guides/budget.md) |
 | What happened just now? | `figures` | [moment](guides/moment.md) |
-| What does a value or an effect cost? | `experiment` | [experiment](guides/experiment.md) |
+| What does a value or effect cost? | `experiment` | [experiment](guides/experiment.md) |
 | New code, no restart? | `experiment` | [reload](guides/reload.md) |
 | What does a key or a click do? | `input` | [input](guides/input.md) |
 | How do I drag something? | `input` | [drag](guides/drag.md) |
@@ -50,7 +51,7 @@ Pass a game's id as `game` only when several games run, or for the logs or the r
 | Why does it say `<secret>`, `<token>` or `not_allowed`? | all | [privacy](guides/privacy.md) |
 | All parameters, errors and limits? | all | [reference](https://github.com/BootBlock/godotGubbins/blob/main/docs/pitwall.md) |
 
-If you cannot open these files, call `guide` with the name in the last column as its `topic`. Of the long reference, `topic`
+If you cannot open these files, call `guide` with that name as its `topic`. Of the long reference, `topic`
 alone lists the sections, and `section` gives one.
 
 ## Long answers
@@ -60,8 +61,7 @@ An answer stops at 8,000 characters. If its first line ends with `next=` and a w
 
 ## If something looks wrong
 
-- **A property is missing.** It has its default value, or Godot does not store it, as with `global_position`. Ask for it by
-  name in `properties`.
+- **A property is missing.** It has its default value, or Godot does not store it, as with `global_position`. Ask for it in `properties`.
 - **The logs are empty.** Ask for `"kinds": ["output"]`.
 - **A paused game still changes.** The answer to `pause` names the nodes that run on.
 

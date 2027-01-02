@@ -48,13 +48,14 @@ New events:
 | `finding` | a new finding of Redline's rules. The watch starts the diagnosis | `match`, `severity` |
 | `long_frame` | a frame far longer than the others, or at least `over_ms` long | `match` in its largest part and its top scope, `over_ms` |
 | `person` | the user presses a key. See the guide `moment` | `key` |
+| `budget` | a broken budget. See the guide `budget` | `names` |
 
 - **`when`** compares figures: `frame.mean > 20 and draw_calls > 3000 for 2s`. It has `and`, `or`, `not`, `+ - * /`, `min`, `max`,
   `slope(x, 5s)` (the change a second) and `changed(x)`. With `for 2s` it must be true for 2 seconds, and false for 2 seconds to end.
 - **`values`** gives a name to a number of a node: `{"name": "hp", "path": "Main/Player", "property": "health"}`. Then write
-  `value.hp < 10`. At most 4. Such a watch judges each frame. All others judge 4 times a second. A read calls the getter of the
-  game's script, so a getter with side effects has them in each frame.
-- If the node is gone, the value is not measured and the condition is not true. The answer says since when. The watch finds a new
+  `value.hp < 10`. At most 4. Such a watch judges each frame. All others judge 4 times a second. It calls a getter of
+  the game's script in each frame, with its side effects.
+- If the node is gone, the value is not measured and the condition is not true. The watch finds a new
   node at the same path.
 - `names` records more figures around each event, and `long_frames` the long frames too.
 - `run_s` ends the watch: after 120 seconds if you do not say it, and at most 3,600. `after_s` lets the start of a scene pass.
@@ -70,8 +71,8 @@ is new again, with its new count. `wait_s` waits for the next one, and then 2 se
 from 30 seconds before it to 5 seconds after it. The record has 4 rows a second, so a peak between two rows shows only as the worst value. See the
 guide `moment` for what came then.
 
-The events stay after the end of a watch, until the game or this server ends, for the last 16 ended watches. Your watches are your own: another agent on the same game does
-not see them, and has its own limits. All agents on one game together have at most 16 watches and 8,192 KiB, without pictures.
+The events stay after the end of a watch, until the game or this server ends, for the last 16 ended watches. Another agent on the same game does
+not see your watches, and has its own limits. All agents on one game together have at most 16 watches and 8,192 KiB, without pictures.
 
 ## Limits
 

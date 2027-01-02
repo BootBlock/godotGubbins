@@ -112,7 +112,7 @@ std::string BudgetWatch::choose(WatchPlan &plan) {
 		}
 	}
 	if (all.empty()) {
-		return "This project has no budget. Put them into a GubbinsBudget resource, which the guide `figures` shows, and begin the watch again.";
+		return "This project has no budget. Put them into a GubbinsBudget resource, which the guide `budget` shows, and begin the watch again.";
 	}
 	if (!plan.columns.empty()) {
 		for (const std::string &name : plan.columns) {
@@ -150,6 +150,8 @@ BudgetWatch::BudgetWatch(const WatchPlan &plan) {
 		frame_columns_[index] = static_cast<std::size_t>(std::find(plan.columns.begin(), plan.columns.end(), FRAME_FIGURES[index]) - plan.columns.begin());
 	}
 	begun_.reserve(figures_.size());
+	// No break is open yet.
+	read_budgets(*host.ptr(), [](Judged &) {});
 }
 
 BudgetWatch::~BudgetWatch() {
@@ -169,13 +171,17 @@ void BudgetWatch::listen_to(godot::ObjectID host) {
 	revision_ = 0;
 }
 
-void BudgetWatch::read_host(const GubbinsHost &host, std::int64_t now_usec, WatchEvents &events) {
-	if (const godot::ObjectID id(host.get_instance_id()); id != host_id_) {
-		listen_to(id);
-	}
+void BudgetWatch::read_pace(const GubbinsHost &host, std::int64_t now_usec) {
 	if (now_usec - pace_read_usec_ >= PACE_USEC) {
 		pace_read_usec_ = now_usec;
 		pace_ = { .cap_ms = host.frame_cap_ms(), .slowest_ms = NO_VALUE, .waits_in_draw = host.waits_in_draw() };
+	}
+}
+
+template <typename OnLost>
+void BudgetWatch::read_budgets(const GubbinsHost &host, const OnLost &on_lost) {
+	if (const godot::ObjectID id(host.get_instance_id()); id != host_id_) {
+		listen_to(id);
 	}
 	if (revision_ == revision) {
 		return;
@@ -184,7 +190,7 @@ void BudgetWatch::read_host(const GubbinsHost &host, std::int64_t now_usec, Watc
 	const godot::StringName tier = host.tier_name();
 	for (std::size_t index = 0; index < figures_.size(); ++index) {
 		if (run_.set_budget(index, host.budget(figures_[index].budget, tier))) {
-			figures_[index].episode.lose(events, now_usec);
+			on_lost(figures_[index]);
 		}
 	}
 }
@@ -213,7 +219,8 @@ BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) {
 
 std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events) {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	read_host(*host.ptr(), now_usec, events);
+	read_pace(*host.ptr(), now_usec);
+	read_budgets(*host.ptr(), [&](Judged &figure) { figure.episode.lose(events, now_usec); });
 	const Reasons reasons = reasons_of(*host.ptr());
 	run_.add_time(reasons.all == NotJudged::GAME_SAYS_NO, now_usec);
 

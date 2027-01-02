@@ -20,10 +20,11 @@ bool BudgetRun::set_budget(std::size_t index, double budget) {
 	}
 	const bool was_open = figure.now != NONE && figure.judged[figure.now].judge.update(BudgetJudge::Row::NOT_MEASURED, 0.0, 0) == BudgetJudge::Change::LOST;
 	figure.now = NONE;
-	figure.why = NotJudged::NO_BUDGET;
 	if (!is_one) {
+		figure.why = NotJudged::NO_BUDGET;
 		return was_open;
 	}
+	figure.why = figure.why == NotJudged::STARTS ? NotJudged::STARTS : NotJudged::TOO_SHORT;
 	const auto known = std::find_if(figure.judged.begin(), figure.judged.end(), [budget](const Judged &one) { return one.budget == budget; });
 	if (known != figure.judged.end()) {
 		figure.now = static_cast<std::size_t>(known - figure.judged.begin());

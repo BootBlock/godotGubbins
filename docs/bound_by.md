@@ -40,6 +40,12 @@ by default "VSync", "the headset" or "the frame cap") and `_memory_pressure`, wh
 `system_shortfall` and `video_shortfall` in bytes and may give the figures the text shows:
 `available_bytes` (else the machine's free RAM), `video_used_bytes` and `video_bytes`.
 
+## Say when the game is not to be judged
+
+A film with fixed steps, a benchmark or a loading screen says nothing about how the game plays. Give `_measures_play()`, and
+return false as long as one of them runs. By default it is true. A watch of [Pitwall](pitwall.md) on the budgets then does not judge the
+game, and its answer says for how much of the time the game asked for that.
+
 ## When memory is short
 
 A game needs no code for this. The machine is short when its free RAM or its free commit memory is below its budget

@@ -11,6 +11,9 @@ class GameHost extends GubbinsHost:
 	func _tier_name() -> StringName:
 		return &"high"
 
+	func _measures_play() -> bool:
+		return false
+
 
 func run(checks: Checks, tree: SceneTree) -> void:
 	var default_host := GubbinsHost.new()
@@ -32,6 +35,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 			"too few frames a second is bad")
 	checks.expect_eq(default_host.band_of(&"no such figure", 1.0, true), GubbinsBudget.BAND_NONE,
 			"a figure with no budget has no band")
+	checks.expect(default_host.measures_play(), "a game lets itself be judged")
 	_check_palette(checks)
 	checks.expect_eq(default_host.tier_name(), &"default", "the default tier")
 	checks.expect_eq(default_host.translate(&"plain text"), "plain text", "an untranslated key reads as itself")
@@ -43,6 +47,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 
 	var game := GameHost.new()
 	checks.expect_near(game.budget(&"frame_ms", game.tier_name()), 16.6, 0.0001, "a script host's budget is used")
+	checks.expect(not game.measures_play(), "a script host can ask not to be judged")
 	checks.expect_eq(game.translate(&"kept"), "kept", "a method it does not override keeps the default")
 
 	GubbinsHost.install(game)

@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Check the watch of Pitwall's tool `figures` on the budgets of a project, on project/tests/remote/budget_game.tscn.
+
+The regressions it catches: a figure without a window that reads as held, a figure that is over its budget again and again
+and reads as held, a verdict of one tier that is told of another, a game that hides its faults because it never lets itself
+be judged, and a judgement of a game that an agent paused, slowed or changed.
+
+Usage: pitwall_budget_check.py --godot <editor binary> --pitwall <program>
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import time
+from pathlib import Path
+
+from pitwall_check import ROOT, Checks, Client
+
+SCENE = "res://tests/remote/budget_game.tscn"
+NODE = "/root/BudgetGame"
+# A verdict needs 2 s, and a row comes each 0.25 s.
+JUDGED_S = 3.0
+# budget_game.gd changes its tier 12 s after its start.
+LARGE_TIER_S = 40.0
+# Several spells of budget_game.gd.
+SPELLS_S = 6.0
+
+
+class Game:
+    def __init__(self, client: Client) -> None:
+        self.client = client
+        self.id = client.call("session", action="start", scene=SCENE, headless=True)[1].split(":", 1)[0]
+
+    def call(self, tool: str, **arguments: object) -> tuple[bool, str]:
+        return self.client.call(tool, game=self.id, **arguments)
+
+    def press(self, key: str) -> None:
+        self.call("session", action="pause")
+        good, text = self.call("input", do=[{"key": key}])
+        self.call("session", action="resume")
+        if not good:
+            raise SystemExit(f"The game did not get {key}:\n{text}")
+
+    def watch(self, name: str, *names: str, **more: object) -> tuple[bool, str]:
+        chosen = {"names": list(names)} if names else {}
+        return self.call("figures", action="watch", name=name, on="budget", **chosen, **more)
+
+    def events(self) -> str:
+        return self.call("figures", action="events")[1]
+
+    def line(self, name: str) -> str:
+        """The line of the watch `name`."""
+        found = re.search(rf"^{name} \(budget\): .*\n  (budgets .*)$", self.events(), re.MULTILINE)
+        return found.group(1) if found else "none"
+
+    def line_of_new(self, name: str, *names: str) -> str:
+        """The line of a new watch after `JUDGED_S`."""
+        self.watch(name, *names, after_s=0)
+        time.sleep(JUDGED_S)
+        line = self.line(name)
+        self.call("figures", action="unwatch", name=name)
+        return line
+
+
+def check_choice(checks: Checks, game: Game) -> None:
+    good, text = game.watch("wrong", "process.mean")
+    checks.expect(not good and "process.mean is no figure with a budget" in text and "static_memory" in text, "a figure without a budget is refused, with those that have one", text)
+    good, text = game.watch("all", after_s=0)
+    checks.expect(good and "over its budget for 2 s" in text, "a watch on all budgets begins", text)
+    game.watch("late", "nodes")
+    line = game.line("late")
+    checks.expect("1 not measured: nodes (the watch does not judge yet" in line, "the first seconds of a game are not judged", line)
+
+
+def check_verdicts(checks: Checks, game: Game) -> None:
+    time.sleep(SPELLS_S)
+    line, late = game.line("all"), game.line("late")
+    checks.expect(re.search(r"2 broken: [^.]*objects worst \S+ \(budget 1\)", line) is not None and "static_memory worst" in line, "what is over its budget is broken, with its worst value", line)
+    spells = re.search(r"1 over in short spells: orphan_nodes (\d+) % of the time, longest (\S+) s, worst \S+ \(budget 500\)", line)
+    checks.expect(spells is not None and 20 <= int(spells[1]) <= 80 and float(spells[2]) < 2, "what is over it again and again is not held", line)
+    # The project names two of them, and each project has one for the free memory of the computer, twice.
+    checks.expect(" 4 held" in line, "the others are held", line)
+    checks.expect("2 not measured: frame.mean, gpu (the game has no window)" in line, "what needs a picture is not measured without a window", line)
+    checks.expect("fps" not in line, "the time of the frame is not judged twice", line)
+    checks.expect("does not judge yet" not in late and "judged for less than 2 s" in late, "after the first seconds the game is judged", late)
+
+
+def check_new_budgets(checks: Checks, game: Game) -> None:
+    deadline = time.monotonic() + LARGE_TIER_S
+    while game.client.node_value(game.id, NODE, "tier") != '"large"' and time.monotonic() < deadline:
+        time.sleep(0.25)
+    time.sleep(JUDGED_S)
+    text, line = game.events(), game.line("all")
+    checks.expect(re.search(r"objects worst \S+ \(budget 1, judged for \d+ s\)", line) is not None and re.search(r"held \([^)]*objects at 1,000,000,000 only for \d s", line) is not None,
+                  "each budget of a figure has its own verdict", line)
+    checks.expect(re.search(r"held \([^)]*resources only for \d+ s", line) is not None, "a figure that loses its budget keeps its verdict, with its time", line)
+    event = re.search(r"#\d+\b.*worst objects .*", text)
+    checks.expect(event is not None and "then no longer measured" in event[0], "the open break of the old budget ends", text)
+
+
+def check_not_judged(checks: Checks, game: Game) -> None:
+    """Each of them stops all figures, also those that need no window."""
+    game.press("N")
+    line = game.line_of_new("film", "nodes")
+    game.press("N")
+    checks.expect("1 not measured: nodes (the game asked not to be judged)" in line, "a game can ask not to be judged", line)
+    checks.expect("The game asked not to be judged for 100 % of the time" in line, "and the line tells for how long", line)
+    line = game.line("all")
+    checks.expect(re.search(r"asked not to be judged for [1-4]\d % of the time", line) is not None, "also where it asks only for a part of the run", line)
+    game.press("S")
+    line = game.line_of_new("slow", "nodes")
+    game.press("S")
+    checks.expect("nodes (the game does not run at its own speed)" in line, "a slowed game is not judged", line)
+    game.call("session", action="pause")
+    line = game.line_of_new("paused", "nodes")
+    game.call("session", action="resume")
+    checks.expect("nodes (the game is paused by Pitwall)" in line, "nor one that an agent paused", line)
+    good, text = game.call("experiment", action="try", measure=False, changes=[{"path": NODE, "property": "speed", "value": 7}])
+    checks.expect(good, "an experiment begins", text)
+    line = game.line_of_new("tried", "nodes")
+    game.call("experiment", action="undo")
+    checks.expect("nodes (an experiment changes the game)" in line, "nor one that an agent changed", line)
+    line = game.line_of_new("again", "nodes")
+    checks.expect("1 held" in line, "after all of them the game is judged again", line)
+
+
+def check_end(checks: Checks, game: Game) -> None:
+    before = game.line("all")
+    game.call("figures", action="unwatch", name="all")
+    after = game.line("all")
+    broken = re.compile(r"\d+ broken: [^(]*")
+    checks.expect(broken.search(after) is not None and broken.findall(before) == broken.findall(after), "a watch that ended keeps its verdict", before + "\n" + after)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--godot", required=True)
+    parser.add_argument("--pitwall", required=True)
+    parser.add_argument("--project", type=Path, default=ROOT / "project")
+    options = parser.parse_args(argv)
+    options.project = options.project.resolve()
+    checks = Checks()
+    with Client(options, "--allow-change") as client:
+        game = Game(client)
+        for part in (check_choice, check_verdicts, check_new_budgets, check_not_judged, check_end):
+            with checks.part(part.__name__.removeprefix("check_")):
+                part(checks, game)
+        client.stop()
+    print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")
+    return 1 if checks.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
