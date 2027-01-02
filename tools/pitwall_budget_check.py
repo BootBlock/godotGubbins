@@ -31,6 +31,8 @@ JUDGED_S = 3.0
 LARGE_TIER_S = 40.0
 # Slower than the budget of 16.67 ms, and work that is longer than the budget and shorter than the cap.
 CAP_FPS, WORK_MS = 30, 24
+# The record of an event goes on for 5 s after the watch noted it, which is 2 s after its begin.
+RECORD_S = 8.0
 # Several spells of budget_game.gd.
 SPELLS_S = 6.0
 
@@ -161,14 +163,19 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
 
 
 def check_least_figures(checks: Checks, game: Game) -> None:
+    # Its records are long.
+    game.call("figures", action="limits", set={"chars_in_5_min": 100_000})
     game.watch("all", after_s=0)
-    # The record of an event goes on for 5 s after its begin, and the watch notes it after 2 s.
-    time.sleep(8)
+    time.sleep(RECORD_S)
     record = game.call("figures", action="events", number=1)[1]
     checks.expect("| nodes" in record and "work.mean" not in record, "no figure is read that no budget needs", record)
     wait_for_large_tier(game)
     line = game.line("all")
-    checks.expect("frame.mean" in line and "1 broken: nodes worst" in line, "a budget for the frame that comes later has its figures", line)
+    checks.expect("frame.mean, gpu (the game has no window)" in line, "a budget for the frame that comes later is known", line)
+    number = re.search(r"\blast #(\d+)", game.events())
+    time.sleep(RECORD_S - JUDGED_S)
+    record = game.call("figures", action="events", number=int(number[1]) if number else 0)[1]
+    checks.expect("work.mean" in record, "and then the figures that it needs are read", record)
 
 
 def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
