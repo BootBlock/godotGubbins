@@ -7,6 +7,7 @@
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/style_box.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/string.hpp>
@@ -68,6 +69,8 @@ public:
 	godot::String cut_texts() const;
 	/// Whether the draw time that it shows can hold the wait for the screen.
 	bool has_wait() const { return has_wait_; }
+	/// A diagnostic: adds the colour of each name of its legend to `words`.
+	void add_words(godot::Dictionary &words) const;
 	/// The canvas items it draws with.
 	std::int64_t item_count() const;
 

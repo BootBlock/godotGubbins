@@ -53,9 +53,9 @@ inline constexpr std::array<PaletteTable, 3> PALETTES{ {
 				{ "good", 0.013f, 0.453f, 0.254f, 1.0f },
 				{ "warning", 0.554f, 0.348f, 0.005f, 1.0f },
 				{ "bad", 0.745f, 0.138f, 0.138f, 1.0f },
-				{ "graph_line", 0.319f, 0.445f, 0.732f, 1.0f },
-				{ "graph_line_2", 0.52f, 0.509f, 0.09f, 1.0f },
-				{ "graph_line_3", 0.627f, 0.293f, 0.436f, 1.0f },
+				{ "graph_line", 0.285f, 0.418f, 0.728f, 1.0f },
+				{ "graph_line_2", 0.47f, 0.43f, 0.018f, 1.0f },
+				{ "graph_line_3", 0.62f, 0.213f, 0.436f, 1.0f },
 				{ "graph_fill", 0.094f, 0.126f, 0.159f, 0.05f },
 				{ "graph_grid", 0.094f, 0.126f, 0.159f, 0.09f },
 				{ "budget_line", 0.254f, 0.308f, 0.365f, 0.8f },
@@ -114,6 +114,15 @@ constexpr bool are_palettes_in_step(const std::array<std::string_view, ROLES> &r
 static_assert(are_palettes_in_step({ "text", "text_muted", "background", "good", "warning",
 		"bad", "graph_line", "graph_line_2", "graph_line_3", "graph_fill",
 		"graph_grid", "budget_line", "accent" }));
+
+/// The most curves that one graph stacks.
+inline constexpr std::size_t GRAPH_SERIES = 3;
+
+/// The role that colours the curve at `series` of a graph, from the bottom, and each word that names that curve.
+constexpr PaletteRole role_of_series(std::size_t series) {
+	return static_cast<PaletteRole>(ROLE_GRAPH_LINE + series);
+}
+static_assert(role_of_series(GRAPH_SERIES - 1) == ROLE_GRAPH_LINE_3);
 
 inline constexpr PaletteEntry FALLBACK{ "", 1.0f, 0.0f, 1.0f, 1.0f };
 

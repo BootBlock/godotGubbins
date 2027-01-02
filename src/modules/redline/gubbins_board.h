@@ -13,6 +13,9 @@
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/style_box.hpp>
 #include <godot_cpp/classes/tween.hpp>
+#include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
@@ -39,6 +42,7 @@
 #include "modules/redline/board_graph.h"
 #include "modules/redline/budget_meter.h"
 #include "modules/redline/frame_summary.h"
+#include "modules/redline/graph_head.h"
 #include "modules/redline/gubbins_pins.h"
 #include "modules/redline/row_dress.h"
 #include "modules/redline/table_cells.h"
@@ -115,6 +119,10 @@ public:
 	bool is_moving() const;
 	/// A diagnostic: the colour the value of row `row` is drawn in (its number's), or a clear colour for a row with none.
 	godot::Color get_value_colour(int64_t row) const;
+	/// A diagnostic: each word of row `row` that names a curve or a part of a bar, whole, and the colour that it is drawn in.
+	godot::Dictionary get_curve_words(int64_t row) const;
+	/// A diagnostic: the colours that the graphs draw their curves in, from the bottom, and then that of their budget line.
+	godot::PackedColorArray get_curve_colours() const;
 
 	/// The size of its text and spacing, as a share of the theme's.
 	void set_ui_scale(float scale);
@@ -184,21 +192,18 @@ protected:
 		FittedText text;
 		/// The widest text that a text row has told since the rows were built, so its card does not change its form back and forth.
 		float widest_text = 0.0f;
-		/// The bar of a figure with a budget, and the budget under it. Beside the name of a graph, the time that a frame gets
-		/// a mark over, and the longest marked frame in the graph.
+		/// What stands beside the name of a graph.
+		GraphHead head;
+		/// The bar of a figure with a budget, and the budget under it.
 		BudgetMeter meter;
 		draw::TextCell limit;
-		draw::TextCell longest;
 		LimitNote limit_note = LimitNote::BUDGET;
-		/// The tenths of a millisecond that the graph tells as these times, 0 for none.
-		std::int64_t marks_over = 0;
-		std::int64_t marks_longest = 0;
 		/// How its card holds it, chosen by the board's subclass as it lays out.
 		CardForm form = CardForm::STACKED;
 		/// The tween that eases a graph's axis to its new top.
 		godot::Ref<godot::Tween> top_motion;
 		/// For a value that is one part of a graph of several series in its section (a part of a stacked frame): the
-		/// series' index, whose colour its swatch shows as the graph's legend; -1 for none.
+		/// series' index, whose colour its swatch and its label show as the graph's legend; -1 for none.
 		std::int32_t swatch = -1;
 		/// The figure's budget at the tier in force, read when the board is built or its host changes.
 		double budget = 0.0;
@@ -308,12 +313,10 @@ protected:
 	godot::String budget_text(const Figure &figure, double budget) const;
 	/// Writes the limit of a figure with a budget, at the right edge under its bar.
 	void show_limit(Row &row);
-	/// Writes the time that a frame of the graph `row` gets a mark over, at the right edge beside the graph's name.
-	void show_marks_limit(Row &row);
+	/// Shows what stands beside the name of the graph `row`.
+	void show_head(Row &row);
 	/// From which frame time on a frame gets a mark on a graph now, as a tooltip tells it. Empty while none can.
 	godot::String marks_text(const Row &row) const;
-	/// The whole time of the longest marked frame in the graph of `row`.
-	godot::String longest_mark_text(const Row &row) const;
 	/// What the row shows now, in words for a screen reader: its figure, its text, or the state of the frame.
 	godot::String told_value(const Row &row) const;
 	/// The space above `row`: a section's gap above a heading, unless it is the `first` row.
@@ -334,8 +337,12 @@ protected:
 	float line_card_height() const { return dress_.line_height(); }
 	/// The space between two cards, and under a card.
 	float card_gap() const { return dress_.card_gap; }
+	/// The room that a pin's mark takes after a label.
+	float pin_room() const;
 	/// The widest label of the rows built, with its swatch.
 	float widest_label() const;
+	/// The width of the widest name of a graph with the names of its curves, 0 for no graph.
+	float widest_head();
 	/// The width a value takes at most, in the board's style.
 	float value_width() const { return value_width_; }
 	/// The width the value column needs: a value's, the least a table takes, or the widest text a text row has shown
@@ -403,7 +410,7 @@ private:
 	/// `font` with tabular figures, made once a font: the figure font for a theme that gives none, and the font of a
 	/// graph's scale.
 	godot::Ref<godot::Font> tabular(const godot::Ref<godot::Font> &font);
-	/// Gives each value that is a part of a graph of several series in its section that series' swatch.
+	/// Gives each value that is a part of a graph of several series in its section that series' swatch and colour.
 	void assign_swatches();
 	/// Holds what the rows read (`FigureHold`), the render time measured on the board's own viewport.
 	void hold_figures();
@@ -426,6 +433,8 @@ private:
 	FrameSummary::Wear summary_wear() const;
 	/// Shows a text row's text (a family's verdict, such as "Bound by"), right-aligned in its row.
 	void refresh_text(Row &row);
+	/// How what stands beside the name of a graph is worn now.
+	GraphHead::Wear head_wear() const { return { row_label_style(), colours_, dress_.part_gap }; }
 	/// How the graphs' labels are worn now.
 	BoardGraph::Wear graph_wear() const;
 	/// The colour a value in `band` is drawn in: `text`, unless it is past its budget's warning share (`warning`) or its

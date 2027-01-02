@@ -75,7 +75,7 @@ The limit follows the frames before, so a high curve can have no mark.
 
 The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds, or `---` before the first. It is
 processor time, so the time that other programs take from the game's main thread is not in it. The time of a click or a
-key, for example to change the tab, is not in it either, nor is the time of the graphics card. Its tooltip says so. While a
+key, for example to change the tab, is not in it either, nor is the time of the graphics card. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
 keeps [watches](pitwall.md#figures) in the game, that line says how many, its tooltip says which, and a click on it ends them.
 While an agent [changes values](pitwall.md#experiment) of the game, the line says so, and a click gives the game its own values back.
@@ -130,7 +130,7 @@ to `user://gubbins/pins.tres` when a pin changes, so the player's pins last betw
 ## Colours and budgets
 
 A row's value takes the colour `warning` from `warning_share` of its budget (85 % by default), and
-`bad` past the budget. Below that share it stays in the colour of the text. The wait for the vertical sync
+`bad` past the budget. Below that share it stays in the colour of the text. A curve and its name have one colour. The wait for the vertical sync
 or for a frame cap is no cost of the game, so a game that reaches its cap is not `bad`. When some frames come
 late, a time that is more than 1 % longer than the cap is judged against its budget. Budgets are a
 `GubbinsBudget` resource of tiers. The default,
@@ -143,7 +143,7 @@ GubbinsHost.get_installed().budgets = load("res://my_budgets.tres")
 The colours are those of the suite. Choose the dark, the light or the high-contrast palette with the host's
 `colour_scheme` ([the palettes](theme.md#the-palettes)). A game with its own budgets, translations or graphics tiers installs a host of its own (a `GubbinsHost` subclass) with
 `GubbinsHost.install(host)`. The panel and the overlay redraw when the host's `colour_scheme` or budgets
-change, or when it calls `notify_changed()` (for a change of its own, such as a new graphics tier).
+change, or when it calls `notify_changed()` (for example for a new graphics tier).
 
 ## Your own figures
 

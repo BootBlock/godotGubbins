@@ -11,6 +11,7 @@
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
+#include "core/draw/graph_strip.h"
 #include "core/gubbins_host.h"
 
 namespace gubbins {
@@ -117,7 +118,6 @@ void FrameSummary::create(draw::GlyphBatch &text, BarLayer &bars, const godot::R
 	work_ = judged("work.mean", hold, host);
 	rate_ = judged("fps", hold, host);
 	constexpr std::array<const char *, PARTS> PART_IDS{ "physics.mean", "process.mean", "draw.mean" };
-	constexpr std::array<const char *, PARTS + 1> NAMES{ "Physics", "Process", "Draw", "Budget" };
 	bars_ = &bars;
 	texts_ = &text.texts();
 	track_ = bars.add();
@@ -129,7 +129,7 @@ void FrameSummary::create(draw::GlyphBatch &text, BarLayer &bars, const godot::R
 	budget_mark_ = bars.add();
 	for (std::size_t index = 0; index < legend_.size(); ++index) {
 		Entry &entry = legend_[index];
-		entry.name = host.translate(NAMES[index]);
+		entry.name = index < PARTS ? part_name(parts_[index].figure.part, host) : host.translate("Budget");
 		entry.label.create(text);
 		entry.value.create(text);
 		entry.swatch = bars.add();
@@ -227,11 +227,12 @@ std::int64_t FrameSummary::place_legend(const Wear &wear) {
 		x += widths[index] + gap;
 		const godot::Vector2 at = area_.position + godot::Vector2(entry.x, lines.names);
 		entry.shown_name = texts_->cut(entry.name, wear.caption, widths[index] - indent, draw::Cut::END);
-		written += entry.label.show_text(entry.shown_name, wear.colours[ROLE_TEXT_MUTED], wear.caption) ? 1 : 0;
+		const godot::Color word = index < PARTS ? wear.colours[role_of_series(index)] : draw::word_of_line(wear.colours[ROLE_BUDGET_LINE]);
+		written += entry.label.show_text(entry.shown_name, word, wear.caption) ? 1 : 0;
 		entry.label.move_to(at + godot::Vector2(indent, 0.0f));
 		const float down = std::round((wear.caption.line_height() - swatch) * 0.5f);
 		// The budget is the track, so its swatch is the track's.
-		godot::Color colour = wear.colours[index < PARTS ? static_cast<std::size_t>(ROLE_GRAPH_LINE) + index : static_cast<std::size_t>(ROLE_BUDGET_LINE)];
+		godot::Color colour = wear.colours[index < PARTS ? role_of_series(index) : ROLE_BUDGET_LINE];
 		colour.a *= index < PARTS ? 1.0f : BUDGET_SWATCH_ALPHA;
 		bars_->set(entry.swatch, godot::Rect2(at + godot::Vector2(0.0f, down), godot::Vector2(swatch, swatch)), colour);
 	}
@@ -301,7 +302,7 @@ void FrameSummary::place_bar(const Wear &wear, const logic::Pace &pace) {
 		const float to = from + (std::isfinite(part_ms_[part]) ? static_cast<float>(part_ms_[part]) * per_ms : 0.0f);
 		const float start = part > 0 ? from + gap : from;
 		// A draw that holds the wait for the screen is no work for certain, so its part is faint.
-		godot::Color fill = wear.colours[static_cast<std::size_t>(ROLE_GRAPH_LINE) + part];
+		godot::Color fill = wear.colours[role_of_series(part)];
 		fill.a *= part == DRAW && has_wait_ ? WAIT_ALPHA : 1.0f;
 		bars_->set(fills_[part], godot::Rect2(at + godot::Vector2(start, 0.0f), godot::Vector2(std::max(0.0f, to - start), height)), fill);
 		from = to;
@@ -364,6 +365,12 @@ godot::String FrameSummary::cut_texts() const {
 		}
 	}
 	return godot::String("\n").join(texts);
+}
+
+void FrameSummary::add_words(godot::Dictionary &words) const {
+	for (const Entry &entry : legend_) {
+		words[entry.name] = entry.label.colour();
+	}
 }
 
 std::int64_t FrameSummary::item_count() const {

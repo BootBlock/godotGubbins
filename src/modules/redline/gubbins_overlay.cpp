@@ -111,7 +111,7 @@ godot::Rect2 GubbinsOverlay::safe_area() const {
 
 void GubbinsOverlay::place_rows() {
 	const float padding = this->padding();
-	const float width = std::max(scaled(LEAST_WIDTH), std::ceil(widest_label() + scaled(COLUMN_GAP) + column_width()));
+	const float width = std::max({ scaled(LEAST_WIDTH), std::ceil(widest_label() + scaled(COLUMN_GAP) + column_width()), std::ceil(widest_head()) });
 	float y = padding;
 	bool first = true;
 	for (Row &row : rows()) {

@@ -1,5 +1,5 @@
-// Pins that each palette can be read by everybody. The regressions each catches: a text or state colour too faint on its
-// ground; a line of a graph that sinks into it; and two lines of one graph that a person with one of the three common
+// Pins that each palette can be read by everybody. The regressions each catches: a colour of a text, a state or a
+// curve, whose name has it too, that is too faint on its ground; and two lines of one graph that a person with one of the three common
 // kinds of colour blindness cannot tell apart.
 #include <doctest/doctest.h>
 
@@ -96,14 +96,15 @@ void check_contrast(std::span<const gubbins::PaletteRole> roles, double least) {
 } // namespace
 
 TEST_CASE("each text and state colour is read on the ground of its palette") {
+	// The names of the curves of a graph, and of its budget, have the colours of their lines.
 	constexpr std::array ROLES_OF_TEXT{ gubbins::ROLE_TEXT, gubbins::ROLE_TEXT_MUTED, gubbins::ROLE_GOOD,
-		gubbins::ROLE_WARNING, gubbins::ROLE_BAD };
+		gubbins::ROLE_WARNING, gubbins::ROLE_BAD, gubbins::ROLE_GRAPH_LINE, gubbins::ROLE_GRAPH_LINE_2,
+		gubbins::ROLE_GRAPH_LINE_3, gubbins::ROLE_BUDGET_LINE };
 	check_contrast(ROLES_OF_TEXT, 4.5);
 }
 
-TEST_CASE("each line and mark stands out from the ground of its palette") {
-	constexpr std::array ROLES_OF_LINES{ gubbins::ROLE_GRAPH_LINE, gubbins::ROLE_GRAPH_LINE_2, gubbins::ROLE_GRAPH_LINE_3,
-		gubbins::ROLE_BUDGET_LINE, gubbins::ROLE_ACCENT };
+TEST_CASE("each mark that no word names stands out from the ground of its palette") {
+	constexpr std::array ROLES_OF_LINES{ gubbins::ROLE_ACCENT };
 	check_contrast(ROLES_OF_LINES, 3.0);
 }
 

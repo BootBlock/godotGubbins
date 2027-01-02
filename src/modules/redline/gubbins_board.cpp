@@ -1,7 +1,6 @@
 #include "modules/redline/gubbins_board.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <limits>
 #include <string_view>
@@ -59,8 +58,6 @@ constexpr float CARD_INSET_Y = 8.0f;
 constexpr float METER_WIDTH = 60.0f;
 constexpr float METER_HEIGHT = 4.0f;
 constexpr float TRACK_ALPHA = 0.1f;
-/// The places of the time that a frame gets a mark over.
-constexpr int MARKS_PRECISION = 1;
 /// The widest label of a graph's scale, and the space between it and the plot.
 constexpr std::string_view WIDEST_SCALE = "88.8 ms";
 constexpr float SCALE_GAP = 8.0f;
@@ -96,6 +93,8 @@ void GubbinsBoard::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_graph_scrolls"), &GubbinsBoard::get_graph_scrolls);
 	ClassDB::bind_method(D_METHOD("is_moving"), &GubbinsBoard::is_moving);
 	ClassDB::bind_method(D_METHOD("get_value_colour", "row"), &GubbinsBoard::get_value_colour);
+	ClassDB::bind_method(D_METHOD("get_curve_words", "row"), &GubbinsBoard::get_curve_words);
+	ClassDB::bind_method(D_METHOD("get_curve_colours"), &GubbinsBoard::get_curve_colours);
 	ClassDB::bind_method(D_METHOD("set_ui_scale", "scale"), &GubbinsBoard::set_ui_scale);
 	ClassDB::bind_method(D_METHOD("get_ui_scale"), &GubbinsBoard::get_ui_scale);
 	ClassDB::bind_method(D_METHOD("set_probes", "probes"), &GubbinsBoard::set_probes);
@@ -291,7 +290,9 @@ void GubbinsBoard::read_host() {
 	rebind_changed(host_, GubbinsHost::get_installed(), callable_mp(this, &GubbinsBoard::on_host_changed), active_);
 	colours_ = host_->role_colours();
 	draw::GraphLook look;
-	look.series = { colours_[ROLE_GRAPH_LINE], colours_[ROLE_GRAPH_LINE_2], colours_[ROLE_GRAPH_LINE_3] };
+	for (std::size_t series = 0; series < look.series.size(); ++series) {
+		look.series[series] = colours_[role_of_series(series)];
+	}
 	look.headroom = colours_[ROLE_GRAPH_FILL];
 	look.budget = colours_[ROLE_BUDGET_LINE];
 	look.grid = colours_[ROLE_GRAPH_GRID];
@@ -501,9 +502,10 @@ void GubbinsBoard::build() {
 				++graphs;
 				// Its scale is drawn by its guides' labels, so its own row shows no value.
 				row.graph.create(rows_text_, row.budget);
-				if (dress_.cards) {
-					row.limit.create(rows_text_);
-					row.longest.create(rows_text_);
+				row.head.create(rows_text_, *row.figure, *host_.ptr(), dress_.cards);
+				if (row.figure->series_count() == 1) {
+					// Its label is the name of its only curve.
+					label_colour = colours_[role_of_series(0)];
 				}
 			} else if (row.figure->kind == FigureKind::TABLE) {
 				row.table.create(rows_text_, static_cast<std::size_t>(row.figure->table_lines),
@@ -526,7 +528,8 @@ void GubbinsBoard::build() {
 				}
 			}
 		}
-		// A heading is quiet, smaller and heavier than a label, never coloured: the figures carry the colour.
+		// A heading is quiet, smaller and heavier than a label, never coloured: the figures and the names of curves carry the
+		// colour.
 		const bool heading = row.figure.has_value() && row.figure->kind == FigureKind::HEADING;
 		if (!label_text.is_empty() &&
 				row.label.show_text(label_text, label_colour, heading ? heading_style_ : row_label_style())) {
@@ -641,24 +644,22 @@ void GubbinsBoard::assign_swatches() {
 		while (end < rows_.size() && rows_[end].kind() != FigureKind::HEADING) {
 			++end;
 		}
-		std::uint32_t series = 0;
-		for (std::size_t index = section; index < end && series == 0; ++index) {
+		const Figure *graph = nullptr;
+		for (std::size_t index = section; index < end && graph == nullptr; ++index) {
 			const Row &row = rows_[index];
-			if (row.kind() == FigureKind::GRAPH && std::popcount(row.figure->series) > 1) {
-				series = row.figure->series;
+			if (row.kind() == FigureKind::GRAPH && row.figure->series_count() > 1) {
+				graph = &*row.figure;
 			}
 		}
-		for (std::size_t index = section; index < end && series != 0; ++index) {
+		for (std::size_t index = section; index < end && graph != nullptr; ++index) {
 			Row &row = rows_[index];
 			if (row.kind() != FigureKind::VALUE || !row.figure.has_value() ||
 					row.figure->source != FigureSource::SAMPLER) {
 				continue;
 			}
-			const std::uint32_t bit = 1u << static_cast<std::uint32_t>(row.figure->part);
-			if ((series & bit) != 0) {
-				// The graph draws its series in the order of their parts, so the series' index is the count of the bits
-				// below its own.
-				row.swatch = std::popcount(series & (bit - 1u));
+			row.swatch = graph->series_at(row.figure->part);
+			if (row.swatch >= 0) {
+				row.label.set_colour(colours_[role_of_series(static_cast<std::size_t>(row.swatch))]);
 			}
 		}
 		section = end;
@@ -709,7 +710,7 @@ void GubbinsBoard::draw_row_marks() {
 			const float height = scaled(SWATCH_HEIGHT);
 			server->canvas_item_add_rect(row_marks_.rid(),
 					godot::Rect2(at.x, at.y + middle - std::floor(height * 0.5f), scaled(SWATCH_WIDTH), height),
-					colours_[static_cast<std::size_t>(ROLE_GRAPH_LINE + row.swatch)]);
+					colours_[role_of_series(static_cast<std::size_t>(row.swatch))]);
 		}
 		if (pins.is_valid() && row.figure.has_value() && row.kind() != FigureKind::HEADING &&
 				row.kind() != FigureKind::SUMMARY && pins->has(row.id)) {
@@ -735,7 +736,7 @@ int64_t GubbinsBoard::get_draw_item_count() const {
 			own_text_.item_count());
 	for (const Row &row : rows_) {
 		count += (row.label.owns_item() ? 1 : 0) + (row.value.owns_item() ? 1 : 0) + row.graph.item_count() +
-				row.table.own_items() + (row.summary != nullptr ? row.summary->item_count() : 0);
+				row.head.item_count() + row.table.own_items() + (row.summary != nullptr ? row.summary->item_count() : 0);
 	}
 	return count + own_draw_item_count();
 }
@@ -750,6 +751,31 @@ godot::PackedInt32Array GubbinsBoard::get_graph_scrolls() const {
 		}
 	}
 	return scrolls;
+}
+
+godot::Dictionary GubbinsBoard::get_curve_words(int64_t row) const {
+	godot::Dictionary words;
+	if (row < 0 || row >= static_cast<int64_t>(rows_.size())) {
+		return words;
+	}
+	const Row &shown = rows_[static_cast<std::size_t>(row)];
+	if (shown.summary != nullptr) {
+		shown.summary->add_words(words);
+	}
+	if (shown.swatch >= 0 || (shown.kind() == FigureKind::GRAPH && shown.figure->series_count() == 1)) {
+		words[shown.whole_label] = shown.label.colour();
+	}
+	shown.head.add_words(words);
+	return words;
+}
+
+godot::PackedColorArray GubbinsBoard::get_curve_colours() const {
+	godot::PackedColorArray colours;
+	for (const godot::Color &curve : graphs_.look().series) {
+		colours.push_back(curve);
+	}
+	colours.push_back(graphs_.look().budget);
+	return colours;
 }
 
 bool GubbinsBoard::running(const godot::Ref<godot::Tween> &held) {
@@ -1044,19 +1070,13 @@ void GubbinsBoard::refresh_graph(Row &row) {
 		ease_top(row);
 	}
 	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
-	const std::int64_t marks_over = logic::quantise(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION);
-	const std::int64_t marks_longest = logic::quantise(row.graph.longest_mark_ms(), logic::ValueUnit::MILLISECONDS, MARKS_PRECISION);
-	if (dress_.cards && (marks_over != row.marks_over || marks_longest != row.marks_longest)) {
-		row.marks_over = marks_over;
-		row.marks_longest = marks_longest;
-		show_marks_limit(row);
+	if (row.head.set_marks(over_ms, row.graph.longest_mark_ms())) {
+		show_head(row);
 	}
 }
 
 BoardGraph::Wear GubbinsBoard::graph_wear() const {
-	godot::Color budget = colours_[ROLE_BUDGET_LINE];
-	budget.a = 1.0f;
-	return { scale_style_, colours_[ROLE_TEXT_MUTED], budget, gutter_ };
+	return { scale_style_, colours_[ROLE_TEXT_MUTED], draw::word_of_line(colours_[ROLE_BUDGET_LINE]), gutter_ };
 }
 
 void GubbinsBoard::ease_top(Row &row) {
@@ -1129,23 +1149,22 @@ void GubbinsBoard::place_row(Row &row, bool in_view) {
 		if (row.meter.exists()) {
 			row.meter.hide();
 			row.limit.set_visible(false);
-		} else if (row.kind() == FigureKind::GRAPH && dress_.cards) {
-			row.limit.set_visible(false);
-			row.longest.set_visible(false);
+		} else if (row.kind() == FigureKind::GRAPH) {
+			row.head.hide();
 		}
 		return;
 	}
 	const float swatch = row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f;
 	if (dress_.cards) {
 		const float meter = row.meter.exists() ? places.meter.size.x + dress_.part_gap : 0.0f;
-		show_label(row, places.label_width - meter - swatch - scaled(PIN_GAP + PIN_RADIUS * 2.0f));
+		show_label(row, places.label_width - meter - swatch - pin_room());
 	}
 	if (row.meter.exists()) {
 		show_limit(row);
 	}
 	row.label.move_to(places.label + godot::Vector2(swatch, 0.0f));
-	if (row.kind() == FigureKind::GRAPH && dress_.cards) {
-		show_marks_limit(row);
+	if (row.kind() == FigureKind::GRAPH) {
+		show_head(row);
 	}
 	row.value.move_to(places.value);
 	row.table.place(places.table, { row_pitch_, text_inset(label_style_), text_inset(figure_style_) });
@@ -1176,7 +1195,7 @@ const godot::String &GubbinsBoard::FittedText::fit(draw::ShapedTexts &texts, con
 }
 
 float GubbinsBoard::card_width(const Row &row) const {
-	const float marks = scaled(PIN_GAP + PIN_RADIUS * 2.0f) + (row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f);
+	const float marks = pin_room() + (row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f);
 	const float meter = row.meter.exists() ? dress_.meter_width + dress_.part_gap : 0.0f;
 	return std::ceil(row.whole_label_width + marks + meter) + dress_.card_inset.x * 2.0f;
 }
@@ -1207,33 +1226,9 @@ void GubbinsBoard::show_limit(Row &row) {
 	row.limit.move_to(places.value + godot::Vector2(std::floor(places.value_width - row.limit.width()), down));
 }
 
-void GubbinsBoard::show_marks_limit(Row &row) {
-	if (row.marks_over <= 0) {
-		row.limit.set_visible(false);
-		row.longest.set_visible(false);
-		return;
-	}
-	const godot::String over = time_text(hitches_ != nullptr ? hitches_->over_ms() : 0.0, MARKS_PRECISION);
-	text_writes_ += row.limit.show_text(host_->translate_filled("marked over {time}", { { "time", over } }), colours_[ROLE_TEXT_MUTED], caption_style_) ? 1 : 0;
+void GubbinsBoard::show_head(Row &row) {
 	const RowDress::Places places = places_of(row);
-	const float least = row.label.width() + dress_.part_gap;
-	const float limit_from = std::floor(places.label_width - row.limit.width());
-	row.limit.move_to(places.label + godot::Vector2(limit_from, 0.0f));
-	// What has no room beside the name is left out, first the longest frame and then the limit. The tooltip tells both.
-	row.limit.set_visible(least <= limit_from);
-	if (row.marks_longest <= 0) {
-		row.longest.set_visible(false);
-		return;
-	}
-	// In the colour of the marks.
-	text_writes_ += row.longest.show_text(host_->translate_filled("longest {time}", { { "time", longest_mark_text(row) } }), colours_[ROLE_BAD], caption_style_) ? 1 : 0;
-	const float longest_from = std::floor(limit_from - dress_.part_gap - row.longest.width());
-	row.longest.move_to(places.label + godot::Vector2(longest_from, 0.0f));
-	row.longest.set_visible(least <= longest_from);
-}
-
-godot::String GubbinsBoard::longest_mark_text(const Row &row) const {
-	return time_text(row.graph.longest_mark_ms(), MARKS_PRECISION);
+	text_writes_ += row.head.place({ places.label, row.label.width() + pin_room(), places.label_width }, head_wear(), *host_.ptr());
 }
 
 godot::String GubbinsBoard::told_value(const Row &row) const {
@@ -1253,16 +1248,7 @@ godot::String GubbinsBoard::told_value(const Row &row) const {
 }
 
 godot::String GubbinsBoard::marks_text(const Row &row) const {
-	const double over_ms = hitches_ != nullptr ? hitches_->over_ms() : 0.0;
-	if (!(over_ms > 0.0)) {
-		return {};
-	}
-	const godot::String longest = row.marks_longest > 0 ?
-			godot::String("\n\n") + host_->translate_filled("The longest marked frame in this graph took {time}.", { { "time", longest_mark_text(row) } }) :
-			godot::String();
-	return host_->translate_filled("A frame longer than {time} gets a red mark, with a column up to its whole time or to the top of the graph. Time above the parts is in none of them, for example a wait. The limit follows the frames before. Of long frames in a row, the longest gets the mark, and only the last {count} marks stay.",
-								   { { "time", value_text(over_ms, logic::ValueUnit::MILLISECONDS, MARKS_PRECISION) }, { "count", godot::String::num_int64(static_cast<std::int64_t>(hitches_->most())) } }) +
-			longest;
+	return hitches_ != nullptr ? row.head.marks_text(*host_.ptr(), static_cast<std::int64_t>(hitches_->most())) : godot::String();
 }
 
 float GubbinsBoard::value_room(const Row &row) const {
@@ -1274,10 +1260,24 @@ RowDress::Places GubbinsBoard::places_of(const Row &row) const {
 	return dress_.places(row.kind(), row.rect, row.form);
 }
 
+float GubbinsBoard::pin_room() const {
+	return scaled(PIN_GAP + PIN_RADIUS * 2.0f);
+}
+
 float GubbinsBoard::widest_label() const {
 	float widest = 0.0f;
 	for (const Row &row : rows_) {
 		widest = std::max(widest, row.label.width() + (row.swatch >= 0 ? scaled(SWATCH_WIDTH + SWATCH_GAP) : 0.0f));
+	}
+	return widest;
+}
+
+float GubbinsBoard::widest_head() {
+	float widest = 0.0f;
+	for (const Row &row : rows_) {
+		if (row.kind() == FigureKind::GRAPH) {
+			widest = std::max(widest, row.whole_label_width + pin_room() + row.head.names_width(texts_, head_wear()));
+		}
 	}
 	return widest;
 }

@@ -700,6 +700,8 @@ gubbins_module(
         src/modules/redline/budget_meter.h
         src/modules/redline/frame_summary.cpp
         src/modules/redline/frame_summary.h
+        src/modules/redline/graph_head.cpp
+        src/modules/redline/graph_head.h
         src/modules/redline/gubbins_board.cpp
         src/modules/redline/gubbins_board.h
         src/modules/redline/gubbins_layout.cpp

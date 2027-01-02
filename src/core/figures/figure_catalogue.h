@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -116,6 +117,14 @@ struct Figure {
 
 	/// A graph's series, one bit a `GubbinsSampler::Part`, which it stacks.
 	std::uint32_t series = 0;
+	/// How many series a graph stacks.
+	std::int32_t series_count() const { return std::popcount(series); }
+	/// The place of `of` among the series of a graph, from the bottom, or -1 where it is none of them. A graph draws its series
+	/// in the order of their parts.
+	std::int32_t series_at(GubbinsSampler::Part of) const {
+		const std::uint32_t bit = 1u << static_cast<std::uint32_t>(of);
+		return (series & bit) != 0 ? std::popcount(series & (bit - 1u)) : -1;
+	}
 
 	/// A table's lines, its headings' and its note's among them, and its columns of values.
 	std::int32_t table_lines = 0;
@@ -198,6 +207,9 @@ bool in_family(std::string_view id, std::string_view root);
 /// `gpu_passes`); a registered source's row is `<source key>/<row id>`, and a project's custom monitor is its name
 /// (`game/enemies`).
 std::optional<Figure> resolve_figure(std::string_view id, const GubbinsHost &host);
+
+/// The name of `part` of the frame, translated by `host`.
+godot::String part_name(GubbinsSampler::Part part, const GubbinsHost &host);
 
 /// The module that adds the figure `id` while it runs, where that module is not running (switched off, or not built):
 /// a reader leaves such a figure out quietly. Empty for an id that names a figure now, and for one no one knows.

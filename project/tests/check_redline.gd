@@ -182,7 +182,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	# Each stands alone, so several runs can share them.
 	for step: Callable in [_check_zero_while_hidden, _check_shared_source, _check_still, _check_measures,
 			_check_heap_measure, _check_soak, _check_spread, _check_pins, _check_draw_items, _check_restyle,
-			_check_cleared_font, _check_msdf_fallback, _check_footer_fits, _check_footer_costs, _check_graph_scroll, _check_value_colours,
+			_check_cleared_font, _check_msdf_fallback, _check_footer_fits, _check_footer_costs, _check_graph_scroll, _check_value_colours, _check_curve_words,
 			_check_open_motion, _check_tab_motion]:
 		if checks.is_mine():
 			await step.call(checks, tree)
@@ -851,6 +851,35 @@ func _check_value_colours(checks: Checks, tree: SceneTree) -> void:
 	await _wait_seconds(tree, READ_SECONDS)
 	checks.expect_eq(overlay.get_value_colour(0), host.colour(&"text"), "a frame well within its budget is drawn in "
 			+ "the text colour, not the good colour")
+	overlay.free()
+	GubbinsHost.install(null)
+
+
+## Each word that names a curve is drawn in the colour of that curve, in each palette and after a change of the palette.
+func _check_curve_words(checks: Checks, tree: SceneTree) -> void:
+	var host := GubbinsHost.new()
+	GubbinsHost.install(host)
+	var overlay := _overlay_of(PackedStringArray(["summary.frame", "graph.frame", "graph.work", "graph.parts", "physics.mean",
+			"process.mean", "draw.mean", "frame.mean"]))
+	tree.root.add_child(overlay)
+	for scheme: int in [GubbinsHost.SCHEME_DARK, GubbinsHost.SCHEME_LIGHT, GubbinsHost.SCHEME_HIGH_CONTRAST]:
+		host.colour_scheme = scheme
+		await Checks.frames(tree, 2)
+		var curves := overlay.get_curve_colours()
+		var budget := Color(curves[3], 1.0)
+		var named := [
+			{"Physics": curves[0], "Process": curves[1], "Draw": curves[2], "Budget": budget},
+			{"Frame time": curves[0]},
+			{"Work": curves[0]},
+			{"Physics": curves[0], "Process": curves[1], "Draw": curves[2]},
+			{"Physics mean": curves[0]},
+			{"Process mean": curves[1]},
+			{"Draw mean": curves[2]},
+			{},
+		]
+		for row in named.size():
+			checks.expect_eq(overlay.get_curve_words(row), named[row], "the words of row %d have the colours of their curves in palette %d" %
+					[row, scheme])
 	overlay.free()
 	GubbinsHost.install(null)
 

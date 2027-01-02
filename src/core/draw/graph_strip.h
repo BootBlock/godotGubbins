@@ -19,13 +19,14 @@
 #include "core/draw/graph_lag.h"
 #include "core/gubbins_sampler.h"
 #include "core/logic/fixed_ring.h"
+#include "core/palettes.h"
 
 namespace gubbins::draw {
 
 /// How a view's graphs look: a colour a series, the band over the room above the budget, the budget line, the grid, and
 /// the mark of a sample; and the view's scale, which sizes the lines and the marks.
 struct GraphLook {
-	static constexpr std::size_t MAX_SERIES = 3;
+	static constexpr std::size_t MAX_SERIES = GRAPH_SERIES;
 	std::array<godot::Color, MAX_SERIES> series{};
 	godot::Color headroom;
 	godot::Color budget;
@@ -35,6 +36,11 @@ struct GraphLook {
 
 	bool operator==(const GraphLook &other) const = default;
 };
+
+/// The colour of a word that names a line drawn in `line`: the same one, and opaque where the line lets its ground through.
+inline godot::Color word_of_line(const godot::Color &line) {
+	return godot::Color(line.r, line.g, line.b, 1.0f);
+}
 
 /// What a graph draws at each draw: its series (rings of samples, oldest first, NaN a gap), stacked, and a
 /// mark at each marked sample. Its axis and guides change far less often, and are set on their own
@@ -88,6 +94,7 @@ public:
 	void set_layers(std::size_t count);
 	/// Draws every graph with `look` (sent only when it changed).
 	void set_look(const GraphLook &look);
+	const GraphLook &look() const { return look_; }
 
 	const godot::RID &rid() const { return material_; }
 	/// The samples of `layer`, to write before `upload`.

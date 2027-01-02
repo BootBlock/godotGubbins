@@ -736,6 +736,15 @@ FigureFeed *feed_of(std::span<const std::unique_ptr<FigureFeed>> feeds, const Fi
 	return nullptr;
 }
 
+godot::String part_name(GubbinsSampler::Part part, const GubbinsHost &host) {
+	for (const PartEntry &entry : PARTS) {
+		if (entry.part == part) {
+			return translated(host, entry.label);
+		}
+	}
+	return {};
+}
+
 std::string_view figure_missing_module(std::string_view id) {
 	if (const HeadingEntry *heading = heading_of(id)) {
 		// A module's heading is missing with its family.
