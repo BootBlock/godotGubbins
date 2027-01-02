@@ -5,7 +5,12 @@ The regressions it catches: a figure without a window that reads as held, a figu
 and reads as held, a verdict of one tier that is told of another, a game that hides its faults because it never lets itself
 be judged, and a judgement of a game that an agent paused, slowed or changed.
 
-Usage: pitwall_budget_check.py --godot <editor binary> --pitwall <program>
+Parts, one or more with --part:
+- live (default): a game without a window.
+- drawn: games that draw, with a cap that is slower than the budget, and with a minimised window. It needs a graphics card,
+  and on Windows run it through tools/hidden_desktop.py.
+
+Usage: pitwall_budget_check.py --godot <editor binary> --pitwall <program> [--part <part> ...]
 """
 
 from __future__ import annotations
@@ -16,7 +21,7 @@ import sys
 import time
 from pathlib import Path
 
-from pitwall_check import ROOT, Checks, Client
+from pitwall_check import ROOT, Checks, Client, add_card_option, drawn_launcher
 
 SCENE = "res://tests/remote/budget_game.tscn"
 NODE = "/root/BudgetGame"
@@ -24,14 +29,16 @@ NODE = "/root/BudgetGame"
 JUDGED_S = 3.0
 # budget_game.gd changes its tier 12 s after its start.
 LARGE_TIER_S = 40.0
+# Slower than the budget of 16.67 ms, and work that is longer than the budget and shorter than the cap.
+CAP_FPS, WORK_MS = 30, 24
 # Several spells of budget_game.gd.
 SPELLS_S = 6.0
 
 
 class Game:
-    def __init__(self, client: Client) -> None:
+    def __init__(self, client: Client, *arguments: str, headless: bool = True) -> None:
         self.client = client
-        self.id = client.call("session", action="start", scene=SCENE, headless=True)[1].split(":", 1)[0]
+        self.id = client.call("session", action="start", scene=SCENE, headless=headless, args=list(arguments))[1].split(":", 1)[0]
 
     def call(self, tool: str, **arguments: object) -> tuple[bool, str]:
         return self.client.call(tool, game=self.id, **arguments)
@@ -134,20 +141,46 @@ def check_end(checks: Checks, game: Game) -> None:
     checks.expect(broken.search(after) is not None and broken.findall(before) == broken.findall(after), "a watch that ended keeps its verdict", before + "\n" + after)
 
 
+def check_live(checks: Checks, options: argparse.Namespace) -> None:
+    with Client(options, "--allow-change") as client:
+        game = Game(client)
+        for part in (check_choice, check_verdicts, check_new_budgets, check_not_judged, check_end):
+            part(checks, game)
+        client.stop()
+
+
+def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
+    def line_of(*arguments: str) -> str:
+        line = Game(client, f"--cap={CAP_FPS}", *arguments, headless=False).line_of_new("all", "frame.mean", "nodes")
+        client.stop()
+        return line
+
+    with Client(options, "--launcher", drawn_launcher(options, "forward_plus")) as client:
+        line = line_of()
+        checks.expect("2 held" in line, "a frame that only a slow cap holds is within its budget", line)
+        line = line_of(f"--work={WORK_MS}")
+        worst = re.search(r"1 broken: frame\.mean worst ([\d.]+) ms \(budget 16\.67 ms\)", line)
+        checks.expect(worst is not None and WORK_MS <= float(worst[1]) < 1000 / CAP_FPS, "the work in such a frame is judged, without the wait", line)
+        line = line_of("--minimised")
+        checks.expect("1 held" in line and "frame.mean (the window is minimised)" in line, "without its picture only the frame is not judged", line)
+
+
+PARTS = {"live": check_live, "drawn": check_drawn}
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--godot", required=True)
     parser.add_argument("--pitwall", required=True)
     parser.add_argument("--project", type=Path, default=ROOT / "project")
+    parser.add_argument("--part", action="append", choices=PARTS)
+    add_card_option(parser)
     options = parser.parse_args(argv)
     options.project = options.project.resolve()
     checks = Checks()
-    with Client(options, "--allow-change") as client:
-        game = Game(client)
-        for part in (check_choice, check_verdicts, check_new_budgets, check_not_judged, check_end):
-            with checks.part(part.__name__.removeprefix("check_")):
-                part(checks, game)
-        client.stop()
+    for name in options.part or ["live"]:
+        with checks.part(name):
+            PARTS[name](checks, options)
     print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")
     return 1 if checks.failed else 0
 

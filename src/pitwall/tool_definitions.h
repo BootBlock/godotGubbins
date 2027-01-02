@@ -108,7 +108,7 @@ inline constexpr const char *PERFORMANCE_TOOL =
 
 /// Live figures and watches. Its own tool, because `performance` has no room left for these arguments.
 inline constexpr const char *FIGURES_TOOL =
-		R"({"name":"figures","description":"Live figures of a game (frame, GPU, memory, counts), or a watch on a condition of figures or node values, a log line, finding, long frame, the budgets, or a key that the user presses. before: what just happened. Guides: figures, moment, budget.",)"
+		R"({"name":"figures","description":"Live figures (frame, GPU, memory, counts), or a watch on figures or node values, a log line, finding, long frame, the budgets, or a key for the user. before: what just happened. Guides: figures, moment, budget.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["figures","watch","events","before","unwatch","limits"]},)"

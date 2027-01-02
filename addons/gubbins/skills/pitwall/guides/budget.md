@@ -9,6 +9,10 @@ budgets of the project while you or the user plays.
 > figures {"action": "watch", "name": "budget", "on": "budget", "names": ["nodes_processing", "orphan_nodes", "frame.mean"], "after_s": 0}
 harbour-4f2a: running, process frame 304. The watch budget runs for 120 s. It tells what is over its budget for 2 s. Use the action `events` with `wait_s` for what it sees.
 > figures {"action": "events", "wait_s": 20}
+harbour-4f2a: running, process frame 715. 1 watch runs, 1 new event. For the record around one, give its `number`.
+budget (budget): 1 event, runs, 115.5 s left, 4.1 us a frame.
+  budgets (4 s judged): 1 broken: nodes_processing worst 1,104 (budget 1,000). 1 held. 1 not measured: frame.mean (the game has no window).
+  only #1: 2.0 s ago, still over its budget, worst nodes_processing 1,104 (budget 1,000)
 [...]
 > session {"action": "stop"}
 [...]

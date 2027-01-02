@@ -2,6 +2,8 @@
 ## and never.
 ##
 ## Once, it changes its graphics tier. The key N makes the host say that the game is not to be judged, and S slows the game.
+##
+## --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame. --minimised: minimises the window.
 extends Node
 
 const FRAMES_A_SECOND := 60
@@ -54,10 +56,18 @@ var speed := 5.0
 
 var _host := Host.new()
 var _orphans: Array[Node] = []
+var _work_ms := 0
 
 
 func _ready() -> void:
 	Engine.max_fps = FRAMES_A_SECOND
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--cap="):
+			Engine.max_fps = argument.get_slice("=", 1).to_int()
+		elif argument.begins_with("--work="):
+			_work_ms = argument.get_slice("=", 1).to_int()
+		elif argument == "--minimised":
+			get_window().mode = Window.MODE_MINIMIZED
 	_host.budgets = GubbinsBudget.new()
 	_host.budgets.tiers = TIERS
 	GubbinsHost.install(_host)
@@ -65,6 +75,11 @@ func _ready() -> void:
 	await get_tree().create_timer(TIER_CHANGES_S).timeout
 	_host.tier = &"large"
 	_host.notify_changed()
+
+
+func _process(_delta: float) -> void:
+	if _work_ms > 0:
+		OS.delay_msec(_work_ms)
 
 
 func _exit_tree() -> void:
