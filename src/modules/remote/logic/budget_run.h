@@ -66,7 +66,7 @@ private:
 		bool higher_is_worse = true;
 		std::int64_t sustain_usec = BudgetJudge::SUSTAIN_USEC;
 		/// The budgets that were in force, and the place of the one that is now, or `NONE`.
-		std::vector<Judged> judged;
+		std::vector<Judged> judged{};
 		std::size_t now = NONE;
 		NotJudged why = NotJudged::STARTS;
 	};
