@@ -44,7 +44,7 @@ public:
 	void begin_row(std::int64_t now_usec, WatchEvents &events);
 	/// Whether a row is still to be judged. Ask in each frame: it is a read of one value, and most frames have none.
 	bool has_row() const { return kept_row_.is_there(); }
-	/// Judges the row that is there, with its values in `row`, or lets it wait for a later frame (`KeptRow`). Its answer is good until
+	/// Judges the row, if one is there, with its values in `row`, or lets it wait for a later frame (`KeptRow`). Its answer is good until
 	/// the next call.
 	const Begun &judge(std::span<const double> row, std::uint32_t watch, WatchEvents &events);
 	/// Judges a row that still waits, before its values or the watch end.

@@ -64,9 +64,6 @@ private:
 		return row_.row == Row::OVER;
 	}
 	void judge() {
-		if (!kept_.is_there()) {
-			return;
-		}
 		kept_.judge([this] { return work_out(); }, [this](std::int64_t usec) { return rate_.is_known_since(usec, screen.now_usec); }, [this](std::int64_t usec) { note(usec); });
 	}
 	void note(std::int64_t usec) {
@@ -148,4 +145,21 @@ TEST_CASE("a row that waits as the watch ends is judged with the rate that is ke
 	CHECK(watch.run.told().budgets[0].over_usec == ROW_USEC);
 	watch.end();
 	CHECK(watch.noted.size() == 2);
+}
+
+TEST_CASE("a row that was never judged is lost, and the one after it is judged once") {
+	KeptRow kept;
+	std::vector<std::int64_t> noted;
+	const auto note = [&noted](std::int64_t usec) { noted.push_back(usec); };
+	kept.begin(ROW_USEC);
+	kept.judge_now([] {}, note);
+	CHECK(noted.empty());
+
+	kept.begin(2 * ROW_USEC);
+	for (int frame = 0; frame < 3; ++frame) {
+		kept.judge([] { return false; }, [](std::int64_t) { return true; }, note);
+		CHECK_FALSE(kept.is_there());
+	}
+	kept.judge_now([] {}, note);
+	CHECK(noted == std::vector<std::int64_t>{ 2 * ROW_USEC });
 }
