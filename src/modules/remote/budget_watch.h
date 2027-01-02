@@ -74,7 +74,7 @@ private:
 
 	/// Hears of the changes of `host`, and no longer of those of the last one.
 	void listen_to(godot::ObjectID host);
-	/// Reads the budgets again where the host or its budgets changed.
+	/// Reads the budgets again where the host, its budgets or the figures of the game changed.
 	void read_budgets(const GubbinsHost &host, WatchEvents &events);
 	double budget_of(const Judged &judged, const GubbinsHost &host, const godot::StringName &tier) const;
 	void read_pace(const GubbinsHost &host, std::int64_t now_usec);
@@ -92,6 +92,8 @@ private:
 	std::int64_t pace_read_usec_ = 0;
 	godot::ObjectID host_id_;
 	std::uint64_t revision_ = 0;
+	/// Of the figures that there are, which a game can add to as it runs.
+	std::int64_t catalogue_revision_ = 0;
 	std::vector<std::int64_t> begun_;
 	std::vector<std::string> missing_;
 	std::size_t left_out_ = 0;

@@ -44,9 +44,10 @@ BudgetWatch::BudgetWatch(const WatchPlan &plan, std::span<const WatchColumn> col
 		add(column, plan.columns[column]);
 	}
 	find_frame_figures(columns);
-	// `add` has just read them all, and a later change counts up.
+	// Its plan was made just now from all budgets and figures, and a later change counts up.
 	listen_to(godot::ObjectID(GubbinsHost::get_installed()->get_instance_id()));
 	revision_ = revision;
+	catalogue_revision_ = figure_catalogue_revision();
 }
 
 bool BudgetWatch::needs_frame_figures_for(const std::string &id) {
@@ -106,10 +107,11 @@ void BudgetWatch::read_budgets(const GubbinsHost &host, WatchEvents &events) {
 	if (const godot::ObjectID id(host.get_instance_id()); id != host_id_) {
 		listen_to(id);
 	}
-	if (revision_ == revision) {
+	if (revision_ == revision && catalogue_revision_ == figure_catalogue_revision()) {
 		return;
 	}
 	revision_ = revision;
+	catalogue_revision_ = figure_catalogue_revision();
 	const godot::StringName tier = host.tier_name();
 	for (std::size_t index = 0; index < figures_.size(); ++index) {
 		const std::int64_t last_over_usec = std::isnan(run_.budget(index)) ? 0 : run_.judge(index).last_over_usec();

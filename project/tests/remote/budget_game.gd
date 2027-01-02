@@ -1,9 +1,10 @@
 ## A game for the checks of a watch on the budgets: it has figures that are over their budget all the time, in short spells,
 ## and never.
 ##
-## Once, it changes its graphics tier. The key N makes the host say that the game is not to be judged, and S slows the game.
+## Once, it changes its graphics tier. The key N makes the host say that the game is not to be judged, S slows the game, and R
+## registers another source of figures.
 ##
-## --tier=<name>: it begins with this tier. --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame.
+## --tier=<name>: it begins with this tier, and the key T changes it. --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame.
 extends Node
 
 const FRAMES_A_SECOND := 60
@@ -83,6 +84,7 @@ var speed := 5.0
 var _host := Host.new()
 var _orphans: Array[Node] = []
 var _work_ms := 0
+var _changes_by_key := false
 
 
 func _ready() -> void:
@@ -92,6 +94,7 @@ func _ready() -> void:
 			Engine.max_fps = argument.get_slice("=", 1).to_int()
 		elif argument.begins_with("--tier="):
 			_host.tier = StringName(argument.get_slice("=", 1))
+			_changes_by_key = true
 		elif argument.begins_with("--work="):
 			_work_ms = argument.get_slice("=", 1).to_int()
 	_host.budgets = GubbinsBudget.new()
@@ -99,7 +102,12 @@ func _ready() -> void:
 	GubbinsHost.install(_host)
 	GubbinsFigures.register_source(&"ai", AiSource.new())
 	_come_in_spells()
-	await get_tree().create_timer(TIER_CHANGES_S).timeout
+	if not _changes_by_key:
+		await get_tree().create_timer(TIER_CHANGES_S).timeout
+		_change_tier()
+
+
+func _change_tier() -> void:
 	_host.tier = &"large"
 	_host.notify_changed()
 
@@ -112,6 +120,7 @@ func _process(_delta: float) -> void:
 func _exit_tree() -> void:
 	_free_orphans()
 	GubbinsFigures.unregister_source(&"ai")
+	GubbinsFigures.unregister_source(&"late")
 	GubbinsHost.install(null)
 
 
@@ -122,6 +131,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match key.physical_keycode:
 		KEY_N:
 			_host.is_film = not _host.is_film
+		KEY_T:
+			_change_tier()
+		KEY_R:
+			GubbinsFigures.register_source(&"late", AiSource.new())
 		KEY_S:
 			Engine.time_scale = 0.5 if Engine.time_scale == 1.0 else 1.0
 
