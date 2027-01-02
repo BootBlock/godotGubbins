@@ -67,16 +67,13 @@ the time is only the wait for a cap. The card then shows `at the cap`, or `inclu
 tell how long the wait is.
 
 A long frame gets a red mark on a graph at once. Beside the name of the graph, `longest 60.0 ms` and `marked over 41.7 ms`
-tell the longest marked frame in the graph and which frames get a mark. Of long frames in a row, the longest gets it. In a
-narrow panel, the tooltip tells these times.
-The mark has a column up to the time of its whole frame, or to the top of the graph. The axis follows the parts alone, so
-they stay readable beside a long wait. The time above the parts is in none of them. It can be a wait for the frame cap or the
-screen, or work of the engine or the system outside the parts. Point at a mark to read how long its frame was, and how much of
-it is in none of the parts.
-The limit follows the frames before, so a high curve without a mark was not long at that time.
+tell the longest marked frame and which frames get a mark. Of long frames in a row, the longest gets it. In a narrow panel,
+the tooltip tells both. The column of a mark ends at the time of its whole frame, or at the top of the graph, because the axis
+follows the parts alone. Time above the parts is in none of them, such as a wait. Its tooltip says how much.
+The limit follows the frames before, so a high curve can have no mark.
 `Hitches (last minute)` counts the same frames. A graph shows only the last 600 frames, so it can have fewer marks.
 
-The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds, and `---` until they are measured. It is
+The footer shows the panel's own cost a frame: the mean and the worst of the last 10 seconds, or `---` before the first. It is
 processor time, so the time that other programs take from the game's main thread is not in it. The time of a click or a
 key, for example to change the tab, is not in it either, nor is the time of the graphics card. Its tooltip says so. While a
 coding agent can reach the game through [Pitwall](pitwall.md), a second line there says so. While an agent
