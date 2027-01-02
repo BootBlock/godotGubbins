@@ -187,7 +187,6 @@ void GubbinsBoard::update_activity(bool leaving) {
 		for (RateGroup &group : groups_) {
 			group.clock.reset();
 		}
-		pace_clock_.reset();
 		for (const std::uint32_t index : graph_rows_) {
 			rows_[index].graph.restart();
 		}
@@ -852,13 +851,9 @@ void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
 		rebuild();
 	}
 	const FigureContext reading = hold_.context();
-	if (pace_clock_.due(now_usec)) {
-		pace_ = read_pace(reading, *host_.ptr());
-	}
 	for (RateGroup &group : groups_) {
 		if (group.clock.due(now_usec)) {
-			time_frames(pace_, reading);
-			GubbinsHost::keep_screen_known();
+			pace_ = read_pace(reading, *host_.ptr());
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
 				source->poll(now_usec);
 			}

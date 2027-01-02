@@ -8,11 +8,7 @@ namespace gubbins {
 
 class GubbinsHost;
 
-/// Gives `pace` the times of the frames that `reading` has timed.
-void time_frames(logic::Pace &pace, const FigureContext &reading);
-
-/// The pace the game is held to now, by `host`'s cap and the frames `reading` has timed. It asks the system for the
-/// screen, so a reader keeps it and asks again at a slow rate.
+/// The pace the game is held to now, by `host`'s cap and the frames `reading` has timed.
 logic::Pace read_pace(const FigureContext &reading, const GubbinsHost &host);
 
 /// How `value`, the value of `figure` now, stands against `budget`. A time of the frame that a cap can explain has no

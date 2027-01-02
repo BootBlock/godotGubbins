@@ -21,18 +21,16 @@ template <typename Reader>
 class KeptScreenRate {
 public:
 	static constexpr std::int64_t INTERVAL_USEC = 1'500'000;
-	/// After so long a time in which nobody needed the rate, it is read at once.
-	static constexpr std::int64_t PAUSE_USEC = 2 * INTERVAL_USEC;
 
 	template <typename... Arguments>
 	explicit KeptScreenRate(Arguments &&...arguments) : reader_(std::forward<Arguments>(arguments)...) {}
 
-	/// The rate that is known at `now_usec`. A caller gets a new one with its next call, so it must come more often than it uses
-	/// the rate, where that is seldom.
+	/// The rate that is known at `now_usec`. It is never older than two intervals, except where the system takes longer
+	/// to answer. Who calls more seldom than once an interval waits for the system, so it calls it in between too.
 	double hz(std::int64_t now_usec) {
-		const bool was_paused = now_usec - std::exchange(called_usec_, now_usec) > PAUSE_USEC;
+		const bool is_seldom = now_usec - std::exchange(called_usec_, now_usec) > INTERVAL_USEC;
 		claim();
-		if (!kept_.has_value() || was_paused) {
+		if (!kept_.has_value() || is_seldom) {
 			kept_ = reader_.read();
 		} else if (now_usec - kept_->began_usec >= INTERVAL_USEC) {
 			reader_.ask(now_usec);

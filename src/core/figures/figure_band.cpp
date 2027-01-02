@@ -28,17 +28,13 @@ double read_scripts(Statistic statistic, const FigureContext &reading) {
 
 } // namespace
 
-void time_frames(logic::Pace &pace, const FigureContext &reading) {
+logic::Pace read_pace(const FigureContext &reading, const GubbinsHost &host) {
+	logic::Pace pace = host.pace();
 	const logic::RollingStats *frames =
 			reading.sampler != nullptr ? &reading.sampler->rolling(GubbinsSampler::PART_FRAME) : nullptr;
 	const bool timed = frames != nullptr && frames->count() > 0;
 	pace.mean_frame_ms = timed ? frames->mean() : std::numeric_limits<double>::quiet_NaN();
 	pace.slowest_ms = timed ? frames->low(logic::SLOWEST_SHARE) : std::numeric_limits<double>::quiet_NaN();
-}
-
-logic::Pace read_pace(const FigureContext &reading, const GubbinsHost &host) {
-	logic::Pace pace = host.pace();
-	time_frames(pace, reading);
 	return pace;
 }
 

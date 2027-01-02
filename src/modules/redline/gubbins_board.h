@@ -29,7 +29,6 @@
 #include "core/gubbins_probes.h"
 #include "core/hitch_marks.h"
 #include "core/logic/bands.h"
-#include "core/logic/bound_by.h"
 #include "core/logic/pace.h"
 #include "core/logic/rate_clock.h"
 #include "core/logic/refresh_spread.h"
@@ -355,9 +354,6 @@ protected:
 	godot::String mark_tooltip(const Row &row, const godot::Vector2 &position) const;
 
 private:
-	/// The time between two reads of the pace: the span that one "Bound by" verdict covers.
-	static constexpr std::int64_t PACE_INTERVAL_USEC = logic::BoundBy::WINDOW_USEC;
-
 	/// The time of a frame that the texts of later rows may take. One text can take a little longer.
 	static constexpr std::int64_t PREPARE_USEC = 50;
 
@@ -484,9 +480,8 @@ private:
 	/// The hitch recorder, while the board works and the project lets it hold one (else null).
 	HitchMarks *hitches_ = nullptr;
 	std::int64_t catalogue_revision_ = -1;
-	/// The pace the values are judged at. Its cap is read again at a slow rate, because that asks the system.
+	/// The pace the values are judged at.
 	logic::Pace pace_;
-	logic::RateClock pace_clock_{ PACE_INTERVAL_USEC };
 	/// The rows that are graphs, which scroll each frame.
 	std::vector<std::uint32_t> graph_rows_;
 

@@ -110,8 +110,8 @@ public:
 	/// Whether `pace` takes the rate of the screen from `usec` (`Time.get_ticks_usec`) or later. If not, a call in a later frame
 	/// knows it.
 	static bool knows_screen_since(std::int64_t usec);
-	/// Keeps the rate of the screen new for a caller that needs `pace` or `frame_cap_ms` less often than each 1.5 s. Such a caller
-	/// calls it in between.
+	/// Keeps the rate of the screen for a caller that needs `pace` or `frame_cap_ms` less often than each 1.5 s. It calls this in
+	/// between, or it waits for the system each time.
 	static void keep_screen_known();
 
 	/// What holds the frame to `frame_cap_ms`, in the player's language, as "Bound by" names it ("Held by VSync at 144
