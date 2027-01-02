@@ -262,6 +262,7 @@ WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std
 	told.cost_us = watch.cost_us();
 	told.tally = board.events.tally(watch.id());
 	told.gone = watch.gone(now);
+	told.unknown = watch.unknown();
 	told.budgets = watch.budgets();
 	return told;
 }

@@ -102,6 +102,7 @@ public:
 	/// What the run says of the budgets, for a watch on them.
 	std::optional<BudgetsTold> budgets() const { return budgets_ != nullptr ? budgets_->told() : last_budgets_; }
 	std::vector<WatchTold::Gone> gone(std::int64_t now_usec) const;
+	const WatchTold::Unknown &unknown() const { return unknown_; }
 	/// The last `WatchEvent::change` that an answer told.
 	std::int64_t told() const { return told_; }
 	void set_told(std::int64_t number) { told_ = number; }
@@ -117,7 +118,10 @@ private:
 	LiveWatch(std::uint32_t id, WatchPlan plan, LongFrameReader &long_frames, PersonMarks &marks) : id_(id), plan_(std::move(plan)), long_frames_(long_frames), marks_(marks) {}
 
 	void let_go();
+	void read_figures(const Frame &frame);
 	void read_nodes(const Frame &frame);
+	/// Keeps whether the condition had an answer for the last `since_usec`.
+	void note_answer(bool is_known, std::int64_t since_usec);
 	void judge(const Frame &frame, WatchEvents &events);
 	void look_at_findings(std::int64_t now_usec, WatchEvents &events);
 	void look_at_long_frames(std::int64_t now_usec, WatchEvents &events);
@@ -136,6 +140,12 @@ private:
 	/// For each column its slot among the figures, or nothing for a value of a node.
 	std::vector<std::optional<std::uint32_t>> slots_;
 	std::vector<NodeNumber> nodes_;
+	/// For a watch with a condition: what each of `slots_` needs, and why some say nothing now.
+	std::vector<FigureNeed> needs_;
+	bool needs_renderer_ = false;
+	bool needs_picture_ = false;
+	NoPicture no_picture_;
+	WatchTold::Unknown unknown_;
 	std::vector<double> row_;
 	std::optional<WatchRing> ring_;
 	trigger::ProgramState state_;

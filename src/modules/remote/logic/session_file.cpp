@@ -7,6 +7,7 @@
 
 #include "modules/remote/logic/folder_files.h"
 #include "modules/remote/logic/json.h"
+#include "modules/remote/logic/log_ring.h"
 #include "modules/remote/logic/path_text.h"
 #include "modules/remote/platform/system.h"
 
@@ -32,19 +33,6 @@ std::optional<Session> session_at(const std::filesystem::path &path) {
 	const std::optional<std::string> text = read_file(text_of(path), MOST_FILE_BYTES);
 	std::optional<Session> session = text.has_value() ? read_session(*text) : std::nullopt;
 	return session.has_value() && session->id == text_of(path.stem()) ? std::move(session) : std::nullopt;
-}
-
-/// At most `most_bytes` of `text`, and never a part of a letter.
-std::string_view begin_of(std::string_view text, std::size_t most_bytes) {
-	if (text.size() <= most_bytes) {
-		return text;
-	}
-	constexpr unsigned LETTER_BITS = 0xC0U;
-	constexpr unsigned GOES_ON = 0x80U;
-	while (most_bytes > 0 && (static_cast<unsigned char>(text[most_bytes]) & LETTER_BITS) == GOES_ON) {
-		--most_bytes;
-	}
-	return text.substr(0, most_bytes);
 }
 
 void sort_newest_first(std::vector<Session> &sessions) {
@@ -108,7 +96,7 @@ std::string session_text(const Session &session) {
 	yyjson_mut_val *verdicts = yyjson_mut_obj_add_arr(draft.get(), root, "verdicts");
 	std::size_t room = MOST_VERDICTS_BYTES;
 	for (const RunVerdict &verdict : session.verdicts) {
-		const std::string_view begin = begin_of(verdict.text, std::min(room, MOST_VERDICT_BYTES));
+		const std::string_view begin = start_of(verdict.text, std::min(room, MOST_VERDICT_BYTES));
 		room -= begin.size();
 		yyjson_mut_val *one = yyjson_mut_arr_add_obj(draft.get(), verdicts);
 		add_text(draft, one, "client", verdict.client);

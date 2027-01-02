@@ -40,6 +40,8 @@ public:
 		/// The game's reason where it did not, as its answer has it, or empty.
 		std::string code;
 		std::string problem;
+		/// The game cannot take this watch, which another try does not change.
+		bool is_refused = false;
 		/// The key that the person presses for it, or empty.
 		std::string key;
 	};
@@ -86,7 +88,7 @@ public:
 
 private:
 	/// Brings a game to what the agent wants. Under `orders_`, which may be shared.
-	void settle(const remote::Session &game, const Interest &interest);
+	void settle(const remote::Session &game, const Interest &interest, WatchRuns::BeginsAt begins);
 	/// Whether `settle` has something to ask of the game.
 	bool has_work(const std::string &id) const;
 	std::vector<KeptWatch> due_in(const std::string &id) const;

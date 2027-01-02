@@ -180,6 +180,10 @@ private:
 
 } // namespace
 
+const char *not_judged_text(NotJudged why) {
+	return REASONS[static_cast<std::size_t>(why)];
+}
+
 std::string budgets_text(const BudgetsTold &told, const std::vector<WatchColumn> &columns) {
 	return Line(told, columns).text();
 }

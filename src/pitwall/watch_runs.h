@@ -42,8 +42,12 @@ public:
 
 	/// The game `id` can now do what it did not do before, so it is asked again at once.
 	void try_now(const std::string &id);
+	enum class BeginsAt : std::uint8_t {
+		FIRST_FRAME,
+		LATER, ///< The game runs already, and nobody watched it before.
+	};
 	/// What `game` answered as `watch` was to begin there.
-	void set_begun(const remote::Session &game, const KeptWatch &watch, const GameReply &answer);
+	void set_begun(const remote::Session &game, const KeptWatch &watch, const GameReply &answer, BeginsAt begins);
 	/// A watch `name` may run in `game`, and nobody wants it there.
 	void set_unwanted(const remote::Session &game, const std::string &name);
 	/// The agent ended the watches `name`, or all for no name. They still have to end in each game that may have one.
@@ -78,6 +82,8 @@ private:
 		Clock::time_point at;
 		/// Why it does not run.
 		std::string problem;
+		/// How long after the start of the game it began, where that was not at its first frame.
+		std::optional<std::int64_t> late_s;
 		/// What it said just before the end of the game, or why nobody knows it.
 		std::optional<std::string> last;
 	};

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,20 @@ inline bool needs_frame_figures(const Figure &figure) {
 	return budget_kind_of(figure) != BudgetKind::PLAIN;
 }
 FigureNeed need_of(const Figure &figure);
+/// The same, without the times of the frame: those of a game without a window are true, and only a budget is not for them.
+FigureNeed need_to_read(const Figure &figure);
+/// Why the figures that need the renderer, or a picture, say nothing now.
+struct NoPicture {
+	std::optional<NotJudged> renderer;
+	std::optional<NotJudged> picture;
+
+	const std::optional<NotJudged> &of(FigureNeed need) const {
+		static constexpr std::optional<NotJudged> NO_REASON;
+		return need == FigureNeed::NOTHING ? NO_REASON : need == FigureNeed::RENDERER ? renderer : picture;
+	}
+};
+/// It asks the window only where `needs_picture`.
+NoPicture why_no_picture(bool needs_picture);
 /// How long the budget must be broken until that is told: longer where one reading stands for a long time.
 std::int64_t sustain_of(const Figure &figure);
 

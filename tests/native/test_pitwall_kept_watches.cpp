@@ -92,7 +92,7 @@ TEST_CASE("a watch for each run begins in every game that is found, and each sta
 	const ToolAnswer none = run(tools, "figures", KEEP);
 	CHECK_MESSAGE((!none.is_error && none.text.ends_with(" No game runs now.")), none.text);
 	FakeGame one(world, "main-0001");
-	CHECK(has(run(tools, "session", STATUS).text, "\n  1 broken of budget. Kept watch \"budget\", `each_run`: end it with `unwatch`."));
+	CHECK(has(run(tools, "session", STATUS).text, "\n  1 broken of budget. The watch began 0 s after the start of the game. What came before is not known. Kept watch \"budget\", `each_run`: end it with `unwatch`."));
 	// A game that an agent reaches with another tool has it too, and only once.
 	FakeGame two(world, "main-0002");
 	run(tools, "inspect", R"({"view":"tree","game":"main-0002"})");
@@ -119,7 +119,7 @@ TEST_CASE("a watch for each run that no game takes is not kept, and one that a l
 	CHECK(run(tools, "figures", KEEP).text == "bad_value: This project has no budget.");
 	CHECK_FALSE(has(run(tools, "session", STATUS).text, "Kept watch"));
 	one.refuse("");
-	CHECK(has(run(tools, "figures", KEEP).text, "\nmain-0001: it runs there now."));
+	CHECK(has(run(tools, "figures", KEEP).text, "\nmain-0001: it runs there from now on."));
 	FakeGame two(world, "main-0002");
 	two.refuse("This project has no budget.");
 	const std::string text = run(tools, "session", R"({"action":"status","game":"main-0002"})").text;
@@ -127,6 +127,33 @@ TEST_CASE("a watch for each run that no game takes is not kept, and one that a l
 	// A call soon after it does not ask again.
 	run(tools, "session", STATUS);
 	CHECK(two.begins == 1);
+}
+
+TEST_CASE("the refusal of a later game is told, and not the silence of an earlier one") {
+	const World world;
+	FakeGame silent(world, "main-0001");
+	FakeGame other(world, "main-0002");
+	for (FakeGame *hanging : { &silent, &other }) {
+		FakeGame &refusing = hanging == &silent ? other : silent;
+		Tools tools(world.options());
+		hanging->hangs = true;
+		refusing.refuse("This project has no budget.");
+		CHECK(run(tools, "figures", KEEP).text == "bad_value: This project has no budget.");
+		hanging->hangs = false;
+		refusing.refuse("");
+	}
+}
+
+TEST_CASE("a watch that begins in a game that runs already says how late it is") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	game.session.opened -= 30;
+	REQUIRE(write_session(game.folder, game.session));
+	Tools tools(world.options());
+	const std::string kept = run(tools, "figures", KEEP).text;
+	CHECK_MESSAGE(has(kept, "\nmain-0001: it runs there from now on. What came before is not known."), kept);
+	const std::string status = run(tools, "session", STATUS).text;
+	CHECK_MESSAGE((has(status, "1 broken of budget. The watch began 3") && has(status, " s after the start of the game. What came before is not known.")), status);
 }
 
 TEST_CASE("a verdict that nobody knows is never told as one") {
@@ -164,7 +191,7 @@ TEST_CASE("a verdict that nobody knows is never told as one") {
 		REQUIRE(end_session(game.folder, session, now_s()));
 		return status();
 	};
-	CHECK(has(ended({ { client, "budget", "2 broken of Hello." } }), "\n  2 broken of Hello. Kept watch"));
+	CHECK(has(ended({ { client, "budget", "2 broken of Hello." } }), "\n  2 broken of Hello. The watch began "));
 	// Those of another agent and of another watch are not this one.
 	const std::string text = ended({ { "other", "budget", "3 broken." }, { client, "low", "4 broken." } });
 	CHECK_FALSE(has(text, "broken"));
@@ -175,8 +202,8 @@ TEST_CASE("stop asks a game for its verdict before the end by force") {
 	OwnGame own(world);
 	own.come_to_first_frame();
 	const std::string stopped = run(own.tools, "session", R"({"action":"stop"})").text;
-	CHECK_MESSAGE((has(stopped, "was ended by force") && has(stopped, "\n  1 broken of budget. Kept watch")), stopped);
-	CHECK(has(run(own.tools, "session", STATUS).text, "\n  1 broken of budget. Kept watch"));
+	CHECK_MESSAGE((has(stopped, "was ended by force") && has(stopped, "\n  Before it was asked to quit: 1 broken of budget. What came after that is not known. Kept watch")), stopped);
+	CHECK(has(run(own.tools, "session", STATUS).text, "\n  Before it was asked to quit: 1 broken of budget."));
 }
 
 TEST_CASE("stop waits for the verdict no longer than a second") {

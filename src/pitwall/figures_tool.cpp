@@ -145,15 +145,17 @@ ToolAnswer Tools::keep_watch(const JsonObject &arguments, const Interest &intere
 	bool is_kept = false;
 	const std::vector<KeptWatches::Begun> begun = kept_.keep(name, asked, ready, interest, is_kept);
 	if (!is_kept) {
-		return refusal(begun.front().code, begun.front().problem);
+		// Another game can be silent, and what it says is not the reason.
+		const auto refused = std::find_if(begun.begin(), begun.end(), [](const KeptWatches::Begun &one) { return one.is_refused; });
+		return refusal(refused->code, refused->problem);
 	}
 	// A game can have come to its first frame since the list was made.
 	begin_kept(finder_.list(), interest);
 	std::string lines;
 	for (const KeptWatches::Begun &one : begun) {
-		lines += (lines.empty() ? "" : "\n") + one.game + ": " + (one.code.empty() ? "it runs there now." + (one.key.empty() ? "" : " " + key_note(one.key)) : "it did not begin there: " + one.problem);
+		lines += (lines.empty() ? "" : "\n") + one.game + ": " + (one.code.empty() ? "it runs there from now on. What came before is not known." + (one.key.empty() ? "" : " " + key_note(one.key)) : "it did not begin there: " + one.problem);
 	}
-	return pages_.first({ "The watch " + name + " is kept. It runs in each game that this server starts or finds, from the first frame to the end. `session` start, status and stop tell what it says of the run. "
+	return pages_.first({ "The watch " + name + " is kept. It runs in each game that this server starts or finds, to the end of the game: from the first frame where this server starts the game, and in any other from the moment that it finds it. `session` start, status and stop tell what it says of the run. "
 						  "It ends with `unwatch`, or with this server." +
 										  std::string(games.empty() ? " No game runs now." : ready.size() < games.size() ? " A game that loads now gets it at its first frame." : ""),
 								std::move(lines) },

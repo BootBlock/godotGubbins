@@ -5,9 +5,7 @@
 #include <limits>
 #include <optional>
 
-#include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
@@ -16,7 +14,6 @@
 #include "modules/remote/budget_choice.h"
 #include "modules/remote/experiment.h"
 #include "modules/remote/fixed_time.h"
-#include "modules/remote/headless_view.h"
 #include "modules/remote/time_control.h"
 
 namespace gubbins::remote {
@@ -132,15 +129,7 @@ BudgetsTold BudgetWatch::told() const {
 
 BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) const {
 	Reasons reasons;
-	if (HeadlessView::size().has_value()) {
-		reasons.picture = reasons.renderer = NotJudged::NO_WINDOW;
-	} else if (needs_picture_) {
-		if (!godot::DisplayServer::get_singleton()->window_can_draw()) {
-			reasons.picture = NotJudged::MINIMISED;
-		} else if (godot::OS::get_singleton()->is_in_low_processor_usage_mode()) {
-			reasons.picture = NotJudged::ONLY_CHANGES;
-		}
-	}
+	reasons.no_picture = why_no_picture(needs_picture_);
 	if (!host.measures_play()) {
 		reasons.all = NotJudged::GAME_SAYS_NO;
 	} else if (Experiment::shared().is_running()) {

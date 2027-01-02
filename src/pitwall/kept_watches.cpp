@@ -60,18 +60,18 @@ std::vector<KeptWatches::Begun> KeptWatches::keep(const std::string &name, std::
 		}
 		for (std::size_t index = 0; index < games.size(); ++index) {
 			if (is_kept) {
-				runs_.set_begun(games[index], watch, answers[index]);
+				runs_.set_begun(games[index], watch, answers[index], WatchRuns::BeginsAt::LATER);
 			} else if (WatchRuns::is_silent(answers[index])) {
 				runs_.set_unwanted(games[index], name);
 			}
 		}
 	}
 	// A game that refused it can still have an earlier one with its name.
-	at_once(games.size(), [&](std::size_t index) { settle(games[index], interest); });
+	at_once(games.size(), [&](std::size_t index) { settle(games[index], interest, WatchRuns::BeginsAt::LATER); });
 	std::vector<Begun> begun;
 	for (std::size_t index = 0; index < games.size(); ++index) {
 		const GameReply &answer = answers[index];
-		begun.push_back({ games[index].id, answer.code, answer.is_good() ? std::string() : answer.text, std::string(answer.fields().text("key").value_or("")) });
+		begun.push_back({ games[index].id, answer.code, answer.is_good() ? std::string() : answer.text, is_refused(answer), std::string(answer.fields().text("key").value_or("")) });
 	}
 	return begun;
 }
@@ -149,7 +149,7 @@ void KeptWatches::begin_in(const std::vector<Session> &games, const Interest &in
 		return;
 	}
 	const std::shared_lock orders(orders_);
-	at_once(due.size(), [&](std::size_t index) { settle(due[index], interest); });
+	at_once(due.size(), [&](std::size_t index) { settle(due[index], interest, WatchRuns::BeginsAt::LATER); });
 }
 
 void KeptWatches::begin_at_first_frame(const Session &game, const Interest &interest) {
@@ -159,7 +159,7 @@ void KeptWatches::begin_at_first_frame(const Session &game, const Interest &inte
 		const std::lock_guard lock(mutex_);
 		runs_.try_now(game.id);
 	}
-	settle(game, interest);
+	settle(game, interest, WatchRuns::BeginsAt::FIRST_FRAME);
 }
 
 void KeptWatches::note_ended(const std::string &id, const std::string &name, const GameReply &answer) {
@@ -167,7 +167,7 @@ void KeptWatches::note_ended(const std::string &id, const std::string &name, con
 	runs_.set_ended(id, name, answer);
 }
 
-void KeptWatches::settle(const Session &game, const Interest &interest) {
+void KeptWatches::settle(const Session &game, const Interest &interest, WatchRuns::BeginsAt begins) {
 	if (!has_work(game.id)) {
 		return;
 	}
@@ -194,7 +194,7 @@ void KeptWatches::settle(const Session &game, const Interest &interest) {
 			answers = !WatchRuns::is_silent(answer);
 		}
 		const std::lock_guard lock(mutex_);
-		runs_.set_begun(game, watch, answer);
+		runs_.set_begun(game, watch, answer, begins);
 	}
 }
 

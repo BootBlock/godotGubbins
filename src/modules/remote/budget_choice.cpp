@@ -4,11 +4,14 @@
 #include <map>
 #include <optional>
 
+#include <godot_cpp/classes/display_server.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/performance.hpp>
 
 #include "core/figures/live_figures.h"
 #include "core/gubbins_host.h"
 #include "core/text.h"
+#include "modules/remote/headless_view.h"
 
 namespace gubbins::remote {
 
@@ -82,8 +85,25 @@ BudgetKind budget_kind_of(const Figure &figure) {
 	}
 }
 
+NoPicture why_no_picture(bool needs_picture) {
+	if (HeadlessView::size().has_value()) {
+		return { NotJudged::NO_WINDOW, NotJudged::NO_WINDOW };
+	}
+	if (needs_picture && !godot::DisplayServer::get_singleton()->window_can_draw()) {
+		return { std::nullopt, NotJudged::MINIMISED };
+	}
+	if (needs_picture && godot::OS::get_singleton()->is_in_low_processor_usage_mode()) {
+		return { std::nullopt, NotJudged::ONLY_CHANGES };
+	}
+	return {};
+}
+
 FigureNeed need_of(const Figure &figure) {
-	if (needs_frame_figures(figure) || figure.needs_render_time() || figure.source == FigureSource::RENDER_INFO) {
+	return needs_frame_figures(figure) ? FigureNeed::PICTURE : need_to_read(figure);
+}
+
+FigureNeed need_to_read(const Figure &figure) {
+	if (figure.needs_render_time() || figure.source == FigureSource::RENDER_INFO) {
 		return FigureNeed::PICTURE;
 	}
 	if (figure.source != FigureSource::MONITOR) {

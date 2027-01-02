@@ -234,25 +234,27 @@ def check_runs(checks: Checks, options: argparse.Namespace) -> None:
             checks.expect("Watches of agents" not in text, "a watch of another project does not begin in the game", text)
         with Client(options) as other:
             good, text = other.call("figures", **{**KEPT, "names": ["nodes"]})
-            checks.expect(good and f"{game}: it runs there now." in text, "a watch begins in a game that runs already", text)
+            checks.expect(good and f"{game}: it runs there from now on." in text, "a watch begins in a game that runs already", text)
             time.sleep(JUDGED_S)
             text = line_of_run(other.call("session", action="status")[1], game)
-            checks.expect("judged): 1 held. Kept watch" in text, "each agent reads the verdict of its own watch", text)
+            checks.expect(re.search(r"judged\): 1 held\. The watch began \d+ s after the start of the game\.", text) is not None, "each agent reads the verdict of its own watch", text)
         text = line_of_run(client.call("session", action="status")[1], game)
         checks.expect(re.search(VERDICT, text) is not None, "`status` tells of the run without a question", text)
         text = client.stop()[1]
         checks.expect(", exit code 0." in text and re.search(VERDICT, text) is not None, "`stop` tells of the whole run", text)
         client.call("figures", action="watch", name="words", on="log", match="last words", each_run=True)
         client.call("figures", action="watch", name="fading", when="value.order > 5", values=[{"name": "order", "path": "Fading", "property": "process_priority"}], each_run=True)
+        client.call("figures", action="watch", name="drawn", when="draw_calls > 1", each_run=True)
         for end, wanted, what in (("quit", VERDICT, "a game that is closed leaves its verdict"), ("crash", r"Not known: the game ended without its verdict\.", "a game that crashes has none, and is not called held")):
             game = Game(client, f"--end={end}").id
             status = client.call("session", action="status", game=game, wait_s=50)[1]
             text = line_of_run(status, game)
             checks.expect(re.search(wanted, text) is not None, what, text)
             if end == "quit":
+                checks.expect("drawn (draw_calls > 1): not measured: draw_calls (the game has no window), ran until" in status, "a figure without a window is not told as no event", status)
                 checks.expect("words (log): 1 event, ran until the end of the game." in status, "the verdict has what the log got in the last frame", status)
                 checks.expect("order had no value at the end of the watch: its node was gone for " in status, "the verdict tells of a node that went", status)
-        for name in ("words", "fading"):
+        for name in ("words", "fading", "drawn"):
             client.call("figures", action="unwatch", name=name)
         game = Game(client, "--end=hang").id
         client.call("session", action="status", wait_s=50)

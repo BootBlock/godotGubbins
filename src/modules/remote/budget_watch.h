@@ -77,11 +77,10 @@ private:
 	/// Why figures are not judged now.
 	struct Reasons {
 		std::optional<NotJudged> all;
-		std::optional<NotJudged> renderer;
-		std::optional<NotJudged> picture;
+		NoPicture no_picture;
 
 		const std::optional<NotJudged> &of(FigureNeed need) const {
-			return all.has_value() || need == FigureNeed::NOTHING ? all : need == FigureNeed::RENDERER ? renderer : picture;
+			return all.has_value() ? all : no_picture.of(need);
 		}
 	};
 

@@ -65,9 +65,22 @@ TEST_CASE("a watch for the whole run has no time left, and tells what its run wa
 	watch.budgets = BudgetsTold();
 	watch.budgets->budgets.push_back({ .budget = 30.0, .verdict = BudgetJudge::Verdict::HELD, .measured_usec = 9 * SECOND });
 	CHECK(run_text(watch, 0) == "Budgets in this run (9 s judged): 1 held.");
-	watch.began_usec = 300 * SECOND;
 	watch.end = WatchEnd::BY_PERSON;
-	CHECK(run_text(watch, 0) == "Budgets in this run (9 s judged): 1 held. The watch began 300.0 s after the start of the game. The watch is over: ended by the person at the game.");
+	CHECK(run_text(watch, 0) == "Budgets in this run (9 s judged): 1 held. The watch is over: ended by the person at the game.");
+}
+
+TEST_CASE("a condition without its value is not measured, and never 0 events") {
+	WatchTold watch = board_with_event().watches.front();
+	watch.is_whole_run = true;
+	watch.end = WatchEnd::GAME_ENDED;
+	watch.tally = {};
+	watch.unknown = { 60 * SECOND, 60 * SECOND, 0, NotJudged::NO_WINDOW };
+	CHECK(run_text(watch, 0) == "slow (fps < 30): not measured: fps (the game has no window), ran until the end of the game.");
+	watch.unknown.usec = 12 * SECOND;
+	CHECK(run_text(watch, 0) == "slow (fps < 30): 0 events, ran until the end of the game. Not measured for 12.0 s of 60.0 s: fps (the game has no window).");
+	// The first rows of a figure often have none.
+	watch.unknown.usec = SECOND;
+	CHECK(run_text(watch, 0) == "slow (fps < 30): 0 events, ran until the end of the game.");
 }
 
 TEST_CASE("the line of a run tells what the watch did not see") {

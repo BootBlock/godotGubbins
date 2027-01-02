@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "modules/remote/logic/message.h"
+#include "pitwall/game_finder.h"
 #include "pitwall/reply.h"
 
 namespace gubbins::pitwall {
@@ -46,6 +47,11 @@ std::optional<std::string> line_of(const GameReply &answer, const std::string &n
 
 std::string not_begun(const std::string &name, const std::string &problem) {
 	return "The watch " + name + " did not begin in this game: " + problem;
+}
+
+/// What a watch that did not see the begin of the game says of that, after `line`.
+std::string with_begin(std::string line, const std::optional<std::int64_t> &late_s) {
+	return late_s.has_value() ? std::move(line) + " The watch began " + std::to_string(*late_s) + " s after the start of the game. What came before is not known." : std::move(line);
 }
 
 constexpr const char *HAD_LOST = "Not known: the game had lost this watch.";
@@ -126,7 +132,7 @@ void WatchRuns::try_now(const std::string &id) {
 	}
 }
 
-void WatchRuns::set_begun(const remote::Session &game, const KeptWatch &watch, const GameReply &answer) {
+void WatchRuns::set_begun(const remote::Session &game, const KeptWatch &watch, const GameReply &answer, BeginsAt begins) {
 	std::vector<Run> &runs = game_of(game).runs;
 	const Clock::time_point now = Clock::now();
 	std::erase_if(runs, [&](const Run &one) { return one.name == watch.name && (one.number == watch.number || answer.is_good() || one.state == State::REFUSED); });
@@ -137,11 +143,12 @@ void WatchRuns::set_begun(const remote::Session &game, const KeptWatch &watch, c
 			run.at = is_silent(answer) ? now : Clock::time_point();
 		}
 	}
-	runs.push_back({ watch.name, watch.number, answer.is_good() ? State::RUNS : is_silent(answer) ? State::SILENT : State::REFUSED, now, answer.is_good() ? std::string() : answer.text, std::nullopt });
+	const std::optional<std::int64_t> late_s = begins == BeginsAt::LATER ? std::optional(std::max<std::int64_t>(now_s() - game.opened, 0)) : std::nullopt;
+	runs.push_back({ watch.name, watch.number, answer.is_good() ? State::RUNS : is_silent(answer) ? State::SILENT : State::REFUSED, now, answer.is_good() ? std::string() : answer.text, late_s, std::nullopt });
 }
 
 void WatchRuns::set_unwanted(const remote::Session &game, const std::string &name) {
-	game_of(game).runs.push_back({ name, NO_NUMBER, State::UNWANTED, Clock::now(), {}, std::nullopt });
+	game_of(game).runs.push_back({ name, NO_NUMBER, State::UNWANTED, Clock::now(), {}, std::nullopt, std::nullopt });
 }
 
 void WatchRuns::end(const std::string &name) {
@@ -177,7 +184,9 @@ void WatchRuns::set_ended(const std::string &id, const std::string &name, const 
 
 void WatchRuns::set_last(const remote::Session &game, const KeptWatch &watch, const KeptQuestion &question, const GameReply &answer) {
 	if (Run *run = find(game.id, watch.number); run != nullptr && run->state == State::RUNS && run->at <= question.asked) {
-		run->last = line_of(answer, watch.name).value_or(why_no_last(answer));
+		const std::optional<std::string> line = line_of(answer, watch.name);
+		// It is not the verdict of the run: that comes only from a game that ends by itself.
+		run->last = line.has_value() ? "Before it was asked to quit: " + with_begin(*line, run->late_s) + " What came after that is not known." : why_no_last(answer);
 	}
 }
 
@@ -193,7 +202,7 @@ std::string WatchRuns::told(const std::string &id, const KeptWatch &watch, const
 		return "Not known yet: the watch began just now.";
 	}
 	if (const std::optional<std::string> line = line_of(answer, watch.name)) {
-		return *line;
+		return with_begin(*line, run->late_s);
 	}
 	if (answer.fields().text("runs").has_value()) {
 		run->state = State::LOST;
@@ -211,7 +220,7 @@ std::optional<std::string> WatchRuns::told_at_end(const remote::Session &game, c
 	const bool is_of_this = run->state != State::REFUSED && std::find(unwanted.begin(), unwanted.end(), watch.name) == unwanted.end();
 	const auto verdict = std::find_if(game.verdicts.begin(), game.verdicts.end(), [&](const remote::RunVerdict &one) { return one.client == client && one.watch == watch.name; });
 	if (is_of_this && verdict != game.verdicts.end()) {
-		return verdict->text;
+		return with_begin(verdict->text, run->late_s);
 	}
 	if (run->state == State::SILENT || run->state == State::REFUSED) {
 		return not_begun(watch.name, run->problem);

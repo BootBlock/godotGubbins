@@ -45,16 +45,17 @@ line such as this:
 Budgets in this run (42 s judged): 1 broken: nodes_processing worst 1,104 (budget 1,000). 8 held. 3 not measured (the game has no window). Kept watch "budget", `each_run`: end it with `unwatch`.
 ```
 
-- The watch runs from the first frame to the end of the game, so it takes no `run_s` and no `game`. Use `events` for each break.
+- The watch runs to the end of the game, so it takes no `run_s` and no `game`. If Pitwall finds a game that runs already, the line says how
+  late the watch began. Use `events` for each break.
 - If the user closes the game, the next `status` has the line for the whole run.
 - `Not known` is not `held`. It comes after a crash, or if the game did not answer before its end.
+- `Before it was asked to quit`: the game was ended by force, so this is not the whole run.
 - `unwatch` ends it in every game, so leave `game` out. It also ends with this server.
-- Every other kind of watch takes `each_run` too.
+- Every other watch takes `each_run` too.
 
 ## What is judged
 
-- Each budget has one figure. The frames a second are judged only if the project has no budget for the time of a frame, because both are
-  one fact.
+- Each budget has one figure. The frames a second are judged only if there is no budget for the time of a frame.
 - The wait for the vertical sync or for a frame cap is no cost. A frame that a cap holds is judged by the work in it, also if the cap is
   slower than the budget.
 - With vertical sync, the wait for the screen can be inside the time of the drawing. Then nobody knows how long the drawing itself worked.
@@ -63,13 +64,12 @@ Budgets in this run (42 s judged): 1 broken: nodes_processing worst 1,104 (budge
   over the budget is then `at least`.
 - The 1 % comes from two scenes of real games, with 300 s for each of four runs, on a computer whose processor was 88 to 98 % busy. With
   30 % of the budget free, no more than 0.5 % of the rows were over it. With 15 % free, one of the scenes was over it for up to 11 % of the
-  time, and that was its own work. In a run of 10 s, one row is 2.5 % of the time. So 0.5 s in all is never a spell. Judge for a minute
-  or longer if you want a share that you can trust.
-- `nodes_processing` is `broken` only after 4 s, not after 2 s. The addon counts the nodes only every 2 s, and one high count does not
-  prove that there were too many nodes for 2 s.
+  time by its own work. In a run of 10 s, one row is 2.5 % of the time. So 0.5 s in all is never a spell. Judge for a minute
+  or longer for a share that you can trust.
+- `nodes_processing` is `broken` only after 4 s, not after 2 s. The addon counts the nodes only every 2 s, and one high count proves nothing.
 - The first 5 s are not judged, because a scene loads then. `after_s` changes that.
 - Without a window, or with a minimised one, the frame and the drawing are not measured. Without a window,
-  the video memory is not measured either. Other memory and counts still are.
+  the video memory is not measured either.
 - Nothing is judged while an experiment changes the game, while the game does not run at its own speed, while you pause it, or while the game itself
   asks for it, as in a film or on a loading screen. If the game asks for 10 % of the time or more, the line says so.
 - The judge takes about 20 us, four times a second.
@@ -78,7 +78,7 @@ Budgets in this run (42 s judged): 1 broken: nodes_processing worst 1,104 (budge
 ## Where the budgets are
 
 They are in the project, in one file. Without a file of its own, a project has the budgets of the addon, which aim at 60 frames a
-second on a desktop computer. So ask the user what the game aims at before you call a figure too high. This is a whole file,
+second on a desktop computer. So ask the user what the game aims at first. This is a whole file,
 such as `res://my_budgets.tres`:
 
 ```text
