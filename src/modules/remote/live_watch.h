@@ -20,6 +20,7 @@
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_ring.h"
 #include "modules/remote/logic/watch_texts.h"
+#include "modules/remote/logic/watch_unknown.h"
 #include "modules/remote/node_value.h"
 #include "modules/remote/person_marks.h"
 
@@ -102,7 +103,7 @@ public:
 	/// What the run says of the budgets, for a watch on them.
 	std::optional<BudgetsTold> budgets() const { return budgets_ != nullptr ? budgets_->told() : last_budgets_; }
 	std::vector<WatchTold::Gone> gone(std::int64_t now_usec) const;
-	const WatchTold::Unknown &unknown() const { return unknown_; }
+	const WatchUnknown &unknown() const { return unknown_; }
 	/// The last `WatchEvent::change` that an answer told.
 	std::int64_t told() const { return told_; }
 	void set_told(std::int64_t number) { told_ = number; }
@@ -139,7 +140,7 @@ private:
 	/// For each column its slot among the figures, or nothing for a value of a node.
 	std::vector<std::optional<std::uint32_t>> slots_;
 	std::vector<NodeNumber> nodes_;
-	WatchTold::Unknown unknown_;
+	WatchUnknown unknown_;
 	std::vector<double> row_;
 	std::optional<WatchRing> ring_;
 	trigger::ProgramState state_;

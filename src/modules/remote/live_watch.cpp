@@ -201,16 +201,8 @@ std::vector<std::uint32_t> LiveWatch::slots() const {
 }
 
 void LiveWatch::note_answer(const Frame &frame, bool is_known, std::int64_t since_usec) {
-	unknown_.looked_usec += since_usec;
-	if (is_known) {
-		return;
-	}
-	unknown_.usec += since_usec;
-	const auto missing = std::find_if(plan_.program.ops.begin(), plan_.program.ops.end(), [this](const trigger::Op &op) { return op.code == trigger::OpCode::METRIC && std::isnan(row_[op.operand]); });
-	// Without one, the condition has all values and still needs time, as a slope does.
-	if (missing != plan_.program.ops.end()) {
-		unknown_.column = missing->operand;
-		const std::optional<Undrawn> undrawn = slots_[missing->operand].has_value() ? frame.figures->why_not_drawn(*slots_[missing->operand]) : std::nullopt;
+	if (const std::optional<std::size_t> missing = unknown_.note(plan_.program, row_, is_known, since_usec)) {
+		const std::optional<Undrawn> undrawn = slots_[*missing].has_value() ? frame.figures->why_not_drawn(*slots_[*missing]) : std::nullopt;
 		unknown_.why = undrawn.has_value() ? not_judged(*undrawn) : NotJudged::NO_VALUE;
 	}
 }

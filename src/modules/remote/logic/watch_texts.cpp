@@ -98,14 +98,18 @@ std::string advice_of(WatchOn on) {
 	}
 }
 
-/// The value that was missing, with the reason.
-std::string missing_text(const WatchTold &watch) {
-	return watch.columns[watch.unknown.column].name + " (" + not_judged_text(watch.unknown.why) + ")";
+/// Why the condition had no answer, for most of the time that it had none.
+std::string unknown_text(const WatchTold &watch) {
+	const WatchUnknown &unknown = watch.unknown;
+	if (unknown.missing_usec >= unknown.early_usec) {
+		return watch.columns[unknown.column].name + " (" + not_judged_text(unknown.why) + ")";
+	}
+	return unknown.has_slope ? "the condition needs more time" : "the condition has no answer";
 }
 
 /// Its condition was never judged, so no event says nothing of the game.
 bool is_unknown(const WatchTold &watch) {
-	return watch.unknown.usec > 0 && watch.unknown.usec >= watch.unknown.looked_usec;
+	return watch.unknown.usec() > 0 && watch.unknown.usec() >= watch.unknown.looked_usec;
 }
 
 bool is_on_hold(const WatchTold &watch, std::int64_t now_usec) {
@@ -123,8 +127,8 @@ std::string losses(const WatchTold &watch, std::int64_t now_usec, const std::str
 	if (tally.dropped > 0 || tally.records_dropped > 0) {
 		text += separator + "The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";
 	}
-	if (const WatchTold::Unknown &unknown = watch.unknown; !is_unknown(watch) && static_cast<double>(unknown.usec) > UNKNOWN_SHARE * static_cast<double>(unknown.looked_usec)) {
-		text += separator + "Not measured for " + seconds_text(unknown.usec) + " of " + seconds_text(unknown.looked_usec) + ": " + missing_text(watch) + ".";
+	if (const WatchUnknown &unknown = watch.unknown; !is_unknown(watch) && static_cast<double>(unknown.usec()) > UNKNOWN_SHARE * static_cast<double>(unknown.looked_usec)) {
+		text += separator + "Not measured for " + seconds_text(unknown.usec()) + " of " + seconds_text(unknown.looked_usec) + ": " + unknown_text(watch) + ".";
 	}
 	for (const WatchTold::Gone &gone : watch.gone) {
 		const std::string time = seconds_text(static_cast<std::int64_t>(gone.seconds * 1e6));
@@ -162,7 +166,7 @@ std::string worst_text(const WatchTold &watch, const WatchEvent &event) {
 
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec) {
 	return watch.name + " (" + (watch.on == WatchOn::FIGURE ? watch.when : std::string(watch_on_name(watch.on)) + (watch.key.empty() ? "" : ", " + watch.key)) + "): " +
-			(is_unknown(watch) ? "not measured: " + missing_text(watch) : count_of(watch.tally.events, "event", "events")) + ", " + end_text(watch) +
+			(is_unknown(watch) ? "not measured: " + unknown_text(watch) : count_of(watch.tally.events, "event", "events")) + ", " + end_text(watch) +
 			(is_on_hold(watch, now_usec) ? ", on hold" : "") + ".";
 }
 

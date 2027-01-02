@@ -344,6 +344,7 @@ add_library(
     src/modules/remote/logic/watch_ring.h
     src/modules/remote/logic/watch_texts.cpp
     src/modules/remote/logic/watch_texts.h
+    src/modules/remote/logic/watch_unknown.h
     src/modules/remote/platform/local_socket.h
     src/modules/remote/platform/system.h
     ${GUBBINS_REMOTE_PLATFORM}

@@ -6,11 +6,16 @@
 #include <memory>
 #include <string>
 
+#include "core/logic/trigger_compiler.h"
+#include "core/logic/trigger_evaluator.h"
 #include "modules/remote/logic/watch_ring.h"
 #include "modules/remote/logic/watch_texts.h"
+#include "scripted_metrics.h"
 
 using namespace gubbins::remote;
 using gubbins::logic::ValueUnit;
+using gubbins::test::ScriptedMetrics;
+using namespace gubbins::trigger;
 
 namespace {
 
@@ -74,13 +79,42 @@ TEST_CASE("a condition without its value is not measured, and never 0 events") {
 	watch.is_whole_run = true;
 	watch.end = WatchEnd::GAME_ENDED;
 	watch.tally = {};
-	watch.unknown = { 60 * SECOND, 60 * SECOND, 0, NotJudged::NO_WINDOW };
+	watch.unknown = { .looked_usec = 60 * SECOND, .missing_usec = 60 * SECOND, .why = NotJudged::NO_WINDOW };
 	CHECK(run_text(watch, 0) == "slow (fps < 30): not measured: fps (the game has no window), ran until the end of the game.");
-	watch.unknown.usec = 12 * SECOND;
+	watch.unknown.missing_usec = 12 * SECOND;
 	CHECK(run_text(watch, 0) == "slow (fps < 30): 0 events, ran until the end of the game. Not measured for 12.0 s of 60.0 s: fps (the game has no window).");
 	// The first rows of a figure often have none.
-	watch.unknown.usec = SECOND;
+	watch.unknown.missing_usec = SECOND;
 	CHECK(run_text(watch, 0) == "slow (fps < 30): 0 events, ran until the end of the game.");
+}
+
+TEST_CASE("a condition with a slope needs time, and no value is missing meanwhile") {
+	ScriptedMetrics metrics{ "fps", "static_memory" };
+	Program program;
+	CompileError error;
+	REQUIRE(compile("slope(static_memory, 30s) > 0", ExpressionKind::TRIGGER, metrics, program, error));
+	constexpr std::int64_t ROW = SECOND / 4;
+	ProgramState state(program, ROW);
+	WatchTold watch = board_with_event().watches.front();
+	watch.is_whole_run = true;
+	watch.end = WatchEnd::GAME_ENDED;
+	watch.tally = WatchTally();
+	watch.columns.push_back({ "static_memory", ValueUnit::NONE, 0 });
+	std::array<double, 2> row{};
+	const auto run_to = [&](std::int64_t from_s, std::int64_t to_s) {
+		for (std::int64_t now = from_s * SECOND + ROW; now <= to_s * SECOND; now += ROW) {
+			row[1] += 1.0;
+			watch.unknown.note(program, row, !std::isnan(evaluate(program, state, row, now)), ROW);
+		}
+	};
+	run_to(0, 20);
+	CHECK(run_text(watch, 0) == "slow (fps < 30): not measured: the condition needs more time, ran until the end of the game.");
+	run_to(20, 60);
+	CHECK_MESSAGE(has(run_text(watch, 0), "of 60.0 s: the condition needs more time."), run_text(watch, 0));
+	// A value that is missing for longer is the reason.
+	row[1] = std::numeric_limits<double>::quiet_NaN();
+	run_to(60, 120);
+	CHECK_MESSAGE(has(run_text(watch, 0), " of 120.0 s: static_memory (it has no value)."), run_text(watch, 0));
 }
 
 TEST_CASE("the line of a run tells what the watch did not see") {

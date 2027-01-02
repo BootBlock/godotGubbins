@@ -14,6 +14,7 @@
 #include "modules/remote/logic/watch_events.h"
 #include "modules/remote/logic/watch_limits.h"
 #include "modules/remote/logic/watch_plan.h"
+#include "modules/remote/logic/watch_unknown.h"
 
 namespace gubbins::remote {
 
@@ -66,15 +67,7 @@ struct WatchTold {
 		double seconds = 0.0;
 	};
 	std::vector<Gone> gone;
-	/// How long its condition was looked at, and for how much of that nobody knows whether it was true, because a value was missing.
-	struct Unknown {
-		std::int64_t looked_usec = 0;
-		std::int64_t usec = 0;
-		/// The value that was missing last, and why.
-		std::size_t column = 0;
-		NotJudged why = NotJudged::NO_VALUE;
-	};
-	Unknown unknown;
+	WatchUnknown unknown;
 	/// For a watch on the budgets.
 	std::optional<BudgetsTold> budgets;
 };
