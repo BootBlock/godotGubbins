@@ -32,7 +32,7 @@ start of the line.
 
 ## For each run
 
-Give the watch once, at the start of your work, with `each_run`. No game must run yet:
+Give the watch once, at the start of your work, with `each_run`. It needs no running game:
 
 ```text
 figures {"action": "watch", "name": "budget", "on": "budget", "each_run": true}
@@ -48,7 +48,7 @@ Budgets in this run (42 s judged): 1 broken: nodes_processing worst 1,104 (budge
 - The watch runs from the first frame to the end of the game, so it takes no `run_s` and no `game`. Use `events` for each break.
 - If the user closes the game, the next `status` has the line for the whole run.
 - `Not known` is not `held`. It comes after a crash, or if the game did not answer before its end.
-- `unwatch` ends it in every game. It also ends with this server.
+- `unwatch` ends it in every game, so leave `game` out. It also ends with this server.
 - Every other kind of watch takes `each_run` too.
 
 ## What is judged
