@@ -56,6 +56,7 @@ func _end_after(tree: SceneTree, seconds: float) -> void:
 	# The time of a timer is not real under a fixed step, so it only says when to look.
 	while Time.get_ticks_msec() < seconds * 1000.0:
 		await tree.create_timer(SECONDS_BETWEEN_LOOKS, true, false, true).timeout
+	printerr("benchmark: the run ends itself, because it took more than time_limit_s, %s seconds." % seconds)
 	tree.quit(EXIT_TOO_LONG)
 
 

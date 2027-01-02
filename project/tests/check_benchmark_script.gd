@@ -37,7 +37,11 @@ func run(checks: Checks, tree: SceneTree) -> void:
 			"a starter that does not end as it should is no run")
 	await _expect_code(checks, tree, [TOO_LONG, "--condition=default", "--single-run=user://gubbins/checks/too_long.json"], SingleRun.EXIT_TOO_LONG,
 			"a run past its time ends itself, before the script ends it by force")
-	await _expect_code(checks, tree, [TOO_LONG, "--runs=1"], 3, "and the script has no result of it")
+	var too_long := await _expect_code(checks, tree, [TOO_LONG, "--runs=1"], 3, "and the script has no result of it")
+	var too_long_log := "user://gubbins/benchmark/runs/%d.log" % too_long
+	checks.expect(FileAccess.get_file_as_string(too_long_log).contains("the run ends itself"),
+			"because it ended itself there too")
+	DirAccess.remove_absolute(too_long_log)
 	await _expect_code(checks, tree, [OVER, "--runs=6", "--conditions=heavy"], 1, "a limit that is passed fails")
 	var failed_log := "user://gubbins/benchmark/runs/%d.log" % failed
 	checks.expect(FileAccess.get_file_as_string(failed_log).contains("did not return a Dictionary"),

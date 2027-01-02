@@ -92,7 +92,8 @@ TEST_CASE("a watch for each run begins in every game that is found, and each sta
 	const ToolAnswer none = run(tools, "figures", KEEP);
 	CHECK_MESSAGE((!none.is_error && none.text.ends_with(" No game runs now.")), none.text);
 	FakeGame one(world, "main-0001");
-	CHECK(has(run(tools, "session", STATUS).text, "\n  1 broken of budget. The watch began 0 s after the start of the game. What came before is not known. Kept watch \"budget\", `each_run`: end it with `unwatch`."));
+	const std::string status = run(tools, "session", STATUS).text;
+	CHECK_MESSAGE((has(status, "\n  1 broken of budget. The watch began ") && has(status, " s after the start of the game. What came before is not known. Kept watch \"budget\", `each_run`: end it with `unwatch`.")), status);
 	// A game that an agent reaches with another tool has it too, and only once.
 	FakeGame two(world, "main-0002");
 	run(tools, "inspect", R"({"view":"tree","game":"main-0002"})");

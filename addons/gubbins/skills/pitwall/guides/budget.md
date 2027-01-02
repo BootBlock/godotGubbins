@@ -49,7 +49,7 @@ Budgets in this run (42 s judged): 1 broken: nodes_processing worst 1,104 (budge
   late the watch began. Use `events` for each break.
 - If the user closes the game, the next `status` has the line for the whole run.
 - `Not known` is not `held`. It comes after a crash, or if the game did not answer before its end.
-- `Before it was asked to quit`: the game was ended by force, so this is not the whole run.
+- `Before it was asked to quit`: the game left no verdict after `stop`, so this is not the whole run.
 - `unwatch` ends it in every game, so leave `game` out. It also ends with this server.
 - Every other watch takes `each_run` too.
 

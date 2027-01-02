@@ -869,7 +869,7 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(good and "answer_chars = 500" in text, "a limit changes", text)
     good, text = client.call("figures", action="events", game=game)
     checks.expect(good and size_of_body(text) <= 700 and "next=" in text, "an answer then has that length", text)
-    client.call("figures", action="limits", game=game, set={"answer_chars": 4_000})
+    client.call("figures", action="limits", game=game, set={"answer_chars": 4_000, "chars_in_5_min": 40_000})
     good, text = client.call("figures", action="limits", game=game, set={"answer_chars": 50_000})
     checks.expect(not good and "from 500 to 20000" in text, "a limit outside its range is refused", text)
     good, text = client.call("figures", action="limits", game=game, set={"no_limit": 1})
@@ -911,6 +911,8 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect("slow_work" in text and " ms: " in text, "a long frame names its scope", text)
 
     # A node that goes, and another one at its place.
+    # The text of all games counts together, and each game has a limit of its own for it.
+    client.call("figures", action="limits", game=goes, set={"chars_in_5_min": 40_000})
     good, text = client.call("figures", action="watch", game=goes, name="gone", when="value.hp < 200", values=player("hp", "health"))
     checks.expect(good or "Player" in text, "a path without a node is refused with the nearest one", text)
     while not good:
@@ -2254,14 +2256,15 @@ def main(argv: list[str]) -> int:
     for name in parts:
         if name in SKIPPED:
             print(f"{name}: SKIPPED on this system, because {SKIPPED[name]}.", flush=True)
-    with Client(options) as client:
-        for name, part in ONE_ENGINE.items():
-            if name in parts:
-                with checks.part(name):
+    for name, part in ONE_ENGINE.items():
+        if name in parts:
+            # Each has a program of its own, because the limit of its games counts from the start of the program.
+            with checks.part(name):
+                with Client(options) as client:
                     part(checks, client, options)
+                checks.expect(not client.strays, "the program writes nothing but messages", client.strays)
+                checks.expect(client.process.returncode == 0, "the program ends with its input", client.process.returncode)
     with checks.part("server"):
-        checks.expect(not client.strays, "the program writes nothing but messages", client.strays)
-        checks.expect(client.process.returncode == 0, "the program ends with its input", client.process.returncode)
         with Client(options, "--read-only") as client:
             good, refused = client.call("session", action="start")
             checks.expect(not good and refused.startswith("bad_value"), "a server that may only read starts nothing", refused)

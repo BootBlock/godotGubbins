@@ -623,8 +623,9 @@ TEST_CASE("output without a line end is not shown, and is not taken for none") {
 	const World world;
 	SlowStart slow(world, "dots");
 	Tools tools(std::move(slow.options));
-	const std::string text = run(tools, "session", R"({"action":"start","wait_s":1})").text;
-	CHECK_MESSAGE(has(text, "The end of its output has no whole line, so it is not shown."), text);
+	std::string text = run(tools, "session", R"({"action":"start","wait_s":1})").text;
+	// On a busy machine the program can need longer than that wait for its output.
+	CHECK_MESSAGE(comes_true([&] { return has(text = run(tools, "session", R"({"action":"status"})").text, "The end of its output has no whole line, so it is not shown."); }), text);
 }
 
 TEST_CASE("a start that takes longer than the limit of its call is ended") {
