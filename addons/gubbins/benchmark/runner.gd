@@ -6,6 +6,7 @@ const EXIT_PASS := 0
 const EXIT_FAIL := 1
 const EXIT_NO_RESULT := 2
 const EXIT_NOT_RUN := 3
+const SingleRun := preload("res://addons/gubbins/benchmark/single_run.gd")
 const RUN_SCRIPT := "res://addons/gubbins/benchmark/run.gd"
 const RUNS_FOLDER := "user://gubbins/benchmark/runs"
 const REPORTS_FOLDER := "user://gubbins/benchmark"
@@ -16,6 +17,8 @@ const MAX_RUNS := 30
 ## The frames that the hitch recorder must see before it judges one.
 const HITCH_WARM_UP := 120
 const SECONDS_BETWEEN_LOOKS := 0.1
+## How long after its time limit a run may take to end itself. Only one that hangs then is ended by force.
+const SECONDS_TO_END := 20.0
 
 var _tree: SceneTree
 var _benchmark: GubbinsBenchmark
@@ -124,13 +127,14 @@ func _run_once(path: String, condition: String) -> Dictionary:
 	if process <= 0:
 		_fail("the engine did not start")
 		return {}
-	var limit_msec := Time.get_ticks_msec() + int(_benchmark.time_limit_s * 1000.0)
+	var limit_msec := Time.get_ticks_msec() + int((_benchmark.time_limit_s + SECONDS_TO_END) * 1000.0)
 	while GubbinsChildEngine.is_running(process):
 		if Time.get_ticks_msec() > limit_msec:
 			GubbinsChildEngine.stop(process)
-			_fail("the run took more than time_limit_s, %s seconds" % _benchmark.time_limit_s)
-			return {}
+			return _took_too_long()
 		await _tree.create_timer(SECONDS_BETWEEN_LOOKS).timeout
+	if GubbinsChildEngine.get_exit_code(process) == SingleRun.EXIT_TOO_LONG:
+		return _took_too_long()
 	if GubbinsChildEngine.get_exit_code(process) != 0 or not FileAccess.file_exists(out):
 		return {}
 	var measured: Variant = JSON.parse_string(FileAccess.get_file_as_string(out))
@@ -139,6 +143,11 @@ func _run_once(path: String, condition: String) -> Dictionary:
 		return {}
 	DirAccess.remove_absolute(_run_file("log"))
 	return measured
+
+
+func _took_too_long() -> Dictionary:
+	_fail("the run took more than time_limit_s, %s seconds" % _benchmark.time_limit_s)
+	return {}
 
 
 ## The file of this process's present run, which another benchmark at the same time does not share.

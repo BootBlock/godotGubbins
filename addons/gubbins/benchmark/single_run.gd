@@ -4,6 +4,9 @@ extends RefCounted
 
 const EXIT_DONE := 0
 const EXIT_NOT_RUN := 3
+## Over `time_limit_s`.
+const EXIT_TOO_LONG := 4
+const SECONDS_BETWEEN_LOOKS := 0.25
 ## The frames a scene may take to become the current one.
 const FRAMES_TO_LOAD := 600
 
@@ -13,6 +16,7 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 	if benchmark == null:
 		return _fail("the benchmark did not load")
 	var condition: String = arguments.get("condition", "")
+	_end_after(tree, benchmark.time_limit_s)
 	_set_pace(benchmark)
 	seed(benchmark.random_seed)
 	var recorder := GubbinsBenchmarkRun.new()
@@ -44,6 +48,15 @@ func run(tree: SceneTree, arguments: Dictionary) -> int:
 		return _fail("the run could not be written")
 	file.close()
 	return EXIT_DONE
+
+
+## Ends the run itself `seconds` after the start of the engine: a program that draws must not be ended from outside where that
+## can be helped.
+func _end_after(tree: SceneTree, seconds: float) -> void:
+	# The time of a timer is not real under a fixed step, so it only says when to look.
+	while Time.get_ticks_msec() < seconds * 1000.0:
+		await tree.create_timer(SECONDS_BETWEEN_LOOKS, true, false, true).timeout
+	tree.quit(EXIT_TOO_LONG)
 
 
 ## Sets the pace that a benchmark promises: its own frame cap, and no vertical sync.

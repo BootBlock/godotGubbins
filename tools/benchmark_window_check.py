@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Checks a benchmark's runs with a window on this machine's graphics card (Windows only): nobody sees a window, each run
-ends and leaves no process, also when its script is ended by force, and a run whose frames something holds back says so.
+ends and leaves no process, and a run whose frames something holds back says so. With programs that do not draw, it checks
+that a run also ends with a script that is ended by force.
 
     python tools/benchmark_window_check.py --godot <editor binary> [--project project]
 """

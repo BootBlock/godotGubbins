@@ -14,7 +14,7 @@ import time
 #: When a game must end itself, in seconds since 1970.
 VARIABLE = "GUBBINS_ENDS_AT"
 #: How long after its limit a program may still need for its end.
-MARGIN_S = 20.0
+MARGIN_S = 30.0
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 

@@ -13,6 +13,8 @@ const SCRIPT := "res://addons/gubbins/benchmark/run.gd"
 const SUMS := "--benchmark=res://benchmarks/sums.tres"
 const OVER := "--benchmark=res://tests/benchmark_over.tres"
 const NO_ANSWER := "--benchmark=res://tests/benchmark_no_answer.tres"
+const TOO_LONG := "--benchmark=res://tests/benchmark_too_long.tres"
+const SingleRun := preload("res://addons/gubbins/benchmark/single_run.gd")
 const ERRORS := "--benchmark=res://tests/benchmark_errors.tres"
 const ERRORS_REPORT := "user://gubbins/checks/errors.json"
 const REPORT := "user://gubbins/checks/sums.json"
@@ -33,6 +35,9 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	await _expect_code(checks, tree, [SUMS, "--baseline=no such baseline"], 3, "nor is a baseline that is not there")
 	var failed := await _expect_code(checks, tree, [NO_ANSWER, "--runs=1"], 3,
 			"a starter that does not end as it should is no run")
+	await _expect_code(checks, tree, [TOO_LONG, "--condition=default", "--single-run=user://gubbins/checks/too_long.json"], SingleRun.EXIT_TOO_LONG,
+			"a run past its time ends itself, before the script ends it by force")
+	await _expect_code(checks, tree, [TOO_LONG, "--runs=1"], 3, "and the script has no result of it")
 	await _expect_code(checks, tree, [OVER, "--runs=6", "--conditions=heavy"], 1, "a limit that is passed fails")
 	var failed_log := "user://gubbins/benchmark/runs/%d.log" % failed
 	checks.expect(FileAccess.get_file_as_string(failed_log).contains("did not return a Dictionary"),

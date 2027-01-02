@@ -57,6 +57,8 @@ import zlib
 from collections.abc import Iterator
 from pathlib import Path
 
+import time_limit
+
 ROOT = Path(__file__).resolve().parents[1]
 SCENE = "res://tests/remote/pitwall_game.tscn"
 WATCH_SCENE = "res://tests/remote/watch_game.tscn"
@@ -92,6 +94,8 @@ COST_STEPS = 180
 MODERN = "2026-07-28"
 # Longer than any answer takes, also on a busy machine: every wait ends as soon as what it waits for comes.
 HUNG_S = 90.0
+# No part keeps one pitwall program for longer.
+GAME_LIMIT_S = 600.0
 # What the flood of a game prints before its event is read: a third of it has the word that the watch looks for.
 FLOOD_LINES = 600
 # The messages that a game keeps (LogRing::MOST_ENTRIES).
@@ -163,7 +167,9 @@ class Client:
     def __init__(self, options: argparse.Namespace, *more: str) -> None:
         self.process = subprocess.Popen(
             [options.pitwall, "--project", str(options.project), "--godot", options.godot, *more],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8",
+            # Each game that it starts gets this too, and quits by itself before anything ends it by force.
+            env=time_limit.environment(GAME_LIMIT_S))
         self.last_id = 0
         self.answers: dict[int, dict] = {}
         self.lines: queue.Queue[str] = queue.Queue()

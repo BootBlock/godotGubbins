@@ -1,0 +1,8 @@
+[gd_resource type="GubbinsBenchmark" format=3]
+
+[resource]
+id = "too_long"
+warm_up = 20
+frames = 5000
+max_fps = 60
+time_limit_s = 2.0

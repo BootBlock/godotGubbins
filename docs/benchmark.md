@@ -36,7 +36,7 @@ A benchmark is a `GubbinsBenchmark` resource. Make one in the editor and save it
 | `fixed_fps` | Above 0, each frame moves the game by the same step, so every run plays the same frames. |
 | `max_fps` | The frame cap of its runs (0, the default, for none). The vertical sync is off. The suite sets both again after your starter returns. |
 | `renderer_passes` | Measures the renderer's own GPU passes and the GPU's frame. The engine then profiles the GPU, which has a cost of its own. |
-| `time_limit_s` | The most seconds one run may take, its start included (180). |
+| `time_limit_s` | The most seconds one run may take, its start included (180). The run ends itself then. One that still runs 20 s later is ended by force. |
 
 The **starter** puts the game in the state you want to measure:
 
