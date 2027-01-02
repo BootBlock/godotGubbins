@@ -72,7 +72,7 @@ BoundCause BoundBy::judge(const BoundByLimits &limits) {
 		return BoundCause::NONE;
 	}
 	const double frame = frame_ms();
-	if (within_cap(frame, limits.cap_ms)) {
+	if (held_by_cap(frame, limits.cap_ms)) {
 		return BoundCause::CAPPED;
 	}
 	if (frame > limits.target_frame_ms) {

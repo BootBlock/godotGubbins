@@ -11,9 +11,19 @@ inline constexpr double CAP_TOLERANCE = 0.05;
 /// not a wait for it.
 inline constexpr double LATE_CAP_TOLERANCE = 0.01;
 
-/// Whether a frame of `frame_ms` is held by a cap of `cap_ms` (0 for none).
+/// How far under the cap's interval the mean of some frames may be while the cap holds them. After a late frame, the ones that
+/// wait in the queue of the screen come faster. A pace that is faster still shows that the cap holds nothing: a screen does
+/// not hold a game whose window is minimised, whatever the setting says.
+inline constexpr double EARLY_CAP_TOLERANCE = 0.15;
+
+/// Whether a frame of `frame_ms` takes no longer than a cap of `cap_ms` (0 for none) lets it.
 constexpr bool within_cap(double frame_ms, double cap_ms, double tolerance = CAP_TOLERANCE) {
 	return cap_ms > 0.0 && frame_ms <= cap_ms * (1.0 + tolerance);
+}
+
+/// Whether a cap of `cap_ms` (0 for none) holds the pace of frames with the mean `mean_ms`: no slower, and not much faster.
+constexpr bool held_by_cap(double mean_ms, double cap_ms) {
+	return within_cap(mean_ms, cap_ms) && mean_ms >= cap_ms * (1.0 - EARLY_CAP_TOLERANCE);
 }
 
 /// The pace of the game while its figures are judged. The wait for a cap is in the frame's time and is no cost of the
@@ -29,7 +39,7 @@ struct Pace {
 	bool waits_in_draw = false;
 
 	/// Whether the cap holds the game's pace.
-	constexpr bool held() const { return within_cap(mean_frame_ms, cap_ms); }
+	constexpr bool held() const { return held_by_cap(mean_frame_ms, cap_ms); }
 	/// Whether the cap holds the slowest frames too, so none comes late.
 	constexpr bool even() const { return within_cap(slowest_ms, cap_ms); }
 	/// Whether a frame time of `value_ms` is the wait for the cap, and no cost: the pace is held, and the time is no longer

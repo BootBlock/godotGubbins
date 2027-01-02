@@ -77,6 +77,17 @@ TEST_CASE("a frame that only a cap holds is within its budget, and its work is j
 	CHECK(frame_row(NONE, NONE, 0.0).row == Row::NOT_MEASURED);
 }
 
+TEST_CASE("a frame is judged as it is where the cap does not hold it") {
+	// 123 frames a second with vertical sync at 60, against a budget for 240.
+	const logic::FrameTimes frame{ 8.12, NONE, 5.0, 0.6 };
+	const logic::Pace setting_only{ 8.12, 16.67, NONE, true };
+	const BudgetRow row = budget_row(BudgetKind::FRAME, 8.12, 4.17, true, frame, setting_only);
+	CHECK(row.row == Row::OVER);
+	CHECK(row.value == 8.12);
+	CHECK(budget_row(BudgetKind::DRAW, 4.4, 4.0, true, frame, setting_only).row == Row::OVER);
+	CHECK(budget_row(BudgetKind::WORK, 5.0, 12.0, true, frame, setting_only).row == Row::WITHIN);
+}
+
 TEST_CASE("the frames a second are judged as the time of the frame") {
 	const logic::FrameTimes frame{ 33.3, NONE, 5.0, 5.0 };
 	CHECK(budget_row(BudgetKind::RATE, 30.0, 60.0, false, frame, { 33.3, 33.3, NONE, false }).row == Row::WITHIN);

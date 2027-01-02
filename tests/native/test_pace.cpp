@@ -1,5 +1,6 @@
 // Pins what counts as a held pace. The regressions each catches: a frame that only the cap holds shown as over its
-// budget, also as the work that holds the wait; scripts past their budget excused because the draw waits; a real slow frame excused because the mean is held; and a cap that excuses a game too slow to reach it.
+// budget, also as the work that holds the wait; scripts past their budget excused because the draw waits; a real slow frame excused because the mean is held; and a cap that excuses a game too slow to reach it,
+// or one that is so fast that the cap cannot hold it.
 #include <doctest/doctest.h>
 
 #include <limits>
@@ -33,6 +34,17 @@ TEST_CASE("a cap excuses no game that is too slow to reach it") {
 	const Pace slow{ .mean_frame_ms = 22.0, .cap_ms = 16.67 };
 	CHECK_FALSE(slow.held());
 	CHECK_FALSE(slow.may_be_wait(10.0));
+}
+
+TEST_CASE("a cap does not hold a game that is much faster than it") {
+	// A minimised window with vertical sync on.
+	const Pace fast{ .mean_frame_ms = 8.12, .cap_ms = 16.67, .waits_in_draw = true };
+	CHECK_FALSE(fast.held());
+	CHECK_FALSE(fast.may_be_wait(8.12));
+	CHECK_FALSE(fast.may_hide_wait(0.63));
+	CHECK(fast.certain_work_ms(6.0, 1.0) == 6.0);
+	// Two frames of fifteen came early, after a late one.
+	CHECK(Pace{ .mean_frame_ms = 14.7, .cap_ms = 16.67 }.held());
 }
 
 TEST_CASE("nothing holds an uncapped game, or one that is not measured") {

@@ -322,7 +322,9 @@ logic::KeptScreenRate screen_rate;
 logic::FrameCaps engine_caps() {
 	return logic::caps_in_force(godot::Engine::get_singleton()->get_max_fps(), [] {
 		godot::DisplayServer *display = godot::DisplayServer::get_singleton();
-		if (display->window_get_vsync_mode() == godot::DisplayServer::VSYNC_DISABLED) {
+		const godot::DisplayServer::VSyncMode mode = display->window_get_vsync_mode();
+		// With the mailbox, a game draws as fast as it can and the screen takes the newest frame.
+		if (mode == godot::DisplayServer::VSYNC_DISABLED || mode == godot::DisplayServer::VSYNC_MAILBOX) {
 			return 0.0;
 		}
 		return screen_rate.at(static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec()), [display] { return static_cast<double>(display->screen_get_refresh_rate()); });

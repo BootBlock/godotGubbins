@@ -50,7 +50,7 @@ struct BoundByLimits {
 /// sample allocates nothing; the window's means are the totals over the count. The GPU's time and each host row are
 /// counted apart: a sample that did not measure one (NAN) gives none.
 ///
-/// Its rules (`judge`), first match wins. A frame within `CAP_TOLERANCE` of the cap's interval is the cap's, whatever
+/// Its rules (`judge`), first match wins. A frame that the cap holds (`held_by_cap`) is the cap's, whatever
 /// else is busy. A frame over its target while the host reports a memory shortfall is memory's (the machine's first,
 /// then the card's). A GPU busy for `GPU_SHARE` of the frame is the limit. Work under `WORK_SHARE` of the frame is a
 /// wait outside the game. Otherwise the largest part of the work is (physics, then draw, then process on a tie), or the
