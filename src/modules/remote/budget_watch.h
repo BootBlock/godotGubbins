@@ -42,7 +42,7 @@ public:
 
 	/// A new row of the columns is there, and `judge` comes next. The last one must be judged.
 	void begin_row(std::int64_t now_usec, WatchEvents &events);
-	/// Whether a row is still to be judged. Ask in each frame: it is a read of one value, and most frames have none.
+	/// Whether the row waits, so that `judge` must come again in the next frame.
 	bool has_row() const { return kept_row_.is_there(); }
 	/// Judges the row, if one is there, with its values in `row`, or lets it wait for a later frame (`KeptRow`). Its answer is good until
 	/// the next call.

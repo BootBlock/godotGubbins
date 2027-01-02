@@ -146,6 +146,9 @@ private:
 	std::int64_t began_usec_ = 0;
 	/// When its events begin to count.
 	std::int64_t starts_usec_ = 0;
+	/// Whether `budgets_` still has a row to judge. It is here because most frames need nothing else of `budgets_`, which is not in
+	/// the cache then.
+	bool row_waits_ = false;
 	std::int64_t until_usec_ = 0;
 	std::int64_t judged_usec_ = 0;
 	WatchEpisode episode_;

@@ -247,8 +247,9 @@ void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 			if (frame.is_row) {
 				budgets_->begin_row(frame.now_usec, events);
 			}
-			if (budgets_->has_row()) {
+			if (frame.is_row || row_waits_) {
 				expect_records(budgets_->judge(row_, id_, events));
+				row_waits_ = budgets_->has_row();
 			}
 		} else if (frame.is_row && plan_.on == WatchOn::FINDING) {
 			look_at_findings(frame.now_usec, events);
