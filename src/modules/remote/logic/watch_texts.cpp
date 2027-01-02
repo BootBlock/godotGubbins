@@ -243,7 +243,7 @@ logic::TextEntries event_text(const BoardTold &board, const WatchEvent &event) {
 		return text;
 	}
 	if (event.record == nullptr) {
-		text.add(event.number <= watch->tally.last && board.now_usec - event.began_usec < 6'000'000 ? "\nIts record comes 5 s after its begin. Ask again then."
+		text.add(event.number <= watch->tally.last && board.now_usec - event.noted_usec < 6'000'000 ? "\nIts record comes 5 s after the watch noted it. Ask again then."
 																				   : "\nIts record is gone, because the memory was full.");
 		return text;
 	}

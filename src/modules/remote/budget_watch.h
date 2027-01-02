@@ -39,7 +39,11 @@ public:
 
 	/// The figures that got a budget since the watch began, for a watch on all of them. Each comes back with `add`.
 	const std::vector<std::string> &missing() const { return missing_; }
-	void forget_missing() { missing_.clear(); }
+	/// The watch had no room for the last `left_out` of them.
+	void forget_missing(std::size_t left_out) {
+		missing_.clear();
+		left_out_ += left_out;
+	}
 	/// Judges the figure `id` too, which is in `column`.
 	void add(std::size_t column, const std::string &id);
 
@@ -66,7 +70,7 @@ private:
 	/// Hears of the changes of `host`, and no longer of those of the last one.
 	void listen_to(godot::ObjectID host);
 	/// Reads the budgets again where the host or its budgets changed.
-	void read_budgets(const GubbinsHost &host, std::int64_t now_usec, WatchEvents &events);
+	void read_budgets(const GubbinsHost &host, WatchEvents &events);
 	double budget_of(const Judged &judged, const GubbinsHost &host, const godot::StringName &tier) const;
 	void read_pace(const GubbinsHost &host, std::int64_t now_usec);
 	static Reasons reasons_of(const GubbinsHost &host);

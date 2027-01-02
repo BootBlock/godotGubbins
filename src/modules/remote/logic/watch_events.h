@@ -60,6 +60,8 @@ struct WatchEvent {
 	std::int64_t number = 0;
 	std::uint32_t watch = 0;
 	std::int64_t began_usec = 0;
+	/// When the watch noted it, from which its record counts. A broken budget began before that.
+	std::int64_t noted_usec = 0;
 	/// The end of an episode, or the time of the last equal one.
 	std::int64_t ended_usec = STILL_OPEN;
 	std::int64_t count = 1;

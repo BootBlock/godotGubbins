@@ -154,3 +154,14 @@ TEST_CASE("rows from before a column keep their numbers, and have none in it") {
 	CHECK(std::isnan(record->values[1]));
 	CHECK(record->values[2 * WatchRing::ROWS - 1] == 7.0f);
 }
+
+TEST_CASE("a record that is still to come is not said to be gone") {
+	BoardTold board = board_with_event();
+	board.watches[0].on = WatchOn::BUDGET;
+	board.events[0].broken = BrokenBudget{ 0, 60.0, false };
+	board.events[0].noted_usec = board.now_usec - 5 * SECOND;
+	const std::string text = event_text(board, board.events[0]).text;
+	CHECK(has(text, "Its record comes 5 s after the watch noted it"));
+	board.events[0].noted_usec = board.now_usec - 7 * SECOND;
+	CHECK(has(event_text(board, board.events[0]).text, "gone"));
+}

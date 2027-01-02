@@ -568,7 +568,8 @@ void LiveWatches::take_new_budgets() {
 	bool is_one_new = false;
 	for_each_running([&](Board &board, LiveWatch &watch) {
 		if (watch.wants_figures()) {
-			watch.take_figures(figures_);
+			const std::size_t whole = static_cast<std::size_t>(board.limits[WatchLimit::MEMORY_KIB]) * KIB;
+			watch.take_figures(figures_, whole - std::min(whole, board.ring_bytes()));
 			share_memory(board);
 			is_one_new = true;
 		}

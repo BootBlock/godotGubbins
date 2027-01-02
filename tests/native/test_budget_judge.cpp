@@ -145,6 +145,21 @@ TEST_CASE("a break knows its begin and its worst value from before it was told")
 	rows.give(Row::OVER, 1, 90.0);
 	CHECK(rows.judge.break_began_usec() == began);
 	CHECK(rows.judge.break_worst() == 90.0);
+	// And once it ended, its last row tells when.
+	const std::int64_t ended = rows.now_usec();
+	CHECK(rows.give(Row::WITHIN, SUSTAIN_ROWS) == Change::MENDED);
+	CHECK(rows.judge.last_over_usec() == ended);
+}
+
+TEST_CASE("a figure that was over its budget whenever it was not hidden is never held") {
+	Rows rows;
+	rows.give(Row::HIDDEN, 1);
+	for (int dip = 0; dip < 8; ++dip) {
+		rows.give(Row::HIDDEN, 120);
+		rows.give(Row::OVER, 1);
+	}
+	CHECK(rows.judge.over_share() < BudgetJudge::NOISE_SHARE);
+	CHECK(rows.judge.verdict() == Verdict::IN_SPELLS);
 }
 
 TEST_CASE("time that a wait hides counts for the share, and is not judged") {

@@ -250,6 +250,7 @@ TEST_CASE("the worst value of a broken budget follows its own figure, and figure
 	CHECK(events.tally(1).worst == 0);
 	// It went over its budget before the event came.
 	CHECK(events.find(memory)->began_usec == SECOND / 2);
+	CHECK(events.find(memory)->noted_usec == SECOND);
 	events.lose(memory, 2 * SECOND);
 	CHECK(events.find(memory)->is_lost);
 	CHECK(events.find(memory)->ended_usec == 2 * SECOND);

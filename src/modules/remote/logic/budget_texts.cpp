@@ -69,7 +69,7 @@ public:
 			add("The game asked not to be judged for " + percent_text(told_.refused_share) + " of the time");
 		}
 		if (told_.left_out > 0) {
-			add(std::to_string(told_.left_out) + " more got a budget later, and the watch has no room for them. Begin another one with their `names`");
+			add(std::to_string(told_.left_out) + " more got a budget later, and the watch has no room for them. Begin it again to judge them");
 		}
 		return text + ".";
 	}

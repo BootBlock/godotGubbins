@@ -60,6 +60,7 @@ public:
 		if (row == Row::OVER) {
 			over_usec_ += covered;
 			spell_usec_ += covered;
+			last_over_usec_ = now_usec;
 			longest_usec_ = std::max(longest_usec_, spell_usec_);
 			worst_ = worse(value, worst_);
 			break_.began_usec = break_.began_usec == NO_ROW ? now_usec - covered : break_.began_usec;
@@ -89,7 +90,8 @@ public:
 		if (measured_usec_ < sustain_usec_) {
 			return Verdict::NOT_MEASURED;
 		}
-		return over_share() > NOISE_SHARE ? Verdict::IN_SPELLS : Verdict::HELD;
+		// Time that was hidden proves nothing, so the noise is a share of the measured time alone.
+		return static_cast<double>(over_usec_) > NOISE_SHARE * static_cast<double>(measured_usec_) ? Verdict::IN_SPELLS : Verdict::HELD;
 	}
 	std::int64_t measured_usec() const { return measured_usec_; }
 	/// Of the measured and the hidden time, so it is the least where some was hidden.
@@ -101,6 +103,8 @@ public:
 	/// Of the break that is open, or of the spell that may become one: when it began, and its worst value.
 	std::int64_t break_began_usec() const { return break_.began_usec; }
 	double break_worst() const { return break_.worst; }
+	/// The last row over the budget, at which a break ended. That shows only later.
+	std::int64_t last_over_usec() const { return last_over_usec_; }
 	std::int64_t longest_usec() const { return longest_usec_; }
 	/// The worst value of a row that was over the budget, or NAN.
 	double worst() const { return worst_; }
@@ -121,6 +125,7 @@ private:
 	std::int64_t sustain_usec_ = SUSTAIN_USEC;
 	bool has_broken_ = false;
 	std::int64_t last_usec_ = NO_ROW;
+	std::int64_t last_over_usec_ = NO_ROW;
 	std::int64_t measured_usec_ = 0;
 	std::int64_t hidden_usec_ = 0;
 	std::int64_t over_usec_ = 0;

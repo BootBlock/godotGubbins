@@ -141,11 +141,17 @@ LiveWatch::~LiveWatch() {
 	let_go();
 }
 
-void LiveWatch::take_figures(LiveFigures &figures) {
+void LiveWatch::take_figures(LiveFigures &figures, std::size_t most_bytes) {
+	const std::size_t had = ring_bytes();
+	std::size_t left_out = 0;
 	for (const std::string &id : budgets_->missing()) {
 		const auto known = std::find_if(columns_.begin(), columns_.end(), [&id](const WatchColumn &column) { return column.name == id; });
 		const auto column = static_cast<std::size_t>(known - columns_.begin());
 		if (known == columns_.end()) {
+			if (2 * (WatchRing::bytes_of(columns_.size() + 1) - had) > most_bytes) {
+				++left_out;
+				continue;
+			}
 			const std::optional<std::uint32_t> slot = figures.take(id);
 			if (!slot.has_value()) {
 				continue;
@@ -155,7 +161,7 @@ void LiveWatch::take_figures(LiveFigures &figures) {
 		}
 		budgets_->add(column, id);
 	}
-	budgets_->forget_missing();
+	budgets_->forget_missing(left_out);
 	row_.resize(columns_.size(), NO_VALUE);
 	ring_->widen(columns_.size());
 }

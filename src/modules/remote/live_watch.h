@@ -92,8 +92,8 @@ public:
 	}
 	/// Whether figures got a budget that it has no column for.
 	bool wants_figures() const { return budgets_ != nullptr && !budgets_->missing().empty(); }
-	/// Takes those figures from `figures`, which are applied after it.
-	void take_figures(LiveFigures &figures);
+	/// Takes those figures from `figures`, which are applied after it, as far as they fit in `most_bytes` with their record.
+	void take_figures(LiveFigures &figures, std::size_t most_bytes);
 	/// Keeps the records that are still to come as they are, and frees its room.
 	void finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events);
 	bool has_end_news() const { return is_end_new_; }

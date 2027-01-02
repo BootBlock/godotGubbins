@@ -85,7 +85,7 @@ void BudgetWatch::read_pace(const GubbinsHost &host, std::int64_t now_usec) {
 	pace_ = { .mean_frame_ms = pace_.mean_frame_ms, .cap_ms = host.frame_cap_ms(), .slowest_ms = NO_VALUE, .waits_in_draw = host.waits_in_draw() };
 }
 
-void BudgetWatch::read_budgets(const GubbinsHost &host, std::int64_t now_usec, WatchEvents &events) {
+void BudgetWatch::read_budgets(const GubbinsHost &host, WatchEvents &events) {
 	if (const godot::ObjectID id(host.get_instance_id()); id != host_id_) {
 		listen_to(id);
 	}
@@ -95,8 +95,9 @@ void BudgetWatch::read_budgets(const GubbinsHost &host, std::int64_t now_usec, W
 	revision_ = revision;
 	const godot::StringName tier = host.tier_name();
 	for (std::size_t index = 0; index < figures_.size(); ++index) {
+		const std::int64_t last_over_usec = std::isnan(run_.budget(index)) ? 0 : run_.judge(index).last_over_usec();
 		if (run_.set_budget(index, budget_of(figures_[index], host, tier))) {
-			figures_[index].episode.lose(events, now_usec);
+			figures_[index].episode.lose(events, last_over_usec);
 		}
 	}
 	if (!is_all_) {
@@ -139,7 +140,7 @@ BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) {
 
 std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events) {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
-	read_budgets(*host.ptr(), now_usec, events);
+	read_budgets(*host.ptr(), events);
 	if (now_usec - pace_read_usec_ >= PACE_USEC) {
 		read_pace(*host.ptr(), now_usec);
 	}
@@ -182,10 +183,10 @@ std::int64_t BudgetWatch::note(std::size_t index, const BudgetRow &row, std::int
 		case BudgetJudge::Change::BROKEN:
 			return episode.begin(events, watch, now_usec, judge.break_worst(), broken);
 		case BudgetJudge::Change::MENDED:
-			episode.end(events, now_usec);
+			episode.end(events, judge.last_over_usec());
 			return 0;
 		case BudgetJudge::Change::LOST:
-			episode.lose(events, now_usec);
+			episode.lose(events, judge.last_over_usec());
 			return 0;
 		case BudgetJudge::Change::NONE:
 			break;

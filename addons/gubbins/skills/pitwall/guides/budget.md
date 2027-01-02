@@ -22,9 +22,9 @@ Leave `names` out to judge every figure that has a budget. The line `budgets` of
 
 | Group | It means |
 |---|---|
-| `broken` | Over its budget for 2 s without a break, at least once. Each time is an event, with what happened around it |
-| `over in short spells` | Over it again and again, for more than 1 % of the time, and never for 2 s |
-| `held` | Judged for 2 s or more, and neither of the two |
+| `broken` | Over its budget for 2 s without a pause, at least once. Each time is an event, with what happened around it |
+| `over in short spells` | Over it again and again, for more than 1 % of the time, and never long enough to be `broken` |
+| `held` | Judged for long enough, and neither of the two |
 | `not measured` | Nobody knows, and the reason is in brackets. **It is not held** |
 
 A time such as `only for 10 s` or `judged for 10 s` says that this figure was judged for that time only, and not for all the time at the
@@ -37,7 +37,7 @@ start of the line.
 - The wait for the vertical sync or for a frame cap is no cost. A frame that a cap holds is judged by the work in it, also if the cap is
   slower than the budget. With vertical sync, the wait can hide how long the drawing took. Such time is not judged, and a share is then `at least`.
 - A row is the mean of 0.25 s. One long load is no break: use a watch on `long_frame` for it. `nodes_processing` is counted only every 2 s,
-  so its break takes 4 s.
+  so it is `broken` only after 4 s.
 - The first 5 s are not judged, because a scene loads then. `after_s` changes that.
 - Without a window, or with a minimised one, the frame and the drawing are not measured. Without a window,
   the video memory is not measured either. Other memory and counts still are.
