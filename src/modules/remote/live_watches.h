@@ -89,6 +89,8 @@ public:
 	};
 	/// What the reading `number` has, and ends it. Nothing while it still waits for its time, and no lines where it is gone.
 	std::optional<std::vector<Read>> end_reading(std::int64_t number);
+	/// Why the engine did not draw for all the time of the newest values.
+	std::optional<Undrawn> undrawn() const { return figures_.undrawn(); }
 
 	/// Forgets everything of an agent whose last connection closed.
 	void forget(const std::string &client);

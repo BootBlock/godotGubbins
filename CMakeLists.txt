@@ -36,6 +36,7 @@ add_library(
     src/core/logic/child_engine.h
     src/core/logic/clock_format.cpp
     src/core/logic/clock_format.h
+    src/core/logic/drawn_window.h
     src/core/logic/fixed_ring.h
     src/core/logic/frame_budget.h
     src/core/logic/frame_cap.h

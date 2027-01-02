@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "core/figures/figure_catalogue.h"
+#include "core/logic/drawn_window.h"
 
 namespace gubbins {
 
@@ -14,11 +15,7 @@ enum class FigureNeed : std::uint8_t {
 	PICTURE, ///< Without a drawn frame, it is of none or of an old one.
 };
 
-/// Why the engine draws no frame.
-enum class Undrawn : std::uint8_t {
-	NO_WINDOW,
-	MINIMISED,
-};
+using logic::Undrawn;
 
 FigureNeed need_of(const Figure &figure);
 

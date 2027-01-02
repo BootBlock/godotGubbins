@@ -97,6 +97,9 @@ void LiveFigures::apply() {
 		frames_.fill(std::nullopt);
 	}
 	if (is_needed) {
+		if (!figures_.holding()) {
+			drawn_.start(undrawn_now());
+		}
 		figures_.hold();
 	} else {
 		// A reader that lives as long as the program keeps no object of the engine.
@@ -110,9 +113,8 @@ void LiveFigures::apply() {
 }
 
 void LiveFigures::hide_undrawn() {
-	const bool is_wanted = std::any_of(needs_.begin(), needs_.end(), [](FigureNeed need) { return need != FigureNeed::NOTHING; });
-	undrawn_ = is_wanted ? undrawn_now() : std::nullopt;
-	for (std::uint32_t slot = 0; undrawn_.has_value() && slot < needs_.size(); ++slot) {
+	drawn_.next(undrawn_now());
+	for (std::uint32_t slot = 0; undrawn().has_value() && slot < needs_.size(); ++slot) {
 		if (why_not_drawn(slot).has_value()) {
 			values_[slot] = std::numeric_limits<double>::quiet_NaN();
 		}

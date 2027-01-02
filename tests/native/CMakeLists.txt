@@ -31,6 +31,7 @@ add_executable(
     test_clock_format.cpp
     test_counter_reading.cpp
     test_cpu_share.cpp
+    test_drawn_window.cpp
     test_fixed_ring.cpp
     test_frame_budget.cpp
     test_frame_cap.cpp

@@ -1,14 +1,10 @@
 #include "modules/remote/not_measured.h"
 
-#include <optional>
-
-#include "core/figures/figure_need.h"
 #include "core/gubbins_host.h"
 
 namespace gubbins::remote {
 
-std::string why_not_drawn(std::span<const std::string> ids) {
-	const std::optional<Undrawn> undrawn = undrawn_now();
+std::string why_not_drawn(std::span<const std::string> ids, std::optional<Undrawn> undrawn) {
 	if (!undrawn.has_value()) {
 		return {};
 	}

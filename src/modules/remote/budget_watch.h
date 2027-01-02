@@ -41,7 +41,8 @@ public:
 	};
 
 	/// A new row of the columns is there, and `judge` comes next. The last one must be judged.
-	void begin_row(std::int64_t now_usec, WatchEvents &events);
+	/// `undrawn` says why the engine did not draw for all of its time.
+	void begin_row(std::int64_t now_usec, std::optional<Undrawn> undrawn, WatchEvents &events);
 	/// Whether the row waits, so that `judge` must come again in the next frame.
 	bool has_row() const { return kept_row_.is_there(); }
 	/// Judges the row, if one is there, with its values in `row`, or lets it wait for a later frame (`KeptRow`). Its answer is good until
@@ -89,7 +90,7 @@ private:
 	/// Reads the budgets again where the host, its budgets or the figures of the game changed.
 	void read_budgets(const GubbinsHost &host, WatchEvents &events);
 	double budget_of(const Judged &judged, const GubbinsHost &host, const godot::StringName &tier) const;
-	Reasons reasons_of(const GubbinsHost &host) const;
+	Reasons reasons_of(const GubbinsHost &host, std::optional<Undrawn> undrawn) const;
 	/// Judges each figure of the row against its budget, into `rows_`. Whether another rate of the screen could change that.
 	bool work_out(std::span<const double> row);
 	void note_row(std::int64_t usec, std::uint32_t watch, WatchEvents &events);

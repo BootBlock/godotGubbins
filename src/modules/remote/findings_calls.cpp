@@ -124,7 +124,7 @@ public:
 		for (const AgentFindings::NoValue &rule : told_.no_value) {
 			missing.insert(rule.figures.begin(), rule.figures.end());
 		}
-		not_drawn_ = why_not_drawn(std::vector<std::string>(missing.begin(), missing.end()));
+		not_drawn_ = why_not_drawn(std::vector<std::string>(missing.begin(), missing.end()), undrawn_now());
 		if (!told_.has_advisor) {
 			no_advisor_ = missing_module(ADVISOR);
 		}

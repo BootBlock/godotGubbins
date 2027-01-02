@@ -121,7 +121,7 @@ public:
 			return Progress::NEXT_FRAME;
 		}
 		read_ = std::move(*read);
-		not_drawn_ = why_not_drawn(names_);
+		not_drawn_ = why_not_drawn(names_, watches.undrawn());
 		return Progress::DONE;
 	}
 
@@ -165,7 +165,7 @@ public:
 				return Progress::NEXT_FRAME;
 			}
 		}
-		not_drawn_ = why_not_drawn(plan_.columns);
+		not_drawn_ = why_not_drawn(plan_.columns, undrawn_now());
 		LiveWatches &watches = LiveWatches::shared();
 		problem_ = watches.begin(client_, std::move(plan_));
 		key_ = watches.key_of(client_, name_);

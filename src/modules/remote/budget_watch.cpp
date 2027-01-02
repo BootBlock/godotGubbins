@@ -138,9 +138,9 @@ std::optional<NotJudged> BudgetWatch::Reasons::of(FigureNeed need) const {
 	return need == FigureNeed::PICTURE && draws_only_changes ? std::optional(NotJudged::ONLY_CHANGES) : std::nullopt;
 }
 
-BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) const {
+BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host, std::optional<Undrawn> undrawn) const {
 	Reasons reasons;
-	reasons.undrawn = undrawn_now();
+	reasons.undrawn = undrawn;
 	reasons.draws_only_changes = needs_picture_ && godot::OS::get_singleton()->is_in_low_processor_usage_mode();
 	if (!host.measures_play()) {
 		reasons.all = NotJudged::GAME_SAYS_NO;
@@ -154,10 +154,10 @@ BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) const {
 	return reasons;
 }
 
-void BudgetWatch::begin_row(std::int64_t now_usec, WatchEvents &events) {
+void BudgetWatch::begin_row(std::int64_t now_usec, std::optional<Undrawn> undrawn, WatchEvents &events) {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
 	read_budgets(*host.ptr(), events);
-	reasons_ = reasons_of(*host.ptr());
+	reasons_ = reasons_of(*host.ptr(), undrawn);
 	run_.add_time(reasons_.all == NotJudged::GAME_SAYS_NO, now_usec);
 	// A figure that comes while the row waits is judged from the next row on.
 	rows_.resize(figures_.size());

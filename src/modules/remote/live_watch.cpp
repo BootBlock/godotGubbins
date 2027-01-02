@@ -252,7 +252,7 @@ void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 			judge(frame, events);
 		} else if (budgets_ != nullptr) {
 			if (frame.is_row) {
-				budgets_->begin_row(frame.now_usec, events);
+				budgets_->begin_row(frame.now_usec, frame.figures->undrawn(), events);
 			}
 			if (frame.is_row || row_waits_) {
 				expect_records(budgets_->judge(row_, id_, events));
