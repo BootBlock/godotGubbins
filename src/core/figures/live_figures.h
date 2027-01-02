@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/figures/figure_need.h"
 #include "core/figures/windowed_figures.h"
 #include "core/logic/fixed_ring.h"
 #include "core/logic/sampled_frames.h"
@@ -39,6 +40,8 @@ public:
 	bool on_frame(std::int64_t now_usec);
 	/// The newest value of each slot, over the time since the one before. NAN for one not measured.
 	std::span<const double> values() const { return values_; }
+	/// Why the newest value of `slot` is not one of the engine, which gives 0 or an old one there.
+	std::optional<Undrawn> why_not_drawn(std::uint32_t slot) const { return why_not_measured(needs_[slot], undrawn_); }
 	const Figure &figure(std::uint32_t slot) const { return figures_.figure(slot); }
 	const std::string &id(std::uint32_t slot) const { return figures_.id(slot); }
 
@@ -56,11 +59,17 @@ private:
 	static constexpr auto HISTORY_VALUES = static_cast<std::size_t>(HISTORY_USEC / FRAME_INTERVAL_USEC);
 	static constexpr auto PARTS = static_cast<std::size_t>(logic::SampledPart::COUNT);
 
+	/// Takes the values that the engine only seems to give.
+	void hide_undrawn();
 	/// The part of the frame of which `slot` keeps every frame, if it does.
 	std::optional<std::size_t> part_of(std::uint32_t slot) const;
 
 	WindowedFigures figures_;
 	std::vector<double> values_;
+	/// By slot.
+	std::vector<FigureNeed> needs_;
+	/// Why the engine drew nothing at the newest values. It is not asked where no slot needs to know.
+	std::optional<Undrawn> undrawn_;
 	/// By slot. Empty for one that keeps every frame.
 	std::vector<std::optional<logic::FixedRing>> histories_;
 	/// The last frames of each part that a slot reads, and of the whole frame, whose times say how long ago one was.

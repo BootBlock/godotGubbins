@@ -632,7 +632,7 @@ void LiveWatches::on_frame() {
 	frame.now_usec = now_usec();
 	// The figures keep the time of the rows, so a row never has a value from before.
 	frame.is_row = figures_.holding() ? figures_.on_frame(frame.now_usec) : rows_.due(frame.now_usec);
-	frame.figures = figures_.values();
+	frame.figures = &figures_;
 	hand_out_log(frame.now_usec);
 	hand_out_pictures();
 	if (frame.is_row) {

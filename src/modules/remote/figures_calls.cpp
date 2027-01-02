@@ -17,7 +17,7 @@
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_texts.h"
 #include "modules/remote/picture_call.h"
-#include "modules/remote/render_time.h"
+#include "modules/remote/not_measured.h"
 
 namespace gubbins::remote {
 
@@ -121,7 +121,7 @@ public:
 			return Progress::NEXT_FRAME;
 		}
 		read_ = std::move(*read);
-		no_render_time_ = why_no_render_time(names_);
+		not_drawn_ = why_not_drawn(names_);
 		return Progress::DONE;
 	}
 
@@ -140,7 +140,7 @@ public:
 			told.summary = logic::summed_up(one.samples.values, one.higher_is_worse);
 			answer.long_text.add(figure_line(told));
 		}
-		answer.long_text.add(no_render_time_);
+		answer.long_text.add(not_drawn_);
 		return answer;
 	}
 
@@ -151,7 +151,7 @@ private:
 	std::optional<std::int64_t> reading_;
 	std::vector<std::string> unknown_;
 	std::vector<LiveWatches::Read> read_;
-	std::string no_render_time_;
+	std::string not_drawn_;
 	WatchLimits limits_;
 };
 
@@ -165,7 +165,7 @@ public:
 				return Progress::NEXT_FRAME;
 			}
 		}
-		no_render_time_ = why_no_render_time(plan_.columns);
+		not_drawn_ = why_not_drawn(plan_.columns);
 		LiveWatches &watches = LiveWatches::shared();
 		problem_ = watches.begin(client_, std::move(plan_));
 		key_ = watches.key_of(client_, name_);
@@ -183,7 +183,7 @@ public:
 			answer.fields.emplace_back("key", key_);
 		}
 		add_limits(answer, limits_);
-		answer.long_text.add(no_render_time_);
+		answer.long_text.add(not_drawn_);
 		return answer;
 	}
 
@@ -198,7 +198,7 @@ private:
 	std::string problem_;
 	/// The key that the person presses, for a watch on them.
 	std::string key_;
-	std::string no_render_time_;
+	std::string not_drawn_;
 	WatchLimits limits_;
 };
 

@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
+#include "core/headless.h"
 #include "core/text.h"
 #include "modules/remote/platform/system.h"
 
@@ -17,12 +18,6 @@ namespace {
 
 /// The size that the engine gives a game without a window.
 constexpr std::int32_t ENGINE_SIDE = 64;
-
-/// A running game keeps its display server. To ask for its name makes a text each time.
-bool is_headless() {
-	static const bool is_it = godot::DisplayServer::get_singleton()->get_name() == "headless";
-	return is_it;
-}
 
 /// The size that the engine gives the window of a game that has one.
 godot::Vector2i window_size() {

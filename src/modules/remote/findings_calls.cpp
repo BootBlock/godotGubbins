@@ -17,7 +17,7 @@
 #include "modules/remote/fixed_time.h"
 #include "modules/remote/logic/frame_text.h"
 #include "modules/remote/logic/node_text.h"
-#include "modules/remote/render_time.h"
+#include "modules/remote/not_measured.h"
 
 namespace gubbins::remote {
 
@@ -124,7 +124,7 @@ public:
 		for (const AgentFindings::NoValue &rule : told_.no_value) {
 			missing.insert(rule.figures.begin(), rule.figures.end());
 		}
-		no_render_time_ = why_no_render_time(std::vector<std::string>(missing.begin(), missing.end()));
+		not_drawn_ = why_not_drawn(std::vector<std::string>(missing.begin(), missing.end()));
 		if (!told_.has_advisor) {
 			no_advisor_ = missing_module(ADVISOR);
 		}
@@ -172,7 +172,7 @@ private:
 				line += (&rule == &told_.no_value.front() ? "" : ", ") + rule.rule + " (" + joined(rule.figures) + ")";
 			}
 			text.add(line + ".");
-			text.add(no_render_time_);
+			text.add(not_drawn_);
 		}
 		if (!told_.not_here.empty()) {
 			text.add("\nThese rules do not apply to this renderer, platform or engine version: " + joined(told_.not_here) + ".");
@@ -194,7 +194,7 @@ private:
 	Answer refusal_;
 	AgentFindings told_;
 	std::string no_advisor_;
-	std::string no_render_time_;
+	std::string not_drawn_;
 };
 
 class PromptWork : public Work {

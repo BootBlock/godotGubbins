@@ -602,6 +602,8 @@ gubbins_module(
         src/core/draw/text_cut.h
         src/core/draw/text_style.cpp
         src/core/draw/text_style.h
+        src/core/headless.cpp
+        src/core/headless.h
         src/core/main_environment.cpp
         src/core/main_environment.h
         src/core/scattering_use.cpp
@@ -615,6 +617,8 @@ gubbins_module(
         src/core/figures/figure_band.h
         src/core/figures/figure_hold.cpp
         src/core/figures/figure_hold.h
+        src/core/figures/figure_need.cpp
+        src/core/figures/figure_need.h
         src/core/figures/figure_text.cpp
         src/core/figures/figure_text.h
         src/core/figures/figure_table.h
@@ -968,8 +972,8 @@ gubbins_module(
         src/modules/remote/other_load.h
         src/modules/remote/reload_work.cpp
         src/modules/remote/reload_work.h
-        src/modules/remote/render_time.cpp
-        src/modules/remote/render_time.h
+        src/modules/remote/not_measured.cpp
+        src/modules/remote/not_measured.h
         src/modules/remote/still_cover.cpp
         src/modules/remote/still_cover.h
         src/modules/remote/top_canvas.cpp

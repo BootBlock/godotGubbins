@@ -3,11 +3,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
 #include "core/figures/figure_catalogue.h"
+#include "core/figures/figure_need.h"
 #include "modules/remote/logic/budget_row.h"
 #include "modules/remote/logic/watch_plan.h"
 
@@ -17,13 +17,6 @@ class GubbinsHost;
 
 namespace gubbins::remote {
 
-/// What must be there, or the value of a figure says nothing.
-enum class FigureNeed : std::uint8_t {
-	NOTHING,
-	RENDERER, ///< Without one, as in a game without a window, the engine gives 0.
-	PICTURE, ///< Without a drawn frame, it is of none or of an old one.
-};
-
 /// The figures that judging a part of the frame needs: the mean frame, its work, its physics and its process step.
 inline constexpr std::array<const char *, 4> FRAME_FIGURES{ "frame.mean", "work.mean", "physics.mean", "process.mean" };
 
@@ -32,21 +25,11 @@ BudgetKind budget_kind_of(const Figure &figure);
 inline bool needs_frame_figures(const Figure &figure) {
 	return budget_kind_of(figure) != BudgetKind::PLAIN;
 }
-FigureNeed need_of(const Figure &figure);
-/// The same, without the times of the frame: those of a game without a window are true, and only a budget is not for them.
-FigureNeed need_to_read(const Figure &figure);
-/// Why the figures that need the renderer, or a picture, say nothing now.
-struct NoPicture {
-	std::optional<NotJudged> renderer;
-	std::optional<NotJudged> picture;
-
-	const std::optional<NotJudged> &of(FigureNeed need) const {
-		static constexpr std::optional<NotJudged> NO_REASON;
-		return need == FigureNeed::NOTHING ? NO_REASON : need == FigureNeed::RENDERER ? renderer : picture;
-	}
-};
-/// It asks the window only where `needs_picture`.
-NoPicture why_no_picture(bool needs_picture);
+/// What must be there to judge `figure`. The times of the frame are measured without a window too, but no budget is for them there.
+FigureNeed need_to_judge(const Figure &figure);
+constexpr NotJudged not_judged(Undrawn why) {
+	return why == Undrawn::NO_WINDOW ? NotJudged::NO_WINDOW : NotJudged::MINIMISED;
+}
 /// How long the budget must be broken until that is told: longer where one reading stands for a long time.
 std::int64_t sustain_of(const Figure &figure);
 

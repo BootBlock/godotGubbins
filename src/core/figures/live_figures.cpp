@@ -52,6 +52,8 @@ std::optional<std::uint32_t> LiveFigures::take(std::string_view id) {
 	is_changed_ = is_changed_ || figures_.size() > values_.size() || std::isnan(values_[*slot]);
 	values_.resize(figures_.size(), std::numeric_limits<double>::quiet_NaN());
 	histories_.resize(figures_.size());
+	needs_.resize(figures_.size(), FigureNeed::NOTHING);
+	needs_[*slot] = need_of(figures_.figure(*slot));
 	if (const std::optional<std::size_t> part = part_of(*slot)) {
 		for (const std::size_t kept : { WHOLE_FRAME, *part }) {
 			if (!frames_[kept].has_value()) {
@@ -75,6 +77,7 @@ void LiveFigures::let_go(std::uint32_t slot) {
 	if (figures_.id(slot).empty()) {
 		is_changed_ = true;
 		histories_[slot].reset();
+		needs_[slot] = FigureNeed::NOTHING;
 		values_[slot] = std::numeric_limits<double>::quiet_NaN();
 	}
 }
@@ -102,6 +105,17 @@ void LiveFigures::apply() {
 		figures_.set_probes({});
 		values_.clear();
 		histories_.clear();
+		needs_.clear();
+	}
+}
+
+void LiveFigures::hide_undrawn() {
+	const bool is_wanted = std::any_of(needs_.begin(), needs_.end(), [](FigureNeed need) { return need != FigureNeed::NOTHING; });
+	undrawn_ = is_wanted ? undrawn_now() : std::nullopt;
+	for (std::uint32_t slot = 0; undrawn_.has_value() && slot < needs_.size(); ++slot) {
+		if (why_not_drawn(slot).has_value()) {
+			values_[slot] = std::numeric_limits<double>::quiet_NaN();
+		}
 	}
 }
 
@@ -119,6 +133,7 @@ bool LiveFigures::on_frame(std::int64_t now_usec) {
 		return false;
 	}
 	figures_.read(values_);
+	hide_undrawn();
 	for (std::size_t slot = 0; slot < histories_.size(); ++slot) {
 		if (histories_[slot].has_value()) {
 			histories_[slot]->push(static_cast<float>(values_[slot]));

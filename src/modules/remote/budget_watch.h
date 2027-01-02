@@ -77,11 +77,11 @@ private:
 	/// Why figures are not judged now.
 	struct Reasons {
 		std::optional<NotJudged> all;
-		NoPicture no_picture;
+		std::optional<Undrawn> undrawn;
+		/// The game draws a frame only where something changed, so a picture can be an old one.
+		bool draws_only_changes = false;
 
-		const std::optional<NotJudged> &of(FigureNeed need) const {
-			return all.has_value() ? all : no_picture.of(need);
-		}
+		std::optional<NotJudged> of(FigureNeed need) const;
 	};
 
 	/// Hears of the changes of `host`, and no longer of those of the last one.

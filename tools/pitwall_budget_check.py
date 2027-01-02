@@ -207,6 +207,13 @@ def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect(worst is not None and WORK_MS <= float(worst[1]) < 1000 / CAP_FPS, "also where the budget for the frame comes later", line)
         line = line_of(in_front=False)
         checks.expect("1 held" in line and "frame.mean (the window is minimised)" in line, "without its picture only the frame is not judged", line)
+        game = Game(client, f"--cap={CAP_FPS}", "--low-processor", in_front=True)
+        game.call("figures", action="watch", name="draws", when="draw_calls > 0")
+        line = game.line_of_new("all", "frame.mean")
+        text = game.events()
+        client.stop()
+        checks.expect("frame.mean (the game draws only what changes)" in line, "a game that draws only what changes has no verdict on its frame", line)
+        checks.expect("draws (draw_calls > 0): 1 event," in text, "but a watch on its draw calls sees them", text)
 
 
 KEPT = {"action": "watch", "name": "budget", "on": "budget", "each_run": True, "after_s": 0}

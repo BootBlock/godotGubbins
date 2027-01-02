@@ -827,9 +827,9 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect("heading" not in text and "graph" not in text, "only figures with a number are among them", text)
     good, text = client.call("figures", action="figures", game=game, names=["draw*"])
     checks.expect(good and "\ndraw_calls" in text and "\nfps" not in text, "a part of a name finds figures", text)
-    good, text = client.call("figures", action="figures", game=game, names=["fps", "frame.mean", "gpu", "nodes", "work.p99"], last_s=3)
+    good, text = client.call("figures", action="figures", game=game, names=["fps", "frame.mean", "gpu", "draw_calls", "nodes", "work.p99"], last_s=3)
     checks.expect(good and re.search(r"^fps: now \S+ fps, middle .* frames in 3\.\d s", text, re.MULTILINE) is not None, "a frame figure has every frame", text)
-    checks.expect("gpu: now not measured." in text and "\nNot measured: `gpu`, because the game has no window" in text, "a figure without a value says so, and why", text)
+    checks.expect("gpu: now not measured." in text and "draw_calls: now not measured." in text and "\nNot measured: `gpu`, `draw_calls`, because the game has no window" in text, "a figure without a value says so, and why", text)
     checks.expect(re.search(r"^(nodes|work\.p99): .*\d+ values in ", text, re.MULTILINE) is not None and "worst 1 %" not in "".join(
         line for line in text.splitlines() if " values in " in line), "another figure has few values, and no share of them", text)
     good, text = client.call("figures", action="figures", game=game, names=["no_such_figure"])
@@ -843,12 +843,15 @@ def check_figures(checks: Checks, client: Client, options: argparse.Namespace) -
     checks.expect(good and found is not None and "worst value.hp " in text, "its event comes", text)
     client.call("figures", action="watch", game=game, name="always", when="value.one > 0", values=player("one", "always"))
     client.call("figures", action="watch", game=game, name="flips", when="value.flip > 0", values=player("flip", "flip"))
-    client.call("figures", action="watch", game=game, name="errors", on="log", match="login")
+    client.call("figures", action="watch", game=game, name="errors", on="log", match="login", names=["draw_calls"])
     good, text = client.call("figures", action="watch", game=game, name="short", when="fps < 1 and gpu > 5", run_s=2)
     checks.expect(good and "Not measured: `gpu`," in text, "a watch on a figure without a value says so", text)
     time.sleep(6.0)
     good, text = client.call("figures", action="events", game=game, number=int(found.group(1)) if found else 1)
     checks.expect(good and re.search(r"^0\.\d\d \| |^-0\.\d\d \| ", text, re.MULTILINE) is not None and "| value.hp | frame.mean" in text, "an event has its record", text)
+    found = re.search(r"#(\d+)", client.call("figures", action="events", game=game, name="errors")[1])
+    good, text = client.call("figures", action="events", game=game, number=int(found.group(1)) if found else 1)
+    checks.expect(good and "| draw_calls" in text and re.search(r" \| not measured$", text, re.MULTILINE) is not None and re.search(r" \| 0$", text, re.MULTILINE) is None, "the record of a message has no draw calls of a game without a window, and not 0", text)
     good, text = client.call("figures", action="events", game=game, name="always")
     checks.expect(good and "1 new event." in text and "flips" not in text, "the events of one watch come alone", text)
     good, text = client.call("figures", action="events", game=game, name="always", wait_s=1)
@@ -1297,7 +1300,7 @@ def check_known_load(checks: Checks, client: Client, case: str) -> None:
     """Twice the work of a shader costs twice the time. That needs a quiet graphics card: on a busy one nothing is judged."""
     game = client.call("session", action="start", scene=COVER_SCENE, args=["--load"])[1].split(":", 1)[0]
     text = client.call("figures", action="figures", game=game, names=["gpu", "draw_calls"], last_s=1)[1]
-    checks.expect("\nNot measured: `gpu`, because the window of the game is minimised." in text, f"{case}: a minimised game has no old time of the graphics card, and says why", text)
+    checks.expect("draw_calls: now not measured." in text and "\nNot measured: `gpu`, `draw_calls`, because the window of the game is minimised." in text, f"{case}: a minimised game has no old time of the graphics card, and says why", text)
     least = LOAD_LOOPS_COMPATIBILITY if "gl_compatibility" in case else LOAD_LOOPS
     _texts, costs, others = zip(*(measure_loops(client, game, case, loops) for loops in (least, 2 * least)))
     check_others_known(checks, case, list(others))

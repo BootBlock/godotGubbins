@@ -6,6 +6,7 @@
 #include <optional>
 
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
@@ -68,7 +69,7 @@ void BudgetWatch::add(std::size_t column, const std::string &id) {
 	if (!figure.has_value()) {
 		return;
 	}
-	figures_.push_back({ column, id, *figure, budget_kind_of(*figure), need_of(*figure), {} });
+	figures_.push_back({ column, id, *figure, budget_kind_of(*figure), need_to_judge(*figure), {} });
 	needs_picture_ = needs_picture_ || figures_.back().need == FigureNeed::PICTURE;
 	run_.add_figure(column, figure->higher_is_worse, sustain_of(*figure));
 	run_.set_budget(figures_.size() - 1, budget_of(figures_.back(), *host.ptr(), host->tier_name()));
@@ -127,9 +128,20 @@ BudgetsTold BudgetWatch::told() const {
 	return told;
 }
 
+std::optional<NotJudged> BudgetWatch::Reasons::of(FigureNeed need) const {
+	if (all.has_value()) {
+		return all;
+	}
+	if (const std::optional<Undrawn> why = why_not_measured(need, undrawn)) {
+		return not_judged(*why);
+	}
+	return need == FigureNeed::PICTURE && draws_only_changes ? std::optional(NotJudged::ONLY_CHANGES) : std::nullopt;
+}
+
 BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) const {
 	Reasons reasons;
-	reasons.no_picture = why_no_picture(needs_picture_);
+	reasons.undrawn = undrawn_now();
+	reasons.draws_only_changes = needs_picture_ && godot::OS::get_singleton()->is_in_low_processor_usage_mode();
 	if (!host.measures_play()) {
 		reasons.all = NotJudged::GAME_SAYS_NO;
 	} else if (Experiment::shared().is_running()) {
@@ -165,7 +177,7 @@ bool BudgetWatch::work_out(std::span<const double> row) {
 	for (std::size_t index = 0; index < rows_.size(); ++index) {
 		const Judged &judged = figures_[index];
 		const double budget = run_.budget(index);
-		const std::optional<NotJudged> &reason = reasons_.of(judged.need);
+		const std::optional<NotJudged> reason = reasons_.of(judged.need);
 		if (std::isnan(budget) || reason.has_value()) {
 			rows_[index] = { .why = reason.value_or(NotJudged::NO_VALUE) };
 			continue;

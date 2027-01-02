@@ -4,14 +4,9 @@
 #include <map>
 #include <optional>
 
-#include <godot_cpp/classes/display_server.hpp>
-#include <godot_cpp/classes/os.hpp>
-#include <godot_cpp/classes/performance.hpp>
-
 #include "core/figures/live_figures.h"
 #include "core/gubbins_host.h"
 #include "core/text.h"
-#include "modules/remote/headless_view.h"
 
 namespace gubbins::remote {
 
@@ -85,48 +80,8 @@ BudgetKind budget_kind_of(const Figure &figure) {
 	}
 }
 
-NoPicture why_no_picture(bool needs_picture) {
-	if (HeadlessView::size().has_value()) {
-		return { NotJudged::NO_WINDOW, NotJudged::NO_WINDOW };
-	}
-	if (needs_picture && !godot::DisplayServer::get_singleton()->window_can_draw()) {
-		return { std::nullopt, NotJudged::MINIMISED };
-	}
-	if (needs_picture && godot::OS::get_singleton()->is_in_low_processor_usage_mode()) {
-		return { std::nullopt, NotJudged::ONLY_CHANGES };
-	}
-	return {};
-}
-
-FigureNeed need_of(const Figure &figure) {
-	return needs_frame_figures(figure) ? FigureNeed::PICTURE : need_to_read(figure);
-}
-
-FigureNeed need_to_read(const Figure &figure) {
-	if (figure.needs_render_time() || figure.source == FigureSource::RENDER_INFO) {
-		return FigureNeed::PICTURE;
-	}
-	if (figure.source != FigureSource::MONITOR) {
-		return FigureNeed::NOTHING;
-	}
-	switch (static_cast<godot::Performance::Monitor>(figure.monitor)) {
-		case godot::Performance::RENDER_TOTAL_OBJECTS_IN_FRAME:
-		case godot::Performance::RENDER_TOTAL_PRIMITIVES_IN_FRAME:
-		case godot::Performance::RENDER_TOTAL_DRAW_CALLS_IN_FRAME:
-			return FigureNeed::PICTURE;
-		case godot::Performance::RENDER_VIDEO_MEM_USED:
-		case godot::Performance::RENDER_TEXTURE_MEM_USED:
-		case godot::Performance::RENDER_BUFFER_MEM_USED:
-		case godot::Performance::RENDER_STREAMING_TEXTURE_MEM_USED:
-		case godot::Performance::PIPELINE_COMPILATIONS_CANVAS:
-		case godot::Performance::PIPELINE_COMPILATIONS_MESH:
-		case godot::Performance::PIPELINE_COMPILATIONS_SURFACE:
-		case godot::Performance::PIPELINE_COMPILATIONS_DRAW:
-		case godot::Performance::PIPELINE_COMPILATIONS_SPECIALIZATION:
-			return FigureNeed::RENDERER;
-		default:
-			return FigureNeed::NOTHING;
-	}
+FigureNeed need_to_judge(const Figure &figure) {
+	return needs_frame_figures(figure) ? FigureNeed::PICTURE : need_of(figure);
 }
 
 std::int64_t sustain_of(const Figure &figure) {

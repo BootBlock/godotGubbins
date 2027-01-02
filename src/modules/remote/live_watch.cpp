@@ -106,13 +106,6 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 		watch->slots_.push_back(slot);
 		watch->columns_.push_back({ name, figure.unit, figure.precision });
 	}
-	if (asked.on == WatchOn::FIGURE) {
-		for (const std::optional<std::uint32_t> &slot : watch->slots_) {
-			watch->needs_.push_back(slot.has_value() ? need_to_read(figures.figure(*slot)) : FigureNeed::NOTHING);
-			watch->needs_renderer_ = watch->needs_renderer_ || watch->needs_.back() != FigureNeed::NOTHING;
-			watch->needs_picture_ = watch->needs_picture_ || watch->needs_.back() == FigureNeed::PICTURE;
-		}
-	}
 	if (asked.on == WatchOn::BUDGET) {
 		watch->budgets_ = std::make_unique<BudgetWatch>(asked, watch->columns_);
 	}
@@ -207,18 +200,7 @@ std::vector<std::uint32_t> LiveWatch::slots() const {
 	return slots;
 }
 
-void LiveWatch::read_figures(const Frame &frame) {
-	no_picture_ = needs_renderer_ ? why_no_picture(needs_picture_) : NoPicture();
-	for (std::size_t column = 0; column < slots_.size(); ++column) {
-		if (slots_[column].has_value()) {
-			// The engine gives 0 or an old value there.
-			const bool says_nothing = needs_renderer_ && no_picture_.of(needs_[column]).has_value();
-			row_[column] = says_nothing ? NO_VALUE : frame.figures[*slots_[column]];
-		}
-	}
-}
-
-void LiveWatch::note_answer(bool is_known, std::int64_t since_usec) {
+void LiveWatch::note_answer(const Frame &frame, bool is_known, std::int64_t since_usec) {
 	unknown_.looked_usec += since_usec;
 	if (is_known) {
 		return;
@@ -228,7 +210,8 @@ void LiveWatch::note_answer(bool is_known, std::int64_t since_usec) {
 	// Without one, the condition has all values and still needs time, as a slope does.
 	if (missing != plan_.program.ops.end()) {
 		unknown_.column = missing->operand;
-		unknown_.why = no_picture_.of(needs_[missing->operand]).value_or(NotJudged::NO_VALUE);
+		const std::optional<Undrawn> undrawn = slots_[missing->operand].has_value() ? frame.figures->why_not_drawn(*slots_[missing->operand]) : std::nullopt;
+		unknown_.why = undrawn.has_value() ? not_judged(*undrawn) : NotJudged::NO_VALUE;
 	}
 }
 
@@ -256,7 +239,11 @@ void LiveWatch::read_nodes(const Frame &frame) {
 void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 	if (frame.is_row) {
 		judge_last_row(events);
-		read_figures(frame);
+		for (std::size_t column = 0; column < slots_.size(); ++column) {
+			if (slots_[column].has_value()) {
+				row_[column] = frame.figures->values()[*slots_[column]];
+			}
+		}
 	}
 	const bool reads = frame.is_row || plan_.reads_each_frame();
 	if (reads) {
@@ -293,7 +280,7 @@ void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 void LiveWatch::judge(const Frame &frame, WatchEvents &events) {
 	const double answer = trigger::evaluate(plan_.program, state_, row_, frame.now_usec);
 	const std::int64_t last_usec = std::exchange(judged_usec_, frame.now_usec);
-	note_answer(!std::isnan(answer), frame.now_usec - last_usec);
+	note_answer(frame, !std::isnan(answer), frame.now_usec - last_usec);
 	const trigger::FindingChange change = sustain_.update(trigger::holds(answer), last_usec, frame.now_usec, plan_.program.sustain_usec);
 	const double worst = row_[plan_.worst_column];
 	if (change == trigger::FindingChange::RAISED) {

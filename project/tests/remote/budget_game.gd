@@ -5,7 +5,7 @@
 ## registers another source of figures.
 ##
 ## --tier=<name>: it begins with this tier, and the key T changes it. --cap=<n>: at most <n> frames a second. --work=<n>: the
-## scripts take <n> ms in each frame. --end=<quit|crash|hang>: what the game does ENDS_S after its start. Its node Fading
+## scripts take <n> ms in each frame. --low-processor: the engine draws only what changes, and something always does. --end=<quit|crash|hang>: what the game does ENDS_S after its start. Its node Fading
 ## goes before that.
 extends Node
 
@@ -90,6 +90,7 @@ var _host := Host.new()
 var _orphans: Array[Node] = []
 var _work_ms := 0
 var _changes_by_key := false
+var _changing: ColorRect
 
 
 func _ready() -> void:
@@ -102,6 +103,11 @@ func _ready() -> void:
 			_changes_by_key = true
 		elif argument.begins_with("--work="):
 			_work_ms = argument.get_slice("=", 1).to_int()
+		elif argument == "--low-processor":
+			OS.low_processor_usage_mode = true
+			_changing = ColorRect.new()
+			_changing.size = Vector2(100, 100)
+			add_child(_changing)
 		elif argument.begins_with("--end="):
 			get_tree().create_timer(ENDS_S).timeout.connect(_end.bind(argument.get_slice("=", 1)))
 			var fading := Node.new()
@@ -126,6 +132,8 @@ func _change_tier() -> void:
 func _process(_delta: float) -> void:
 	if _work_ms > 0:
 		OS.delay_msec(_work_ms)
+	if _changing != null:
+		_changing.color.r = fmod(_changing.color.r + 0.1, 1.0)
 
 
 func _end(how: String) -> void:
