@@ -116,9 +116,11 @@ private:
 	ToolAnswer within_limits(const std::function<ToolAnswer(std::size_t most_characters)> &page);
 	/// The arguments of `watch` as the game takes them. With `is_whole_run`, the watch ends with the game.
 	std::string watch_arguments(const remote::JsonObject &arguments, bool is_whole_run) const;
+	/// Those of `games` that run and came to their first frame, as far as this program knows it.
+	std::vector<remote::Session> ready_games(std::vector<remote::Session> games) const;
 	/// Gives each of these running games the kept watches that it does not have yet. One that this program starts gets them at its first
 	/// frame, and is not asked before it.
-	void begin_kept(std::vector<remote::Session> games, const Interest &interest);
+	void begin_kept(const std::vector<remote::Session> &games, const Interest &interest);
 	/// Ends kept watches, and those with the same name in every game.
 	ToolAnswer end_kept(const remote::JsonObject &arguments, const Interest &interest);
 	/// Keeps a watch for each game (`each_run`), and begins it in those that run.

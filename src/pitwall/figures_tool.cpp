@@ -141,18 +141,21 @@ ToolAnswer Tools::keep_watch(const JsonObject &arguments, const Interest &intere
 	}
 	std::vector<remote::Session> games = finder_.list();
 	std::erase_if(games, [](const remote::Session &game) { return game.ended != 0; });
+	const std::vector<remote::Session> ready = ready_games(games);
 	bool is_kept = false;
-	const std::vector<KeptWatches::Begun> begun = kept_.keep(name, asked, games, interest, is_kept);
+	const std::vector<KeptWatches::Begun> begun = kept_.keep(name, asked, ready, interest, is_kept);
 	if (!is_kept) {
 		return refusal(begun.front().code, begun.front().problem);
 	}
+	// A game can have come to its first frame since the list was made.
+	begin_kept(finder_.list(), interest);
 	std::string lines;
 	for (const KeptWatches::Begun &one : begun) {
 		lines += (lines.empty() ? "" : "\n") + one.game + ": " + (one.code.empty() ? "it runs there now." + (one.key.empty() ? "" : " " + key_note(one.key)) : "it did not begin there: " + one.problem);
 	}
 	return pages_.first({ "The watch " + name + " is kept. It runs in each game that this server starts or finds, from the first frame to the end. `session` start, status and stop tell what it says of the run. "
 						  "It ends with `unwatch`, or with this server." +
-										  std::string(begun.empty() ? " No game runs now." : ""),
+										  std::string(games.empty() ? " No game runs now." : ready.size() < games.size() ? " A game that loads now gets it at its first frame." : ""),
 								std::move(lines) },
 			Pages::DEFAULT_CHARACTERS);
 }
@@ -166,7 +169,7 @@ ToolAnswer Tools::end_kept(const JsonObject &arguments, const Interest &interest
 	const KeptWatches::Ended ended = kept_.end(name, interest);
 	std::string text = (name.empty() ? "Every watch" : "The watch " + name) + " is over, and begins in no other game. " + count_text(ended.count, "watch", "watches") + " ended in the games that run.";
 	for (const std::string &game : ended.silent) {
-		text += " " + game + " did not answer, so a watch may still run there. Use `unwatch` again when it answers.";
+		text += " " + game + " did not answer, so a watch may still run there. Use `unwatch` again with this `game` when it answers.";
 	}
 	return pages_.first({ std::move(text), {} }, Pages::DEFAULT_CHARACTERS);
 }
@@ -215,6 +218,9 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 		}
 	}
 	GameReply done = game->link->ask(wants_picture ? "watch_picture" : call_of(action), action == "watch" ? watch_arguments(arguments, false) : remote::written(draft), patience_of(action, arguments), &interest);
+	if (action == "unwatch") {
+		kept_.note_ended(game->session.id, name, done);
+	}
 	if (!done.is_good()) {
 		return refusal_of(done);
 	}

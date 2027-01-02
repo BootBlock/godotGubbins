@@ -126,8 +126,7 @@ GameReply KeptWatches::end_in(HeldLinks::Held &held, const std::string &name, co
 	remote::add_text(draft, asked, "client", client_);
 	remote::add_text(draft, asked, "name", name);
 	GameReply answer = held.link->ask("watch_off", remote::written(draft), GameLink::ANSWER_MS, &interest);
-	const std::lock_guard lock(mutex_);
-	runs_.set_ended(held.session.id, name, answer);
+	note_ended(held.session.id, name, answer);
 	return answer;
 }
 
@@ -151,6 +150,21 @@ void KeptWatches::begin_in(const std::vector<Session> &games, const Interest &in
 	}
 	const std::shared_lock orders(orders_);
 	at_once(due.size(), [&](std::size_t index) { settle(due[index], interest); });
+}
+
+void KeptWatches::begin_at_first_frame(const Session &game, const Interest &interest) {
+	// Before the look at what is due: a new watch whose games are asked now did not know of this one.
+	const std::shared_lock orders(orders_);
+	{
+		const std::lock_guard lock(mutex_);
+		runs_.try_now(game.id);
+	}
+	settle(game, interest);
+}
+
+void KeptWatches::note_ended(const std::string &id, const std::string &name, const GameReply &answer) {
+	const std::lock_guard lock(mutex_);
+	runs_.set_ended(id, name, answer);
 }
 
 void KeptWatches::settle(const Session &game, const Interest &interest) {

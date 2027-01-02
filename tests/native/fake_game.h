@@ -108,6 +108,7 @@ struct FakeGame {
 								 },
 				nullptr });
 		options.calls.push_back({ "watch_off", [this](const JsonObject &arguments) {
+									 ++ends;
 									 const std::string name(arguments.text("name").value_or(""));
 									 const std::lock_guard lock(watches_mutex);
 									 if (hangs) {
@@ -225,6 +226,7 @@ struct FakeGame {
 	std::map<std::string, std::string> watches;
 	std::string refuses;
 	std::atomic<int> begins{ 0 };
+	std::atomic<int> ends{ 0 };
 	/// Called before each answer to `watch_on`.
 	std::function<void()> on_begin;
 	/// Whether `watch_on` and `watch_off` get no answer of the main thread.

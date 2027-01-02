@@ -40,6 +40,8 @@ public:
 	/// The names whose watch the agent ended, and which still have to end in the game `id`. With `due_only`, those to ask for now.
 	std::vector<std::string> names_to_end(const std::string &id, bool due_only) const;
 
+	/// The game `id` can now do what it did not do before, so it is asked again at once.
+	void try_now(const std::string &id);
 	/// What `game` answered as `watch` was to begin there.
 	void set_begun(const remote::Session &game, const KeptWatch &watch, const GameReply &answer);
 	/// A watch `name` may run in `game`, and nobody wants it there.
@@ -76,7 +78,7 @@ private:
 		Clock::time_point at;
 		/// Why it does not run.
 		std::string problem;
-		/// What it said just before the end of the game, or empty where the game did not answer then.
+		/// What it said just before the end of the game, or why nobody knows it.
 		std::optional<std::string> last;
 	};
 	struct Game {

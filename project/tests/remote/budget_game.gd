@@ -5,7 +5,8 @@
 ## registers another source of figures.
 ##
 ## --tier=<name>: it begins with this tier, and the key T changes it. --cap=<n>: at most <n> frames a second. --work=<n>: the
-## scripts take <n> ms in each frame. --end=<quit|crash|hang>: what the game does ENDS_S after its start.
+## scripts take <n> ms in each frame. --end=<quit|crash|hang>: what the game does ENDS_S after its start. Its node Fading
+## goes before that.
 extends Node
 
 const FRAMES_A_SECOND := 60
@@ -15,6 +16,7 @@ const SPELL_ORPHANS := 600
 const TIER_CHANGES_S := 12.0
 ## Long enough for a verdict.
 const ENDS_S := 5.0
+const FADES_S := 3.0
 
 ## What the host tells of the budgets. No tier is `default`, so a figure that only one tier has loses its budget with it.
 const TIERS: Dictionary = {
@@ -102,6 +104,10 @@ func _ready() -> void:
 			_work_ms = argument.get_slice("=", 1).to_int()
 		elif argument.begins_with("--end="):
 			get_tree().create_timer(ENDS_S).timeout.connect(_end.bind(argument.get_slice("=", 1)))
+			var fading := Node.new()
+			fading.name = &"Fading"
+			add_child(fading)
+			get_tree().create_timer(FADES_S).timeout.connect(fading.queue_free)
 	_host.budgets = GubbinsBudget.new()
 	_host.budgets.tiers = TIERS
 	GubbinsHost.install(_host)

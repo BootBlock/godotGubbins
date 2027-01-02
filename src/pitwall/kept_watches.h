@@ -63,6 +63,10 @@ public:
 	/// Begins in each of these running games the watches that it does not have yet, and ends there what the agent ended. All games are
 	/// asked at once, so several that hang take no longer than one.
 	void begin_in(const std::vector<remote::Session> &games, const Interest &interest);
+	/// The same in a game that has just come to its first frame, whatever it answered before.
+	void begin_at_first_frame(const remote::Session &game, const Interest &interest);
+	/// What a game answered to a call `watch_off` of the agent for `name`, or for all watches for no name.
+	void note_ended(const std::string &id, const std::string &name, const GameReply &answer);
 	/// What the call `status` of a game is asked, so that it also tells of these watches.
 	KeptQuestion question() const;
 	/// A line for each watch, from the answer of a running game to `question`. Each begins with a line end.

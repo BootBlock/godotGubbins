@@ -48,6 +48,16 @@ std::string not_begun(const std::string &name, const std::string &problem) {
 	return "The watch " + name + " did not begin in this game: " + problem;
 }
 
+constexpr const char *HAD_LOST = "Not known: the game had lost this watch.";
+
+/// Why the answer just before the end of a game has no line of a watch that began in it.
+std::string why_no_last(const GameReply &answer) {
+	if (!answer.is_good() || answer.fields().number("silent_ms").has_value()) {
+		return "Not known: the game did not answer before its end.";
+	}
+	return answer.fields().text("runs").has_value() ? HAD_LOST : "Not known: the addon of this game is older than this server.";
+}
+
 /// Why an answer of a running game has no line of a watch that began in it.
 std::string why_unknown(const GameReply &answer) {
 	if (!answer.is_good()) {
@@ -106,6 +116,16 @@ std::vector<std::string> WatchRuns::names_to_end(const std::string &id, bool due
 	return names;
 }
 
+void WatchRuns::try_now(const std::string &id) {
+	if (Game *game = first_of(games_, with_id(id))) {
+		for (Run &run : game->runs) {
+			if (run.state != State::RUNS) {
+				run.at = Clock::time_point();
+			}
+		}
+	}
+}
+
 void WatchRuns::set_begun(const remote::Session &game, const KeptWatch &watch, const GameReply &answer) {
 	std::vector<Run> &runs = game_of(game).runs;
 	const Clock::time_point now = Clock::now();
@@ -147,8 +167,9 @@ void WatchRuns::set_ended(const std::string &id, const std::string &name, const 
 		std::erase_if(runs, [&name](const Run &run) { return has_name(name, run.name); });
 		return;
 	}
+	// It is not asked for each of them.
 	for (Run &run : runs) {
-		if (has_name(name, run.name) && run.state == State::UNWANTED) {
+		if (run.state == State::UNWANTED) {
 			run.at = Clock::now();
 		}
 	}
@@ -156,7 +177,7 @@ void WatchRuns::set_ended(const std::string &id, const std::string &name, const 
 
 void WatchRuns::set_last(const remote::Session &game, const KeptWatch &watch, const KeptQuestion &question, const GameReply &answer) {
 	if (Run *run = find(game.id, watch.number); run != nullptr && run->state == State::RUNS && run->at <= question.asked) {
-		run->last = line_of(answer, watch.name).value_or("");
+		run->last = line_of(answer, watch.name).value_or(why_no_last(answer));
 	}
 }
 
@@ -196,12 +217,9 @@ std::optional<std::string> WatchRuns::told_at_end(const remote::Session &game, c
 		return not_begun(watch.name, run->problem);
 	}
 	if (run->state == State::LOST) {
-		return "Not known: the game had lost this watch.";
+		return HAD_LOST;
 	}
-	if (!run->last.has_value()) {
-		return "Not known: the game ended without its verdict.";
-	}
-	return run->last->empty() ? "Not known: the game did not answer before its end." : *run->last;
+	return run->last.value_or("Not known: the game ended without its verdict.");
 }
 
 } // namespace gubbins::pitwall

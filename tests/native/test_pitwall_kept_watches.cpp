@@ -75,6 +75,8 @@ struct OwnGame {
 		game->hangs = false;
 		game->state = "running";
 		REQUIRE(comes_true([this] { return !game->client_of("budget").empty(); }));
+		// This program may still read the answer to that.
+		REQUIRE(comes_true([this] { return has(run(tools, "session", STATUS).text, "\n  1 broken of budget. Kept watch"); }));
 	}
 
 	SlowStart slow;
@@ -172,8 +174,6 @@ TEST_CASE("stop asks a game for its verdict before the end by force") {
 	const World world;
 	OwnGame own(world);
 	own.come_to_first_frame();
-	const std::string wait = R"({"action":"status","wait_s":50})";
-	CHECK(has(run(own.tools, "session", wait).text, "\n  1 broken of budget. Kept watch"));
 	const std::string stopped = run(own.tools, "session", R"({"action":"stop"})").text;
 	CHECK_MESSAGE((has(stopped, "was ended by force") && has(stopped, "\n  1 broken of budget. Kept watch")), stopped);
 	CHECK(has(run(own.tools, "session", STATUS).text, "\n  1 broken of budget. Kept watch"));
@@ -183,7 +183,6 @@ TEST_CASE("stop waits for the verdict no longer than a second") {
 	const World world;
 	OwnGame own(world);
 	own.come_to_first_frame();
-	run(own.tools, "session", R"({"action":"status","wait_s":50})");
 	const int asked = own.game->status_calls;
 	own.game->state_ms = 1'500;
 	const auto began = std::chrono::steady_clock::now();
@@ -191,6 +190,33 @@ TEST_CASE("stop waits for the verdict no longer than a second") {
 	CHECK_MESSAGE(has(stopped, "\n  Not known: the game did not answer before its end. Kept watch"), stopped);
 	CHECK(std::chrono::steady_clock::now() - began >= std::chrono::milliseconds(KeptWatches::VERDICT_MS));
 	CHECK(own.game->status_calls == asked + 1);
+}
+
+TEST_CASE("stop says why a game that answered has no verdict") {
+	const World world;
+	OwnGame own(world);
+	own.come_to_first_frame();
+	own.game->knows_runs = false;
+	const std::string stopped = run(own.tools, "session", R"({"action":"stop"})").text;
+	CHECK_MESSAGE(has(stopped, "\n  Not known: the addon of this game is older than this server. Kept watch"), stopped);
+}
+
+TEST_CASE("a game that does not answer is not asked for the end of each watch") {
+	const World world;
+	FakeGame game(world, "main-0001");
+	Kept kept(std::chrono::milliseconds(300));
+	for (const char *name : { "a", "b" }) {
+		bool is_kept = false;
+		kept.watches.keep(name, std::string(R"({"client":"agent","name":")") + name + "\"}", { game.session }, kept.interest, is_kept);
+		REQUIRE(is_kept);
+	}
+	game.hangs = true;
+	kept.watches.end("", kept.interest);
+	CHECK(game.ends == 1);
+	std::this_thread::sleep_for(std::chrono::milliseconds(350));
+	kept.watches.begin_in({ game.session }, kept.interest);
+	kept.watches.begin_in({ game.session }, kept.interest);
+	CHECK(game.ends == 2);
 }
 
 TEST_CASE("the verdict before a stop that failed is not that of the whole run") {
@@ -214,6 +240,38 @@ TEST_CASE("a game that loads gets a watch for each run at its first frame, and i
 	CHECK(own.game->begins == 0);
 	own.come_to_first_frame();
 	CHECK(own.game->begins == 1);
+}
+
+TEST_CASE("a game that loads as the agent gives a watch gets it at its first frame") {
+	const World world;
+	OwnGame own(world);
+	run(own.tools, "figures", R"({"action":"unwatch"})");
+	const std::string kept = run(own.tools, "figures", KEEP).text;
+	CHECK_MESSAGE(has(kept, " A game that loads now gets it at its first frame."), kept);
+	CHECK(own.game->begins == 0);
+	own.come_to_first_frame();
+	CHECK(own.game->begins == 1);
+}
+
+TEST_CASE("a first frame waits for the order of the agent, and asks again at once") {
+	const World world;
+	FakeGame one(world, "main-0001");
+	FakeGame two(world, "main-0002");
+	two.hangs = true;
+	std::atomic<bool> may_answer{ false };
+	one.on_begin = [&] { CHECK(comes_true([&] { return may_answer.load(); })); };
+	Kept kept;
+	std::thread keeping([&] { CHECK(kept.keep({ one.session })); });
+	REQUIRE(comes_true([&] { return one.begins == 1; }));
+	std::thread first_frame([&] { kept.watches.begin_at_first_frame(two.session, kept.interest); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	may_answer = true;
+	keeping.join();
+	first_frame.join();
+	CHECK(two.begins == 1);
+	two.hangs = false;
+	kept.watches.begin_at_first_frame(two.session, kept.interest);
+	CHECK_FALSE(two.client_of("budget").empty());
 }
 
 TEST_CASE("unwatch for one game does not end a watch for every game") {
@@ -289,7 +347,11 @@ TEST_CASE("unwatch names the games that did not answer, and a watch cannot take 
 	const std::string text = run(tools, "figures", R"({"action":"unwatch","name":"budget"})").text;
 	CHECK_MESSAGE(has(text, "0 watches ended in the games that run. main-0001 did not answer"), text);
 	game.hangs = false;
-	CHECK(run(tools, "figures", R"({"action":"watch","name":"budget","when":"fps < 9"})").text.starts_with("not_answering: The kept watch budget is over"));
+	const std::string plain = R"({"action":"watch","name":"budget","when":"fps < 9"})";
+	CHECK(run(tools, "figures", plain).text.starts_with("not_answering: The kept watch budget is over"));
+	CHECK_FALSE(run(tools, "figures", R"({"action":"unwatch","name":"budget","game":"main-0001"})").is_error);
+	CHECK_FALSE(has(run(tools, "session", STATUS).text, "may still run here"));
+	CHECK_FALSE(run(tools, "figures", plain).is_error);
 }
 
 TEST_CASE("an earlier watch ends in a game that refuses the new one, and its verdict is not that of the new one") {

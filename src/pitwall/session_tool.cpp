@@ -107,12 +107,16 @@ std::string Tools::ended_head(const Session &session) const {
 	return head + ".";
 }
 
-void Tools::begin_kept(std::vector<Session> games, const Interest &interest) {
+std::vector<Session> Tools::ready_games(std::vector<Session> games) const {
 	const std::vector<std::shared_ptr<StartedGame>> starting = started_.starting();
 	std::erase_if(games, [&starting](const Session &game) {
 		return game.ended != 0 || std::any_of(starting.begin(), starting.end(), [&game](const auto &own) { return own->value() == game.starter; });
 	});
-	kept_.begin_in(games, interest);
+	return games;
+}
+
+void Tools::begin_kept(const std::vector<Session> &games, const Interest &interest) {
+	kept_.begin_in(ready_games(games), interest);
 }
 
 std::string Tools::described(const Session &session, const KeptQuestion &question, const GameReply &state) {
