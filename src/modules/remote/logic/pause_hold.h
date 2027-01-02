@@ -24,6 +24,7 @@ public:
 	};
 
 	PausedBy paused_by(bool is_paused) const;
+	bool is_held() const { return is_held_; }
 	bool is_stepping() const { return step_ != nullptr; }
 
 	/// Holds the game, and ends a step under way. The game must be paused then.

@@ -18,6 +18,7 @@
 #include "core/logic/frame_budget.h"
 #include "core/logic/frame_cap.h"
 #include "core/logic/pace.h"
+#include "core/platform/screen_rate.h"
 #include "core/text.h"
 
 namespace gubbins {
@@ -315,20 +316,19 @@ godot::Dictionary GubbinsHost::memory_pressure() const {
 
 namespace {
 
-/// Only the main thread asks, as the display server wants it.
-logic::KeptScreenRate screen_rate;
+std::int64_t now_usec() {
+	return static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
+}
+
+/// With the mailbox, a game draws as fast as it can and the screen takes the newest frame.
+bool screen_holds_frames() {
+	const godot::DisplayServer::VSyncMode mode = godot::DisplayServer::get_singleton()->window_get_vsync_mode();
+	return mode != godot::DisplayServer::VSYNC_DISABLED && mode != godot::DisplayServer::VSYNC_MAILBOX;
+}
 
 /// The engine's own caps. The screen is asked for nothing while a headset shows the game.
 logic::FrameCaps engine_caps() {
-	return logic::caps_in_force(godot::Engine::get_singleton()->get_max_fps(), [] {
-		godot::DisplayServer *display = godot::DisplayServer::get_singleton();
-		const godot::DisplayServer::VSyncMode mode = display->window_get_vsync_mode();
-		// With the mailbox, a game draws as fast as it can and the screen takes the newest frame.
-		if (mode == godot::DisplayServer::VSYNC_DISABLED || mode == godot::DisplayServer::VSYNC_MAILBOX) {
-			return 0.0;
-		}
-		return screen_rate.at(static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec()), [display] { return static_cast<double>(display->screen_get_refresh_rate()); });
-	});
+	return logic::caps_in_force(godot::Engine::get_singleton()->get_max_fps(), [] { return screen_holds_frames() ? screen_rate::hz(now_usec()) : 0.0; });
 }
 
 } // namespace
@@ -358,8 +358,8 @@ logic::Pace GubbinsHost::pace() const {
 	return { .mean_frame_ms = NOT_TIMED, .cap_ms = cap_ms, .slowest_ms = NOT_TIMED, .waits_in_draw = is_drawn_wait };
 }
 
-void GubbinsHost::forget_screen_rate() {
-	screen_rate.forget();
+bool GubbinsHost::knows_screen_since(std::int64_t usec) {
+	return logic::headset_interval_ms() > 0.0 || !screen_holds_frames() || screen_rate::is_known_since(usec, now_usec());
 }
 
 godot::String GubbinsHost::frame_cap_name() const {

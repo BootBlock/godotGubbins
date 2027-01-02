@@ -72,6 +72,7 @@ void BudgetWatch::add(std::size_t column, const std::string &id) {
 		return;
 	}
 	figures_.push_back({ column, id, *figure, budget_kind_of(*figure), need_of(*figure), {} });
+	needs_picture_ = needs_picture_ || figures_.back().need == FigureNeed::PICTURE;
 	run_.add_figure(column, figure->higher_is_worse, sustain_of(*figure));
 	run_.set_budget(figures_.size() - 1, budget_of(figures_.back(), *host.ptr(), host->tier_name()));
 }
@@ -129,21 +130,22 @@ BudgetsTold BudgetWatch::told() const {
 	return told;
 }
 
-BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) {
+BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) const {
 	Reasons reasons;
-	const godot::DisplayServer *display = godot::DisplayServer::get_singleton();
 	if (HeadlessView::size().has_value()) {
 		reasons.picture = reasons.renderer = NotJudged::NO_WINDOW;
-	} else if (!display->window_can_draw()) {
-		reasons.picture = NotJudged::MINIMISED;
-	} else if (godot::OS::get_singleton()->is_in_low_processor_usage_mode()) {
-		reasons.picture = NotJudged::ONLY_CHANGES;
+	} else if (needs_picture_) {
+		if (!godot::DisplayServer::get_singleton()->window_can_draw()) {
+			reasons.picture = NotJudged::MINIMISED;
+		} else if (godot::OS::get_singleton()->is_in_low_processor_usage_mode()) {
+			reasons.picture = NotJudged::ONLY_CHANGES;
+		}
 	}
 	if (!host.measures_play()) {
 		reasons.all = NotJudged::GAME_SAYS_NO;
 	} else if (Experiment::shared().is_running()) {
 		reasons.all = NotJudged::EXPERIMENT;
-	} else if (TimeControl::paused_by() == PausedBy::AGENT) {
+	} else if (TimeControl::is_paused_by_agent()) {
 		reasons.all = NotJudged::PAUSED;
 	} else if (FixedTime::frames_a_second().has_value() || godot::Engine::get_singleton()->get_time_scale() != 1.0) {
 		reasons.all = NotJudged::OTHER_CLOCK;
@@ -151,45 +153,62 @@ BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) {
 	return reasons;
 }
 
-std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events) {
+void BudgetWatch::begin_row(std::int64_t now_usec, WatchEvents &events) {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
 	read_budgets(*host.ptr(), events);
-	const Reasons reasons = reasons_of(*host.ptr());
-	run_.add_time(reasons.all == NotJudged::GAME_SAYS_NO, now_usec);
+	reasons_ = reasons_of(*host.ptr());
+	run_.add_time(reasons_.all == NotJudged::GAME_SAYS_NO, now_usec);
+	// A figure that comes while the row waits is judged from the next row on.
+	rows_.resize(figures_.size());
+	kept_row_.begin(now_usec);
+}
 
+bool BudgetWatch::work_out(std::span<const double> row) {
 	logic::FrameTimes frame;
 	logic::Pace pace;
 	if (frame_columns_.has_value()) {
 		const auto [mean, work, physics, process] = *frame_columns_;
 		frame = { .mean_ms = row[mean], .slowest_ms = NO_VALUE, .work_ms = row[work], .scripts_ms = row[physics] + row[process] };
-		pace = host->pace();
+		pace = GubbinsHost::get_installed()->pace();
 		pace.mean_frame_ms = row[mean];
 	}
-	bool is_screen_asked = false;
-	begun_.clear();
-	for (std::size_t index = 0; index < figures_.size(); ++index) {
-		Judged &judged = figures_[index];
+	bool needs_screen = false;
+	for (std::size_t index = 0; index < rows_.size(); ++index) {
+		const Judged &judged = figures_[index];
 		const double budget = run_.budget(index);
-		if (std::isnan(budget)) {
+		const std::optional<NotJudged> &reason = reasons_.of(judged.need);
+		if (std::isnan(budget) || reason.has_value()) {
+			rows_[index] = { .why = reason.value_or(NotJudged::NO_VALUE) };
 			continue;
 		}
-		BudgetRow told{ .why = reasons.of(judged.need).value_or(NotJudged::NO_VALUE) };
-		if (!reasons.of(judged.need).has_value()) {
-			const auto judge_now = [&] { return budget_row(judged.kind, row[judged.column], budget, judged.figure.higher_is_worse, frame, pace); };
-			told = judge_now();
-			// The game may have just come to a slower screen, whose wait is no cost. An open break needs no such proof.
-			if (told.row == BudgetJudge::Row::OVER && judged.kind != BudgetKind::PLAIN && !is_screen_asked && !run_.judge(index).is_open()) {
-				is_screen_asked = true;
-				GubbinsHost::forget_screen_rate();
-				pace = host->pace();
-				pace.mean_frame_ms = frame.mean_ms;
-				told = judge_now();
-			}
+		rows_[index] = budget_row(judged.kind, row[judged.column], budget, judged.figure.higher_is_worse, frame, pace);
+		// An open break needs no proof.
+		needs_screen = needs_screen || (rows_[index].row == BudgetJudge::Row::OVER && judged.kind != BudgetKind::PLAIN && !run_.judge(index).is_open());
+	}
+	return needs_screen;
+}
+
+void BudgetWatch::note_row(std::int64_t usec, std::uint32_t watch, WatchEvents &events) {
+	begun_.usec = usec;
+	for (std::size_t index = 0; index < rows_.size(); ++index) {
+		if (std::isnan(run_.budget(index))) {
+			continue;
 		}
-		if (const std::int64_t number = note(index, told, now_usec, watch, events); number != 0) {
-			begun_.push_back(number);
+		if (const std::int64_t number = note(index, rows_[index], usec, watch, events); number != 0) {
+			begun_.numbers.push_back(number);
 		}
 	}
+}
+
+const BudgetWatch::Begun &BudgetWatch::judge(std::span<const double> row, std::uint32_t watch, WatchEvents &events) {
+	begun_.numbers.clear();
+	kept_row_.judge([&] { return work_out(row); }, &GubbinsHost::knows_screen_since, [&](std::int64_t usec) { note_row(usec, watch, events); });
+	return begun_;
+}
+
+const BudgetWatch::Begun &BudgetWatch::judge_now(std::span<const double> row, std::uint32_t watch, WatchEvents &events) {
+	begun_.numbers.clear();
+	kept_row_.judge_now([&] { work_out(row); }, [&](std::int64_t usec) { note_row(usec, watch, events); });
 	return begun_;
 }
 

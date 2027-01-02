@@ -18,8 +18,10 @@ namespace {
 /// The size that the engine gives a game without a window.
 constexpr std::int32_t ENGINE_SIDE = 64;
 
+/// A running game keeps its display server. To ask for its name makes a text each time.
 bool is_headless() {
-	return godot::DisplayServer::get_singleton()->get_name() == "headless";
+	static const bool is_it = godot::DisplayServer::get_singleton()->get_name() == "headless";
+	return is_it;
 }
 
 /// The size that the engine gives the window of a game that has one.

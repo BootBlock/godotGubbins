@@ -4,7 +4,6 @@
 #include <cstdint>
 
 #include "core/logic/headset_state.h"
-#include "core/logic/rate_clock.h"
 
 namespace gubbins::logic {
 
@@ -35,28 +34,6 @@ FrameCaps caps_in_force(int max_fps, ScreenHz &&screen_hz) {
 	}
 	return caps;
 }
-
-/// The refresh rate of the screen, which the system takes long to tell and which seldom changes: asked for once each
-/// `INTERVAL_USEC`, and kept in between.
-class KeptScreenRate {
-public:
-	static constexpr std::int64_t INTERVAL_USEC = 1'500'000;
-
-	/// The rate at `now_usec`. `ask()` gives the one of the system.
-	template <typename Ask>
-	double at(std::int64_t now_usec, Ask &&ask) {
-		if (clock_.due(now_usec)) {
-			hz_ = ask();
-		}
-		return hz_;
-	}
-	/// Makes the next `at` ask, for a judgement that an old rate would make wrong.
-	void forget() { clock_.reset(); }
-
-private:
-	RateClock clock_{ INTERVAL_USEC };
-	double hz_ = 0.0;
-};
 
 /// What holds the frame to `FrameCaps::shortest_ms`.
 enum class FrameHolder : std::uint8_t { FPS_CAP, SCREEN, HEADSET };

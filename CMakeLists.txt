@@ -39,6 +39,7 @@ add_library(
     src/core/logic/fixed_ring.h
     src/core/logic/frame_budget.h
     src/core/logic/frame_cap.h
+    src/core/logic/kept_screen_rate.h
     src/core/logic/frame_split.cpp
     src/core/logic/frame_split.h
     src/core/logic/frame_totals.h
@@ -295,6 +296,7 @@ add_library(
     src/modules/remote/logic/budget_row.h
     src/modules/remote/logic/budget_run.cpp
     src/modules/remote/logic/budget_run.h
+    src/modules/remote/logic/kept_row.h
     src/modules/remote/logic/budget_texts.cpp
     src/modules/remote/logic/budget_texts.h
     src/modules/remote/logic/watch_episode.h
@@ -517,6 +519,13 @@ else()
     set(GUBBINS_MEMORY_PLATFORM src/core/platform/machine_memory_none.cpp)
 endif()
 
+# The refresh rate of the screen. Only Windows tells it to a thread that is not the engine's: one file a platform.
+if(WIN32)
+    set(GUBBINS_SCREEN_PLATFORM src/core/platform/screen_rate_windows.cpp)
+else()
+    set(GUBBINS_SCREEN_PLATFORM src/core/platform/screen_rate_engine.cpp)
+endif()
+
 # The counters' reader of the platform: one file a platform, the only place its calls are made.
 if(WIN32)
     set(GUBBINS_COUNTERS_PLATFORM src/modules/counters/platform/counters_windows.cpp)
@@ -551,6 +560,8 @@ gubbins_module(
     SOURCES
         ${GUBBINS_CORE_PLATFORM}
         ${GUBBINS_MEMORY_PLATFORM}
+        ${GUBBINS_SCREEN_PLATFORM}
+        src/core/platform/screen_rate.h
         src/core/platform/machine_memory.h
         src/core/platform/thread_work.cpp
         src/core/platform/thread_work.h

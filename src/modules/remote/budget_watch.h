@@ -13,6 +13,7 @@
 #include "core/figures/figure_catalogue.h"
 #include "modules/remote/budget_choice.h"
 #include "modules/remote/logic/budget_run.h"
+#include "modules/remote/logic/kept_row.h"
 #include "modules/remote/logic/watch_episode.h"
 #include "modules/remote/logic/watch_plan.h"
 #include "modules/remote/logic/watch_texts.h"
@@ -33,8 +34,19 @@ public:
 	BudgetWatch(const BudgetWatch &) = delete;
 	BudgetWatch &operator=(const BudgetWatch &) = delete;
 
-	/// Judges one row of the columns. Gives the numbers of the new events, until the next call.
-	std::span<const std::int64_t> judge(std::span<const double> row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events);
+	/// The numbers of the new events of a row, and when the row ended.
+	struct Begun {
+		std::vector<std::int64_t> numbers;
+		std::int64_t usec = 0;
+	};
+
+	/// A new row of the columns is there, and `judge` comes next. The last one must be judged.
+	void begin_row(std::int64_t now_usec, WatchEvents &events);
+	/// Judges the row, with its values in `row`, or lets it wait for a later frame (`KeptRow`). Call it in each frame. Its answer is
+	/// good until the next call.
+	const Begun &judge(std::span<const double> row, std::uint32_t watch, WatchEvents &events);
+	/// Judges a row that still waits, before its values or the watch end.
+	const Begun &judge_now(std::span<const double> row, std::uint32_t watch, WatchEvents &events);
 	BudgetsTold told() const;
 
 	/// The figures that got a budget since the watch began, for a watch on all of them. Each comes back with `add`.
@@ -76,7 +88,10 @@ private:
 	/// Reads the budgets again where the host, its budgets or the figures of the game changed.
 	void read_budgets(const GubbinsHost &host, WatchEvents &events);
 	double budget_of(const Judged &judged, const GubbinsHost &host, const godot::StringName &tier) const;
-	static Reasons reasons_of(const GubbinsHost &host);
+	Reasons reasons_of(const GubbinsHost &host) const;
+	/// Judges each figure of the row against its budget, into `rows_`. Whether another rate of the screen could change that.
+	bool work_out(std::span<const double> row);
+	void note_row(std::int64_t usec, std::uint32_t watch, WatchEvents &events);
 	/// Gives one row of the figure `index` to its judge, and tells `events`. The number of a new event, or 0.
 	std::int64_t note(std::size_t index, const BudgetRow &row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events);
 
@@ -90,7 +105,12 @@ private:
 	std::uint64_t revision_ = 0;
 	/// Of the figures that there are, which a game can add to as it runs.
 	std::int64_t catalogue_revision_ = 0;
-	std::vector<std::int64_t> begun_;
+	KeptRow kept_row_;
+	/// Of the row that is judged: why figures are not, and what each of the others is.
+	Reasons reasons_;
+	std::vector<BudgetRow> rows_;
+	bool needs_picture_ = false;
+	Begun begun_;
 	std::vector<std::string> missing_;
 	std::size_t left_out_ = 0;
 };

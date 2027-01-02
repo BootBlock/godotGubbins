@@ -223,6 +223,7 @@ void LiveWatch::read_nodes(const Frame &frame) {
 
 void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 	if (frame.is_row) {
+		judge_last_row(events);
 		for (std::size_t column = 0; column < slots_.size(); ++column) {
 			if (slots_[column].has_value()) {
 				row_[column] = frame.figures[*slots_[column]];
@@ -242,10 +243,11 @@ void LiveWatch::on_frame(const Frame &frame, WatchEvents &events) {
 	if (frame.now_usec >= starts_usec_) {
 		if (reads && plan_.on == WatchOn::FIGURE) {
 			judge(frame, events);
-		} else if (frame.is_row && budgets_ != nullptr) {
-			for (const std::int64_t number : budgets_->judge(row_, frame.now_usec, id_, events)) {
-				expect_record(number, frame.now_usec);
+		} else if (budgets_ != nullptr) {
+			if (frame.is_row) {
+				budgets_->begin_row(frame.now_usec, events);
 			}
+			expect_records(budgets_->judge(row_, id_, events));
 		} else if (frame.is_row && plan_.on == WatchOn::FINDING) {
 			look_at_findings(frame.now_usec, events);
 		} else if (frame.is_row && plan_.on == WatchOn::LONG_FRAME) {
@@ -319,6 +321,18 @@ void LiveWatch::expect_record(std::int64_t number, std::int64_t now_usec) {
 	expects_.push_back({ number, now_usec + WatchRing::AFTER_USEC });
 }
 
+void LiveWatch::expect_records(const BudgetWatch::Begun &begun) {
+	for (const std::int64_t number : begun.numbers) {
+		expect_record(number, begun.usec);
+	}
+}
+
+void LiveWatch::judge_last_row(WatchEvents &events) {
+	if (budgets_ != nullptr) {
+		expect_records(budgets_->judge_now(row_, id_, events));
+	}
+}
+
 void LiveWatch::keep_records(std::int64_t until_usec, WatchEvents &events) {
 	// Those whose time came between the same two rows have one record, because their rows are the same.
 	const auto later = std::find_if(expects_.begin(), expects_.end(), [until_usec](const Expected &one) { return one.usec > until_usec; });
@@ -330,6 +344,7 @@ void LiveWatch::keep_records(std::int64_t until_usec, WatchEvents &events) {
 }
 
 void LiveWatch::finish(WatchEnd end, std::int64_t now_usec, WatchEvents &events) {
+	judge_last_row(events);
 	if (!expects_.empty()) {
 		keep_records(expects_.back().usec, events);
 	}

@@ -122,6 +122,9 @@ private:
 	void look_at_findings(std::int64_t now_usec, WatchEvents &events);
 	void look_at_long_frames(std::int64_t now_usec, WatchEvents &events);
 	void expect_record(std::int64_t number, std::int64_t now_usec);
+	void expect_records(const BudgetWatch::Begun &begun);
+	/// Judges a row of the budgets that still waits, before its values go.
+	void judge_last_row(WatchEvents &events);
 	/// Keeps the record of each event whose time for it is not after `until_usec`.
 	void keep_records(std::int64_t until_usec, WatchEvents &events);
 

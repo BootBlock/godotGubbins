@@ -18,6 +18,7 @@
 #include "core/gubbins_ui_theme.h"
 #include "core/log_listener.h"
 #include "core/module_definition.h"
+#include "core/platform/screen_rate.h"
 
 namespace {
 
@@ -46,6 +47,7 @@ void unload_core() {
 	gubbins::GubbinsProbes::free_shared();
 	gubbins::GubbinsHost::free_installed();
 	gubbins::GubbinsMachineMemory::shut_down();
+	gubbins::screen_rate::shut_down();
 	gubbins::LogListener::shut_down();
 }
 

@@ -11,6 +11,7 @@ add_executable(
     core_rewrite_rules.h
     child_program.h
     main.cpp
+    fake_rate_reader.h
     remote_support.h
     scripted_metrics.h
     test_adapter_kind.cpp
@@ -50,6 +51,8 @@ add_executable(
     test_id_set.cpp
     test_idle_hook.cpp
     test_listener_list.cpp
+    test_kept_row.cpp
+    test_kept_screen_rate.cpp
     test_kernel_check.cpp
     test_log_tally.cpp
     test_measured_frame.cpp

@@ -29,6 +29,8 @@ public:
 class TimeControl {
 public:
 	static PausedBy paused_by();
+	/// The same for an agent alone. It asks the tree only while one holds the game.
+	static bool is_paused_by_agent() { return hold_.is_held() && paused_by() == PausedBy::AGENT; }
 	/// Pauses the tree, also in the middle of a step, which ends.
 	static void pause();
 	/// Gives the tree the pause that the game wants. Answers false where no agent paused it.
