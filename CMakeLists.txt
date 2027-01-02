@@ -383,6 +383,10 @@ add_library(
     src/pitwall/game_finder.h
     src/pitwall/game_link.cpp
     src/pitwall/game_link.h
+    src/pitwall/held_links.cpp
+    src/pitwall/held_links.h
+    src/pitwall/kept_watches.cpp
+    src/pitwall/kept_watches.h
     src/pitwall/guides.cpp
     src/pitwall/guides.h
     src/pitwall/lifeline.cpp

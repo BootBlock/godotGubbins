@@ -72,6 +72,32 @@ TEST_CASE("a session file gives back each value that was written") {
 	}
 }
 
+TEST_CASE("a game leaves what its watches said, and a long verdict never makes its file unreadable") {
+	Session session = own_session("harbour-4f2a");
+	session.verdicts = { { "agent", "budget", "1 broken: ai/\"think\"" }, { "other", "low", "" } };
+	auto read = read_session(session_text(session));
+	REQUIRE(read.has_value());
+	REQUIRE(read->verdicts.size() == 2);
+	CHECK(read->verdicts[0].client == "agent");
+	CHECK(read->verdicts[0].watch == "budget");
+	CHECK(read->verdicts[0].text == session.verdicts[0].text);
+	CHECK(read->verdicts[1].client == "other");
+	// Two bytes a letter, so that the limit falls inside one.
+	std::string letters = "a";
+	while (letters.size() <= 2 * MOST_VERDICT_BYTES) {
+		letters += "\xC3\xA9";
+	}
+	session.verdicts.assign(64, { "agent", "budget", letters });
+	const Folder folder;
+	REQUIRE(write_session(folder.path, session));
+	const std::vector<Session> listed = list_sessions(folder.path);
+	REQUIRE(listed.size() == 1);
+	REQUIRE(listed[0].verdicts.size() == 64);
+	CHECK(listed[0].verdicts[0].text.size() > MOST_VERDICT_BYTES - 2);
+	CHECK(listed[0].verdicts[0].text.ends_with("\xC3\xA9 [the rest is cut]"));
+	CHECK(listed[0].verdicts[63].text == " [the rest is cut]");
+}
+
 TEST_CASE("an id has only letters, digits and dashes, and is never without a name") {
 	CHECK(session_id("harbour", "4f2a99") == "harbour-4f2a");
 	CHECK(session_id("Main Menu (old)", "4f2a99") == "main-menu-old-4f2a");

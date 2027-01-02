@@ -58,10 +58,10 @@ New events:
 - If the node is gone, the value is not measured and the condition is not true. The watch finds a new
   node at the same path.
 - `names` records more figures around each event, and `long_frames` the long frames too.
-- `run_s` ends the watch: after 120 seconds if you do not say it, and at most 3,600. `after_s` lets the start of a scene pass.
+- `run_s` ends the watch: after 120 seconds by default, and at most 3,600. `after_s` lets the start of a scene pass. `each_run`: see `budget`.
 - Each watch tells its own cost. On a fast but busy desktop processor, without a window, 8 watches on a figure took
   7 microseconds a frame together, and 16 with 4 values of nodes each took 40.
-- All times are those of a real clock, also while the game is paused, slowed or has fixed time.
+- All times are those of a real clock, also in a pause, or with slowed or fixed time.
 - A watch with the same name replaces the old one.
 
 ## Ask what came

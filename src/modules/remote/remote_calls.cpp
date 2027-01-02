@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/engine_debugger.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/performance.hpp>
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/window.hpp>
 
 #include "core/running_tree.h"
@@ -61,7 +62,8 @@ std::int64_t frames_begun() {
 
 class StatusWork : public Work {
 public:
-	StatusWork(const LogRing &ring, std::shared_ptr<LastScene> last) : ring_(ring), last_(std::move(last)) {}
+	/// `kept`: the watches for the whole run, whose agent asks.
+	StatusWork(const LogRing &ring, std::shared_ptr<LastScene> last, KeptNames kept) : ring_(ring), last_(std::move(last)), kept_(std::move(kept)) {}
 
 	Progress step() override {
 		const godot::Engine *engine = godot::Engine::get_singleton();
@@ -87,8 +89,12 @@ public:
 				performance->get_monitor(godot::Performance::TIME_PHYSICS_PROCESS));
 		frames_counted_ = static_cast<std::int64_t>(engine->get_frames_per_second());
 		add_open_windows(windows_);
-		for (const std::string &line : LiveWatches::shared().lines()) {
+		for (const std::string &line : LiveWatches::shared().lines(&watch_line, kept_)) {
 			watches_ += (watches_.empty() ? "" : "\n") + line;
+		}
+		if (!kept_.names.empty()) {
+			runs_ = LiveWatches::shared().runs(kept_);
+			now_usec_ = static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 		}
 		experiment_ = Experiment::shared().line();
 		return Progress::DONE;
@@ -103,6 +109,9 @@ public:
 		answer.fields.emplace_back("awaits_first_step", awaits_first_step_);
 		if (!watches_.empty()) {
 			answer.fields.emplace_back("watches", std::move(watches_));
+		}
+		if (!kept_.names.empty()) {
+			answer.fields.emplace_back("runs", run_lines());
 		}
 		if (!experiment_.empty()) {
 			answer.fields.emplace_back("experiment", std::move(experiment_));
@@ -138,6 +147,18 @@ public:
 	}
 
 private:
+	/// A line for each watch of `kept_` that began: its name, a space and what it says.
+	std::string run_lines() const {
+		std::string lines;
+		for (const WatchTold &watch : runs_) {
+			std::string line = watch.name + " " + run_text(watch, now_usec_);
+			// A condition can have line ends.
+			std::replace(line.begin(), line.end(), '\n', ' ');
+			lines += (lines.empty() ? "" : "\n") + line;
+		}
+		return lines;
+	}
+
 	/// The fields that need no main thread.
 	Answer described(const char *state) const {
 		const LogRing::Counts counts = ring_.counts();
@@ -158,6 +179,7 @@ private:
 
 	const LogRing &ring_;
 	const std::shared_ptr<LastScene> last_;
+	const KeptNames kept_;
 	const bool has_debugger_ = godot::EngineDebugger::get_singleton()->is_active();
 	std::int64_t frame_ = 0;
 	std::int64_t physics_frame_ = 0;
@@ -172,6 +194,9 @@ private:
 	logic::TextEntries windows_;
 	/// A line for each watch of an agent.
 	std::string watches_;
+	/// What those of `kept_` say.
+	std::vector<WatchTold> runs_;
+	std::int64_t now_usec_ = 0;
 	/// That an agent changes values of the game now, or empty.
 	std::string experiment_;
 };
@@ -291,8 +316,9 @@ Answer read_logs(const LogRing &ring, const JsonObject &arguments) {
 std::vector<Call> base_calls(const LogRing &ring) {
 	const auto last = std::make_shared<LastScene>();
 	std::vector<Call> calls;
-	calls.push_back({ "status", nullptr, [&ring, last](const JsonObject & /*arguments*/, Answer & /*refusal*/) {
-						 return std::make_unique<StatusWork>(ring, last);
+	calls.push_back({ "status", nullptr, [&ring, last](const JsonObject &arguments, Answer & /*refusal*/) {
+						 const std::vector<std::string_view> names = arguments.texts("runs");
+						 return std::make_unique<StatusWork>(ring, last, KeptNames{ std::string(arguments.text("client").value_or("")), { names.begin(), names.end() } });
 					 } });
 	calls.push_back({ "logs", [&ring](const JsonObject &arguments) { return read_logs(ring, arguments); }, nullptr });
 	calls.push_back({ "pause", nullptr, [](const JsonObject &, Answer &) { return std::make_unique<PauseWork>(); }, true });

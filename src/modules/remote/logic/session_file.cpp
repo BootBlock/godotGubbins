@@ -34,6 +34,19 @@ std::optional<Session> session_at(const std::filesystem::path &path) {
 	return session.has_value() && session->id == text_of(path.stem()) ? std::move(session) : std::nullopt;
 }
 
+/// At most `most_bytes` of `text`, and never a part of a letter.
+std::string_view begin_of(std::string_view text, std::size_t most_bytes) {
+	if (text.size() <= most_bytes) {
+		return text;
+	}
+	constexpr unsigned LETTER_BITS = 0xC0U;
+	constexpr unsigned GOES_ON = 0x80U;
+	while (most_bytes > 0 && (static_cast<unsigned char>(text[most_bytes]) & LETTER_BITS) == GOES_ON) {
+		--most_bytes;
+	}
+	return text.substr(0, most_bytes);
+}
+
 void sort_newest_first(std::vector<Session> &sessions) {
 	std::sort(sessions.begin(), sessions.end(), [](const Session &left, const Session &right) {
 		return left.opened != right.opened ? left.opened > right.opened : left.id < right.id;
@@ -92,6 +105,17 @@ std::string session_text(const Session &session) {
 	add_text(draft, root, "starter", session.starter);
 	yyjson_mut_obj_add_int(draft.get(), root, "opened", session.opened);
 	yyjson_mut_obj_add_int(draft.get(), root, "ended", session.ended);
+	yyjson_mut_val *verdicts = yyjson_mut_obj_add_arr(draft.get(), root, "verdicts");
+	std::size_t room = MOST_VERDICTS_BYTES;
+	for (const RunVerdict &verdict : session.verdicts) {
+		const std::string_view begin = begin_of(verdict.text, std::min(room, MOST_VERDICT_BYTES));
+		room -= begin.size();
+		yyjson_mut_val *one = yyjson_mut_arr_add_obj(draft.get(), verdicts);
+		add_text(draft, one, "client", verdict.client);
+		add_text(draft, one, "watch", verdict.watch);
+		const std::string text = std::string(begin) + (begin.size() < verdict.text.size() ? " [the rest is cut]" : "");
+		yyjson_mut_obj_add_strncpy(draft.get(), one, "text", text.data(), text.size());
+	}
 	return written(draft);
 }
 
@@ -120,6 +144,10 @@ std::optional<Session> read_session(std::string_view text) {
 	session.starter = text_at("starter");
 	session.opened = root.number("opened").value_or(0);
 	session.ended = root.number("ended").value_or(0);
+	for (const JsonObject &verdict : root.objects("verdicts")) {
+		const auto part = [&verdict](const char *name) { return std::string(verdict.text(name).value_or(std::string_view())); };
+		session.verdicts.push_back({ part("client"), part("watch"), part("text") });
+	}
 	return session;
 }
 

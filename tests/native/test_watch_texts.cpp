@@ -56,6 +56,20 @@ TEST_CASE("the summary tells how often, when, how long and how bad") {
 	CHECK(has(board_text(board).text, "New events:\n#1 slow: 10.0 s ago, still true"));
 }
 
+TEST_CASE("a watch for the whole run has no time left, and tells what its run was not") {
+	WatchTold watch = board_with_event().watches.front();
+	watch.is_whole_run = true;
+	CHECK(run_text(watch, 0).starts_with("slow (fps < 30): 1 event, runs until the end of the game, "));
+	watch.end = WatchEnd::GAME_ENDED;
+	CHECK(run_text(watch, 0) == "slow (fps < 30): 1 event, ran until the end of the game.");
+	watch.budgets = BudgetsTold();
+	watch.budgets->budgets.push_back({ .budget = 30.0, .verdict = BudgetJudge::Verdict::HELD, .measured_usec = 9 * SECOND });
+	CHECK(run_text(watch, 0) == "Budgets in this run (9 s judged): 1 held.");
+	watch.began_usec = 300 * SECOND;
+	watch.end = WatchEnd::BY_PERSON;
+	CHECK(run_text(watch, 0) == "Budgets in this run (9 s judged): 1 held. The watch began 300.0 s after the start of the game. The watch is over: ended by the person at the game.");
+}
+
 TEST_CASE("the summary tells what the limits kept back") {
 	BoardTold board = board_with_event();
 	WatchTally &tally = board.watches[0].tally;

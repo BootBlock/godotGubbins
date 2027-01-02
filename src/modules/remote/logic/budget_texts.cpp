@@ -53,8 +53,12 @@ public:
 		}
 	}
 
-	std::string text() const {
-		std::string text = "budgets (" + time_text(judged_usec_) + " judged): ";
+	std::string text() const { return text("budgets", not_measured()); }
+	std::string text_of_run() const { return text("Budgets in this run", not_measured_counts()); }
+
+private:
+	std::string text(const char *begins, const std::string &not_measured) const {
+		std::string text = begins + (" (" + time_text(judged_usec_)) + " judged): ";
 		const std::size_t begin = text.size();
 		const auto add = [&](const std::string &part) { text += part.empty() ? part : (text.size() == begin ? "" : ". ") + part; };
 		add(group(Verdict::BROKEN, "broken", [this](const BudgetTold &one) {
@@ -65,7 +69,7 @@ public:
 		}));
 		add(held());
 		add(held_with_noise());
-		add(not_measured());
+		add(not_measured);
 		if (told_.refused_share >= REFUSED_SHARE) {
 			add("The game asked not to be judged for " + percent_text(told_.refused_share) + " of the time");
 		}
@@ -75,7 +79,6 @@ public:
 		return text + ".";
 	}
 
-private:
 	const WatchColumn &column(const BudgetTold &one) const { return columns_[one.column]; }
 	const std::string &name(const BudgetTold &one) const { return column(one).name; }
 	std::string value(const BudgetTold &one, double number) const { return number_text(number, column(one).unit, column(one).precision); }
@@ -149,6 +152,27 @@ private:
 		return count == 0 ? std::string() : std::to_string(count) + " not measured: " + parts;
 	}
 
+	std::string not_measured_counts() const {
+		std::array<std::size_t, REASONS.size()> counts{};
+		std::size_t all = 0;
+		for (const BudgetTold &one : told_.budgets) {
+			if (one.verdict == Verdict::NOT_MEASURED) {
+				++counts[static_cast<std::size_t>(one.why)];
+				++all;
+			}
+		}
+		std::string parts;
+		for (std::size_t why = 0; why < counts.size(); ++why) {
+			if (counts[why] == all && all > 0) {
+				return std::to_string(all) + " not measured (" + REASONS[why] + ")";
+			}
+			if (counts[why] > 0) {
+				parts += (parts.empty() ? "" : ", ") + std::to_string(counts[why]) + " (" + REASONS[why] + ")";
+			}
+		}
+		return all == 0 ? std::string() : std::to_string(all) + " not measured: " + parts;
+	}
+
 	const BudgetsTold &told_;
 	const std::vector<WatchColumn> &columns_;
 	std::int64_t judged_usec_ = 0;
@@ -158,6 +182,10 @@ private:
 
 std::string budgets_text(const BudgetsTold &told, const std::vector<WatchColumn> &columns) {
 	return Line(told, columns).text();
+}
+
+std::string run_budgets_text(const BudgetsTold &told, const std::vector<WatchColumn> &columns) {
+	return Line(told, columns).text_of_run();
 }
 
 } // namespace gubbins::remote

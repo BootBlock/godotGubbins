@@ -112,7 +112,9 @@ std::string watch_note(const JsonObject &fields) {
 Tools::Tools(Options options) :
 		finder_(std::move(options.project), options.folder, options.read_only),
 		client_(client_name()),
-		started_(finder_, options.folder, client_, std::move(options.engine)),
+		held_links_(client_),
+		kept_(client_, held_links_),
+		started_(finder_, options.folder, client_, std::move(options.engine), [this](const Session &session, const Interest &interest) { kept_.begin_in(session, interest); }),
 		scripts_(finder_.project().folder),
 		quit_ms_(options.quit_ms),
 		rights_(options.rights),
@@ -144,7 +146,7 @@ ToolAnswer Tools::run(const std::string &name, const JsonObject &arguments, cons
 	return name == "inspect" ? inspect(arguments, interest) : session(arguments, interest);
 }
 
-std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &problem) {
+std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &problem, const Interest &interest) {
 	std::optional<Session> session = pick(id, false, problem);
 	if (!session.has_value()) {
 		return std::nullopt;
@@ -155,6 +157,7 @@ std::optional<Tools::Reached> Tools::reach(std::string_view id, ToolAnswer &prob
 		problem = refusal_of(refused);
 		return std::nullopt;
 	}
+	kept_.begin_in(*session, interest);
 	return Reached{ std::move(*session), std::move(link) };
 }
 
@@ -197,7 +200,7 @@ ToolAnswer Tools::inspect(const JsonObject &arguments, const Interest &interest)
 		yyjson_mut_arr_add_strn(draft.get(), properties, name.data(), name.size());
 	}
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
 	if (!game.has_value()) {
 		return problem;
 	}
@@ -223,7 +226,7 @@ ToolAnswer Tools::inspect(const JsonObject &arguments, const Interest &interest)
 
 ToolAnswer Tools::screenshot(const JsonObject &arguments, const Interest &interest) {
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
 	if (!game.has_value()) {
 		return problem;
 	}
@@ -262,7 +265,7 @@ ToolAnswer Tools::watch(const JsonObject &arguments, const Interest &interest) {
 	}
 	const std::int64_t wait_ms = action == "stop" ? 0 : arguments.number("wait_s").value_or(DEFAULT_WATCH_S) * 1'000;
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
 	if (!game.has_value()) {
 		return problem;
 	}
@@ -383,7 +386,7 @@ std::string new_logs(GameLink &link, std::int64_t after, std::int64_t &redacted)
 ToolAnswer Tools::input(const JsonObject &arguments, const Interest &interest) {
 	const Clock::time_point ends_by = Clock::now() + std::chrono::milliseconds(INPUT_MS);
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
 	if (!game.has_value() || !may_hold(game->session, problem)) {
 		return problem;
 	}

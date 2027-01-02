@@ -213,6 +213,13 @@ TEST_CASE("a run of one second says nothing of its budgets") {
 	CHECK(run.says("not judged for long enough"));
 }
 
+TEST_CASE("the line of a run counts what was not measured, with each reason") {
+	Run run;
+	CHECK(run_budgets_text(run.run.told(), COLUMNS) == "Budgets in this run (0 s judged): 3 not measured (the watch does not judge yet, see `after_s`).");
+	run.give(4, { NO_WINDOW, BudgetRow{ .why = NotJudged::CAP }, NO_WINDOW });
+	CHECK(run_budgets_text(run.run.told(), COLUMNS) == "Budgets in this run (0 s judged): 3 not measured: 2 (the game has no window), 1 (the wait for the frame cap hides it).");
+}
+
 TEST_CASE("figures that are not measured for one reason have it once") {
 	Run run;
 	run.give(4, { NO_WINDOW, BudgetRow{ .why = NotJudged::CAP }, NO_WINDOW });

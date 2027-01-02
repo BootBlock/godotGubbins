@@ -8,6 +8,15 @@
 
 namespace gubbins::remote {
 
+/// What a watch of an agent said of the whole run of a game, as the game ended.
+struct RunVerdict {
+	/// The name that the agent's program gave the game.
+	std::string client;
+	/// The name of the watch.
+	std::string watch;
+	std::string text;
+};
+
 /// What a game with an open link writes for the program that looks for it. The file is in a folder that only the user
 /// may read, because it has the token.
 struct Session {
@@ -36,7 +45,13 @@ struct Session {
 	/// Seconds since 1970: when the link opened, and when the game ended (0 while it runs).
 	std::int64_t opened = 0;
 	std::int64_t ended = 0;
+	/// Written as the game ends. A game that crashed, or was ended by force, has none.
+	std::vector<RunVerdict> verdicts;
 };
+
+/// The most text of one verdict and of all in a file, which no reader takes above 64 KiB. A longer one is cut, and says so.
+inline constexpr std::size_t MOST_VERDICT_BYTES = 3'000;
+inline constexpr std::size_t MOST_VERDICTS_BYTES = 24'000;
 
 /// How long the file of an ended game stays, for its log.
 inline constexpr std::int64_t KEEP_ENDED_S = 24 * 60 * 60;

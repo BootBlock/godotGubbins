@@ -170,7 +170,7 @@ Reads live figures, and keeps watches. Guides: `figures`, `moment` and `budget`.
 |---|---|
 | `action` | `figures`, `watch`, `events`, `before` (the last 30 seconds), `unwatch` or `limits`. Required |
 | `names`, `last_s` | `figures`: what to read, and for how long. `watch`: more to record |
-| `name`, `on`, `run_s`, `after_s` | `watch`: its name, what it looks at, and its time |
+| `name`, `on`, `run_s`, `after_s` | `watch`: its name, what it looks at, and its time. `each_run`: in all games |
 | `when`, `values`, `match`, `severity`, `over_ms` | `watch`: what an event is. Each of `values` has a `name`, a `path` and a `property` |
 | `long_frames`, `key` | `watch`: record long frames too. The key for `person` |
 | `number`, `picture`, `wait_s` | `events`: one event with its record, its picture, or the next |
@@ -207,11 +207,10 @@ Presses keys, clicks, drags, touches and uses a gamepad in a game that an agent 
 | `game` | The id of a game |
 
 - **When:** each input goes down and up at the start of a physics step, before any node runs. `is_action_just_pressed` is true in one
-  physics step and in one `_process`. The call runs at least two more steps, so the game sees the release.
+  physics step and in one `_process`. The call runs at least two more steps, so the game sees the release. A captured mouse in a window is not proved.
 - **At the end:** everything goes up when the call ends, when the client cancels it, and when somebody pauses or resumes the game. If the
   server is killed, the input runs to its end. After 40 seconds the call ends it.
 - **The answer:** what each entry reached, what covers a part of it, and the new log.
-- **Not proved:** a captured mouse in a window.
 
 ## `guide`
 

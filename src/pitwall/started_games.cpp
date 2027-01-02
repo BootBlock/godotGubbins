@@ -42,11 +42,12 @@ void remove_old_outputs(const std::string &folder, const std::vector<Session> &s
 
 } // namespace
 
-StartedGames::StartedGames(const GameFinder &finder, const std::string &folder, std::string client, std::vector<std::string> engine) :
+StartedGames::StartedGames(const GameFinder &finder, const std::string &folder, std::string client, std::vector<std::string> engine, StartedGame::OnFirstFrame on_first_frame) :
 		finder_(finder),
 		outputs_(remote::private_subfolder(folder, "outputs")),
 		client_(std::move(client)),
-		engine_(std::move(engine)) {}
+		engine_(std::move(engine)),
+		on_first_frame_(std::move(on_first_frame)) {}
 
 StartedGames::~StartedGames() {
 	watch_ends_.end();
@@ -137,7 +138,7 @@ StartedGames::Result StartedGames::start(const Request &request, std::optional<s
 	if (request.held) {
 		start.environment.push_back({ HELD_VARIABLE, "1" });
 	}
-	if (!game->start(std::move(start), finder_, client_, result.problem)) {
+	if (!game->start(std::move(start), finder_, client_, on_first_frame_, result.problem)) {
 		return result;
 	}
 	{

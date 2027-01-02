@@ -31,6 +31,7 @@ enum class WatchEnd : std::uint8_t {
 	REPLACED, ///< By a watch with the same name.
 	BY_PERSON,
 	HEADSET, ///< The game began to run in a headset, where nobody sees the key.
+	GAME_ENDED,
 };
 
 /// What the main thread tells of one watch, as plain values.
@@ -54,6 +55,8 @@ struct WatchTold {
 	bool records_long_frames = false;
 	std::int64_t long_frames_since_usec = 0;
 	double left_s = 0.0;
+	/// It has no time of its own, and ends with the game.
+	bool is_whole_run = false;
 	/// What it takes of the main thread in a frame.
 	double cost_us = 0.0;
 	WatchTally tally;
@@ -83,6 +86,8 @@ struct BoardTold {
 std::string number_text(double value, logic::ValueUnit unit, int precision);
 /// The line of a watch, without its events: `low_fps (fps < 30 for 1s): 3 events, 84 s left, 1.2 us a frame`.
 std::string watch_line(const WatchTold &watch, std::int64_t now_usec);
+/// What a watch for the whole run says of it, in one line: for a watch on the budgets how each was kept, else `watch_line`.
+std::string run_text(const WatchTold &watch, std::int64_t now_usec);
 /// The same for the person at the game.
 std::string line_for_person(const WatchTold &watch, std::int64_t now_usec);
 /// `value` as the worst one of an event of `watch`: "fps 12 fps", "48.0 ms".

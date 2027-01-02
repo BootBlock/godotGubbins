@@ -43,14 +43,14 @@ StartedGame::~StartedGame() {
 	}
 }
 
-bool StartedGame::start(ChildProcess::Start program, const GameFinder &finder, std::string client, std::string &problem) {
+bool StartedGame::start(ChildProcess::Start program, const GameFinder &finder, std::string client, OnFirstFrame on_first_frame, std::string &problem) {
 	program.is_tied = true;
 	process_ = ChildProcess::start(program, problem);
 	if (process_ == nullptr) {
 		return false;
 	}
-	opener_ = std::thread([this, &finder, client = std::move(client)] {
-		open_link(finder, client);
+	opener_ = std::thread([this, &finder, client = std::move(client), on_first_frame = std::move(on_first_frame)] {
+		open_link(finder, client, on_first_frame);
 		stage_.notify_all();
 	});
 	return true;
@@ -144,7 +144,7 @@ std::optional<Session> StartedGame::wait_for_session(const GameFinder &finder) c
 	}
 }
 
-void StartedGame::open_link(const GameFinder &finder, const std::string &client) {
+void StartedGame::open_link(const GameFinder &finder, const std::string &client, const OnFirstFrame &on_first_frame) {
 	std::optional<Session> session = wait_for_session(finder);
 	GameReply refused;
 	if (session.has_value() && session->ended == 0) {
@@ -162,6 +162,7 @@ void StartedGame::open_link(const GameFinder &finder, const std::string &client)
 			stage_.store(Stage::LOADING);
 			stage_.notify_all();
 			if (wait_for_first_frame()) {
+				on_first_frame(*session_, start_ends_);
 				stage_.store(Stage::STARTED);
 				return;
 			}

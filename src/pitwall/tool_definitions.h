@@ -108,12 +108,12 @@ inline constexpr const char *PERFORMANCE_TOOL =
 
 /// Live figures and watches. Its own tool, because `performance` has no room left for these arguments.
 inline constexpr const char *FIGURES_TOOL =
-		R"({"name":"figures","description":"Live figures (frame, GPU, memory, counts), or a watch on figures or node values, a log line, finding, long frame, the budgets, or a key for the user. before: what just happened. Guides: figures, moment, budget.",)"
+		R"({"name":"figures","description":"Live figures (frame, GPU, memory, counts), or a watch on figures, node values, log lines, findings, long frames, budgets or a user's key. before: what just happened. Guides: figures, moment, budget.",)"
 		R"("annotations":{"readOnlyHint":true,"openWorldHint":false},)"
 		R"("inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
 		R"("action":{"enum":["figures","watch","events","before","unwatch","limits"]},)"
 		R"("game":{"type":"string"},)"
-		R"("names":{"type":"array","items":{"type":"string"},"description":"To read or record. None: the groups. gpu*: find names."},)"
+		R"("names":{"type":"array","items":{"type":"string"},"description":"To read or record. None: groups. gpu*: find."},)"
 		R"("last_s":{"type":"integer","minimum":1,"maximum":10,"default":2},)"
 		R"("name":{"type":"string"},)"
 		R"("on":{"enum":["figure","log","finding","long_frame","person","budget"],"default":"figure"},)"
@@ -126,7 +126,8 @@ inline constexpr const char *FIGURES_TOOL =
 		R"("long_frames":{"type":"boolean"},)"
 		R"("after_s":{"type":"integer"},)"
 		R"("run_s":{"type":"integer","default":120},)"
-		R"("number":{"type":"integer","description":"events: one, in full"},)"
+		R"("each_run":{"type":"boolean","description":"In all games"},)"
+		R"("number":{"type":"integer","description":"events: one"},)"
 		R"("picture":{"type":"boolean"},)"
 		R"("wait_s":{"type":"integer","minimum":0,"maximum":50,"description":"events"},)"
 		R"("set":{"type":"object","description":"new limits"},)"

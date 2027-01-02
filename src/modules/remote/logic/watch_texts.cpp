@@ -15,6 +15,8 @@ namespace {
 /// Around the begin of an event, a record shows each row, and further away one in four.
 constexpr std::int64_t CLOSE_USEC = 3'000'000;
 constexpr std::size_t FAR_ROWS = 4;
+/// A watch for the whole run that began later than this after the start of the game says so.
+constexpr std::int64_t LATE_USEC = 60'000'000;
 
 std::string decimals(double value, int places) {
 	std::array<char, 48> text{};
@@ -73,10 +75,12 @@ std::string end_text(const WatchTold &watch) {
 			return "ended by the person at the game";
 		case WatchEnd::HEADSET:
 			return "ended, because the game runs in a headset now, where nobody sees the key";
+		case WatchEnd::GAME_ENDED:
+			return "ran until the end of the game";
 		case WatchEnd::RUNS:
 			break;
 	}
-	return "runs, " + seconds_text(static_cast<std::int64_t>(watch.left_s * 1e6)) + " left, " + decimals(watch.cost_us, 1) + " us a frame";
+	return "runs" + (watch.is_whole_run ? " until the end of the game, " : ", " + seconds_text(static_cast<std::int64_t>(watch.left_s * 1e6)) + " left, ") + decimals(watch.cost_us, 1) + " us a frame";
 }
 
 /// How a watch on `on` can have fewer events.
@@ -142,6 +146,18 @@ std::string watch_line(const WatchTold &watch, std::int64_t now_usec) {
 	return watch.name + " (" + (watch.on == WatchOn::FIGURE ? watch.when : std::string(watch_on_name(watch.on)) + (watch.key.empty() ? "" : ", " + watch.key)) + "): " +
 			count_of(watch.tally.events, "event", "events") + ", " + end_text(watch) +
 			(watch.tally.hold_until_usec > now_usec ? ", on hold" : "") + ".";
+}
+
+std::string run_text(const WatchTold &watch, std::int64_t now_usec) {
+	std::string text = watch.budgets.has_value() ? run_budgets_text(*watch.budgets, watch.columns) : watch_line(watch, now_usec);
+	if (watch.began_usec >= LATE_USEC) {
+		text += " The watch began " + seconds_text(watch.began_usec) + " after the start of the game.";
+	}
+	// The line of any other watch says it.
+	if (watch.budgets.has_value() && watch.end != WatchEnd::RUNS && watch.end != WatchEnd::GAME_ENDED) {
+		text += " The watch is over: " + end_text(watch) + ".";
+	}
+	return text;
 }
 
 std::string line_for_person(const WatchTold &watch, std::int64_t now_usec) {

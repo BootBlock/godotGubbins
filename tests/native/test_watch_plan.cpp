@@ -110,6 +110,10 @@ TEST_CASE("a watch on the budgets takes only names, and lets a game start first"
 	CHECK(plan->after_s == WatchPlan::BUDGET_AFTER_S);
 	CHECK(plan->columns == std::vector<std::string>{ "gpu" });
 	CHECK(plan_of(R"({"name":"b","on":"budget","run_s":3})", problem)->after_s == 2);
+	// The time of the default would be over before this begins to judge.
+	const auto whole = plan_of(R"({"name":"b","on":"budget","whole_run":true,"after_s":300})", problem);
+	REQUIRE(whole.has_value());
+	CHECK(whole->is_whole_run);
 	CHECK_FALSE(plan_of(R"({"name":"b","on":"budget","when":"fps < 30"})", problem).has_value());
 	const auto with_names = [&problem](std::size_t count) {
 		std::string names;

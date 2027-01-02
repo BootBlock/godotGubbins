@@ -18,6 +18,7 @@
 #include "modules/remote/mark_pictures.h"
 #include "modules/remote/logic/log_matches.h"
 #include "modules/remote/logic/moment.h"
+#include "modules/remote/logic/session_file.h"
 #include "modules/remote/logic/watch_events.h"
 #include "modules/remote/logic/watch_limits.h"
 #include "modules/remote/logic/watch_plan.h"
@@ -25,6 +26,12 @@
 #include "modules/remote/person_marks.h"
 
 namespace gubbins::remote {
+
+/// The watches of one agent that run for the whole of each game.
+struct KeptNames {
+	std::string client;
+	std::vector<std::string> names;
+};
 
 /// The watches of the agents on this game, and the figures that they read. Each agent has its own names, limits and
 /// events. While there is no watch and no reading, it holds nothing and no frame calls it. All of it is the main thread's,
@@ -65,8 +72,12 @@ public:
 	EventPicture picture_of(const std::string &client, std::int64_t number);
 	/// What came around the begin of the event `number`. Nothing where it is not kept.
 	std::optional<MomentTold> around(const std::string &client, std::int64_t number);
-	/// A line for each watch that runs, of every agent, as `line` writes it.
-	std::vector<std::string> lines(std::string (*line)(const WatchTold &, std::int64_t) = &watch_line);
+	/// A line for each watch that runs, of every agent, as `line` writes it, without those of `except`.
+	std::vector<std::string> lines(std::string (*line)(const WatchTold &, std::int64_t) = &watch_line, const KeptNames &except = {});
+	/// What each watch of `kept` that began says of the run so far, also where it ended.
+	std::vector<WatchTold> runs(const KeptNames &kept) const;
+	/// Ends the watches for the whole run, as the game ends, and gives what each says of it.
+	std::vector<RunVerdict> end_runs();
 
 	/// Begins to read figures for one answer. Nothing with the unknown names in `unknown`.
 	std::optional<std::int64_t> begin_reading(const std::vector<std::string> &names, std::int64_t last_usec, std::vector<std::string> &unknown);

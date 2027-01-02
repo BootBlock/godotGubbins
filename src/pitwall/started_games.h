@@ -26,7 +26,8 @@ public:
 
 	/// `folder` is the private folder of the link. `client` names this program. `engine` is
 	/// Godot, or a command that starts it, whose arguments follow. Empty where neither is known.
-	StartedGames(const GameFinder &finder, const std::string &folder, std::string client, std::vector<std::string> engine);
+	/// `on_first_frame` is called for each game, on a thread of its own.
+	StartedGames(const GameFinder &finder, const std::string &folder, std::string client, std::vector<std::string> engine, StartedGame::OnFirstFrame on_first_frame);
 	~StartedGames();
 	StartedGames(const StartedGames &) = delete;
 	StartedGames &operator=(const StartedGames &) = delete;
@@ -77,6 +78,7 @@ private:
 	std::string outputs_;
 	std::string client_;
 	std::vector<std::string> engine_;
+	const StartedGame::OnFirstFrame on_first_frame_;
 
 	mutable std::mutex mutex_;
 	std::vector<std::shared_ptr<StartedGame>> games_;

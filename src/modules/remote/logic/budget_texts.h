@@ -11,5 +11,8 @@ namespace gubbins::remote {
 /// What a run says of its budgets, in one line: the broken ones first, then those that were over in short spells, each with its
 /// worst value. `columns` are those of the watch.
 std::string budgets_text(const BudgetsTold &told, const std::vector<WatchColumn> &columns);
+/// The same as a line of its own, which comes again and again: of the figures that were not measured it has only the count for each
+/// reason.
+std::string run_budgets_text(const BudgetsTold &told, const std::vector<WatchColumn> &columns);
 
 } // namespace gubbins::remote

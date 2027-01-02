@@ -97,7 +97,7 @@ std::string Tools::ended_head(const Session &session) const {
 	return head + ".";
 }
 
-std::string Tools::described(const Session &session, const GameReply &state) const {
+std::string Tools::described(const Session &session, const GameReply &state) {
 	std::string line = head_of(session, state);
 	const std::string file = state.is_good() ? text_field(state, "scene_file") : std::string();
 	const std::string name = state.is_good() ? text_field(state, "scene") : std::string();
@@ -114,7 +114,7 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 		line += own->work_text();
 	}
 	if (!state.is_good()) {
-		return line;
+		return line + kept_.lines(session, state);
 	}
 	if (state.fields().number("silent_ms").has_value()) {
 		line += "\n  Open windows of the game: not known, because the main thread does not answer.";
@@ -131,7 +131,12 @@ std::string Tools::described(const Session &session, const GameReply &state) con
 			at = end + 1;
 		}
 	}
-	return line + state.block;
+	return line + kept_.lines(session, state) + state.block;
+}
+
+std::string Tools::kept_lines_of_ended(const Session &session) const {
+	const std::string lines = kept_.ended_lines(session);
+	return lines.empty() ? lines : redactor_for(session).redact(lines).text;
 }
 
 std::string Tools::start_text(StartedGame &game) const {
@@ -195,6 +200,17 @@ std::optional<Session> Tools::pick(std::string_view id, bool ended_too, ToolAnsw
 	return finder_.pick(known, ended_too, problem);
 }
 
+Session Tools::session_of_ended(const Session &session) const {
+	for (Session &one : finder_.list()) {
+		if (one.id == session.id && one.ended != 0) {
+			return std::move(one);
+		}
+	}
+	Session ended = session;
+	ended.ended = now_s();
+	return ended;
+}
+
 std::vector<Tools::Asked> Tools::games_of(std::string_view id) const {
 	std::vector<Asked> games;
 	for (Session &session : finder_.list()) {
@@ -205,7 +221,7 @@ std::vector<Tools::Asked> Tools::games_of(std::string_view id) const {
 	return games;
 }
 
-void Tools::ask_states(std::vector<Asked> &games, const Interest &interest) const {
+void Tools::ask_states(std::vector<Asked> &games, const std::string &question, const Interest &interest) const {
 	for (Asked &game : games) {
 		if (game.session.ended != 0) {
 			continue;
@@ -214,7 +230,7 @@ void Tools::ask_states(std::vector<Asked> &games, const Interest &interest) cons
 			game.link = GameLink::open(game.session, client_, {}, game.state);
 		}
 		if (game.link != nullptr) {
-			game.link->send("status");
+			game.link->send("status", question);
 		}
 	}
 	for (Asked &game : games) {
@@ -248,7 +264,7 @@ Tools::StepsBefore Tools::wait_while_all_run(std::string_view id, std::int64_t w
 		if (Clock::now() < next) {
 			return false;
 		}
-		ask_states(games, interest);
+		ask_states(games, "{}", interest);
 		for (const Asked &game : games) {
 			if (game.state.is_good()) {
 				std::optional<std::int64_t> &steps = steps_before.try_emplace(game.session.id, game.state.fields().number("physics_frame")).first->second;
@@ -287,12 +303,19 @@ ToolAnswer Tools::status(std::string_view asked_id, bool with_waits, std::int64_
 		pick(id, true, problem);
 		return problem;
 	}
-	ask_states(games, interest);
+	for (const Asked &game : games) {
+		if (game.session.ended == 0) {
+			kept_.begin_in(game.session, interest);
+		}
+	}
+	ask_states(games, kept_.question(), interest);
 	for (Asked &game : games) {
 		// It closed its link instead of an answer, a moment before its process is gone.
 		if (game.state.code == code::GAME_ENDED && game.session.ended == 0) {
 			await_end(game.session, interest);
-			game.session.ended = remote::still_runs(game.session) ? 0 : now_s();
+			if (!remote::still_runs(game.session)) {
+				game.session = session_of_ended(game.session);
+			}
 		}
 	}
 	const std::int64_t tenths = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count() / 100;
@@ -304,7 +327,7 @@ ToolAnswer Tools::status(std::string_view asked_id, bool with_waits, std::int64_
 		const Session &session = game.session;
 		if (session.ended != 0) {
 			if (++ended_count <= MOST_ENDED) {
-				ended += "\n" + ended_head(session) + (session.scene.empty() ? "" : " Scene " + session.scene + ".");
+				ended += "\n" + ended_head(session) + (session.scene.empty() ? "" : " Scene " + session.scene + ".") + kept_lines_of_ended(session);
 			}
 			continue;
 		}
@@ -427,7 +450,7 @@ ToolAnswer Tools::start(const JsonObject &arguments, const Interest &interest) {
 	const Session &session = *result.game->session();
 	GameReply state;
 	if (const std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, state)) {
-		state = link->ask("status", "{}", GameLink::ANSWER_MS, &interest);
+		state = link->ask("status", kept_.question(), GameLink::ANSWER_MS, &interest);
 	}
 	if (state.code == code::GAME_ENDED) {
 		return refusal(code::GAME_ENDED, session.id + " ended soon after its start. Read its logs.");
@@ -462,6 +485,8 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 	const auto waited = [began] {
 		return duration_text(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - began).count());
 	};
+	// Its own time, so that a game has all of the time to quit that the call gives it.
+	kept_.ask_before_end(*session, interest);
 	GameReply asked;
 	if (own != nullptr) {
 		asked = own->lifeline().ask_to_stop(wait_ms, interest);
@@ -502,12 +527,14 @@ ToolAnswer Tools::stop(std::string_view id, std::optional<std::int64_t> wait_s, 
 			text += ". Its exit code is not known, because the program that started it did not end and was ended by force";
 		}
 	}
-	return pages_.first({ text + ". To read its logs, pass this id as `game`.", {} }, Pages::DEFAULT_CHARACTERS);
+	std::string kept = kept_lines_of_ended(session_of_ended(*session));
+	kept.erase(0, kept.starts_with('\n') ? 1 : 0);
+	return pages_.first({ text + ". To read its logs, pass this id as `game`.", std::move(kept) }, Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::control_time(const std::string &action, const JsonObject &arguments, const Interest &interest) {
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
 	if (!game.has_value() || !may_hold(game->session, problem)) {
 		return problem;
 	}

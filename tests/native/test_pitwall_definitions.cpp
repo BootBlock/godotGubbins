@@ -127,6 +127,7 @@ TEST_CASE("the definitions take the calls that an agent makes, and no other") {
 	CHECK(fault(true, "input", R"({"do":[{"press":"jump"}]})") == "no such tool");
 	CHECK(fault(true, "figures", R"({"action":"figures","names":["fps","gpu*"],"last_s":10})").empty());
 	CHECK(fault(true, "figures", R"({"action":"watch","name":"low","when":"value.hp < 9 for 2s","values":[{"name":"hp","path":"Player","property":"health"}],"run_s":60,"after_s":2})").empty());
+	CHECK(fault(true, "figures", R"({"action":"watch","name":"budget","on":"budget","each_run":true})").empty());
 	CHECK(fault(true, "figures", R"({"action":"limits","set":{"answer_chars":900}})").empty());
 	CHECK_FALSE(fault(true, "figures", R"({"action":"watch","name":"low","on":"sound"})").empty());
 	CHECK_FALSE(fault(true, "figures", R"({"action":"watch","values":[{"name":"hp"}]})").empty());

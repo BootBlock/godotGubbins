@@ -252,6 +252,7 @@ WatchTold LiveWatches::described(const LiveWatch &watch, const Board &board, std
 	told.columns = watch.columns();
 	told.worst_column = watch.plan().worst_column;
 	told.reads_each_frame = watch.plan().reads_each_frame();
+	told.is_whole_run = watch.plan().is_whole_run;
 	told.end = watch.end();
 	told.began_usec = watch.began_usec();
 	told.ended_usec = watch.ended_usec();
@@ -378,17 +379,60 @@ std::optional<MomentTold> LiveWatches::around(const std::string &client, std::in
 	return moment_of(board, **watch, event->began_usec - WatchRing::BEFORE_USEC, event->began_usec + WatchRing::AFTER_USEC);
 }
 
-std::vector<std::string> LiveWatches::lines(std::string (*line)(const WatchTold &, std::int64_t)) {
+std::vector<std::string> LiveWatches::lines(std::string (*line)(const WatchTold &, std::int64_t), const KeptNames &except) {
 	std::vector<std::string> lines;
 	const std::int64_t now = now_usec();
 	for (const auto &[client, board] : boards_) {
 		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
-			if (watch->runs()) {
+			const bool is_told = client == except.client && watch->plan().is_whole_run && std::find(except.names.begin(), except.names.end(), watch->plan().name) != except.names.end();
+			if (watch->runs() && !is_told) {
 				lines.push_back(line(described(*watch, board, now), now));
 			}
 		}
 	}
 	return lines;
+}
+
+std::vector<WatchTold> LiveWatches::runs(const KeptNames &kept) const {
+	std::vector<WatchTold> runs;
+	const auto board = boards_.find(kept.client);
+	if (board == boards_.end()) {
+		return runs;
+	}
+	const std::int64_t now = now_usec();
+	const auto &watches = board->second.watches;
+	for (const std::string &name : kept.names) {
+		// The newest one of this name.
+		const auto watch = std::find_if(watches.rbegin(), watches.rend(), [&name](const auto &one) { return one->plan().is_whole_run && one->plan().name == name; });
+		if (watch != watches.rend()) {
+			runs.push_back(described(**watch, board->second, now));
+		}
+	}
+	return runs;
+}
+
+std::vector<RunVerdict> LiveWatches::end_runs() {
+	std::vector<RunVerdict> verdicts;
+	const std::int64_t now = now_usec();
+	for (auto &[client, board] : boards_) {
+		KeptNames kept{ client, {} };
+		for (const std::unique_ptr<LiveWatch> &watch : board.watches) {
+			if (!watch->plan().is_whole_run) {
+				continue;
+			}
+			if (watch->runs()) {
+				finish(board, *watch, WatchEnd::GAME_ENDED, now);
+			}
+			if (std::find(kept.names.begin(), kept.names.end(), watch->plan().name) == kept.names.end()) {
+				kept.names.push_back(watch->plan().name);
+			}
+		}
+		for (const WatchTold &watch : runs(kept)) {
+			verdicts.push_back({ client, watch.name, run_text(watch, now) });
+		}
+	}
+	update_hold();
+	return verdicts;
 }
 
 std::optional<std::int64_t> LiveWatches::begin_reading(const std::vector<std::string> &names, std::int64_t last_usec, std::vector<std::string> &unknown) {

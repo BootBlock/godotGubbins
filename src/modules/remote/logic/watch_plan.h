@@ -82,6 +82,8 @@ struct WatchPlan {
 	/// The user allowed pictures, so each moment that the person marks gets one.
 	bool takes_pictures = false;
 	std::int64_t run_s = DEFAULT_RUN_S;
+	/// It ends with the game, whatever `run_s` says. The pitwall program begins such a watch in each game.
+	bool is_whole_run = false;
 	/// Nothing counts before this time of the watch.
 	std::int64_t after_s = 0;
 

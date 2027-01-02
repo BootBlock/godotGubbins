@@ -193,7 +193,8 @@ bool read_filters(const JsonObject &arguments, WatchPlan &plan, std::string &pro
 	const std::optional<bool> long_frames = arguments.flag("long_frames");
 	plan.has_long_frames = long_frames.value_or(false);
 	plan.is_without_long_frames = !long_frames.value_or(true);
-	plan.run_s = arguments.number("run_s").value_or(WatchPlan::DEFAULT_RUN_S);
+	plan.is_whole_run = arguments.flag("whole_run").value_or(false);
+	plan.run_s = arguments.number("run_s").value_or(plan.is_whole_run ? WatchPlan::MOST_RUN_S : WatchPlan::DEFAULT_RUN_S);
 	if (plan.run_s < 1 || plan.run_s > WatchPlan::MOST_RUN_S) {
 		problem = number_problem("run_s", 1, WatchPlan::MOST_RUN_S);
 		return false;

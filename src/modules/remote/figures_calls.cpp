@@ -157,7 +157,7 @@ private:
 
 class BeginWatchWork : public Work {
 public:
-	BeginWatchWork(std::string client, WatchPlan plan) : client_(std::move(client)), plan_(std::move(plan)), name_(plan_.name), on_(plan_.on), reads_each_frame_(plan_.reads_each_frame()), run_s_(plan_.run_s) {}
+	BeginWatchWork(std::string client, WatchPlan plan) : client_(std::move(client)), plan_(std::move(plan)), name_(plan_.name), on_(plan_.on), reads_each_frame_(plan_.reads_each_frame()), run_s_(plan_.run_s), is_whole_run_(plan_.is_whole_run) {}
 
 	Progress step() override {
 		if (AgentFindingsSource *source = agent_findings_source(); on_ == WatchOn::FINDING && source != nullptr) {
@@ -178,7 +178,7 @@ public:
 			return Answer::refusal(code::BAD_VALUE, problem_);
 		}
 		Answer answer;
-		answer.fields = { { "run_s", run_s_ }, { "reads_each_frame", reads_each_frame_ } };
+		answer.fields = { { "run_s", run_s_ }, { "reads_each_frame", reads_each_frame_ }, { "whole_run", is_whole_run_ } };
 		if (!key_.empty()) {
 			answer.fields.emplace_back("key", key_);
 		}
@@ -194,6 +194,7 @@ private:
 	const WatchOn on_;
 	const bool reads_each_frame_;
 	const std::int64_t run_s_;
+	const bool is_whole_run_;
 	std::string problem_;
 	/// The key that the person presses, for a watch on them.
 	std::string key_;

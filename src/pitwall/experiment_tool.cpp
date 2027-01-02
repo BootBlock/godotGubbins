@@ -15,9 +15,12 @@ using remote::JsonObject;
 
 ToolAnswer Tools::experiment(const JsonObject &arguments, const Interest &interest) {
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
-	if (!game.has_value() || !keep_link(game->session, problem)) {
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
+	if (!game.has_value()) {
 		return problem;
+	}
+	if (GameReply refused; held_links_.hold(game->session, refused, &interest) == nullptr) {
+		return refusal_of(refused);
 	}
 	const std::string_view action = arguments.text("action").value_or("status");
 	const bool begins = action == "try" || action == "effects" || action == "reload";

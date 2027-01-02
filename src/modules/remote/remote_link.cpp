@@ -261,6 +261,7 @@ RemoteLink::~RemoteLink() {
 		AgentLink::remove_holder(&LiveWatches::shared());
 		AgentLink::remove_holder(&Experiment::shared());
 		Experiment::shared().end("The link of the game closed.");
+		session_.verdicts = LiveWatches::shared().end_runs();
 		LiveWatches::shared().clear();
 		FixedTime::end();
 		TimeControl::clear();

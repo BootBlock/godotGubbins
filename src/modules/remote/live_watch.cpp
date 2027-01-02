@@ -122,7 +122,7 @@ std::unique_ptr<LiveWatch> LiveWatch::make(std::uint32_t id, WatchPlan plan, Liv
 	const std::int64_t now = static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec());
 	watch->began_usec_ = now;
 	watch->starts_usec_ = now + usec_of(asked.after_s);
-	watch->until_usec_ = now + usec_of(asked.run_s);
+	watch->until_usec_ = asked.is_whole_run ? std::numeric_limits<std::int64_t>::max() : now + usec_of(asked.run_s);
 	watch->judged_usec_ = watch->starts_usec_;
 	if (asked.on == WatchOn::LONG_FRAME) {
 		// What came before is not for this watch.

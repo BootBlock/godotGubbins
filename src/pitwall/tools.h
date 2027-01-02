@@ -21,6 +21,8 @@
 #include "modules/remote/logic/watch_limits.h"
 #include "pitwall/game_finder.h"
 #include "pitwall/game_link.h"
+#include "pitwall/held_links.h"
+#include "pitwall/kept_watches.h"
 #include "pitwall/mcp_server.h"
 #include "pitwall/project_scripts.h"
 #include "pitwall/reply.h"
@@ -112,8 +114,12 @@ private:
 	ToolAnswer experiment(const remote::JsonObject &arguments, const Interest &interest);
 	/// Makes a page within the limits of this agent, and counts it. A refusal where nothing is left of them.
 	ToolAnswer within_limits(const std::function<ToolAnswer(std::size_t most_characters)> &page);
-	/// Keeps a connection to the game open: what this agent holds there ends with its last one.
-	bool keep_link(const remote::Session &session, ToolAnswer &problem);
+	/// The arguments of `watch` as the game takes them. With `is_whole_run`, the watch ends with the game.
+	std::string watch_arguments(const remote::JsonObject &arguments, bool is_whole_run) const;
+	/// Keeps a watch for each game (`each_run`), and begins it in those that run.
+	ToolAnswer keep_watch(const remote::JsonObject &arguments, const Interest &interest);
+	/// The lines of the kept watches for a game that ended, without what is private.
+	std::string kept_lines_of_ended(const remote::Session &session) const;
 
 	ToolAnswer logs(const remote::JsonObject &arguments, const Interest &interest);
 	/// Reads the log of a running game into `found`, until an entry fits or `waits_until` comes. A code in the answer says why that stopped.
@@ -132,10 +138,12 @@ private:
 	std::string output_text(const StartedGame &game, std::size_t most_bytes) const;
 	/// The output of a game that has no session, without what is private.
 	std::string redacted_output(const std::string &output) const;
+	/// A game that ended since `session` was read, with what it wrote at its end.
+	remote::Session session_of_ended(const remote::Session &session) const;
 	/// The game `id`, or every game of the project.
 	std::vector<Asked> games_of(std::string_view id) const;
-	/// Asks each running game for its state. All are asked before one answers, so several that hang take no longer than one.
-	void ask_states(std::vector<Asked> &games, const Interest &interest) const;
+	/// Asks each running game for its state, with `question` as the arguments of that call. All are asked before one answers, so several that hang take no longer than one.
+	void ask_states(std::vector<Asked> &games, const std::string &question, const Interest &interest) const;
 	/// The physics frame of each game as a wait began, or nothing for a game that was seen paused: its frames go on without a step of its nodes.
 	using StepsBefore = std::map<std::string, std::optional<std::int64_t>>;
 	/// Waits `wait_s`, or until one of the games ends, its main thread does not answer, or its start ends. Without a game there is no wait.
@@ -143,15 +151,16 @@ private:
 	/// Waits until a game whose link closed is gone: the last of its log may come after that. Where only the program that started the game
 	/// can tell the exit code, it does so at its own end, so this waits for that too.
 	void await_end(const remote::Session &session, const Interest &interest) const;
-	std::optional<Reached> reach(std::string_view id, ToolAnswer &problem);
+	/// A connection to the running game `id`, or to the only one. The game gets the kept watches that it does not have yet.
+	std::optional<Reached> reach(std::string_view id, ToolAnswer &problem, const Interest &interest);
 	/// Whether the agent may hold or end this game: its own, or any with the right for it. Else `problem` says why not.
 	bool may_hold(const remote::Session &session, ToolAnswer &problem) const;
 	/// The first line of an answer for a running game: its id, state and frame, and what another client did.
 	std::string head_of(const remote::Session &session, const GameReply &state) const;
 	/// The first line for a game that ended.
 	std::string ended_head(const remote::Session &session) const;
-	/// One line of `status` for a running game.
-	std::string described(const remote::Session &session, const GameReply &state) const;
+	/// What `status` says of a running game. `state` is its answer to `KeptWatches::question`.
+	std::string described(const remote::Session &session, const GameReply &state);
 
 	/// The lines of `status` for the loops that can wait for the frame that something in the game waits for. `waits` is the game's answer
 	/// to that call. Empty where nothing waits for a frame, or nobody waits for the answer.
@@ -162,13 +171,14 @@ private:
 
 	GameFinder finder_;
 	std::string client_;
+	HeldLinks held_links_;
+	KeptWatches kept_;
+	/// Its threads begin the kept watches, so it goes first.
 	StartedGames started_;
 	ProjectScripts scripts_;
 	Pages pages_;
-	/// Under the mutex: the connections of `keep_link` by the id of their game, what the figures and watches gave, and the
-	/// limits as the last game told them.
+	/// Under the mutex: what the figures and watches gave, and the limits as the last game told them.
 	std::mutex figures_mutex_;
-	std::map<std::string, Reached> kept_links_;
 	remote::SpentCharacters spent_;
 	std::int64_t answer_characters_ = remote::WatchLimits::range(remote::WatchLimit::ANSWER_CHARACTERS).usual;
 	std::int64_t span_characters_ = remote::WatchLimits::range(remote::WatchLimit::SPAN_CHARACTERS).usual;

@@ -42,9 +42,13 @@ public:
 	StartedGame(const StartedGame &) = delete;
 	StartedGame &operator=(const StartedGame &) = delete;
 
+	/// What the thread does with a game that came to its first frame, before anyone hears of it. It stops soon after the end of the
+	/// interest.
+	using OnFirstFrame = std::function<void(const remote::Session &session, const Interest &interest)>;
+
 	/// Starts the program and the thread that opens the link. `client` names this program to the game. Answers false with the reason
 	/// in `problem`.
-	bool start(ChildProcess::Start program, const GameFinder &finder, std::string client, std::string &problem);
+	bool start(ChildProcess::Start program, const GameFinder &finder, std::string client, OnFirstFrame on_first_frame, std::string &problem);
 
 	/// The one-time value that the game writes into its session file.
 	const std::string &value() const { return value_; }
@@ -93,7 +97,7 @@ private:
 	using Clock = std::chrono::steady_clock;
 
 	/// Opens the link and waits for the first frame. The thread's.
-	void open_link(const GameFinder &finder, const std::string &client);
+	void open_link(const GameFinder &finder, const std::string &client, const OnFirstFrame &on_first_frame);
 	/// Waits for the session file with `value_`.
 	std::optional<remote::Session> wait_for_session(const GameFinder &finder) const;
 	/// Asks through the lifeline until the game has come to its first frame. False where the limit is over before.

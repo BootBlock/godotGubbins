@@ -78,7 +78,7 @@ ToolAnswer Tools::performance(const JsonObject &arguments, const Interest &inter
 		return pages_.next(*cursor, most_characters);
 	}
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
 	if (!game.has_value()) {
 		return problem;
 	}

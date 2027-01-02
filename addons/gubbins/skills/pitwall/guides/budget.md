@@ -30,6 +30,27 @@ Leave `names` out to judge every figure that has a budget. The line `budgets` of
 A time such as `only for 10 s` or `judged for 10 s` says that this figure was judged for that time only, and not for all the time at the
 start of the line.
 
+## For each run
+
+Give the watch once, at the start of your work, with `each_run`. No game must run yet:
+
+```text
+figures {"action": "watch", "name": "budget", "on": "budget", "each_run": true}
+```
+
+Pitwall then begins it in each game of this project that it starts or finds. Each answer of `session` `start`, `status` and `stop` has a
+line such as this one, and you do not need to ask:
+
+```text
+Budgets in this run (42 s judged): 1 broken: nodes_processing worst 1,104 (budget 1,000). 8 held. 3 not measured (the game has no window). Kept watch "budget", `each_run`: end it with `unwatch`.
+```
+
+- The watch runs from the first frame to the end of the game, so it takes no `run_s` and no `game`. Use `events` for each break.
+- If the user closes the game, the next `status` has the line for the whole run.
+- `Not known` is not `held`. It comes after a crash, or if the game did not answer before its end.
+- `unwatch` ends it in every game. It also ends with this server.
+- Every other kind of watch takes `each_run` too.
+
 ## What is judged
 
 - Each budget has one figure. The frames a second are judged only if the project has no budget for the time of a frame, because both are

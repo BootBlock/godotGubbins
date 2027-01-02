@@ -3,10 +3,11 @@
 
 The regressions it catches: a figure without a window that reads as held, a figure that is over its budget again and again
 and reads as held, a verdict of one tier that is told of another, a game that hides its faults because it never lets itself
-be judged, and a judgement of a game that an agent paused, slowed or changed.
+be judged, a judgement of a game that an agent paused, slowed or changed, and a run without a verdict that reads as held.
 
 Parts, one or more with --part:
 - live (default): a game without a window.
+- runs (default too): a watch for each run, in games without a window that are stopped, quit, crash and hang.
 - drawn: games that draw, with a cap that is slower than the budget, and with a minimised window. It needs a graphics card,
   and on Windows run it through tools/hidden_desktop.py.
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -207,7 +209,53 @@ def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
         checks.expect("1 held" in line and "frame.mean (the window is minimised)" in line, "without its picture only the frame is not judged", line)
 
 
-PARTS = {"live": check_live, "drawn": check_drawn}
+KEPT = {"action": "watch", "name": "budget", "on": "budget", "each_run": True, "after_s": 0}
+VERDICT = r"Budgets in this run \(\d+ s judged\): \d+ broken: .*static_memory worst .* Kept watch \"budget\""
+
+
+def line_of_run(text: str, game: str) -> str:
+    """The line of the kept watch under the line of `game`."""
+    found = re.search(rf"^{game}: .*\n(?:  (?!Kept|Budgets|Not known|The watch).*\n)*  (.*Kept watch.*)$", text, re.MULTILINE)
+    return found.group(1) if found else "none in: " + text
+
+
+def check_runs(checks: Checks, options: argparse.Namespace) -> None:
+    with tempfile.TemporaryDirectory() as folder, Client(options) as client:
+        good, text = client.call("figures", **KEPT)
+        checks.expect(good and "No game runs now." in text, "a watch for each run begins without a game", text)
+        good, text = client.call("session", action="start", scene=SCENE, headless=True)
+        game = text.split(":", 1)[0]
+        checks.expect("Budgets in this run (" in line_of_run(text, game), "the answer of the start has its line", text)
+        Path(folder, "project.godot").write_text('[application]\nconfig/name="Another"\n', encoding="utf-8")
+        with Client(argparse.Namespace(**{**vars(options), "project": folder})) as stranger:
+            stranger.call("figures", **KEPT)
+            stranger.call("session", action="status")
+            text = client.call("session", action="status")[1]
+            checks.expect("Watches of agents" not in text, "a watch of another project does not begin in the game", text)
+        with Client(options) as other:
+            good, text = other.call("figures", **{**KEPT, "names": ["nodes"]})
+            checks.expect(good and f"{game}: it runs there now." in text, "a watch begins in a game that runs already", text)
+            time.sleep(JUDGED_S)
+            text = line_of_run(other.call("session", action="status")[1], game)
+            checks.expect("judged): 1 held. Kept watch" in text, "each agent reads the verdict of its own watch", text)
+        text = line_of_run(client.call("session", action="status")[1], game)
+        checks.expect(re.search(VERDICT, text) is not None, "`status` tells of the run without a question", text)
+        text = client.stop()[1]
+        checks.expect(", exit code 0." in text and re.search(VERDICT, text) is not None, "`stop` tells of the whole run", text)
+        for end, wanted, what in (("quit", VERDICT, "a game that is closed leaves its verdict"), ("crash", r"Not known: the game ended without its verdict\.", "a game that crashes has none, and is not called held")):
+            game = Game(client, f"--end={end}").id
+            text = line_of_run(client.call("session", action="status", game=game, wait_s=50)[1], game)
+            checks.expect(re.search(wanted, text) is not None, what, text)
+        game = Game(client, "--end=hang").id
+        client.call("session", action="status", wait_s=50)
+        text = client.call("session", action="stop")[1]
+        checks.expect("ended by force" in text and "Not known: the game did not answer before its end." in text, "a game that hangs is ended, and its verdict is not known", text)
+        client.call("figures", action="unwatch", name="budget")
+        text = client.call("session", action="status")[1]
+        checks.expect("Kept watch" not in text, "after its end no answer tells of it", text)
+
+
+PARTS = {"live": check_live, "runs": check_runs, "drawn": check_drawn}
 
 
 def main(argv: list[str]) -> int:
@@ -220,7 +268,7 @@ def main(argv: list[str]) -> int:
     options = parser.parse_args(argv)
     options.project = options.project.resolve()
     checks = Checks()
-    for name in options.part or ["live"]:
+    for name in options.part or ["live", "runs"]:
         with checks.part(name):
             PARTS[name](checks, options)
     print(f"{checks.failed} check(s) failed." if checks.failed else f"All {checks.passed} checks passed.")

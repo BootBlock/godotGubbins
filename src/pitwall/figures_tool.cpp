@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "modules/remote/logic/watch_limits.h"
+#include "modules/remote/logic/watch_plan.h"
 #include "pitwall/tool_support.h"
 
 namespace gubbins::pitwall {
@@ -48,6 +49,11 @@ std::int64_t patience_of(std::string_view action, const JsonObject &arguments) {
 	return GameLink::ANSWER_MS + own_s * 1'000;
 }
 
+/// What the agent does where the person marks moments with a key.
+std::string key_note(std::string_view key) {
+	return "The game shows a card: press " + std::string(key) + " when something feels wrong. Tell the user so, and that their game gets the key too.";
+}
+
 /// What the first line says of a good answer, with the next step.
 std::string note_of(std::string_view action, const JsonObject &arguments, const JsonObject &fields) {
 	const auto number = [&fields](const char *name) { return fields.number(name).value_or(0); };
@@ -55,8 +61,7 @@ std::string note_of(std::string_view action, const JsonObject &arguments, const 
 		const std::string name(arguments.text("name").value_or(""));
 		const std::string_view on = arguments.text("on").value_or("figure");
 		if (const auto key = fields.text("key")) {
-			return " The watch " + name + " runs for " + std::to_string(number("run_s")) + " s. The game shows a card: press " + std::string(*key) +
-					" when something feels wrong. Tell the user so, and that their game gets the key too. Then use the action `events` with `wait_s`, and `number` for what came before the press.";
+			return " The watch " + name + " runs for " + std::to_string(number("run_s")) + " s. " + key_note(*key) + " Then use the action `events` with `wait_s`, and `number` for what came before the press.";
 		}
 		return " The watch " + name + " runs for " + std::to_string(number("run_s")) + " s" +
 				(on == "budget" ? ". It tells what is over its budget for 2 s." : on != "figure" ? "." : fields.flag("reads_each_frame").value_or(false) ? ". It judges each frame." : ". It judges 4 times a second, over the mean of that time.") +
@@ -102,40 +107,88 @@ ToolAnswer Tools::within_limits(const std::function<ToolAnswer(std::size_t)> &pa
 	return answer;
 }
 
-bool Tools::keep_link(const remote::Session &session, ToolAnswer &problem) {
-	const std::lock_guard lock(figures_mutex_);
-	std::erase_if(kept_links_, [](const auto &one) { return !remote::still_runs(one.second.session); });
-	if (kept_links_.contains(session.id)) {
-		return true;
+std::string Tools::watch_arguments(const JsonObject &arguments, bool is_whole_run) const {
+	remote::JsonDraft draft;
+	yyjson_mut_val *asked = remote::start_object(draft);
+	for (const char *name : { "names", "name", "on", "when", "values", "match", "severity", "over_ms", "key", "long_frames", "after_s", "run_s" }) {
+		arguments.copy(name, draft, asked);
 	}
-	GameReply refused;
-	std::unique_ptr<GameLink> link = GameLink::open(session, client_, {}, refused);
-	if (link == nullptr) {
-		problem = refusal_of(refused);
-		return false;
+	remote::add_text(draft, asked, "client", client_);
+	if (is_whole_run) {
+		yyjson_mut_obj_add_bool(draft.get(), asked, "whole_run", true);
+		// For a game whose library is too old to know `whole_run`.
+		yyjson_mut_obj_add_int(draft.get(), asked, "run_s", remote::WatchPlan::MOST_RUN_S);
 	}
-	kept_links_.emplace(session.id, Reached{ session, std::move(link) });
-	return true;
+	if (rights_.picture) {
+		yyjson_mut_obj_add_bool(draft.get(), asked, "allow_picture", true);
+	}
+	return remote::written(draft);
+}
+
+ToolAnswer Tools::keep_watch(const JsonObject &arguments, const Interest &interest) {
+	if (arguments.has("game") || arguments.has("run_s")) {
+		return refusal(remote::code::BAD_VALUE, "A watch with `each_run` is for every game and for the whole run, so it takes no `game` and no `run_s`.");
+	}
+	const std::string asked = watch_arguments(arguments, true);
+	const remote::JsonDocument document = remote::read_json(asked);
+	std::string fault;
+	if (!remote::watch_plan(JsonObject(yyjson_doc_get_root(document.get())), fault).has_value()) {
+		return refusal(remote::code::BAD_VALUE, fault);
+	}
+	const std::string name(arguments.text("name").value_or(""));
+	if (kept_.is_full() && !kept_.has(name)) {
+		return refusal(remote::code::BAD_VALUE, std::to_string(KeptWatches::MOST) + " watches are kept, and no more are possible. End one with `unwatch`.");
+	}
+	std::vector<remote::Session> games = finder_.list();
+	std::erase_if(games, [](const remote::Session &game) { return game.ended != 0; });
+	bool is_kept = false;
+	const std::vector<KeptWatches::Begun> begun = kept_.keep(name, asked, games, interest, is_kept);
+	if (!is_kept) {
+		return refusal(begun.front().code, begun.front().problem);
+	}
+	std::string lines;
+	for (const KeptWatches::Begun &one : begun) {
+		lines += (lines.empty() ? "" : "\n") + one.game + ": " + (one.code.empty() ? "it runs there now." + (one.key.empty() ? "" : " " + key_note(one.key)) : "it did not begin there: " + one.problem);
+	}
+	return pages_.first({ "The watch " + name + " is kept. It runs in each game that this server starts or finds, from the first frame to the end. `session` start, status and stop tell what it says of the run. "
+						  "It ends with `unwatch`, or with this server." +
+										  std::string(begun.empty() ? " No game runs now." : ""),
+								std::move(lines) },
+			Pages::DEFAULT_CHARACTERS);
 }
 
 ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest) {
 	if (const auto cursor = arguments.text("cursor")) {
 		return within_limits([&](std::size_t most) { return pages_.next(*cursor, most); });
 	}
+	const std::string action(arguments.text("action").value_or(""));
+	const std::string name(arguments.text("name").value_or(""));
+	if (arguments.flag("each_run").value_or(false)) {
+		return action == "watch" ? keep_watch(arguments, interest) : refusal(remote::code::BAD_VALUE, "`each_run` is for the action `watch`.");
+	}
+	if (action == "watch" && kept_.has(name)) {
+		return refusal(remote::code::BAD_VALUE, "The watch " + name + " is kept for each run. Use another `name`, or end it with `unwatch` first.");
+	}
+	if (action == "unwatch" && (name.empty() ? !kept_.is_empty() : kept_.has(name))) {
+		const std::int64_t ended = kept_.end(name, interest);
+		return pages_.first({ (name.empty() ? "Every watch" : "The watch " + name) + " is over, and begins in no other game. " + count_text(ended, "watch", "watches") + " ended in the games that run.", {} }, Pages::DEFAULT_CHARACTERS);
+	}
 	ToolAnswer problem;
-	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem);
-	if (!game.has_value() || !keep_link(game->session, problem)) {
+	const std::optional<Reached> game = reach(arguments.text("game").value_or(""), problem, interest);
+	if (!game.has_value()) {
 		return problem;
 	}
-	const std::string action(arguments.text("action").value_or(""));
+	if (GameReply refused; held_links_.hold(game->session, refused, &interest) == nullptr) {
+		return refusal_of(refused);
+	}
 	const bool wants_picture = arguments.flag("picture").value_or(false);
 	if (wants_picture && (action != "events" || !arguments.number("number").has_value())) {
 		return refusal(remote::code::BAD_VALUE, "`picture` is for the action `events` with the `number` of a moment that the user marked.");
 	}
 	remote::JsonDraft draft;
 	yyjson_mut_val *asked = remote::start_object(draft);
-	for (const char *name : { "names", "last_s", "name", "on", "when", "values", "match", "severity", "over_ms", "key", "long_frames", "after_s", "run_s", "number", "wait_s", "set" }) {
-		arguments.copy(name, draft, asked);
+	for (const char *part : { "names", "last_s", "name", "number", "wait_s", "set" }) {
+		arguments.copy(part, draft, asked);
 	}
 	remote::add_text(draft, asked, "client", client_);
 	if (action == "events") {
@@ -145,10 +198,7 @@ ToolAnswer Tools::figures(const JsonObject &arguments, const Interest &interest)
 			yyjson_mut_obj_add_bool(draft.get(), asked, "only_counts", true);
 		}
 	}
-	if (action == "watch" && rights_.picture) {
-		yyjson_mut_obj_add_bool(draft.get(), asked, "allow_picture", true);
-	}
-	GameReply done = game->link->ask(wants_picture ? "watch_picture" : call_of(action), remote::written(draft), patience_of(action, arguments), &interest);
+	GameReply done = game->link->ask(wants_picture ? "watch_picture" : call_of(action), action == "watch" ? watch_arguments(arguments, false) : remote::written(draft), patience_of(action, arguments), &interest);
 	if (!done.is_good()) {
 		return refusal_of(done);
 	}

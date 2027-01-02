@@ -4,7 +4,8 @@
 ## Once, it changes its graphics tier. The key N makes the host say that the game is not to be judged, S slows the game, and R
 ## registers another source of figures.
 ##
-## --tier=<name>: it begins with this tier, and the key T changes it. --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame.
+## --tier=<name>: it begins with this tier, and the key T changes it. --cap=<n>: at most <n> frames a second. --work=<n>: the
+## scripts take <n> ms in each frame. --end=<quit|crash|hang>: what the game does ENDS_S after its start.
 extends Node
 
 const FRAMES_A_SECOND := 60
@@ -12,6 +13,8 @@ const FRAMES_A_SECOND := 60
 const SPELL_S := 0.9
 const SPELL_ORPHANS := 600
 const TIER_CHANGES_S := 12.0
+## Long enough for a verdict.
+const ENDS_S := 5.0
 
 ## What the host tells of the budgets. No tier is `default`, so a figure that only one tier has loses its budget with it.
 const TIERS: Dictionary = {
@@ -97,6 +100,8 @@ func _ready() -> void:
 			_changes_by_key = true
 		elif argument.begins_with("--work="):
 			_work_ms = argument.get_slice("=", 1).to_int()
+		elif argument.begins_with("--end="):
+			get_tree().create_timer(ENDS_S).timeout.connect(_end.bind(argument.get_slice("=", 1)))
 	_host.budgets = GubbinsBudget.new()
 	_host.budgets.tiers = TIERS
 	GubbinsHost.install(_host)
@@ -115,6 +120,17 @@ func _change_tier() -> void:
 func _process(_delta: float) -> void:
 	if _work_ms > 0:
 		OS.delay_msec(_work_ms)
+
+
+func _end(how: String) -> void:
+	match how:
+		"quit":
+			get_tree().quit()
+		"crash":
+			OS.crash("A planned crash.")
+		"hang":
+			while true:
+				OS.delay_msec(100)
 
 
 func _exit_tree() -> void:
