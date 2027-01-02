@@ -35,9 +35,12 @@ start of the line.
 - Each budget has one figure. The frames a second are judged only if the project has no budget for the time of a frame, because both are
   one fact.
 - The wait for the vertical sync or for a frame cap is no cost. A frame that a cap holds is judged by the work in it, also if the cap is
-  slower than the budget. With vertical sync, the wait can hide how long the drawing took. Such time is not judged, and a share is then `at least`.
-- A row is the mean of 0.25 s. One long load is no break: use a watch on `long_frame` for it. `nodes_processing` is counted only every 2 s,
-  so it is `broken` only after 4 s.
+  slower than the budget.
+- With vertical sync, the wait for the screen can be inside the time of the drawing. Then nobody knows how long the drawing itself worked.
+  Pitwall does not judge such time, and a share is then `at least`.
+- A row is the mean of 0.25 s. One long load is no break: use a watch on `long_frame` for it.
+- `nodes_processing` is `broken` only after 4 s, not after 2 s. The addon counts the nodes only every 2 s, and one high count does not
+  prove that there were too many nodes for 2 s.
 - The first 5 s are not judged, because a scene loads then. `after_s` changes that.
 - Without a window, or with a minimised one, the frame and the drawing are not measured. Without a window,
   the video memory is not measured either. Other memory and counts still are.
