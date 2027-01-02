@@ -44,6 +44,9 @@ BudgetWatch::BudgetWatch(const WatchPlan &plan, std::span<const WatchColumn> col
 		add(column, plan.columns[column]);
 	}
 	find_frame_figures(columns);
+	// `add` has just read them all, and a later change counts up.
+	listen_to(godot::ObjectID(GubbinsHost::get_installed()->get_instance_id()));
+	revision_ = revision;
 }
 
 bool BudgetWatch::needs_frame_figures_for(const std::string &id) {
