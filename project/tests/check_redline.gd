@@ -68,7 +68,7 @@ const STALL_FRAMES := 4
 ## The sizes a restyle check scales a board to, ending at the size it started at.
 const RESTYLE_SCALES := [1.5, 2.0, 1.25, 1.0]
 ## The footer's label, and a translation of it far wider than any row's label.
-const FOOTER_KEY := &"Panel cost, mean and worst"
+const FOOTER_KEY := &"Panel cost"
 const LONG_FOOTER := "The panel's own cost a frame, its mean and its worst over the last ten seconds"
 ## A footer cost as wide as a slow frame's: the footer shows each cost in milliseconds to three places.
 const FOOTER_COST := "88.888 ms"
@@ -182,7 +182,7 @@ func run(checks: Checks, tree: SceneTree) -> void:
 	# Each stands alone, so several runs can share them.
 	for step: Callable in [_check_zero_while_hidden, _check_shared_source, _check_still, _check_measures,
 			_check_heap_measure, _check_soak, _check_spread, _check_pins, _check_draw_items, _check_restyle,
-			_check_cleared_font, _check_msdf_fallback, _check_footer_fits, _check_footer_costs, _check_graph_scroll, _check_value_colours, _check_curve_words,
+			_check_cleared_font, _check_msdf_fallback, _check_footer_fits, _check_footer_costs, _check_graph_scroll, _check_value_colours, _check_curve_words, _check_cost_words,
 			_check_open_motion, _check_tab_motion]:
 		if checks.is_mine():
 			await step.call(checks, tree)
@@ -860,7 +860,7 @@ func _check_curve_words(checks: Checks, tree: SceneTree) -> void:
 	var host := GubbinsHost.new()
 	GubbinsHost.install(host)
 	var overlay := _overlay_of(PackedStringArray(["summary.frame", "graph.frame", "graph.work", "graph.parts", "physics.mean",
-			"process.mean", "draw.mean", "frame.mean"]))
+			"process.mean", "draw.mean", "frame.mean", "frame.worst"]))
 	tree.root.add_child(overlay)
 	for scheme: int in [GubbinsHost.SCHEME_DARK, GubbinsHost.SCHEME_LIGHT, GubbinsHost.SCHEME_HIGH_CONTRAST]:
 		host.colour_scheme = scheme
@@ -875,12 +875,29 @@ func _check_curve_words(checks: Checks, tree: SceneTree) -> void:
 			{"Physics mean": curves[0]},
 			{"Process mean": curves[1]},
 			{"Draw mean": curves[2]},
-			{},
+			{"Frame mean": host.colour(&"mean")},
+			{"Frame worst": host.colour(&"worst")},
 		]
 		for row in named.size():
 			checks.expect_eq(overlay.get_curve_words(row), named[row], "the words of row %d have the colours of their curves in palette %d" %
 					[row, scheme])
 	overlay.free()
+	GubbinsHost.install(null)
+
+
+## The words of the panel's own cost have the colours that the mean and the worst of a frame have, in each palette.
+func _check_cost_words(checks: Checks, tree: SceneTree) -> void:
+	var host := GubbinsHost.new()
+	GubbinsHost.install(host)
+	var panel := GubbinsPanelView.new()
+	panel.size = Vector2(480.0, 600.0)
+	tree.root.add_child(panel)
+	for scheme: int in [GubbinsHost.SCHEME_DARK, GubbinsHost.SCHEME_LIGHT, GubbinsHost.SCHEME_HIGH_CONTRAST]:
+		host.colour_scheme = scheme
+		await Checks.frames(tree, 2)
+		checks.expect_eq(panel.get_cost_words(), {"mean": host.colour(&"mean"), "worst": host.colour(&"worst")},
+				"the words of the panel's cost have their colours in palette %d" % scheme)
+	panel.free()
 	GubbinsHost.install(null)
 
 

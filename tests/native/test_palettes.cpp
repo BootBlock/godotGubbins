@@ -99,7 +99,7 @@ TEST_CASE("each text and state colour is read on the ground of its palette") {
 	// The names of the curves of a graph, and of its budget, have the colours of their lines.
 	constexpr std::array ROLES_OF_TEXT{ gubbins::ROLE_TEXT, gubbins::ROLE_TEXT_MUTED, gubbins::ROLE_GOOD,
 		gubbins::ROLE_WARNING, gubbins::ROLE_BAD, gubbins::ROLE_GRAPH_LINE, gubbins::ROLE_GRAPH_LINE_2,
-		gubbins::ROLE_GRAPH_LINE_3, gubbins::ROLE_BUDGET_LINE };
+		gubbins::ROLE_GRAPH_LINE_3, gubbins::ROLE_BUDGET_LINE, gubbins::ROLE_MEAN, gubbins::ROLE_WORST };
 	check_contrast(ROLES_OF_TEXT, 4.5);
 }
 
@@ -121,5 +121,17 @@ TEST_CASE("the lines of one graph are told apart with every kind of colour sight
 				CHECK(least_distance(light_of(palette[LINES[one]], ground), light_of(palette[LINES[other]], ground)) >= LEAST);
 			}
 		}
+	}
+}
+
+TEST_CASE("mean and worst are told apart from each other, and from the frame time that they stand over") {
+	constexpr double LEAST = 0.12;
+	for (const PaletteTable &palette : gubbins::PALETTES) {
+		const PaletteEntry &ground = palette[gubbins::ROLE_BACKGROUND];
+		const auto light = [&](gubbins::PaletteRole role) { return light_of(palette[role], ground); };
+		CAPTURE(&palette - gubbins::PALETTES.data());
+		CHECK(least_distance(light(gubbins::ROLE_MEAN), light(gubbins::ROLE_WORST)) >= LEAST);
+		CHECK(least_distance(light(gubbins::ROLE_MEAN), light(gubbins::ROLE_GRAPH_LINE)) >= LEAST);
+		CHECK(least_distance(light(gubbins::ROLE_WORST), light(gubbins::ROLE_GRAPH_LINE)) >= LEAST);
 	}
 }

@@ -351,8 +351,9 @@ protected:
 	std::vector<Row> &rows() { return rows_; }
 	const std::vector<Row> &rows() const { return rows_; }
 	const godot::Ref<GubbinsHost> &host() const { return host_; }
-	/// Counts a text a subclass shaped of its own.
-	void count_text_write() { ++text_writes_; }
+	/// Counts the texts a subclass shaped of its own.
+	void count_text_write() { count_text_writes(1); }
+	void count_text_writes(std::int64_t count) { text_writes_ += count; }
 	/// Draws the rows' swatches and, where the board marks them, the pins: after a lay out, and when the pins change.
 	void draw_row_marks();
 	/// Shapes the labels of the figures `ids` while the board works, a few in each frame, so that a board that shows them later

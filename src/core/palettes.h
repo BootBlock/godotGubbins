@@ -17,7 +17,7 @@ struct PaletteEntry {
 };
 
 /// Each colour that the suite draws with has a role, and each palette gives every role a colour.
-inline constexpr std::size_t ROLES = 13;
+inline constexpr std::size_t ROLES = 15;
 using PaletteTable = std::array<PaletteEntry, ROLES>;
 
 /// The suite's palettes, dark, light and high contrast, by `GubbinsHost::ColourScheme`. They are the suite's own, and a
@@ -27,7 +27,8 @@ using PaletteTable = std::array<PaletteEntry, ROLES>;
 /// In the dark one `text` and `background` are #EBEDF2 and #12141A; the background is all but opaque (0.97), so the scene
 /// never shows through text. A value is drawn in `text`, and in `warning` or `bad` only past its budget's warning share
 /// or its budget; `good` is for what is good news in itself. `accent` marks interaction alone (the selected tab, focus),
-/// and `budget_line` is the only coloured reference line of a graph; its grid is faint.
+/// and `budget_line` is the reference line of a graph; its grid is faint. `mean` and `worst` are for the words of these two
+/// values of one figure, and for their lines: no state has them, so a word never looks like a warning.
 inline constexpr std::array<PaletteTable, 3> PALETTES{ {
 		// Dark.
 		{ {
@@ -44,6 +45,8 @@ inline constexpr std::array<PaletteTable, 3> PALETTES{ {
 				{ "graph_grid", 0.93f, 0.943f, 0.957f, 0.07f },
 				{ "budget_line", 0.757f, 0.799f, 0.845f, 0.75f },
 				{ "accent", 0.353f, 0.833f, 0.795f, 1.0f },
+				{ "mean", 0.891f, 0.757f, 0.995f, 1.0f },
+				{ "worst", 0.896f, 0.627f, 0.402f, 1.0f },
 		} },
 		// Light.
 		{ {
@@ -60,6 +63,8 @@ inline constexpr std::array<PaletteTable, 3> PALETTES{ {
 				{ "graph_grid", 0.094f, 0.126f, 0.159f, 0.09f },
 				{ "budget_line", 0.254f, 0.308f, 0.365f, 0.8f },
 				{ "accent", 0.0f, 0.474f, 0.464f, 1.0f },
+				{ "mean", 0.437f, 0.014f, 0.624f, 1.0f },
+				{ "worst", 0.486f, 0.208f, 0.055f, 1.0f },
 		} },
 		// High contrast.
 		{ {
@@ -76,6 +81,8 @@ inline constexpr std::array<PaletteTable, 3> PALETTES{ {
 				{ "graph_grid", 1.0f, 1.0f, 1.0f, 0.25f },
 				{ "budget_line", 1.0f, 1.0f, 1.0f, 1.0f },
 				{ "accent", 0.26f, 0.96f, 0.912f, 1.0f },
+				{ "mean", 0.579f, 0.468f, 0.989f, 1.0f },
+				{ "worst", 0.758f, 0.476f, 0.142f, 1.0f },
 		} },
 } };
 
@@ -95,6 +102,8 @@ enum PaletteRole : std::uint8_t {
 	ROLE_GRAPH_GRID,
 	ROLE_BUDGET_LINE,
 	ROLE_ACCENT,
+	ROLE_MEAN,
+	ROLE_WORST,
 	ROLE_MAX,
 };
 
@@ -113,7 +122,7 @@ constexpr bool are_palettes_in_step(const std::array<std::string_view, ROLES> &r
 }
 static_assert(are_palettes_in_step({ "text", "text_muted", "background", "good", "warning",
 		"bad", "graph_line", "graph_line_2", "graph_line_3", "graph_fill",
-		"graph_grid", "budget_line", "accent" }));
+		"graph_grid", "budget_line", "accent", "mean", "worst" }));
 
 /// The most curves that one graph stacks.
 inline constexpr std::size_t GRAPH_SERIES = 3;

@@ -712,6 +712,8 @@ gubbins_module(
         src/modules/redline/gubbins_panel_view.h
         src/modules/redline/gubbins_pins.cpp
         src/modules/redline/gubbins_pins.h
+        src/modules/redline/panel_costs.cpp
+        src/modules/redline/panel_costs.h
         src/modules/redline/redline_module.cpp
         src/modules/redline/keyboard_tip.cpp
         src/modules/redline/keyboard_tip.h

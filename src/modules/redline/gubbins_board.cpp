@@ -75,6 +75,22 @@ constexpr float OPEN_SLIDE = 12.0f;
 /// The OpenType tag of tabular figures (`tnum`).
 constexpr std::int64_t TABULAR_FIGURES = 1953396077;
 
+/// The role that colours the label of `figure`: that of what it names in a graph, else the quiet one.
+PaletteRole role_of_label(const Figure &figure) {
+	if (figure.kind == FigureKind::GRAPH && figure.series_count() == 1) {
+		return role_of_series(0);
+	}
+	if (figure.kind == FigureKind::VALUE && figure.source == FigureSource::SAMPLER && figure.part == GubbinsSampler::PART_FRAME) {
+		if (figure.statistic == Statistic::MEAN) {
+			return ROLE_MEAN;
+		}
+		if (figure.statistic == Statistic::WORST) {
+			return ROLE_WORST;
+		}
+	}
+	return ROLE_TEXT_MUTED;
+}
+
 } // namespace
 
 void GubbinsBoard::_bind_methods() {
@@ -491,6 +507,7 @@ void GubbinsBoard::build() {
 			label_colour = colours_[ROLE_BAD];
 		} else {
 			label_text = row.figure->label;
+			label_colour = colours_[role_of_label(*row.figure)];
 			if (row.figure->kind != FigureKind::HEADING) {
 				if (!row.figure->budget.is_empty()) {
 					row.budget = host_->budget(row.figure->budget, tier);
@@ -503,10 +520,6 @@ void GubbinsBoard::build() {
 				// Its scale is drawn by its guides' labels, so its own row shows no value.
 				row.graph.create(rows_text_, row.budget);
 				row.head.create(rows_text_, *row.figure, *host_.ptr(), dress_.cards);
-				if (row.figure->series_count() == 1) {
-					// Its label is the name of its only curve.
-					label_colour = colours_[role_of_series(0)];
-				}
 			} else if (row.figure->kind == FigureKind::TABLE) {
 				row.table.create(rows_text_, static_cast<std::size_t>(row.figure->table_lines),
 						static_cast<std::size_t>(row.figure->table_columns));
@@ -762,7 +775,7 @@ godot::Dictionary GubbinsBoard::get_curve_words(int64_t row) const {
 	if (shown.summary != nullptr) {
 		shown.summary->add_words(words);
 	}
-	if (shown.swatch >= 0 || (shown.kind() == FigureKind::GRAPH && shown.figure->series_count() == 1)) {
+	if (shown.swatch >= 0 || (shown.figure.has_value() && role_of_label(*shown.figure) != ROLE_TEXT_MUTED)) {
 		words[shown.whole_label] = shown.label.colour();
 	}
 	shown.head.add_words(words);

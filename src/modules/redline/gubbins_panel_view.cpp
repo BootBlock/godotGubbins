@@ -54,10 +54,8 @@ constexpr float MINIMUM_WIDTH = 240.0f;
 constexpr float MINIMUM_HEIGHT = 160.0f;
 /// The least width of a card that shares its line.
 constexpr float LEAST_HALF = 150.0f;
-/// The space between the footer's label and its costs.
+/// The space between two parts of the footer's line.
 constexpr float FOOTER_GAP = 8.0f;
-/// The widest cost that the footer makes room for.
-constexpr std::string_view WIDEST_COST = "88.888 ms";
 /// What the costs in the footer count, and what they leave out.
 constexpr const char *COST_TOOLTIP =
 		"The panel cost is the processor time of the panel in one frame: the mean and the worst of the last 10 seconds. "
@@ -83,6 +81,7 @@ void GubbinsPanelView::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_show_background"), &GubbinsPanelView::get_show_background);
 	ClassDB::bind_method(D_METHOD("get_indicator_rect"), &GubbinsPanelView::get_indicator_rect);
 	ClassDB::bind_method(D_METHOD("get_shown_costs_usec"), &GubbinsPanelView::get_shown_costs_usec);
+	ClassDB::bind_method(D_METHOD("get_cost_words"), &GubbinsPanelView::get_cost_words);
 
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "layout", godot::PROPERTY_HINT_RESOURCE_TYPE, "GubbinsLayout"),
 			"set_layout", "get_layout");
@@ -107,8 +106,7 @@ GubbinsPanelView::GubbinsPanelView() {
 	tab_titles_.reserve(8);
 	footer_label_.create(footer_text_);
 	footer_link_.create(footer_text_);
-	footer_mean_.create(footer_text_);
-	footer_worst_.create(footer_text_);
+	costs_.create(footer_text_);
 	godot::RenderingServer *server = godot::RenderingServer::get_singleton();
 	server->canvas_item_set_clip(body_.rid(), true);
 	step_hover(0.0);
@@ -243,7 +241,8 @@ void GubbinsPanelView::on_built() {
 		}
 	}
 	prepare_items(later);
-	footer_text_whole_ = host()->translate("Panel cost, mean and worst");
+	footer_text_whole_ = host()->translate("Panel cost");
+	costs_.name(*host().ptr(), texts(), label_style());
 	shown_watches_ = -1;
 	write_link();
 	update_minimum_size();
@@ -280,12 +279,12 @@ void GubbinsPanelView::fit_footer() {
 	}
 }
 
-float GubbinsPanelView::cost_width() const {
-	return figure_style().value_width(WIDEST_COST) + scaled(FOOTER_GAP);
+PanelCosts::Wear GubbinsPanelView::cost_wear() const {
+	return { label_style(), figure_style(), colour(ROLE_MEAN), colour(ROLE_WORST), colour(ROLE_TEXT_MUTED), scaled(FOOTER_GAP), text_inset(label_style()), text_inset(figure_style()) };
 }
 
 float GubbinsPanelView::costs_width() const {
-	return cost_width() * 2.0f + scaled(FOOTER_GAP);
+	return costs_.width(cost_wear());
 }
 
 godot::Rect2 GubbinsPanelView::footer_rect() const {
@@ -612,14 +611,17 @@ void GubbinsPanelView::place_footer() {
 	footer_label_.move_to(godot::Vector2(padding, line + text_inset(label_style())));
 	const float costs = line + (footer_stacked_ ? row_pitch() : 0.0f);
 	footer_link_.move_to(godot::Vector2(padding, costs + row_pitch() + text_inset(label_style())));
-	footer_worst_.move_to(godot::Vector2(padding, costs + text_inset(figure_style())));
-	footer_mean_.move_to(godot::Vector2(padding, costs + text_inset(figure_style())));
+	count_text_writes(costs_.place(godot::Vector2(std::max(padding, get_size().x - padding), costs), cost_wear()));
 	write_costs();
 	footer_text_.flush();
 }
 
 godot::PackedFloat64Array GubbinsPanelView::get_shown_costs_usec() const {
-	return { shown_costs_.mean_usec, shown_costs_.worst_usec };
+	return { costs_.shown().mean_usec, costs_.shown().worst_usec };
+}
+
+godot::Dictionary GubbinsPanelView::get_cost_words() const {
+	return costs_.words();
 }
 
 void GubbinsPanelView::on_worked(int64_t now_usec, int64_t /*frame_usec*/) {
@@ -633,19 +635,7 @@ void GubbinsPanelView::on_worked(int64_t now_usec, int64_t /*frame_usec*/) {
 }
 
 void GubbinsPanelView::write_costs() {
-	constexpr double USEC_PER_MS = 1000.0;
-	constexpr int PLACES = 3;
-	shown_costs_ = self_costs();
-	const float right = std::max(0.0f, get_size().x - padding() * 2.0f);
-	// A quiet line: the costs in the muted colour, their units too.
-	const godot::Color &shown = colour(ROLE_TEXT_MUTED);
-	const auto write = [&](draw::TextCell &cell, double usec, float until) {
-		if (cell.show_value(usec / USEC_PER_MS, logic::ValueUnit::MILLISECONDS, PLACES, shown, shown, figure_style(), until)) {
-			count_text_write();
-		}
-	};
-	write(footer_worst_, shown_costs_.worst_usec, right);
-	write(footer_mean_, shown_costs_.mean_usec, right - cost_width());
+	count_text_writes(costs_.show(self_costs(), cost_wear()));
 }
 
 int64_t GubbinsPanelView::row_at(const godot::Vector2 &position) const {
@@ -958,11 +948,11 @@ godot::String GubbinsPanelView::_get_tooltip(const godot::Vector2 &p_at_position
 int64_t GubbinsPanelView::own_draw_item_count() const {
 	// The tab bar, the hover, the indicator, the body and the footer, the footer's glyph layers, and any title or
 	// footer text its batch cannot draw.
-	auto count = static_cast<int64_t>(5 + footer_text_.item_count());
+	auto count = static_cast<int64_t>(5 + footer_text_.item_count() + costs_.item_count());
 	for (const draw::TextCell &title : tab_titles_) {
 		count += title.owns_item() ? 1 : 0;
 	}
-	for (const draw::TextCell *cell : { &footer_label_, &footer_link_, &footer_mean_, &footer_worst_ }) {
+	for (const draw::TextCell *cell : { &footer_label_, &footer_link_ }) {
 		count += cell->owns_item() ? 1 : 0;
 	}
 	return count;

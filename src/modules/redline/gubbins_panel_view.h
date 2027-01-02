@@ -19,6 +19,7 @@
 #include "modules/redline/body_scroll_bar.h"
 #include "modules/redline/gubbins_pins.h"
 #include "modules/redline/keyboard_tip.h"
+#include "modules/redline/panel_costs.h"
 
 namespace gubbins {
 
@@ -78,6 +79,8 @@ public:
 	/// A diagnostic: the mean and the worst cost that the footer shows now, in microseconds. NAN where it shows that no
 	/// frame was measured.
 	godot::PackedFloat64Array get_shown_costs_usec() const;
+	/// A diagnostic: each word of the footer that names a cost, and the colour that it is drawn in.
+	godot::Dictionary get_cost_words() const;
 
 protected:
 	godot::RID rows_parent() const override { return body_.rid(); }
@@ -165,10 +168,9 @@ private:
 	void move_frame(float bottom);
 	/// Shows the footer's label and its link line, each cut to its room.
 	void fit_footer();
-	/// The width of one of the footer's costs, with the space before it.
-	float cost_width() const;
-	/// The room that both costs take beside the label.
+	/// The width of the footer's costs, with the space before them.
 	float costs_width() const;
+	PanelCosts::Wear cost_wear() const;
 
 	// The eased changes' steps, each one call to the rendering server (the frame's two: its background and the footer).
 	void step_indicator(double progress);
@@ -219,10 +221,8 @@ private:
 	/// How many measurements of agents that line tells, or -1 before its first text.
 	std::int64_t shown_watches_ = -1;
 	bool shows_change_ = false;
-	draw::TextCell footer_mean_;
-	draw::TextCell footer_worst_;
+	PanelCosts costs_;
 	logic::RateClock footer_clock_{ 1'000'000 };
-	logic::SelfTime::Costs shown_costs_;
 
 	/// The tooltip `position` (in the panel's coordinates) shows: a marked hitch's, else its row's figure's (and whether
 	/// it is pinned).
