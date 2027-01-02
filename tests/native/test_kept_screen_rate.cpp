@@ -39,18 +39,28 @@ TEST_CASE("after a pause the rate of the screen is read at once") {
 	Rate rate(screen);
 	rate.hz(BEGIN);
 	screen.hz = 60.0;
-	screen.now_usec = BEGIN + Rate::OLDEST_USEC + 1;
+	screen.now_usec = BEGIN + Rate::PAUSE_USEC + 1;
 	CHECK(rate.hz(screen.now_usec) == 60.0);
+}
+
+TEST_CASE("nobody waits for a system that takes long to answer") {
+	FakeScreen screen{ .hz = 144.0, .now_usec = BEGIN };
+	Rate rate(screen);
+	for (; screen.now_usec < BEGIN + 3 * Rate::PAUSE_USEC; screen.now_usec += INTERVAL) {
+		CHECK(rate.hz(screen.now_usec) == 144.0);
+	}
+	CHECK(screen.asked == 1);
+	CHECK(screen.read_at_once == 1);
 }
 
 TEST_CASE("a reading that was on its way for longer than a newer one is of no use") {
 	FakeScreen screen{ .hz = 144.0, .now_usec = BEGIN };
 	Rate rate(screen);
 	rate.hz(BEGIN);
-	screen.now_usec = BEGIN + INTERVAL;
+	screen.now_usec += INTERVAL;
 	rate.hz(screen.now_usec);
 	screen.hz = 60.0;
-	screen.now_usec = BEGIN + Rate::OLDEST_USEC + 1;
+	screen.now_usec += Rate::PAUSE_USEC + 1;
 	CHECK(rate.hz(screen.now_usec) == 60.0);
 	screen.answer();
 	CHECK(rate.hz(screen.now_usec + 1) == 60.0);

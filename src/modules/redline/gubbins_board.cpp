@@ -858,6 +858,7 @@ void GubbinsBoard::work_at(int64_t now_usec, int64_t frame_usec) {
 	for (RateGroup &group : groups_) {
 		if (group.clock.due(now_usec)) {
 			time_frames(pace_, reading);
+			GubbinsHost::keep_screen_known();
 			for (const godot::Ref<GubbinsSource> &source : group.sources) {
 				source->poll(now_usec);
 			}

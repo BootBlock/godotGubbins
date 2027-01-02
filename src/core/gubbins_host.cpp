@@ -362,6 +362,10 @@ bool GubbinsHost::knows_screen_since(std::int64_t usec) {
 	return logic::headset_interval_ms() > 0.0 || !screen_holds_frames() || screen_rate::is_known_since(usec, now_usec());
 }
 
+void GubbinsHost::keep_screen_known() {
+	engine_caps();
+}
+
 godot::String GubbinsHost::frame_cap_name() const {
 	godot::String result;
 	if (GDVIRTUAL_CALL(_frame_cap_name, result)) {

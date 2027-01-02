@@ -23,15 +23,13 @@ public:
 		if (!usec_.has_value()) {
 			return;
 		}
-		if (!waits_) {
-			waits_ = work_out() && !is_known(*usec_);
+		if (waits_ || work_out()) {
+			waits_ = !is_known(*usec_);
 			if (waits_) {
 				return;
 			}
-		} else if (is_known(*usec_)) {
+			// The rate that is known now can be newer than the one that the values have.
 			work_out();
-		} else {
-			return;
 		}
 		end(note);
 	}

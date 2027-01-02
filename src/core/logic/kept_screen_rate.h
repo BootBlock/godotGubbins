@@ -21,16 +21,18 @@ template <typename Reader>
 class KeptScreenRate {
 public:
 	static constexpr std::int64_t INTERVAL_USEC = 1'500'000;
-	/// An older rate is from before a pause in which nobody needed it, so the next one is read at once.
-	static constexpr std::int64_t OLDEST_USEC = 2 * INTERVAL_USEC;
+	/// After so long a time in which nobody needed the rate, it is read at once.
+	static constexpr std::int64_t PAUSE_USEC = 2 * INTERVAL_USEC;
 
 	template <typename... Arguments>
 	explicit KeptScreenRate(Arguments &&...arguments) : reader_(std::forward<Arguments>(arguments)...) {}
 
-	/// The rate that is known at `now_usec`.
+	/// The rate that is known at `now_usec`. A caller gets a new one with its next call, so it must come more often than it uses
+	/// the rate, where that is seldom.
 	double hz(std::int64_t now_usec) {
+		const bool was_paused = now_usec - std::exchange(called_usec_, now_usec) > PAUSE_USEC;
 		claim();
-		if (!kept_.has_value() || now_usec - kept_->began_usec > OLDEST_USEC) {
+		if (!kept_.has_value() || was_paused) {
 			kept_ = reader_.read();
 		} else if (now_usec - kept_->began_usec >= INTERVAL_USEC) {
 			reader_.ask(now_usec);
@@ -66,6 +68,7 @@ private:
 
 	Reader reader_;
 	std::optional<TimedRate> kept_;
+	std::int64_t called_usec_ = 0;
 };
 
 } // namespace gubbins::logic

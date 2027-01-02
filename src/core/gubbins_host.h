@@ -100,7 +100,7 @@ public:
 
 	/// The shortest frame the game is held to, in milliseconds, or 0 when uncapped. Default: the longer of the frame
 	/// cap (`Engine.max_fps`) and the refresh interval of the headset while its session runs, else, with vertical sync on, of
-	/// the main screen. A new rate of the screen is known after about 2 s, because the system takes long to tell it.
+	/// the main screen. A new rate of the screen is known after about 2 s, because the system takes long to tell it. See `keep_screen_known`.
 	/// The mailbox mode of the vertical sync is no cap, because the game does not wait for the screen in it.
 	double frame_cap_ms() const;
 
@@ -110,6 +110,9 @@ public:
 	/// Whether `pace` takes the rate of the screen from `usec` (`Time.get_ticks_usec`) or later. If not, a call in a later frame
 	/// knows it.
 	static bool knows_screen_since(std::int64_t usec);
+	/// Keeps the rate of the screen new for a caller that needs `pace` or `frame_cap_ms` less often than each 1.5 s. Such a caller
+	/// calls it in between.
+	static void keep_screen_known();
 
 	/// What holds the frame to `frame_cap_ms`, in the player's language, as "Bound by" names it ("Held by VSync at 144
 	/// FPS"). Default: "VSync" where the vertical sync's interval is the longer, else "the frame cap", each through

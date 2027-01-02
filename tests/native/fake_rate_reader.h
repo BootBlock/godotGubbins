@@ -8,6 +8,8 @@
 /// A screen whose rate a test changes, and whose answer comes when the test says so.
 struct FakeScreen {
 	double hz = 60.0;
+	/// As on a system where the main thread itself reads it.
+	bool answers_at_once = false;
 	std::int64_t now_usec = 0;
 	int asked = 0;
 	int read_at_once = 0;
@@ -29,6 +31,9 @@ public:
 		if (!screen_.on_its_way.has_value() && !screen_.there.has_value()) {
 			++screen_.asked;
 			screen_.on_its_way = { screen_.hz, now_usec };
+			if (screen_.answers_at_once) {
+				screen_.answer();
+			}
 		}
 	}
 	bool claim() {

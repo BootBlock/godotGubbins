@@ -231,6 +231,7 @@ void BoundByFeed::sample(std::int64_t now_usec, const FigureContext &context, co
 	}
 	bound_.add(now_usec, means.frame_ms, means.physics_ms, means.process_ms, means.draw_ms, gpu_ms, host_values_);
 	if (!bound_.is_due(now_usec)) {
+		GubbinsHost::keep_screen_known();
 		return;
 	}
 	godot::Dictionary pressure = host.memory_pressure();

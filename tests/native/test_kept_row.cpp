@@ -105,6 +105,15 @@ TEST_CASE("a game that comes to a slower screen is not over its budget") {
 	CHECK(watch.run.told().budgets[0].over_usec == 0);
 }
 
+TEST_CASE("a rate that comes at once is the one that judges the row") {
+	Watch watch;
+	watch.screen.answers_at_once = true;
+	watch.screen.hz = 30.0;
+	watch.begin(33.3, 5.0);
+	CHECK(watch.rows == std::vector{ Row::WITHIN });
+	CHECK(watch.screen.asked == 1);
+}
+
 TEST_CASE("two rows whose answers come late count once each") {
 	Watch watch;
 	// The first answer needs more than a frame, the second does not come before the next row.
