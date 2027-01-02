@@ -43,6 +43,9 @@ MarkPictures::Begun MarkPictures::begin(const std::vector<Target> &targets) {
 }
 
 std::optional<MarkPictures::Done> MarkPictures::look() {
+	if (shots_.empty()) {
+		return std::nullopt;
+	}
 	godot::WorkerThreadPool *pool = godot::WorkerThreadPool::get_singleton();
 	// The frame in which a picture was asked for is still to be drawn.
 	if (std::ranges::any_of(shots_, [frame = current_frame()](const auto &shot) { return !shot->picture.is_over() && shot->frame != frame; })) {
