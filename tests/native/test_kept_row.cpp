@@ -64,6 +64,9 @@ private:
 		return row_.row == Row::OVER;
 	}
 	void judge() {
+		if (!kept_.is_there()) {
+			return;
+		}
 		kept_.judge([this] { return work_out(); }, [this](std::int64_t usec) { return rate_.is_known_since(usec, screen.now_usec); }, [this](std::int64_t usec) { note(usec); });
 	}
 	void note(std::int64_t usec) {

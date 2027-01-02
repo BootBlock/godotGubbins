@@ -15,14 +15,13 @@ public:
 		usec_ = usec;
 		waits_ = false;
 	}
-	/// Judges the row, or lets it wait. `work_out()` works its values out with the kept rate, and answers whether another rate could
-	/// change them. `is_known(usec)` tells whether the kept rate is from `usec` or later, and asks for such a one. `note(usec)` takes
-	/// the values.
+	/// Whether a row is still to be judged.
+	bool is_there() const { return usec_.has_value(); }
+	/// Judges the row, which must be there, or lets it wait. `work_out()` works its values out with the kept rate, and answers
+	/// whether another rate could change them. `is_known(usec)` tells whether the kept rate is from `usec` or later, and asks for
+	/// such a one. `note(usec)` takes the values.
 	template <typename WorkOut, typename IsKnown, typename Note>
 	void judge(WorkOut &&work_out, IsKnown &&is_known, Note &&note) {
-		if (!usec_.has_value()) {
-			return;
-		}
 		if (waits_ || work_out()) {
 			waits_ = !is_known(*usec_);
 			if (waits_) {
@@ -36,7 +35,7 @@ public:
 	/// Judges a row that still waits with the rate that is kept, because its values end now.
 	template <typename WorkOut, typename Note>
 	void judge_now(WorkOut &&work_out, Note &&note) {
-		if (usec_.has_value()) {
+		if (is_there()) {
 			work_out();
 			end(note);
 		}
