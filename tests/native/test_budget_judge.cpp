@@ -142,6 +142,8 @@ TEST_CASE("one long row is noise and tells that it was longer, and two of them a
 	CHECK(rows.judge.has_cut_row());
 	rows.give_long(Row::OVER, 3'000'000);
 	CHECK(rows.judge.verdict() == Verdict::IN_SPELLS);
+	// The share has the whole length of each row: 6 s of 11.
+	CHECK(rows.judge.over_share() == doctest::Approx(6.0 / 11.0));
 }
 
 TEST_CASE("the worst value of a figure that may not fall is its lowest") {

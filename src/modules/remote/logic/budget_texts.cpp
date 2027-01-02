@@ -61,7 +61,7 @@ public:
 			return name(one) + " worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
 		}));
 		add(group(Verdict::IN_SPELLS, "over in short spells", [this](const BudgetTold &one) {
-			return name(one) + (one.has_hidden ? " at least " : " ") + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec, one.has_cut_row) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
+			return name(one) + (one.has_hidden ? " at least " : " ") + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec, one.has_cut_row || one.has_hidden) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
 		}));
 		add(held());
 		add(held_with_noise());
@@ -121,11 +121,12 @@ private:
 	std::string held_with_noise() const {
 		std::string parts;
 		for (const BudgetTold &one : told_.budgets) {
-			if (one.verdict == Verdict::HELD && one.over_usec > 0) {
-				parts += (parts.empty() ? "" : ", ") + name(one) + " for " + spell_text(one.over_usec, one.has_cut_row || one.has_hidden) + " in all, worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + ")";
+			if (one.verdict == Verdict::HELD && !std::isnan(one.worst)) {
+				const std::string time = one.over_usec == 0 ? "a moment" : spell_text(one.over_usec, one.has_cut_row || one.has_hidden) + " in all";
+				parts += (parts.empty() ? "" : ", ") + name(one) + " over its budget for " + time + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + ")";
 			}
 		}
-		return parts.empty() ? std::string() : "Held, but over it for a moment: " + parts;
+		return parts.empty() ? std::string() : "Held, but not all the time: " + parts;
 	}
 
 	/// Each reason once, after the names that have it.

@@ -87,7 +87,7 @@ def check_verdicts(checks: Checks, game: Game) -> None:
     time.sleep(SPELLS_S)
     line, late = game.line("all"), game.line("late")
     checks.expect(re.search(r"3 broken: .*objects worst \S+ \(budget 1\)", line) is not None and "static_memory worst" in line, "what is over its budget is broken, with its worst value", line)
-    spells = re.search(r"1 over in short spells: orphan_nodes (\d+) % of the time, longest (\S+) s, worst \S+ \(budget 500\)", line)
+    spells = re.search(r"1 over in short spells: orphan_nodes (\d+) % of the time, longest (?:at least )?(\S+) s, worst \S+ \(budget 500\)", line)
     checks.expect(spells is not None and 20 <= int(spells[1]) <= 80 and float(spells[2]) < 2, "what is over it again and again is not held", line)
     # The project names three of them, and each project has two for the free memory of the computer.
     checks.expect("ai/think worst 9.0 ms (budget 2.0 ms)" in line, "each row of the game's own that shares a budget is judged", line)

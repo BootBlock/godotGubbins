@@ -126,13 +126,21 @@ TEST_CASE("a figure that is held tells of the moment that it was over its budget
 	run.give(4, { WITHIN, WITHIN, WITHIN });
 	run.give_row({ WITHIN, BudgetRow{ Row::OVER, 1180.0 }, WITHIN });
 	run.give(5, { WITHIN, WITHIN, WITHIN });
-	CHECK(run.text() == "budgets (9 s judged): 3 held. Held, but over it for a moment: nodes for 0.25 s in all, worst 1,180 (budget 1,000).");
+	CHECK(run.text() == "budgets (9 s judged): 3 held. Held, but not all the time: nodes over its budget for 0.25 s in all, worst 1,180 (budget 1,000).");
 	const BudgetsTold told = run.run.told();
 	CHECK(told.budgets[1].over_usec == ROW_USEC);
 	CHECK(told.budgets[1].worst == 1180.0);
 	CHECK(told.budgets[0].over_usec == 0);
 	run.give_row({ BudgetRow{ Row::OVER, 3000.0 }, WITHIN, WITHIN }, 3 * SECOND);
-	CHECK(run.says("frame.mean for at least 0.50 s in all, worst 3,000.0 ms (budget 16.0 ms), nodes for 0.25 s"));
+	CHECK(run.says("frame.mean over its budget for at least 0.50 s in all, worst 3,000.0 ms (budget 16.0 ms), nodes over its budget for 0.25 s"));
+}
+
+TEST_CASE("a first row over the budget is told, although nobody knows its length") {
+	Run run;
+	run.give(4, { WITHIN, NO_WINDOW, WITHIN });
+	run.give_row({ WITHIN, BudgetRow{ Row::OVER, 1180.0 }, WITHIN });
+	run.give(5, { WITHIN, WITHIN, WITHIN });
+	CHECK(run.says("3 held (nodes only for 5 s). Held, but not all the time: nodes over its budget for a moment, worst 1,180 (budget 1,000)."));
 }
 
 TEST_CASE("a figure that was judged for a part of the run gives its own time") {
@@ -184,7 +192,7 @@ TEST_CASE("a share is the least where the frame cap hid the rest") {
 		run.give(9, { HIDDEN, WITHIN, WITHIN });
 		run.give(1, { BudgetRow{ Row::OVER, 25.0 }, WITHIN, WITHIN });
 	}
-	CHECK(run.says("frame.mean at least 10 % of the time, longest 1.00 s, worst 25.0 ms (budget 16.0 ms, judged for 4 s)"));
+	CHECK(run.says("frame.mean at least 10 % of the time, longest at least 1.00 s, worst 25.0 ms (budget 16.0 ms, judged for 4 s)"));
 }
 
 TEST_CASE("a run of one second says nothing of its budgets") {
