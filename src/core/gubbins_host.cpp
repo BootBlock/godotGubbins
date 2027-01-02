@@ -6,6 +6,7 @@
 
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/translation_server.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
@@ -318,8 +319,12 @@ namespace {
 logic::FrameCaps engine_caps() {
 	return logic::caps_in_force(godot::Engine::get_singleton()->get_max_fps(), [] {
 		godot::DisplayServer *display = godot::DisplayServer::get_singleton();
-		const bool synchronised = display->window_get_vsync_mode() != godot::DisplayServer::VSYNC_DISABLED;
-		return synchronised ? static_cast<double>(display->screen_get_refresh_rate()) : 0.0;
+		if (display->window_get_vsync_mode() == godot::DisplayServer::VSYNC_DISABLED) {
+			return 0.0;
+		}
+		// Only the main thread asks, as the display server wants it.
+		static logic::KeptScreenRate rate;
+		return rate.at(static_cast<std::int64_t>(godot::Time::get_singleton()->get_ticks_usec()), [display] { return static_cast<double>(display->screen_get_refresh_rate()); });
 	});
 }
 
@@ -339,13 +344,15 @@ double GubbinsHost::frame_cap_ms() const {
 	return engine_caps().shortest_ms();
 }
 
-bool GubbinsHost::waits_in_draw() const {
+logic::Pace GubbinsHost::pace() const {
 	const logic::FrameCaps caps = engine_caps();
-	if (caps.shortest_ms() <= 0.0 || logic::frame_holder(caps) == logic::FrameHolder::FPS_CAP) {
-		return false;
-	}
+	const double engine_ms = caps.shortest_ms();
+	double cap_ms = engine_ms;
 	// A host can name a cap of its own, such as a limiter between two frames. Then the screen is not what the game waits for.
-	return logic::within_cap(frame_cap_ms(), caps.shortest_ms());
+	GDVIRTUAL_CALL(_frame_cap_ms, cap_ms);
+	const bool is_drawn_wait = logic::frame_holder(caps) != logic::FrameHolder::FPS_CAP && logic::within_cap(cap_ms, engine_ms);
+	constexpr double NOT_TIMED = std::numeric_limits<double>::quiet_NaN();
+	return { .mean_frame_ms = NOT_TIMED, .cap_ms = cap_ms, .slowest_ms = NOT_TIMED, .waits_in_draw = is_drawn_wait };
 }
 
 godot::String GubbinsHost::frame_cap_name() const {

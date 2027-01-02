@@ -12,6 +12,8 @@
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 
 #include "core/gubbins_host.h"
+#include "core/logic/frame_cap.h"
+#include "core/logic/pace.h"
 #include "modules/remote/budget_choice.h"
 #include "modules/remote/experiment.h"
 #include "modules/remote/fixed_time.h"
@@ -23,8 +25,7 @@ namespace gubbins::remote {
 namespace {
 
 constexpr double NO_VALUE = std::numeric_limits<double>::quiet_NaN();
-/// The host asks the system for the screen, which is slow.
-constexpr std::int64_t PACE_USEC = 1'000'000;
+static_assert(logic::KeptScreenRate::INTERVAL_USEC < BudgetJudge::SUSTAIN_USEC, "A game that moves to a slower screen breaks no budget before its new rate is known.");
 
 /// Counts each change that a host tells of.
 std::uint64_t revision = 1;
@@ -98,11 +99,6 @@ void BudgetWatch::listen_to(godot::ObjectID host) {
 	revision_ = 0;
 }
 
-void BudgetWatch::read_pace(const GubbinsHost &host, std::int64_t now_usec) {
-	pace_read_usec_ = now_usec;
-	pace_ = { .mean_frame_ms = pace_.mean_frame_ms, .cap_ms = host.frame_cap_ms(), .slowest_ms = NO_VALUE, .waits_in_draw = host.waits_in_draw() };
-}
-
 void BudgetWatch::read_budgets(const GubbinsHost &host, WatchEvents &events) {
 	if (const godot::ObjectID id(host.get_instance_id()); id != host_id_) {
 		listen_to(id);
@@ -160,17 +156,16 @@ BudgetWatch::Reasons BudgetWatch::reasons_of(const GubbinsHost &host) {
 std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events) {
 	const godot::Ref<GubbinsHost> host = GubbinsHost::get_installed();
 	read_budgets(*host.ptr(), events);
-	if (frame_columns_.has_value() && now_usec - pace_read_usec_ >= PACE_USEC) {
-		read_pace(*host.ptr(), now_usec);
-	}
 	const Reasons reasons = reasons_of(*host.ptr());
 	run_.add_time(reasons.all == NotJudged::GAME_SAYS_NO, now_usec);
 
 	logic::FrameTimes frame;
+	logic::Pace pace;
 	if (frame_columns_.has_value()) {
 		const auto [mean, work, physics, process] = *frame_columns_;
 		frame = { .mean_ms = row[mean], .slowest_ms = NO_VALUE, .work_ms = row[work], .scripts_ms = row[physics] + row[process] };
-		pace_.mean_frame_ms = row[mean];
+		pace = host->pace();
+		pace.mean_frame_ms = row[mean];
 	}
 	begun_.clear();
 	for (std::size_t index = 0; index < figures_.size(); ++index) {
@@ -181,13 +176,7 @@ std::span<const std::int64_t> BudgetWatch::judge(std::span<const double> row, st
 		}
 		BudgetRow told{ .why = reasons.of(judged.need).value_or(NotJudged::NO_VALUE) };
 		if (!reasons.of(judged.need).has_value()) {
-			const auto judge_now = [&] { return budget_row(judged.kind, row[judged.column], budget, judged.figure.higher_is_worse, frame, pace_); };
-			told = judge_now();
-			if (told.row == BudgetJudge::Row::OVER && judged.kind != BudgetKind::PLAIN && pace_read_usec_ != now_usec) {
-				// The game may have just set a slower cap, whose wait is no cost.
-				read_pace(*host.ptr(), now_usec);
-				told = judge_now();
-			}
+			told = budget_row(judged.kind, row[judged.column], budget, judged.figure.higher_is_worse, frame, pace);
 		}
 		if (const std::int64_t number = note(index, told, now_usec, watch, events); number != 0) {
 			begun_.push_back(number);

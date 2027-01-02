@@ -11,7 +11,6 @@
 #include <godot_cpp/core/object_id.hpp>
 
 #include "core/figures/figure_catalogue.h"
-#include "core/logic/pace.h"
 #include "modules/remote/budget_choice.h"
 #include "modules/remote/logic/budget_run.h"
 #include "modules/remote/logic/watch_episode.h"
@@ -77,7 +76,6 @@ private:
 	/// Reads the budgets again where the host, its budgets or the figures of the game changed.
 	void read_budgets(const GubbinsHost &host, WatchEvents &events);
 	double budget_of(const Judged &judged, const GubbinsHost &host, const godot::StringName &tier) const;
-	void read_pace(const GubbinsHost &host, std::int64_t now_usec);
 	static Reasons reasons_of(const GubbinsHost &host);
 	/// Gives one row of the figure `index` to its judge, and tells `events`. The number of a new event, or 0.
 	std::int64_t note(std::size_t index, const BudgetRow &row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events);
@@ -88,8 +86,6 @@ private:
 	BudgetRun run_;
 	/// The columns of `FRAME_FIGURES`, or nothing where no figure needs them.
 	std::optional<std::array<std::size_t, FRAME_FIGURES.size()>> frame_columns_;
-	logic::Pace pace_;
-	std::int64_t pace_read_usec_ = 0;
 	godot::ObjectID host_id_;
 	std::uint64_t revision_ = 0;
 	/// Of the figures that there are, which a game can add to as it runs.

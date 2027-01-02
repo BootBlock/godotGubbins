@@ -37,7 +37,7 @@ void time_frames(logic::Pace &pace, const FigureContext &reading) {
 }
 
 logic::Pace read_pace(const FigureContext &reading, const GubbinsHost &host) {
-	logic::Pace pace{ .cap_ms = host.frame_cap_ms(), .waits_in_draw = host.waits_in_draw() };
+	logic::Pace pace = host.pace();
 	time_frames(pace, reading);
 	return pace;
 }
