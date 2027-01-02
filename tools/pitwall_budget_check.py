@@ -89,8 +89,11 @@ def check_verdicts(checks: Checks, game: Game) -> None:
     checks.expect(spells is not None and 20 <= int(spells[1]) <= 80 and float(spells[2]) < 2, "what is over it again and again is not held", line)
     # The project names three of them, and each project has two for the free memory of the computer.
     checks.expect("ai/think worst 9.0 ms (budget 2.0 ms)" in line, "each row of the game's own that shares a budget is judged", line)
-    checks.expect(" 5 held" in line, "the others are held", line)
-    checks.expect("3 not measured: frame.mean, gpu, video_memory (the game has no window)" in line, "what needs a picture or a renderer is not measured without a window", line)
+    # Linux tells how much memory is left only where its settings keep programs from taking more than there is.
+    knows_commit = "machine_commit_free (it has no value)" not in line
+    checks.expect(knows_commit or sys.platform == "linux", "the free commit memory has a value on Windows", line)
+    checks.expect(f" {5 if knows_commit else 4} held" in line, "the others are held", line)
+    checks.expect(f"{3 if knows_commit else 4} not measured: " in line and "frame.mean, gpu, video_memory (the game has no window)" in line, "what needs a picture or a renderer is not measured without a window", line)
     checks.expect("fps" not in line, "the time of the frame is not judged twice", line)
     checks.expect("does not judge yet" not in late and "not judged for long enough" in late, "after the first seconds the game is judged", late)
 
