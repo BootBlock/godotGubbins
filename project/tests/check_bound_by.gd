@@ -34,12 +34,13 @@ class CapHost extends GubbinsHost:
 		return "the display"
 
 
-## A host that holds each frame, by something with a long name.
+## A host that holds each frame to `FPS`, by something with a long name.
 class LongCapHost extends GubbinsHost:
+	const FPS := 30
 	const NAME := "the limit of the remote display that somebody looks at from another room of the house"
 
 	func _frame_cap_ms() -> float:
-		return 10_000.0
+		return 1000.0 / FPS
 
 	func _frame_cap_name() -> String:
 		return NAME
@@ -196,6 +197,8 @@ func _check_board_row(checks: Checks, tree: SceneTree, diagnose_on: bool) -> voi
 ## A long verdict goes below its label and is cut there. It does not widen the panel, and the tooltip has all of it.
 func _check_long_text(checks: Checks, tree: SceneTree) -> void:
 	GubbinsHost.install(LongCapHost.new())
+	var fps_before := Engine.max_fps
+	Engine.max_fps = LongCapHost.FPS
 	var tab := GubbinsLayoutTab.new()
 	tab.title_key = &"Long"
 	tab.items = ["bound_by", "no_such_figure"]
@@ -225,6 +228,7 @@ func _check_long_text(checks: Checks, tree: SceneTree) -> void:
 	await Checks.frames(tree, 4)
 	checks.expect(not panel.get_tooltip(place).contains(LongCapHost.NAME), "a panel that is wide enough cuts nothing")
 	panel.free()
+	Engine.max_fps = fps_before
 	GubbinsHost.install(null)
 
 

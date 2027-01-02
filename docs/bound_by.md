@@ -11,7 +11,7 @@ sample (the frame and its physics, process and draw), the GPU's time of the main
 of each host row (below). The rules, first match wins:
 
 1. Nothing measured yet: "Measuring".
-2. The mean frame is no more than 5 % over the cap's interval (the frame cap, vertical sync or a
+2. The mean frame is no more than 5 % over the cap's interval and no more than 15 % under it (the frame cap, vertical sync or a
    headset's refresh, from the host's `frame_cap_ms`): **held by** the cap ("Held by VSync at 144 FPS"),
    whatever else is busy.
 3. The mean frame is over the frame budget (the host's `budget("frame_ms", tier)`) and there is a

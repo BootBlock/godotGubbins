@@ -153,7 +153,7 @@ TEST_CASE("a host row names only the part it is spent inside, and the largest ro
 	unmeasured.add(0, 20.0, 12.0, 3.0, 2.0, 4.0, none);
 	CHECK(unmeasured.judge(limits()) == BoundCause::PHYSICS);
 	// A judgement that names no row clears the last one named.
-	CHECK(bound.judge(limits(VSYNC_144_MS * 4.0)) == BoundCause::CAPPED);
+	CHECK(bound.judge(limits(VSYNC_144_MS * 3.0)) == BoundCause::CAPPED);
 	CHECK(bound.host_row() == BoundBy::NO_HOST_ROW);
 }
 

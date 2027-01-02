@@ -219,7 +219,7 @@ constexpr std::array<ValueEntry, 54> VALUES{ {
 		fact_entry("vsync", EngineFact::VSYNC, ValueUnit::NONE, 0, "Vertical sync",
 				"1 where the vertical sync is on, in any mode, else 0."),
 		fact_entry("frame_cap", EngineFact::FRAME_CAP, ValueUnit::MILLISECONDS, 2, "Frame held to",
-				"The shortest frame the game is held to by its frame cap or vertical sync (0 when uncapped)."),
+				"The shortest frame the game is held to by its frame cap or vertical sync (0 when uncapped, also with the vertical sync mode `mailbox`)."),
 		census_entry("nodes_processing", GubbinsCensus::COUNT_PROCESSING, "nodes_processing", "Nodes processing",
 				"The nodes in the tree whose process or physics process runs each frame or step: counted by a walk of the "
 				"tree every two seconds."),
