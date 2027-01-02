@@ -141,6 +141,25 @@ LiveWatch::~LiveWatch() {
 	let_go();
 }
 
+void LiveWatch::take_figures(LiveFigures &figures) {
+	for (const std::string &id : budgets_->missing()) {
+		const auto known = std::find_if(columns_.begin(), columns_.end(), [&id](const WatchColumn &column) { return column.name == id; });
+		const auto column = static_cast<std::size_t>(known - columns_.begin());
+		if (known == columns_.end()) {
+			const std::optional<std::uint32_t> slot = figures.take(id);
+			if (!slot.has_value()) {
+				continue;
+			}
+			slots_.push_back(slot);
+			columns_.push_back({ id, figures.figure(*slot).unit, figures.figure(*slot).precision });
+		}
+		budgets_->add(column, id);
+	}
+	budgets_->forget_missing();
+	row_.resize(columns_.size(), NO_VALUE);
+	ring_->widen(columns_.size());
+}
+
 void LiveWatch::let_go() {
 	if (std::exchange(holds_long_frames_, false)) {
 		long_frames_.release(plan_.over_ms);

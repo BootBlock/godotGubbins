@@ -36,9 +36,9 @@ SPELLS_S = 6.0
 
 
 class Game:
-    def __init__(self, client: Client, *arguments: str, headless: bool = True) -> None:
+    def __init__(self, client: Client, *arguments: str, **how: object) -> None:
         self.client = client
-        self.id = client.call("session", action="start", scene=SCENE, headless=headless, args=list(arguments))[1].split(":", 1)[0]
+        self.id = client.call("session", action="start", scene=SCENE, args=list(arguments), **(how or {"headless": True}))[1].split(":", 1)[0]
 
     def call(self, tool: str, **arguments: object) -> tuple[bool, str]:
         return self.client.call(tool, game=self.id, **arguments)
@@ -73,7 +73,7 @@ class Game:
 
 def check_choice(checks: Checks, game: Game) -> None:
     good, text = game.watch("wrong", "process.mean")
-    checks.expect(not good and "process.mean is no figure with a budget" in text and "static_memory" in text, "a figure without a budget is refused, with those that have one", text)
+    checks.expect(not good and "process.mean is none of the figures" in text and "static_memory" in text, "a figure without a budget is refused, with those that have one", text)
     good, text = game.watch("all", after_s=0)
     checks.expect(good and "over its budget for 2 s" in text, "a watch on all budgets begins", text)
     game.watch("late", "nodes")
@@ -89,9 +89,9 @@ def check_verdicts(checks: Checks, game: Game) -> None:
     checks.expect(spells is not None and 20 <= int(spells[1]) <= 80 and float(spells[2]) < 2, "what is over it again and again is not held", line)
     # The project names two of them, and each project has one for the free memory of the computer, twice.
     checks.expect(" 4 held" in line, "the others are held", line)
-    checks.expect("2 not measured: frame.mean, gpu (the game has no window)" in line, "what needs a picture is not measured without a window", line)
+    checks.expect("3 not measured: frame.mean, gpu, video_memory (the game has no window)" in line, "what needs a picture or a renderer is not measured without a window", line)
     checks.expect("fps" not in line, "the time of the frame is not judged twice", line)
-    checks.expect("does not judge yet" not in late and "judged for less than 2 s" in late, "after the first seconds the game is judged", late)
+    checks.expect("does not judge yet" not in late and "not judged for long enough" in late, "after the first seconds the game is judged", late)
 
 
 def check_new_budgets(checks: Checks, game: Game) -> None:
@@ -103,6 +103,7 @@ def check_new_budgets(checks: Checks, game: Game) -> None:
     checks.expect(re.search(r"objects worst \S+ \(budget 1, judged for \d+ s\)", line) is not None and re.search(r"held \([^)]*objects at 1,000,000,000 only for \d s", line) is not None,
                   "each budget of a figure has its own verdict", line)
     checks.expect(re.search(r"held \([^)]*resources only for \d+ s", line) is not None, "a figure that loses its budget keeps its verdict, with its time", line)
+    checks.expect(re.search(r"held \([^)]*navigation_maps only for \d s", line) is not None, "a figure that gets its budget later is judged from then on", line)
     event = re.search(r"#\d+\b.*worst objects .*", text)
     checks.expect(event is not None and "then no longer measured" in event[0], "the open break of the old budget ends", text)
 
@@ -150,8 +151,8 @@ def check_live(checks: Checks, options: argparse.Namespace) -> None:
 
 
 def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
-    def line_of(*arguments: str) -> str:
-        line = Game(client, f"--cap={CAP_FPS}", *arguments, headless=False).line_of_new("all", "frame.mean", "nodes")
+    def line_of(*arguments: str, in_front: bool = True) -> str:
+        line = Game(client, f"--cap={CAP_FPS}", *arguments, in_front=in_front).line_of_new("all", "frame.mean", "nodes")
         client.stop()
         return line
 
@@ -161,7 +162,7 @@ def check_drawn(checks: Checks, options: argparse.Namespace) -> None:
         line = line_of(f"--work={WORK_MS}")
         worst = re.search(r"1 broken: frame\.mean worst ([\d.]+) ms \(budget 16\.67 ms\)", line)
         checks.expect(worst is not None and WORK_MS <= float(worst[1]) < 1000 / CAP_FPS, "the work in such a frame is judged, without the wait", line)
-        line = line_of("--minimised")
+        line = line_of(in_front=False)
         checks.expect("1 held" in line and "frame.mean (the window is minimised)" in line, "without its picture only the frame is not judged", line)
 
 

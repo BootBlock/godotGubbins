@@ -89,6 +89,16 @@ TEST_CASE("a wait inside the draw is not judged") {
 	CHECK(budget_row(BudgetKind::WORK, 15.0, 12.0, true, { 16.6, NONE, 15.0, 13.0 }, waits).row == Row::OVER);
 }
 
+TEST_CASE("a frame that waits in the draw for a screen slower than the budget is neither held nor broken") {
+	const logic::FrameTimes frame{ 16.6, NONE, 15.0, 2.0 };
+	const logic::Pace screen{ 16.6, 16.6, NONE, true };
+	CHECK(budget_row(BudgetKind::FRAME, 16.6, 8.3, true, frame, screen).row == Row::HIDDEN);
+	CHECK(budget_row(BudgetKind::RATE, 60.2, 120.0, false, frame, screen).row == Row::HIDDEN);
+	CHECK(budget_row(BudgetKind::FRAME, 16.6, 8.3, true, { 16.6, NONE, 15.0, 9.0 }, screen).row == Row::OVER);
+	// A screen of 59.94 Hz is as fast as a budget of 60 frames a second.
+	CHECK(budget_row(BudgetKind::FRAME, 16.69, 16.67, true, { 16.69, NONE, 15.0, 2.0 }, { 16.69, 16.683, NONE, true }).row == Row::WITHIN);
+}
+
 TEST_CASE("a value that may not fall is over its budget below it") {
 	CHECK(budget_row(BudgetKind::PLAIN, 5.0, 10.0, false, {}, {}).row == Row::OVER);
 	CHECK(budget_row(BudgetKind::PLAIN, 10.0, 10.0, false, {}, {}).row == Row::WITHIN);
@@ -149,11 +159,21 @@ TEST_CASE("a watch that does not judge yet says so for each figure") {
 	CHECK(Run().text() == "budgets (0 s judged): 3 not measured: frame.mean, nodes, gpu (the watch does not judge yet, see `after_s`).");
 }
 
+TEST_CASE("a share is the least where the frame cap hid the rest") {
+	Run run;
+	constexpr BudgetRow HIDDEN{ .row = Row::HIDDEN, .why = NotJudged::CAP };
+	for (int dip = 0; dip < 4; ++dip) {
+		run.give(9, { HIDDEN, WITHIN, WITHIN });
+		run.give(1, { BudgetRow{ Row::OVER, 25.0 }, WITHIN, WITHIN });
+	}
+	CHECK(run.says("frame.mean at least 10 % of the time, longest 1.00 s, worst 25.0 ms (budget 16.0 ms, judged for 4 s)"));
+}
+
 TEST_CASE("a run of one second says nothing of its budgets") {
 	Run run;
 	run.give(1, { WITHIN, WITHIN, WITHIN });
 	CHECK_FALSE(run.says("held"));
-	CHECK(run.says("judged for less than 2 s"));
+	CHECK(run.says("not judged for long enough"));
 }
 
 TEST_CASE("figures that are not measured for one reason have it once") {

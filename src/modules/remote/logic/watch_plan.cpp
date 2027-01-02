@@ -236,12 +236,13 @@ std::optional<WatchPlan> watch_plan(const JsonObject &arguments, std::string &pr
 	if (!read_values(arguments, plan, problem) || !read_condition(arguments, plan, problem) || !read_filters(arguments, plan, problem)) {
 		return std::nullopt;
 	}
+	const std::size_t most = plan.on == WatchOn::BUDGET ? WatchPlan::MOST_BUDGETS : WatchPlan::MOST_COLUMNS;
 	for (const std::string_view name : arguments.texts("names")) {
 		if (name.empty() || std::find(plan.columns.begin(), plan.columns.end(), name) != plan.columns.end()) {
 			continue;
 		}
-		if (plan.columns.size() == WatchPlan::MOST_COLUMNS) {
-			problem = "A watch reads at most " + std::to_string(WatchPlan::MOST_COLUMNS) + " figures and values together.";
+		if (plan.columns.size() == most) {
+			problem = "A watch reads at most " + std::to_string(most) + " figures and values together.";
 			return std::nullopt;
 		}
 		plan.columns.emplace_back(name);

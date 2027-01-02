@@ -22,6 +22,7 @@ public:
 	/// What one row says of the figure.
 	enum class Row : std::uint8_t {
 		NOT_MEASURED,
+		HIDDEN, ///< A wait may be in it, so nobody knows its cost. The time still counts as time of the run.
 		WITHIN,
 		OVER,
 	};
@@ -39,34 +40,40 @@ public:
 		BROKEN, ///< At least once.
 	};
 
-	explicit BudgetJudge(bool higher_is_worse = true) : higher_is_worse_(higher_is_worse) {}
+	/// A figure that is read more seldom than its rows come needs a longer `sustain_usec`.
+	explicit BudgetJudge(bool higher_is_worse = true, std::int64_t sustain_usec = SUSTAIN_USEC) : higher_is_worse_(higher_is_worse), sustain_usec_(sustain_usec) {}
 
 	/// The row at `now_usec`, which covers the time since the last one. `value` counts only where the row is over.
 	Change update(Row row, double value, std::int64_t now_usec) {
-		if (row == Row::NOT_MEASURED) {
+		const std::int64_t covered = last_usec_ == NO_ROW ? 0 : std::min(now_usec - last_usec_, MOST_ROW_USEC);
+		last_usec_ = row == Row::NOT_MEASURED ? NO_ROW : now_usec;
+		if (row == Row::NOT_MEASURED || row == Row::HIDDEN) {
 			const bool was_open = is_open();
+			hidden_usec_ += row == Row::HIDDEN ? covered : 0;
 			sustain_.clear();
 			spell_usec_ = 0;
-			last_usec_ = NO_ROW;
+			break_ = {};
 			return was_open ? Change::LOST : Change::NONE;
 		}
-		const std::int64_t covered = last_usec_ == NO_ROW ? 0 : std::min(now_usec - last_usec_, MOST_ROW_USEC);
-		last_usec_ = now_usec;
 		const std::int64_t since = measured_usec_;
 		measured_usec_ += covered;
 		if (row == Row::OVER) {
 			over_usec_ += covered;
 			spell_usec_ += covered;
 			longest_usec_ = std::max(longest_usec_, spell_usec_);
-			worst_ = !(higher_is_worse_ ? value <= worst_ : value >= worst_) ? value : worst_;
+			worst_ = worse(value, worst_);
+			break_.began_usec = break_.began_usec == NO_ROW ? now_usec - covered : break_.began_usec;
+			break_.worst = worse(value, break_.worst);
 		} else {
 			spell_usec_ = 0;
+			break_ = is_open() ? break_ : Break{};
 		}
-		switch (sustain_.update(row == Row::OVER, since, measured_usec_, SUSTAIN_USEC)) {
+		switch (sustain_.update(row == Row::OVER, since, measured_usec_, sustain_usec_)) {
 			case trigger::FindingChange::RAISED:
 				has_broken_ = true;
 				return Change::BROKEN;
 			case trigger::FindingChange::RESOLVED:
+				break_ = {};
 				return Change::MENDED;
 			default:
 				return Change::NONE;
@@ -79,31 +86,48 @@ public:
 		if (has_broken_) {
 			return Verdict::BROKEN;
 		}
-		if (measured_usec_ < SUSTAIN_USEC) {
+		if (measured_usec_ < sustain_usec_) {
 			return Verdict::NOT_MEASURED;
 		}
 		return over_share() > NOISE_SHARE ? Verdict::IN_SPELLS : Verdict::HELD;
 	}
 	std::int64_t measured_usec() const { return measured_usec_; }
-	/// Of the measured time.
-	double over_share() const { return measured_usec_ == 0 ? 0.0 : static_cast<double>(over_usec_) / static_cast<double>(measured_usec_); }
+	/// Of the measured and the hidden time, so it is the least where some was hidden.
+	double over_share() const {
+		const std::int64_t whole = measured_usec_ + hidden_usec_;
+		return whole == 0 ? 0.0 : static_cast<double>(over_usec_) / static_cast<double>(whole);
+	}
+	bool has_hidden() const { return hidden_usec_ > 0; }
+	/// Of the break that is open, or of the spell that may become one: when it began, and its worst value.
+	std::int64_t break_began_usec() const { return break_.began_usec; }
+	double break_worst() const { return break_.worst; }
 	std::int64_t longest_usec() const { return longest_usec_; }
 	/// The worst value of a row that was over the budget, or NAN.
 	double worst() const { return worst_; }
 
 private:
 	static constexpr std::int64_t NO_ROW = -1;
+	struct Break {
+		std::int64_t began_usec = NO_ROW;
+		double worst = std::numeric_limits<double>::quiet_NaN();
+	};
+
+	/// The worse one of `value` and `known`, which can be NAN.
+	double worse(double value, double known) const { return !(higher_is_worse_ ? value <= known : value >= known) ? value : known; }
 
 	/// Its clock is the measured time.
 	trigger::Sustain sustain_;
 	bool higher_is_worse_ = true;
+	std::int64_t sustain_usec_ = SUSTAIN_USEC;
 	bool has_broken_ = false;
 	std::int64_t last_usec_ = NO_ROW;
 	std::int64_t measured_usec_ = 0;
+	std::int64_t hidden_usec_ = 0;
 	std::int64_t over_usec_ = 0;
 	std::int64_t spell_usec_ = 0;
 	std::int64_t longest_usec_ = 0;
 	double worst_ = std::numeric_limits<double>::quiet_NaN();
+	Break break_;
 };
 
 } // namespace gubbins::remote

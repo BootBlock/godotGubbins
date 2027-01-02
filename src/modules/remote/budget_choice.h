@@ -1,0 +1,44 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "core/figures/figure_catalogue.h"
+#include "modules/remote/logic/budget_row.h"
+#include "modules/remote/logic/watch_plan.h"
+
+namespace gubbins {
+class GubbinsHost;
+} // namespace gubbins
+
+namespace gubbins::remote {
+
+/// What must be there, or the value of a figure says nothing.
+enum class FigureNeed : std::uint8_t {
+	NOTHING,
+	RENDERER, ///< Without one, as in a game without a window, the engine gives 0.
+	PICTURE, ///< Without a drawn frame, it is of none or of an old one.
+};
+
+/// The figures that judging the others needs: the mean frame, its work, its physics and its process step.
+inline constexpr std::array<const char *, 4> FRAME_FIGURES{ "frame.mean", "work.mean", "physics.mean", "process.mean" };
+
+BudgetKind budget_kind_of(const Figure &figure);
+FigureNeed need_of(const Figure &figure);
+/// How long the budget must be broken until that is told: longer where one reading stands for a long time.
+std::int64_t sustain_of(const Figure &figure);
+
+/// The figures with a budget in force, for a watch that names none: one for each budget, and each row of the game's own
+/// sources. Without the frames a second where the time of the frame has a budget, because both are one fact.
+std::vector<std::string> budgeted_figures(const GubbinsHost &host);
+/// Whether `figure` is left out of them for that reason.
+bool is_told_by_frame(const Figure &figure, const GubbinsHost &host);
+
+/// Puts the figures that have a budget into the columns of `plan`, or only those that it names, and after them
+/// `FRAME_FIGURES`. Answers the reason where there is none.
+std::string choose_budgets(WatchPlan &plan);
+
+} // namespace gubbins::remote

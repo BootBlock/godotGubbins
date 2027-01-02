@@ -129,6 +129,8 @@ private:
 	template <typename Work>
 	void for_each_running(Work &&work);
 	/// What came from `from_usec` to `to_usec` as far as `watch` records it.
+	/// Gives the watches on the budgets the figures that have a budget only now.
+	void take_new_budgets();
 	MomentTold moment_of(const Board &board, const LiveWatch &watch, std::int64_t from_usec, std::int64_t to_usec) const;
 	WatchTold described(const LiveWatch &watch, const Board &board, std::int64_t now_usec) const;
 

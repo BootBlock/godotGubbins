@@ -90,7 +90,7 @@ std::int64_t WatchEvents::begin(std::uint32_t watch, std::int64_t now_usec, doub
 	WatchEvent event;
 	event.number = ++last_number_;
 	event.watch = watch;
-	event.began_usec = now_usec;
+	event.began_usec = broken.has_value() ? broken->began_usec : now_usec;
 	event.ended_usec = text.empty() ? WatchEvent::STILL_OPEN : now_usec;
 	event.count = count;
 	event.change = ++last_change_;
@@ -127,7 +127,7 @@ std::int64_t WatchEvents::begin_held(std::uint32_t watch, std::int64_t now_usec,
 	--watched.tally.held_back;
 	const std::int64_t number = begin(watch, now_usec, value, {}, false, 1, broken);
 	if (WatchEvent *event = known(number)) {
-		event->began_usec = began_usec;
+		event->began_usec = broken.has_value() ? broken->began_usec : began_usec;
 	}
 	return number;
 }

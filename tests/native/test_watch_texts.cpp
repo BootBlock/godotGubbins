@@ -1,3 +1,4 @@
+#include <cmath>
 #include <doctest/doctest.h>
 
 #include <array>
@@ -133,4 +134,20 @@ TEST_CASE("the text of an event says what became of its picture") {
 	}
 	CHECK(has(told(EventPicture::State::FAILED, "Another picture was under way."), "It has no picture. Another picture was under way."));
 	CHECK(has(told(EventPicture::State::GONE), "`picture_kib`"));
+}
+
+TEST_CASE("rows from before a column keep their numbers, and have none in it") {
+	WatchRing ring(1);
+	for (std::size_t index = 0; index < WatchRing::ROWS + 3; ++index) {
+		const std::array<double, 1> row{ static_cast<double>(index) };
+		ring.add(static_cast<std::int64_t>(index), row);
+	}
+	ring.widen(2);
+	const std::array<double, 2> wide{ 500.0, 7.0 };
+	ring.add(1'000, wide);
+	const std::shared_ptr<const WatchRecord> record = ring.record(0);
+	REQUIRE(record->values.size() == 2 * WatchRing::ROWS);
+	CHECK(record->values[0] == 4.0f);
+	CHECK(std::isnan(record->values[1]));
+	CHECK(record->values[2 * WatchRing::ROWS - 1] == 7.0f);
 }

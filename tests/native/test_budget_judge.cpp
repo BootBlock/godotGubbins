@@ -21,7 +21,7 @@ constexpr int SUSTAIN_ROWS = static_cast<int>(BudgetJudge::SUSTAIN_USEC / ROW_US
 /// Gives rows one after the other, and answers the change of the last one. None before it may change anything.
 class Rows {
 public:
-	explicit Rows(bool higher_is_worse = true) : judge(higher_is_worse) {}
+	explicit Rows(bool higher_is_worse = true, std::int64_t sustain_usec = BudgetJudge::SUSTAIN_USEC) : judge(higher_is_worse, sustain_usec) {}
 
 	Change give(Row row, int count, double value = 1.0) {
 		Change change = Change::NONE;
@@ -37,6 +37,8 @@ public:
 		now_usec_ += usec;
 		return judge.update(row, 1.0, now_usec_);
 	}
+
+	std::int64_t now_usec() const { return now_usec_; }
 
 	BudgetJudge judge;
 
@@ -118,4 +120,44 @@ TEST_CASE("the worst value of a figure that may not fall is its lowest") {
 		rows.give(Row::OVER, 1, value);
 	}
 	CHECK(rows.judge.worst() == 41.0);
+}
+
+TEST_CASE("one reading that stands for two seconds is no break") {
+	Rows rows(true, 2 * BudgetJudge::SUSTAIN_USEC);
+	rows.give(Row::WITHIN, 1);
+	CHECK(rows.give(Row::OVER, SUSTAIN_ROWS + 1) == Change::NONE);
+	CHECK(rows.give(Row::WITHIN, 1) == Change::NONE);
+	CHECK(rows.give(Row::OVER, 2 * SUSTAIN_ROWS) == Change::BROKEN);
+}
+
+TEST_CASE("a break knows its begin and its worst value from before it was told") {
+	Rows rows;
+	rows.give(Row::WITHIN, 1);
+	rows.give(Row::OVER, 1, 99.0);
+	rows.give(Row::WITHIN, 1);
+	const std::int64_t began = rows.now_usec();
+	rows.give(Row::OVER, SUSTAIN_ROWS - 2, 80.0);
+	CHECK(rows.give(Row::OVER, 2, 18.0) == Change::BROKEN);
+	CHECK(rows.judge.break_began_usec() == began);
+	CHECK(rows.judge.break_worst() == 80.0);
+	// A moment within the budget does not end it.
+	rows.give(Row::WITHIN, 1);
+	rows.give(Row::OVER, 1, 90.0);
+	CHECK(rows.judge.break_began_usec() == began);
+	CHECK(rows.judge.break_worst() == 90.0);
+}
+
+TEST_CASE("time that a wait hides counts for the share, and is not judged") {
+	Rows rows;
+	rows.give(Row::HIDDEN, 1);
+	for (int dip = 0; dip < 4; ++dip) {
+		rows.give(Row::HIDDEN, 46);
+		rows.give(Row::OVER, 4);
+	}
+	CHECK(rows.judge.verdict() == Verdict::IN_SPELLS);
+	CHECK(rows.judge.over_share() == doctest::Approx(0.08));
+	CHECK(rows.judge.measured_usec() == 16 * ROW_USEC);
+	CHECK(rows.judge.has_hidden());
+	CHECK(rows.give(Row::OVER, SUSTAIN_ROWS - 4) == Change::BROKEN);
+	CHECK(rows.give(Row::HIDDEN, 1) == Change::LOST);
 }

@@ -111,6 +111,15 @@ TEST_CASE("a watch on the budgets takes only names, and lets a game start first"
 	CHECK(plan->columns == std::vector<std::string>{ "gpu" });
 	CHECK(plan_of(R"({"name":"b","on":"budget","run_s":3})", problem)->after_s == 2);
 	CHECK_FALSE(plan_of(R"({"name":"b","on":"budget","when":"fps < 30"})", problem).has_value());
+	const auto with_names = [&problem](std::size_t count) {
+		std::string names;
+		for (std::size_t index = 0; index < count; ++index) {
+			names += (index == 0 ? "\"f" : ",\"f") + std::to_string(index) + "\"";
+		}
+		return plan_of(R"({"name":"b","on":"budget","names":[)" + names + "]}", problem).has_value();
+	};
+	CHECK(with_names(WatchPlan::MOST_BUDGETS));
+	CHECK_FALSE(with_names(WatchPlan::MOST_BUDGETS + 1));
 	CHECK_FALSE(plan_of(R"({"name":"b","on":"budget","match":"x"})", problem).has_value());
 	CHECK_FALSE(plan_of(R"({"name":"b","on":"budget","values":[{"name":"a","path":"/root","property":"x"}]})", problem).has_value());
 }

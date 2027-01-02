@@ -28,7 +28,7 @@ constexpr std::array<const char *, static_cast<std::size_t>(NotJudged::COUNT)> R
 	"the wait for the frame cap hides it",
 	"it has no budget any more",
 	"its budget changed too often",
-	"judged for less than 2 s",
+	"not judged for long enough",
 };
 
 std::string time_text(std::int64_t usec) {
@@ -61,12 +61,15 @@ public:
 			return name(one) + " worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
 		}));
 		add(group(Verdict::IN_SPELLS, "over in short spells", [this](const BudgetTold &one) {
-			return name(one) + " " + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
+			return name(one) + (one.has_hidden ? " at least " : " ") + percent_text(one.over_share) + " of the time, longest " + spell_text(one.longest_usec) + ", worst " + value(one, one.worst) + " (budget " + value(one, one.budget) + own_time(one, ", judged for ") + ")";
 		}));
 		add(held());
 		add(not_measured());
 		if (told_.refused_share >= REFUSED_SHARE) {
 			add("The game asked not to be judged for " + percent_text(told_.refused_share) + " of the time");
+		}
+		if (told_.left_out > 0) {
+			add(std::to_string(told_.left_out) + " more got a budget later, and the watch has no room for them. Begin another one with their `names`");
 		}
 		return text + ".";
 	}

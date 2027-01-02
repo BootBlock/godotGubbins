@@ -30,7 +30,7 @@ bool BudgetRun::set_budget(std::size_t index, double budget) {
 		figure.now = static_cast<std::size_t>(known - figure.judged.begin());
 	} else if (figure.judged.size() < MOST_BUDGETS) {
 		figure.now = figure.judged.size();
-		figure.judged.push_back({ budget, BudgetJudge(figure.higher_is_worse) });
+		figure.judged.push_back({ budget, BudgetJudge(figure.higher_is_worse, figure.sustain_usec) });
 	} else {
 		figure.why = NotJudged::MANY_BUDGETS;
 	}
@@ -42,7 +42,7 @@ BudgetJudge::Change BudgetRun::add_row(std::size_t index, const BudgetRow &row, 
 	if (figure.now == NONE) {
 		return BudgetJudge::Change::NONE;
 	}
-	figure.why = row.row == BudgetJudge::Row::NOT_MEASURED ? row.why : NotJudged::TOO_SHORT;
+	figure.why = row.row == BudgetJudge::Row::NOT_MEASURED || row.row == BudgetJudge::Row::HIDDEN ? row.why : NotJudged::TOO_SHORT;
 	return figure.judged[figure.now].judge.update(row.row, row.value, now_usec);
 }
 
@@ -57,7 +57,7 @@ BudgetsTold BudgetRun::told() const {
 	BudgetsTold told;
 	for (const Figure &figure : figures_) {
 		for (const Judged &one : figure.judged) {
-			told.budgets.push_back({ figure.column, one.budget, one.judge.verdict(), one.judge.measured_usec(), one.judge.over_share(), one.judge.longest_usec(), one.judge.worst(), figure.why });
+			told.budgets.push_back({ figure.column, one.budget, one.judge.verdict(), one.judge.measured_usec(), one.judge.over_share(), one.judge.has_hidden(), one.judge.longest_usec(), one.judge.worst(), figure.why });
 		}
 		if (figure.why == NotJudged::MANY_BUDGETS) {
 			told.budgets.push_back({ .column = figure.column, .budget = std::numeric_limits<double>::quiet_NaN(), .why = figure.why });

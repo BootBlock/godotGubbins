@@ -35,6 +35,8 @@ enum class WatchSeverity : std::uint8_t {
 /// What an agent asked a watch to do, checked as far as that needs no engine. The link's worker makes it.
 struct WatchPlan {
 	static constexpr std::size_t MOST_COLUMNS = 16;
+	/// The figures that a watch on the budgets judges. It names no condition, and a project can have many budgets.
+	static constexpr std::size_t MOST_BUDGETS = 32;
 	static constexpr std::size_t MOST_NODE_VALUES = 4;
 	/// A game that starts is slow, and that is no broken budget.
 	static constexpr std::int64_t BUDGET_AFTER_S = 5;
@@ -58,6 +60,8 @@ struct WatchPlan {
 	std::vector<std::string> columns;
 	/// The last columns that a watch on the budgets reads and does not judge.
 	std::size_t helpers = 0;
+	/// A watch on the budgets without names: it judges each figure that has or gets a budget.
+	bool judges_all = false;
 	std::vector<NodeNumber> values;
 	/// The column whose worst value an event tells, and whether the condition is true for low values. Nothing where the
 	/// condition does not say that.

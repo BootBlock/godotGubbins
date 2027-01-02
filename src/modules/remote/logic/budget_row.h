@@ -46,6 +46,13 @@ struct BudgetRow {
 /// slowest frames do not count.
 constexpr BudgetRow budget_row(BudgetKind kind, double value, double budget, bool higher_is_worse, const logic::FrameTimes &frame, const logic::Pace &pace) {
 	const auto judged = [](bool is_over, double cost) { return BudgetRow{ is_over ? BudgetJudge::Row::OVER : BudgetJudge::Row::WITHIN, cost }; };
+	constexpr BudgetRow HIDDEN{ .row = BudgetJudge::Row::HIDDEN, .why = NotJudged::CAP };
+	// Where a screen is slower than the budget and the wait for it is in the draw, nobody knows how long the draw worked.
+	const auto judged_frame = [&](double budget_ms, double cost) {
+		const bool is_over = logic::frame_state(frame, pace, budget_ms, 1.0) == logic::FrameState::OVER;
+		const bool is_hidden = !logic::within_cap(pace.cap_ms, budget_ms) && pace.may_hide_wait(frame.work_ms);
+		return !is_over && is_hidden ? HIDDEN : judged(is_over, cost);
+	};
 	const auto frame_cost = [&] { return pace.held() ? pace.certain_work_ms(frame.work_ms, frame.scripts_ms) : frame.mean_ms; };
 	// The comparison is false for NAN.
 	if (!(value == value)) {
@@ -53,19 +60,19 @@ constexpr BudgetRow budget_row(BudgetKind kind, double value, double budget, boo
 	}
 	switch (kind) {
 		case BudgetKind::FRAME:
-			return judged(logic::frame_state(frame, pace, budget, 1.0) == logic::FrameState::OVER, frame_cost());
+			return judged_frame(budget, frame_cost());
 		case BudgetKind::RATE:
-			return judged(logic::frame_state(frame, pace, 1000.0 / budget, 1.0) == logic::FrameState::OVER, 1000.0 / frame_cost());
+			return judged_frame(1000.0 / budget, 1000.0 / frame_cost());
 		case BudgetKind::WORK: {
 			const double certain = pace.certain_work_ms(value, frame.scripts_ms);
 			if (certain <= budget && pace.may_hide_wait(value)) {
-				return { .why = NotJudged::CAP };
+				return HIDDEN;
 			}
 			return judged(certain > budget, certain);
 		}
 		case BudgetKind::DRAW:
 			if (pace.may_hide_wait(value)) {
-				return { .why = NotJudged::CAP };
+				return HIDDEN;
 			}
 			break;
 		case BudgetKind::PLAIN:

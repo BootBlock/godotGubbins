@@ -981,6 +981,8 @@ gubbins_module(
         src/modules/remote/node_value.h
         src/modules/remote/node_access.cpp
         src/modules/remote/node_access.h
+        src/modules/remote/budget_choice.cpp
+        src/modules/remote/budget_choice.h
         src/modules/remote/budget_watch.cpp
         src/modules/remote/budget_watch.h
         src/modules/remote/live_watch.cpp

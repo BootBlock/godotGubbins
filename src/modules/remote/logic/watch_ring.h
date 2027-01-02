@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "modules/remote/logic/watch_events.h"
@@ -47,6 +49,18 @@ public:
 			record->values.insert(record->values.end(), first, first + static_cast<std::ptrdiff_t>(columns_));
 		}
 		return record;
+	}
+
+	/// Makes room for `columns` numbers a row, and keeps the rows, whose new numbers are not measured.
+	void widen(std::size_t columns) {
+		WatchRing wide(columns);
+		std::vector<double> row(columns, std::numeric_limits<double>::quiet_NaN());
+		for (std::size_t index = 0; index < count_; ++index) {
+			const std::size_t from = (next_ + ROWS - count_ + index) % ROWS;
+			std::copy_n(values_.begin() + static_cast<std::ptrdiff_t>(from * columns_), columns_, row.begin());
+			wide.add(times_[from], row);
+		}
+		*this = std::move(wide);
 	}
 
 private:

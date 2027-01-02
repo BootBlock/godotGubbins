@@ -79,6 +79,20 @@ std::string end_text(const WatchTold &watch) {
 	return "runs, " + seconds_text(static_cast<std::int64_t>(watch.left_s * 1e6)) + " left, " + decimals(watch.cost_us, 1) + " us a frame";
 }
 
+/// How a watch on `on` can have fewer events.
+std::string advice_of(WatchOn on) {
+	switch (on) {
+		case WatchOn::PERSON:
+			return {};
+		case WatchOn::FIGURE:
+			return "a longer `for`, or ";
+		case WatchOn::BUDGET:
+			return "fewer `names`, or ";
+		default:
+			return "`match` or a higher `severity`, or ";
+	}
+}
+
 /// What its limits kept back, and what to do.
 std::string losses(const WatchTold &watch, std::int64_t now_usec) {
 	const WatchTally &tally = watch.tally;
@@ -86,7 +100,7 @@ std::string losses(const WatchTold &watch, std::int64_t now_usec) {
 	if (tally.held_back > 0) {
 		const bool holds = tally.hold_until_usec > now_usec;
 		text += std::string("\n  ") + (holds ? "On hold for " + seconds_text(tally.hold_until_usec - now_usec) + ": " : "Too quickly to keep each, ") +
-				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + worst_text(watch, tally.held_worst)) + ". Use " + (watch.on == WatchOn::PERSON ? "" : watch.on == WatchOn::FIGURE ? "a longer `for`, or " : "`match` or a higher `severity`, or ") + "a higher `events_a_minute`.";
+				std::to_string(tally.held_back) + " more came" + (std::isnan(tally.held_worst) ? std::string() : ", worst " + worst_text(watch, tally.held_worst)) + ". Use " + advice_of(watch.on) + "a higher `events_a_minute`.";
 	}
 	if (tally.dropped > 0 || tally.records_dropped > 0) {
 		text += "\n  The memory was full: " + count_of(tally.dropped, "event", "events") + " and " + count_of(tally.records_dropped, "record", "records") + " went, the oldest first.";
@@ -173,9 +187,11 @@ logic::TextEntries board_text(const BoardTold &board) {
 
 void add_rows(logic::TextEntries &text, const WatchRecord &record, const std::vector<WatchColumn> &columns, std::int64_t zero_usec, std::string_view zero) {
 	const std::string from(zero);
+	// A watch on the budgets can get more columns later, always after those that it has.
+	const std::size_t width = record.times_usec.empty() ? columns.size() : record.values.size() / record.times_usec.size();
 	std::string line = "\nFour rows a second around " + from + ", and one a second further away. Time from " + from + " in s";
-	for (const WatchColumn &column : columns) {
-		line += " | " + column.name;
+	for (std::size_t column = 0; column < width; ++column) {
+		line += " | " + columns[column].name;
 	}
 	text.add(line);
 	for (std::size_t row = 0; row < record.times_usec.size(); ++row) {
@@ -184,8 +200,8 @@ void add_rows(logic::TextEntries &text, const WatchRecord &record, const std::ve
 			continue;
 		}
 		line = "\n" + decimals(static_cast<double>(since) / 1e6, 2);
-		for (std::size_t column = 0; column < columns.size(); ++column) {
-			line += " | " + number_text(record.values[row * columns.size() + column], columns[column].unit, columns[column].precision);
+		for (std::size_t column = 0; column < width; ++column) {
+			line += " | " + number_text(record.values[row * width + column], columns[column].unit, columns[column].precision);
 		}
 		text.add(line);
 	}

@@ -242,12 +242,14 @@ TEST_CASE("the oldest pictures go first, and their events stay") {
 
 TEST_CASE("the worst value of a broken budget follows its own figure, and figures are not compared") {
 	WatchEvents events = events_with(10);
-	const std::int64_t memory = events.begin(1, SECOND, 5e9, {}, false, 1, BrokenBudget{ 0, 4e9, true });
+	const std::int64_t memory = events.begin(1, SECOND, 5e9, {}, false, 1, BrokenBudget{ 0, 4e9, true, SECOND / 2 });
 	const std::int64_t rate = events.begin(1, SECOND, 41.0, {}, false, 1, BrokenBudget{ 1, 60.0, false });
 	events.go_on(rate, 35.0);
 	events.go_on(rate, 50.0);
 	CHECK(events.find(rate)->worst == 35.0);
 	CHECK(events.tally(1).worst == 0);
+	// It went over its budget before the event came.
+	CHECK(events.find(memory)->began_usec == SECOND / 2);
 	events.lose(memory, 2 * SECOND);
 	CHECK(events.find(memory)->is_lost);
 	CHECK(events.find(memory)->ended_usec == 2 * SECOND);

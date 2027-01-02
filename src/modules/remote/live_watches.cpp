@@ -13,6 +13,7 @@
 #include "core/project_setting.h"
 #include "core/running_tree.h"
 #include "core/text.h"
+#include "modules/remote/budget_choice.h"
 #include "modules/remote/headset.h"
 
 namespace gubbins::remote {
@@ -112,7 +113,7 @@ void LiveWatches::share_memory(Board &board) {
 
 std::string LiveWatches::begin(const std::string &client, WatchPlan plan) {
 	if (plan.on == WatchOn::BUDGET) {
-		if (std::string problem = BudgetWatch::choose(plan); !problem.empty()) {
+		if (std::string problem = choose_budgets(plan); !problem.empty()) {
 			return problem;
 		}
 	}
@@ -563,6 +564,20 @@ void LiveWatches::set_picture(const MarkPictures::Target &target, const EventPic
 	}
 }
 
+void LiveWatches::take_new_budgets() {
+	bool is_one_new = false;
+	for_each_running([&](Board &board, LiveWatch &watch) {
+		if (watch.wants_figures()) {
+			watch.take_figures(figures_);
+			share_memory(board);
+			is_one_new = true;
+		}
+	});
+	if (is_one_new) {
+		figures_.apply();
+	}
+}
+
 void LiveWatches::on_frame() {
 	Clock::time_point began = Clock::now();
 	LiveWatch::Frame frame;
@@ -588,6 +603,7 @@ void LiveWatches::on_frame() {
 		is_one_over = is_one_over || watch.is_over(frame.now_usec);
 		watch.add_cost(shared_nsec + passed_nsec());
 	});
+	take_new_budgets();
 	const bool has_headset = frame.is_row && marks_.is_held() && runs_in_headset();
 	if (is_one_over || has_headset) {
 		for_each_running([&](Board &board, LiveWatch &watch) {

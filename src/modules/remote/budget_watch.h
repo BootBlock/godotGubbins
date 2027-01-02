@@ -12,6 +12,7 @@
 
 #include "core/figures/figure_catalogue.h"
 #include "core/logic/pace.h"
+#include "modules/remote/budget_choice.h"
 #include "modules/remote/logic/budget_run.h"
 #include "modules/remote/logic/watch_episode.h"
 #include "modules/remote/logic/watch_plan.h"
@@ -26,13 +27,7 @@ namespace gubbins::remote {
 /// The main thread's.
 class BudgetWatch {
 public:
-	static constexpr std::size_t MOST_FIGURES = 32;
-
-	/// Puts the figures that have a budget into the columns of `plan`, or only those that it names, and after them what judging
-	/// them needs. Each budget has one figure. Answers the reason where there is none.
-	static std::string choose(WatchPlan &plan);
-
-	/// For a plan that `choose` made.
+	/// For a plan that `choose_budgets` made.
 	explicit BudgetWatch(const WatchPlan &plan);
 	~BudgetWatch();
 	BudgetWatch(const BudgetWatch &) = delete;
@@ -40,32 +35,46 @@ public:
 
 	/// Judges one row of the columns. Gives the numbers of the new events, until the next call.
 	std::span<const std::int64_t> judge(std::span<const double> row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events);
-	BudgetsTold told() const { return run_.told(); }
+	BudgetsTold told() const;
+
+	/// The figures that got a budget since the watch began, for a watch on all of them. Each comes back with `add`.
+	const std::vector<std::string> &missing() const { return missing_; }
+	void forget_missing() { missing_.clear(); }
+	/// Judges the figure `id` too, which is in `column`.
+	void add(std::size_t column, const std::string &id);
 
 private:
 	struct Judged {
 		std::size_t column = 0;
-		godot::StringName budget;
+		std::string id;
+		Figure figure;
 		BudgetKind kind = BudgetKind::PLAIN;
-		bool higher_is_worse = true;
-		/// Without a drawn frame, its value says nothing.
-		bool needs_picture = false;
+		FigureNeed need = FigureNeed::NOTHING;
 		WatchEpisode episode;
 	};
-	/// What the row of each figure has in place of its value, where it is not judged.
+	/// Why figures are not judged now.
 	struct Reasons {
 		std::optional<NotJudged> all;
+		std::optional<NotJudged> renderer;
 		std::optional<NotJudged> picture;
+
+		const std::optional<NotJudged> &of(FigureNeed need) const {
+			return all.has_value() || need == FigureNeed::NOTHING ? all : need == FigureNeed::RENDERER ? renderer : picture;
+		}
 	};
 
 	/// Hears of the changes of `host`, and no longer of those of the last one.
 	void listen_to(godot::ObjectID host);
-	/// Reads the budgets again where the host or its budgets changed. `on_lost` gets each figure whose open break ends so.
-	template <typename OnLost>
-	void read_budgets(const GubbinsHost &host, const OnLost &on_lost);
+	/// Reads the budgets again where the host or its budgets changed.
+	void read_budgets(const GubbinsHost &host, std::int64_t now_usec, WatchEvents &events);
+	double budget_of(const Judged &judged, const GubbinsHost &host, const godot::StringName &tier) const;
 	void read_pace(const GubbinsHost &host, std::int64_t now_usec);
 	static Reasons reasons_of(const GubbinsHost &host);
+	/// Gives one row of the figure `index` to its judge, and tells `events`. The number of a new event, or 0.
+	std::int64_t note(std::size_t index, const BudgetRow &row, std::int64_t now_usec, std::uint32_t watch, WatchEvents &events);
 
+	/// The agent named no figure.
+	bool is_all_ = false;
 	std::vector<Judged> figures_;
 	BudgetRun run_;
 	/// The columns of the mean frame, its work, its physics and its process step.
@@ -75,6 +84,8 @@ private:
 	godot::ObjectID host_id_;
 	std::uint64_t revision_ = 0;
 	std::vector<std::int64_t> begun_;
+	std::vector<std::string> missing_;
+	std::size_t left_out_ = 0;
 };
 
 } // namespace gubbins::remote

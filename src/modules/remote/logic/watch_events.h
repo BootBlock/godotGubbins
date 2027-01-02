@@ -47,6 +47,8 @@ struct BrokenBudget {
 	std::size_t column = 0;
 	double budget = 0.0;
 	bool higher_is_worse = true;
+	/// When the figure went over it, which is before the event comes.
+	std::int64_t began_usec = 0;
 };
 
 /// One time at which a watch had something to tell: from the moment its condition became true until it was false again, or

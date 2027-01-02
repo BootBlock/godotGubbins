@@ -35,13 +35,15 @@ start of the line.
 - Each budget has one figure. The frames a second are judged only if the project has no budget for the time of a frame, because both are
   one fact.
 - The wait for the vertical sync or for a frame cap is no cost. A frame that a cap holds is judged by the work in it, also if the cap is
-  slower than the budget.
-- A row is the mean of 0.25 s. One long load is no break: use a watch on `long_frame` for it.
+  slower than the budget. With vertical sync, the wait can hide how long the drawing took. Such time is not judged, and a share is then `at least`.
+- A row is the mean of 0.25 s. One long load is no break: use a watch on `long_frame` for it. `nodes_processing` is counted only every 2 s,
+  so its break takes 4 s.
 - The first 5 s are not judged, because a scene loads then. `after_s` changes that.
-- Without a window, or with a minimised one, the frame and the drawing are not measured. Memory and counts still are.
+- Without a window, or with a minimised one, the frame and the drawing are not measured. Without a window,
+  the video memory is not measured either. Other memory and counts still are.
 - Nothing is judged while an experiment changes the game, while the game does not run at its own speed, while you pause it, or while the game itself
   asks for it, as in a film or on a loading screen. If the game asks for 10 % of the time or more, the line says so.
-- If the graphics tier changes, each budget has its own verdict.
+- If the graphics tier changes, each budget has its own verdict. A figure that gets its first budget later is judged from then on.
 
 ## Where the budgets are
 

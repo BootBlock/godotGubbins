@@ -3,7 +3,7 @@
 ##
 ## Once, it changes its graphics tier. The key N makes the host say that the game is not to be judged, and S slows the game.
 ##
-## --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame. --minimised: minimises the window.
+## --cap=<n>: at most <n> frames a second. --work=<n>: the scripts take <n> ms in each frame.
 extends Node
 
 const FRAMES_A_SECOND := 60
@@ -23,8 +23,10 @@ const TIERS: Dictionary = {
 		&"frame_ms": 16.67,
 		&"fps": 60.0,
 		&"gpu_ms": 4.0,
+		&"video_memory_bytes": 1_000_000_000,
 	},
 	&"large": {
+		&"navigation_maps": 1000,
 		&"static_memory_bytes": 1000,
 		&"objects": 1_000_000_000,
 		&"nodes": 1_000_000,
@@ -66,8 +68,6 @@ func _ready() -> void:
 			Engine.max_fps = argument.get_slice("=", 1).to_int()
 		elif argument.begins_with("--work="):
 			_work_ms = argument.get_slice("=", 1).to_int()
-		elif argument == "--minimised":
-			get_window().mode = Window.MODE_MINIMIZED
 	_host.budgets = GubbinsBudget.new()
 	_host.budgets.tiers = TIERS
 	GubbinsHost.install(_host)
